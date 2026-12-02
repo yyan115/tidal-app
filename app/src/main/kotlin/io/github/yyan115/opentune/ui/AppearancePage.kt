@@ -93,7 +93,9 @@ private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
         val scheme = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = name }, color = scheme.background, contentColor = scheme.onBackground,
             shape = RoundedCornerShape(22.dp), border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outlineVariant)) {
-            Box {
+            // The sample is a picture inside a card and not a screen, so the bars of the system take no room in it. Without this, its navigation
+            // bar keeps room for the buttons of the system and its labels are cut off on a phone with three buttons.
+            Box(Modifier.consumeWindowInsets(WindowInsets.systemBars)) {
                 Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
                     Text(stringResource(R.string.nav_home), Modifier.padding(horizontal = 20.dp), style = AppFonts.title(40, 46))
                     SectionTitle(stringResource(R.string.home_recently_played), stringResource(R.string.action_view_all), arrow = true)

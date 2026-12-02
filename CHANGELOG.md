@@ -33,6 +33,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloaded songs listed twice when their file is added by hand or found in a folder
 - Title of the listening statistics and download queue pages sitting lower than on other pages
 - Theme page titled Appearance
+- Labels cut off in the sample screens of the theme page on phones with three navigation buttons
 
 ## [0.8.1] - 2026-11-24
 

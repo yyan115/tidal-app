@@ -38,6 +38,12 @@ class PreviewReadabilityTest {
     @Test fun device() = check("device")
     @Test fun settings() = check("settings")
     @Test fun appearance() = check("appearance")
+
+    /** A phone with three buttons gives the app less room, and the sample screens of the theme page must still show their texts in full. */
+    @Test fun appearanceOnAPhoneWithThreeButtons() {
+        val before = BottomStrip.useThreeButtons()
+        try { Thread.sleep(1500); check("appearance") } finally { BottomStrip.restore(before) }
+    }
     @Test fun player() = check("player")
     @Test fun playerWithLyrics() = check("player", lyrics = true)
 }
