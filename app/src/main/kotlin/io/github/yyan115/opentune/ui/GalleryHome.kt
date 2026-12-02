@@ -37,7 +37,9 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
     fun available(track: Track) = track.onDevice || state.local.any { it.id == track.id }
     val recent = if (state.settings.offline) state.recent.filter(::available) else state.recent
     val current = state.playingTrack?.takeIf { !state.settings.offline || available(it) }
-    val hero = current ?: recent.firstOrNull()
+    // The card continues with the last track that may play. A track that TIDAL marks as AI-generated is passed over while AI content is not allowed.
+    val aiAllowed = LocalAiGate.current.allowed
+    val hero = current ?: recent.firstOrNull { !io.github.yyan115.opentune.core.AiContent.blocked(it, aiAllowed) }
     val heroTracks = recent.ifEmpty { listOfNotNull(hero) }
     val heroIndex = heroTracks.indexOfFirst { it.id == hero?.id }.coerceAtLeast(0)
     fun openHero() {
@@ -153,8 +155,11 @@ private fun ListeningTitle(track: Track, playing: Boolean, buffering: Boolean, m
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 14.dp)) {
             Text(track.title, style = AppFonts.title(36, 40), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
+                Text(track.artist, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         PlayControl(playing, buffering, size = 54.dp, onClick = onPlay)
     }

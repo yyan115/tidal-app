@@ -6,26 +6,33 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ### Added
 
-- Setting that hides AI-generated music in search, on pages and in radio, under TIDAL
-- Download button in the header of the saved tracks list
-- Setting that plays 24-bit songs as 16-bit, under Experimental
+- AI tag on tracks and albums that TIDAL marks as AI-generated
+- Allow AI content setting, under TIDAL: while it is off, tagged tracks are greyed out and skipped
+- Play, Shuffle and Download buttons above the saved tracks
+- Play and Shuffle buttons above the tracks on the device
 
 ### Changed
 
-- Roles of the artist under each song of the credits on artist pages
+- Shared track links open a page where the receiver chooses a streaming service
 - Section names on artist pages: Albums and Similar artists
-- Queue with the song that plays at its top
 - Theme picker as a page of Settings
 - Pull to refresh in the Library
-- Detection of changes made to the library on other devices, once a minute
-- Backup, restore and download folder pickers opening at the root of the storage
+- Library changes made on other devices show within about a minute
+- Backup, restore and download folder pickers start at the top of the storage
 - Text of the Connect TIDAL card
+
+### Removed
+
+- Credits section of artist pages
+- Close button of the track menu and Done button of the Add songs sheet
 
 ### Fixed
 
 - Repeated tracks in the Library when the list changed on another device while it loaded
 - Period names cut off on the listening statistics page at large text sizes
 - Downloaded songs listed twice when their file is added by hand or found in a folder
+- Title of the listening statistics and download queue pages sitting lower than on other pages
+- Theme page titled Appearance
 
 ## [0.8.1] - 2026-11-24
 

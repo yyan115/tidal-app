@@ -24,6 +24,8 @@ import io.github.yyan115.opentune.ui.OpenTuneRoot
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.themeFor
 import io.github.yyan115.opentune.ui.enterVideoPip
+import io.github.yyan115.opentune.ui.AiGate
+import io.github.yyan115.opentune.ui.LocalAiGate
 import io.github.yyan115.opentune.ui.LocalNetworkEpoch
 import io.github.yyan115.opentune.ui.LocalOfflineMode
 import io.github.yyan115.opentune.ui.LocalPlaybackPosition
@@ -64,7 +66,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val queueTrack = remember(model) { { track: io.github.yyan115.opentune.core.Track, next: Boolean -> model.queue(track, next) } }
-            OpenTuneTheme(themeId) { CompositionLocalProvider(LocalOfflineMode provides state.settings.offline, LocalNetworkEpoch provides networkEpoch, LocalPlaybackPosition provides model.position, LocalQueueTrack provides queueTrack) { OpenTuneRoot(model, state) } }
+            OpenTuneTheme(themeId) { CompositionLocalProvider(LocalOfflineMode provides state.settings.offline, LocalNetworkEpoch provides networkEpoch, LocalPlaybackPosition provides model.position, LocalQueueTrack provides queueTrack,
+                LocalAiGate provides remember(state.settings.allowAiContent, model) { AiGate(state.settings.allowAiContent, model::aiContentIsOff) }) { OpenTuneRoot(model, state) } }
         }
     }
 

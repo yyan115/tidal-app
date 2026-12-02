@@ -6,4 +6,8 @@ object BulkDownload {
     const val CONFIRM_ABOVE = 10
 
     fun needsConfirmation(count: Int) = count > CONFIRM_ABOVE
+
+    /** The tracks of [tracks] that a download of the whole list fetches: those that are not on the device and that may play. */
+    fun pending(tracks: List<io.github.yyan115.opentune.core.Track>, aiAllowed: Boolean): List<io.github.yyan115.opentune.core.Track> =
+        io.github.yyan115.opentune.core.AiContent.playable(tracks, aiAllowed).filterNot { it.onDevice }
 }

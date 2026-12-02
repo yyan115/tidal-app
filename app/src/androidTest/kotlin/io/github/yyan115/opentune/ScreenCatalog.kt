@@ -54,6 +54,14 @@ object ScreenCatalog {
             content = { vm, s -> SearchScreen(s, vm, {}, {}) }))
         addAll(state("signed out" to AppState(), "signed in" to signed, "signed in and empty" to AppState(signedIn = true), screen = "LibraryScreen",
             content = { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) }))
+        // Every second song and album carries the mark of TIDAL for AI-generated music: with the tag alone, and greyed out while AI content is not allowed.
+        val marked = signed.copy(favorites = songs.mapIndexed { index, song -> song.copy(ai = index % 2 == 0, explicit = index % 4 == 0) })
+        val markedResults = AppState(signedIn = true, searchQuery = "number", search = SearchResult(tracks = marked.favorites.take(8), albums = Fixtures.albums.mapIndexed { index, album -> album.copy(ai = index % 2 == 0) }))
+        for (allowed in listOf(true, false)) {
+            val name = if (allowed) "songs with the AI tag" else "songs that may not play"
+            add(ScreenCase("LibraryScreen", name) { vm -> androidx.compose.runtime.CompositionLocalProvider(LocalAiGate provides AiGate(allowed)) { LibraryScreen(marked, vm, {}, {}, {}, 0, {}) } })
+            add(ScreenCase("SearchScreen", name) { vm -> androidx.compose.runtime.CompositionLocalProvider(LocalAiGate provides AiGate(allowed)) { SearchScreen(markedResults, vm, {}, {}) } })
+        }
         addAll(state("empty" to AppState(), "files and playlists" to AppState(local = Fixtures.tracks(12, files = true), localPlaylists = listOf(LocalPlaylist("local:p1", "A playlist of files", Fixtures.tracks(3, files = true).map { it.id }))),
             "downloads" to AppState(local = Fixtures.tracks(8, onDevice = 8)), screen = "OnDeviceScreen",
             content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
@@ -97,7 +105,6 @@ object ScreenCatalog {
         add(ScreenCase("PageScreen", "mix with every song") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(20)), vm) })
         add(ScreenCase("PageScreen", "mix with one song") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(1)), vm) })
         add(ScreenCase("PageScreen", "mix without songs") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader), vm) })
-        add(ScreenCase("PageScreen", "artist with credits that name the roles") { vm -> PageCase(PageFixtures.page(PageFixtures.artistHeader, PageFixtures.list(12, title = "Credits", showMore = "pages/contributor", roles = true)), vm) })
         add(ScreenCase("PageScreen", "artist with a preview of the top songs") { vm -> PageCase(PageFixtures.page(PageFixtures.artistHeader, PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")), vm) })
         add(ScreenCase("SetupScreen", "default") { SetupScreen("", {}, {}) })
         add(ScreenCase("SetupScreen", "chosen folder") { SetupScreen("content://com.android.externalstorage.documents/tree/primary%3AMusic%2FLossless", {}, {}) })

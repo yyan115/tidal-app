@@ -99,10 +99,7 @@ private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
                     SectionTitle(stringResource(R.string.home_recently_played), stringResource(R.string.action_view_all), arrow = true)
                     TrackRow(SampleTracks[0], true, {}, {}, swipeToQueue = false)
                     TrackRow(SampleTracks[1], false, {}, {}, swipeToQueue = false)
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TuneButton(onClick = {}, modifier = Modifier.weight(1f)) { Icon(OpenTuneIcons.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.action_play)) }
-                        TuneOutlinedButton(onClick = {}, modifier = Modifier.weight(1f)) { Icon(OpenTuneIcons.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.action_shuffle)) }
-                    }
+                    TrackListActions(onPlay = {}, onShuffle = {}, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     Spacer(Modifier.weight(1f))
                     MiniPlayer(PlaybackState(queue = SampleTracks, index = 0, playing = true, duration = 186_000, nextIndex = 1), remember { mutableStateOf(64_000L) }, {}, {}, {})
                     OpenTuneNavigation(listOf(Destination.Home, Destination.Search, Destination.Library, Destination.Device), Destination.Home) {}

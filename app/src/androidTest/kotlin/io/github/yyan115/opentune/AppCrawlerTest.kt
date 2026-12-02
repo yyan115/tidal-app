@@ -53,9 +53,13 @@ class AppCrawlerTest {
 
     @After fun clean() {
         if (!::tracks.isInitialized) return
-        compose.runOnIdle { model.stopPlayback() }
-        tracks.forEach { app.library.removeLocal(it.id) }
-        BottomStrip.restore(before)
+        // The navigation mode of the device goes back first and in every case, because the tests that run after this one depend on it. The crawler
+        // can leave the app, and then there is no screen to stop the playback from.
+        try {
+            runCatching { compose.runOnIdle { model.stopPlayback() } }
+            val library = (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp).library
+            tracks.forEach { library.removeLocal(it.id) }
+        } finally { BottomStrip.restore(before) }
     }
 
     /** Controls whose names say that they delete, sign out, change the storage, leave the app or take a long time are left alone. */
@@ -76,6 +80,21 @@ class AppCrawlerTest {
         }
         val all = roots(); all.forEach(::walk)
         return "${all.size}|${tags.sorted().joinToString(",")}|${texts.sortedBy { it.first }.take(4).joinToString("/") { it.second.take(24) }}"
+    }
+
+    /**
+     * The description of the screen once it has stopped changing. A list that loads adds its controls a moment after the screen appears, and a
+     * description that is read before that names a screen that the crawler never meets again.
+     */
+    private fun settledSignature(): String {
+        var last = signature()
+        repeat(12) {
+            Thread.sleep(250); compose.waitForIdle()
+            val now = signature()
+            if (now == last) return now
+            last = now
+        }
+        return last
     }
 
     /** The controls that can be pressed on this screen, from the top, with the names that mark them. */
@@ -116,7 +135,8 @@ class AppCrawlerTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty() }
         val limit = System.currentTimeMillis() + 170_000
         val seen = linkedSetOf<String>(); val problems = mutableListOf<String>()
-        val rootSignature = signature()
+        // The first screen is the one that the Back key must not be pressed on, so it is read when its list has loaded.
+        val rootSignature = settledSignature()
         fun inspect(path: String) {
             val signatureNow = signature()
             LayoutRules.problems(compose).forEach { problems += "$path: $it" }
@@ -127,7 +147,7 @@ class AppCrawlerTest {
             android.util.Log.i("AppCrawler", "screen $path -> $signatureNow")
         }
         fun explore(depth: Int, path: String) {
-            val here = signature()
+            val here = if (depth == 0) rootSignature else signature()
             if (!seen.add(here)) return
             inspect(path)
             if (depth >= 4 || System.currentTimeMillis() > limit) return

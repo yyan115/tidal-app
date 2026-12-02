@@ -80,7 +80,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     val local = remember(state.local, query) { if (query.isBlank()) emptyList() else state.local.filter {
         it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
     } }
-    val result = AiFilter.search(state.search, state.settings.hideAiMusic)
+    val result = state.search
     val songs = (local + if (state.settings.offline) emptyList() else result.tracks).distinctBy(Track::id)
     val open: (Release) -> Unit = { release -> vm.rememberSearch(query); keyboard?.hide(); vm.open(release) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -155,11 +155,14 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
 
 @Composable
 fun ReleaseRow(release: Release, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().opens(accessTo(release, onClick)).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(release.artwork, null, Modifier.size(60.dp).then(if (release.type == ReleaseType.ARTIST) Modifier.clip(androidx.compose.foundation.shape.CircleShape) else Modifier))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Text(release.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (release.ai) AiBadge(Modifier.padding(end = 6.dp))
+                Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Icon(OpenTuneIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -169,12 +172,16 @@ private fun LazyListScope.releaseGrid(releases: List<Release>, columns: Int, onO
     items(releases.chunked(columns), key = { row -> row.joinToString(":") { it.id } }) { row ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             row.forEach { release ->
-                Column(Modifier.weight(1f).clickable { onOpen(release) }.padding(bottom = 6.dp)) {
+                Column(Modifier.weight(1f).opens(accessTo(release) { onOpen(release) }).padding(bottom = 6.dp)) {
                     Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
                     Text(release.title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall,
                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    // The tag stands on the first line of a name that takes two lines.
+                    Row(Modifier.padding(top = 4.dp)) {
+                        if (release.ai) AiBadge(Modifier.alignByBaseline().padding(end = 6.dp))
+                        Text(release.artist.ifBlank { release.subtitle }, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -256,11 +263,11 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
             0 -> {
                 val all = if (state.settings.offline) state.favorites.filter(Track::onDevice) else state.favorites
                 val tracks = all.filter { matches(it.title, it.artist, it.album) }.ordered({ it.title }, { it.artist })
-                // The button downloads the songs of the list that are not on the device, so a search narrows it. A download of more than ten songs asks first.
-                item { SectionTitle(pluralStringResource(R.plurals.track_count, tracks.size, tracks.size), if (tracks.size > 1) stringResource(R.string.action_shuffle) else null,
-                    trailing = if (state.signedIn && !state.settings.offline) ({
-                        DownloadAllButton(tracks = { tracks }, onDownload = { vm.download(it) }, compact = true, enabled = tracks.any { !it.onDevice })
-                    }) else null) { vm.playTracks(tracks, shuffle = true) } }
+                // The saved tracks have the actions of a playlist. Download fetches the songs of the list that are not on the device, so a search narrows it.
+                item(key = "saved-actions") { TrackListHeader(tracks.size, onPlay = { vm.play(tracks, 0, libraryTabs[0]) }, onShuffle = { vm.playTracks(tracks, shuffle = true) }) {
+                    if (state.signedIn && !state.settings.offline) DownloadAllButton(tracks = { tracks }, onDownload = { vm.download(it) },
+                        enabled = io.github.yyan115.opentune.data.BulkDownload.pending(tracks, state.settings.allowAiContent).isNotEmpty())
+                } }
                 items(tracks, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(tracks, tracks.indexOf(track), libraryTabs[0]) }, { onMenu(track) }) }
                 if (tracks.isEmpty() && !state.syncing) item { EmptyState(OpenTuneIcons.FavoriteBorder, if (text.isBlank()) stringResource(R.string.library_no_saved) else stringResource(R.string.library_no_matches),
                     if (text.isBlank()) stringResource(R.string.library_no_saved_text) else stringResource(R.string.library_try_filter), if (state.signedIn || text.isNotBlank()) null else stringResource(R.string.action_connect_tidal), onLogin) }
@@ -345,15 +352,14 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
             if (release.isDevicePlaylist) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LocalBadge(Modifier.padding(end = 8.dp))
                 Text(pluralStringResource(R.plurals.track_count, state.detailTracks.size, state.detailTracks.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Text(release.artist, Modifier.padding(top = 6.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TuneButton(onClick = { vm.play(state.detailTracks, 0, release.title) }, enabled = state.detailTracks.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                    Icon(OpenTuneIcons.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.action_play))
-                }
-                TuneTonalButton(onClick = { vm.playTracks(state.detailTracks, shuffle = true, source = release.title) }, enabled = state.detailTracks.isNotEmpty()) {
-                    Icon(OpenTuneIcons.Shuffle, stringResource(R.string.album_shuffle))
-                }
-                DownloadAllButton(tracks = { state.detailTracks }, onDownload = { vm.download(it) }, enabled = state.detailTracks.any { !it.onDevice })
+            } else Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (release.ai) AiBadge(Modifier.padding(end = 8.dp))
+                Text(release.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TrackListActions(onPlay = { vm.play(state.detailTracks, 0, release.title) }, onShuffle = { vm.playTracks(state.detailTracks, shuffle = true, source = release.title) },
+                modifier = Modifier.padding(top = 20.dp), enabled = state.detailTracks.isNotEmpty()) {
+                DownloadAllButton(tracks = { state.detailTracks }, onDownload = { vm.download(it) },
+                    enabled = io.github.yyan115.opentune.data.BulkDownload.pending(state.detailTracks, state.settings.allowAiContent).isNotEmpty())
             }
             if (editable) TuneOutlinedButton(onClick = onAddSongs, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).testTag("add-songs")) {
                 Icon(OpenTuneIcons.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.playlist_add_songs))
@@ -412,7 +418,7 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
             item { SettingRow(OpenTuneIcons.Wifi, stringResource(R.string.settings_quality_wifi), stringResource(settings.quality.labelRes()), { quality = true }) }
             item { SettingRow(OpenTuneIcons.SignalCellularAlt, stringResource(R.string.settings_quality_mobile), stringResource(settings.mobileQuality.labelRes()), { mobile = true }) }
             item { SwitchRow(OpenTuneIcons.Radio, stringResource(R.string.settings_autoplay), settings.autoplay, { value -> vm.settings { it.copy(autoplay = value) } }, stringResource(R.string.settings_autoplay_text)) }
-            item { SwitchRow(OpenTuneIcons.FilterList, stringResource(R.string.settings_hide_ai), settings.hideAiMusic, { value -> vm.settings { it.copy(hideAiMusic = value) } }, stringResource(R.string.settings_hide_ai_text)) }
+            item { SwitchRow(OpenTuneIcons.FilterList, stringResource(R.string.settings_allow_ai), settings.allowAiContent, { value -> vm.settings { it.copy(allowAiContent = value) } }) }
             item { SettingRow(OpenTuneIcons.GraphicEq, stringResource(R.string.normalization_title), stringResource(when (settings.normalization) { "track" -> R.string.normalization_track; "album" -> R.string.normalization_album; else -> R.string.settings_off }), { normalization = true }) }
             item { SwitchRow(OpenTuneIcons.CloudOff, stringResource(R.string.status_offline), settings.offline, { value -> vm.settings { it.copy(offline = value) } }) }
             item { SwitchRow(OpenTuneIcons.SignalCellularAlt, stringResource(R.string.settings_mobile_downloads), !settings.downloadOnWifi, { value ->
@@ -438,7 +444,6 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
         item { SettingRow(OpenTuneIcons.Lyrics, stringResource(R.string.scrobble_title), if (settings.scrobble) stringResource(R.string.settings_scrobble_on, settings.scrobbleServer.removePrefix("https://")) else stringResource(R.string.settings_off), { scrobbling = true }) }
         if (android.os.Build.VERSION.SDK_INT >= VISUALIZER_API) item { SwitchRow(OpenTuneIcons.GraphicEq, stringResource(R.string.settings_visualizer), settings.visualizer, { value -> vm.settings { it.copy(visualizer = value) } }, stringResource(R.string.settings_visualizer_text)) }
         if (android.os.Build.VERSION.SDK_INT >= 34) item { SwitchRow(OpenTuneIcons.Waves, stringResource(R.string.settings_bitperfect), settings.bitPerfect, { value -> vm.settings { it.copy(bitPerfect = value) } }, stringResource(R.string.settings_bitperfect_text)) }
-        item { SwitchRow(OpenTuneIcons.Waves, stringResource(R.string.settings_limit_16_bit), settings.limitTo16Bit, { value -> vm.settings { it.copy(limitTo16Bit = value) } }, stringResource(R.string.settings_limit_16_bit_text)) }
         if (state.signedIn) {
             // One rule decides what downloads, so turning one switch on turns the other off.
             item { SwitchRow(OpenTuneIcons.DownloadDone, stringResource(R.string.settings_download_saved), settings.downloadSaved, { value -> vm.settings { it.withDownloadSaved(value) } }, stringResource(R.string.settings_download_saved_text)) }

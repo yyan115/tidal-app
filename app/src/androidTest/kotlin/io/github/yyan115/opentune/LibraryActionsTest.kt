@@ -20,7 +20,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * What a listener with an account does with the library, against the fake TIDAL: radio, mixes and top tracks with and without the filter for AI-generated music,
+ * What a listener with an account does with the library, against the fake TIDAL: radio, mixes and top tracks with and without AI content,
  * the queue saved as a playlist on the account, and playlist folders. The view model ran none of this in the tests before the fake existed.
  */
 @UnstableApi
@@ -35,7 +35,7 @@ class LibraryActionsTest {
     private val queue get() = model.state.value.playback.queue.map(Track::id)
 
     @Before fun prepare() {
-        screen.runOnIdle { model.clearQueue(); model.settings { it.copy(offline = false, welcomeDone = true, downloadSaved = false, hideAiMusic = false, theme = "dark") } }
+        screen.runOnIdle { model.clearQueue(); model.settings { it.copy(offline = false, welcomeDone = true, downloadSaved = false, allowAiContent = true, theme = "dark") } }
         // The view model loads the library by itself when the screen starts, and the tests start after that load.
         screen.waitUntil(30_000) { fake.log.any { it.contains("playlistsAndFavoritePlaylists") } && !model.state.value.syncing }
         // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the shuffled order.
@@ -46,7 +46,7 @@ class LibraryActionsTest {
     }
 
     @After fun clean() {
-        screen.runOnIdle { model.stopPlayback(); model.settings { it.copy(hideAiMusic = false) } }
+        screen.runOnIdle { model.stopPlayback(); model.settings { it.copy(allowAiContent = true) } }
         app.library.clearFavorites(app.library.favorites().map(Track::id))
         app.library.clearCache(fake.userId)
     }
@@ -76,16 +76,63 @@ class LibraryActionsTest {
         }
     }
 
-    @Test fun songsThatTidalMarksAsAiAreLeftOutWhenTheListenerChoseThat() {
+    @Test fun songsThatTidalMarksAsAiAreLeftOutWhileAiContentIsNotAllowed() {
         fake.radio.addAll(listOf(201, 202, 203, 204, 205, 206))
         fake.marked.addAll(listOf(203, 205))
-        screen.runOnIdle { model.settings { it.copy(hideAiMusic = true) } }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
         for (name in kinds) {
             screen.runOnIdle { model.clearQueue() }
             screen.runOnIdle { startRadio(name) }
             screen.waitUntil(30_000) { queue == expectedQueue(name, hide = true) }
             assertTrue("No song of $name is marked: $queue", queue.none { it == "203" || it == "205" })
         }
+    }
+
+    // Songs 502, 504 and 506 are marked as AI-generated.
+    private val mixed = (501..506).map { Track("$it", "Song $it", "Artist", "Album", "5", ai = it % 2 == 0) }
+
+    @Test fun aQueueHoldsEverySongWhileAiContentIsAllowed() {
+        screen.runOnIdle { model.play(mixed, 1) }
+        screen.waitUntil(30_000) { queue == mixed.map(Track::id) }
+        screen.waitUntil(30_000) { model.state.value.playback.track?.id == "502" }
+    }
+
+    @Test fun aQueueTakesNoMarkedSongWhileAiContentIsNotAllowed() {
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        // The chosen song is marked, so the next song that may play starts.
+        screen.runOnIdle { model.play(mixed, 1) }
+        screen.waitUntil(30_000) { queue == listOf("501", "503", "505") }
+        screen.waitUntil(30_000) { model.state.value.playback.track?.id == "503" }
+    }
+
+    @Test fun markedSongsLeaveTheQueueWhenAiContentIsTurnedOff() {
+        screen.runOnIdle { model.play(mixed, 0) }
+        screen.waitUntil(30_000) { queue == mixed.map(Track::id) }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.waitUntil(30_000) { queue == listOf("501", "503", "505") }
+    }
+
+    @Test fun theSongThatPlaysIsSkippedWhenAiContentIsTurnedOff() {
+        screen.runOnIdle { model.play(mixed, 1) }
+        screen.waitUntil(30_000) { model.state.value.playback.track?.id == "502" }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.waitUntil(30_000) { queue == listOf("501", "503", "505") && model.state.value.playback.track?.id == "503" }
+    }
+
+    @Test fun aMarkedSongIsNotQueuedAndTheListenerIsTold() {
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.runOnIdle { model.play(listOf(mixed[0])) }
+        screen.waitUntil(30_000) { queue == listOf("501") }
+        screen.runOnIdle { model.messageShown(); model.queue(mixed[1]) }
+        screen.waitUntil(10_000) { model.state.value.message == "AI content is turned off in Settings" }
+        assertEquals(listOf("501"), queue)
+    }
+
+    @Test fun aListOfOnlyMarkedSongsPlaysNothingAndTheListenerIsTold() {
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.runOnIdle { model.messageShown(); model.playTracks(listOf(mixed[1], mixed[3]), shuffle = false) }
+        screen.waitUntil(10_000) { model.state.value.message == "AI content is turned off in Settings" }
+        assertEquals(emptyList<String>(), queue)
     }
 
     @Test fun anEmptyRadioTellsTheListenerAndPlaysNothing() {

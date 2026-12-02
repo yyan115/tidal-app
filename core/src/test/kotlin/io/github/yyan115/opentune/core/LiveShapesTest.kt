@@ -3,13 +3,12 @@ package io.github.yyan115.opentune.core
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * The parser against answers of the real service, with the text made up and the shape kept (see scripts/sanitize_fixture.py). A fixture written by hand shows
- * what its author expected. These show what the service sent: the kinds of module, the fields of a track, the roles of a credit and the mark for AI-generated
+ * what its author expected. These show what the service sent: the kinds of module, the fields of a track and the mark for AI-generated
  * music. The answers were taken on 2026-11-26.
  */
 class LiveShapesTest {
@@ -20,18 +19,14 @@ class LiveShapesTest {
         val modules = page("artist.json").modules
         assertEquals(
             listOf("ArtistHeader:", "TrackListModule:Top Tracks", "CarouselModule:Featured Albums", "CarouselModule:EP & Singles", "CarouselModule:Compilations",
-                "CarouselModule:Live albums", "CarouselModule:Playlists", "CarouselModule:Videos", "CarouselModule:Appears On", "TrackListModule:Credits",
+                "CarouselModule:Live albums", "CarouselModule:Playlists", "CarouselModule:Videos", "CarouselModule:Appears On",
                 "TextModule:Biography", "CarouselModule:Related Artists", "CarouselModule:Influencers"),
             modules.map { "${it::class.simpleName}:${it.title}" })
     }
 
-    @Test fun theCreditsOfAnArtistPageCarryTheRolesOfTheArtist() {
-        val credits = page("artist.json").modules.filterIsInstance<TrackListModule>().single { it.title == "Credits" }
-        assertEquals("The service names how many credits exist, and the answer holds a few", 1048, credits.total)
-        assertEquals(2, credits.tracks.size)
-        assertEquals("Every credit has its roles", credits.tracks.map { it.id }.toSet(), credits.roles.keys)
-        assertTrue(credits.roles.values.flatten().all { it.isNotBlank() })
-        assertNotNull("The credits can be asked for in more pages", credits.dataPath)
+    @Test fun theCreditsOfAnArtistPageAreLeftOut() {
+        assertTrue("The answer of the service holds a list of credits", raw("artist.json").toString().contains("ITEM_LIST_WITH_ROLES"))
+        assertTrue(page("artist.json").modules.none { it.title == "Credits" })
     }
 
     @Test fun theTopTracksOfAnArtistAreCompleteTracks() {

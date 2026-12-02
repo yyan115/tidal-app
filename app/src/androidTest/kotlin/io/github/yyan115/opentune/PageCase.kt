@@ -17,9 +17,8 @@ object PageFixtures {
     val mixHeader = MixHeader("header", "", release.copy(type = ReleaseType.MIX), "Songs inspired by your listening", "A mix that TIDAL made")
     val artistHeader = ArtistHeader("header", "", release.copy(type = ReleaseType.ARTIST), "", "", "")
     /** [machineEvery] marks every n-th song as AI-generated, from the second one on. */
-    fun list(count: Int, title: String = "", total: Int = count, dataPath: String? = null, showMore: String? = null, numbered: Boolean = false, roles: Boolean = false, machineEvery: Int = 0) =
-        TrackListModule("list", title, songs(count).mapIndexed { index, song -> if (machineEvery > 0 && (index + 1) % machineEvery == 0) song.copy(ai = true) else song }, numbered, showMore, dataPath, total,
-            if (roles) songs(count).associate { it.id to listOf("Producer", "Composer", "Lyricist", "Piano", "Vocalist", "Mixing engineer", "Mastering engineer") } else emptyMap())
+    fun list(count: Int, title: String = "", total: Int = count, dataPath: String? = null, showMore: String? = null, numbered: Boolean = false, machineEvery: Int = 0) =
+        TrackListModule("list", title, songs(count).mapIndexed { index, song -> if (machineEvery > 0 && (index + 1) % machineEvery == 0) song.copy(ai = true) else song }, numbered, showMore, dataPath, total)
     fun page(vararg modules: PageModule) = PageData("page", "Page", modules.toList())
 }
 

@@ -60,6 +60,23 @@ class SettingsPagesTest {
         assertTrue(top("Listening statistics") < top("Back up data"))
     }
 
+    @Test fun everyPageThatOpensFromSettingsHasItsTitleAtTheSamePlaceAndIsNamedAfterItsRow() {
+        // Listening statistics has a button on the line of its title, and the other pages have none. The title sits at the same place on all of them.
+        val places = linkedMapOf<String, androidx.compose.ui.geometry.Rect>()
+        for (row in listOf("Theme", "Listening statistics", "Avoid repeats", "Licenses")) {
+            scrollTo(row)
+            compose.onNode(hasText(row) and hasClickAction()).performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("page-title").assertTextEquals(row)
+            places[row] = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        }
+        assertEquals("The titles start at the same height: $places", 1, places.values.map { it.top }.toSet().size)
+        assertEquals("The titles are as tall as each other: $places", 1, places.values.map { it.height }.toSet().size)
+        assertEquals("The titles start at the same distance from the edge: $places", 1, places.values.map { it.left }.toSet().size)
+    }
+
     @Test fun theVersionLineSaysPrereleaseUntilTheFirstFullRelease() {
         scrollTo("Licenses")
         val shown = if (AppVersion.isPrerelease(BuildConfig.VERSION_NAME)) "${BuildConfig.VERSION_NAME} (prerelease)" else BuildConfig.VERSION_NAME

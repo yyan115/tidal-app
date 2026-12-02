@@ -36,11 +36,12 @@ class TrackMenuRowsTest {
     private var downloadUri: Uri? = null
 
     @Before fun prepare() {
-        compose.runOnIdle { model.clearQueue(); model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) } }
+        compose.runOnIdle { model.clearQueue(); model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, allowAiContent = true) } }
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @After fun clean() {
+        compose.runOnIdle { model.settings { it.copy(allowAiContent = true) } }
         saved.forEach(app.library::removeLocal)
         downloadUri?.let(app.downloadFiles::delete)
     }
@@ -66,6 +67,26 @@ class TrackMenuRowsTest {
     private fun rows(present: List<Int>, absent: List<Int>) {
         for (id in present) compose.onAllNodes(hasText(text(id)) and hasClickAction()).assertCountEquals(1)
         for (id in absent) compose.onAllNodesWithText(text(id)).assertCountEquals(0)
+    }
+
+    @Test fun aSongThatMayNotPlayHasNoRowThatWouldPlayIt() {
+        val file = File(app.filesDir, "menu-marked.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track("local:menu-marked", "Menu Marked", "Menu Artist", "Menu Album", durationMs = 30_000, localUri = Uri.fromFile(file).toString(), quality = "FLAC", ai = true)
+        app.library.save(track); saved += track.id
+        compose.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        openMenuOf("Menu Marked")
+        rows(present = listOf(R.string.track_save, R.string.playlist_add, R.string.track_details, R.string.track_remove_file),
+            absent = listOf(R.string.track_play_next, R.string.track_add_queue, R.string.action_download, R.string.track_radio))
+    }
+
+    @Test fun aMarkedSongKeepsEveryRowWhileAiContentIsAllowed() {
+        val file = File(app.filesDir, "menu-marked.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track("local:menu-marked", "Menu Marked", "Menu Artist", "Menu Album", durationMs = 30_000, localUri = Uri.fromFile(file).toString(), quality = "FLAC", ai = true)
+        app.library.save(track); saved += track.id
+        openMenuOf("Menu Marked")
+        rows(present = listOf(R.string.track_save, R.string.track_play_next, R.string.track_add_queue, R.string.playlist_add, R.string.track_details, R.string.track_remove_file), absent = emptyList())
     }
 
     @Test fun aFileOnTheDeviceHasNoRowForTheServiceAndCanBeRemovedFromTheLibrary() {

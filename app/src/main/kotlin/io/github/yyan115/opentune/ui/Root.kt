@@ -157,9 +157,14 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                         IconButton(onClick = { settings = true }) { Icon(OpenTuneIcons.Settings, stringResource(R.string.nav_settings), Modifier.size(22.dp)) }
                     }
                 }
-                if (!inDetail || settings || downloadQueue) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = if (settingsPageOpen == SettingsPage.Statistics || downloadQueue) 8.dp else 24.dp, top = if (largeText) 2.dp else 6.dp, bottom = 14.dp),
+                // The title line of a page that opens from another page has the height of a button, whether or not a button stands on it. So the title of
+                // every such page sits at the same place. The space that surrounds the text of a main page lies inside that height here.
+                val subPage = settingsPageOpen != null || downloadQueue
+                if (!inDetail || settings || downloadQueue) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = if (settingsPageOpen == SettingsPage.Statistics || downloadQueue) 8.dp else 24.dp,
+                    top = if (largeText) 2.dp else if (subPage) 0.dp else 6.dp, bottom = if (subPage && !largeText) 2.dp else 14.dp)
+                    .then(if (subPage) Modifier.heightIn(min = LocalMinimumInteractiveComponentSize.current) else Modifier),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f),
+                    Text(title, Modifier.weight(1f).testTag("page-title"),
                         style = if (largeText || settingsPageOpen != null || downloadQueue) AppFonts.title(30, 38) else if (destination == Destination.Home && !settings) AppFonts.title(52, 58) else AppFonts.title(44, 50))
                     // The explanation of the statistics sits on the line of the title.
                     if (settingsPageOpen == SettingsPage.Statistics) IconButton(onClick = { statsInfo = true }) { Icon(OpenTuneIcons.Info, stringResource(R.string.stats_info_label)) }
@@ -229,19 +234,20 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         val track = state.current(listed)
         AppSheet(onDismissRequest = { trackMenu = null; playlistPosition = null }) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TrackArtwork(track, null, Modifier.size(52.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
                         Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
-                    IconButton(onClick = { trackMenu = null }) { Icon(OpenTuneIcons.Close, stringResource(R.string.track_menu_close)) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 val saved = state.favorites.any { it.id == track.id }
+                // A track that may not play has no action that would play or download it. Saving, playlists, its pages, its credits and sharing stay.
+                val blocked = io.github.yyan115.opentune.core.AiContent.blocked(track, state.settings.allowAiContent)
                 SettingRow(if (saved) OpenTuneIcons.Favorite else OpenTuneIcons.FavoriteBorder, if (saved) stringResource(R.string.track_unsave) else stringResource(R.string.track_save), onClick = { vm.favorite(track); trackMenu = null })
-                SettingRow(OpenTuneIcons.PlaylistPlay, stringResource(R.string.track_play_next), onClick = { vm.queue(track, true); trackMenu = null })
-                SettingRow(OpenTuneIcons.QueueMusic, stringResource(R.string.track_add_queue), onClick = { vm.queue(track); trackMenu = null })
+                if (!blocked) SettingRow(OpenTuneIcons.PlaylistPlay, stringResource(R.string.track_play_next), onClick = { vm.queue(track, true); trackMenu = null })
+                if (!blocked) SettingRow(OpenTuneIcons.QueueMusic, stringResource(R.string.track_add_queue), onClick = { vm.queue(track); trackMenu = null })
                 SettingRow(OpenTuneIcons.PlaylistAdd, stringResource(R.string.playlist_add), onClick = { addToPlaylist = track; trackMenu = null })
                 state.detail?.takeIf { vm.canEdit(it) }?.let { release ->
                     playlistPosition?.let { position ->
@@ -252,7 +258,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                         })
                     }
                 }
-                if (!track.onDevice) SettingRow(OpenTuneIcons.Download, stringResource(R.string.action_download), onClick = {
+                if (!track.onDevice && !blocked) SettingRow(OpenTuneIcons.Download, stringResource(R.string.action_download), onClick = {
                     askPermissions()
                     vm.download(track); trackMenu = null
                 })
@@ -263,12 +269,12 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                     openRelease(Release(track.artistId, track.artist.substringBefore(","), "", type = ReleaseType.ARTIST)); trackMenu = null
                 })
                 if (!track.isFile && state.signedIn && !state.settings.offline) {
-                    SettingRow(OpenTuneIcons.Radio, stringResource(R.string.track_radio), onClick = { vm.playTrackRadio(track); trackMenu = null })
+                    if (!blocked) SettingRow(OpenTuneIcons.Radio, stringResource(R.string.track_radio), onClick = { vm.playTrackRadio(track); trackMenu = null })
                     SettingRow(OpenTuneIcons.Info, stringResource(R.string.album_credits), onClick = { vm.showCredits("track", track.id, "${track.title} · ${track.artist}"); trackMenu = null })
                 }
                 if (!track.isFile) SettingRow(OpenTuneIcons.Share, stringResource(R.string.track_share), onClick = {
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "https://tidal.com/browse/track/${track.id}"), resources.getString(R.string.track_share_title))); trackMenu = null
+                        .putExtra(Intent.EXTRA_TEXT, io.github.yyan115.opentune.core.ShareLink.track(track.id)), resources.getString(R.string.track_share_title))); trackMenu = null
                 })
                 val stored = state.local.firstOrNull { it.id == track.id } ?: track.takeIf(Track::onDevice)
                 if (stored != null) SettingRow(OpenTuneIcons.Info, stringResource(R.string.track_details), onClick = { detailsTrack = stored; trackMenu = null })

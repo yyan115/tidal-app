@@ -12,7 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** An arrow after an action means that it opens a page. "View all" opens one, and "Clear", "Shuffle" and "New playlist" do not. */
+/** An arrow after an action means that it opens a page. "View all" opens one, and "Clear" and "New playlist" do not. */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SectionActionsTest {
@@ -34,7 +34,7 @@ class SectionActionsTest {
         compose.onAllNodes(hasTestTag("section-arrow"), useUnmergedTree = true).assertCountEquals(compose.onAllNodesWithText("View all").fetchSemanticsNodes().size)
     }
 
-    @Test fun newPlaylistAndShuffleHaveNoArrow() {
+    @Test fun newPlaylistHasNoArrow() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
         val songs = (1..2).map { io.github.yyan115.opentune.core.Track("local:arrow-$it", "Arrow Song $it", "Arrow test", "Local", durationMs = 30_000, localUri = "content://arrow/$it") }
         songs.forEach(app.library::save)
@@ -42,7 +42,7 @@ class SectionActionsTest {
         try {
             scenario = ActivityScenario.launch(MainActivity::class.java)
             compose.waitUntil(15_000) { compose.onAllNodesWithText("New playlist").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitUntil(15_000) { compose.onAllNodesWithText("Shuffle").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("shuffle-all").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodes(hasTestTag("section-arrow"), useUnmergedTree = true).assertCountEquals(0)
         } finally { songs.forEach { app.library.removeLocal(it.id) } }
     }

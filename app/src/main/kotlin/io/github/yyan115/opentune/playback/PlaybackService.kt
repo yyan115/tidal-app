@@ -121,7 +121,7 @@ class PlaybackService : MediaLibraryService() {
                 AudioSpectrum.sinks++
                 fun output(floatSamples: Boolean) = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(floatSamples)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
-                return OutputSink(output(true), output(false), useInteger = { app.settings.state.value.limitTo16Bit || (Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect) })
+                return OutputSink(output(true), output(false), useInteger = { Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect })
             }
 
             // The renderer of the phone's decoder asks for float samples for every song. Ours asks only for the songs that need them.
@@ -131,7 +131,7 @@ class PlaybackService : MediaLibraryService() {
                 super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, audioSink, eventHandler, eventListener, out)
                 val index = out.indexOfFirst { it.javaClass == androidx.media3.exoplayer.audio.MediaCodecAudioRenderer::class.java }
                 if (index >= 0 && audioSink is OutputSink) out[index] = OpenTuneAudioRenderer(context, androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(context),
-                    mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink, listenerLimit = { app.settings.state.value.limitTo16Bit })
+                    mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink)
             }
         }
         player = ExoPlayer.Builder(this, renderers)
@@ -144,6 +144,10 @@ class PlaybackService : MediaLibraryService() {
         player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
         player.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder() }
+            // A queue can come from the app, from a car, from a headset or from the last session. Whatever its origin, it holds no track that the listener does not allow.
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED && !app.settings.state.value.allowAiContent) player.removeAiItems()
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 backoff.reset()
                 finishListening()
@@ -184,7 +188,7 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         app.sources.onGains = { id -> Handler(Looper.getMainLooper()).post { if (player.currentMediaItem?.mediaId == id) applyNormalization() } }
-        scope.launch { app.settings.state.collect { AudioSpectrum.enabled = it.visualizer; applyNormalization(); applyEqualizer(); applyBitPerfect() } }
+        scope.launch { app.settings.state.collect { AudioSpectrum.enabled = it.visualizer; applyNormalization(); applyEqualizer(); applyBitPerfect(); if (!it.allowAiContent) player.removeAiItems() } }
         scope.launch { runCatching { app.scrobbler.flush() } }
         // The position moves without an event, so it is written about every ten seconds while the player plays.
         scope.launch { while (true) { delay(10_000); if (player.isPlaying) saveQueue(wait = false) } }

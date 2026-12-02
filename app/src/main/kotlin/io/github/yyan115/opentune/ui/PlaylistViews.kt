@@ -116,10 +116,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
     val results = (if (text.isBlank()) state.favorites + state.local else local + remote).distinctBy(Track::id).filter { playlist.isDevicePlaylist || !it.isFile }
     AppSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.playlist_add_songs), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onClose) { Text(stringResource(R.string.action_done)) }
-            }
+            Text(stringResource(R.string.playlist_add_songs), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp), style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).testTag("add-songs-search"), singleLine = true,
                 placeholder = { Text(stringResource(R.string.search_hint)) }, leadingIcon = { Icon(OpenTuneIcons.Search, null) },
                 trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(OpenTuneIcons.Close, stringResource(R.string.search_clear)) } },
@@ -133,6 +130,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
                                 if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
                                 Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

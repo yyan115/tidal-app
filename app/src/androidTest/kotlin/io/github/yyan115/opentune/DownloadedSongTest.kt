@@ -73,7 +73,7 @@ class DownloadedSongTest {
         compose.onNodeWithContentDescription("Track options").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(downloadRow).assertExists()
-        compose.onNodeWithContentDescription("Close track options").performClick()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isEmpty() }
         finishTheDownload()
         compose.onNodeWithContentDescription("Track options").performClick()

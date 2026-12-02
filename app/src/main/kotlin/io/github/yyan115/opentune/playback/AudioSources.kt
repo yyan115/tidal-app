@@ -96,6 +96,7 @@ class AudioSources(private val app: OpenTuneApp) {
             .setExtras(android.os.Bundle().apply {
                 putString("track", io.github.yyan115.opentune.core.JsonCodec.encodeTrack(track).toString())
                 if (manual) putBoolean(MANUAL_EXTRA, true)
+                if (track.ai) putBoolean(AI_EXTRA, true)
             }).build())
 
     fun manifestUri(stream: StreamInfo): String = "data:application/dash+xml;base64," + Base64.getEncoder().encodeToString(

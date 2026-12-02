@@ -29,12 +29,14 @@ class DownloadAllTest {
 
     private fun songs(count: Int, onDevice: Int = 0) = (1..count).map { Track("tidal-$it", "Song $it", "Artist", "Album", localUri = if (it <= onDevice) "content://stored/$it" else null) }
 
-    private fun show(tracks: List<Track>, compact: Boolean = false) {
-        compose.setContent { OpenTuneTheme("dark") { DownloadAllButton(tracks = { tracks }, onDownload = { started += it.id }, compact = compact) } }
+    private fun show(tracks: List<Track>, aiAllowed: Boolean = true) {
+        compose.setContent { OpenTuneTheme("dark") { androidx.compose.runtime.CompositionLocalProvider(io.github.yyan115.opentune.ui.LocalAiGate provides io.github.yyan115.opentune.ui.AiGate(aiAllowed)) {
+            DownloadAllButton(tracks = { tracks }, onDownload = { started += it.id })
+        } } }
     }
 
-    @Test fun theCompactButtonOfAListHeaderAsksAboutTheWholeListAndSkipsWhatIsOnTheDevice() {
-        show(songs(600, onDevice = 40), compact = true)
+    @Test fun aLongListAsksAboutTheWholeListAndSkipsWhatIsOnTheDevice() {
+        show(songs(600, onDevice = 40))
         compose.onNodeWithTag("download-all").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Download 560 songs?").assertExists()
@@ -45,11 +47,29 @@ class DownloadAllTest {
         assertTrue("The songs that were on the device are left out", started.none { it in (1..40).map { n -> "tidal-$n" } })
     }
 
-    @Test fun theCompactButtonStartsAShortListAtOnce() {
-        show(songs(4), compact = true)
+    @Test fun aShortListStartsAtOnce() {
+        show(songs(4))
         compose.onNodeWithTag("download-all").performClick()
         compose.waitForIdle()
         assertEquals(4, started.size)
+    }
+
+    @Test fun songsThatMayNotPlayAreLeftOutOfTheDownload() {
+        // Every third song is marked as AI-generated: 4 of 12.
+        val list = songs(12).mapIndexed { index, song -> if (index % 3 == 0) song.copy(ai = true) else song }
+        show(list, aiAllowed = false)
+        compose.onNodeWithTag("download-all").performClick()
+        compose.waitForIdle()
+        assertEquals("Eight songs start without a question", 8, started.size)
+        assertTrue(started.none { id -> list.first { it.id == id }.ai })
+    }
+
+    @Test fun markedSongsAreDownloadedWhileAiContentIsAllowed() {
+        val list = songs(6).mapIndexed { index, song -> if (index % 3 == 0) song.copy(ai = true) else song }
+        show(list)
+        compose.onNodeWithTag("download-all").performClick()
+        compose.waitForIdle()
+        assertEquals(6, started.size)
     }
 
     @Test fun tenSongsStartAtOnceWithoutAQuestion() {

@@ -441,15 +441,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Plays [tracks] from [index]. While shuffle is on, the tracks after the first one play in random order.
      * [shuffle] turns shuffle on or off first. Without it, shuffle stays as it is.
      */
-    fun play(tracks: List<Track>, index: Int = 0, source: String = "", shuffle: Boolean? = null) {
-        if (tracks.isEmpty()) return
+    fun play(list: List<Track>, index: Int = 0, source: String = "", shuffle: Boolean? = null) {
+        if (list.isEmpty()) return
+        // While AI content is not allowed, a marked track is left out of the queue, and one that was chosen gives its place to the next track that may play.
+        val start = AiContent.startIndex(list, index, aiAllowed) ?: run { aiContentIsOff(); return }
+        val tracks = AiContent.playable(list, aiAllowed)
         preferences.edit().putString("source", source).apply()
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
         val player = controller ?: run { notify(app.getString(R.string.notify_service_starting)); return }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
         if (shuffle != null && player.shuffleModeEnabled != shuffle) player.shuffleModeEnabled = shuffle
         val shuffled = shuffle ?: player.shuffleModeEnabled
-        val start = index.coerceIn(tracks.indices)
         // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
         val queue = if (shuffled) listOf(tracks[start]) + tracks.filterIndexed { position, _ -> position != start } else tracks
         player.setMediaItems(queue.map(app.sources::unresolved), if (shuffled) 0 else start, 0)
@@ -500,6 +502,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
     fun toggleRepeat() { controller?.let { it.repeatMode = (it.repeatMode + 1) % 3 } }
     fun queue(track: Track, next: Boolean = false) {
+        if (AiContent.blocked(track, aiAllowed)) { aiContentIsOff(); return }
         val player = controller ?: return
         if (player.mediaItemCount == 0) { play(listOf(track)); return }
         // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after the tracks that were added before it.
@@ -606,6 +609,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun download(track: Track, quiet: Boolean = false) = viewModelScope.launch {
+        // A track that may not play is not downloaded either, whichever rule or button asked for it.
+        if (AiContent.blocked(track, aiAllowed)) { if (!quiet) aiContentIsOff(); return@launch }
         if (track.onDevice || withContext(Dispatchers.IO) { app.library.get(track.id)?.onDevice == true }) { if (!quiet) notify(app.getString(R.string.notify_already_local)); return@launch }
         if (!app.tidal.signedIn) { if (!quiet) notify(app.getString(R.string.notify_download_sign_in)); return@launch }
         if (ui.value.settings.offline) { if (!quiet) notify(app.getString(R.string.notify_download_offline)); return@launch }
@@ -782,7 +787,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!state.settings.autoplay || !state.signedIn || state.settings.offline || last.isFile) return
         viewModelScope.launch {
             val known = state.playback.queue.map(Track::id).toSet()
-            val similar = try { RepeatPolicy.dropRecent(hideAi(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, Track::id, recentlyPlayed()) }
+            val similar = try { RepeatPolicy.dropRecent(playable(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, Track::id, recentlyPlayed()) }
             catch (error: Exception) { if (error is CancellationException) throw error; return@launch }
             if (similar.isEmpty()) return@launch
             val first = player.mediaItemCount
@@ -792,8 +797,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Leaves out the tracks that TIDAL marks as AI-generated, when the listener chose that. Radio, mixes and the music that follows the queue use it. */
-    private fun hideAi(tracks: List<Track>) = AiFilter.tracks(tracks, ui.value.settings.hideAiMusic)
+    private val aiAllowed get() = ui.value.settings.allowAiContent
+
+    /** The tracks that may play. Radio, mixes and the music that follows the queue take only these. */
+    private fun playable(tracks: List<Track>) = AiContent.playable(tracks, aiAllowed)
+
+    /** Tells the listener why a track that TIDAL marks as AI-generated does not play. */
+    fun aiContentIsOff() = notify(app.getString(R.string.notify_ai_off))
 
     /** The ids of the tracks that played within the window of the avoid repeats setting. Empty when the setting is off. */
     private suspend fun recentlyPlayed(): Set<String> {
@@ -802,24 +812,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playTrackRadio(track: Track) = accountAction {
-        val radio = RepeatPolicy.dropRecent(hideAi(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id }, Track::id, recentlyPlayed())
+        val radio = RepeatPolicy.dropRecent(playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id }, Track::id, recentlyPlayed())
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_track)) else play(listOf(track) + radio)
     }
     fun playArtistRadio(artistId: String) = accountAction {
-        val radio = RepeatPolicy.dropRecent(hideAi(app.tidal.artistRadio(artistId)), Track::id, recentlyPlayed())
+        val radio = RepeatPolicy.dropRecent(playable(app.tidal.artistRadio(artistId)), Track::id, recentlyPlayed())
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_artist)) else play(radio)
     }
     fun playArtistTopTracks(artistId: String, shuffle: Boolean = false) = accountAction {
-        val tracks = hideAi(app.tidal.artistTopTracks(artistId))
+        val tracks = playable(app.tidal.artistTopTracks(artistId))
         if (tracks.isEmpty()) notify(app.getString(R.string.notify_artist_empty)) else playTracks(tracks, shuffle)
     }
     fun playMix(mixId: String, shuffle: Boolean = false) = accountAction {
-        val tracks = hideAi(app.tidal.mixTracks(mixId))
+        val tracks = playable(app.tidal.mixTracks(mixId))
         if (tracks.isEmpty()) notify(app.getString(R.string.notify_mix_empty)) else playTracks(tracks, shuffle)
     }
     /** Plays [tracks] from the first one, or shuffled from a random one. Playing in order leaves shuffle as it is. */
-    fun playTracks(tracks: List<Track>, shuffle: Boolean, source: String = "") {
-        if (tracks.isEmpty()) return
+    fun playTracks(list: List<Track>, shuffle: Boolean, source: String = "") {
+        if (list.isEmpty()) return
+        val tracks = playable(list)
+        if (tracks.isEmpty()) { aiContentIsOff(); return }
         play(tracks, if (shuffle) tracks.indices.random() else 0, source, if (shuffle) true else null)
     }
 

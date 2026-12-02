@@ -17,6 +17,7 @@ import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.DownloadWorker
 import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -59,6 +60,22 @@ class DownloadQueueTest {
         compose.onAllNodes(entry).onFirst().performClick()
         // The page slides in, and on a slow device the first frames after the tap show it outside the screen.
         compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess }
+    }
+
+    @Test fun theTitleOfTheQueuePageSitsWhereTheTitleOfAPageOfSettingsSits() {
+        openTheQueue()
+        compose.onNodeWithTag("page-title").assertTextEquals("Download queue")
+        val queue = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Licenses"))
+        compose.onNode(hasText("Licenses") and hasClickAction()).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isEmpty() }
+        val licenses = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
+        assertEquals("The two titles start at the same height", licenses.top, queue.top, 0.5f)
+        assertEquals("The two titles start at the same distance from the edge", licenses.left, queue.left, 0.5f)
     }
 
     @Test fun cancelAllStopsEveryWaitingDownloadAfterTheListenerAnswers() {

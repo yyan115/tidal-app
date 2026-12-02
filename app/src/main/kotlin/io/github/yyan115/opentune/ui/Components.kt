@@ -1,8 +1,11 @@
 package io.github.yyan115.opentune.ui
 
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import io.github.yyan115.opentune.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,6 +40,7 @@ import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
+import io.github.yyan115.opentune.core.AiContent
 import io.github.yyan115.opentune.core.ArtworkSize
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
@@ -100,23 +105,66 @@ private fun placeholderBrush(seed: String?): Brush {
 fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false) =
     Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large)
 
-/** Marks a file that the listener added from the device. A TIDAL track carries no mark, because TIDAL is what the app is for. */
+/** A small outlined tag that stands before the artist of a track or of a release. */
 @Composable
-fun LocalBadge(modifier: Modifier = Modifier) {
-    Text(stringResource(R.string.label_local).uppercase(), modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+private fun Tag(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
         fontFamily = AppFonts.body, fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Marks a file that the listener added from the device. A TIDAL track carries no mark, because TIDAL is what the app is for. */
+@Composable
+fun LocalBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_local).uppercase(), modifier)
+
+/** Marks a track or an album that TIDAL marks as AI-generated. The tag shows whether or not the listener allows AI content. */
+@Composable
+fun AiBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
+
+/**
+ * Whether the listener allows AI content, and what tells them why a marked track does not play. The app provides it once, so every list of tracks
+ * and of releases follows the same rule.
+ */
+class AiGate(val allowed: Boolean = true, val onBlocked: () -> Unit = {})
+
+val LocalAiGate = compositionLocalOf { AiGate() }
+
+/** The opacity of a track or a release that may not play. Material gives this value to the content of a disabled control. */
+const val BLOCKED_ALPHA = 0.38f
+
+/**
+ * Marks a track or a release that may not play as not available, for a screen reader and for the tests, and gives the reason as its state.
+ * What is not available is drawn dimmed on purpose, as a disabled control is.
+ */
+fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier =
+    if (blocked) testTag("ai-blocked").semantics { disabled(); stateDescription = reason } else this
+
+/** What a tap on a release does, and whether the release is not available, with the reason. */
+class ReleaseAccess(val onClick: () -> Unit, val blocked: Boolean, val reason: String)
+
+/**
+ * The access to [release]: a tap opens it with [onClick]. While the listener does not allow AI content, a release that TIDAL marks as AI-generated
+ * does not open, and a tap tells why, as it does for a track.
+ */
+@Composable
+fun accessTo(release: Release, onClick: () -> Unit): ReleaseAccess {
+    val gate = LocalAiGate.current
+    val blocked = AiContent.blocked(release, gate.allowed)
+    return ReleaseAccess(if (blocked) gate.onBlocked else onClick, blocked, stringResource(R.string.notify_ai_off))
+}
+
+/** Makes a card or a row of a release respond to a tap, and greys it out when it is not available. */
+fun Modifier.opens(access: ReleaseAccess): Modifier =
+    clickable(onClick = access.onClick).notAvailableIf(access.blocked, access.reason).then(if (access.blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier)
+
 /** The title of a section, with an action on its right. [arrow] is true when the action opens a page, and false when it does something where it stands. */
 @Composable
-fun SectionTitle(title: String, action: String? = null, arrow: Boolean = false, trailing: (@Composable () -> Unit)? = null, onAction: () -> Unit = {}) {
+fun SectionTitle(title: String, action: String? = null, arrow: Boolean = false, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = AppFonts.title(27, 32))
         if (action != null) TextButton(onClick = onAction) {
             Text(action, style = MaterialTheme.typography.labelMedium)
             if (arrow) { Spacer(Modifier.width(7.dp)); Icon(OpenTuneIcons.ArrowForward, null, Modifier.size(16.dp).testTag("section-arrow")) }
         }
-        trailing?.invoke()
     }
 }
 
@@ -157,25 +205,27 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/**
- * A track in a list. Swiping the row to the right queues the track, unless [swipeToQueue] is false or the app gives no queue action.
- * [detail] is a third line under the artist, such as the roles that an artist had on a track in a list of credits.
- */
+/** A track in a list. Swiping the row to the right queues the track, unless [swipeToQueue] is false or the app gives no queue action. */
 @Composable
-fun TrackRow(track: Track, playing: Boolean = false, onPlay: () -> Unit, onMenu: () -> Unit, index: Int? = null, swipeToQueue: Boolean = true, detail: String? = null) {
+fun TrackRow(track: Track, playing: Boolean = false, onPlay: () -> Unit, onMenu: () -> Unit, index: Int? = null, swipeToQueue: Boolean = true) {
+    // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its menu stays, because saving and sharing still work.
+    val gate = LocalAiGate.current
+    if (AiContent.blocked(track, gate.allowed)) { TrackRowContent(track, false, gate.onBlocked, onMenu, index, blocked = true); return }
     val queue = LocalQueueTrack.current
-    if (!swipeToQueue || queue == null) { TrackRowContent(track, playing, onPlay, onMenu, index, detail); return }
-    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = { queue(track, false) }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, detail) }
+    if (!swipeToQueue || queue == null) { TrackRowContent(track, playing, onPlay, onMenu, index); return }
+    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = { queue(track, false) }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index) }
 }
 
 @Composable
-private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, index: Int?, detail: String?) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, index: Int?, blocked: Boolean = false) {
+    // The menu button keeps its full strength, because it still works.
+    val grey = if (blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier
+    Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).notAvailableIf(blocked, stringResource(R.string.notify_ai_off)).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (index != null) Text("%02d".format(index + 1), Modifier.widthIn(min = 32.dp), fontFamily = AppFonts.mono, fontSize = 10.sp,
+        if (index != null) Text("%02d".format(index + 1), grey.widthIn(min = 32.dp), fontFamily = AppFonts.mono, fontSize = 10.sp,
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        else TrackArtwork(track, null, Modifier.size(48.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+        else TrackArtwork(track, null, grey.size(48.dp))
+        Column(grey.weight(1f).padding(horizontal = 14.dp)) {
             Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -184,25 +234,52 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
                     Text("E", Modifier.padding(end = 6.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp)).padding(horizontal = 3.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
+                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
                 if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
                 else if (track.onDevice) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(track.artist, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (detail != null) Text(detail, Modifier.padding(top = 2.dp).testTag("track-detail"), fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp,
-                color = MaterialTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onMenu) { Icon(OpenTuneIcons.MoreVert, stringResource(R.string.track_options, track.title), Modifier.size(20.dp)) }
     }
 }
 
+/**
+ * The actions above a list of tracks: Play, Shuffle and what [trailing] adds, such as Download. Every list of tracks has this one row, so an action has
+ * the same place and the same look on an album, a playlist, a mix, an artist, the saved tracks and the tracks of the device.
+ */
+@Composable
+fun TrackListActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    shuffleLabel: String = stringResource(R.string.album_shuffle), trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        TuneButton(onClick = onPlay, modifier = Modifier.weight(1f).testTag("play-all"), enabled = enabled) {
+            Icon(OpenTuneIcons.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.action_play))
+        }
+        TuneTonalButton(onClick = onShuffle, modifier = Modifier.testTag("shuffle-all"), enabled = enabled) { Icon(OpenTuneIcons.Shuffle, shuffleLabel) }
+        trailing()
+    }
+}
+
+/** The head of a list of tracks that has no page of its own, such as the saved tracks: how many tracks it holds, and the row of actions. */
+@Composable
+fun TrackListHeader(count: Int, onPlay: () -> Unit, onShuffle: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp)) {
+        Text(pluralStringResource(R.plurals.track_count, count, count), Modifier.testTag("track-count"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TrackListActions(onPlay, onShuffle, Modifier.padding(top = 12.dp), enabled = count > 0, trailing = trailing)
+    }
+}
+
 @Composable
 fun ReleaseCard(release: Release, onClick: () -> Unit) {
-    Column(Modifier.width(152.dp).clickable(onClick = onClick).padding(4.dp)) {
+    Column(Modifier.width(152.dp).opens(accessTo(release, onClick)).padding(4.dp)) {
         Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
         Text(release.title, Modifier.padding(top = 10.dp), fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 3.dp), fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (release.ai) AiBadge(Modifier.padding(end = 6.dp))
+            Text(release.artist.ifBlank { release.subtitle }, fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

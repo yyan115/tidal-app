@@ -21,7 +21,6 @@
     <string name="action_save">Save</string>
     <string name="action_create">Create</string>
     <string name="action_delete">Delete</string>
-    <string name="action_done">Done</string>
     <string name="action_retry">Retry</string>
     <string name="action_remove">Remove</string>
     <string name="action_rename">Rename</string>
@@ -43,8 +42,8 @@
     <string name="label_artists">Artists</string>
     <string name="label_playlists">Playlists</string>
     <string name="label_videos">Videos</string>
-    <string name="action_shuffle">Shuffle</string>
     <string name="label_local">Local</string>
+    <string name="label_ai">AI</string>
 
     <!-- Navigation -->
     <string name="nav_search">Search</string>
@@ -224,7 +223,6 @@
     </plurals>
     <string name="downloads_cancel_all_text">Finished downloads stay on the device.</string>
     <string name="downloads_keep">Keep</string>
-    <string name="track_menu_close">Close track options</string>
     <string name="track_play_next">Play next</string>
     <string name="track_add_queue">Add to queue</string>
     <string name="track_move_up">Move up</string>
@@ -319,7 +317,6 @@
     <string name="source_sample_rate">Sample rate</string>
     <string name="source_output">Output</string>
     <string name="source_output_blocked">%1$d-bit not supported on this phone</string>
-    <string name="source_output_limited">16-bit, as set in Settings</string>
     <string name="source_label">SOURCE</string>
     <string name="eq_title">Equalizer</string>
     <string name="eq_unavailable">This device has no equalizer that OpenTune can use</string>
@@ -409,7 +406,6 @@
     <string name="download_notification_progress">%1$d%% downloaded</string>
 
     <!-- Settings -->
-    <string name="appearance_title">Appearance</string>
     <string name="licenses_entry">%1$s · %2$s</string>
     <string name="licenses_ofl">SIL Open Font License 1.1</string>
     <string name="licenses_apache">Apache License 2.0</string>
@@ -426,10 +422,7 @@
     <string name="settings_off">Off</string>
     <string name="settings_on">On</string>
     <string name="settings_bitperfect">Bit-perfect USB output</string>
-    <string name="settings_hide_ai">Hide AI-generated music</string>
-    <string name="settings_hide_ai_text">In search, on pages and in radio</string>
-    <string name="settings_limit_16_bit">16-bit output</string>
-    <string name="settings_limit_16_bit_text">Plays 24-bit songs as 16-bit, for phones that play them wrongly.</string>
+    <string name="settings_allow_ai">Allow AI content</string>
     <string name="settings_bitperfect_text">Sends audio to a USB DAC without resampling. Requires Android 14 or later.</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
@@ -564,6 +557,7 @@
     <string name="notify_service_starting">The audio service is starting. Try again in a moment.</string>
     <string name="notify_plays_next">Plays next</string>
     <string name="notify_added_queue">Added to queue</string>
+    <string name="notify_ai_off">AI content is turned off in Settings</string>
     <string name="notify_track_not_saved">The track could not be saved. Check available storage and try again.</string>
     <plurals name="notify_favorites_refused">
         <item quantity="one">TIDAL did not accept %1$d saved track</item>
