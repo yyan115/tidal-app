@@ -47,19 +47,30 @@ class ControlRulesTest {
 
     private fun linesWith(vararg parts: String) = sources.flatMap { file -> file.readLines().filter { line -> parts.all(line::contains) }.map { file.name } }.distinct()
 
-    @Test fun playAndShuffleOfAListAreOneRowOfButtons() {
-        // Play and Shuffle above a list of tracks come from the one row of actions, so they have the same place and look on every list.
+    private fun uses(name: String) = sources.sumOf { file -> Regex("""(?<!fun )\b$name\(""").findAll(file.readText()).count() }
+
+    @Test fun theActionsOfAListOfTracksHaveTwoLooksAndEachHasOnePlace() {
+        // A page with a cover, such as an album or a playlist, has the row of Play, Shuffle and Download buttons. A list inside a tab, such as the
+        // saved tracks, has its title with small icons. Both come from one component each, so an action looks the same wherever that kind of list is.
         assertEquals("Only the row of actions has the Play button of a list", listOf("Components.kt"), linesWith("R.string.action_play"))
-        assertEquals("Only the row of actions and the shuffle switch of the player have a Shuffle button",
-            listOf("Components.kt", "GalleryPlayer.kt"), linesWith("Button(", "OpenTuneIcons.Shuffle"))
-        val rows = sources.sumOf { file -> Regex("""\bTrackList(Actions|Header)\(""").findAll(file.readText()).count() }
-        assertTrue("The lists of tracks use the row of actions: $rows uses", rows >= 8)
+        // A Shuffle icon with a name is a control. The icon of a row of Settings and an icon without a name only decorate.
+        val shuffleControls = sources.filter { file -> file.readLines().any { it.contains("OpenTuneIcons.Shuffle") && !it.contains("SettingRow(") && !it.contains("OpenTuneIcons.Shuffle, null") } }.map { it.name }
+        assertEquals("The Shuffle icon is a control only in the two components and in the player", listOf("Components.kt", "GalleryPlayer.kt"), shuffleControls)
+        assertTrue("The pages with a cover use the row of actions: ${uses("TrackListActions")} uses", uses("TrackListActions") >= 5)
+        assertTrue("The lists inside a tab use the title with icons: ${uses("TrackListTitle")} uses", uses("TrackListTitle") >= 2)
+    }
+
+    @Test fun theCountOfAListOfTracksIsNeverAPlainSectionTitle() {
+        // A count of tracks with a word as its action beside an icon was two kinds of control for sibling actions. The title with icons replaces it.
+        val wrong = sources.flatMap { file -> file.readLines().filter { it.contains("SectionTitle(pluralStringResource(R.plurals.track_count") }.map { file.name } }
+        assertTrue("These lists show their count with a plain section title: $wrong", wrong.isEmpty())
     }
 
     @Test fun downloadOfAListIsOneButton() {
         // A download icon that has a name is a control. An icon without a name only decorates a row.
-        assertEquals("Only the Download button of a list is a control with the download icon", listOf("DownloadAllButton.kt"), linesWith("Icon(OpenTuneIcons.Download, stringResource("))
-        assertTrue("The button has one look", !File("src/main/kotlin/io/github/yyan115/opentune/ui/DownloadAllButton.kt").readText().contains("compact"))
+        assertEquals("Only the Download button of a list is a control with the download icon", listOf("DownloadAllButton.kt"), linesWith("OpenTuneIcons.Download, stringResource(R.string.album_download_all)"))
+        // The small form of the button belongs to the title of a list, and only the lists of the Library ask for it.
+        assertEquals(listOf("Screens.kt"), linesWith("onTitle = true"))
     }
 
     @Test fun aSectionTitleHasOneAction() {

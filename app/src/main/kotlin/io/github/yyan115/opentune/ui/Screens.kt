@@ -178,8 +178,8 @@ private fun LazyListScope.releaseGrid(releases: List<Release>, columns: Int, onO
                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     // The tag stands on the first line of a name that takes two lines.
                     Row(Modifier.padding(top = 4.dp)) {
-                        if (release.ai) AiBadge(Modifier.alignByBaseline().padding(end = 6.dp))
-                        Text(release.artist.ifBlank { release.subtitle }, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodySmall,
+                        if (release.ai) AiBadgeOnFirstLine(MaterialTheme.typography.bodySmall, Modifier.padding(end = 6.dp))
+                        Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
@@ -246,7 +246,8 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
         } }
         state.error?.let { item { ErrorCard(it, vm::sync) } }
         if (filter in 0..2) item(key = "tools") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The sort button stands in the column of the settings button above it and of the menu buttons of the rows below it.
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(stringResource(R.string.library_filter)) },
                     leadingIcon = { Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp)) }, shape = MaterialTheme.shapes.large,
                     trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(OpenTuneIcons.Close, stringResource(R.string.library_filter_clear), Modifier.size(18.dp)) } })
@@ -263,9 +264,9 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
             0 -> {
                 val all = if (state.settings.offline) state.favorites.filter(Track::onDevice) else state.favorites
                 val tracks = all.filter { matches(it.title, it.artist, it.album) }.ordered({ it.title }, { it.artist })
-                // The saved tracks have the actions of a playlist. Download fetches the songs of the list that are not on the device, so a search narrows it.
-                item(key = "saved-actions") { TrackListHeader(tracks.size, onPlay = { vm.play(tracks, 0, libraryTabs[0]) }, onShuffle = { vm.playTracks(tracks, shuffle = true) }) {
-                    if (state.signedIn && !state.settings.offline) DownloadAllButton(tracks = { tracks }, onDownload = { vm.download(it) },
+                // Download fetches the songs of the list that are not on the device, so a search narrows it. A download of more than ten songs asks first.
+                item(key = "saved-actions") { TrackListTitle(tracks.size, onShuffle = { vm.playTracks(tracks, shuffle = true) }) {
+                    if (state.signedIn && !state.settings.offline) DownloadAllButton(tracks = { tracks }, onDownload = { vm.download(it) }, onTitle = true,
                         enabled = io.github.yyan115.opentune.data.BulkDownload.pending(tracks, state.settings.allowAiContent).isNotEmpty())
                 } }
                 items(tracks, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(tracks, tracks.indexOf(track), libraryTabs[0]) }, { onMenu(track) }) }
@@ -418,7 +419,7 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
             item { SettingRow(OpenTuneIcons.Wifi, stringResource(R.string.settings_quality_wifi), stringResource(settings.quality.labelRes()), { quality = true }) }
             item { SettingRow(OpenTuneIcons.SignalCellularAlt, stringResource(R.string.settings_quality_mobile), stringResource(settings.mobileQuality.labelRes()), { mobile = true }) }
             item { SwitchRow(OpenTuneIcons.Radio, stringResource(R.string.settings_autoplay), settings.autoplay, { value -> vm.settings { it.copy(autoplay = value) } }, stringResource(R.string.settings_autoplay_text)) }
-            item { SwitchRow(OpenTuneIcons.FilterList, stringResource(R.string.settings_allow_ai), settings.allowAiContent, { value -> vm.settings { it.copy(allowAiContent = value) } }) }
+            item { SwitchRow(OpenTuneIcons.AiTag, stringResource(R.string.settings_allow_ai), settings.allowAiContent, { value -> vm.settings { it.copy(allowAiContent = value) } }) }
             item { SettingRow(OpenTuneIcons.GraphicEq, stringResource(R.string.normalization_title), stringResource(when (settings.normalization) { "track" -> R.string.normalization_track; "album" -> R.string.normalization_album; else -> R.string.settings_off }), { normalization = true }) }
             item { SwitchRow(OpenTuneIcons.CloudOff, stringResource(R.string.status_offline), settings.offline, { value -> vm.settings { it.copy(offline = value) } }) }
             item { SwitchRow(OpenTuneIcons.SignalCellularAlt, stringResource(R.string.settings_mobile_downloads), !settings.downloadOnWifi, { value ->

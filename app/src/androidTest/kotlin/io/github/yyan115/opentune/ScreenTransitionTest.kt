@@ -45,6 +45,8 @@ class ScreenTransitionTest {
             listOf("Play", "Download all tracks")) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },
         Sequence("DetailScreen loaded to everything on the device", listOf("loaded" to AppState(detail = release, detailTracks = songs), "on the device" to AppState(detail = release, detailTracks = Fixtures.tracks(30, onDevice = 30))),
             listOf("Play", "Download all tracks")) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },
+        Sequence("LibraryScreen loading to loaded", listOf("loading" to AppState(signedIn = true, syncing = true), "loaded" to AppState(signedIn = true, favorites = songs)),
+            listOf("Shuffle play", "Download all tracks")) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },
         Sequence("SearchScreen searching to results", listOf("searching" to AppState(signedIn = true, searchQuery = "number", searching = true),
             "results" to AppState(signedIn = true, searchQuery = "number", search = SearchResult(tracks = songs.take(8), albums = Fixtures.albums))), listOf("text field")) { vm, s -> SearchScreen(s, vm, {}, {}) },
         Sequence("SearchScreen searching to no result", listOf("searching" to AppState(signedIn = true, searchQuery = "zzzz", searching = true), "no result" to AppState(signedIn = true, searchQuery = "zzzz")),
@@ -101,8 +103,15 @@ class ScreenTransitionTest {
                 if (a != null && b != null && (kotlin.math.abs(a.top - b.top) > 2f || kotlin.math.abs(a.left - b.left) > 2f)) problems += "${sequence.name}: \"$name\" moves from $a to $b when it goes from $fromName to ${step.first}"
             }
             if (zoneBottom != null) {
-                for ((name, rect) in before) if (rect.bottom <= zoneBottom + 1f && name !in after) problems += "${sequence.name}: \"$name\" is above the list and vanishes when the data arrives"
-                for ((name, rect) in after) if (rect.bottom <= zoneBottom + 1f && name !in before) problems += "${sequence.name}: \"$name\" is above the list and appears when the data arrives"
+                // A title that counts something, such as "30 tracks", changes its number when the data arrives and stays where it is. That is no
+                // flash, so two names that differ only in their digits are the same title, and the title must not move.
+                fun plain(name: String) = name.replace(Regex("""\d+"""), "#")
+                val beforePlain = before.entries.associate { plain(it.key) to it.value }; val afterPlain = after.entries.associate { plain(it.key) to it.value }
+                for ((name, rect) in before) if (rect.bottom <= zoneBottom + 1f && plain(name) !in afterPlain) problems += "${sequence.name}: \"$name\" is above the list and vanishes when the data arrives"
+                for ((name, rect) in after) if (rect.bottom <= zoneBottom + 1f && plain(name) !in beforePlain) problems += "${sequence.name}: \"$name\" is above the list and appears when the data arrives"
+                for ((name, rect) in before) if (rect.bottom <= zoneBottom + 1f && name !in after) afterPlain[plain(name)]?.let { now ->
+                    if (kotlin.math.abs(now.top - rect.top) > 2f || kotlin.math.abs(now.left - rect.left) > 2f) problems += "${sequence.name}: \"$name\" moves from $rect to $now when its number changes"
+                }
             }
             before = after
         }

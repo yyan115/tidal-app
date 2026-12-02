@@ -203,12 +203,11 @@ private fun PlayerHeading(track: Track, compact: Boolean, onAlbum: (Track) -> Un
         .then(if (album) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_album)) { onAlbum(track) } else Modifier),
         style = if (compact) AppFonts.title(34, 40) else AppFonts.title(48, 54), maxLines = 2, overflow = TextOverflow.Ellipsis)
     val openArtist = if (artist) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_artist)) { onArtist(track) } else Modifier
-    if (!track.ai) Text(track.artist, Modifier.fillMaxWidth().testTag("player-artist").padding(top = 6.dp, bottom = 18.dp).heightIn(min = 32.dp).then(openArtist),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    // A track that TIDAL marks as AI-generated carries its tag before the artist, on the first line of the name.
-    else Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp)) {
-        AiBadge(Modifier.alignByBaseline().padding(end = 8.dp))
-        Text(track.artist, Modifier.weight(1f).alignByBaseline().testTag("player-artist").heightIn(min = 32.dp).then(openArtist),
+    // A track that TIDAL marks as AI-generated carries its tag before the artist, centred on the first line of the name. The name itself is laid out
+    // the same way for every track, so it stands at the same height with and without the tag.
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 18.dp)) {
+        if (track.ai) AiBadgeOnFirstLine(MaterialTheme.typography.bodyMedium, Modifier.padding(end = 8.dp))
+        Text(track.artist, Modifier.weight(1f).testTag("player-artist").heightIn(min = 32.dp).then(openArtist),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

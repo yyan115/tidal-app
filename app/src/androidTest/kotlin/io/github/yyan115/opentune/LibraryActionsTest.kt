@@ -120,7 +120,7 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { queue == listOf("501", "503", "505") && model.state.value.playback.track?.id == "503" }
     }
 
-    @Test fun aGreyedSavedSongShowsTheMessageAndPlayStartsTheSongsThatMayPlay() {
+    @Test fun aGreyedSavedSongShowsTheMessageAndShuffleStartsTheSongsThatMayPlay() {
         fake.tracks.addAll(listOf(701, 702)); fake.marked.add(702)
         screen.runOnIdle { model.settings { it.copy(allowAiContent = false) }; model.sync() }
         screen.waitUntil(30_000) { model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702") }
@@ -132,7 +132,8 @@ class LibraryActionsTest {
         screen.onNodeWithText("Song 702").performClick()
         screen.waitUntil(10_000) { screen.onAllNodesWithText("AI content is turned off in Settings").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("The greyed song did not start", emptyList<String>(), queue)
-        screen.onNodeWithTag("play-all").performClick()
+        // Shuffle on the title starts the songs that may play.
+        screen.onNodeWithTag("shuffle-all").performClick()
         screen.waitUntil(30_000) { queue == listOf("701") }
     }
 

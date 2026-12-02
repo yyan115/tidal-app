@@ -29,9 +29,9 @@ class DownloadAllTest {
 
     private fun songs(count: Int, onDevice: Int = 0) = (1..count).map { Track("tidal-$it", "Song $it", "Artist", "Album", localUri = if (it <= onDevice) "content://stored/$it" else null) }
 
-    private fun show(tracks: List<Track>, aiAllowed: Boolean = true) {
+    private fun show(tracks: List<Track>, aiAllowed: Boolean = true, onTitle: Boolean = false) {
         compose.setContent { OpenTuneTheme("dark") { androidx.compose.runtime.CompositionLocalProvider(io.github.yyan115.opentune.ui.LocalAiGate provides io.github.yyan115.opentune.ui.AiGate(aiAllowed)) {
-            DownloadAllButton(tracks = { tracks }, onDownload = { started += it.id })
+            DownloadAllButton(tracks = { tracks }, onDownload = { started += it.id }, onTitle = onTitle)
         } } }
     }
 
@@ -45,6 +45,16 @@ class DownloadAllTest {
         compose.waitForIdle()
         assertEquals(560, started.size)
         assertTrue("The songs that were on the device are left out", started.none { it in (1..40).map { n -> "tidal-$n" } })
+    }
+
+    @Test fun theSmallButtonOfAListTitleAsksAboutALongListToo() {
+        show(songs(14, onDevice = 2), onTitle = true)
+        compose.onNodeWithTag("download-all").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download 12 songs?").assertExists()
+        compose.onNodeWithText("Download").performClick()
+        compose.waitForIdle()
+        assertEquals(12, started.size)
     }
 
     @Test fun aShortListStartsAtOnce() {

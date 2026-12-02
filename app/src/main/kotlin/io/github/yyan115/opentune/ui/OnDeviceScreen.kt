@@ -115,7 +115,8 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
                 items(filters.size) { index -> FilterTab(filter == index, { filter = index }, filters[index]) }
             } }
             item(key = "tools") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // The sort button stands in the column of the settings button above it and of the menu buttons of the rows below it.
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(text, { text = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(stringResource(R.string.library_filter)) },
                         leadingIcon = { Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp)) }, shape = MaterialTheme.shapes.large,
                         trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(OpenTuneIcons.Close, stringResource(R.string.library_filter_clear), Modifier.size(18.dp)) } })
@@ -128,7 +129,7 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
                     }
                 }
             }
-            item(key = "device-actions") { TrackListHeader(shown.size, onPlay = { vm.play(shown, 0, sourceLabel) }, onShuffle = { vm.playTracks(shown, shuffle = true, source = sourceLabel) }) }
+            item(key = "device-actions") { TrackListTitle(shown.size, onShuffle = { vm.playTracks(shown, shuffle = true, source = sourceLabel) }) }
             items(shown, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(shown, shown.indexOf(track), sourceLabel) }, { onMenu(track) }) }
             if (shown.isEmpty()) item { Text(stringResource(R.string.device_filter_empty), Modifier.padding(horizontal = 24.dp, vertical = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }

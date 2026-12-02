@@ -8,12 +8,13 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 - AI tag on tracks and albums that TIDAL marks as AI-generated
 - Allow AI content setting, under TIDAL: while it is off, tagged tracks are greyed out and skipped
-- Play, Shuffle and Download buttons above the saved tracks
-- Play and Shuffle buttons above the tracks on the device
+- Download button beside the title of the saved tracks
 
 ### Changed
 
 - Shared track links open a page where the receiver chooses a streaming service
+- Shuffle of the saved tracks and of the tracks on the device as an icon beside their title
+- Sort button of the Library and of the tracks on the device in line with the menu buttons of the rows
 - Section names on artist pages: Albums and Similar artists
 - Theme picker as a page of Settings
 - Pull to refresh in the Library

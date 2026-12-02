@@ -261,13 +261,36 @@ fun TrackListActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifi
     }
 }
 
-/** The head of a list of tracks that has no page of its own, such as the saved tracks: how many tracks it holds, and the row of actions. */
+/**
+ * The title of a list of tracks inside a tab, such as the saved tracks: how many tracks it holds, with its actions as small icons on the right.
+ * The last icon stands above the menu buttons of the rows. The actions are on the title from the first frame, and one that has nothing to do is
+ * dimmed, so nothing appears or moves when the list arrives.
+ */
 @Composable
-fun TrackListHeader(count: Int, onPlay: () -> Unit, onShuffle: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp)) {
-        Text(pluralStringResource(R.plurals.track_count, count, count), Modifier.testTag("track-count"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TrackListActions(onPlay, onShuffle, Modifier.padding(top = 12.dp), enabled = count > 0, trailing = trailing)
+fun TrackListTitle(count: Int, onShuffle: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(pluralStringResource(R.plurals.track_count, count, count), Modifier.weight(1f).testTag("track-count"), style = AppFonts.title(27, 32))
+        TitleAction(OpenTuneIcons.Shuffle, stringResource(R.string.album_shuffle), onShuffle, Modifier.testTag("shuffle-all"), enabled = count > 1)
+        trailing()
     }
+}
+
+/** An action on the title of a list, as an icon of the size of the menu button of a row and in the colour of an action. */
+@Composable
+fun TitleAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+        Icon(icon, description, Modifier.size(20.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+    }
+}
+
+/**
+ * The AI tag before a text that can take more than one line, such as the artists of a track in the full player. It is centred on the first line
+ * of the text, whose style is [style], and it stays there when the text wraps.
+ */
+@Composable
+fun AiBadgeOnFirstLine(style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
+    val line = with(androidx.compose.ui.platform.LocalDensity.current) { (if (style.lineHeight.isSp) style.lineHeight else style.fontSize * 1.4f).toDp() }
+    Box(modifier.height(line), contentAlignment = Alignment.Center) { AiBadge() }
 }
 
 @Composable

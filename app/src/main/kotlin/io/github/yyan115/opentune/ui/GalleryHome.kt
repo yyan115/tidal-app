@@ -87,7 +87,8 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
                     Icon(OpenTuneIcons.Add, null, Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.home_import_files))
                 }
             }
-            else if (!(state.signedIn && !state.settings.offline)) item { EmptyState(OpenTuneIcons.Album, stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_text), stringResource(R.string.action_import_audio), onImport) }
+            // "Nothing played yet" is for a listener without any played track. One whose last tracks may not play has the list of them below.
+            else if (!(state.signedIn && !state.settings.offline) && recent.isEmpty()) item { EmptyState(OpenTuneIcons.Album, stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_text), stringResource(R.string.action_import_audio), onImport) }
         }
         forYou?.page?.let { pageContent(it.tidied(mixesTitle), forYou, PageRoute.ForYou.key, context, viewAll = false) }
         if (state.albums.isNotEmpty()) {
