@@ -201,7 +201,8 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { model.state.value.playback.queue.size == 3 }
         val before = fake.log.size
         screen.runOnIdle { model.saveQueueAsPlaylist("On the phone", PlaylistHome.Device) }
-        screen.waitUntil(30_000) { app.library.playlists().any { it.title == "On the phone" } }
+        // The playlist is made first and takes its songs one after the other, so the wait is for the last of them.
+        screen.waitUntil(30_000) { app.library.playlists().firstOrNull { it.title == "On the phone" }?.trackIds?.size == 3 }
         val saved = app.library.playlists().single { it.title == "On the phone" }
         assertEquals(listOf("501", "502", "503"), saved.trackIds)
         assertTrue("Nothing about playlists went to TIDAL", fake.since(before).none { it.contains("playlists") && !it.startsWith("GET") })
