@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -117,6 +118,43 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { model.state.value.playback.track?.id == "502" }
         screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
         screen.waitUntil(30_000) { queue == listOf("501", "503", "505") && model.state.value.playback.track?.id == "503" }
+    }
+
+    @Test fun aGreyedSavedSongShowsTheMessageAndPlayStartsTheSongsThatMayPlay() {
+        fake.tracks.addAll(listOf(701, 702)); fake.marked.add(702)
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) }; model.sync() }
+        screen.waitUntil(30_000) { model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702") }
+        screen.onNode(hasText("Library") and hasClickAction()).performClick()
+        screen.waitUntil(15_000) { screen.onAllNodesWithText("Song 702").fetchSemanticsNodes().isNotEmpty() }
+        screen.onAllNodesWithTag("ai-tag", useUnmergedTree = true).assertCountEquals(1)
+        screen.onAllNodesWithTag("ai-blocked", useUnmergedTree = true).assertCountEquals(1)
+        screen.runOnIdle { model.messageShown() }
+        screen.onNodeWithText("Song 702").performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("AI content is turned off in Settings").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("The greyed song did not start", emptyList<String>(), queue)
+        screen.onNodeWithTag("play-all").performClick()
+        screen.waitUntil(30_000) { queue == listOf("701") }
+    }
+
+    @Test fun aQueueOfOnlyMarkedSongsEmptiesWhenAiContentIsTurnedOff() {
+        // Every song of the queue goes, the one that plays included. The removal of one song makes the player tell its listeners at once, and the
+        // listener that keeps marked songs out of the queue must not start a second removal inside the first.
+        val marked = mixed.filter(Track::ai)
+        screen.runOnIdle { model.play(marked, 1) }
+        screen.waitUntil(30_000) { queue == marked.map(Track::id) }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.waitUntil(30_000) { queue.isEmpty() }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = true) } }
+        screen.runOnIdle { model.play(mixed, 0) }
+        screen.waitUntil(30_000) { queue == mixed.map(Track::id) }
+    }
+
+    @Test fun markedSongsBesideEachOtherLeaveTheQueueAndTheOthersStay() {
+        val songs = listOf(mixed[0], mixed[1], mixed[3], mixed[2], mixed[5], mixed[4])
+        screen.runOnIdle { model.play(songs, 0) }
+        screen.waitUntil(30_000) { queue == songs.map(Track::id) }
+        screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
+        screen.waitUntil(30_000) { queue == listOf("501", "503", "505") }
     }
 
     @Test fun aMarkedSongIsNotQueuedAndTheListenerIsTold() {
