@@ -4,6 +4,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-03
+
 ### Added
 
 - AI tag on tracks and albums that TIDAL marks as AI-generated
@@ -33,8 +35,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Period names cut off on the listening statistics page at large text sizes
 - Downloaded songs listed twice when their file is added by hand or found in a folder
 - Title of the listening statistics and download queue pages sitting lower than on other pages
-- Theme page titled Appearance
-- Labels cut off in the sample screens of the theme page on phones with three navigation buttons
+- Labels cut off in the theme samples on phones with three navigation buttons
 
 ## [0.8.1] - 2026-11-24
 

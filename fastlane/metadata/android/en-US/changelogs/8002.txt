@@ -1,0 +1,7 @@
+- AI tag on tracks and albums that TIDAL marks as AI-generated
+- Allow AI content setting, under TIDAL: while it is off, tagged tracks are greyed out and skipped
+- Download button beside the title of the saved tracks
+
+- Shared track links open a page where the receiver chooses a streaming service
+- Shuffle of the saved tracks and of the tracks on the device as an icon beside their title
+- Sort button of the Library and of the tracks on the device in line with the menu buttons of the rows
