@@ -30,6 +30,7 @@ import java.io.File
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ScreenTourTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]

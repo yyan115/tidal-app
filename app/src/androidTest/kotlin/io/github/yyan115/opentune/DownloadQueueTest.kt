@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune
 
+import org.junit.Assert.assertNotNull
+import kotlinx.coroutines.runBlocking
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -28,6 +31,7 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadQueueTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
@@ -60,6 +64,20 @@ class DownloadQueueTest {
         compose.onAllNodes(entry).onFirst().performClick()
         // The page slides in, and on a slow device the first frames after the tap show it outside the screen.
         compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess }
+    }
+
+    @Test fun aTapOnTheNotificationOfADownloadOpensTheQueueFromAnotherPage() {
+        val tap = runBlocking { TestListenableWorkerBuilder<DownloadWorker>(app).build().getForegroundInfo() }.notification.contentIntent
+        assertNotNull("The notification of a download opens something", tap)
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        // The system may open an activity for a tap on a notification. A test that sends the same intent has to ask for that.
+        val options = if (android.os.Build.VERSION.SDK_INT >= 34) android.app.ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle() else null
+        tap.send(app, 0, null, null, null, null, options)
+        compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess }
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun theTitleOfTheQueuePageSitsWhereTheTitleOfAPageOfSettingsSits() {

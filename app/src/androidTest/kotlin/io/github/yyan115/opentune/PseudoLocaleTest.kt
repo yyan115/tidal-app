@@ -45,6 +45,7 @@ import java.io.File
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
 @RunWith(AndroidJUnit4::class)
 class PseudoLocaleTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<Activity>? = null
     private lateinit var activity: Activity

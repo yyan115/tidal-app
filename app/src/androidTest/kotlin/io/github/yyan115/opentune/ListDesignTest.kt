@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +20,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyColumn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,7 +34,7 @@ import org.junit.runner.RunWith
 
 /**
  * Where the small controls of a list stand. The sort button, the actions on the title of a list and the menu buttons of its rows form one column.
- * The AI tag of the full player stands on the first line of the artist, and the artist stands where it stands for every other track.
+ * The AI tag stands after the title, in a row and in the full player, and nothing else of a marked song moves.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -69,12 +77,27 @@ class ListDesignTest {
         compose.onNodeWithTag("download-all").assertExists().assertIsNotEnabled()
     }
 
-    /** The middle of the first line of the text of [node], from the top of the screen. */
-    private fun firstLineCentre(node: SemanticsNode): Float {
+    /** The layout of the text of [node]. */
+    private fun layoutOf(node: SemanticsNode): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
-        val layout = layouts.first()
-        return node.boundsInRoot.top + (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f
+        return layouts.first()
+    }
+
+    /** The middle of the first line of the text of [node], from the top of the screen. */
+    private fun firstLineCentre(node: SemanticsNode): Float = layoutOf(node).let { node.boundsInRoot.top + (it.getLineTop(0) + it.getLineBottom(0)) / 2f }
+
+    private fun words(text: String) = compose.onNode(hasText(text), useUnmergedTree = true).fetchSemanticsNode()
+    private fun tag() = compose.onNodeWithTag("ai-tag", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+    /** The tag stands on the last line of the title [text], directly after its words. */
+    private fun assertTheTagStandsAfter(text: String) {
+        val title = words(text); val layout = layoutOf(title); val last = layout.lineCount - 1
+        val tag = tag()
+        assertEquals("The middle of the tag is the middle of the last line of the title", title.boundsInRoot.top + (layout.getLineTop(last) + layout.getLineBottom(last)) / 2f, tag.center.y, 2f)
+        // Some versions of Android give a line that is cut a right edge beyond the text box, which the box does not draw.
+        val gap = tag.left - (title.boundsInRoot.left + minOf(layout.getLineRight(last), title.size.width.toFloat()))
+        assertTrue("The tag follows the last word with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
     }
 
     private fun player(track: Track): @Composable (MainViewModel) -> Unit = { vm ->
@@ -85,19 +108,54 @@ class ListDesignTest {
 
     private fun artistNode() = compose.onNode(hasTestTag("player-artist"), useUnmergedTree = true).fetchSemanticsNode()
 
-    @Test fun theAiTagOfTheFullPlayerStandsOnTheLineOfTheArtist() {
+    private val longTitle = "A marked song with a title that goes on and on, far past the end of any line of a phone, and then a good deal further still"
+
+    @Test fun theAiTagOfTheFullPlayerStandsAfterTheTitle() {
         show(player(Track("ai1", "Marked song", "Marked artist", "Album", "album", ai = true)))
         compose.waitForIdle()
-        val tag = compose.onNodeWithTag("ai-tag", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals("The middle of the tag is the middle of the line of the artist", firstLineCentre(artistNode()), tag.center.y, 2f)
-        assertTrue("The tag stands before the artist", tag.right <= artistNode().boundsInRoot.left)
+        assertTheTagStandsAfter("Marked song")
+        assertTrue("The tag is above the line of the artist", tag().bottom <= artistNode().boundsInRoot.top)
     }
 
-    @Test fun theAiTagStaysOnTheFirstLineOfALongListOfArtists() {
-        show(player(Track("ai2", "Marked song", "Marked artist one, Marked artist two, Marked artist three, Marked artist four, Marked artist five", "Album", "album", ai = true)))
+    @Test fun aTitleOfTheFullPlayerThatIsCutKeepsItsTag() {
+        show(player(Track("ai2", longTitle, "Marked artist", "Album", "album", ai = true)))
         compose.waitForIdle()
-        val tag = compose.onNodeWithTag("ai-tag", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals(firstLineCentre(artistNode()), tag.center.y, 2f)
+        assertEquals(2, layoutOf(words(longTitle)).lineCount)
+        assertTheTagStandsAfter(longTitle)
+        assertTrue("The tag is on the screen", tag().right <= compose.activity.resources.displayMetrics.widthPixels)
+    }
+
+    @Test fun aRowWhoseTitleIsCutKeepsItsTagBeforeTheMenuButton() {
+        show { TrackRow(Track("ai3", longTitle, "Marked artist", ai = true), onPlay = {}, onMenu = {}) }
+        compose.waitForIdle()
+        assertEquals(1, layoutOf(words(longTitle)).lineCount)
+        assertTheTagStandsAfter(longTitle)
+        assertTrue("The tag stops before the menu button", tag().right <= compose.onNodeWithContentDescription("Options for $longTitle").fetchSemanticsNode().boundsInRoot.left + 1f)
+    }
+
+    @Test fun aRowOfAMarkedSongHasTheHeightOfAnyOtherRow() {
+        show { Column { listOf(false, true).forEach { marked -> Box(Modifier.testTag("row-$marked")) { TrackRow(Track("row$marked", "A song $marked", "An artist", ai = marked), onPlay = {}, onMenu = {}) } } } }
+        compose.waitForIdle()
+        assertEquals(bounds("row-false").height, bounds("row-true").height, 0.5f)
+        val artists = compose.onAllNodesWithText("An artist", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals("The artist of the marked song starts where the other one does", artists[0].boundsInRoot.left, artists[1].boundsInRoot.left, 0.5f)
+    }
+
+    @Test fun theTagFollowsATitleThatIsReadFromTheRightOnItsLeft() {
+        val title = "\u05E9\u05D9\u05E8 \u05DC\u05D3\u05D5\u05D2\u05DE\u05D4"
+        show { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { TrackRow(Track("rtl", title, "Artist", ai = true), onPlay = {}, onMenu = {}) } }
+        compose.waitForIdle()
+        // The box of a short title is as wide as its words.
+        val gap = words(title).boundsInRoot.left - tag().right
+        assertTrue("The tag stands left of the words with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
+    }
+
+    @Test fun aLongListOfMarkedSongsWithOneTitleScrollsToTheEndAndBack() {
+        show { LazyColumn(Modifier.testTag("marked-list")) { items(80) { TrackRow(Track("same$it", "The same title", "Artist $it", ai = true), onPlay = {}, onMenu = {}) } } }
+        compose.onNodeWithTag("marked-list").performScrollToIndex(79)
+        compose.onNodeWithText("Artist 79").assertIsDisplayed()
+        compose.onNodeWithTag("marked-list").performScrollToIndex(0)
+        compose.onNodeWithText("Artist 0").assertIsDisplayed()
     }
 
     @Test fun theArtistOfAMarkedSongStandsWhereTheArtistOfAnyOtherSongStands() {

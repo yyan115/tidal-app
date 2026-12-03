@@ -1,0 +1,49 @@
+package io.github.yyan115.opentune
+
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.Cache
+import io.github.yyan115.opentune.core.ProtectedStreamException
+import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.data.DownloadFolderUnavailableException
+import io.github.yyan115.opentune.data.DownloadRetry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.net.ProtocolException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
+
+/** Which downloads that broke off run again, and how often. */
+@UnstableApi
+class DownloadRetryTest {
+    @Test fun aLostConnectionPasses() {
+        listOf(SocketException("Software caused connection abort"), SocketTimeoutException(), UnknownHostException("audio.example"),
+            ProtocolException("unexpected end of stream"), IOException("The download was interrupted."))
+            .forEach { assertTrue("$it", DownloadRetry.passes(it)) }
+    }
+
+    @Test fun aBusyOrFailingServicePasses() {
+        listOf(408, 429, 500, 502, 503).forEach { assertTrue("HTTP $it", DownloadRetry.passes(ServiceException(it, "busy"))) }
+        listOf(401, 403, 404, 406).forEach { assertFalse("HTTP $it", DownloadRetry.passes(ServiceException(it, "refused"))) }
+    }
+
+    @Test fun anErrorThatStaysIsNotTriedAgain() {
+        listOf(DownloadFolderUnavailableException(), FileNotFoundException("gone"), Cache.CacheException("The cache cannot be written."),
+            IOException("write failed: ENOSPC (No space left on device)"), IOException("The write failed.", IOException("ENOSPC")),
+            ProtectedStreamException(), IllegalStateException("The file exceeds the limit."))
+            .forEach { assertFalse("$it", DownloadRetry.passes(it)) }
+    }
+
+    @Test fun aDownloadHasFiveTriesAndGetsThemBackWhenItIsForgotten() {
+        val work = UUID.randomUUID()
+        assertEquals(listOf(true, true, true, true, false), List(DownloadRetry.TRIES) { DownloadRetry.another(work) })
+        DownloadRetry.forget(work)
+        assertTrue(DownloadRetry.another(work))
+        DownloadRetry.forget(work)
+    }
+}

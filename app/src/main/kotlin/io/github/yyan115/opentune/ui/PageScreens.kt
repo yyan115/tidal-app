@@ -175,19 +175,16 @@ fun PageCard(release: Release, modifier: Modifier = Modifier, fill: Boolean = fa
                 tint = androidx.compose.ui.graphics.Color.White)
         }
         val round = release.type == ReleaseType.ARTIST
-        Text(release.title, (if (round) Modifier.fillMaxWidth() else Modifier).padding(top = 10.dp), fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (round) androidx.compose.ui.text.style.TextAlign.Center else null)
+        TaggedTitle(release.title, release.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
+            (if (round) Modifier.fillMaxWidth() else Modifier).padding(top = 10.dp), maxLines = 2, textAlign = if (round) androidx.compose.ui.text.style.TextAlign.Center else null)
         val detail = when (release.type) {
             ReleaseType.ARTIST -> ""
             ReleaseType.MIX -> release.subtitle
             ReleaseType.VIDEO -> listOf(release.artist, release.subtitle).filter(String::isNotBlank).joinToString(" · ")
             else -> release.artist.ifBlank { release.subtitle }
         }
-        if (detail.isNotBlank() || release.ai) Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (release.ai) AiBadge(Modifier.padding(end = 6.dp))
-            Text(detail, fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (release.type == ReleaseType.MIX) 2 else 1, overflow = TextOverflow.Ellipsis)
-        }
+        if (detail.isNotBlank()) Text(detail, Modifier.padding(top = 3.dp), fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (release.type == ReleaseType.MIX) 2 else 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

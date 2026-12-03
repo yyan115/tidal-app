@@ -155,12 +155,9 @@ private fun ListeningArtwork(track: Track, quality: String, modifier: Modifier, 
 private fun ListeningTitle(track: Track, playing: Boolean, buffering: Boolean, modifier: Modifier, onPlay: () -> Unit) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 14.dp)) {
-            Text(track.title, style = AppFonts.title(36, 40), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
-                Text(track.artist, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            TaggedTitle(track.title, track.ai, AppFonts.title(36, 40), maxLines = 2)
+            Text(track.artist, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         PlayControl(playing, buffering, size = 54.dp, onClick = onPlay)
     }

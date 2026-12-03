@@ -1,10 +1,12 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.util.UnstableApi
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,8 +19,10 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /** A picture that sits inside several files is stored once, and it stays only as long as a track uses it. */
+@UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalCoverTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private val directory get() = File(app.filesDir, "artwork")
     private val files = mutableListOf<File>()
