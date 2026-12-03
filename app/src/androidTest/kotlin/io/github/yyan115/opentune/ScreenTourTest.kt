@@ -155,11 +155,12 @@ class ScreenTourTest {
             .setConstraints(Constraints.Builder().setRequiresDeviceIdle(true).build()).addTag("audio-download").addTag("track:${track.id}").build()
         manager.enqueueUniqueWork("download:${track.id}", ExistingWorkPolicy.REPLACE, request).result.get()
         try {
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Download queue").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("device-list").performScrollToNode(hasText("Download queue"))
-            picture("40-on-device-queue-row")
-            compose.onNode(hasText("Download queue") and hasClickAction()).performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("Queued Song").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("download-card").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("device-list").performScrollToNode(hasTestTag("download-card"))
+            picture("40-on-device-download-card")
+            compose.onNodeWithTag("download-card").performClick()
+            // The card names the song too, so the page of the queue is the sign that it opened.
+            compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess }
             picture("41-download-queue")
             compose.onNodeWithContentDescription("Back").performClick()
             compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 2160) } }

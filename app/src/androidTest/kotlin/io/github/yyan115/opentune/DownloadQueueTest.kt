@@ -140,7 +140,7 @@ class DownloadQueueTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("The queue is empty").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("device-list").assertIsDisplayed()
-        compose.onAllNodesWithText("Download queue").assertCountEquals(0)
+        compose.onAllNodesWithTag("download-card").assertCountEquals(0)
     }
 
     @Test fun aFailedDownloadCanBeTriedAgainAndClearedAndOnlyThenTheButtonShows() {
