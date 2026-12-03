@@ -19,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
-import androidx.work.WorkInfo
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Release
@@ -42,7 +41,6 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
     var text by rememberSaveable { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<LocalFolder?>(null) }
-    val active = queuedDownloads(state)
     val shown = remember(state.local, filter, sort, text) {
         val source = when (filter) { 1 -> state.local.filter { it.isDownload }; 2 -> state.local.filter { it.isFile }; else -> state.local }
         val matching = source.filter { text.isBlank() || it.title.contains(text.trim(), true) || it.artist.contains(text.trim(), true) || it.album.contains(text.trim(), true) }
@@ -63,22 +61,9 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
             }
         }
         if (!state.signedIn) item { ConnectCard(onLogin) }
-        // The download that runs now has a card. A tap opens the queue.
-        val current = currentDownload(state)
-        if (current != null) item(key = "current-download") {
-            CurrentDownloadCard(state.downloadTracks[trackIdOf(current)], current.progress.getInt("progress", 0), active.count { !it.state.isFinished } - 1, onOpenQueue)
-        }
-        // The downloads in the queue have their own page. A row opens it and shows how many downloads run, wait or failed.
-        // While a card shows the download that runs, the row is only needed for the downloads that failed.
-        if (active.isNotEmpty() && (current == null || active.any { it.state == WorkInfo.State.FAILED })) item {
-            val running = active.count { !it.state.isFinished }
-            val failed = active.size - running
-            val summary = listOfNotNull(
-                running.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_in_progress, it, it) },
-                failed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_failed, it, it) },
-            ).joinToString(" · ")
-            SettingRow(OpenTuneIcons.Download, stringResource(R.string.downloads_queue_title), summary, onOpenQueue, trailing = { Icon(OpenTuneIcons.ChevronRight, null) })
-        }
+        // The queue of downloads has one entry in this list, the card. A tap opens the queue.
+        val entry = downloadEntry(state)
+        if (entry != null) item(key = "download-card") { DownloadCard(entry, state.downloadTracks, state.settings.downloadOnWifi, onOpenQueue) }
 
         if (state.deviceFolders.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.device_folders)) }
@@ -107,7 +92,7 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
 
         if (state.local.isEmpty()) {
             // The icon, the title and the text sit in the middle of the free space.
-            if (active.isEmpty()) item { CenteredInFreeSpace(.5f) {
+            if (entry == null) item { CenteredInFreeSpace(.5f) {
                 EmptyState(OpenTuneIcons.AudioFile, stringResource(R.string.device_empty_title), stringResource(if (state.signedIn) R.string.device_empty_text else R.string.device_empty_text_local))
             } }
         } else {

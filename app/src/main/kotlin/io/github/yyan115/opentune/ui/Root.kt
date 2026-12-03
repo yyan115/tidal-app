@@ -132,10 +132,12 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                 when (it.type) { ReleaseType.ALBUM -> stringResource(R.string.type_album); ReleaseType.ARTIST -> stringResource(R.string.type_artist); ReleaseType.PLAYLIST -> stringResource(R.string.type_playlist); ReleaseType.MIX -> stringResource(R.string.type_mix); ReleaseType.VIDEO -> stringResource(R.string.type_video); ReleaseType.FOLDER -> stringResource(R.string.type_folder) }
             } ?: stringResource(destination.title)
             Column(Modifier.statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = if (settings || inDetail || largeText) 8.dp else 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (settings || inDetail || downloadQueue) IconButton(onClick = { if (downloadQueue) downloadQueue = false else if (settingsPageOpen != null) settingsPage = settingsPageOpen.parent?.name else if (settings) closeSettings() else vm.closeDetail() }) { Icon(OpenTuneIcons.ArrowBack, stringResource(R.string.action_back)) }
+                // A page that opens over a tab has a back button. The button and the distance of the row from the edge follow this one value.
+                val backButton = settings || inDetail || downloadQueue
+                Row(Modifier.fillMaxWidth().padding(start = if (backButton || largeText) 8.dp else 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (backButton) IconButton(onClick = { if (downloadQueue) downloadQueue = false else if (settingsPageOpen != null) settingsPage = settingsPageOpen.parent?.name else if (settings) closeSettings() else vm.closeDetail() }) { Icon(OpenTuneIcons.ArrowBack, stringResource(R.string.action_back)) }
                     else if (largeText && navigation) IconButton(onClick = { navigationMenu = true }) { Icon(OpenTuneIcons.Menu, stringResource(R.string.nav_open)) }
-                    if (!settings && !inDetail && !largeText && !downloadQueue) {
+                    if (!backButton && !largeText) {
                         Icon(OpenTuneIcons.Brand, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(9.dp))
                     }

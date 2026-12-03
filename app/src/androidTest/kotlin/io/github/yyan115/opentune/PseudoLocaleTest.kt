@@ -185,7 +185,7 @@ class PseudoLocaleTest {
         launchPreview("search"); await("Search") { compose.onAllNodesWithTag("nav-search").fetchSemanticsNodes().isNotEmpty() }
         sweep("Search with a query")
         launchPreview("library"); await("Library") { compose.onAllNodesWithTag("library-filters").fetchSemanticsNodes().isNotEmpty() }
-        for (filter in listOf(R.string.library_saved_tracks, R.string.label_albums, R.string.label_artists, R.string.label_playlists, R.string.library_mixes)) {
+        for (filter in listOf(R.string.label_tracks, R.string.label_albums, R.string.label_artists, R.string.label_playlists, R.string.library_mixes)) {
             compose.onNodeWithTag("library-filters").performScrollToNode(hasText(s(filter)))
             compose.onNode(hasText(s(filter)) and hasClickAction()).performClick()
             sweep("Library ${s(filter)}")

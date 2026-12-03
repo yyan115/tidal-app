@@ -65,6 +65,12 @@ object ScreenCatalog {
         addAll(state("empty" to AppState(), "files and playlists" to AppState(local = Fixtures.tracks(12, files = true), localPlaylists = listOf(LocalPlaylist("local:p1", "A playlist of files", Fixtures.tracks(3, files = true).map { it.id }))),
             "downloads" to AppState(local = Fixtures.tracks(8, onDevice = 8)), screen = "OnDeviceScreen",
             content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
+        val queued = Fixtures.tracks(5)
+        fun queue(vararg states: WorkInfo.State) = AppState(local = Fixtures.tracks(8, onDevice = 8).drop(5), downloads = states.mapIndexed { index, state -> Fixtures.work(state, queued[index]) },
+            downloadTracks = queued.associateBy { it.id })
+        addAll(state("a download that transfers, downloads that wait and a failed download" to queue(WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.ENQUEUED, WorkInfo.State.FAILED),
+            "downloads that wait" to queue(WorkInfo.State.ENQUEUED, WorkInfo.State.ENQUEUED), "failed downloads only" to queue(WorkInfo.State.FAILED, WorkInfo.State.FAILED),
+            screen = "OnDeviceScreen", content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         addAll(state("signed out and empty" to AppState(), "signed in" to signed, "offline" to signed.copy(settings = Settings(welcomeDone = true, offline = true)), screen = "ListenScreen",
             content = { vm, s -> ListenScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         addAll(state("signed out" to AppState(), "signed in" to signed, screen = "SettingsScreen", content = { vm, s -> SettingsScreen(s, vm, {}, {}) }))

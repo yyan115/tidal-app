@@ -137,6 +137,24 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { queue == listOf("701") }
     }
 
+    @Test fun theTabOfTheSavedTracksIsNamedLikeTheOtherTabsAndThePlayerNamesTheListThatPlays() {
+        fake.tracks.addAll(listOf(701, 702))
+        screen.runOnIdle { model.sync() }
+        screen.waitUntil(30_000) { model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702") }
+        screen.onNode(hasText("Library") and hasClickAction()).performClick()
+        screen.waitUntil(15_000) { screen.onAllNodesWithText("Song 702").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNode(hasText("Tracks") and hasClickAction()).assertIsDisplayed()
+        screen.onAllNodes(hasText("Saved tracks") and hasClickAction()).assertCountEquals(0)
+        // The player names the list for a tap on a song and for Shuffle. Another list plays first each time, so the name has to change.
+        val source = { model.state.value.playback.source }
+        for (start in listOf<() -> Unit>({ screen.onNodeWithText("Song 701").performClick() }, { screen.onNodeWithTag("shuffle-all").performClick() })) {
+            screen.runOnIdle { model.play(model.state.value.favorites, 0, "Another list") }
+            screen.waitUntil(15_000) { source() == "Another list" }
+            start()
+            screen.waitUntil(30_000) { source() == "Saved tracks" }
+        }
+    }
+
     @Test fun aQueueOfOnlyMarkedSongsEmptiesWhenAiContentIsTurnedOff() {
         // Every song of the queue goes, the one that plays included. The removal of one song makes the player tell its listeners at once, and the
         // listener that keeps marked songs out of the queue must not start a second removal inside the first.

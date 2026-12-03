@@ -53,8 +53,8 @@ class DownloadQueueTest {
     }
 
     private fun openTheQueue() {
-        // The queue opens from its row, or from the card of the download that runs, which takes the place of the row while a download transfers.
-        val entry = (hasText("Download queue") and hasClickAction()) or hasTestTag("current-download")
+        // The queue opens from the card of the downloads, the one entry to it in the list of what is on the device.
+        val entry = hasTestTag("download-card")
         compose.waitUntil(10_000) { compose.onAllNodes(entry).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("device-list").performScrollToNode(entry)
         compose.onAllNodes(entry).onFirst().performClick()
@@ -66,6 +66,13 @@ class DownloadQueueTest {
         openTheQueue()
         compose.onNodeWithTag("page-title").assertTextEquals("Download queue")
         val queue = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
+        goFromTheQueueToTheLicenses()
+        val licenses = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
+        assertEquals("The two titles start at the same height", licenses.top, queue.top, 0.5f)
+        assertEquals("The two titles start at the same distance from the edge", licenses.left, queue.left, 0.5f)
+    }
+
+    private fun goFromTheQueueToTheLicenses() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Settings").performClick()
@@ -73,9 +80,20 @@ class DownloadQueueTest {
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Licenses"))
         compose.onNode(hasText("Licenses") and hasClickAction()).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isEmpty() }
-        val licenses = compose.onNodeWithTag("page-title").fetchSemanticsNode().boundsInRoot
-        assertEquals("The two titles start at the same height", licenses.top, queue.top, 0.5f)
-        assertEquals("The two titles start at the same distance from the edge", licenses.left, queue.left, 0.5f)
+    }
+
+    /** The place of the back button and of the name of the app in the top bar of the page that shows. */
+    private fun topBar() = compose.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot to compose.onAllNodesWithText("OpenTune").onFirst().fetchSemanticsNode().boundsInRoot
+
+    @Test fun theTopBarOfTheQueuePageSitsWhereTheTopBarOfAPageOfSettingsSits() {
+        openTheQueue()
+        val (queueBack, queueName) = topBar()
+        goFromTheQueueToTheLicenses()
+        val (back, name) = topBar()
+        assertEquals("The two back buttons start at the same distance from the edge", back.left, queueBack.left, 0.5f)
+        assertEquals("The two back buttons start at the same height", back.top, queueBack.top, 0.5f)
+        assertEquals("The name of the app starts at the same distance from the edge", name.left, queueName.left, 0.5f)
+        assertEquals("The name of the app starts at the same height", name.top, queueName.top, 0.5f)
     }
 
     @Test fun cancelAllStopsEveryWaitingDownloadAfterTheListenerAnswers() {

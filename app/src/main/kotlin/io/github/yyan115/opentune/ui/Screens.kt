@@ -206,7 +206,9 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
     var sortMenu by remember { mutableStateOf(false) }
     val pages: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val entries by pages.state.collectAsStateWithLifecycle()
-    val libraryTabs = listOf(R.string.library_saved_tracks, R.string.label_albums, R.string.label_artists, R.string.label_playlists, R.string.library_mixes).map { stringResource(it) }
+    val libraryTabs = listOf(R.string.label_tracks, R.string.label_albums, R.string.label_artists, R.string.label_playlists, R.string.library_mixes).map { stringResource(it) }
+    // The player names the list that plays. The tab is named like the tabs beside it.
+    val savedTracks = stringResource(R.string.library_saved_tracks)
     val mixes = remember { PageRoute.path("pages/my_collection_my_mixes") }
     val scope = rememberCoroutineScope()
     val context = PageContext(state, vm, pages, scope, onMenu, libraryTabs[4])
@@ -265,11 +267,11 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
                 val all = if (state.settings.offline) state.favorites.filter(Track::onDevice) else state.favorites
                 val tracks = all.filter { matches(it.title, it.artist, it.album) }.ordered({ it.title }, { it.artist })
                 // Download fetches the songs of the list that are not on the device, so a search narrows it. A download of more than ten songs asks first.
-                item(key = "saved-actions") { TrackListTitle(tracks.size, onShuffle = { vm.playTracks(tracks, shuffle = true) }) {
+                item(key = "saved-actions") { TrackListTitle(tracks.size, onShuffle = { vm.playTracks(tracks, shuffle = true, source = savedTracks) }) {
                     if (state.signedIn && !state.settings.offline) DownloadAllButton(tracks = { tracks }, onDownload = { vm.download(it) }, onTitle = true,
                         enabled = io.github.yyan115.opentune.data.BulkDownload.pending(tracks, state.settings.allowAiContent).isNotEmpty())
                 } }
-                items(tracks, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(tracks, tracks.indexOf(track), libraryTabs[0]) }, { onMenu(track) }) }
+                items(tracks, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(tracks, tracks.indexOf(track), savedTracks) }, { onMenu(track) }) }
                 if (tracks.isEmpty() && !state.syncing) item { EmptyState(OpenTuneIcons.FavoriteBorder, if (text.isBlank()) stringResource(R.string.library_no_saved) else stringResource(R.string.library_no_matches),
                     if (text.isBlank()) stringResource(R.string.library_no_saved_text) else stringResource(R.string.library_try_filter), if (state.signedIn || text.isNotBlank()) null else stringResource(R.string.action_connect_tidal), onLogin) }
             }

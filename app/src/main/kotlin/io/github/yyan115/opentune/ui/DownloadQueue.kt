@@ -29,31 +29,62 @@ fun queuedDownloads(state: AppState): List<WorkInfo> = state.downloads.filter { 
 @UnstableApi
 fun isTransferring(work: WorkInfo): Boolean = work.state == WorkInfo.State.RUNNING && !work.progress.getBoolean(DownloadWorker.WAITING, false)
 
-/** The download that transfers data now, if there is one. */
-@UnstableApi
-fun currentDownload(state: AppState): WorkInfo? = queuedDownloads(state).firstOrNull(::isTransferring)
-
 /** The id of the track of a download. */
 fun trackIdOf(work: WorkInfo): String? = work.tags.firstOrNull { it.startsWith("track:") }?.removePrefix("track:")
 
 /**
- * The card of the download that runs now, in the list of what is on the device. It shows the track and how far its download is,
- * and the number of downloads that wait for their turn. A tap opens the queue.
+ * What the card of the downloads shows in the list of what is on the device. [first] is the download that transfers now or, while
+ * none transfers, the next one in line. It is null when only failed downloads are left. [waiting] counts the other downloads that
+ * have not finished, and [failed] the downloads that failed.
  */
+class DownloadEntry(val first: WorkInfo?, val waiting: Int, val failed: Int)
+
+/** The entry of the queue in the list of what is on the device, or null while the queue is empty. */
+@UnstableApi
+fun downloadEntry(state: AppState): DownloadEntry? {
+    val queue = queuedDownloads(state)
+    val open = queue.filter { !it.state.isFinished }
+    val first = open.firstOrNull(::isTransferring) ?: open.firstOrNull()
+    return if (queue.isEmpty()) null else DownloadEntry(first, maxOf(open.size - 1, 0), queue.size - open.size)
+}
+
+/** The status of a download that waits, in the words that the card and the page of the queue share. */
 @Composable
-fun CurrentDownloadCard(track: Track?, percent: Int, waiting: Int, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).testTag("current-download")) {
+private fun waitingStatus(work: WorkInfo, onWifiOnly: Boolean): String = stringResource(when {
+    work.state == WorkInfo.State.BLOCKED -> R.string.download_waiting
+    work.state == WorkInfo.State.ENQUEUED && onWifiOnly -> R.string.download_queued_wifi
+    else -> R.string.download_queued
+})
+
+/**
+ * The card of the downloads in the list of what is on the device, and the one entry to the queue from that list. It names the
+ * download that transfers or is next in line with its status, then the number of downloads that wait behind it and the number
+ * that failed. When only failed downloads are left, it names the queue. A tap opens the queue.
+ */
+@UnstableApi
+@Composable
+fun DownloadCard(entry: DownloadEntry, tracks: Map<String, Track>, onWifiOnly: Boolean, onClick: () -> Unit) {
+    val first = entry.first
+    val transfer = first?.takeIf(::isTransferring)
+    val percent = transfer?.progress?.getInt("progress", 0) ?: 0
+    val title = if (first == null) stringResource(R.string.downloads_queue_title) else tracks[trackIdOf(first)]?.title ?: stringResource(R.string.downloads_unnamed)
+    val status = listOfNotNull(
+        first?.let { if (transfer != null) stringResource(R.string.download_current_status, percent) else waitingStatus(it, onWifiOnly) },
+        entry.waiting.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) },
+        entry.failed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_failed, it, it) },
+    ).joinToString(" · ")
+    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).testTag("download-card")) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(track?.title ?: stringResource(R.string.downloads_unnamed), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(stringResource(R.string.download_current_status, percent), waiting.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) }).joinToString(" · "),
-                        Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(OpenTuneIcons.ChevronRight, null)
             }
-            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), drawStopIndicator = {})
+            // The bar belongs to a download. It shows while the download waits for its turn too, so the card keeps its height when the transfer starts.
+            if (first != null) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), drawStopIndicator = {})
         }
     }
 }
@@ -78,11 +109,10 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                     Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Text(track?.title ?: stringResource(R.string.downloads_unnamed), style = MaterialTheme.typography.titleSmall)
-                        Text(when (work.state) {
-                            WorkInfo.State.RUNNING -> if (transferring) stringResource(R.string.download_progress, work.progress.getInt("progress", 0)) else stringResource(R.string.download_queued)
-                            WorkInfo.State.FAILED -> context.downloadErrorText(work.outputData.getString("error"))
-                            WorkInfo.State.BLOCKED -> stringResource(R.string.download_waiting)
-                            else -> if (state.settings.downloadOnWifi) stringResource(R.string.download_queued_wifi) else stringResource(R.string.download_queued)
+                        Text(when {
+                            transferring -> stringResource(R.string.download_progress, work.progress.getInt("progress", 0))
+                            work.state == WorkInfo.State.FAILED -> context.downloadErrorText(work.outputData.getString("error"))
+                            else -> waitingStatus(work, state.settings.downloadOnWifi)
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!work.state.isFinished) IconButton(onClick = { vm.cancelDownload(work) }) { Icon(OpenTuneIcons.Close, stringResource(R.string.download_cancel)) }

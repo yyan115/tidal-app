@@ -61,7 +61,7 @@ class BrowseTree(private val app: OpenTuneApp) {
 
     private fun topTitle(id: String): String = app.getString(when (id) {
         RECENT -> R.string.home_recently_played
-        FAVORITES -> R.string.library_saved_tracks
+        FAVORITES -> R.string.label_tracks
         ALBUMS -> R.string.label_albums
         PLAYLISTS -> R.string.label_playlists
         else -> R.string.nav_device

@@ -356,10 +356,6 @@
     <string name="downloads_clear">Clear failed downloads</string>
     <string name="downloads_queue_title">Download queue</string>
     <string name="downloads_queue_empty">The queue is empty</string>
-    <plurals name="downloads_in_progress">
-        <item quantity="one">%d in progress</item>
-        <item quantity="other">%d in progress</item>
-    </plurals>
     <plurals name="downloads_failed">
         <item quantity="one">%d failed</item>
         <item quantity="other">%d failed</item>
