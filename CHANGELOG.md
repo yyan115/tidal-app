@@ -4,6 +4,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-08
+
 ### Added
 
 - Open tidal.com links in OpenTune

@@ -1,0 +1,7 @@
+- Open tidal.com links in OpenTune
+- Permissions page and debug log in Settings
+- Decoder, output and device in Audio details
+- Equalizer and volume normalization turned off while bit-perfect USB output is on
+- 24-bit songs stay 24-bit with bit-perfect USB output
+- Downloads continue after a dropped connection
+- Tap on a download notification opens the download queue
