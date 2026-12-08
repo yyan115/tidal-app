@@ -115,6 +115,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.rules)
+    // The Compose tests bring an older Espresso that cannot run on Android 17.
+    androidTestImplementation(libs.androidx.test.espresso)
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(libs.mockwebserver)
     debugImplementation(libs.compose.test.manifest)
