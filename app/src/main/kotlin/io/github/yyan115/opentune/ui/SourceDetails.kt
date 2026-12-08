@@ -128,12 +128,12 @@ fun playingPath(track: Track?, vm: MainViewModel?): PlaybackPath? {
 /** The steps of the audio of the song that plays: what the decoder returns, what the app hands to Android, what Android does and where it goes. */
 @Composable
 fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, String>> = buildList {
-    path.decoderBits?.let { add(Triple("source-decoder", stringResource(R.string.source_decoder), "$it bit")) }
+    path.decoderBits?.let { add(Triple("source-decoder", stringResource(R.string.source_decoder), stringResource(R.string.unit_bits, it.toString()))) }
     val output = path.outputBits
     if (output != null) {
         val from = path.sourceBits
         val sent = if (from != null && from > output) stringResource(R.string.source_reduced, output, from)
-            else listOfNotNull("$output bit", path.outputRate?.let { "${kilohertz(it)} kHz" }).joinToString(" · ")
+            else listOfNotNull(stringResource(R.string.unit_bits, output.toString()), path.outputRate?.let { stringResource(R.string.unit_khz, kilohertz(it)) }).joinToString(" · ")
         add(Triple("source-output", stringResource(R.string.source_output), listOfNotNull(sent, blocked).joinToString("\n")))
         add(Triple("source-android", stringResource(R.string.source_android), stringResource(if (path.bitPerfect) R.string.source_bit_perfect else R.string.source_mixer)))
     }
@@ -147,6 +147,7 @@ fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, 
     if (path.formats.isNotEmpty()) {
         val depths = path.formats.map { it.bits }.distinct().sorted().joinToString(", ")
         val rates = path.formats.map { it.sampleRate }.sorted()
-        add(Triple("source-formats", stringResource(R.string.source_formats), "$depths bit · ${kilohertz(rates.first())}-${kilohertz(rates.last())} kHz"))
+        val range = "${kilohertz(rates.first())}-${kilohertz(rates.last())}"
+        add(Triple("source-formats", stringResource(R.string.source_formats), stringResource(R.string.unit_bits, depths) + " · " + stringResource(R.string.unit_khz, range)))
     }
 }
