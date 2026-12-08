@@ -36,9 +36,17 @@ import io.github.yyan115.opentune.core.SignInCallback
 class MainActivity : ComponentActivity() {
     private var incomingCallback by mutableStateOf<String?>(null)
     private var incomingSearch by mutableStateOf<String?>(null)
+    private var incomingDownloadQueue by mutableStateOf(false)
+
+    companion object {
+        /** An intent with this extra opens the page of the download queue. */
+        const val EXTRA_DOWNLOAD_QUEUE = "download_queue"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // An activity that Android builds again, or that is opened from the list of recent apps, does not repeat the tap that opened it first.
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
         acceptIntent(intent)
         // The system bars are transparent and the system draws no veil behind the three buttons, so that the screen shows through them on every version of Android.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -67,7 +75,7 @@ class MainActivity : ComponentActivity() {
             }
             val queueTrack = remember(model) { { track: io.github.yyan115.opentune.core.Track, next: Boolean -> model.queue(track, next) } }
             OpenTuneTheme(themeId) { CompositionLocalProvider(LocalOfflineMode provides state.settings.offline, LocalNetworkEpoch provides networkEpoch, LocalPlaybackPosition provides model.position, LocalQueueTrack provides queueTrack,
-                LocalAiGate provides remember(state.settings.allowAiContent, model) { AiGate(state.settings.allowAiContent, model::aiContentIsOff) }) { OpenTuneRoot(model, state) } }
+                LocalAiGate provides remember(state.settings.allowAiContent, model) { AiGate(state.settings.allowAiContent, model::aiContentIsOff) }) { OpenTuneRoot(model, state, showDownloadQueue = incomingDownloadQueue, onDownloadQueueShown = { incomingDownloadQueue = false }) } }
         }
     }
 
@@ -86,6 +94,10 @@ class MainActivity : ComponentActivity() {
             // Keep the launch action intact so lifecycle observers can identify this activity.
             // Remove only the callback data so one-time codes do not remain in its intent.
             incoming.data = null
+        }
+        if (incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false)) {
+            incomingDownloadQueue = true
+            incoming.removeExtra(EXTRA_DOWNLOAD_QUEUE)
         }
         setIntent(incoming)
     }

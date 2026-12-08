@@ -158,11 +158,8 @@ fun ReleaseRow(release: Release, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().opens(accessTo(release, onClick)).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(release.artwork, null, Modifier.size(60.dp).then(if (release.type == ReleaseType.ARTIST) Modifier.clip(androidx.compose.foundation.shape.CircleShape) else Modifier))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(release.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (release.ai) AiBadge(Modifier.padding(end = 6.dp))
-                Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            TaggedTitle(release.title, release.ai, MaterialTheme.typography.bodyLarge, maxLines = 2)
+            Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(OpenTuneIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -174,14 +171,9 @@ private fun LazyListScope.releaseGrid(releases: List<Release>, columns: Int, onO
             row.forEach { release ->
                 Column(Modifier.weight(1f).opens(accessTo(release) { onOpen(release) }).padding(bottom = 6.dp)) {
                     Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
-                    Text(release.title, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    // The tag stands on the first line of a name that takes two lines.
-                    Row(Modifier.padding(top = 4.dp)) {
-                        if (release.ai) AiBadgeOnFirstLine(MaterialTheme.typography.bodySmall, Modifier.padding(end = 6.dp))
-                        Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    }
+                    TaggedTitle(release.title, release.ai, MaterialTheme.typography.titleSmall, Modifier.padding(top = 10.dp), maxLines = 2)
+                    Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -351,14 +343,11 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
             if (release.isDevicePlaylist && release.artwork == null) Surface(Modifier.size(size), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Box(contentAlignment = Alignment.Center) { Icon(OpenTuneIcons.PlaylistPlay, null, Modifier.size(size / 4), tint = MaterialTheme.colorScheme.primary) }
             } else Artwork(release.artwork, null, Modifier.size(size))
-            Text(release.title, Modifier.padding(top = 22.dp).fillMaxWidth(), style = MaterialTheme.typography.headlineLarge)
+            TaggedTitle(release.title, release.ai && !release.isDevicePlaylist, MaterialTheme.typography.headlineLarge, Modifier.padding(top = 22.dp).fillMaxWidth())
             if (release.isDevicePlaylist) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LocalBadge(Modifier.padding(end = 8.dp))
                 Text(pluralStringResource(R.plurals.track_count, state.detailTracks.size, state.detailTracks.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (release.ai) AiBadge(Modifier.padding(end = 8.dp))
-                Text(release.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            } else Text(release.artist, Modifier.padding(top = 6.dp).fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TrackListActions(onPlay = { vm.play(state.detailTracks, 0, release.title) }, onShuffle = { vm.playTracks(state.detailTracks, shuffle = true, source = release.title) },
                 modifier = Modifier.padding(top = 20.dp), enabled = state.detailTracks.isNotEmpty()) {
                 DownloadAllButton(tracks = { state.detailTracks }, onDownload = { vm.download(it) },

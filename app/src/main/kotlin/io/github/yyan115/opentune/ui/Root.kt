@@ -38,7 +38,8 @@ import io.github.yyan115.opentune.core.*
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
-fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destination = Destination.Home, initialPlayer: Boolean = false, initialSettings: Boolean = false, initialLyrics: Boolean = false) {
+fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destination = Destination.Home, initialPlayer: Boolean = false, initialSettings: Boolean = false, initialLyrics: Boolean = false,
+    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}) {
     // The position changes twice a second. Only the mini player reads it, so the rest of the screen does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -112,6 +113,15 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
     // A page opens over everything else, so the player, the settings and the lists behind it make way.
     val openRelease: (Release) -> Unit = { release -> closeSettings(); nowPlaying = false; queue = false; vm.open(release) }
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.messageShown() } }
+    // A tap on the notification of a download opens the queue from wherever the app was. Back leads to the list of what is on the device.
+    LaunchedEffect(showDownloadQueue) {
+        if (showDownloadQueue) {
+            nowPlaying = false; queue = false; trackMenu = null; detailsTrack = null
+            select(Destination.Device)
+            downloadQueue = true
+            onDownloadQueueShown()
+        }
+    }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
     BackHandler(enabled = state.detail != null || settings || downloadQueue || state.routes.isNotEmpty()) {
         if (downloadQueue) downloadQueue = false else if (settingsPageOpen != null) settingsPage = settingsPageOpen.parent?.name else if (settings) closeSettings() else vm.closeDetail()

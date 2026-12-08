@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.data.LocalFolder
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -24,6 +25,7 @@ import java.io.File
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class FolderScanEndToEndTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private val base get() = File(app.filesDir, "documents-test")
     private val authority get() = "${app.packageName}.testdocuments"

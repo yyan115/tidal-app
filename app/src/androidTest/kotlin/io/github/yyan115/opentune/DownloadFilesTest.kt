@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,7 @@ import java.io.IOException
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadFilesTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { it.readBytes() }
 

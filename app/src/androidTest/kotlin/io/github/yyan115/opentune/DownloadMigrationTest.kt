@@ -13,13 +13,13 @@ import io.github.yyan115.opentune.data.DownloadFiles
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.playback.AudioSources
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.nio.ByteBuffer
 
 /**
  * A download of an earlier version is a set of FLAC segments in the private cache. The test builds such a download from the FLAC file of the tests,
@@ -28,6 +28,7 @@ import java.nio.ByteBuffer
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadMigrationTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private val directory get() = File(app.filesDir, "migration-test")
     private val track = Track("2100001", "Migration Walk", "Test Artist", "Test Album", trackNumber = 3, localUri = "opentune-offline://${AudioSources.safeId("2100001")}", quality = "FLAC")
@@ -35,23 +36,13 @@ class DownloadMigrationTest {
 
     @Before fun buildOldDownload() {
         cleanUp()
-        val flac = InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { it.readBytes() }
-        // "fLaC", then metadata blocks that end with one that carries the last-block flag, then the frames.
-        var position = 4
-        var last = false
-        while (!last) { last = flac[position].toInt() and 0x80 != 0; position += 4 + (((flac[position + 1].toInt() and 255) shl 16) or ((flac[position + 2].toInt() and 255) shl 8) or (flac[position + 3].toInt() and 255)) }
-        frames = flac.copyOfRange(position, flac.size)
-        val streamInfo = flac.copyOfRange(8, 42)
+        val segments = FlacSegments()
+        frames = segments.frames
         directory.mkdirs()
-        File(directory, "init.mp4").writeBytes(initialization(streamInfo))
-        // The second segment starts at a frame header, as the segments of a real download do.
-        val split = (frames.size / 2 until frames.size - 1).first { frames[it] == 0xFF.toByte() && (frames[it + 1].toInt() and 0xFE) == 0xF8 }
-        File(directory, "seg1.m4s").writeBytes(box("styp", ByteArray(8)) + box("moof", ByteArray(12)) + box("mdat", frames.copyOfRange(0, split)))
-        File(directory, "seg2.m4s").writeBytes(box("styp", ByteArray(8)) + box("moof", ByteArray(12)) + box("mdat", frames.copyOfRange(split, frames.size)))
-        val manifest = """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT2S" minBufferTime="PT1S" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011">
-            <Period><AdaptationSet mimeType="audio/mp4" segmentAlignment="true"><Representation id="1" codecs="flac" bandwidth="1000000" audioSamplingRate="96000">
-            <BaseURL>${Uri.fromFile(directory)}/</BaseURL><SegmentTemplate timescale="1" duration="1" startNumber="1" initialization="init.mp4" media="seg${'$'}Number${'$'}.m4s"/>
-            </Representation></AdaptationSet></Period></MPD>"""
+        File(directory, "init.mp4").writeBytes(segments.initialization)
+        File(directory, "seg1.m4s").writeBytes(segments.first)
+        File(directory, "seg2.m4s").writeBytes(segments.second)
+        val manifest = segments.manifest("${Uri.fromFile(directory)}/")
         val stream = StreamInfo(dashManifest = manifest, mimeType = MimeTypes.APPLICATION_MPD, codec = "flac", quality = "LOSSLESS", bitDepth = 24, sampleRate = 96000)
         val item = MediaItem.Builder().setUri(app.sources.manifestUri(stream)).setMimeType(MimeTypes.APPLICATION_MPD).build()
         DashDownloader.Factory(app.sources.downloadSource()).setExecutor { it.run() }.create(item).download(null)
@@ -97,14 +88,4 @@ class DownloadMigrationTest {
         assertEquals(listOf(track.id), migration.pending().map { it.id })
         assertEquals("No file is left in the folder", 0, migration.moveAll())
     }
-
-    private fun initialization(streamInfo: ByteArray): ByteArray {
-        val config = box("dfLa", ByteArray(4) + byteArrayOf(0, 0, 0, 34) + streamInfo)
-        val entry = box("fLaC", ByteArray(28) + config)
-        val stsd = box("stsd", ByteArray(4) + byteArrayOf(0, 0, 0, 1) + entry)
-        val handler = box("hdlr", ByteArray(8) + "soun".toByteArray() + ByteArray(4))
-        return box("ftyp", "iso6".toByteArray()) + box("moov", box("trak", box("mdia", handler + box("minf", box("stbl", stsd)))))
-    }
-
-    private fun box(type: String, bytes: ByteArray) = ByteBuffer.allocate(8 + bytes.size).putInt(8 + bytes.size).put(type.toByteArray(Charsets.US_ASCII)).put(bytes).array()
 }
