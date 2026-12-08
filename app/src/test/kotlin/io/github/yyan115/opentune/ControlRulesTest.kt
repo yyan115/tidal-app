@@ -80,7 +80,9 @@ class ControlRulesTest {
     }
 
     @Test fun aPageOfSettingsIsNamedAfterTheRowThatOpensIt() {
-        val titles = Regex("""(\w+)\(R\.string\.(\w+)\)""").findAll(File("src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt").readLines().first { it.contains("Repeats(R.string.") })
+        // Every entry of the enum, up to the semicolon that ends the list.
+        val entries = File("src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt").readText().substringAfter("enum class SettingsPage").substringAfter('{').substringBefore(';')
+        val titles = Regex("""(\w+)\(R\.string\.(\w+)\)""").findAll(entries)
             .associate { it.groupValues[1] to it.groupValues[2] }
         assertTrue("The pages are found: $titles", titles.size >= 4)
         val text = File("src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt").readText()

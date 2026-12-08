@@ -22,6 +22,8 @@ object OpenTuneIcons {
     val Radio by lazy { glyph("Radio", "M5.5 18.5A9 9 0 0 1 5.5 5.5 M18.5 5.5A9 9 0 0 1 18.5 18.5 M8.6 15.4A4.6 4.6 0 0 1 8.6 8.6 M15.4 8.6A4.6 4.6 0 0 1 15.4 15.4 M13.2 12A1.2 1.2 0 1 1 10.8 12A1.2 1.2 0 0 1 13.2 12Z") }
     val Timer by lazy { glyph("Timer", "M20 13.5A8 8 0 1 1 4 13.5A8 8 0 0 1 20 13.5Z M12 9V13.5L15 15.2 M9.5 2.8H14.5") }
     val AiTag by lazy { glyph("AiTag", "M5.5 5H18.5A1.5 1.5 0 0 1 20 6.5V17.5A1.5 1.5 0 0 1 18.5 19H5.5A1.5 1.5 0 0 1 4 17.5V6.5A1.5 1.5 0 0 1 5.5 5Z M7.8 15.5L10.2 8.5L12.6 15.5 M8.7 13.2H11.7 M15.8 8.5V15.5") }
+    val Link by lazy { glyph("Link", "M10 14L14 10 M10.5 7.5L12.5 5.5A4.2 4.2 0 0 1 18.5 11.5L16.5 13.5 M13.5 16.5L11.5 18.5A4.2 4.2 0 0 1 5.5 12.5L7.5 10.5") }
+    val Log by lazy { glyph("Log", "M4 5H20V19H4Z M7.5 9.5L10 12L7.5 14.5 M12 15H16.5") }
     val Sort by lazy { glyph("Sort", "M4 7H20 M4 12H15 M4 17H10") }
     val Equalizer by lazy { glyph("Equalizer", "M4 7H20 M4 17H20 M8 4V10 M16 14V20") }
     val Video by lazy { glyph("Video", "M3.5 6.5H15V17.5H3.5Z M15 10.5L20.5 7.5V16.5L15 13.5") }

@@ -357,14 +357,21 @@ fun ReleaseCard(release: Release, onClick: () -> Unit) {
     }
 }
 
+/**
+ * A row of Settings. When [unavailable] says why a setting cannot be used, the row is greyed and shows that reason at full strength under the
+ * title. A tap still reaches [onClick], which offers what would make the setting usable.
+ */
 @Composable
-fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, unavailable: String? = null) {
+    val grey = if (unavailable != null) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (unavailable != null) Modifier.semantics { disabled(); stateDescription = unavailable } else Modifier)
         .padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
+        Icon(icon, null, grey.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle != null) Text(subtitle, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, grey, style = MaterialTheme.typography.bodyMedium)
+            val line = unavailable ?: subtitle
+            if (line != null) Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing?.invoke()
     }

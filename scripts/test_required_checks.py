@@ -53,9 +53,10 @@ class RequiredChecks(unittest.TestCase):
     def test_the_nightly_run_covers_every_android_version_and_five_sizes(self):
         nightly = yaml.safe_load((WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))
         matrix = nightly["jobs"]["device"]["strategy"]["matrix"]
-        self.assertEqual(list(range(29, 37)), sorted(matrix["api"]))
+        # Android 10 to Android 16 by their level, and Android 17 by the name of its system image, which carries a minor version.
+        self.assertEqual([*range(29, 37), "37.0"], sorted(matrix["api"], key=float))
         self.assertEqual(5, len(matrix["screen"]))
-        self.assertEqual(40, len(job_names(WORKFLOWS / "nightly.yml")))
+        self.assertEqual(45, len(job_names(WORKFLOWS / "nightly.yml")))
 
 
 if __name__ == "__main__":

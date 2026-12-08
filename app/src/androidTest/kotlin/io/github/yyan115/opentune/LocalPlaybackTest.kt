@@ -121,12 +121,12 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
-    @Test fun theBitPerfectSettingKeepsSixteenBitSamplesAtTheOutput() {
+    @Test fun aTwentyFourBitFileKeepsItsBitDepthWhileBitPerfectOutputIsOn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         try {
-            // A bit-perfect connection needs samples in a format of the device, so this setting keeps the output that sends whole numbers.
-            assertEquals(androidx.media3.common.C.ENCODING_PCM_16BIT, outputEncodingOfTheTestFile())
+            // No USB device is connected here, so the song plays the usual way, with every one of its bits.
+            assertTrue(outputEncodingOfTheTestFile() in setOf(androidx.media3.common.C.ENCODING_PCM_FLOAT, androidx.media3.common.C.ENCODING_PCM_24BIT, androidx.media3.common.C.ENCODING_PCM_32BIT))
         } finally { compose.runOnIdle { model.settings { it.copy(bitPerfect = false) }; model.stopPlayback() } }
     }
 

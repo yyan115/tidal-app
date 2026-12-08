@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 36]
+        api: [29, 36, "37.0"]
     permissions:
       contents: read
     env:
@@ -183,8 +183,11 @@ jobs:
           arch: x86_64
           target: google_apis
           ram-size: 2048M
+          # The Android 17 image leaves too little room for the app in the default data partition.
+          disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ matrix.api }}
           script: SMOKE_SCREENSHOT=upgrade-${{ matrix.api }}.png bash scripts/smoke_upgrade.sh "release/dist/opentune-$VERSION.apk" "$(ls previous/*.apk 2>/dev/null | head -1)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
