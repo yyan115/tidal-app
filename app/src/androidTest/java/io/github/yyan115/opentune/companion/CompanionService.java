@@ -38,6 +38,12 @@ public class CompanionService extends NotificationListenerService {
             List<MediaController> controllers = manager.getActiveSessions(new ComponentName(CompanionService.this, CompanionService.class));
             if (controllers.isEmpty()) { setResultData("none"); return; }
             MediaController controller = controllers.get(0);
+            if ("state".equals(command)) {
+                PlaybackState shown = controller.getPlaybackState();
+                int now = shown == null ? PlaybackState.STATE_NONE : shown.getState();
+                setResultData(now == PlaybackState.STATE_PLAYING ? "playing" : now == PlaybackState.STATE_PAUSED ? "paused" : "busy");
+                return;
+            }
             MediaController.TransportControls controls = controller.getTransportControls();
             if ("play".equals(command)) controls.play();
             else if ("pause".equals(command)) controls.pause();

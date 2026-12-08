@@ -68,14 +68,18 @@ class WatchControlTest {
         while (!met()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(100) }
     }
 
+    /** Waits until the watch shows this state. A song that still loads shows neither, and a person presses the button after that. */
+    private fun shows(state: String, after: String) = await("$state $after") { press("state") == state }
+
     private fun allButtons() {
+        shows("playing", "at the start")
         assertEquals(app.packageName, press("pause"))
-        await("paused") { !playing() }
-        press("play"); await("playing again") { playing() }
-        press("next"); await("the next song") { index() == 1 }
-        press("previous"); await("the song before") { index() == 0 }
-        press("toggle"); await("paused by the one button") { !playing() }
-        press("toggle"); await("playing by the one button") { playing() }
+        shows("paused", "after pause")
+        press("play"); shows("playing", "after play")
+        press("next"); await("the next song") { index() == 1 }; shows("playing", "on the next song")
+        press("previous"); await("the song before") { index() == 0 }; shows("playing", "on the song before")
+        press("toggle"); shows("paused", "by the one button"); await("the app shows it as well") { !playing() }
+        press("toggle"); shows("playing", "by the one button"); await("the app shows it as well") { playing() }
     }
 
     @Test fun theButtonsReachThePlayerWhileTheAppIsOnTheScreen() = allButtons()
