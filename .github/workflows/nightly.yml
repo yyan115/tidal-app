@@ -59,6 +59,8 @@ jobs:
           arch: x86_64
           target: google_apis
           ram-size: 2048M
+          # The Android 17 image leaves too little room for the app in the default data partition.
+          disk-size: 6G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: |
