@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -12,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import java.util.concurrent.TimeUnit
 
 /** Queues downloads. The player service and the screens share these rules. */
 @UnstableApi
@@ -29,6 +31,7 @@ object DownloadRequests {
     fun enqueue(context: Context, track: Track, wifiOnly: Boolean, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP, order: Long = DownloadOrder.next()) {
         val request = OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("track" to JsonCodec.encodeTrack(track).toString()))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(networkTypeFor(wifiOnly)).build())
+            .setBackoffCriteria(BackoffPolicy.LINEAR, DownloadRetry.WAIT_SECONDS, TimeUnit.SECONDS)
             .addTag("audio-download").addTag("track:${track.id}").addTag(DownloadOrder.tag(order)).build()
         WorkManager.getInstance(context).enqueueUniqueWork("download:${track.id}", policy, request)
     }

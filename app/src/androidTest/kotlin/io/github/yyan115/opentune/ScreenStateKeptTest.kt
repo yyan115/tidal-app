@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ScreenStateKeptTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val compose = createAndroidComposeRule<MainActivity>()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen()).around(compose)
     private val app get() = compose.activity.application as OpenTuneApp

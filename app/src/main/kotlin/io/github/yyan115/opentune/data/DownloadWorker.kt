@@ -4,7 +4,9 @@ import io.github.yyan115.opentune.downloadErrorCode
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -16,6 +18,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.StreamManifest
@@ -29,6 +32,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.io.InterruptedIOException
 
 @UnstableApi
@@ -42,6 +46,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     companion object {
         /** The share of the progress bar that the arrival of the segments takes. The rest is the writing of the file. */
         private const val SEGMENT_SHARE = 85
+
+        private const val OPEN_QUEUE_REQUEST = 1
 
         /** The key of the progress data that says a download waits for its turn. */
         const val WAITING = "waiting"
@@ -119,7 +125,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                         }
                         output.fd.sync()
                     } }
-                    check(total > 0 && (length <= 0 || total == length)) { "The download was interrupted." }
+                    if (total == 0L || length > 0 && total != length) throw IOException("The download was interrupted.")
                 }
                 val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
                 val flac = header.contentEquals("fLaC".toByteArray())
@@ -130,6 +136,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             app.library.save(track.copy(localUri = file.uri.toString(), quality = stream.qualityLabel))
             app.library.recordDownloadFile(file.key, track.id)
             progress(100)
+            DownloadRetry.forget(id)
             Result.success()
         } catch (error: Exception) {
             temporary?.delete()
@@ -138,6 +145,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             if (dash != null) app.sources.offlineFile(track.id).delete()
             if (isStopped) throw error
             if (app.settings.state.value.offline) return Result.retry()
+            // A lost connection is not the end of a download. Android runs the work again, and only while the network of its rule is there.
+            if (DownloadRetry.passes(error) && DownloadRetry.another(id)) return Result.retry()
+            DownloadRetry.forget(id)
+            app.debugLog.error("Download failed", error)
             Result.failure(workDataOf("error" to downloadErrorCode(error)))
         }
     }
@@ -163,6 +174,13 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         }
     }
 
+    // The intent looks like the one of the launcher, so it reaches the app that is open and leaves it what it was started as. The request code
+    // sets it apart from the ones that open the app from the player, which lead to the app and not to the queue.
+    private fun openQueue(): PendingIntent = PendingIntent.getActivity(applicationContext, OPEN_QUEUE_REQUEST,
+        Intent(applicationContext, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .putExtra(MainActivity.EXTRA_DOWNLOAD_QUEUE, true),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(applicationContext.getString(R.string.download_preparing), 0)
     private fun notification(title: String, percent: Int): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
@@ -171,6 +189,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         val notification = Notification.Builder(applicationContext, "downloads").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title).setContentText(if (percent > 0) applicationContext.getString(R.string.download_notification_progress, percent) else applicationContext.getString(R.string.download_notification_text))
             .setProgress(100, percent, percent == 0).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
+            .setContentIntent(openQueue())
             .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(applicationContext, R.drawable.ic_notification), applicationContext.getString(R.string.download_cancel), cancel).build()).build()
         val notificationId = 2100 + (id.hashCode() and 1023)
         return ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

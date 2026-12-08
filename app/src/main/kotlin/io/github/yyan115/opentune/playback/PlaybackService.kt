@@ -1,11 +1,11 @@
 package io.github.yyan115.opentune.playback
 
+import io.github.yyan115.opentune.core.kilohertz
 import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.AudioMixerAttributes
 import android.media.audiofx.Equalizer
 import android.net.ConnectivityManager
 import android.net.Network
@@ -34,6 +34,8 @@ import com.google.common.util.concurrent.SettableFuture
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.core.StallDetector
+import io.github.yyan115.opentune.core.StallPolicy
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Normalization
@@ -73,13 +75,23 @@ class PlaybackService : MediaLibraryService() {
     private var equalizerSession = C.AUDIO_SESSION_ID_UNSET
     private var sleepJob: Job? = null
     private var sleepAtTrackEnd = false
-    private var bitPerfectDevice: AudioDeviceInfo? = null
+    /** The bit-perfect setting of Android 14 and later, or null on older versions. */
+    private val bitPerfect: BitPerfectControl? by lazy {
+        if (Build.VERSION.SDK_INT >= 34) BitPerfectControl(AndroidMixerPort(audioManager) { mediaAttributes }, ::bitPerfectOn) else null
+    }
+    private val mediaAttributes: android.media.AudioAttributes by lazy {
+        android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    }
+    private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect
+    private var bitPerfectWas = false
+    private val stall = StallDetector()
+    private val stallPolicy = StallPolicy()
     /** The queue as it was before shuffle turned on, so that turning it off puts the tracks back in order. */
     private var orderBeforeShuffle: List<MediaItem> = emptyList()
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = applyBitPerfect()
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = applyBitPerfect()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = devicesChanged(addedDevices)
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = devicesChanged(removedDevices)
     }
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -120,8 +132,10 @@ class PlaybackService : MediaLibraryService() {
             override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
                 AudioSpectrum.sinks++
                 fun output(floatSamples: Boolean) = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(floatSamples)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams).build()
-                return OutputSink(output(true), output(false), useInteger = { Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect })
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioOutputProvider(BitPerfectOutputProvider(androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build(), { bitPerfect }, ::outputOpened))
+                    .build()
+                return OutputSink(output(true), output(false), position = { stall.moved(it, SystemClock.elapsedRealtime()) }, configured = ::streamConfigured)
             }
 
             // The renderer of the phone's decoder asks for float samples for every song. Ours asks only for the songs that need them.
@@ -157,7 +171,7 @@ class PlaybackService : MediaLibraryService() {
                     startListening(track)
                 }
                 applyNormalization()
-                applyBitPerfect()
+                stallPolicy.songChanged()
                 updateWidget(reloadArtwork = true)
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -178,9 +192,10 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlayerError(error: PlaybackException) {
                 val transient = isTransient(error)
                 android.util.Log.w("OpenTune", "Playback error ${error.errorCodeName}, transient=$transient, chain=${generateSequence<Throwable>(error) { it.cause }.joinToString(" > ") { it.javaClass.simpleName }}")
+                app.debugLog.error("Playback error ${error.errorCodeName}", error)
                 if (transient) scheduleRetry() else skipUnplayable()
             }
-            override fun onAudioSessionIdChanged(audioSessionId: Int) { applyEqualizer(); applyBitPerfect() }
+            override fun onAudioSessionIdChanged(audioSessionId: Int) { applyEqualizer() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepAtTrackEnd) clearSleepTimer()
                 // The listener asked to play, so a failure after this starts with the shortest wait.
@@ -188,7 +203,11 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         app.sources.onGains = { id -> Handler(Looper.getMainLooper()).post { if (player.currentMediaItem?.mediaId == id) applyNormalization() } }
-        scope.launch { app.settings.state.collect { AudioSpectrum.enabled = it.visualizer; applyNormalization(); applyEqualizer(); applyBitPerfect(); keepAiOutOfTheQueue() } }
+        // Android keeps the setting of an earlier run of the app, which is removed before anything plays.
+        bitPerfect?.release()
+        bitPerfectWas = bitPerfectOn()
+        scope.launch { app.settings.state.collect { AudioSpectrum.enabled = it.visualizer; applyNormalization(); applyEqualizer(); applyBitPerfectChange(); keepAiOutOfTheQueue() } }
+        scope.launch { while (true) { delay(1_000); checkStalledOutput() } }
         scope.launch { runCatching { app.scrobbler.flush() } }
         // The position moves without an event, so it is written about every ten seconds while the player plays.
         scope.launch { while (true) { delay(10_000); if (player.isPlaying) saveQueue(wait = false) } }
@@ -341,6 +360,13 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun restartAfterBlockedOutput(reason: String) {
         android.util.Log.w("OpenTune", "24-bit output stopped: $reason")
+        app.debugLog.error("24-bit output stopped: $reason")
+        restartOutput()
+    }
+
+    /** Closes the audio output and opens a new one, and the song goes on where it was. */
+    private fun restartOutput() {
+        if (player.playbackState == Player.STATE_IDLE) return
         val index = player.currentMediaItemIndex
         if (index == C.INDEX_UNSET) return
         val position = player.currentPosition
@@ -351,11 +377,74 @@ class PlaybackService : MediaLibraryService() {
         player.playWhenReady = playWhenReady
     }
 
+    private fun applyBitPerfectChange() {
+        val on = bitPerfectOn()
+        if (on == bitPerfectWas) return
+        bitPerfectWas = on
+        app.debugLog.playback("Bit-perfect USB output ${if (on) "on" else "off"}")
+        if (!on) bitPerfect?.release()
+        restartOutput()
+    }
+
+    private fun devicesChanged(devices: Array<out AudioDeviceInfo>) {
+        val kinds = devices.filter { it.isSink }.map { PlaybackPath.kind(it.type) }.filter { it != OutputDevice.OTHER }.distinct()
+        if (PlaybackPath.state.value != null) describeDevice()
+        // A bit-perfect connection is set up when an output opens, so a USB device that comes or goes needs a new output.
+        if (OutputDevice.USB in kinds && bitPerfectOn()) restartOutput()
+    }
+
+    private fun describeDevice() {
+        val device = PlaybackPath.device(audioManager, mediaAttributes)
+        val kind = device?.let { PlaybackPath.kind(it.type) }
+        val formats = if (Build.VERSION.SDK_INT >= 34 && device != null && kind == OutputDevice.USB) AndroidMixerPort(audioManager) { mediaAttributes }.offered(Dac(device.id, "")) else emptyList()
+        PlaybackPath.change { it.copy(device = kind, deviceName = device?.productName?.toString().orEmpty(), formats = formats) }
+    }
+
+    /** What the decoder returns for the stream that begins. Called on the thread of the player. */
+    private fun streamConfigured(sourceBits: Int?, decoderEncoding: Int) {
+        val decoder = bitsOf(decoderEncoding)
+        PlaybackPath.change { it.copy(sourceBits = sourceBits ?: decoder, decoderBits = decoder) }
+    }
+
+    /** An output opened. Called on the thread of the player. */
+    private fun outputOpened(encoding: Int, sampleRate: Int, dac: io.github.yyan115.opentune.core.DacFormat?) {
+        PlaybackPath.change { it.copy(outputBits = bitsOf(encoding), outputRate = sampleRate, bitPerfect = dac != null) }
+        Handler(Looper.getMainLooper()).post {
+            describeDevice()
+            val path = PlaybackPath.state.value ?: return@post
+            val track = player.currentMediaItem?.let(::trackOf)
+            val origin = when { track == null -> null; track.isFile -> "Local file"; app.library.get(track.id)?.onDevice == true -> "Downloaded"; else -> "TIDAL" }
+            val codec = track?.let { app.sources.quality(it.id) ?: it.quality }?.substringBefore('·')?.trim()?.ifBlank { null }
+            app.debugLog.playback(listOfNotNull(listOfNotNull(codec, path.sourceBits?.let { "$it bit" }, "${kilohertz(sampleRate)} kHz").joinToString(" "),
+                origin, "sent as ${path.outputBits} bit", if (path.bitPerfect) "bit-perfect" else "mixer", path.device?.name?.lowercase()).joinToString(", "))
+        }
+    }
+
+    private fun bitsOf(encoding: Int): Int? = when (encoding) {
+        C.ENCODING_PCM_8BIT -> 8
+        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
+        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
+        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
+        else -> null
+    }
+
+    /** An output that stands still while the player plays is opened again once for a song. If it stops again, playback pauses and the app says so. */
+    private fun checkStalledOutput() {
+        val playing = player.playWhenReady && player.playbackState == Player.STATE_READY && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val now = SystemClock.elapsedRealtime()
+        if (!stall.stalled(playing, now)) return
+        stall.reset(now)
+        when (stallPolicy.stalled(player.currentMediaItem?.mediaId.orEmpty())) {
+            StallPolicy.Action.RESTART -> { app.debugLog.error("No progress for 5 s, output restarted"); restartOutput() }
+            StallPolicy.Action.GIVE_UP -> { app.debugLog.error("No progress for 5 s again, playback paused"); player.pause(); app.outputStopped.value = true }
+        }
+    }
+
     /** Turns loud tracks down by their ReplayGain value when the listener asked for it. */
     private fun applyNormalization() {
         val mode = app.settings.state.value.normalization
         val track = player.currentMediaItem?.let(::trackOf)
-        if (mode == Normalization.OFF || track == null) { player.volume = 1f; return }
+        if (mode == Normalization.OFF || track == null || bitPerfectOn()) { player.volume = 1f; return }
         val gains = app.sources.gains(track.id)
         player.volume = Normalization.volume(mode, gains?.track ?: track.replayGain, gains?.album)
     }
@@ -363,7 +452,7 @@ class PlaybackService : MediaLibraryService() {
     private fun applyEqualizer() {
         val settings = app.settings.state.value
         val sessionId = player.audioSessionId
-        if (!settings.equalizer || sessionId == C.AUDIO_SESSION_ID_UNSET) {
+        if (!settings.equalizer || bitPerfectOn() || sessionId == C.AUDIO_SESSION_ID_UNSET) {
             runCatching { equalizer?.release() }; equalizer = null; equalizerSession = C.AUDIO_SESSION_ID_UNSET; return
         }
         runCatching {
@@ -379,24 +468,6 @@ class PlaybackService : MediaLibraryService() {
             }
             effect.enabled = true
         }.onFailure { equalizer = null }
-    }
-
-    /** Asks Android to send the stream to a USB DAC unchanged. This is experimental and needs Android 14 or later. */
-    private fun applyBitPerfect() {
-        if (Build.VERSION.SDK_INT < 34) return
-        runCatching {
-            val attributes = player.audioAttributes.audioAttributesV21.audioAttributes
-            val usb = if (app.settings.state.value.bitPerfect) audioManager.getAudioDevicesForAttributes(attributes).firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-            } else null
-            bitPerfectDevice?.let { previous -> if (previous.id != usb?.id) { audioManager.clearPreferredMixerAttributes(attributes, previous); bitPerfectDevice = null } }
-            if (usb == null) return
-            val supported = audioManager.getSupportedMixerAttributes(usb).filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
-            val rate = player.audioFormat?.sampleRate
-            val choice = supported.firstOrNull { it.format.sampleRate == rate } ?: supported.maxByOrNull { it.format.sampleRate } ?: return
-            audioManager.setPreferredMixerAttributes(attributes, usb, choice)
-            bitPerfectDevice = usb
-        }
     }
 
     private fun setSleepTimer(minutes: Int, endOfTrack: Boolean) {
@@ -457,6 +528,7 @@ class PlaybackService : MediaLibraryService() {
         app.sources.onGains = null
         WidgetState.write(this, null); NowPlayingWidget.refresh(this)
         runCatching { equalizer?.release() }
+        bitPerfect?.release()
         scope.cancel(); session?.player?.release(); session?.release(); session = null; super.onDestroy()
     }
 

@@ -28,6 +28,7 @@ import java.io.File
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlayerLayoutTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var model: MainViewModel
     private lateinit var track: Track

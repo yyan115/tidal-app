@@ -32,6 +32,7 @@ import java.util.UUID
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LiveServiceTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     @get:Rule(order = 0) val account = LiveAccount.rule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()

@@ -16,6 +16,9 @@ import java.util.concurrent.TimeUnit
 class OpenTuneApp : Application() {
     val sessions by lazy { SecureSessionStore(this) }
     val settings by lazy { AppSettings(this) }
+    val debugLog by lazy { io.github.yyan115.opentune.data.DebugLog(java.io.File(filesDir, "debug/events.log")) }
+    /** Set when the audio output stopped for good, until the screen has said so. */
+    val outputStopped = kotlinx.coroutines.flow.MutableStateFlow(false)
     val library by lazy { LibraryStore(this) }
     val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http) }
     val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
@@ -42,6 +45,12 @@ class OpenTuneApp : Application() {
     override fun onCreate() {
         super.onCreate()
         applyPlaceholders()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            debugLog.crash(error)
+            previous?.uncaughtException(thread, error)
+        }
+        Thread({ runCatching { io.github.yyan115.opentune.data.DebugReport.recordExits(this) } }, "exit-reasons").start()
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }

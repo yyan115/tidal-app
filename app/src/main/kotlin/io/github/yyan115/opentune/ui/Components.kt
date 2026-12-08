@@ -27,9 +27,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontFamily
@@ -45,6 +52,9 @@ import io.github.yyan115.opentune.core.ArtworkSize
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.delay
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 val LocalOfflineMode = staticCompositionLocalOf { false }
 
@@ -105,7 +115,7 @@ private fun placeholderBrush(seed: String?): Brush {
 fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false) =
     Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large)
 
-/** A small outlined tag that stands before the artist of a track or of a release. */
+/** A small outlined tag, such as the mark of a local file before its artist. */
 @Composable
 private fun Tag(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
@@ -119,6 +129,60 @@ fun LocalBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.labe
 /** Marks a track or an album that TIDAL marks as AI-generated. The tag shows whether or not the listener allows AI content. */
 @Composable
 fun AiBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
+
+/**
+ * The title of a track or a release, with the AI tag after its last word when TIDAL marks it as AI-generated, which is where TIDAL puts the tag.
+ * The tag stands on the last line of the title, and a title that is cut keeps its tag. A title without the tag is a plain text, laid out as any title.
+ */
+@Composable
+fun TaggedTitle(text: String, ai: Boolean, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null, maxLines: Int = Int.MAX_VALUE, textAlign: TextAlign? = null) {
+    if (!ai) {
+        Text(text, modifier, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign, style = style)
+        return
+    }
+    // The lines of the title are measured here as well, so the tag is placed by them in the same pass and nothing moves afterwards.
+    val measurer = rememberTextMeasurer()
+    val measured = style.copy(fontWeight = fontWeight ?: style.fontWeight)
+    Layout(content = {
+        Text(text, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = style)
+        AiBadge()
+    }, modifier = modifier) { (words, mark), constraints ->
+        fun linesIn(width: Int) = measurer.measure(text, measured, overflow = TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = width))
+        val gap = 6.dp.roundToPx()
+        val tag = mark.measure(Constraints())
+        // The title keeps its whole width, and so its line breaks, while the tag fits after its last word. Else it leaves room for the tag and wraps
+        // or is cut earlier. When that room would break a word in two and a line is free, the tag takes the free line instead.
+        var below = false
+        val room = if (!constraints.hasBoundedWidth) Constraints.Infinity else {
+            val whole = linesIn(constraints.maxWidth)
+            val end = whole.lineCount - 1
+            val fits = !whole.hasVisualOverflow && whole.getLineRight(end) - whole.getLineLeft(end) + gap + tag.width <= constraints.maxWidth
+            val narrow = (constraints.maxWidth - tag.width - gap).coerceAtLeast(0)
+            below = !fits && !whole.hasVisualOverflow && whole.lineCount < maxLines && narrow < whole.multiParagraph.minIntrinsicWidth
+            if (fits || below) constraints.maxWidth else narrow
+        }
+        val title = words.measure(Constraints(maxWidth = room))
+        val layout = linesIn(room)
+        val last = layout.lineCount - 1
+        // The tag follows the last word. In text that is read from the right to the left, that is the left end of the line, and the title moves
+        // over when the line starts too near the edge to leave room there.
+        val leftward = layout.getParagraphDirection(layout.getLineStart(last)) == ResolvedTextDirection.Rtl
+        val after = if (leftward) floor(layout.getLineLeft(last)).toInt() - gap - tag.width else ceil(layout.getLineRight(last)).toInt().coerceAtMost(title.width) + gap
+        val shift = if (below) 0 else (-after).coerceAtLeast(0)
+        val x = if (!below) after + shift else if (leftward) (title.width - tag.width).coerceAtLeast(0) else 0
+        val line = layout.getLineBottom(last) - layout.getLineTop(last)
+        val top = if (below) title.height + ((line - tag.height) / 2f).roundToInt().coerceAtLeast(0)
+            else ((layout.getLineTop(last) + layout.getLineBottom(last)) / 2f - tag.height / 2f).roundToInt().coerceAtLeast(0)
+        val block = maxOf(shift + title.width, x + tag.width)
+        val width = maxOf(constraints.minWidth, block)
+        layout(width, maxOf(title.height, top + tag.height)) {
+            val start = if (layoutDirection == LayoutDirection.Rtl) width - block else 0
+            title.place(start + shift, 0)
+            tag.place(start + x, top)
+        }
+    }
+}
 
 /**
  * Whether the listener allows AI content, and what tells them why a marked track does not play. The app provides it once, so every list of tracks
@@ -226,7 +290,7 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         else TrackArtwork(track, null, grey.size(48.dp))
         Column(grey.weight(1f).padding(horizontal = 14.dp)) {
-            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+            TaggedTitle(track.title, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +298,6 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
                     Text("E", Modifier.padding(end = 6.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp)).padding(horizontal = 3.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
-                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
                 if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
                 else if (track.onDevice) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(track.artist, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -268,7 +331,7 @@ fun TrackListActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifi
  */
 @Composable
 fun TrackListTitle(count: Int, onShuffle: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(pluralStringResource(R.plurals.track_count, count, count), Modifier.weight(1f).testTag("track-count"), style = AppFonts.title(27, 32))
         TitleAction(OpenTuneIcons.Shuffle, stringResource(R.string.album_shuffle), onShuffle, Modifier.testTag("shuffle-all"), enabled = count > 1)
         trailing()
@@ -283,37 +346,32 @@ fun TitleAction(icon: ImageVector, description: String, onClick: () -> Unit, mod
     }
 }
 
-/**
- * The AI tag before a text that can take more than one line, such as the artists of a track in the full player. It is centred on the first line
- * of the text, whose style is [style], and it stays there when the text wraps.
- */
-@Composable
-fun AiBadgeOnFirstLine(style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
-    val line = with(androidx.compose.ui.platform.LocalDensity.current) { (if (style.lineHeight.isSp) style.lineHeight else style.fontSize * 1.4f).toDp() }
-    Box(modifier.height(line), contentAlignment = Alignment.Center) { AiBadge() }
-}
-
 @Composable
 fun ReleaseCard(release: Release, onClick: () -> Unit) {
     Column(Modifier.width(152.dp).opens(accessTo(release, onClick)).padding(4.dp)) {
         Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
-        Text(release.title, Modifier.padding(top = 10.dp), fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (release.ai) AiBadge(Modifier.padding(end = 6.dp))
-            Text(release.artist.ifBlank { release.subtitle }, fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        TaggedTitle(release.title, release.ai, LocalTextStyle.current.merge(TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
+            Modifier.padding(top = 10.dp), maxLines = 2)
+        Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 3.dp), fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/**
+ * A row of Settings. When [unavailable] says why a setting cannot be used, the row is greyed and shows that reason at full strength under the
+ * title. A tap still reaches [onClick], which offers what would make the setting usable.
+ */
 @Composable
-fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
+fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, unavailable: String? = null) {
+    val grey = if (unavailable != null) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (unavailable != null) Modifier.semantics { disabled(); stateDescription = unavailable } else Modifier)
         .padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
+        Icon(icon, null, grey.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle != null) Text(subtitle, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, grey, style = MaterialTheme.typography.bodyMedium)
+            val line = unavailable ?: subtitle
+            if (line != null) Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing?.invoke()
     }

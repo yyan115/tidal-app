@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune.ui
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.textRes
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.R
@@ -388,6 +391,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally { ui.update { it.copy(syncing = false) } }
         }
     }
+
+    /** Opens what a link of TIDAL names. A song opens its album and plays. */
+    fun openLink(link: TidalLink) = viewModelScope.launch {
+        if (!app.tidal.signedIn) { notify(app.getString(R.string.link_connect)); return@launch }
+        if (ui.value.settings.offline) { notify(app.getString(R.string.link_failed)); return@launch }
+        try {
+            when (link.type) {
+                TidalLink.Type.TRACK -> {
+                    val track = app.tidal.track(link.id)
+                    val album = Release(track.albumId, track.album, track.artist, track.artwork, type = ReleaseType.ALBUM, artistId = track.artistId)
+                    val songs = if (album.id.isBlank()) emptyList() else app.tidal.allTracks(album)
+                    // A link can start the app, and the player connects a moment later.
+                    suspendCancellableCoroutine { ready -> controllerFuture.addListener({ ready.resume(Unit) }, androidx.core.content.ContextCompat.getMainExecutor(app)) }
+                    if (album.id.isNotBlank()) { closeAll(); open(album) }
+                    val index = songs.indexOfFirst { it.id == track.id }
+                    if (index >= 0) play(songs, index, album.title) else play(listOf(track), 0, track.title)
+                }
+                TidalLink.Type.ALBUM -> show(app.tidal.release(ReleaseType.ALBUM, link.id))
+                TidalLink.Type.ARTIST -> show(app.tidal.release(ReleaseType.ARTIST, link.id))
+                TidalLink.Type.PLAYLIST -> show(app.tidal.release(ReleaseType.PLAYLIST, link.id))
+                TidalLink.Type.VIDEO -> show(app.tidal.release(ReleaseType.VIDEO, link.id))
+                TidalLink.Type.MIX -> show(Release(link.id, "", "", type = ReleaseType.MIX))
+            }
+        } catch (error: CancellationException) { throw error } catch (error: Exception) {
+            app.debugLog.error("A link could not be opened", error)
+            notify(app.getString(R.string.link_failed))
+        }
+    }
+
+    private fun show(release: Release) { closeAll(); open(release) }
 
     /** Opens an album, artist, mix or playlist, or starts a music video. */
     fun open(release: Release) {

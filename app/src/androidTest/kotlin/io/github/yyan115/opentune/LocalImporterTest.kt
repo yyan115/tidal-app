@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.util.UnstableApi
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -8,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.data.LocalImporter
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -16,8 +18,10 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /** Reads a real FLAC file into the library and checks what the library knows about it afterwards. */
+@UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalImporterTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private lateinit var file: File
     private lateinit var uri: Uri

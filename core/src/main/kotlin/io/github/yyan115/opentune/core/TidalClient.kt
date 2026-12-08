@@ -309,6 +309,20 @@ class TidalClient(
     }
 
     /** Lyrics with line timing when the provider has it, or null when the track has no lyrics. */
+    suspend fun track(id: String): Track = JsonCodec.track(request("tracks/$id"))
+
+    /** The album, artist, playlist or video of this number, such as the one that a link names. */
+    suspend fun release(type: ReleaseType, id: String): Release {
+        val path = when (type) {
+            ReleaseType.ALBUM -> "albums/$id"
+            ReleaseType.ARTIST -> "artists/$id"
+            ReleaseType.PLAYLIST -> "playlists/$id"
+            ReleaseType.VIDEO -> "videos/$id"
+            ReleaseType.MIX, ReleaseType.FOLDER -> throw IllegalArgumentException("This item is not read by its number.")
+        }
+        return JsonCodec.release(request(path), type)
+    }
+
     suspend fun lyrics(id: String): Lyrics? = try {
         LyricsParser.parse(request("tracks/$id/lyrics", pageParameters)).takeIf { !it.isEmpty }
     } catch (error: ServiceException) { if (error.status == 404) null else throw error }

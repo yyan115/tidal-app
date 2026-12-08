@@ -128,9 +128,8 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                     Row(Modifier.fillMaxWidth().clickable(enabled = !added) { vm.addToPlaylist(playlist, track, quiet = true) }.padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TrackArtwork(track, null, Modifier.size(44.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            TaggedTitle(track.title, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (track.ai) AiBadge(Modifier.padding(end = 6.dp))
                                 if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
                                 Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -29,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadWorkerTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
     private val track = Track("2200010", "Background Song", "Worker test")
 

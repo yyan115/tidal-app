@@ -37,6 +37,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val forms = CopyOnWriteArrayList<Pair<String, String>>()
 
     /** The answers for radio, mixes and top tracks, and the tracks among them that TIDAL marks as AI-generated. */
+    /** The songs of every album. */
+    val albumTracks = CopyOnWriteArrayList<Int>()
     val radio = CopyOnWriteArrayList<Int>()
     val marked = CopyOnWriteArrayList<Int>()
 
@@ -49,6 +51,13 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** A status for the next requests of a path, such as 503. A path that holds the text is refused. */
     @Volatile var refuse: Pair<String, Int>? = null
+
+    /** The DASH manifest that answers the request for the stream of a track, and the files of the stream, which are served under [audioAddress]. */
+    @Volatile var manifest: String? = null
+    val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    /** The files of the stream whose answers break off in the middle, with the number of answers that break off. */
+    val breaks = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    val audioAddress get() = server.url("/audio/").toString()
 
     val userId = "9"
 
@@ -93,9 +102,17 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             refuse?.let { (part, status) -> if (path.contains(part)) return MockResponse().setResponseCode(status) }
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()
+            if (url.encodedPath.startsWith("/audio/")) return audioFile(url.encodedPath.removePrefix("/audio/"))
             return when {
+                request.method == "GET" && path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) && manifest != null -> MockResponse().setBody(JSONObject()
+                    .put("assetPresentation", "FULL").put("audioQuality", "LOSSLESS").put("bitDepth", 24).put("sampleRate", 96_000)
+                    .put("manifestMimeType", "application/dash+xml").put("manifest", java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())).toString())
                 request.method == "POST" && url.encodedPath == "/oauth/token" -> tokenError?.let { code -> MockResponse().setResponseCode(400).setBody(JSONObject().put("error", code).toString()) }
                     ?: MockResponse().setBody(JSONObject().put("access_token", "fresh-access").put("refresh_token", "fresh-refresh").put("expires_in", 86_400).toString())
+                request.method == "GET" && path.matches(Regex("tracks/[0-9]+")) -> MockResponse().setBody(track(path.substringAfter('/').toInt()).toString())
+                request.method == "GET" && path.matches(Regex("albums/[0-9]+/tracks")) -> page(request, albumTracks.size) { track(albumTracks[it]) }
+                request.method == "GET" && path.matches(Regex("albums/[0-9]+")) -> MockResponse().setBody(album(path.substringAfter('/').toInt()).toString())
+                request.method == "GET" && path.matches(Regex("artists/[0-9]+")) -> MockResponse().setBody(artist(path.substringAfter('/').toInt()).toString())
                 request.method == "GET" && path == "sessions" -> MockResponse().setBody(JSONObject().put("userId", userId.toInt()).put("countryCode", "US").toString())
                 request.method == "GET" && (path.matches(Regex("(tracks|artists)/[^/]+/radio")) || path.matches(Regex("mixes/[^/]+/items")) || path.matches(Regex("artists/[^/]+/toptracks"))) ->
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
@@ -147,6 +164,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 else -> MockResponse().setResponseCode(404)
             }
         }
+    }
+
+    private fun audioFile(name: String): MockResponse {
+        val bytes = audio[name] ?: return MockResponse().setResponseCode(404)
+        val response = MockResponse().setBody(okio.Buffer().write(bytes))
+        val left = breaks[name] ?: 0
+        if (left > 0) { breaks[name] = left - 1; response.setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
+        return response
     }
 
     private fun add(list: MutableList<Int>, form: String, field: String) {
