@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A car app looks for apps that offer a media browser. Android 11 and later hide them from an app that does not say so. -->
+    <queries>
+        <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
+    </queries>
     <application>
-        <!-- Stands in for the companion app of a watch. -->
-        <service android:name="io.github.yyan115.opentune.watch.WatchListenerService" android:exported="true"
+        <!-- Stands in for the companion app of a watch and for the app of a car. -->
+        <service android:name="io.github.yyan115.opentune.companion.CompanionService" android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>

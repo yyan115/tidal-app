@@ -1,12 +1,6 @@
 package io.github.yyan115.opentune
 
-import android.app.Activity
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -14,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
-import io.github.yyan115.opentune.watch.WatchListenerService
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,8 +16,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * The buttons of a watch reach the player. A companion app such as Gadgetbridge is another app with notification access that takes the first active
@@ -38,26 +29,15 @@ class WatchControlTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private val component get() = "${instrumentation.context.packageName}/${WatchListenerService::class.java.name}"
+    private val companion = CompanionApp()
 
-    private fun shell(command: String) = instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes().decodeToString() }
-    }
+    private fun shell(command: String) = companion.shell(command)
 
     /** Sends a button to the companion app and returns the package whose player got it. */
-    private fun press(command: String): String? {
-        val done = CountDownLatch(1)
-        var result: String? = null
-        val intent = Intent(WatchListenerService.ACTION).setPackage(instrumentation.context.packageName).putExtra("command", command)
-        app.sendOrderedBroadcast(intent, null, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, received: Intent) { result = resultData; done.countDown() }
-        }, Handler(Looper.getMainLooper()), Activity.RESULT_OK, null, null)
-        done.await(5, TimeUnit.SECONDS)
-        return result
-    }
+    private fun press(command: String) = companion.send(command)
 
     @Before fun playTwoSongs() {
-        shell("cmd notification allow_listener $component")
+        companion.allow()
         val songs = (1..3).map { number ->
             val file = File(app.filesDir, "watch-$number.flac")
             instrumentation.context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
@@ -75,7 +55,7 @@ class WatchControlTest {
 
     @After fun stop() {
         compose.runOnIdle { model.stopPlayback(); model.settings { it.copy(offline = false) } }
-        shell("cmd notification disallow_listener $component")
+        companion.disallow()
     }
 
     private lateinit var player: MainViewModel
