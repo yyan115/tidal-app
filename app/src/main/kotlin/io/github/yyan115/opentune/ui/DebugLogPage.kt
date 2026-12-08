@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,12 +35,14 @@ import java.util.Locale
 fun DebugLogPage() {
     val context = LocalContext.current
     val app = context.applicationContext as OpenTuneApp
-    val report by produceState<String?>(null) { value = withContext(Dispatchers.IO) { DebugReport.build(app) } }
-    DebugLogContent(report)
+    val sections by produceState<List<DebugReport.Section>?>(null) { value = withContext(Dispatchers.IO) { DebugReport.sections(app) } }
+    DebugLogContent(sections)
 }
 
+@UnstableApi
 @Composable
-fun DebugLogContent(report: String?) {
+fun DebugLogContent(sections: List<DebugReport.Section>?) {
+    val report = remember(sections) { sections?.let(DebugReport::text) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val name = remember { "opentune-log-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.txt" }
@@ -56,8 +59,10 @@ fun DebugLogContent(report: String?) {
     }
     Column(Modifier.fillMaxSize().testTag("debug-log")) {
         SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
-            Text(report.orEmpty(), Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp).testTag("debug-log-text"),
-                fontFamily = AppFonts.mono, fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp).testTag("debug-log-text")) {
+                // The page already has its title, so the heading of the file is not repeated here.
+                sections?.forEach { section -> LogSection(section) }
+            }
         }
         if (report == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -66,3 +71,20 @@ fun DebugLogContent(report: String?) {
         }
     }
 }
+
+/** A section with its name beside its lines, so that a long line wraps under itself. With large text the name stands above the lines. */
+@UnstableApi
+@Composable
+private fun LogSection(section: DebugReport.Section) {
+    if (LocalDensity.current.fontScale > 1.3f) Column(Modifier.padding(top = 8.dp)) {
+        LogText(section.name)
+        section.lines.forEach { LogText(it, Modifier.padding(start = 12.dp)) }
+    } else Row(Modifier.padding(top = 4.dp)) {
+        LogText(section.name, Modifier.width(104.dp))
+        Column(Modifier.weight(1f)) { section.lines.forEach { LogText(it) } }
+    }
+}
+
+@Composable
+private fun LogText(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier, fontFamily = AppFonts.mono, fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

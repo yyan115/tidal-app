@@ -21,27 +21,35 @@ import io.github.yyan115.opentune.playback.PlaybackPath
 object DebugReport {
     private const val COLUMN = 16
 
-    fun build(app: OpenTuneApp): String {
+    const val TITLE = "OpenTune debug log"
+
+    /** A part of the report: its name and its lines. */
+    data class Section(val name: String, val lines: List<String>)
+
+    fun sections(app: OpenTuneApp): List<Section> {
         val entries = app.debugLog.entries()
         val settings = app.settings.state.value
-        val sections = listOf(
-            "App" to listOf("${BuildConfig.VERSION_NAME}, ${source(app)}"),
-            "Phone" to listOf("${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"),
-            "Audio settings" to listOf(listOf(quality(settings.quality), "bit-perfect ${onOff(settings.bitPerfect)}", "equalizer ${onOff(settings.equalizer)}",
-                "normalization ${settings.normalization}").joinToString(", ")),
-            "Audio devices" to devices(app),
-            "Playback" to DebugLog.format(entries.filter { it.kind == DebugLog.Kind.PLAYBACK }),
-            "Errors" to DebugLog.format(entries.filter { it.kind == DebugLog.Kind.ERROR }),
-        )
-        return buildString {
-            appendLine("OpenTune debug log")
-            for ((name, lines) in sections) {
-                val shown = lines.ifEmpty { listOf("none") }
-                appendLine(name.padEnd(COLUMN) + shown.first())
-                shown.drop(1).forEach { appendLine(" ".repeat(COLUMN) + it) }
-            }
+        return listOf(
+            Section("App", listOf("${BuildConfig.VERSION_NAME}, ${source(app)}")),
+            Section("Phone", listOf("${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")),
+            Section("Audio settings", listOf(listOf(quality(settings.quality), "bit-perfect ${onOff(settings.bitPerfect)}", "equalizer ${onOff(settings.equalizer)}",
+                "normalization ${settings.normalization}").joinToString(", "))),
+            Section("Audio devices", devices(app)),
+            Section("Playback", DebugLog.format(entries.filter { it.kind == DebugLog.Kind.PLAYBACK })),
+            Section("Errors", DebugLog.format(entries.filter { it.kind == DebugLog.Kind.ERROR })),
+        ).map { if (it.lines.isEmpty()) it.copy(lines = listOf("none")) else it }
+    }
+
+    /** The report as the text file that is saved and shared, with the names in one column. */
+    fun text(sections: List<Section>): String = buildString {
+        appendLine(TITLE)
+        for ((name, lines) in sections) {
+            appendLine(name.padEnd(COLUMN) + lines.first())
+            lines.drop(1).forEach { appendLine(" ".repeat(COLUMN) + it) }
         }
     }
+
+    fun build(app: OpenTuneApp): String = text(sections(app))
 
     private fun onOff(value: Boolean) = if (value) "on" else "off"
 

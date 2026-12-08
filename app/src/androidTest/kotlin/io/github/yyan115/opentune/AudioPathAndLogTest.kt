@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -79,9 +80,10 @@ class AudioPathAndLogTest {
     }
 
     @Test fun theLogPageShowsTheTextAndCanHandItOn() {
-        val report = mutableStateOf<String?>("OpenTune debug log\nApp             test")
-        compose.setContent { OpenTuneTheme("light") { DebugLogContent(report.value) } }
-        compose.onNodeWithTag("debug-log-text").assertTextContains("OpenTune debug log", substring = true)
+        val sections = mutableStateOf(listOf(DebugReport.Section("App", listOf("test version")), DebugReport.Section("Errors", listOf("none"))))
+        compose.setContent { OpenTuneTheme("light") { DebugLogContent(sections.value) } }
+        listOf("App", "test version", "Errors", "none").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        assertEquals("OpenTune debug log\nApp             test version\nErrors          none\n", DebugReport.text(sections.value))
         compose.onNodeWithText("Save").assertIsEnabled()
         compose.onNodeWithText("Share").assertIsEnabled()
         // The file that Share hands on can be read through the address that another app gets.
