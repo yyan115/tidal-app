@@ -118,7 +118,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 33, 36]
+        # Android 17 is written with its minor version, which is how its system image is named.
+        api: [29, 33, 36, "37.0"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

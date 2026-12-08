@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 36]
+        api: [29, 36, "37.0"]
     permissions:
       contents: read
     env:
