@@ -53,7 +53,7 @@ class BitPerfectOutputProvider(
  * samples, so a buffer is advanced by the frames of it that the device took.
  */
 @UnstableApi
-class ConvertingOutput(private val output: AudioOutput, private val from: Int, private val to: Int, private val channels: Int) : ForwardingAudioOutput(output) {
+class ConvertingOutput(val device: AudioOutput, private val from: Int, private val to: Int, private val channels: Int) : ForwardingAudioOutput(device) {
     private var staged: ByteBuffer = ByteBuffer.allocateDirect(0)
     /** The frames of [staged] that the caller was already told about. */
     private var reported = 0

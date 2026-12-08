@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
         if (incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH") incomingSearch = incoming.getStringExtra(android.app.SearchManager.QUERY)
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.dataString?.takeIf(SignInCallback::supported)?.let { incomingCallback = it }
-            incoming.dataString?.let(TidalLink::parse)?.let { incomingLink = it }
+            // A link of TIDAL is taken once. The activity keeps the intent that it had, as nothing needs the link again.
+            incoming.dataString?.let(TidalLink::parse)?.let { incomingLink = it; incoming.data = null; return }
             // Keep the launch action intact so lifecycle observers can identify this activity.
             // Remove only the callback data so one-time codes do not remain in its intent.
             incoming.data = null

@@ -37,6 +37,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val forms = CopyOnWriteArrayList<Pair<String, String>>()
 
     /** The answers for radio, mixes and top tracks, and the tracks among them that TIDAL marks as AI-generated. */
+    /** The songs of every album. */
+    val albumTracks = CopyOnWriteArrayList<Int>()
     val radio = CopyOnWriteArrayList<Int>()
     val marked = CopyOnWriteArrayList<Int>()
 
@@ -107,6 +109,10 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     .put("manifestMimeType", "application/dash+xml").put("manifest", java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())).toString())
                 request.method == "POST" && url.encodedPath == "/oauth/token" -> tokenError?.let { code -> MockResponse().setResponseCode(400).setBody(JSONObject().put("error", code).toString()) }
                     ?: MockResponse().setBody(JSONObject().put("access_token", "fresh-access").put("refresh_token", "fresh-refresh").put("expires_in", 86_400).toString())
+                request.method == "GET" && path.matches(Regex("tracks/[0-9]+")) -> MockResponse().setBody(track(path.substringAfter('/').toInt()).toString())
+                request.method == "GET" && path.matches(Regex("albums/[0-9]+/tracks")) -> page(request, albumTracks.size) { track(albumTracks[it]) }
+                request.method == "GET" && path.matches(Regex("albums/[0-9]+")) -> MockResponse().setBody(album(path.substringAfter('/').toInt()).toString())
+                request.method == "GET" && path.matches(Regex("artists/[0-9]+")) -> MockResponse().setBody(artist(path.substringAfter('/').toInt()).toString())
                 request.method == "GET" && path == "sessions" -> MockResponse().setBody(JSONObject().put("userId", userId.toInt()).put("countryCode", "US").toString())
                 request.method == "GET" && (path.matches(Regex("(tracks|artists)/[^/]+/radio")) || path.matches(Regex("mixes/[^/]+/items")) || path.matches(Regex("artists/[^/]+/toptracks"))) ->
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
