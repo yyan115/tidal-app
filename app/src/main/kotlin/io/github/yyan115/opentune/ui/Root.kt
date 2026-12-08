@@ -39,7 +39,7 @@ import io.github.yyan115.opentune.core.*
 @UnstableApi
 @Composable
 fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destination = Destination.Home, initialPlayer: Boolean = false, initialSettings: Boolean = false, initialLyrics: Boolean = false,
-    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}) {
+    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}, link: io.github.yyan115.opentune.core.TidalLink? = null, onLinkTaken: () -> Unit = {}) {
     // The position changes twice a second. Only the mini player reads it, so the rest of the screen does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -123,6 +123,15 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         }
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
+    // A link of TIDAL opens over whatever the app showed.
+    LaunchedEffect(link) {
+        if (link != null) {
+            nowPlaying = false; queue = false; trackMenu = null; detailsTrack = null
+            closeSettings()
+            vm.openLink(link)
+            onLinkTaken()
+        }
+    }
     BackHandler(enabled = state.detail != null || settings || downloadQueue || state.routes.isNotEmpty()) {
         if (downloadQueue) downloadQueue = false else if (settingsPageOpen != null) settingsPage = settingsPageOpen.parent?.name else if (settings) closeSettings() else vm.closeDetail()
     }
@@ -203,6 +212,8 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                 when {
                     downloadQueue -> DownloadQueuePage(state, vm)
                     settings -> when (settingsPageOpen) {
+                        SettingsPage.Permissions -> PermissionsPage()
+                        SettingsPage.DebugLog -> DebugLogPage()
                         SettingsPage.Repeats -> AvoidRepeatsPage(state, vm)
                         SettingsPage.Statistics -> StatisticsPage(vm)
                         SettingsPage.Appearance -> AppearancePage(state.settings, { next -> vm.settings { next } }, onPreview = vm::previewTheme)
@@ -307,6 +318,15 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
             confirmButton = { DialogConfirm(destructive = true, onClick = { vm.cancelAllDownloads(); cancelAllDownloads = false }) { Text(stringResource(R.string.downloads_cancel_all)) } },
             dismissButton = { DialogDismiss(onClick = { cancelAllDownloads = false }) { Text(stringResource(R.string.downloads_keep)) } })
     }
+    // The notice is a dialog, so that it shows over the full player as well.
+    val app = context.applicationContext as io.github.yyan115.opentune.OpenTuneApp
+    val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
+    if (outputStopped) AppDialog(onDismissRequest = { app.outputStopped.value = false }, title = { Text(stringResource(R.string.output_not_responding)) },
+        confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = false; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
+        dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = false }) { Text(stringResource(R.string.action_close)) } })
+    // Settings that were restored or kept from before can have bit-perfect output together with what it excludes. The listener decides which stays.
+    if (!welcome && !setup && state.settings.usesBitPerfect() && state.settings.changingAudio().isNotEmpty())
+        TurnOnBitPerfectDialog(state.settings, onConfirm = { vm.settings { it.withBitPerfect() } }, onCancel = { vm.settings { it.copy(bitPerfect = false) } })
     if (statsInfo) AppDialog(onDismissRequest = { statsInfo = false }, text = { Text(stringResource(R.string.stats_info)) },
         confirmButton = { DialogDismiss(onClick = { statsInfo = false }) { Text(stringResource(R.string.action_close)) } })
     state.update?.let { found -> AppDialog(onDismissRequest = vm::dismissUpdate, title = { Text(stringResource(R.string.update_title)) },

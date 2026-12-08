@@ -1,5 +1,10 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.core.kilohertz
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.yyan115.opentune.playback.OutputDevice
+import io.github.yyan115.opentune.playback.PlaybackPath
 import io.github.yyan115.opentune.R
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -61,7 +66,7 @@ private fun volumeName(volume: String): String = if (volume == "primary") string
 @OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
 @Composable
-fun SourceDetailsSheet(label: String, track: Track?, vm: MainViewModel?, onClose: () -> Unit) {
+fun SourceDetailsSheet(label: String, track: Track?, vm: MainViewModel?, path: PlaybackPath? = playingPath(track, vm), onClose: () -> Unit) {
     val source = SourceReadout.from(label)
     val notReported = stringResource(R.string.source_not_reported)
     val context = LocalContext.current
@@ -86,7 +91,9 @@ fun SourceDetailsSheet(label: String, track: Track?, vm: MainViewModel?, onClose
                 if (source.bits != null || source.bitrate == null || track?.isFile != true) add(Triple("source-bits", stringResource(R.string.source_bit_depth), source.bitsText() ?: notReported))
                 add(Triple("source-rate", stringResource(R.string.source_sample_rate), source.rateText() ?: notReported))
                 // A phone that failed the check of the 24-bit output plays such a song at 16-bit, and the sheet says why.
-                source.bits?.toIntOrNull()?.takeIf { it > 16 && !OutputPolicy.state.floatAllowed }?.let { add(Triple("source-output", stringResource(R.string.source_output), stringResource(R.string.source_output_blocked, it))) }
+                val blocked = source.bits?.toIntOrNull()?.takeIf { it > 16 && !OutputPolicy.state.floatAllowed }?.let { stringResource(R.string.source_output_blocked, it) }
+                if (path != null) addAll(pathRows(path, blocked))
+                else blocked?.let { add(Triple("source-output", stringResource(R.string.source_output), it)) }
                 source.bitrateText()?.let { add(Triple("source-bitrate", stringResource(R.string.source_bitrate), it)) }
                 if (stored != null) {
                     facts?.fileName?.let { add(Triple("source-file", stringResource(R.string.source_file), it)) }
@@ -106,5 +113,40 @@ fun SourceDetailsSheet(label: String, track: Track?, vm: MainViewModel?, onClose
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
+    }
+}
+
+/** The path of the audio of [track] while it is the song that plays, or null. It changes with the song and with the device. */
+@androidx.media3.common.util.UnstableApi
+@Composable
+fun playingPath(track: Track?, vm: MainViewModel?): PlaybackPath? {
+    val playing = vm?.state?.collectAsStateWithLifecycle()?.value?.playingTrack?.id
+    val current by PlaybackPath.state.collectAsStateWithLifecycle()
+    return current?.takeIf { track != null && track.id == playing }
+}
+
+/** The steps of the audio of the song that plays: what the decoder returns, what the app hands to Android, what Android does and where it goes. */
+@Composable
+fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, String>> = buildList {
+    path.decoderBits?.let { add(Triple("source-decoder", stringResource(R.string.source_decoder), "$it bit")) }
+    val output = path.outputBits
+    if (output != null) {
+        val from = path.sourceBits
+        val sent = if (from != null && from > output) stringResource(R.string.source_reduced, output, from)
+            else listOfNotNull("$output bit", path.outputRate?.let { "${kilohertz(it)} kHz" }).joinToString(" · ")
+        add(Triple("source-output", stringResource(R.string.source_output), listOfNotNull(sent, blocked).joinToString("\n")))
+        add(Triple("source-android", stringResource(R.string.source_android), stringResource(if (path.bitPerfect) R.string.source_bit_perfect else R.string.source_mixer)))
+    }
+    val device = when (path.device) {
+        OutputDevice.SPEAKER -> stringResource(R.string.device_phone_speaker)
+        OutputDevice.WIRED -> stringResource(R.string.device_wired)
+        null -> ""
+        else -> path.deviceName
+    }
+    if (device.isNotBlank()) add(Triple("source-device", stringResource(R.string.source_device), device))
+    if (path.formats.isNotEmpty()) {
+        val depths = path.formats.map { it.bits }.distinct().sorted().joinToString(", ")
+        val rates = path.formats.map { it.sampleRate }.sorted()
+        add(Triple("source-formats", stringResource(R.string.source_formats), "$depths bit · ${kilohertz(rates.first())}-${kilohertz(rates.last())} kHz"))
     }
 }

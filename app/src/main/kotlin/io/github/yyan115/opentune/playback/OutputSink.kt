@@ -22,21 +22,22 @@ import java.nio.ByteOrder
  *
  * [integer] sends 16-bit samples, which every phone takes and which is all that a song of 16 bits or less needs. It is the output of 0.7.0.
  * [float] sends floating point samples, which keep the full depth of 24-bit audio. Only a song of more than 16 bits uses it, and only on a phone
- * that passed the check below. A bit-perfect connection needs samples in a format of the device, which floating point samples are not, so
- * [integer] is used while [useInteger] holds. The output is chosen when a stream is configured, so a change applies from the next stream.
+ * that passed the check below. On a bit-perfect connection the output below it writes the samples as whole numbers of the device. The output is
+ * chosen when a stream is configured, so a change applies from the next stream.
  *
  * A decoder that is asked for float samples may return them without saying so, and the player then reads every sample as two. The first buffers
  * of such a stream are therefore held back and checked by a [StreamGuard] before anything reaches the speaker. When they do not fit, nothing is
  * played, the phone is marked in [policy], and the player starts the song again without asking for float samples.
  *
- * The output also lets the visualizer see the audio that arrives.
+ * The output also lets the visualizer see the audio that arrives, and tells [position] where it is, so that a stopped output can be noticed.
  */
 @UnstableApi
 class OutputSink(
     private val float: AudioSink,
     private val integer: AudioSink,
-    private val useInteger: () -> Boolean,
     private val policy: OutputPolicyState = OutputPolicy.state,
+    private val position: (Long) -> Unit = {},
+    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
 ) : AudioSink {
     private val tap = SpectrumTap()
     private var current: AudioSink = integer
@@ -53,9 +54,14 @@ class OutputSink(
     private var dropping = false
     private val outputs = listOf(float, integer)
 
+    @Volatile private var sourceBits: Int? = null
+
     fun expectFloat(value: Boolean) { floatExpected = value }
 
-    private fun wantsFloat(format: Format?) = !useInteger() && policy.floatAllowed && (floatExpected || (format != null && highResolution(format.pcmEncoding)))
+    /** The depth of the file or stream that the renderer reads next, when its format says it. */
+    fun expectSourceBits(bits: Int?) { sourceBits = bits }
+
+    private fun wantsFloat(format: Format?) = policy.floatAllowed && (floatExpected || (format != null && highResolution(format.pcmEncoding)))
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val format = audioSinkConfig.format
@@ -70,6 +76,7 @@ class OutputSink(
         verdict = if (guard == null) StreamGuard.Verdict.Ok else StreamGuard.Verdict.Pending
         tap.configure(format)
         bufferSeen = false
+        configured(sourceBits, format.pcmEncoding)
         current.configure(audioSinkConfig)
     }
 
@@ -133,9 +140,9 @@ class OutputSink(
     override fun supportsFormat(format: Format) = answerFor(format).supportsFormat(format)
     override fun getFormatSupport(format: Format) = answerFor(format).getFormatSupport(format)
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport = answerFor(format).getFormatOffloadSupport(format)
-    private fun answerFor(format: Format) = if (!useInteger() && policy.floatAllowed) float else integer
+    private fun answerFor(format: Format) = if (policy.floatAllowed) float else integer
 
-    override fun getCurrentPositionUs(sourceEnded: Boolean) = current.getCurrentPositionUs(sourceEnded)
+    override fun getCurrentPositionUs(sourceEnded: Boolean) = current.getCurrentPositionUs(sourceEnded).also(position)
     override fun handleDiscontinuity() { guard?.discontinuity(); current.handleDiscontinuity() }
     override fun playToEndOfStream() {
         // A short stream ends before the guard decided. Without proof of a fault it plays.

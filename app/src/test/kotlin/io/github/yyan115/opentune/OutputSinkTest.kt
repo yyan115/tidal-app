@@ -44,11 +44,12 @@ class OutputSinkTest {
         }
     }
 
-    private class Fixture(useInteger: Boolean = false, val policy: OutputPolicyState = OutputPolicyState()) {
+    private class Fixture(val policy: OutputPolicyState = OutputPolicyState()) {
+        val positions = mutableListOf<Long>()
         val floatRecorder = Recorder(); val integerRecorder = Recorder()
         val floatSink = Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java), floatRecorder) as AudioSink
         val integerSink = Proxy.newProxyInstance(AudioSink::class.java.classLoader, arrayOf(AudioSink::class.java), integerRecorder) as AudioSink
-        val sink = OutputSink(floatSink, integerSink, { useInteger }, policy)
+        val sink = OutputSink(floatSink, integerSink, policy, position = { positions += it })
         val blocked = mutableListOf<String>()
         init { policy.onBlocked = { blocked += it } }
     }
@@ -146,15 +147,6 @@ class OutputSinkTest {
         assertEquals(0, f.floatRecorder.buffers.size)
     }
 
-    @Test fun bitPerfectKeepsTheIntegerOutputAndTheGuardOut() {
-        val f = Fixture(useInteger = true)
-        configure(f, C.ENCODING_PCM_FLOAT, expectFloat = true)
-        assertTrue(pushed(f, 0, frames * 8))
-        assertEquals(1, f.integerRecorder.buffers.size)
-        assertEquals(0, f.floatRecorder.buffers.size)
-        assertFalse(f.sink.hasPendingData())
-    }
-
     @Test fun aShortStreamThatEndsBeforeTheGuardDecidedIsPlayedInFull() {
         val f = Fixture()
         configure(f, C.ENCODING_PCM_FLOAT, expectFloat = true)
@@ -195,5 +187,12 @@ class OutputSinkTest {
         configure(f, C.ENCODING_PCM_16BIT, expectFloat = false)
         assertTrue(pushed(f, 0, frames * 4))
         assertEquals(1, f.integerRecorder.buffers.size)
+    }
+
+    @Test fun everyPositionThatTheOutputReportsIsToldOn() {
+        val f = Fixture()
+        f.sink.getCurrentPositionUs(false)
+        f.sink.getCurrentPositionUs(false)
+        assertEquals(listOf(0L, 0L), f.positions)
     }
 }

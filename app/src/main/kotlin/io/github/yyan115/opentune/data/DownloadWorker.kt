@@ -148,6 +148,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             // A lost connection is not the end of a download. Android runs the work again, and only while the network of its rule is there.
             if (DownloadRetry.passes(error) && DownloadRetry.another(id)) return Result.retry()
             DownloadRetry.forget(id)
+            app.debugLog.error("Download failed", error)
             Result.failure(workDataOf("error" to downloadErrorCode(error)))
         }
     }

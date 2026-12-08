@@ -73,7 +73,8 @@ object ScreenCatalog {
             screen = "OnDeviceScreen", content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         addAll(state("signed out and empty" to AppState(), "signed in" to signed, "offline" to signed.copy(settings = Settings(welcomeDone = true, offline = true)), screen = "ListenScreen",
             content = { vm, s -> ListenScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
-        addAll(state("signed out" to AppState(), "signed in" to signed, screen = "SettingsScreen", content = { vm, s -> SettingsScreen(s, vm, {}, {}) }))
+        addAll(state("signed out" to AppState(), "signed in" to signed, "bit-perfect on" to signed.copy(settings = signed.settings.copy(bitPerfect = true)), screen = "SettingsScreen",
+            content = { vm, s -> SettingsScreen(s, vm, {}, {}) }))
         val waiting = Fixtures.track(1); val failed = Fixtures.track(2)
         addAll(state("empty" to AppState(), "waiting and failed" to AppState(downloads = listOf(Fixtures.work(WorkInfo.State.ENQUEUED, waiting), Fixtures.work(WorkInfo.State.FAILED, failed)),
             downloadTracks = mapOf(waiting.id to waiting, failed.id to failed)), screen = "DownloadQueuePage", content = { vm, s -> DownloadQueuePage(s, vm) }))
@@ -83,14 +84,14 @@ object ScreenCatalog {
             "many credits" to CreditsUi("An album", loading = false, credits = (1..20).map { Credit("Role $it", listOf(Contributor("A person with a long name $it", "$it"), Contributor("Another", "x$it"))) })))
             add(ScreenCase("CreditsSheet", name) { CreditsSheet(ui, {}, {}) })
         for ((name, track) in listOf("streamed" to Fixtures.track(1), "downloaded" to Fixtures.track(2, onDevice = true), "file" to Fixtures.track(3, file = true)))
-            add(ScreenCase("SourceDetailsSheet", name) { vm -> SourceDetailsSheet(track.quality.orEmpty(), track, vm, {}) })
+            add(ScreenCase("SourceDetailsSheet", name) { vm -> SourceDetailsSheet(track.quality.orEmpty(), track, vm) {} })
         // A phone that failed the check of the 24-bit output says so in the sheet, and the line must fit on every screen.
         add(ScreenCase("SourceDetailsSheet", "24-bit not supported") { vm ->
             val before = androidx.compose.runtime.remember { OutputPolicy.state }
             androidx.compose.runtime.remember { OutputPolicyState().also { it.block("The check failed."); OutputPolicy.state = it } }
             androidx.compose.runtime.DisposableEffect(Unit) { onDispose { OutputPolicy.state = before } }
             val track = Fixtures.track(5).copy(quality = "FLAC · 24-bit · 96 kHz")
-            SourceDetailsSheet(track.quality.orEmpty(), track, vm, {})
+            SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
         })
         add(ScreenCase("SleepTimerSheet", "idle") { vm -> SleepTimerSheet(AppState(), vm) {} })
         add(ScreenCase("EqualizerSheet", "default") { EqualizerSheet(Settings(welcomeDone = true), {}, {}) })
@@ -112,6 +113,16 @@ object ScreenCatalog {
         add(ScreenCase("PageScreen", "mix with one song") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(1)), vm) })
         add(ScreenCase("PageScreen", "mix without songs") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader), vm) })
         add(ScreenCase("PageScreen", "artist with a preview of the top songs") { vm -> PageCase(PageFixtures.page(PageFixtures.artistHeader, PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")), vm) })
+        add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
+        add(ScreenCase("DebugLogPage", "of this device") { DebugLogPage() })
+        add(ScreenCase("TurnOnBitPerfectDialog", "both on") { TurnOnBitPerfectDialog(Settings(welcomeDone = true, equalizer = true, normalization = "track"), {}, {}) })
+        add(ScreenCase("TurnOnBitPerfectDialog", "normalization on") { TurnOnBitPerfectDialog(Settings(welcomeDone = true, normalization = "album"), {}, {}) })
+        add(ScreenCase("TurnOffBitPerfectDialog", "equalizer wanted") { TurnOffBitPerfectDialog(ChangesAudio.EQUALIZER, {}, {}) })
+        add(ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") { vm ->
+            SourceDetailsSheet("FLAC · 24-bit · 96 kHz", Fixtures.track(1), vm, path = io.github.yyan115.opentune.playback.PlaybackPath(sourceBits = 24, decoderBits = 24, outputBits = 32, outputRate = 96_000,
+                bitPerfect = true, device = io.github.yyan115.opentune.playback.OutputDevice.USB, deviceName = "A USB DAC with a long product name",
+                formats = listOf(io.github.yyan115.opentune.core.DacFormat(44_100, 16, 12), io.github.yyan115.opentune.core.DacFormat(384_000, 32, 12)))) {}
+        })
         add(ScreenCase("SetupScreen", "default") { SetupScreen("", {}, {}) })
         add(ScreenCase("SetupScreen", "chosen folder") { SetupScreen("content://com.android.externalstorage.documents/tree/primary%3AMusic%2FLossless", {}, {}) })
         add(ScreenCase("WelcomeScreen", "default") { WelcomeScreen({}, {}) })

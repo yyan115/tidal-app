@@ -29,10 +29,12 @@ class OpenTuneAudioRenderer(
     private val policy: () -> OutputPolicyState = { OutputPolicy.state },
 ) : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, output) {
     private var requestedFloat = false
+    private var sourceBits: Int? = null
 
     override fun getMediaFormat(format: Format, codecMimeType: String, codecMaxInputSize: Int, codecOperatingRate: Float): MediaFormat {
         val mediaFormat = super.getMediaFormat(format, codecMimeType, codecMaxInputSize, codecOperatingRate)
-        val needed = SourceDepth.isHighResolution(format.sampleMimeType, format.pcmEncoding, format.initializationData)
+        sourceBits = SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
+        val needed = (sourceBits ?: 0) > 16
         if (!(needed && policy().floatAllowed)) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
         requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) && mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) == android.media.AudioFormat.ENCODING_PCM_FLOAT
         return mediaFormat
@@ -40,6 +42,7 @@ class OpenTuneAudioRenderer(
 
     override fun onOutputFormatChanged(format: Format, mediaFormat: MediaFormat?) {
         output.expectFloat(requestedFloat)
+        output.expectSourceBits(sourceBits)
         super.onOutputFormatChanged(format, mediaFormat)
     }
 }

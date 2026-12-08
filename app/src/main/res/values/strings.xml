@@ -420,7 +420,7 @@
     <string name="settings_bitperfect">Bit-perfect USB output</string>
     <string name="settings_allow_ai">Allow AI content</string>
     <string name="settings_bitperfect_text">Sends audio to a USB DAC without resampling. Requires Android 14 or later.</string>
-    <string name="settings_appearance">Appearance</string>
+    <string name="settings_general">General</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_scrobble_on">On · %1$s</string>
     <string name="settings_backup">Back up data</string>
@@ -637,4 +637,43 @@
     <string name="error_playback_stopped">Playback stopped. Check the connection or choose another track.</string>
     <string name="error_file_unreadable">This file cannot be read. It may have been moved, renamed or deleted.</string>
     <string name="error_track_unavailable">This track is not available</string>
+
+    <!-- Links of TIDAL -->
+    <string name="setup_app_links">App links</string>
+    <string name="setup_app_links_text">Opens tidal.com links</string>
+    <string name="links_owned_title">TIDAL links open in TIDAL</string>
+    <string name="links_owned_text">Turn off \"Open supported links\" for TIDAL first, then allow it for OpenTune.</string>
+    <string name="links_owned_open">Open settings</string>
+    <string name="link_connect">Connect TIDAL to open this link</string>
+    <string name="link_failed">This link cannot be opened</string>
+
+    <!-- Bit-perfect output and the settings that it excludes -->
+    <string name="bitperfect_on_title">Turn on bit-perfect output?</string>
+    <string name="bitperfect_on_equalizer">Equalizer is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_normalization">Volume normalization is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_both">Equalizer and volume normalization are not compatible with it and will be turned off.</string>
+    <string name="bitperfect_turn_on">Turn on</string>
+    <string name="bitperfect_incompatible">Not compatible with bit-perfect output</string>
+    <string name="bitperfect_off_title">Turn off bit-perfect output?</string>
+    <string name="bitperfect_off_equalizer">Equalizer is not compatible with it.</string>
+    <string name="bitperfect_off_normalization">Volume normalization is not compatible with it.</string>
+    <string name="bitperfect_turn_off">Turn off</string>
+
+    <!-- Debug log -->
+    <string name="debug_log">Debug log</string>
+    <string name="debug_log_text">View, save or share</string>
+    <string name="debug_log_share">Share</string>
+    <string name="debug_log_view">View debug log</string>
+    <string name="output_not_responding">Audio output is not responding</string>
+
+    <!-- Audio details: the path of the audio -->
+    <string name="source_decoder">Decoder</string>
+    <string name="source_android">Android</string>
+    <string name="source_device">Device</string>
+    <string name="source_formats">Formats</string>
+    <string name="source_bit_perfect">Bit-perfect</string>
+    <string name="source_mixer">Mixer</string>
+    <string name="source_reduced">%1$d bit (reduced from %2$d bit)</string>
+    <string name="device_phone_speaker">Phone speaker</string>
+    <string name="device_wired">Wired headphones</string>
 </resources>
