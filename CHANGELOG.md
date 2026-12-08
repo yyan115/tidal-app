@@ -6,16 +6,28 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ### Added
 
+- Open tidal.com links in OpenTune
+- Permissions page in Settings
+- Debug log in Settings, to view, save or share
+- Decoder, output and device in Audio details
+- AI tag in the mini player
 - Tap on the notification of a download to open the download queue
 
 ### Changed
 
+- Equalizer and volume normalization turned off while bit-perfect USB output is on
 - AI tag moved from before the artist to after the title of a track or an album
-- Less space above the number of tracks in the Library and under On device
+- Appearance section of Settings renamed to General
+- Check for updates moved from About to General
 
 ### Fixed
 
 - Downloads failing after a dropped connection, such as Wi-Fi turned off and on
+- 24-bit songs reduced to 16-bit while bit-perfect USB output is on
+- Bit-perfect setting left in Android after OpenTune closes
+- Bit-perfect output set to the wrong sample rate or bit depth
+- Playback freezing with no message when the audio output stops responding
+- Too much space above the number of tracks in the Library and under On device
 
 ## [0.8.2] - 2026-12-03
 
