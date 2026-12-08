@@ -20,6 +20,13 @@ class LogCleanerTest {
         assertEquals("GET https://api.tidal.com returned 500", lines.last())
     }
 
+    @Test fun aNameWithQuotesSpacesAndBracketsLeavesNothingBehind() {
+        listOf("/storage/emulated/0/Music/Anna's songs/Song (Remix): part 2.flac",
+            "open failed for file:///sdcard/My Music/Track's.flac", "/data/user/0/io.github.yyan115.opentune/files/downloads/abc.part: open failed: ENOSPC (No space left on device)")
+            .map(LogCleaner::clean).forEach { line -> listOf("Anna", "Song", "Remix", "part 2", "Track", "downloads").forEach { assertFalse("$it stayed in: $line", line.contains(it)) } }
+        assertEquals("<file>: open failed: ENOSPC (No space left on device)", LogCleaner.clean("/data/user/0/app/files/a b.part: open failed: ENOSPC (No space left on device)"))
+    }
+
     @Test fun keepsWhatExplainsAFault() {
         listOf("java.lang.IllegalStateException at io.github.yyan115.opentune.playback.PlaybackService.onCreate(PlaybackService.kt:120)",
             "FLAC 24 bit 96000 Hz, TIDAL, bit-perfect", "No progress for 5 s, output restarted", "ERROR_CODE_AUDIO_TRACK_INIT_FAILED")
