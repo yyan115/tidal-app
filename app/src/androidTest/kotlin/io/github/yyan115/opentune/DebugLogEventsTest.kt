@@ -159,17 +159,45 @@ class DebugLogEventsTest {
         assertFalse(DebugLog.format(lines(), names = true).joinToString("\n").contains("not-there"))
     }
 
+    /** Whether the log gets a line of [category] that matches [words] within [seconds]. */
+    private fun seen(category: Category, words: String, seconds: Int): Boolean {
+        val pattern = Regex(words)
+        val until = System.currentTimeMillis() + seconds * 1_000L
+        while (System.currentTimeMillis() < until) {
+            if (lines().any { it.category == category && pattern.containsMatchIn(it.text) }) return true
+            Thread.sleep(200)
+        }
+        return false
+    }
+
+    /**
+     * Sets battery saving and waits for the line of the log. Android puts battery saving back at once while the phone is still thought to charge, so
+     * the phone is waited for to be unplugged, and the setting is made again when the change was lost.
+     */
+    private fun batterySaver(on: Boolean) {
+        val word = if (on) "on" else "off"
+        repeat(3) { attempt ->
+            if (on) {
+                shell("dumpsys battery unplug")
+                val until = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < until && "AC powered: false" !in String(shell("dumpsys battery"))) Thread.sleep(250)
+            }
+            shell("settings put global low_power ${if (on) 1 else 0}")
+            if (seen(Category.APP, "^battery saver $word$", seconds = 8)) return
+            // The change was lost, so the opposite is set, and the next try makes the change anew.
+            shell("settings put global low_power ${if (on) 0 else 1}"); Thread.sleep(1_000)
+        }
+        written(Category.APP, "^battery saver $word$")
+    }
+
     @Test fun leavingTheAppBatterySavingAndTheNetworkAreWrittenDown() {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         written(Category.APP, "^left the screen$")
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         written(Category.APP, "^on the screen$")
         try {
-            shell("dumpsys battery unplug")
-            shell("settings put global low_power 1")
-            written(Category.APP, "^battery saver on$")
-            shell("settings put global low_power 0")
-            written(Category.APP, "^battery saver off$")
+            batterySaver(on = true)
+            batterySaver(on = false)
         } finally {
             shell("settings put global low_power 0")
             shell("dumpsys battery reset")
