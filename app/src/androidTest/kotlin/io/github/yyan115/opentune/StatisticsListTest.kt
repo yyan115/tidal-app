@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,7 +77,8 @@ class StatisticsListTest {
 
     @Test fun theListsCanBeReadInEveryTheme() {
         val theme = androidx.compose.runtime.mutableStateOf(appThemes.first().id)
-        compose.setContent { OpenTuneTheme(theme.value) { Surface(color = MaterialTheme.colorScheme.background) { StatisticsLists(stats(40)) } } }
+        // The app keeps its pages clear of the system bars, so the list is read the same way here.
+        compose.setContent { OpenTuneTheme(theme.value) { Surface(color = MaterialTheme.colorScheme.background) { Box(Modifier.systemBarsPadding()) { StatisticsLists(stats(40)) } } } }
         for (item in appThemes) {
             theme.value = item.id; compose.waitForIdle()
             val problems = Readability.problems(compose)

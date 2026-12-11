@@ -2,6 +2,8 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -65,6 +67,12 @@ class QueueSheetTest {
     private fun sheetHeight() = compose.onNodeWithTag("queue-sheet").fetchSemanticsNode().boundsInRoot.height
     private fun screenHeight() = compose.onAllNodes(isRoot()).fetchSemanticsNodes().maxOf { it.boundsInRoot.height }
 
+    /** The height between the status bar and the navigation bar, which three buttons make taller than a gesture handle does. */
+    private fun usableHeight(): Float {
+        val bars = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+        return screenHeight() - bars.top - bars.bottom
+    }
+
     @Test fun theSheetHasTheSameHeightForAShortAndALongQueue() {
         play(2); openQueue(2)
         val short = sheetHeight()
@@ -73,7 +81,7 @@ class QueueSheetTest {
         play(30); openQueue(30)
         val long = sheetHeight()
         assertEquals("The queue sheet with 2 tracks and with 30 tracks", short, long, 1f)
-        assertTrue("The sheet is full height: $short of ${screenHeight()}", short >= screenHeight() * 0.85f)
+        assertTrue("The sheet is full height: $short of ${usableHeight()}", short >= usableHeight() * 0.9f)
     }
 
     @Test fun theSheetKeepsItsHeightWhenTheQueueIsCleared() {

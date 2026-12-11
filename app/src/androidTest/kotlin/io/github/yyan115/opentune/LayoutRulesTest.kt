@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.ui.TaggedTitle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -42,6 +45,16 @@ class LayoutRulesTest {
             Icon(OpenTuneIcons.Close, "Close", Modifier.offset(y = 140.dp).size(48.dp).clickable { })
         } }
         assertEquals(emptyList<String>(), found)
+    }
+
+    @Test fun theTagAfterTheLastWordOfAWrappedTitleIsNoProblem() {
+        val found = problems { Box(Modifier.fillMaxSize()) { Box(Modifier.width(120.dp)) { TaggedTitle("Album number 1", ai = true, style = MaterialTheme.typography.bodyMedium) } } }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    @Test fun aTagThatLiesOnTheWordsOfATitleIsFound() {
+        val found = problems { Box(Modifier.fillMaxSize()) { Text("The title of an album"); Text("AI", Modifier.offset(x = 20.dp).testTag("ai-tag")) } }
+        assertTrue("An overlap is reported: $found", found.any { it.startsWith("overlap") })
     }
 
     @Test fun textThatLiesOnTextIsFound() {
