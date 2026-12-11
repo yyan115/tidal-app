@@ -14,7 +14,7 @@ REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received 
 class DeviceTestRun(unittest.TestCase):
     """The script that runs the device tests starts Gradle once for each shard, and tries again when Maven Central refuses a download."""
 
-    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None):
+    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, applied: str = "Override size: 1600x2560"):
         """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound' or 'failed'."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -38,11 +38,12 @@ esac
             # A stand-in for adb records what the script asks of the display.
             (root / "bin").mkdir()
             adb = root / "bin" / "adb"
-            adb.write_text('#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../adb.log"\n', encoding="utf-8")
+            adb.write_text('#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../adb.log"\n'
+                           f'[ "$*" = "shell wm size" ] && printf "Physical size: 1080x2400\\n{applied}\\n"\nexit 0\n', encoding="utf-8")
             adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
             done = subprocess.run(["bash", "scripts/run_device_tests.sh", api, str(shards)], cwd=root, capture_output=True, text=True,
                                   env={**os.environ, "RETRY_SECONDS": "0", "PATH": f"{root / 'bin'}:{os.environ['PATH']}", **(env or {})})
-            calls = (root / "calls.log").read_text(encoding="utf-8").splitlines()
+            calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
             return done.returncode, calls, sorted(p.name for p in (root / "shard-results").glob("*"))
 
@@ -104,7 +105,12 @@ esac
 
     def test_the_size_and_density_of_the_display_are_set_before_the_tests_start(self):
         self.run_script("ok", env={"SCREEN": "1600x2560@320"})
-        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320"], self.adb_calls)
+        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320", "shell wm size"], self.adb_calls)
+
+    def test_a_screen_that_the_emulator_cuts_down_stops_the_run_before_any_test(self):
+        code, calls, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"}, applied="Override size: 640x1280")
+        self.assertNotEqual(0, code)
+        self.assertEqual([], calls)
 
     def test_the_display_is_left_alone_without_a_screen(self):
         self.run_script("ok")

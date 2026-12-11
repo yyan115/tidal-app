@@ -58,6 +58,8 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
+          # A screen of a phone. Android limits the size that is set for a test to twice this, and the default screen is only 320x640.
+          profile: pixel_6
           ram-size: 2048M
           # The Android 17 image leaves too little room for the app in the default data partition.
           disk-size: 6G
