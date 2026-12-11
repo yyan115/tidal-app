@@ -6,6 +6,7 @@ import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.data.DownloadFolderUnavailableException
 import io.github.yyan115.opentune.data.DownloadRetry
+import io.github.yyan115.opentune.downloadErrorCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +38,14 @@ class DownloadRetryTest {
             IOException("write failed: ENOSPC (No space left on device)"), IOException("The write failed.", IOException("ENOSPC")),
             ProtectedStreamException(), IllegalStateException("The file exceeds the limit."))
             .forEach { assertFalse("$it", DownloadRetry.passes(it)) }
+    }
+
+    @Test fun aStorageThatCannotBeWrittenIsNotCalledALostConnection() {
+        listOf(FileNotFoundException("gone"), Cache.CacheException("The cache cannot be written."), IOException("write failed: ENOSPC (No space left on device)"),
+            IOException("The write failed.", IOException("write failed: EROFS (Read-only file system)")), IOException("write failed: EDQUOT (Quota exceeded)"))
+            .forEach { assertEquals("$it", "save", downloadErrorCode(it)) }
+        listOf(SocketException("Software caused connection abort"), IOException("The download was interrupted."), UnknownHostException("audio.example"))
+            .forEach { assertEquals("$it", "interrupted", downloadErrorCode(it)) }
     }
 
     @Test fun aDownloadHasFiveTriesAndGetsThemBackWhenItIsForgotten() {
