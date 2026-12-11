@@ -206,6 +206,20 @@ private fun PlayerHeading(track: Track, compact: Boolean, onAlbum: (Track) -> Un
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
+/** The card of the next song in the full player. It is a preview: the button below has the count and is the only way to the queue. */
+@Composable
+fun NextInQueue(next: Track) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        TrackArtwork(next, null, Modifier.size(34.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            UpperLabel(stringResource(R.string.player_next_in_queue))
+            TaggedTitle(next.title, next.explicit, next.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp)), maxLines = 1)
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
@@ -250,18 +264,7 @@ private fun GalleryControls(state: AppState, vm: MainViewModel, onQueue: () -> U
         }
     }
     // The next track sits above the actions, so that the actions stay the lowest element of the screen.
-    if (!compact) player.queue.getOrNull(player.nextIndex)?.let { next ->
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // The card is a preview of the next song. The button below has the count and is the only way to the queue.
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(next, null, Modifier.size(34.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                UpperLabel(stringResource(R.string.player_next_in_queue))
-                TaggedTitle(next.title, next.explicit, next.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp)), maxLines = 1)
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
+    if (!compact) player.queue.getOrNull(player.nextIndex)?.let { NextInQueue(it) }
     val remaining by rememberSleepMinutes(state.sleepEndsAt)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary

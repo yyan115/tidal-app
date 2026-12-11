@@ -78,13 +78,19 @@ class DebugLogEventsTest {
         val songs = songs(5)
         compose.runOnIdle { model.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
+        // The player keeps shuffle and repeat from one queue to the next, so both start off here, whatever ran before.
+        compose.runOnIdle { if (model.state.value.playback.shuffle) model.toggleShuffle() }
+        while (model.state.value.playback.repeat != 0) {
+            val before = model.state.value.playback.repeat
+            compose.runOnIdle { model.toggleRepeat() }
+            compose.waitUntil(5_000) { model.state.value.playback.repeat != before }
+        }
         written(Category.QUEUE, "^playing a new queue of 5 songs")
         written(Category.QUEUE, "^the queue holds 5 songs$")
         written(Category.CTRL, "^change the queue from the app$")
         written(Category.CTRL, "^play or pause from the app$")
         written(Category.AUDIO, "loads from its download$")
         written(Category.PLAYER, "^now .*: the queue changed$")
-        written(Category.PLAYER, "^play: asked by a button$")
         written(Category.PLAYER, "^buffering, ")
         written(Category.PLAYER, "^ready, ")
         written(Category.PLAYER, "^sound starts at 0:0")
@@ -95,6 +101,12 @@ class DebugLogEventsTest {
         compose.runOnIdle { model.togglePlay() }
         written(Category.PLAYER, "^pause: asked by a button$")
         written(Category.PLAYER, "^sound stops at ")
+        // The player says why it plays only when that changes, so the reason is looked for after a pause.
+        compose.runOnIdle { model.togglePlay() }
+        written(Category.PLAYER, "^play: asked by a button$")
+        compose.waitUntil(10_000) { model.state.value.playback.playing }
+        compose.runOnIdle { model.togglePlay() }
+        compose.waitUntil(10_000) { !model.state.value.playback.playing }
         compose.runOnIdle { model.seek(12_000) }
         written(Category.PLAYER, "^seek from 0:\\d\\d to 0:12$")
         compose.runOnIdle { model.next() }

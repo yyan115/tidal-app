@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.ui.NextInQueue
 import io.github.yyan115.opentune.ui.TaggedTitle
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.LayoutDirection
@@ -122,15 +123,7 @@ class ListDesignTest {
     }
 
     @Test fun theNextSongOfTheFullPlayerHasItsTag() {
-        val vm = model
-        compose.setContent {
-            OpenTuneTheme("light") {
-                val scope = rememberCoroutineScope()
-                val songs = listOf(Track("now", "The song that plays", "Artist", "Album", "album"), Track("next", "The next song", "Artist", "Album", "album", explicit = true))
-                val state = AppState(settings = Settings(welcomeDone = true), playback = PlaybackState(queue = songs, index = 0, nextIndex = 1, playing = true, duration = 200_000))
-                NowPlayingScreen(state, vm, remember { PlayerSheet(true, scope) }, {}, {}, {}, {})
-            }
-        }
+        show { Column { NextInQueue(Track("next", "The next song", "Artist", "Album", "album", explicit = true)) } }
         compose.waitForIdle()
         assertTheTagStandsBefore("The next song", "explicit-tag")
     }
