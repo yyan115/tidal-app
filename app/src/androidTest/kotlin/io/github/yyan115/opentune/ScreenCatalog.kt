@@ -114,7 +114,11 @@ object ScreenCatalog {
         add(ScreenCase("PageScreen", "mix without songs") { vm -> PageCase(PageFixtures.page(PageFixtures.mixHeader), vm) })
         add(ScreenCase("PageScreen", "artist with a preview of the top songs") { vm -> PageCase(PageFixtures.page(PageFixtures.artistHeader, PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")), vm) })
         add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
-        add(ScreenCase("DebugLogPage", "of this device") { DebugLogPage(DebugLogState()) })
+        // The log is read before the page is drawn, as the clock of a test can go on, after work in the background, on that background thread.
+        add(ScreenCase("DebugLogPage", "of this device") {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as OpenTuneApp
+            DebugLogContent(androidx.compose.runtime.remember { DebugLogState().also { it.header = io.github.yyan115.opentune.data.DebugReport.header(app); it.entries = app.debugLog.entries() } })
+        })
         add(ScreenCase("TurnOnBitPerfectDialog", "both on") { TurnOnBitPerfectDialog(Settings(welcomeDone = true, equalizer = true, normalization = "track"), {}, {}) })
         add(ScreenCase("TurnOnBitPerfectDialog", "normalization on") { TurnOnBitPerfectDialog(Settings(welcomeDone = true, normalization = "album"), {}, {}) })
         add(ScreenCase("TurnOffBitPerfectDialog", "equalizer wanted") { TurnOffBitPerfectDialog(ChangesAudio.EQUALIZER, {}, {}) })

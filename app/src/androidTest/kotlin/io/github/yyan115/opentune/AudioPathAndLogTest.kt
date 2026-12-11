@@ -2,7 +2,7 @@ package io.github.yyan115.opentune
 
 import androidx.compose.ui.test.onAllNodesWithText
 import io.github.yyan115.opentune.ui.DebugLogState
-import io.github.yyan115.opentune.ui.DebugLogPage
+import io.github.yyan115.opentune.ui.DebugLogContent
 import io.github.yyan115.opentune.ui.DebugLogActions
 import io.github.yyan115.opentune.data.DebugLog
 import androidx.compose.ui.test.performScrollToIndex
@@ -85,12 +85,17 @@ class AudioPathAndLogTest {
         assertTrue(text, text.startsWith("OpenTune debug log\nOpenTune "))
     }
 
+    /**
+     * The log as the page holds it once it has read it. It is read before the page is drawn, because the clock of a test can go on, after work in
+     * the background, on that background thread, and a list cannot be drawn there.
+     */
+    private fun loaded() = DebugLogState().also { it.header = DebugReport.header(app); it.entries = app.debugLog.entries() }
+
     @Test fun thePageLeavesSongNamesOutUntilTheListenerIncludesThem() {
-        val state = DebugLogState()
         app.library.save(track)
         app.debugLog.add(DebugLog.Category.PLAYER, "now ${DebugLog.SONG}: chosen", DebugLog.song(track))
-        compose.setContent { OpenTuneTheme("light") { Column { Row { DebugLogActions(state) }; DebugLogPage(state) } } }
-        compose.waitUntil(10_000) { state.lines != null }
+        val state = loaded()
+        compose.setContent { OpenTuneTheme("light") { Column { Row { DebugLogActions(state) }; DebugLogContent(state) } } }
         compose.waitUntil(10_000) { compose.onAllNodesWithText(" PLAYER now song #", substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("The page opens at the newest line", compose.onAllNodesWithText("Must Not Hold", substring = true).fetchSemanticsNodes().isEmpty())
         assertFalse(DebugReport.text(state.lines!!).contains("Must Not Hold"))
@@ -107,10 +112,10 @@ class AudioPathAndLogTest {
     }
 
     @Test fun aLongLogOpensAtItsEnd() {
-        val state = DebugLogState()
         repeat(3_000) { app.debugLog.add(DebugLog.Category.APP, "filler line $it") }
         app.debugLog.add(DebugLog.Category.APP, "the newest line of the log")
-        compose.setContent { OpenTuneTheme("light") { DebugLogPage(state) } }
+        val state = loaded()
+        compose.setContent { OpenTuneTheme("light") { DebugLogContent(state) } }
         compose.waitUntil(20_000) { compose.onAllNodesWithText("the newest line of the log", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("debug-log-text").performScrollToIndex(0)
         compose.onNodeWithText("OpenTune ${BuildConfig.VERSION_NAME}", substring = true).assertIsDisplayed()
