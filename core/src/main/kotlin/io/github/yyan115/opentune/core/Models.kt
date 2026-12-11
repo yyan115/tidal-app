@@ -45,6 +45,8 @@ data class Release(
     val artistId: String = "",
     /** Whether TIDAL marks the album as AI-generated. Only albums carry the mark. */
     val ai: Boolean = false,
+    /** Whether TIDAL marks the album as explicit. Only albums carry the mark. */
+    val explicit: Boolean = false,
 )
 
 enum class ReleaseType { ALBUM, PLAYLIST, ARTIST, MIX, VIDEO, FOLDER }

@@ -175,7 +175,7 @@ fun PageCard(release: Release, modifier: Modifier = Modifier, fill: Boolean = fa
                 tint = androidx.compose.ui.graphics.Color.White)
         }
         val round = release.type == ReleaseType.ARTIST
-        TaggedTitle(release.title, release.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
+        TaggedTitle(release.title, release.explicit, release.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
             (if (round) Modifier.fillMaxWidth() else Modifier).padding(top = 10.dp), maxLines = 2, textAlign = if (round) androidx.compose.ui.text.style.TextAlign.Center else null)
         val detail = when (release.type) {
             ReleaseType.ARTIST -> ""
@@ -189,10 +189,8 @@ fun PageCard(release: Release, modifier: Modifier = Modifier, fill: Boolean = fa
 }
 
 @Composable
-fun QualityBadges(tags: List<String>, modifier: Modifier = Modifier, ai: Boolean = false) {
+fun QualityBadges(tags: List<String>, modifier: Modifier = Modifier) {
     val labels = buildList {
-        // An album that TIDAL marks as AI-generated says so first, in the look of the badges beside it.
-        if (ai) add(stringResource(R.string.label_ai))
         // Dolby Atmos mixes are not badged: TIDAL sends this client their stereo mix.
         if ("HIRES_LOSSLESS" in tags) add(stringResource(R.string.badge_hires)) else if (stringResource(R.string.badge_lossless) in tags) add(stringResource(R.string.badge_lossless))
     }
@@ -249,7 +247,7 @@ private fun AlbumHeaderRow(header: AlbumHeader, ctx: PageContext, routeKey: Stri
     val saved = ctx.state.albums.any { it.id == header.album.id }
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Artwork(header.album.artwork, header.album.title, Modifier.size(248.dp))
-        Text(header.album.title, Modifier.padding(top = 20.dp).fillMaxWidth(), style = MaterialTheme.typography.headlineLarge)
+        TaggedTitle(header.album.title, header.album.explicit, header.album.ai, MaterialTheme.typography.headlineLarge, Modifier.padding(top = 20.dp).fillMaxWidth())
         Text(header.artistName, Modifier.padding(top = 6.dp).fillMaxWidth().then(
             if (header.artistId.isNotBlank()) Modifier.clickable { ctx.vm.open(Release(header.artistId, header.artistName, "", type = ReleaseType.ARTIST)) } else Modifier),
             color = MaterialTheme.colorScheme.primary)
@@ -257,7 +255,7 @@ private fun AlbumHeaderRow(header: AlbumHeader, ctx: PageContext, routeKey: Stri
             header.trackCount.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.track_count, it, it) },
             header.durationMs.takeIf { it > 0 }?.let { stringResource(R.string.album_minutes, (it / 60_000).coerceAtLeast(1).toInt()) }).joinToString(" · ")
         if (facts.isNotBlank()) Text(facts, Modifier.padding(top = 4.dp).fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        QualityBadges(header.tags, Modifier.fillMaxWidth().padding(top = 10.dp), ai = header.album.ai)
+        QualityBadges(header.tags, Modifier.fillMaxWidth().padding(top = 10.dp))
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = { playFromPage(ctx, routeKey, page, true) }, modifier = Modifier.padding(top = 18.dp)) {
             DownloadAllButton(tracks = { firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty() }, onDownload = { ctx.vm.download(it) })
         }

@@ -91,6 +91,7 @@ object JsonCodec {
             description = text(value, "description"),
             artistId = firstArtist?.opt("id")?.toString()?.takeIf { it != "null" }.orEmpty(),
             ai = type == ReleaseType.ALBUM && value.optBoolean("ai"),
+            explicit = type == ReleaseType.ALBUM && value.optBoolean("explicit"),
         )
     }
 
@@ -160,13 +161,14 @@ object JsonCodec {
         put("artistId", release.artistId); put("description", release.description)
         if (release.tags.isNotEmpty()) put("tags", JSONArray(release.tags))
         if (release.ai) put("ai", true)
+        if (release.explicit) put("explicit", true)
     }
 
     fun decodeRelease(json: JSONObject) = Release(json.getString("id"), json.getString("title"), json.getString("artist"),
         json.optString("artwork").takeIf { it.isNotBlank() && it != "null" }, json.optString("subtitle"),
         ReleaseType.valueOf(json.getString("type")), json.optString("ownerId"),
         json.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
-        json.optString("description"), json.optString("artistId"), json.optBoolean("ai"))
+        json.optString("description"), json.optString("artistId"), json.optBoolean("ai"), json.optBoolean("explicit"))
 
     fun encodeReleases(releases: List<Release>) = JSONArray().apply { releases.forEach { put(encodeRelease(it)) } }.toString()
 

@@ -67,7 +67,8 @@ fun DownloadCard(entry: DownloadEntry, tracks: Map<String, Track>, onWifiOnly: B
     val first = entry.first
     val transfer = first?.takeIf(::isTransferring)
     val percent = transfer?.progress?.getInt("progress", 0) ?: 0
-    val title = if (first == null) stringResource(R.string.downloads_queue_title) else tracks[trackIdOf(first)]?.title ?: stringResource(R.string.downloads_unnamed)
+    val named = first?.let { tracks[trackIdOf(it)] }
+    val title = if (first == null) stringResource(R.string.downloads_queue_title) else named?.title ?: stringResource(R.string.downloads_unnamed)
     val status = listOfNotNull(
         first?.let { if (transfer != null) stringResource(R.string.download_current_status, percent) else waitingStatus(it, onWifiOnly) },
         entry.waiting.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) },
@@ -78,7 +79,7 @@ fun DownloadCard(entry: DownloadEntry, tracks: Map<String, Track>, onWifiOnly: B
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TaggedTitle(title, named?.explicit == true, named?.ai == true, MaterialTheme.typography.titleSmall, maxLines = 1)
                     Text(status, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(OpenTuneIcons.ChevronRight, null)
@@ -108,7 +109,7 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        Text(track?.title ?: stringResource(R.string.downloads_unnamed), style = MaterialTheme.typography.titleSmall)
+                        TaggedTitle(track?.title ?: stringResource(R.string.downloads_unnamed), track?.explicit == true, track?.ai == true, MaterialTheme.typography.titleSmall)
                         Text(when {
                             transferring -> stringResource(R.string.download_progress, work.progress.getInt("progress", 0))
                             work.state == WorkInfo.State.FAILED -> context.downloadErrorText(work.outputData.getString("error"))

@@ -91,7 +91,7 @@ fun MiniPlayer(state: PlaybackState, position: State<Long>, onOpen: () -> Unit, 
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 10.dp, end = 2.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 TrackArtwork(track, null, Modifier.size(35.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
-                    TaggedTitle(track.title, track.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)), maxLines = 1)
+                    TaggedTitle(track.title, track.explicit, track.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)), maxLines = 1)
                     Text(if (state.noConnection) stringResource(R.string.error_no_connection) else if (state.error != null) stringResource(R.string.player_stopped) else track.artist, Modifier.padding(top = 2.dp),
                         fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -199,7 +199,7 @@ private fun PlayerHeading(track: Track, compact: Boolean, onAlbum: (Track) -> Un
     // A TIDAL track links to its album and its artist, as in TIDAL's own apps. A file on the device has neither page.
     val album = track.albumId.isNotBlank() && !track.isFile
     val artist = track.artistId.isNotBlank() && !track.isFile
-    TaggedTitle(track.title, track.ai, if (compact) AppFonts.title(34, 40) else AppFonts.title(48, 54), Modifier.fillMaxWidth().testTag("player-title").padding(top = if (compact) 8.dp else 12.dp)
+    TaggedTitle(track.title, track.explicit, track.ai, if (compact) AppFonts.title(34, 40) else AppFonts.title(48, 54), Modifier.fillMaxWidth().testTag("player-title").padding(top = if (compact) 8.dp else 12.dp)
         .then(if (album) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_album)) { onAlbum(track) } else Modifier), maxLines = 2)
     val openArtist = if (artist) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_artist)) { onArtist(track) } else Modifier
     Text(track.artist, Modifier.padding(top = 6.dp, bottom = 18.dp).fillMaxWidth().testTag("player-artist").heightIn(min = 32.dp).then(openArtist),

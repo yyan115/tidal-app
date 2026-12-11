@@ -147,7 +147,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                 }
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                TaggedTitle(track.title, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
+                                TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
                                     fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = if (index < current) .6f else 1f))
                                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {

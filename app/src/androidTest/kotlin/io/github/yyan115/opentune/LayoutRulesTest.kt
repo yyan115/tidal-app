@@ -47,8 +47,8 @@ class LayoutRulesTest {
         assertEquals(emptyList<String>(), found)
     }
 
-    @Test fun theTagAfterTheLastWordOfAWrappedTitleIsNoProblem() {
-        val found = problems { Box(Modifier.fillMaxSize()) { Box(Modifier.width(120.dp)) { TaggedTitle("Album number 1", ai = true, style = MaterialTheme.typography.bodyMedium) } } }
+    @Test fun theTagsBeforeTheFirstWordOfAWrappedTitleAreNoProblem() {
+        val found = problems { Box(Modifier.fillMaxSize()) { Box(Modifier.width(120.dp)) { TaggedTitle("Album number 1", explicit = true, ai = true, style = MaterialTheme.typography.bodyMedium) } } }
         assertEquals(emptyList<String>(), found)
     }
 

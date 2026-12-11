@@ -158,7 +158,7 @@ fun ReleaseRow(release: Release, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().opens(accessTo(release, onClick)).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(release.artwork, null, Modifier.size(60.dp).then(if (release.type == ReleaseType.ARTIST) Modifier.clip(androidx.compose.foundation.shape.CircleShape) else Modifier))
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            TaggedTitle(release.title, release.ai, MaterialTheme.typography.bodyLarge, maxLines = 2)
+            TaggedTitle(release.title, release.explicit, release.ai, MaterialTheme.typography.bodyLarge, maxLines = 2)
             Text(release.artist.ifBlank { release.subtitle }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(OpenTuneIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -171,7 +171,7 @@ private fun LazyListScope.releaseGrid(releases: List<Release>, columns: Int, onO
             row.forEach { release ->
                 Column(Modifier.weight(1f).opens(accessTo(release) { onOpen(release) }).padding(bottom = 6.dp)) {
                     Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
-                    TaggedTitle(release.title, release.ai, MaterialTheme.typography.titleSmall, Modifier.padding(top = 10.dp), maxLines = 2)
+                    TaggedTitle(release.title, release.explicit, release.ai, MaterialTheme.typography.titleSmall, Modifier.padding(top = 10.dp), maxLines = 2)
                     Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
@@ -343,7 +343,7 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
             if (release.isDevicePlaylist && release.artwork == null) Surface(Modifier.size(size), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Box(contentAlignment = Alignment.Center) { Icon(OpenTuneIcons.PlaylistPlay, null, Modifier.size(size / 4), tint = MaterialTheme.colorScheme.primary) }
             } else Artwork(release.artwork, null, Modifier.size(size))
-            TaggedTitle(release.title, release.ai && !release.isDevicePlaylist, MaterialTheme.typography.headlineLarge, Modifier.padding(top = 22.dp).fillMaxWidth())
+            TaggedTitle(release.title, release.explicit, release.ai && !release.isDevicePlaylist, MaterialTheme.typography.headlineLarge, Modifier.padding(top = 22.dp).fillMaxWidth())
             if (release.isDevicePlaylist) Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LocalBadge(Modifier.padding(end = 8.dp))
                 Text(pluralStringResource(R.plurals.track_count, state.detailTracks.size, state.detailTracks.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

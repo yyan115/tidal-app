@@ -261,7 +261,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TrackArtwork(track, null, Modifier.size(52.dp))
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.titleMedium, maxLines = 2)
                         Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
                 }

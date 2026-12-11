@@ -23,11 +23,11 @@ object LayoutRules {
     private fun overlap(a: Rect, b: Rect): Float { val i = a.intersect(b); return if (i.isEmpty) 0f else i.width * i.height }
 
     /**
-     * How much two texts cover each other. The AI tag stands after the last word of a title, so it lies within the box of a title that wraps, in the
-     * free end of its last line. It is held against the lines of the other text instead of against its box.
+     * How much two texts cover each other. A tag stands before the first word of a title, so it lies within the box of the title, in the indent of its
+     * first line. It is held against the words of the other text instead of against its box.
      */
     private fun covered(a: SemanticsNode, b: SemanticsNode): Float {
-        val tag = listOf(a, b).firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "ai-tag" } ?: return overlap(a.boundsInRoot, b.boundsInRoot)
+        val tag = listOf(a, b).firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("ai-tag", "explicit-tag") } ?: return overlap(a.boundsInRoot, b.boundsInRoot)
         return lines(if (tag === a) b else a).sumOf { overlap(tag.boundsInRoot, it).toDouble() }.toFloat()
     }
 
@@ -35,7 +35,13 @@ object LayoutRules {
         val results = ArrayList<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.firstOrNull() ?: return listOf(node.boundsInRoot)
-        return (0 until layout.lineCount).map { Rect(layout.getLineLeft(it), layout.getLineTop(it), layout.getLineRight(it), layout.getLineBottom(it)).translate(node.positionInRoot) }
+        // The ends of a line are those of its first and its last character, as the left edge of an indented line is not that of its words.
+        return (0 until layout.lineCount).map { line ->
+            val start = layout.getLineStart(line)
+            val end = (layout.getLineEnd(line, visibleEnd = true) - 1).coerceAtLeast(start)
+            val first = layout.getBoundingBox(start); val last = layout.getBoundingBox(end)
+            Rect(minOf(first.left, last.left), layout.getLineTop(line), maxOf(first.right, last.right), layout.getLineBottom(line)).translate(node.positionInRoot)
+        }
     }
 
     /** What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen, controls on top of each other and controls with no name. */
