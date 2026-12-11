@@ -165,8 +165,9 @@ fun TaggedTitle(text: String, explicit: Boolean, ai: Boolean, style: TextStyle, 
         val firstWord = measurer.measure(text.trim().substringBefore(' '), measured).size.width
         // A first word that has no room beside the tags would be broken in two, so the tags then take a line of their own.
         val above = maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit && firstWord <= limit
-        // One line stands beside the tags. More lines indent only the first one.
-        val beside = maxLines == 1
+        // One line stands beside the tags. More lines indent only the first one. In a layout from the right to the left, Android does not keep the
+        // indent on the side of the tags for words of the other direction, so the whole title stands beside them there.
+        val beside = !above && (maxLines == 1 || layoutDirection == LayoutDirection.Rtl)
         val indented = !beside && !above
         val shown = if (indented) style.copy(textIndent = TextIndent(firstLine = room.toSp())) else style
         val lines = if (above) maxLines - 1 else maxLines
