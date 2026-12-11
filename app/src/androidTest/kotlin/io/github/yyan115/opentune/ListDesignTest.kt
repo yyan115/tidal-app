@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import io.github.yyan115.opentune.ui.NextInQueue
 import io.github.yyan115.opentune.ui.TaggedTitle
 import androidx.compose.foundation.layout.width
@@ -174,6 +175,20 @@ class ListDesignTest {
         compose.waitForIdle()
         val gap = tag().left - words(title).boundsInRoot.right
         assertTrue("The tag stands right of the words with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
+    }
+
+    @Test fun aTitleOfTwoLinesInALayoutFromTheRightKeepsItsTagsClearOfItsWords() {
+        val titles = listOf("Album number 1", "A longer album title that needs a second line to be read")
+        show { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Column { titles.forEachIndexed { index, title ->
+            Box(Modifier.width(150.dp).testTag("card$index")) { TaggedTitle(title, explicit = false, ai = true, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, maxLines = 2) }
+        } } } }
+        compose.waitForIdle()
+        val tags = compose.onAllNodesWithTag("ai-tag", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        titles.forEachIndexed { index, title ->
+            val words = words(title).boundsInRoot
+            assertTrue("The tag of '$title' at ${tags[index]} stands right of its words $words", tags[index].left >= words.right)
+            assertTrue("The tag stays in the card", tags[index].right <= bounds("card$index").right + 1f)
+        }
     }
 
     @Test fun aLongListOfMarkedSongsWithOneTitleScrollsToTheEndAndBack() {

@@ -55,6 +55,12 @@ class BottomStripSheetsTest {
         try { BottomStrip.problem(bitmap, height)?.let { failures += "$name: $it" } } finally { bitmap.recycle() }
     }
 
+    /** Back, once the window that was in front has gone, so that it reaches the sheet. A sheet can leave nothing outside it to tap. */
+    private fun back() {
+        compose.waitForIdle(); Thread.sleep(700); compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+    }
+
     private fun clickText(text: String) { compose.waitUntil(8_000) { compose.onAllNodes(hasText(text) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }; compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick() }
 
     @Test fun noSheetOrPopUpHasABandBehindTheButtons() {
@@ -71,7 +77,7 @@ class BottomStripSheetsTest {
         compose.onNode(hasText("Clear") and hasClickAction()).performClick(); compose.waitUntil(5_000) { compose.onAllNodesWithText("Clear the queue?").fetchSemanticsNodes().isNotEmpty() }
         check("clear the queue pop-up")
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.08f)) }
+        back()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty() }
         // The menu of the track.
         compose.onNodeWithContentDescription("Track options").performClick(); compose.waitUntil(5_000) { compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty() }
@@ -82,7 +88,7 @@ class BottomStripSheetsTest {
         // The audio details and the timer.
         compose.onNodeWithContentDescription("Audio details").performClick(); compose.waitUntil(5_000) { compose.onAllNodesWithText("Audio details").fetchSemanticsNodes().size > 1 || compose.onAllNodesWithTag("source-origin", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         check("audio details sheet")
-        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.08f)) }
+        back()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("source-origin", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         assertTrue("A band shows behind the three buttons:\n" + failures.joinToString("\n"), failures.isEmpty())
     }

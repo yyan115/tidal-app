@@ -59,8 +59,8 @@ class QueueSheetTest {
     }
 
     private fun closeQueue() {
-        // The scrim covers the screen behind the sheet, and the sheet covers most of it, so the tap goes to the strip above the sheet.
-        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.08f)) }
+        // Back, because the sheet can reach to the top of the screen, which leaves nothing outside it to tap.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty() }
     }
 

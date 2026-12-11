@@ -148,10 +148,12 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ matrix.api }}
+          # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test.
           script: |
             scripts/prepare_emulator.sh
             adb shell pm disable-user --user 0 com.google.android.gms || true
             adb shell settings put global heads_up_notifications_enabled 0
+            adb shell settings put global hide_error_dialogs 1
             adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'
             mkdir -p logcat
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}.txt &
