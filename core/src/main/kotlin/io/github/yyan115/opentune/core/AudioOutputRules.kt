@@ -49,15 +49,16 @@ object PcmConversion {
 }
 
 /**
- * Notices an audio output that stopped: the player plays and the position of the audio does not move for [limitMs]. [moved] is told every position
- * that the output reports, and [stalled] is asked regularly. Both may come from different threads.
+ * Notices a player that says it plays while its position stays. Only a step of [stepUs] or more from the last position that counted, forward or
+ * back, is progress: an output that has stopped can report positions that wander by a fraction of a second.
  */
-class StallDetector(private val limitMs: Long = 5_000) {
-    private var position = Long.MIN_VALUE
+class StallDetector(private val limitMs: Long = 5_000, private val stepUs: Long = 1_000_000) {
+    private var position: Long? = null
     private var movedAt = 0L
 
     @Synchronized fun moved(positionUs: Long, now: Long) {
-        if (positionUs != position) { position = positionUs; movedAt = now }
+        val last = position
+        if (last == null || kotlin.math.abs(positionUs - last) >= stepUs) { position = positionUs; movedAt = now }
     }
 
     /** Whether the output has stood still too long. While the player does not play, nothing is expected to move and the wait starts over. */
@@ -66,7 +67,7 @@ class StallDetector(private val limitMs: Long = 5_000) {
         return now - movedAt >= limitMs
     }
 
-    @Synchronized fun reset(now: Long) { position = Long.MIN_VALUE; movedAt = now }
+    @Synchronized fun reset(now: Long) { position = null; movedAt = now }
 }
 
 /** What to do about an output that stopped. A song gets one new output. When that one stops as well, playback stops and the listener is told. */

@@ -29,14 +29,13 @@ import java.nio.ByteOrder
  * of such a stream are therefore held back and checked by a [StreamGuard] before anything reaches the speaker. When they do not fit, nothing is
  * played, the phone is marked in [policy], and the player starts the song again without asking for float samples.
  *
- * The output also lets the visualizer see the audio that arrives, and tells [position] where it is, so that a stopped output can be noticed.
+ * The output also lets the visualizer see the audio that arrives.
  */
 @UnstableApi
 class OutputSink(
     private val float: AudioSink,
     private val integer: AudioSink,
     private val policy: OutputPolicyState = OutputPolicy.state,
-    private val position: (Long) -> Unit = {},
     private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
 ) : AudioSink {
     private val tap = SpectrumTap()
@@ -142,7 +141,7 @@ class OutputSink(
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport = answerFor(format).getFormatOffloadSupport(format)
     private fun answerFor(format: Format) = if (policy.floatAllowed) float else integer
 
-    override fun getCurrentPositionUs(sourceEnded: Boolean) = current.getCurrentPositionUs(sourceEnded).also(position)
+    override fun getCurrentPositionUs(sourceEnded: Boolean) = current.getCurrentPositionUs(sourceEnded)
     override fun handleDiscontinuity() { guard?.discontinuity(); current.handleDiscontinuity() }
     override fun playToEndOfStream() {
         // A short stream ends before the guard decided. Without proof of a fault it plays.

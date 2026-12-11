@@ -20,6 +20,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
@@ -133,9 +135,11 @@ class PlaybackService : MediaLibraryService() {
                 AudioSpectrum.sinks++
                 fun output(floatSamples: Boolean) = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context).setEnableFloatOutput(floatSamples)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioOutputProvider(BitPerfectOutputProvider(androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build(), { bitPerfect }, ::outputOpened))
+                    .setAudioOutputProvider(object : ForwardingAudioOutputProvider(BitPerfectOutputProvider(androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider.Builder(context).build(), { bitPerfect }, ::outputOpened)) {
+                        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) = app.audioOutputs(super.getAudioOutput(config))
+                    })
                     .build()
-                return OutputSink(output(true), output(false), position = { stall.moved(it, SystemClock.elapsedRealtime()) }, configured = ::streamConfigured)
+                return OutputSink(output(true), output(false), configured = ::streamConfigured)
             }
 
             // The renderer of the phone's decoder asks for float samples for every song. Ours asks only for the songs that need them.
@@ -172,6 +176,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 applyNormalization()
                 stallPolicy.songChanged()
+                stall.reset(SystemClock.elapsedRealtime())
                 updateWidget(reloadArtwork = true)
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -432,6 +437,8 @@ class PlaybackService : MediaLibraryService() {
     private fun checkStalledOutput() {
         val playing = player.playWhenReady && player.playbackState == Player.STATE_READY && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         val now = SystemClock.elapsedRealtime()
+        // The position of the player, and not the one that the output reports, which wanders while the output stands still.
+        stall.moved(player.currentPosition * 1_000, now)
         if (!stall.stalled(playing, now)) return
         stall.reset(now)
         when (stallPolicy.stalled(player.currentMediaItem?.mediaId.orEmpty())) {

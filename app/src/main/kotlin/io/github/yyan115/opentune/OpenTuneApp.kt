@@ -19,6 +19,9 @@ class OpenTuneApp : Application() {
     val debugLog by lazy { io.github.yyan115.opentune.data.DebugLog(java.io.File(filesDir, "debug/events.log")) }
     /** Set when the audio output stopped for good, until the screen has said so. */
     val outputStopped = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Wraps every audio output of the player. Tests put an output that stops in its place. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
     val library by lazy { LibraryStore(this) }
     val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http) }
     val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
