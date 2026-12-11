@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune.playback
 
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DebugLog.Category
+import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.core.kilohertz
 import android.app.PendingIntent
 import android.content.Intent
@@ -79,7 +82,7 @@ class PlaybackService : MediaLibraryService() {
     private var sleepAtTrackEnd = false
     /** The bit-perfect setting of Android 14 and later, or null on older versions. */
     private val bitPerfect: BitPerfectControl? by lazy {
-        if (Build.VERSION.SDK_INT >= 34) BitPerfectControl(AndroidMixerPort(audioManager) { mediaAttributes }, ::bitPerfectOn) else null
+        if (Build.VERSION.SDK_INT >= 34) BitPerfectControl(AndroidMixerPort(audioManager) { mediaAttributes }, { app.debugLog.add(Category.AUDIO, "bit-perfect: $it") }, ::bitPerfectOn) else null
     }
     private val mediaAttributes: android.media.AudioAttributes by lazy {
         android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
@@ -92,8 +95,8 @@ class PlaybackService : MediaLibraryService() {
     private var orderBeforeShuffle: List<MediaItem> = emptyList()
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = devicesChanged(addedDevices)
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = devicesChanged(removedDevices)
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = devicesChanged(addedDevices, "connected")
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = devicesChanged(removedDevices, "disconnected")
     }
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
@@ -111,7 +114,11 @@ class PlaybackService : MediaLibraryService() {
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val error = player.playerError ?: return
-            if (isTransient(error)) { android.util.Log.i("OpenTune", "Network is back, preparing the player again"); backoff.reset(); player.prepare() }
+            if (isTransient(error)) {
+                android.util.Log.i("OpenTune", "Network is back, preparing the player again")
+                app.debugLog.add(Category.PLAYER, "the network is back, trying the song again")
+                backoff.reset(); player.prepare()
+            }
         }
     }
 
@@ -124,6 +131,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         app = application as OpenTuneApp
+        app.debugLog.add(Category.APP, "playback service started")
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)), Build.FINGERPRINT).also { policy ->
             policy.restore()
@@ -160,6 +168,7 @@ class PlaybackService : MediaLibraryService() {
         // Shuffle reorders the queue itself, so that the queue shows what plays next and "play next" and reordering do what they say.
         // The player's own shuffle order stays the natural order.
         player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
+        player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder() }
             // A queue can come from the app, from a car, from a headset or from the last session. Whatever its origin, it holds no track that the listener does not allow.
@@ -197,7 +206,7 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlayerError(error: PlaybackException) {
                 val transient = isTransient(error)
                 android.util.Log.w("OpenTune", "Playback error ${error.errorCodeName}, transient=$transient, chain=${generateSequence<Throwable>(error) { it.cause }.joinToString(" > ") { it.javaClass.simpleName }}")
-                app.debugLog.error("Playback error ${error.errorCodeName}", error)
+                app.debugLog.error("Playback error ${error.errorCodeName}, ${if (transient) "which can pass" else "which stays"}", error, player.currentMediaItem?.let(::loggedSong))
                 if (transient) scheduleRetry() else skipUnplayable()
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) { applyEqualizer() }
@@ -222,9 +231,30 @@ class PlaybackService : MediaLibraryService() {
         val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                if (controller.packageName != packageName && !controller.isTrusted) return MediaSession.ConnectionResult.reject()
+                if (controller.packageName != packageName && !controller.isTrusted) {
+                    app.debugLog.add(Category.CTRL, "refused ${who(session, controller)}: Android does not trust it to control media")
+                    return MediaSession.ConnectionResult.reject()
+                }
+                app.debugLog.add(Category.CTRL, "${who(session, controller)} connected")
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(PlaybackCommands.SleepTimer).add(PlaybackCommands.Reshuffle).build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
+            }
+
+            override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+                app.debugLog.add(Category.CTRL, "${who(session, controller)} disconnected")
+            }
+
+            @Deprecated("Media3 asks here before a command runs, which is where it is written down")
+            override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+                PlaybackLog.command(playerCommand)?.let { app.debugLog.add(Category.CTRL, "$it from ${who(session, controller)}") }
+                return SessionResult.RESULT_SUCCESS
+            }
+
+            override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+                val key = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0)
+                    app.debugLog.add(Category.CTRL, "button ${android.view.KeyEvent.keyCodeToString(key.keyCode).removePrefix("KEYCODE_")} from ${who(session, controllerInfo)}")
+                return false
             }
 
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
@@ -280,6 +310,7 @@ class PlaybackService : MediaLibraryService() {
                             else listOf(tree.resolve(item))
                         }
                     }
+                    if (controller.packageName != packageName) app.debugLog.add(Category.CTRL, "${who(mediaSession, controller)} asked for music, ${expanded.size} songs found")
                     result.set(expanded.toMutableList())
                 }
                 return result
@@ -298,7 +329,12 @@ class PlaybackService : MediaLibraryService() {
         if (count - first < 2) return
         val minutes = app.settings.state.value.avoidRepeatMinutes
         val recent = if (minutes > 0) app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L) else emptySet()
-        player.replaceMediaItems(first, count, RepeatPolicy.deferRecent(orderBeforeShuffle.subList(first, count).shuffled(), { it.mediaId }, recent))
+        val upcoming = orderBeforeShuffle.subList(first, count)
+        val held = first - player.currentMediaItemIndex - 1
+        app.debugLog.add(Category.QUEUE, "shuffled the ${upcoming.size} songs to come" +
+            (if (held > 0) ", $held added by hand stay first" else "") +
+            (if (minutes > 0) ", ${upcoming.count { it.mediaId in recent }} played in the last $minutes min moved to the end" else ""))
+        player.replaceMediaItems(first, count, RepeatPolicy.deferRecent(upcoming.shuffled(), { it.mediaId }, recent))
     }
 
     /**
@@ -311,6 +347,7 @@ class PlaybackService : MediaLibraryService() {
         orderBeforeShuffle = emptyList()
         val count = player.mediaItemCount
         if (original.isEmpty() || count == 0) return
+        app.debugLog.add(Category.QUEUE, "the order from before shuffle is back")
         val positions = HashMap<String, ArrayDeque<Int>>()
         original.forEachIndexed { position, item -> positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position) }
         val queue = (0 until count).map(player::getMediaItemAt)
@@ -353,7 +390,18 @@ class PlaybackService : MediaLibraryService() {
     private fun keepAiOutOfTheQueue() {
         if (removingAiItems || app.settings.state.value.allowAiContent) return
         removingAiItems = true
+        val before = player.mediaItemCount
         try { player.removeAiItems() } finally { removingAiItems = false }
+        val removed = before - player.mediaItemCount
+        if (removed > 0) app.debugLog.add(Category.QUEUE, "$removed AI songs taken out, as AI content is off")
+    }
+
+    private fun loggedSong(item: MediaItem): DebugLog.Song = trackOf(item)?.let(DebugLog::song) ?: DebugLog.Song(item.mediaId, "(no details)")
+
+    private fun who(session: MediaSession, controller: MediaSession.ControllerInfo) = when {
+        session.isMediaNotificationController(controller) -> "the notification"
+        controller.packageName == packageName -> "the app"
+        else -> controller.packageName
     }
 
     private fun trackOf(item: MediaItem): Track? = item.mediaMetadata.extras?.getString("track")
@@ -386,16 +434,21 @@ class PlaybackService : MediaLibraryService() {
         val on = bitPerfectOn()
         if (on == bitPerfectWas) return
         bitPerfectWas = on
-        app.debugLog.playback("Bit-perfect USB output ${if (on) "on" else "off"}")
+        app.debugLog.add(Category.AUDIO, "bit-perfect USB output ${if (on) "on" else "off"}, the output opens again")
         if (!on) bitPerfect?.release()
         restartOutput()
     }
 
-    private fun devicesChanged(devices: Array<out AudioDeviceInfo>) {
+    private fun devicesChanged(devices: Array<out AudioDeviceInfo>, change: String) {
+        devices.filter { it.isSink }.mapNotNull { DebugReport.device(it.type, it.productName) }.distinct()
+            .forEach { app.debugLog.add(Category.AUDIO, "$it $change") }
         val kinds = devices.filter { it.isSink }.map { PlaybackPath.kind(it.type) }.filter { it != OutputDevice.OTHER }.distinct()
         if (PlaybackPath.state.value != null) describeDevice()
         // A bit-perfect connection is set up when an output opens, so a USB device that comes or goes needs a new output.
-        if (OutputDevice.USB in kinds && bitPerfectOn()) restartOutput()
+        if (OutputDevice.USB in kinds && bitPerfectOn()) {
+            app.debugLog.add(Category.AUDIO, "the output opens again for the USB device")
+            restartOutput()
+        }
     }
 
     private fun describeDevice() {
@@ -420,8 +473,8 @@ class PlaybackService : MediaLibraryService() {
             val track = player.currentMediaItem?.let(::trackOf)
             val origin = when { track == null -> null; track.isFile -> "Local file"; app.library.get(track.id)?.onDevice == true -> "Downloaded"; else -> "TIDAL" }
             val codec = track?.let { app.sources.quality(it.id) ?: it.quality }?.substringBefore('·')?.trim()?.ifBlank { null }
-            app.debugLog.playback(listOfNotNull(listOfNotNull(codec, path.sourceBits?.let { "$it bit" }, "${kilohertz(sampleRate)} kHz").joinToString(" "),
-                origin, "sent as ${path.outputBits} bit", if (path.bitPerfect) "bit-perfect" else "mixer", path.device?.name?.lowercase()).joinToString(", "))
+            app.debugLog.add(Category.AUDIO, "output opened: " + listOfNotNull(listOfNotNull(codec, path.sourceBits?.let { "$it bit" }, "${kilohertz(sampleRate)} kHz").joinToString(" "),
+                origin, "sent as ${path.outputBits} bit", if (path.bitPerfect) "bit-perfect" else "through the mixer of Android", path.device?.name?.lowercase()).joinToString(", "))
         }
     }
 
@@ -442,8 +495,8 @@ class PlaybackService : MediaLibraryService() {
         if (!stall.stalled(playing, now)) return
         stall.reset(now)
         when (stallPolicy.stalled(player.currentMediaItem?.mediaId.orEmpty())) {
-            StallPolicy.Action.RESTART -> { app.debugLog.error("No progress for 5 s, output restarted"); restartOutput() }
-            StallPolicy.Action.GIVE_UP -> { app.debugLog.error("No progress for 5 s again, playback paused"); player.pause(); app.outputStopped.value = true }
+            StallPolicy.Action.RESTART -> { app.debugLog.error("No progress for 5 s, the output opens again"); restartOutput() }
+            StallPolicy.Action.GIVE_UP -> { app.debugLog.error("No progress for 5 s again, playback pauses and the app says so"); player.pause(); app.outputStopped.value = true }
         }
     }
 
@@ -451,21 +504,28 @@ class PlaybackService : MediaLibraryService() {
     private fun applyNormalization() {
         val mode = app.settings.state.value.normalization
         val track = player.currentMediaItem?.let(::trackOf)
-        if (mode == Normalization.OFF || track == null || bitPerfectOn()) { player.volume = 1f; return }
+        if (mode == Normalization.OFF || track == null || bitPerfectOn()) { setVolume(1f, "off"); return }
         val gains = app.sources.gains(track.id)
-        player.volume = Normalization.volume(mode, gains?.track ?: track.replayGain, gains?.album)
+        setVolume(Normalization.volume(mode, gains?.track ?: track.replayGain, gains?.album), mode)
+    }
+
+    private fun setVolume(volume: Float, mode: String) {
+        if (volume != player.volume) app.debugLog.add(Category.AUDIO, "volume ${"%.2f".format(java.util.Locale.ROOT, volume)}, normalization $mode")
+        player.volume = volume
     }
 
     private fun applyEqualizer() {
         val settings = app.settings.state.value
         val sessionId = player.audioSessionId
         if (!settings.equalizer || bitPerfectOn() || sessionId == C.AUDIO_SESSION_ID_UNSET) {
+            if (equalizer != null) app.debugLog.add(Category.AUDIO, "equalizer off")
             runCatching { equalizer?.release() }; equalizer = null; equalizerSession = C.AUDIO_SESSION_ID_UNSET; return
         }
         runCatching {
             if (equalizer == null || equalizerSession != sessionId) {
                 equalizer?.release()
                 equalizer = Equalizer(0, sessionId); equalizerSession = sessionId
+                app.debugLog.add(Category.AUDIO, "equalizer on")
             }
             val effect = requireNotNull(equalizer)
             val range = effect.bandLevelRange
@@ -474,7 +534,7 @@ class PlaybackService : MediaLibraryService() {
                 effect.setBandLevel(band.toShort(), level.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
             }
             effect.enabled = true
-        }.onFailure { equalizer = null }
+        }.onFailure { app.debugLog.error("The equalizer of this phone failed", it); equalizer = null }
     }
 
     private fun setSleepTimer(minutes: Int, endOfTrack: Boolean) {
@@ -484,10 +544,12 @@ class PlaybackService : MediaLibraryService() {
             minutes > 0 -> {
                 val endsAt = System.currentTimeMillis() + minutes * 60_000L
                 extras.putLong(PlaybackCommands.EXTRA_ENDS_AT, endsAt)
-                sleepJob = scope.launch { delay(minutes * 60_000L); player.pause(); clearSleepTimer() }
+                app.debugLog.add(Category.APP, "sleep timer set to $minutes min")
+                sleepJob = scope.launch { delay(minutes * 60_000L); app.debugLog.add(Category.APP, "sleep timer ended, pausing"); player.pause(); clearSleepTimer() }
             }
             endOfTrack -> {
                 sleepAtTrackEnd = true; player.pauseAtEndOfMediaItems = true
+                app.debugLog.add(Category.APP, "sleep timer set to the end of the song")
                 extras.putBoolean(PlaybackCommands.EXTRA_AT_TRACK_END, true)
             }
         }
@@ -514,6 +576,7 @@ class PlaybackService : MediaLibraryService() {
         listenedTrack = null; listenedMs = 0
         val needed = if (track.durationMs > 0) minOf(track.durationMs / 2, 240_000L).coerceAtLeast(30_000L) else 30_000L
         if (listened < needed) return
+        app.debugLog.add(Category.PLAYER, "counted as played after ${listened / 1000} s: ${DebugLog.SONG}", DebugLog.song(track))
         scope.launch(Dispatchers.IO) {
             runCatching { app.library.recordPlay(track, listened, startedAt) }
             runCatching { DownloadRequests.afterPlay(app, track) }
@@ -525,9 +588,12 @@ class PlaybackService : MediaLibraryService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (player.mediaItemCount > 0) saveQueue(wait = true)
         val current = session?.player
-        if (current == null || !current.playWhenReady || current.mediaItemCount == 0) stopSelf()
+        val stops = current == null || !current.playWhenReady || current.mediaItemCount == 0
+        app.debugLog.add(Category.APP, "removed from the recent apps, playback ${if (stops) "stops" else "goes on"}")
+        if (stops) stopSelf()
     }
     override fun onDestroy() {
+        app.debugLog.add(Category.APP, "playback service stopped")
         if (player.mediaItemCount > 0) saveQueue(wait = true)
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
@@ -603,8 +669,12 @@ class PlaybackService : MediaLibraryService() {
 
     /** A track that cannot play, such as one that was removed, is skipped, so that the queue goes on with the next track. */
     private fun skipUnplayable() {
-        if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) return
+        if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) {
+            app.debugLog.add(Category.PLAYER, if (skipped >= MAX_SKIPPED) "stopping: $skipped songs in a row could not play" else "stopping: no song after this one")
+            return
+        }
         skipped++
+        app.debugLog.add(Category.PLAYER, "going to the next song, $skipped skipped in a row")
         android.util.Log.i("OpenTune", "Skipping a track that cannot play ($skipped in a row)")
         player.seekToNextMediaItem()
         player.prepare()
@@ -616,10 +686,19 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun scheduleRetry() {
         retryJob?.cancel()
-        val wait = backoff.next() ?: run { android.util.Log.i("OpenTune", "Retry stopped: every try is used"); return }
+        val wait = backoff.next() ?: run {
+            android.util.Log.i("OpenTune", "Retry stopped: every try is used")
+            app.debugLog.add(Category.PLAYER, "no more tries for this song")
+            return
+        }
+        app.debugLog.add(Category.PLAYER, "next try in ${wait / 1000} s")
         retryJob = scope.launch {
             delay(wait)
-            if (player.playerError == null || !player.playWhenReady) { android.util.Log.i("OpenTune", "Retry stopped: error=${player.playerError != null} playWhenReady=${player.playWhenReady}"); return@launch }
+            if (player.playerError == null || !player.playWhenReady) {
+                android.util.Log.i("OpenTune", "Retry stopped: error=${player.playerError != null} playWhenReady=${player.playWhenReady}")
+                app.debugLog.add(Category.PLAYER, "try dropped: ${if (player.playerError == null) "the song plays again" else "paused meanwhile"}")
+                return@launch
+            }
             android.util.Log.i("OpenTune", "Retrying playback after ${wait / 1000} s")
             retries++
             player.prepare()

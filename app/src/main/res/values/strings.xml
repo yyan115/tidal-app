@@ -666,6 +666,7 @@
     <!-- Debug log -->
     <string name="debug_log">Debug log</string>
     <string name="debug_log_share">Share</string>
+    <string name="debug_log_names">Include song names</string>
     <string name="debug_log_view">View debug log</string>
     <string name="output_not_responding">Audio output is not responding</string>
 

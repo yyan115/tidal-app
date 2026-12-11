@@ -9,6 +9,7 @@ import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DownloadRetry
 import io.github.yyan115.opentune.data.DownloadWorker
 import kotlinx.coroutines.runBlocking
@@ -55,7 +56,11 @@ class DownloadConnectionTest {
         TestListenableWorkerBuilder<DownloadWorker>(app).setId(work).setInputData(workDataOf("track" to JsonCodec.encodeTrack(track).toString())).build().doWork()
     }
 
+    /** The lines of the debug log about downloads and errors since [from]. */
+    private fun logged(from: Long) = app.debugLog.entries().filter { it.at >= from && it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR) }.map { it.text }
+
     @Test fun aDownloadWhoseConnectionBrokeOffRunsAgainAndSucceeds() {
+        val from = System.currentTimeMillis()
         tidal.breaks["seg2.m4s"] = 1
         assertEquals(Result.retry(), run())
         assertNull("Nothing is on the device after the broken try", app.library.get(track.id)?.localUri)
@@ -63,13 +68,19 @@ class DownloadConnectionTest {
         assertTrue("$second", second is Result.Success)
         val file = app.contentResolver.openInputStream(Uri.parse(app.library.get(track.id)!!.localUri))!!.use { it.readBytes() }
         assertArrayEquals("The file holds the whole audio", segments.frames, file.copyOfRange(file.size - segments.frames.size, file.size))
+        val lines = logged(from)
+        assertTrue("$lines", lines.any { it.startsWith("starts, asked ") })
+        assertTrue("$lines", lines.any { it.matches(Regex("broke off at \\d+% with \\w+, will run again: .*")) })
+        assertTrue("$lines", lines.any { it.matches(Regex("saved after \\d+ s: .*")) })
     }
 
     @Test fun aDownloadWhoseConnectionBreaksOffAtEveryTryFails() {
+        val from = System.currentTimeMillis()
         tidal.breaks["seg2.m4s"] = DownloadRetry.TRIES
         repeat(DownloadRetry.TRIES - 1) { assertEquals("Try ${it + 1}", Result.retry(), run()) }
         val last = run()
         assertEquals("interrupted", (last as Result.Failure).outputData.getString("error"))
+        assertTrue(logged(from).any { it.startsWith("Download failed (interrupted) at ") })
     }
 
     @Test fun aBusyServiceIsAskedAgain() {

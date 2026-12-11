@@ -23,6 +23,8 @@ public class Listener extends NotificationListenerService {
         @Override
         public void onReceive(Context context, Intent intent) {
             String command = intent.getStringExtra("command");
+            // Takes the sound, as an app that starts to play does.
+            if ("take".equals(command)) { setResultData(take()); return; }
             MediaSessionManager manager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             List<MediaController> sessions = manager.getActiveSessions(new ComponentName(Listener.this, Listener.class));
             if (sessions.isEmpty()) { setResultData("none"); return; }
@@ -40,6 +42,13 @@ public class Listener extends NotificationListenerService {
         }
     };
     private boolean registered;
+
+    private String take() {
+        android.media.AudioManager audio = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        android.media.AudioFocusRequest request = new android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()).build();
+        return audio.requestAudioFocus(request) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED ? "taken" : "refused";
+    }
 
     @Override
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")

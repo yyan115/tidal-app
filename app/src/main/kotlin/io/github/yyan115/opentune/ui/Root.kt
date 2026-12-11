@@ -85,6 +85,8 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
     val destinations = if (state.signedIn) listOf(Destination.Home, Destination.Search, Destination.Library, Destination.Device) else listOf(Destination.Device)
     val destination = Destination.entries.firstOrNull { it.name == destinationName }?.takeIf { it in destinations } ?: destinations.first()
     val settingsPageOpen = SettingsPage.entries.firstOrNull { it.name == settingsPage }
+    // Each visit of the debug log starts anew, with song names left out.
+    val debugLog = remember(settingsPageOpen == SettingsPage.DebugLog) { DebugLogState() }
     // Everything that a screen remembers is kept while the screen is on the stack of screens, so it is still there when Settings, the player
     // or another page closes over it. A screen that was closed is forgotten, and it starts again from the top the next time.
     val saveable = rememberSaveableStateHolder()
@@ -182,7 +184,8 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                 // The title line of a page that opens from another page has the height of a button, whether or not a button stands on it. So the title of
                 // every such page sits at the same place. The space that surrounds the text of a main page lies inside that height here.
                 val subPage = settingsPageOpen != null || downloadQueue
-                if (!inDetail || settings || downloadQueue) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = if (settingsPageOpen == SettingsPage.Statistics || downloadQueue) 8.dp else 24.dp,
+                val titleActions = settingsPageOpen == SettingsPage.Statistics || settingsPageOpen == SettingsPage.DebugLog || downloadQueue
+                if (!inDetail || settings || downloadQueue) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = if (titleActions) 8.dp else 24.dp,
                     top = if (largeText) 2.dp else if (subPage) 0.dp else 6.dp, bottom = if (subPage && !largeText) 2.dp else 14.dp)
                     .then(if (subPage) Modifier.heightIn(min = LocalMinimumInteractiveComponentSize.current) else Modifier),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -190,6 +193,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                         style = if (largeText || settingsPageOpen != null || downloadQueue) AppFonts.title(30, 38) else if (destination == Destination.Home && !settings) AppFonts.title(52, 58) else AppFonts.title(44, 50))
                     // The explanation of the statistics sits on the line of the title.
                     if (settingsPageOpen == SettingsPage.Statistics) IconButton(onClick = { statsInfo = true }) { Icon(OpenTuneIcons.Info, stringResource(R.string.stats_info_label)) }
+                    if (settingsPageOpen == SettingsPage.DebugLog) DebugLogActions(debugLog)
                     // The button is on the page whether or not a download waits, so that it does not appear when the list loads.
                     if (downloadQueue) TextButton(onClick = { cancelAllDownloads = true }, enabled = queuedDownloads(state).any { !it.state.isFinished }) { Text(stringResource(R.string.downloads_cancel_all)) }
                 }
@@ -214,7 +218,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                     downloadQueue -> DownloadQueuePage(state, vm)
                     settings -> when (settingsPageOpen) {
                         SettingsPage.Permissions -> PermissionsPage()
-                        SettingsPage.DebugLog -> DebugLogPage()
+                        SettingsPage.DebugLog -> DebugLogPage(debugLog)
                         SettingsPage.Repeats -> AvoidRepeatsPage(state, vm)
                         SettingsPage.Statistics -> StatisticsPage(vm)
                         SettingsPage.Appearance -> AppearancePage(state.settings, { next -> vm.settings { next } }, onPreview = vm::previewTheme)

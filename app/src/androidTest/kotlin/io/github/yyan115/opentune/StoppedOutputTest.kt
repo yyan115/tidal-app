@@ -86,7 +86,7 @@ class StoppedOutputTest {
     }
 
     private companion object {
-        const val RESTARTED = "No progress for 5 s, output restarted"
-        const val PAUSED = "No progress for 5 s again, playback paused"
+        const val RESTARTED = "No progress for 5 s, the output opens again"
+        const val PAUSED = "No progress for 5 s again, playback pauses and the app says so"
     }
 }

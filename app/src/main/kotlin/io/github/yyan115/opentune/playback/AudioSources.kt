@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.playback
 
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Problem
 import android.content.Context
@@ -59,15 +61,23 @@ class AudioSources(private val app: OpenTuneApp) {
 
     suspend fun resolve(track: Track): MediaItem {
         val saved = app.library.get(track.id) ?: track
+        fun note(category: DebugLog.Category, text: String) = app.debugLog.add(category, text, DebugLog.song(saved))
         saved.localUri?.let { local ->
-            if (local.startsWith("opentune-offline:")) return item(saved, readOffline(saved.id))
+            if (local.startsWith("opentune-offline:")) { note(DebugLog.Category.AUDIO, "${DebugLog.SONG} loads from its download"); return item(saved, readOffline(saved.id)) }
             // The file of a download is in a folder that the listener can reach. When it is gone, the track is a stream again.
-            if (!saved.isDownload || app.downloadFiles.readable(Uri.parse(local))) return metadata(saved).setUri(local).build()
+            if (!saved.isDownload || app.downloadFiles.readable(Uri.parse(local))) {
+                note(DebugLog.Category.AUDIO, "${DebugLog.SONG} loads from ${if (saved.isDownload) "its download" else "its file"}")
+                return metadata(saved).setUri(local).build()
+            }
+            note(DebugLog.Category.AUDIO, "the downloaded file of ${DebugLog.SONG} is gone, so it streams")
             app.library.removeLocal(saved.id)
         }
         if (app.settings.state.value.offline) throw ServiceException(0, "This track is not available offline. Download it first.", Problem.NOT_AVAILABLE_OFFLINE)
         val settings = app.settings.state.value
-        val stream = app.tidal.stream(track.id, if (wifi()) settings.quality else settings.mobileQuality)
+        val wifi = wifi()
+        val wanted = if (wifi) settings.quality else settings.mobileQuality
+        val stream = app.tidal.stream(track.id, wanted)
+        note(DebugLog.Category.TIDAL, "stream of ${DebugLog.SONG}: asked ${DebugReport.quality(wanted)} (${if (wifi) "Wi-Fi" else "mobile"} setting), got ${stream.qualityLabel}")
         return item(track, stream)
     }
 

@@ -16,6 +16,13 @@ object LogCleaner {
         Regex("(?i)(file:/+|/storage/|/sdcard/|/data/|/mnt/).*?(?=\\s*:\\s*open failed|\\s*\\(E[A-Z]+\\b|$)") to "<file>",
         // The address of a request keeps its host. Its path and parameters can hold identifiers.
         Regex("(?i)\\b(https?)://([^/\\s\"']+)(/[^\\s\"']*)?") to "$1://$2",
+        // Network addresses, with their ports.
+        Regex("(?<![\\w.])(\\d{1,3}\\.){3}\\d{1,3}(:\\d+)?(?!\\w|\\.\\d)") to "<address>",
+        Regex("(?i)(?<![\\w:.])(([0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|([0-9a-f]{1,4}:){1,6}:([0-9a-f]{1,4}(:[0-9a-f]{1,4}){0,5})?)(%\\w+)?(?![\\w:])") to "<address>",
+        // The address of a Bluetooth or Wi-Fi device.
+        Regex("(?i)(?<![\\w:])([0-9a-f]{2}:){5}[0-9a-f]{2}(?![\\w:])") to "<address>",
+        // The country of the account.
+        Regex("(?i)\\b(countryCode|country)([=:]\\s*\"?)[A-Z]{2}\\b") to "$1$2<removed>",
         // Long runs with digits in them are keys and identifiers. The names of error codes have no digits.
         Regex("(?=(?:[A-Za-z_-]*[0-9]){2})[A-Za-z0-9_-]{32,}") to "<removed>",
     )

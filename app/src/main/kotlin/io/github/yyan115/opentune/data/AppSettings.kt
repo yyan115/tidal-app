@@ -54,7 +54,7 @@ data class Settings(
     fun withDownloadPlayed(on: Boolean) = copy(downloadPlayed = on, downloadSaved = downloadSaved && !on)
 }
 
-class AppSettings(context: Context) {
+class AppSettings(context: Context, private val changed: (List<String>) -> Unit = {}) {
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private fun quality(key: String, fallback: AudioQuality) = runCatching {
         AudioQuality.valueOf(preferences.getString(key, fallback.name)!!)
@@ -79,19 +79,31 @@ class AppSettings(context: Context) {
         setupShown = preferences.getBoolean("setupShown", false), downloadFolder = preferences.getString("downloadFolder", "").orEmpty()).exclusive())
     val state = mutable.asStateFlow()
     fun update(transform: (Settings) -> Settings) {
-        val next = transform(mutable.value).exclusive()
-        preferences.edit().putString("quality", next.quality.name).putString("mobileQuality", next.mobileQuality.name)
-            .putBoolean("downloadOnWifi", next.downloadOnWifi).putBoolean("offline", next.offline)
-            .putString("theme", next.theme).remove("colorTheme")
-            .putString("normalization", next.normalization).putBoolean("equalizer", next.equalizer)
-            .putString("equalizerLevels", next.equalizerLevels.joinToString(",")).putString("equalizerCustom", next.equalizerCustom.joinToString(","))
-            .putBoolean("equalizerUsesCustom", next.equalizerUsesCustom).putBoolean("bitPerfect", next.bitPerfect).putBoolean("allowAiContent", next.allowAiContent)
-            .putBoolean("downloadSaved", next.downloadSaved).putBoolean("downloadPlayed", next.downloadPlayed).remove("keepFavoritesOffline").putBoolean("scrobble", next.scrobble)
-            .putString("scrobbleServer", next.scrobbleServer).putBoolean("welcomeDone", next.welcomeDone).putBoolean("autoplay", next.autoplay)
-            .putInt("avoidRepeatMinutes", next.avoidRepeatMinutes).remove("avoidRepeatHours").putBoolean("visualizer", next.visualizer).putBoolean("checkUpdates", next.checkUpdates).putBoolean("setupPending", next.setupPending)
-            .putBoolean("setupShown", next.setupShown).putString("downloadFolder", next.downloadFolder).apply()
+        val previous = mutable.value
+        val next = transform(previous).exclusive()
+        val stored = next.stored()
+        val editor = preferences.edit().remove("colorTheme").remove("keepFavoritesOffline").remove("avoidRepeatHours")
+        stored.forEach { (name, value) ->
+            when (value) {
+                is Boolean -> editor.putBoolean(name, value)
+                is Int -> editor.putInt(name, value)
+                else -> editor.putString(name, value as String)
+            }
+        }
+        editor.apply()
         mutable.value = next
+        SettingsLog.changes(previous.stored(), stored).takeIf { it.isNotEmpty() }?.let(changed)
     }
+
+    /** Every setting under the name that it is stored by. A setting that is not here is not kept. */
+    private fun Settings.stored(): Map<String, Any> = linkedMapOf(
+        "quality" to quality.name, "mobileQuality" to mobileQuality.name, "downloadOnWifi" to downloadOnWifi, "offline" to offline, "theme" to theme,
+        "normalization" to normalization, "equalizer" to equalizer, "equalizerLevels" to equalizerLevels.joinToString(","),
+        "equalizerCustom" to equalizerCustom.joinToString(","), "equalizerUsesCustom" to equalizerUsesCustom, "bitPerfect" to bitPerfect,
+        "allowAiContent" to allowAiContent, "downloadSaved" to downloadSaved, "downloadPlayed" to downloadPlayed, "scrobble" to scrobble,
+        "scrobbleServer" to scrobbleServer, "welcomeDone" to welcomeDone, "autoplay" to autoplay, "avoidRepeatMinutes" to avoidRepeatMinutes,
+        "visualizer" to visualizer, "checkUpdates" to checkUpdates, "setupPending" to setupPending, "setupShown" to setupShown,
+        "downloadFolder" to downloadFolder)
 }
 
 /** Settings that arrive from storage or a backup may have both automatic downloads on. The download of saved tracks stays. */

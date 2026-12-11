@@ -7,6 +7,7 @@ import android.media.AudioMixerAttributes
 import androidx.annotation.RequiresApi
 import io.github.yyan115.opentune.core.DacChoice
 import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.core.kilohertz
 
 /** A USB audio device that is connected. */
 data class Dac(val id: Int, val name: String)
@@ -28,7 +29,7 @@ interface MixerPort {
  * The bit-perfect setting that the app asks of Android. Android keeps such a setting after the app is gone, until the app removes it, the device is
  * unplugged or the phone restarts. So it is removed when playback starts and ends, also one that an earlier run of the app left.
  */
-class BitPerfectControl(private val port: MixerPort, private val enabled: () -> Boolean) {
+class BitPerfectControl(private val port: MixerPort, private val note: (String) -> Unit = {}, private val enabled: () -> Boolean) {
     /**
      * Called before an output opens. Asks for the format that carries a song of [songBits] at [sampleRate] in the channels of [channelMask]
      * unchanged, and returns it. Returns null, and leaves nothing asked, when the setting is off, no device plays or the device has no such format.
@@ -37,7 +38,14 @@ class BitPerfectControl(private val port: MixerPort, private val enabled: () -> 
         val dac = if (enabled()) port.playing() else null
         val format = dac?.let { DacChoice.choose(port.offered(it), sampleRate, channelMask, songBits) }
         port.connected().filter { it.id != dac?.id || format == null }.forEach(port::clear)
-        return if (dac != null && format != null && port.prefer(dac, format)) format else null
+        val granted = dac != null && format != null && port.prefer(dac, format)
+        if (enabled()) note(when {
+            dac == null -> "no USB device plays, so the usual way is used"
+            format == null -> "${dac.name} takes no format for $songBits bit at ${kilohertz(sampleRate)} kHz, so the usual way is used"
+            !granted -> "Android refused ${format.bits} bit at ${kilohertz(sampleRate)} kHz for ${dac.name}"
+            else -> "asked ${dac.name} for ${format.bits} bit at ${kilohertz(sampleRate)} kHz"
+        })
+        return if (granted) format else null
     }
 
     @Synchronized fun release() = port.connected().forEach(port::clear)

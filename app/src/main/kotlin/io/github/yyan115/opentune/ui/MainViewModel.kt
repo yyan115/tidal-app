@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DebugLog.Category
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
 import io.github.yyan115.opentune.core.TidalLink
@@ -289,12 +291,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 app.tidal.completePkce(pending, callback)
                 app.sessions.clearPkce()
+                app.debugLog.add(Category.APP, "signed in to TIDAL")
                 ui.update { it.copy(pkceLogin = null, signedIn = true, signingIn = false, error = null) }
                 notify(app.getString(R.string.settings_connected)); sync()
                 // The permissions page comes once, after the first sign-in.
                 settings { if (it.setupShown) it else it.copy(setupPending = true) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                app.debugLog.error("Sign-in failed", error)
                 ui.update { it.copy(signingIn = false, error = userMessage(error)) }
                 notify(userMessage(error))
             }
@@ -305,6 +309,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelLogin() { loginJob?.cancel(); app.sessions.clearPkce(); ui.update { it.copy(signingIn = false, pkceLogin = null, error = null) } }
     fun signOut() {
+        app.debugLog.add(Category.APP, "signed out of TIDAL")
         val account = app.tidal.accountId
         val saved = ui.value.local.filter { track -> cloudFavorites.any { it.id == track.id } }
         cancelLogin(); syncJob?.cancel(); detailJob?.cancel(); app.tidal.signOut(); cloudFavorites = emptyList()
@@ -387,6 +392,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 syncFailedAt = SystemClock.elapsedRealtime()
+                app.debugLog.error("The library could not be loaded", error)
                 ui.update { it.copy(error = userMessage(error)) }
             } finally { ui.update { it.copy(syncing = false) } }
         }
@@ -395,6 +401,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Opens what a link of TIDAL names. A song opens its album and plays. */
     /** Opens the item of a link. A link that is still loading gives way to the next one, so that a slow answer cannot open over a later link. */
     fun openLink(link: TidalLink) {
+        app.debugLog.add(Category.APP, "loading the ${link.type.name.lowercase()} of a link")
         linkJob?.cancel()
         linkJob = viewModelScope.launch { load(link) }
     }
@@ -492,8 +499,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tracks = AiContent.playable(list, aiAllowed)
         preferences.edit().putString("source", source).apply()
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
-        val player = controller ?: run { notify(app.getString(R.string.notify_service_starting)); return }
+        val player = controller ?: run { app.debugLog.add(Category.QUEUE, "not started: the player is not ready"); notify(app.getString(R.string.notify_service_starting)); return }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
+        app.debugLog.add(Category.QUEUE, "playing a new queue of ${tracks.size} songs" +
+            (if (tracks.size < list.size) ", ${list.size - tracks.size} AI songs left out" else "") + ", starting with ${DebugLog.SONG}", DebugLog.song(list[start]))
         if (shuffle != null && player.shuffleModeEnabled != shuffle) player.shuffleModeEnabled = shuffle
         val shuffled = shuffle ?: player.shuffleModeEnabled
         // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
@@ -550,15 +559,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val player = controller ?: return
         if (player.mediaItemCount == 0) { play(listOf(track)); return }
         // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after the tracks that were added before it.
+        app.debugLog.add(Category.QUEUE, "${if (next) "play next" else "added to the queue"}: ${DebugLog.SONG}", DebugLog.song(track))
         player.addMediaItem(QueueOrder.insertIndex(player.manualMarks(), player.currentMediaItemIndex, next), app.sources.unresolved(track, manual = true))
         notify(app.getString(if (next) R.string.notify_plays_next else R.string.notify_added_queue))
     }
-    fun removeQueue(index: Int) { controller?.removeMediaItem(index) }
+    fun removeQueue(index: Int) {
+        ui.value.playback.queue.getOrNull(index)?.let { app.debugLog.add(Category.QUEUE, "removed from the queue: ${DebugLog.SONG}", DebugLog.song(it)) }
+        controller?.removeMediaItem(index)
+    }
     fun moveQueue(from: Int, to: Int) { controller?.let { if (to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
     fun jumpTo(index: Int) { controller?.let { it.seekToDefaultPosition(index); it.play() } }
-    fun clearQueue() { controller?.clearMediaItems() }
+    fun clearQueue() { app.debugLog.add(Category.QUEUE, "queue cleared"); controller?.clearMediaItems() }
     /** Stops playback and empties the queue, which hides the mini player. */
-    fun stopPlayback() { controller?.let { it.stop(); it.clearMediaItems() } }
+    fun stopPlayback() { app.debugLog.add(Category.QUEUE, "playback closed and the queue cleared"); controller?.let { it.stop(); it.clearMediaItems() } }
 
     fun favorite(track: Track) = viewModelScope.launch {
         val previous = ui.value.favorites.any { it.id == track.id }
@@ -662,7 +675,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         DownloadRequests.enqueue(app, track, ui.value.settings.downloadOnWifi)
         if (!quiet) notify(app.getString(if (ui.value.settings.downloadOnWifi && !app.sources.wifi()) R.string.notify_download_queued_wifi else R.string.notify_download_queued))
     }
-    fun cancelDownload(work: WorkInfo) { WorkManager.getInstance(app).cancelWorkById(work.id) }
+    fun cancelDownload(work: WorkInfo) {
+        val track = ui.value.downloadTracks[trackIdOf(work)]
+        app.debugLog.add(Category.DL, "cancelled by the listener", track?.let(DebugLog::song))
+        WorkManager.getInstance(app).cancelWorkById(work.id)
+    }
 
     /** Stops every download that waits or runs. Downloads that finished stay on the device, and a failed one stays in the list until it is cleared. */
     fun cancelAllDownloads() { queuedDownloads(ui.value).filter { !it.state.isFinished }.forEach(::cancelDownload) }
@@ -752,6 +769,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } }
         val remote = if (app.tidal.signedIn && !ui.value.settings.offline) runCatching { app.tidal.search(text).tracks }.getOrDefault(emptyList()) else emptyList()
         val tracks = (local + remote).distinctBy(Track::id).take(30)
+        app.debugLog.add(Category.APP, "voice request: ${tracks.size} songs found")
         if (tracks.isEmpty()) { notify(app.getString(R.string.notify_nothing_found, text)); return@launch }
         awaitPlayer()
         play(tracks, 0, app.getString(R.string.nav_search))
@@ -830,11 +848,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun continueWithSimilarMusic(player: Player) {
         val state = ui.value
         val last = state.playback.queue.lastOrNull() ?: return
-        if (!state.settings.autoplay || !state.signedIn || state.settings.offline || last.isFile) return
+        val stays = when {
+            !state.settings.autoplay -> "autoplay is off"
+            !state.signedIn -> "no TIDAL account"
+            state.settings.offline -> "offline mode is on"
+            last.isFile -> "the last song is a local file"
+            else -> null
+        }
+        if (stays != null) { app.debugLog.add(Category.QUEUE, "no similar music added: $stays"); return }
         viewModelScope.launch {
             val known = state.playback.queue.map(Track::id).toSet()
-            val similar = try { RepeatPolicy.dropRecent(playable(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, Track::id, recentlyPlayed()) }
-            catch (error: Exception) { if (error is CancellationException) throw error; return@launch }
+            val similar = try { fresh(playable(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, "autoplay") }
+            catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.error("Autoplay could not get similar music", error); return@launch }
             if (similar.isEmpty()) return@launch
             val first = player.mediaItemCount
             player.addMediaItems(similar.map(app.sources::unresolved))
@@ -857,12 +882,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return if (minutes <= 0) emptySet() else withContext(Dispatchers.IO) { app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L) }
     }
 
+    /** The songs of [tracks] that were not played lately, and a line in the debug log that says how many that were. */
+    private suspend fun fresh(tracks: List<Track>, source: String): List<Track> {
+        val kept = RepeatPolicy.dropRecent(tracks, Track::id, recentlyPlayed())
+        app.debugLog.add(Category.QUEUE, "$source: ${kept.size} songs" + if (kept.size < tracks.size) ", ${tracks.size - kept.size} played lately left out" else "")
+        return kept
+    }
+
     fun playTrackRadio(track: Track) = accountAction {
-        val radio = RepeatPolicy.dropRecent(playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id }, Track::id, recentlyPlayed())
+        val radio = fresh(playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id }, "track radio")
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_track)) else play(listOf(track) + radio)
     }
     fun playArtistRadio(artistId: String) = accountAction {
-        val radio = RepeatPolicy.dropRecent(playable(app.tidal.artistRadio(artistId)), Track::id, recentlyPlayed())
+        val radio = fresh(playable(app.tidal.artistRadio(artistId)), "artist radio")
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_artist)) else play(radio)
     }
     fun playArtistTopTracks(artistId: String, shuffle: Boolean = false) = accountAction {
@@ -1097,7 +1129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun accountAction(action: suspend () -> Unit) = viewModelScope.launch {
         if (!app.tidal.signedIn || ui.value.settings.offline) { notify(app.getString(R.string.notify_account_change)); return@launch }
         try { action() }
-        catch (error: Exception) { if (error is CancellationException) throw error; notify(userMessage(error)) }
+        catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.error("An action on TIDAL failed", error); notify(userMessage(error)) }
     }
     private fun userMessage(error: Exception): String = app.problemText(error)
     private companion object {
