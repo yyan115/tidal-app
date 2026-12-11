@@ -643,8 +643,9 @@
     <string name="setup_app_links">App links</string>
     <string name="setup_app_links_text">Opens supported links</string>
     <string name="links_owned_title">TIDAL links open in TIDAL</string>
-    <string name="links_owned_text">Turn off \"Open supported links\" for TIDAL first, then allow it for OpenTune.</string>
-    <string name="links_owned_open">Open settings</string>
+    <string name="links_owned_text_switch">Turn off \"Open supported links\" for TIDAL, then come back.</string>
+    <string name="links_owned_text_choice">Choose \"In your browser\" for TIDAL, then come back.</string>
+    <string name="links_owned_open">Open TIDAL settings</string>
     <string name="link_connect">Connect TIDAL to open this link</string>
     <string name="link_failed">This link cannot be opened</string>
 
