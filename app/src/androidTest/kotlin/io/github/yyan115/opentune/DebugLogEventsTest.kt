@@ -58,7 +58,21 @@ class DebugLogEventsTest {
         started = System.currentTimeMillis()
     }
 
+    /** The player keeps shuffle and repeat from one queue to the next, and for the tests that come after this one. */
+    private fun shuffleAndRepeatOff() {
+        if (model.state.value.playback.shuffle) {
+            compose.runOnIdle { model.toggleShuffle() }
+            compose.waitUntil(5_000) { !model.state.value.playback.shuffle }
+        }
+        while (model.state.value.playback.repeat != 0) {
+            val before = model.state.value.playback.repeat
+            compose.runOnIdle { model.toggleRepeat() }
+            compose.waitUntil(5_000) { model.state.value.playback.repeat != before }
+        }
+    }
+
     @After fun end() {
+        shuffleAndRepeatOff()
         compose.runOnIdle { model.stopPlayback(); model.setSleepTimer(0); app.settings.update { kept } }
     }
 
@@ -78,13 +92,7 @@ class DebugLogEventsTest {
         val songs = songs(5)
         compose.runOnIdle { model.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
-        // The player keeps shuffle and repeat from one queue to the next, so both start off here, whatever ran before.
-        compose.runOnIdle { if (model.state.value.playback.shuffle) model.toggleShuffle() }
-        while (model.state.value.playback.repeat != 0) {
-            val before = model.state.value.playback.repeat
-            compose.runOnIdle { model.toggleRepeat() }
-            compose.waitUntil(5_000) { model.state.value.playback.repeat != before }
-        }
+        shuffleAndRepeatOff()
         written(Category.QUEUE, "^playing a new queue of 5 songs")
         written(Category.QUEUE, "^the queue holds 5 songs$")
         written(Category.CTRL, "^change the queue from the app$")
