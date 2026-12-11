@@ -3,8 +3,8 @@ package io.github.yyan115.opentune.core
 /** Takes out of a line of the debug log what could name the listener, their files or their account. */
 object LogCleaner {
     private val rules = listOf(
-        // Sign-in values, whatever their length.
-        Regex("(?i)(bearer|token|code|secret|password|authorization)([=: ]+)[^\\s&,;]+") to "$1$2<removed>",
+        // Sign-in values, whatever their length. The same word as a part of a path, such as /oauth2/token, has no value after it.
+        Regex("(?i)(?<!/)(bearer|token|code|secret|password|authorization)([=: ]+)[^\\s&,;]+") to "$1$2<removed>",
         Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}") to "<email>",
         // The files and folders of the listener. A name can hold spaces, quotes and brackets, so everything from the start of a path to the
         // reason that Android adds, or to the end of the line, is taken out.

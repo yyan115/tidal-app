@@ -47,4 +47,10 @@ class LogCleanerTest {
             "FLAC 24 bit 96000 Hz, TIDAL, bit-perfect", "No progress for 5 s, output restarted", "ERROR_CODE_AUDIO_TRACK_INIT_FAILED")
             .forEach { assertEquals(it, LogCleaner.clean(it)) }
     }
+
+    @Test fun aPathThatEndsInTokenKeepsTheWordsAfterIt() {
+        assertEquals("POST /v1/oauth2/token answered 200 in 12 ms", LogCleaner.clean("POST /v1/oauth2/token answered 200 in 12 ms"))
+        assertEquals("refresh_token=<removed> and Bearer <removed>", LogCleaner.clean("refresh_token=abc123 and Bearer xyz"))
+    }
+
 }
