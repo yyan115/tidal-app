@@ -9,6 +9,10 @@ object LogCleaner {
         // The files and folders of the listener. A name can hold spaces, quotes and brackets, so everything from the start of a path to the
         // reason that Android adds, or to the end of the line, is taken out.
         Regex("(?i)content:/+[^\\s\"']+") to "<file>",
+        // Android's storage also names a file by its volume, such as primary:Music/Name.flac. As above, all of the name goes.
+        Regex("(?i)\\b(primary|home|raw|[0-9a-f]{4}-[0-9a-f]{4}):(?!//).*?(?=\\s+at\\s+/|\\s+is child of |:\\s+java\\.|$)") to "<file>",
+        // A JSON reader quotes the value that it could not read, which is part of an answer of a server.
+        Regex("\\bValue .*?(?=( at \\S+)? of type )") to "Value <removed>",
         Regex("(?i)(file:/+|/storage/|/sdcard/|/data/|/mnt/).*?(?=\\s*:\\s*open failed|\\s*\\(E[A-Z]+\\b|$)") to "<file>",
         // The address of a request keeps its host. Its path and parameters can hold identifiers.
         Regex("(?i)\\b(https?)://([^/\\s\"']+)(/[^\\s\"']*)?") to "$1://$2",

@@ -27,6 +27,21 @@ class LogCleanerTest {
         assertEquals("<file>: open failed: ENOSPC (No space left on device)", LogCleaner.clean("/data/user/0/app/files/a b.part: open failed: ENOSPC (No space left on device)"))
     }
 
+    /** The forms in which the storage of Android names a file by its place on a volume, and a value that a JSON reader quotes. */
+    @Test fun theNamesInMessagesOfTheStorageAndOfJsonAreRemoved() {
+        val lines = listOf(
+            "java.io.FileNotFoundException (Missing file for primary:Music/Secret Folder/The Artist - The Title.flac at /storage/emulated/0/Music/Secret Folder/The Artist - The Title.flac)",
+            "java.io.FileNotFoundException (Failed to determine if primary:Secret Folder/The Title.flac is child of primary:Secret Folder: java.io.FileNotFoundException)",
+            "java.lang.IllegalStateException (No such document 1A2B-3C4D:Secret Folder/The Title.flac)",
+            "java.io.IOException (home:The Artist - The Title.flac could not be created)",
+            "java.io.FileNotFoundException (raw:/storage/emulated/0/Download/The Title.flac)",
+            "org.json.JSONException (Value {\"userId\":17000000,\"countryCode\":\"SG\"} at session of type org.json.JSONObject cannot be converted to String)",
+            "org.json.JSONException (Value The Title of type java.lang.String cannot be converted to JSONObject)",
+        ).map(LogCleaner::clean)
+        lines.forEach { line -> listOf("Secret", "Artist", "Title", "17000000", "SG").forEach { assertFalse("$it stayed in: $line", line.contains(it)) } }
+        assertEquals("org.json.JSONException (Value <removed> of type java.lang.String cannot be converted to JSONObject)", lines.last())
+    }
+
     @Test fun keepsWhatExplainsAFault() {
         listOf("java.lang.IllegalStateException at io.github.yyan115.opentune.playback.PlaybackService.onCreate(PlaybackService.kt:120)",
             "FLAC 24 bit 96000 Hz, TIDAL, bit-perfect", "No progress for 5 s, output restarted", "ERROR_CODE_AUDIO_TRACK_INIT_FAILED")
