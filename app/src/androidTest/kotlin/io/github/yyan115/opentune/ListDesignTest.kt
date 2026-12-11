@@ -121,6 +121,20 @@ class ListDesignTest {
         assertTrue("The tag is above the line of the artist", tag().bottom <= artistNode().boundsInRoot.top)
     }
 
+    @Test fun theNextSongOfTheFullPlayerHasItsTag() {
+        val vm = model
+        compose.setContent {
+            OpenTuneTheme("light") {
+                val scope = rememberCoroutineScope()
+                val songs = listOf(Track("now", "The song that plays", "Artist", "Album", "album"), Track("next", "The next song", "Artist", "Album", "album", explicit = true))
+                val state = AppState(settings = Settings(welcomeDone = true), playback = PlaybackState(queue = songs, index = 0, nextIndex = 1, playing = true, duration = 200_000))
+                NowPlayingScreen(state, vm, remember { PlayerSheet(true, scope) }, {}, {}, {}, {})
+            }
+        }
+        compose.waitForIdle()
+        assertTheTagStandsBefore("The next song", "explicit-tag")
+    }
+
     @Test fun aTitleOfTheFullPlayerThatIsCutHasItsTagsOnTheFirstLine() {
         show(player(Track("ai2", longTitle, "Marked artist", "Album", "album", explicit = true, ai = true)))
         compose.waitForIdle()

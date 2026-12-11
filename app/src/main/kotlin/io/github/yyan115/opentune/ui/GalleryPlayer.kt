@@ -257,7 +257,7 @@ private fun GalleryControls(state: AppState, vm: MainViewModel, onQueue: () -> U
             TrackArtwork(next, null, Modifier.size(34.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 UpperLabel(stringResource(R.string.player_next_in_queue))
-                Text(next.title, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TaggedTitle(next.title, next.explicit, next.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp)), maxLines = 1)
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
