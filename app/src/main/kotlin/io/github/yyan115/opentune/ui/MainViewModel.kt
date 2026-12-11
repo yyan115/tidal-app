@@ -401,6 +401,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var linkJob: kotlinx.coroutines.Job? = null
 
+    /** A link or a voice request can start the app, and the player connects a moment later. */
+    private suspend fun awaitPlayer() =
+        suspendCancellableCoroutine { ready -> controllerFuture.addListener({ ready.resume(Unit) }, androidx.core.content.ContextCompat.getMainExecutor(app)) }
+
     private suspend fun load(link: TidalLink) {
         if (!app.tidal.signedIn) { notify(app.getString(R.string.link_connect)); return }
         if (ui.value.settings.offline) { notify(app.getString(R.string.link_failed)); return }
@@ -410,8 +414,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val track = app.tidal.track(link.id)
                     val album = Release(track.albumId, track.album, track.artist, track.artwork, type = ReleaseType.ALBUM, artistId = track.artistId)
                     val songs = if (album.id.isBlank()) emptyList() else app.tidal.allTracks(album)
-                    // A link can start the app, and the player connects a moment later.
-                    suspendCancellableCoroutine { ready -> controllerFuture.addListener({ ready.resume(Unit) }, androidx.core.content.ContextCompat.getMainExecutor(app)) }
+                    awaitPlayer()
                     if (album.id.isNotBlank()) { closeAll(); open(album) }
                     val index = songs.indexOfFirst { it.id == track.id }
                     if (index >= 0) play(songs, index, album.title) else play(listOf(track), 0, track.title)
@@ -749,7 +752,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } }
         val remote = if (app.tidal.signedIn && !ui.value.settings.offline) runCatching { app.tidal.search(text).tracks }.getOrDefault(emptyList()) else emptyList()
         val tracks = (local + remote).distinctBy(Track::id).take(30)
-        if (tracks.isEmpty()) notify(app.getString(R.string.notify_nothing_found, text)) else play(tracks, 0, app.getString(R.string.nav_search))
+        if (tracks.isEmpty()) { notify(app.getString(R.string.notify_nothing_found, text)); return@launch }
+        awaitPlayer()
+        play(tracks, 0, app.getString(R.string.nav_search))
     }
 
     fun scrobbleToken(): String = app.sessions.scrobbleToken().orEmpty()

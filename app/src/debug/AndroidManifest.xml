@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".preview.ThemePreviewActivity" android:exported="true" />
+        <!-- Prepares the app for the checks that run from outside it, in scripts/check_outside_events.sh. Only the shell of adb holds DUMP. -->
+        <receiver android:name=".preview.OutsideCheckReceiver" android:exported="true" android:permission="android.permission.DUMP" />
         <!-- A folder tree for the tests of the folder scan. It serves the files in the private folder documents-test. -->
         <provider android:name=".preview.TestDocumentsProvider" android:authorities="${applicationId}.testdocuments"
             android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
