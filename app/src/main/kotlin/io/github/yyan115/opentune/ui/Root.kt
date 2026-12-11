@@ -123,9 +123,10 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         }
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
-    // A link of TIDAL opens over whatever the app showed.
-    LaunchedEffect(link) {
-        if (link != null) {
+    // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
+    val firstScreens = welcome || state.settings.setupPending
+    LaunchedEffect(link, firstScreens) {
+        if (link != null && !firstScreens) {
             nowPlaying = false; queue = false; trackMenu = null; detailsTrack = null
             closeSettings()
             vm.openLink(link)

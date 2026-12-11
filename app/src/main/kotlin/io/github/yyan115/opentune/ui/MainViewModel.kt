@@ -393,9 +393,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Opens what a link of TIDAL names. A song opens its album and plays. */
-    fun openLink(link: TidalLink) = viewModelScope.launch {
-        if (!app.tidal.signedIn) { notify(app.getString(R.string.link_connect)); return@launch }
-        if (ui.value.settings.offline) { notify(app.getString(R.string.link_failed)); return@launch }
+    /** Opens the item of a link. A link that is still loading gives way to the next one, so that a slow answer cannot open over a later link. */
+    fun openLink(link: TidalLink) {
+        linkJob?.cancel()
+        linkJob = viewModelScope.launch { load(link) }
+    }
+
+    private var linkJob: kotlinx.coroutines.Job? = null
+
+    private suspend fun load(link: TidalLink) {
+        if (!app.tidal.signedIn) { notify(app.getString(R.string.link_connect)); return }
+        if (ui.value.settings.offline) { notify(app.getString(R.string.link_failed)); return }
         try {
             when (link.type) {
                 TidalLink.Type.TRACK -> {
