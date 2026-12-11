@@ -425,8 +425,8 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
                 { changeFolder = true }) }
         }
         item { SectionTitle(stringResource(R.string.settings_general)) }
-        item { SettingRow(OpenTuneIcons.Contrast, stringResource(R.string.settings_theme), stringResource(if (settings.theme == SYSTEM_THEME) R.string.theme_system else themeFor(settings.theme, false).nameRes), { onOpenPage(SettingsPage.Appearance) }) }
-        if (hasOptionalPermissions()) item { SettingRow(OpenTuneIcons.Key, stringResource(R.string.setup_title), onClick = { onOpenPage(SettingsPage.Permissions) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
+        item { SettingRow(OpenTuneIcons.Contrast, stringResource(R.string.settings_theme), stringResource(if (settings.theme == SYSTEM_THEME) R.string.theme_system else themeFor(settings.theme, false).nameRes), { onOpenPage(SettingsPage.Appearance) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
+        if (hasOptionalPermissions()) item { SettingRow(OpenTuneIcons.Lock, stringResource(R.string.setup_title), stringResource(R.string.settings_permissions_text), onClick = { onOpenPage(SettingsPage.Permissions) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
         item { SwitchRow(OpenTuneIcons.Refresh, stringResource(R.string.settings_updates), settings.checkUpdates, { value -> vm.settings { it.copy(checkUpdates = value) } }, stringResource(R.string.settings_updates_text)) }
         item { SectionTitle(stringResource(R.string.settings_data)) }
         item { SettingRow(OpenTuneIcons.LibraryMusic, stringResource(R.string.stats_title), onClick = { onOpenPage(SettingsPage.Statistics) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
@@ -457,8 +457,8 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
         item { SettingRow(OpenTuneIcons.Code, stringResource(R.string.settings_source), "github.com/yyan115/tidal-app", {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/yyan115/tidal-app"))) }
         }) }
-        item { SettingRow(OpenTuneIcons.Log, stringResource(R.string.debug_log), stringResource(R.string.debug_log_text), { onOpenPage(SettingsPage.DebugLog) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
         item { SettingRow(OpenTuneIcons.PrivacyTip, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_text)) }
+        item { SettingRow(OpenTuneIcons.Log, stringResource(R.string.debug_log), onClick = { onOpenPage(SettingsPage.DebugLog) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
         item { SettingRow(OpenTuneIcons.Description, stringResource(R.string.settings_licenses), onClick = { onOpenPage(SettingsPage.Licenses) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }
     }
     if (normalization) NormalizationDialog(settings.normalization, { value -> vm.settings { it.copy(normalization = value) } }) { normalization = false }

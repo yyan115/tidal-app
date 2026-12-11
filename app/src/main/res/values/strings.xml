@@ -422,6 +422,7 @@
     <string name="settings_bitperfect_text">Sends audio to a USB DAC without resampling. Requires Android 14 or later.</string>
     <string name="settings_general">General</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_permissions_text">Controls what OpenTune can access</string>
     <string name="settings_scrobble_on">On · %1$s</string>
     <string name="settings_backup">Back up data</string>
     <string name="settings_backup_text">Settings, local playlists and listening history</string>
@@ -640,7 +641,7 @@
 
     <!-- Links of TIDAL -->
     <string name="setup_app_links">App links</string>
-    <string name="setup_app_links_text">Opens tidal.com links</string>
+    <string name="setup_app_links_text">Opens supported links</string>
     <string name="links_owned_title">TIDAL links open in TIDAL</string>
     <string name="links_owned_text">Turn off \"Open supported links\" for TIDAL first, then allow it for OpenTune.</string>
     <string name="links_owned_open">Open settings</string>
@@ -661,7 +662,6 @@
 
     <!-- Debug log -->
     <string name="debug_log">Debug log</string>
-    <string name="debug_log_text">View, save or share</string>
     <string name="debug_log_share">Share</string>
     <string name="debug_log_view">View debug log</string>
     <string name="output_not_responding">Audio output is not responding</string>
