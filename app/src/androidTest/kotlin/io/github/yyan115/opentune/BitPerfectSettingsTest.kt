@@ -4,6 +4,9 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -55,11 +58,20 @@ class BitPerfectSettingsTest {
 
     private fun says(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
+    /** The parts of the text [text] on the screen that are drawn heavier than the rest. */
+    private fun heavy(text: String): List<String> {
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val shown = layouts.first().layoutInput.text
+        return shown.spanStyles.filter { it.item.fontWeight == FontWeight.SemiBold }.map { shown.text.substring(it.start, it.end) }
+    }
+
     @Test fun turningItOnAsksAndTurnsTheOthersOff() {
         show(equalizer = true, normalization = "track")
         tap("Bit-perfect USB output")
         says("Turn on bit-perfect output?")
         says("Equalizer and volume normalization are not compatible with it and will be turned off.")
+        assertEquals(listOf("Equalizer", "volume normalization"), heavy("Equalizer and volume normalization are not compatible with it and will be turned off."))
         compose.onNodeWithText("Turn on").performClick()
         compose.waitUntil(5_000) { settings.bitPerfect }
         assertEquals(false, settings.equalizer)
@@ -85,6 +97,7 @@ class BitPerfectSettingsTest {
         tap("Equalizer")
         says("Turn off bit-perfect output?")
         says("Equalizer is not compatible with it.")
+        assertEquals(listOf("Equalizer"), heavy("Equalizer is not compatible with it."))
         compose.onNodeWithText("Turn off").performClick()
         compose.waitUntil(5_000) { !settings.bitPerfect }
     }

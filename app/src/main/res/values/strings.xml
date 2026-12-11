@@ -653,14 +653,14 @@
 
     <!-- Bit-perfect output and the settings that it excludes -->
     <string name="bitperfect_on_title">Turn on bit-perfect output?</string>
-    <string name="bitperfect_on_equalizer">Equalizer is not compatible with it and will be turned off.</string>
-    <string name="bitperfect_on_normalization">Volume normalization is not compatible with it and will be turned off.</string>
-    <string name="bitperfect_on_both">Equalizer and volume normalization are not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_equalizer"><b>Equalizer</b> is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_normalization"><b>Volume normalization</b> is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_both"><b>Equalizer</b> and <b>volume normalization</b> are not compatible with it and will be turned off.</string>
     <string name="bitperfect_turn_on">Turn on</string>
     <string name="bitperfect_incompatible">Not compatible with bit-perfect output</string>
     <string name="bitperfect_off_title">Turn off bit-perfect output?</string>
-    <string name="bitperfect_off_equalizer">Equalizer is not compatible with it.</string>
-    <string name="bitperfect_off_normalization">Volume normalization is not compatible with it.</string>
+    <string name="bitperfect_off_equalizer"><b>Equalizer</b> is not compatible with it.</string>
+    <string name="bitperfect_off_normalization"><b>Volume normalization</b> is not compatible with it.</string>
     <string name="bitperfect_turn_off">Turn off</string>
 
     <!-- Debug log -->

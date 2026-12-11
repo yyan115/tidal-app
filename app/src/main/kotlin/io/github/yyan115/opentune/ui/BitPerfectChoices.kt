@@ -1,10 +1,18 @@
 package io.github.yyan115.opentune.ui
 
 import android.os.Build
+import android.text.style.StyleSpan
+import android.text.Spanned
+import android.graphics.Typeface
 import androidx.annotation.StringRes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalResources
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Normalization
 import io.github.yyan115.opentune.data.Settings
@@ -34,7 +42,7 @@ fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: 
         ChangesAudio.EQUALIZER in on -> R.string.bitperfect_on_equalizer
         else -> R.string.bitperfect_on_normalization
     }
-    AppDialog(onDismissRequest = onCancel, title = { Text(stringResource(R.string.bitperfect_on_title)) }, text = { Text(stringResource(text)) },
+    AppDialog(onDismissRequest = onCancel, title = { Text(stringResource(R.string.bitperfect_on_title)) }, text = { Text(namesInBold(text)) },
         confirmButton = { DialogConfirm(onClick = onConfirm) { Text(stringResource(R.string.bitperfect_turn_on)) } },
         dismissButton = { DialogDismiss(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } })
 }
@@ -42,7 +50,18 @@ fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: 
 /** Offers to turn bit-perfect output off, for a listener who wants a setting that it excludes. */
 @Composable
 fun TurnOffBitPerfectDialog(wanted: ChangesAudio, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    AppDialog(onDismissRequest = onCancel, title = { Text(stringResource(R.string.bitperfect_off_title)) }, text = { Text(stringResource(wanted.explanation)) },
+    AppDialog(onDismissRequest = onCancel, title = { Text(stringResource(R.string.bitperfect_off_title)) }, text = { Text(namesInBold(wanted.explanation)) },
         confirmButton = { DialogConfirm(onClick = onConfirm) { Text(stringResource(R.string.bitperfect_turn_off)) } },
         dismissButton = { DialogDismiss(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } })
+}
+
+/** A string resource whose bold parts, which are the names of features, stay bold. */
+@Composable
+private fun namesInBold(@StringRes id: Int): AnnotatedString {
+    val text = LocalResources.current.getText(id)
+    return buildAnnotatedString {
+        append(text.toString())
+        if (text is Spanned) text.getSpans(0, text.length, StyleSpan::class.java).filter { it.style == Typeface.BOLD }
+            .forEach { addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), text.getSpanStart(it), text.getSpanEnd(it)) }
+    }
 }
