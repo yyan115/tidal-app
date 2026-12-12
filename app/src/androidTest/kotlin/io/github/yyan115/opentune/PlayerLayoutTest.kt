@@ -98,7 +98,12 @@ class PlayerLayoutTest {
         }.apply { isDaemon = true; start() }
     }
 
-    @After fun restoreScreen() { watchdog?.interrupt(); shell("wm size reset"); shell("wm density reset") }
+    /** The screen that was set before the test, which a run of the device tests can set for the whole run. */
+    private var screenBefore: ScreenOverride? = null
+
+    @Before fun rememberTheScreen() { screenBefore = ScreenOverride.read() }
+
+    @After fun restoreScreen() { watchdog?.interrupt(); screenBefore?.restore() }
 
     @Test fun bottomRowSitsDirectlyAboveTheNavigationBarOnEveryScreen() {
         val failures = mutableListOf<String>()

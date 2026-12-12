@@ -26,16 +26,24 @@ if [ "${FULL_MATRIX:-}" = "1" ]; then
   extra=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true -Pandroid.testInstrumentationRunnerArguments.crawl=true)
   stride=1; offset=0
 fi
-if [ -n "${SCREEN:-}" ]; then
+# The size and the density that the display has now, as "1080x2400@420". The last line that Android prints is the value in force.
+screen_now() {
+  local size density
+  size="$(adb shell wm size | tail -n 1 | tr -d '\r')"
+  density="$(adb shell wm density | tail -n 1 | tr -d '\r')"
+  echo "${size##* }@${density##* }"
+}
+
+# Sets the screen of the run. Android limits a size to twice the screen of the emulator and says nothing, so the size is read back.
+set_screen() {
+  [ -n "${SCREEN:-}" ] || return 0
   adb shell wm size "${SCREEN%@*}"
   adb shell wm density "${SCREEN#*@}"
-  # Android limits a size to twice the screen of the emulator and says nothing, so another screen than the named one would be tested.
-  applied="$(adb shell wm size | tail -n 1 | tr -d '\r')"
-  if [ "${applied##* }" != "${SCREEN%@*}" ]; then
-    echo "The emulator did not take the screen size ${SCREEN%@*}. $applied"
-    exit 1
+  if [ "$(screen_now)" != "$SCREEN" ]; then
+    echo "The emulator did not take the screen $SCREEN. It has $(screen_now)."
+    return 1
   fi
-fi
+}
 
 # Gradle is started through the script that tries again when Maven Central refuses a download. The tests have not started when that happens. A
 # failed test is never tried again.
@@ -45,6 +53,8 @@ first=0; last=$((shards - 1))
 if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
 status=0
 for ((shard = first; shard <= last; shard++)); do
+  # The screen is set before each shard, so that a shard never starts with what the shard before it left behind.
+  set_screen || exit 1
   "$gradle" --no-daemon :app:connectedDebugAndroidTest "${extra[@]}" \
     -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
     -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
@@ -53,5 +63,10 @@ for ((shard = first; shard <= last; shard++)); do
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
   cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
+  # A test that changes the screen puts back the screen of the run. One that does not would let the tests after it run on another screen.
+  if [ -n "${SCREEN:-}" ] && [ "$(screen_now)" != "$SCREEN" ]; then
+    echo "A test of shard $shard left the screen at $(screen_now). The run asked for $SCREEN."
+    status=1
+  fi
 done
 exit "$status"

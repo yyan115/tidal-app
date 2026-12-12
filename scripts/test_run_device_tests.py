@@ -14,9 +14,9 @@ REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received 
 class DeviceTestRun(unittest.TestCase):
     """The script that runs the device tests starts Gradle once for each shard, and tries again when Maven Central refuses a download."""
 
-    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, applied: str = "Override size: 1600x2560",
-                   part: str | None = None):
-        """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound' or 'failed'."""
+    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, cut_to: str = "", part: str | None = None):
+        """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound', 'failed', or
+        'resets' for a run whose tests leave the display without the screen of the run. The display takes each size, or [cut_to] when given."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
@@ -26,28 +26,40 @@ class DeviceTestRun(unittest.TestCase):
             gradle = root / "gradlew"
             gradle.write_text(f"""#!/usr/bin/env bash
 echo "$*" >> calls.log
+echo "gradle" >> adb.log
 n=$(wc -l < calls.log)
 what=$(tr ' ' '\\n' < behaviour | sed -n "${{n}}p")
 [ -z "$what" ] && what=$(tr ' ' '\\n' < behaviour | tail -1)
 case "$what" in
   ok) exit 0 ;;
+  resets) rm -f size density; exit 0 ;;
   refused) echo "{REFUSED}"; exit 1 ;;
   notfound) echo "{NOT_FOUND}"; exit 1 ;;
   failed) echo "SomeTest > aTest FAILED"; exit 1 ;;
 esac
 """, encoding="utf-8")
             gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
-            # A stand-in for adb records what the script asks of the display.
+            # A stand-in for adb is a display that keeps the size and the density it was given, and records what the script asks of it.
             (root / "bin").mkdir()
             adb = root / "bin" / "adb"
-            adb.write_text('#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../adb.log"\n'
-                           f'[ "$*" = "shell wm size" ] && printf "Physical size: 1080x2400\\n{applied}\\n"\nexit 0\n', encoding="utf-8")
+            adb.write_text(f"""#!/usr/bin/env bash
+root="$(dirname "$0")/.."
+echo "$*" >> "$root/adb.log"
+case "$*" in
+  "shell wm size") echo "Physical size: 1080x2400"; [ -f "$root/size" ] && echo "Override size: $(cat "$root/size")" ;;
+  "shell wm density") echo "Physical density: 420"; [ -f "$root/density" ] && echo "Override density: $(cat "$root/density")" ;;
+  "shell wm size "*) echo "{cut_to}" > "$root/size"; [ -n "{cut_to}" ] || echo "$4" > "$root/size" ;;
+  "shell wm density "*) echo "$4" > "$root/density" ;;
+esac
+exit 0
+""", encoding="utf-8")
             adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
             arguments = [api, str(shards)] + ([part] if part is not None else [])
             done = subprocess.run(["bash", "scripts/run_device_tests.sh", *arguments], cwd=root, capture_output=True, text=True,
                                   env={**os.environ, "RETRY_SECONDS": "0", "PATH": f"{root / 'bin'}:{os.environ['PATH']}", **(env or {})})
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
+            self.output = done.stdout
             return done.returncode, calls, sorted(p.name for p in (root / "shard-results").glob("*"))
 
     def test_runs_gradle_once_for_each_shard(self):
@@ -133,17 +145,39 @@ esac
             self.assertIn("screenTour=true", calls[0]); self.assertIn("crawl=true", calls[0])
 
     def test_the_size_and_density_of_the_display_are_set_before_the_tests_start(self):
-        self.run_script("ok", env={"SCREEN": "1600x2560@320"})
-        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320", "shell wm size"], self.adb_calls)
+        code, _, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"})
+        self.assertEqual(0, code)
+        gradle = self.adb_calls.index("gradle")
+        self.assertLess(self.adb_calls.index("shell wm size 1600x2560"), gradle)
+        self.assertLess(self.adb_calls.index("shell wm density 320"), gradle)
+
+    def test_the_screen_is_set_again_before_each_shard(self):
+        code, _, _ = self.run_script("ok", shards=2, env={"SCREEN": "1600x2560@320"})
+        self.assertEqual(0, code)
+        order = [call for call in self.adb_calls if call in ("gradle", "shell wm size 1600x2560", "shell wm density 320")]
+        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320", "gradle"] * 2, order)
 
     def test_a_screen_that_the_emulator_cuts_down_stops_the_run_before_any_test(self):
-        code, calls, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"}, applied="Override size: 640x1280")
+        code, calls, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"}, cut_to="640x1280")
         self.assertNotEqual(0, code)
         self.assertEqual([], calls)
 
+    def test_a_shard_that_leaves_another_screen_fails_the_run_and_the_next_shard_gets_the_screen_of_the_run(self):
+        code, calls, _ = self.run_script("resets ok", shards=2, env={"SCREEN": "1600x2560@320"})
+        self.assertNotEqual(0, code)
+        self.assertEqual(2, len(calls))
+        self.assertIn("A test of shard 0 left the screen at 1080x2400@420. The run asked for 1600x2560@320.", self.output)
+        order = [call for call in self.adb_calls if call in ("gradle", "shell wm size 1600x2560")]
+        self.assertEqual(["shell wm size 1600x2560", "gradle", "shell wm size 1600x2560", "gradle"], order)
+
+    def test_the_last_shard_is_checked_too(self):
+        code, _, _ = self.run_script("ok resets", shards=2, env={"SCREEN": "1600x2560@320"})
+        self.assertNotEqual(0, code)
+        self.assertIn("A test of shard 1 left the screen", self.output)
+
     def test_the_display_is_left_alone_without_a_screen(self):
         self.run_script("ok")
-        self.assertEqual([], self.adb_calls)
+        self.assertEqual(["gradle"], self.adb_calls)
 
 
 if __name__ == "__main__":
