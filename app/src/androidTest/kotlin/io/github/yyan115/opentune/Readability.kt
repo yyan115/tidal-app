@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.content.res.Resources
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -113,7 +114,11 @@ object Readability {
         val visibleWidth = minOf(bounds.right, bitmap.width.toFloat()) - maxOf(bounds.left, 0f)
         val visibleHeight = minOf(bounds.bottom, bitmap.height.toFloat()) - maxOf(bounds.top, 0f)
         if (visibleWidth < bounds.width * 0.9f || visibleHeight < bounds.height * 0.9f) return null
-        val left = bounds.left.toInt().coerceIn(0, bitmap.width - 1); val top = bounds.top.toInt().coerceIn(0, bitmap.height - 1)
+        // The status bar belongs to the system and is drawn over the app. Its icons, which are white in a dark theme, are no part of a text under it.
+        // The rows of the matrix start at the top of the screen, so a text there reaches under the bar, and only what lies below it is looked at.
+        val statusBar = Resources.getSystem().getDimensionPixelSize(Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android"))
+        if (bounds.bottom - maxOf(bounds.top, statusBar.toFloat()) < bounds.height * 0.5f) return null
+        val left = bounds.left.toInt().coerceIn(0, bitmap.width - 1); val top = maxOf(bounds.top.toInt(), statusBar).coerceIn(0, bitmap.height - 1)
         val right = bounds.right.toInt().coerceIn(left + 1, bitmap.width); val bottom = bounds.bottom.toInt().coerceIn(top + 1, bitmap.height)
         if (right - left < 4 || bottom - top < 4) return null
         val width = right - left; val height = bottom - top
