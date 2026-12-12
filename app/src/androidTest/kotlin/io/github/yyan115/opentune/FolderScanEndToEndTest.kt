@@ -20,6 +20,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -53,26 +55,16 @@ class FolderScanEndToEndTest {
         base.deleteRecursively()
     }
 
-    /**
-     * Scans the folder and waits until the scan has ended. A scan shows as running from the request on, and it clears that when it has stored
-     * what it found, or marks it as failed. The app takes no request while the scan before it still gives up its place, so the request is made
-     * again until a scan has started.
-     */
-    private fun scan() {
-        val started = AtomicBoolean(false)
-        // The watcher runs on the thread that changes the state, so it sees the scan start at the moment of the request.
-        val watcher = CoroutineScope(Dispatchers.Unconfined).launch { app.folders.scans.collect { if (it[folder.id]?.running == true) started.set(true) } }
-        try {
-            val end = System.currentTimeMillis() + 60_000
-            while (!started.get() && System.currentTimeMillis() < end) {
-                app.folders.rescan(app.library.folders().first { it.id == folder.id })
-                if (!started.get()) Thread.sleep(20)
-            }
-            assertTrue("The scan did not start", started.get())
-            while (System.currentTimeMillis() < end && app.folders.scans.value[folder.id]?.running == true) Thread.sleep(20)
-            assertTrue("The scan did not finish", app.folders.scans.value[folder.id]?.running != true)
-        } finally { watcher.cancel() }
+    private fun request() = app.folders.rescan(app.library.folders().first { it.id == folder.id })
+
+    /** A scan shows as running from the request on. It stores what it found and then clears its state, or marks it as failed. */
+    private fun waitForTheScan() {
+        val end = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < end && app.folders.scans.value[folder.id]?.running == true) Thread.sleep(20)
+        assertTrue("The scan did not finish", app.folders.scans.value[folder.id]?.running != true)
     }
+
+    private fun scan() { request(); waitForTheScan() }
 
     private fun tracks() = app.library.folderTrackIds(folder.id).mapNotNull(app.library::get)
     private fun fileName(track: io.github.yyan115.opentune.core.Track) = DocumentsContract.getDocumentId(Uri.parse(track.localUri!!)).substringAfterLast('/')
@@ -98,6 +90,29 @@ class FolderScanEndToEndTest {
         File(base, "Album/02 Second Walk.flac").delete()
         scan()
         assertEquals(setOf("01 Night Walk.flac", "Solo.flac"), tracks().map(::fileName).toSet())
+    }
+
+    @Test fun aScanThatIsRequestedAtTheMomentAnotherEndsRuns() {
+        val running = AtomicBoolean(false)
+        val requested = AtomicBoolean(false)
+        val answered = CountDownLatch(1)
+        // The watcher runs on the thread that changes the state, so its request is made at the moment the state says that the first scan ended.
+        val watcher = CoroutineScope(Dispatchers.Unconfined).launch {
+            app.folders.scans.collect { scans ->
+                if (scans[folder.id]?.running == true) running.set(true)
+                else if (running.get() && requested.compareAndSet(false, true)) {
+                    flac("Other/Late.flac")
+                    request()
+                    answered.countDown()
+                }
+            }
+        }
+        try {
+            request()
+            assertTrue("The first scan did not end", answered.await(60, TimeUnit.SECONDS))
+            waitForTheScan()
+            assertTrue("The second scan did not run", tracks().any { fileName(it) == "Late.flac" })
+        } finally { watcher.cancel() }
     }
 
     @Test fun theSameFileFoundByHandAndByTheFolderIsOneTrack() = runBlocking {
