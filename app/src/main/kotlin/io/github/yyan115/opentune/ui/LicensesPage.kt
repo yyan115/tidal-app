@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,18 +52,26 @@ fun licenceEntries(notices: String, appName: String): List<LicenceEntry> {
     return listOf(LicenceEntry(appName, "", R.string.licenses_apache, SettingsPage.Apache)) + components
 }
 
+/** The text of a file of the licences that the app ships. */
+fun licenceAsset(context: Context, file: String): String = context.assets.open("licenses/$file").bufferedReader().use { it.readText() }
+
 /** The components that OpenTune ships, each with its licence. A row opens the text of the licence. */
 @Composable
 fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
     val context = LocalContext.current
     val appName = stringResource(R.string.brand_name)
     val entries by produceState<List<LicenceEntry>?>(null) {
-        value = withContext(Dispatchers.IO) { licenceEntries(context.assets.open("licenses/THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }, appName) }
+        value = withContext(Dispatchers.IO) { licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName) }
     }
-    val list = entries
-    if (list == null) Spinner(Modifier.padding(24.dp))
+    LicencesContent(entries, onOpen)
+}
+
+/** The list of the components, and a spinner while [entries] is not read yet. */
+@Composable
+fun LicencesContent(entries: List<LicenceEntry>?, onOpen: (SettingsPage) -> Unit) {
+    if (entries == null) Spinner(Modifier.padding(24.dp))
     else LazyColumn(Modifier.fillMaxSize().testTag("licences-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-        items(list) { entry ->
+        items(entries) { entry ->
             val licence = stringResource(entry.licence)
             SettingRow(OpenTuneIcons.Description, entry.name, if (entry.project.isEmpty()) licence else stringResource(R.string.licenses_entry, entry.project, licence),
                 { onOpen(entry.page) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) })
@@ -75,10 +84,15 @@ fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
 fun LicenceDocumentPage(page: SettingsPage) {
     val context = LocalContext.current
     val file = LicenceDocuments.getValue(page)
-    val text by produceState<String?>(null, file) { value = withContext(Dispatchers.IO) { context.assets.open("licenses/$file").bufferedReader().use { it.readText() } } }
+    val text by produceState<String?>(null, file) { value = withContext(Dispatchers.IO) { licenceAsset(context, file) } }
+    LicenceDocumentContent(text)
+}
+
+/** The text of a licence, and a spinner while [text] is not read yet. */
+@Composable
+fun LicenceDocumentContent(text: String?) {
     Column(Modifier.fillMaxSize().testTag("licence-document").verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-        val document = text
-        if (document == null) Spinner(Modifier.padding(top = 16.dp))
-        else SelectionContainer { Text(document, style = MaterialTheme.typography.bodySmall) }
+        if (text == null) Spinner(Modifier.padding(top = 16.dp))
+        else SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) }
     }
 }
