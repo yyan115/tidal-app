@@ -87,7 +87,9 @@ object Readability {
         val (foreground, background) = coloursOf(node, bitmap) ?: return null
         val ratio = contrast(foreground, background)
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
-        return if (ratio < minimum && text.isNotBlank()) "\"${text.take(40)}\" has contrast %.1f (text #%06X on #%06X) at ${node.positionOnScreen} ${node.size} shown ${node.boundsInRoot}".format(ratio, foreground and 0xFFFFFF, background and 0xFFFFFF) else null
+        // The text is an argument and no part of the format, because a text with a percent sign, such as "64%", would be read as a format.
+        return if (ratio < minimum && text.isNotBlank()) "\"%s\" has contrast %.1f (text #%06X on #%06X) at %s %s shown %s"
+            .format(text.take(40), ratio, foreground and 0xFFFFFF, background and 0xFFFFFF, node.positionOnScreen, node.size, node.boundsInRoot) else null
     }
 
     /** The colour of the text of the node that [matcher] finds, as it is on the screen, and the colour behind it. */
@@ -110,13 +112,21 @@ object Readability {
         if (shown.width < node.size.width * 0.9f || shown.height < node.size.height * 0.9f) return null
         val origin = node.positionOnScreen
         val bounds = androidx.compose.ui.geometry.Rect(origin.x, origin.y, origin.x + node.size.width, origin.y + node.size.height)
+        // The status bar belongs to the system and is drawn over the app. Its icons, which are white in a dark theme, are no part of a text under it.
+        // The rows of the matrix start at the top of the screen, so a text there reaches under the bar, and only what lies below it is looked at.
+        val statusBar = Resources.getSystem().getDimensionPixelSize(Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android"))
+        return coloursIn(bitmap, bounds, statusBar)
+    }
+
+    /**
+     * The colour of the text and the colour behind it inside [bounds] of the picture, below the first [statusBar] pixel rows, or null when too little of
+     * the text is on the screen to look at. The colour of the text is the colour that is farthest from the background.
+     */
+    internal fun coloursIn(bitmap: android.graphics.Bitmap, bounds: androidx.compose.ui.geometry.Rect, statusBar: Int): Pair<Int, Int>? {
         // A text that a list has composed ahead, outside the screen, or that the screen cuts off, has no picture to look at.
         val visibleWidth = minOf(bounds.right, bitmap.width.toFloat()) - maxOf(bounds.left, 0f)
         val visibleHeight = minOf(bounds.bottom, bitmap.height.toFloat()) - maxOf(bounds.top, 0f)
         if (visibleWidth < bounds.width * 0.9f || visibleHeight < bounds.height * 0.9f) return null
-        // The status bar belongs to the system and is drawn over the app. Its icons, which are white in a dark theme, are no part of a text under it.
-        // The rows of the matrix start at the top of the screen, so a text there reaches under the bar, and only what lies below it is looked at.
-        val statusBar = Resources.getSystem().getDimensionPixelSize(Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android"))
         if (bounds.bottom - maxOf(bounds.top, statusBar.toFloat()) < bounds.height * 0.5f) return null
         val left = bounds.left.toInt().coerceIn(0, bitmap.width - 1); val top = maxOf(bounds.top.toInt(), statusBar).coerceIn(0, bitmap.height - 1)
         val right = bounds.right.toInt().coerceIn(left + 1, bitmap.width); val bottom = bounds.bottom.toInt().coerceIn(top + 1, bitmap.height)
