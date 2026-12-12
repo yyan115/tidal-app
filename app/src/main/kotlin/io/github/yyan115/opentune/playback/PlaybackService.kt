@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -231,7 +232,7 @@ class PlaybackService : MediaLibraryService() {
         val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-                if (controller.packageName != packageName && !controller.isTrusted) {
+                if (controller.packageName != packageName && !controller.isTrusted && !hasNotificationAccess(controller)) {
                     app.debugLog.add(Category.CTRL, "refused ${who(session, controller)}: Android does not trust it to control media")
                     return MediaSession.ConnectionResult.reject()
                 }
@@ -397,6 +398,13 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun loggedSong(item: MediaItem): DebugLog.Song = trackOf(item)?.let(DebugLog::song) ?: DebugLog.Song(item.mediaId, "(no details)")
+
+    /** Whether a controller that the media library calls untrusted is a hidden app with notification access, such as the app of a watch. */
+    private fun hasNotificationAccess(controller: MediaSession.ControllerInfo): Boolean = isHiddenAppWithNotificationAccess(
+        name = controller.packageName,
+        withNotificationAccess = NotificationManagerCompat.getEnabledListenerPackages(this),
+        visibleAppsOfCaller = packageManager.getPackagesForUid(controller.uid)?.toList().orEmpty(),
+    )
 
     private fun who(session: MediaSession, controller: MediaSession.ControllerInfo) = when {
         session.isMediaNotificationController(controller) -> "the notification"
