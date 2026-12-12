@@ -9,6 +9,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.data.LocalFolder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.After
@@ -17,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Scans a real folder tree through a document provider: nested folders, a cover picture, files that are not audio, hidden folders,
@@ -49,11 +53,25 @@ class FolderScanEndToEndTest {
         base.deleteRecursively()
     }
 
+    /**
+     * Scans the folder and waits until the scan has ended. A scan shows as running from the request on, and it clears that when it has stored
+     * what it found, or marks it as failed. The app takes no request while the scan before it still gives up its place, so the request is made
+     * again until a scan has started.
+     */
     private fun scan() {
-        app.folders.rescan(app.library.folders().first { it.id == folder.id })
-        val end = System.currentTimeMillis() + 60_000
-        while (System.currentTimeMillis() < end && app.folders.scans.value[folder.id]?.running != false) Thread.sleep(100)
-        assertTrue("The scan did not finish", app.folders.scans.value[folder.id]?.running != true)
+        val started = AtomicBoolean(false)
+        // The watcher runs on the thread that changes the state, so it sees the scan start at the moment of the request.
+        val watcher = CoroutineScope(Dispatchers.Unconfined).launch { app.folders.scans.collect { if (it[folder.id]?.running == true) started.set(true) } }
+        try {
+            val end = System.currentTimeMillis() + 60_000
+            while (!started.get() && System.currentTimeMillis() < end) {
+                app.folders.rescan(app.library.folders().first { it.id == folder.id })
+                if (!started.get()) Thread.sleep(20)
+            }
+            assertTrue("The scan did not start", started.get())
+            while (System.currentTimeMillis() < end && app.folders.scans.value[folder.id]?.running == true) Thread.sleep(20)
+            assertTrue("The scan did not finish", app.folders.scans.value[folder.id]?.running != true)
+        } finally { watcher.cancel() }
     }
 
     private fun tracks() = app.library.folderTrackIds(folder.id).mapNotNull(app.library::get)
