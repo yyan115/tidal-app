@@ -43,11 +43,23 @@ class DownloadQueueTest {
         .setInputData(workDataOf("track" to JsonCodec.encodeTrack(song).toString())).setConstraints(constraints)
         .addTag("audio-download").addTag("track:${song.id}").build()
 
-    @Before fun queueADownloadThatWaits() {
-        compose.runOnIdle { model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, downloadOnWifi = true) } }
-        app.library.save(track)
-        // The download waits for a device that is idle, which a device in a test is not.
+    /** The download waits for a device that is idle, which a device in a test is not. */
+    private fun queueWaiting() {
         manager.enqueueUniqueWork(name, ExistingWorkPolicy.REPLACE, request(Constraints.Builder().setRequiresDeviceIdle(true).build())).result.get()
+    }
+
+    @Before fun queueADownloadThatWaits() {
+        app.library.save(track)
+        queueWaiting()
+        val first = manager.getWorkInfosForUniqueWork(name).get().single().id
+        // A change of the switch for mobile data makes the app queue the waiting downloads again, in the background and without the wait for an
+        // idle device. When the switch changes here, the test goes on once that has happened, and then queues its download again.
+        val changes = compose.runOnIdle { !model.state.value.settings.downloadOnWifi }
+        compose.runOnIdle { model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, downloadOnWifi = true) } }
+        if (changes) {
+            compose.waitUntil(15_000) { manager.getWorkInfosForUniqueWork(name).get().let { list -> list.isNotEmpty() && list.none { it.id == first } } }
+            queueWaiting()
+        }
     }
 
     @After fun clean() {
