@@ -41,6 +41,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # One entry of the Gradle cache exists for each state of the build files, and the first job that ends writes it for good. This job is the
+      # only one that writes it. It builds every variant and the test app, so the entry holds the libraries and the outputs that the other jobs
+      # need. Every other job only reads.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
@@ -48,8 +51,8 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Test, lint, and build both variants
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease
+      - name: Test, lint, and build both variants and the test app
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Build the preview app
         # The preview app installs next to the real app and is built like the release app. A pull request from a fork or from
         # Dependabot has no secrets, so its preview is signed with the debug key. The release workflow does not need a preview.
@@ -63,7 +66,7 @@ jobs:
             printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/preview.p12"
             export OPENTUNE_PREVIEW_KEYSTORE="$RUNNER_TEMP/preview.p12"
           fi
-          ./gradlew --no-daemon :app:assemblePreview
+          scripts/gradle_with_retry.sh --no-daemon :app:assemblePreview
           mkdir preview
           cp app/build/outputs/apk/preview/app-preview.apk "preview/opentune-preview-${GITHUB_SHA::7}.apk"
           rm -f "$RUNNER_TEMP/preview.p12"
@@ -100,9 +103,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          cache-read-only: true
       - uses: ./.github/actions/maven-mirror
       - name: Change the code of the core module in small ways and run its tests on each change
-        run: ./gradlew --no-daemon :core:pitest
+        run: scripts/gradle_with_retry.sh --no-daemon :core:pitest
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -112,7 +116,7 @@ jobs:
           path: core/build/reports/pitest/
 
   device:
-    name: Android ${{ matrix.api }} device tests
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 2
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -120,6 +124,9 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
+        # The device tests run in two shards, and each shard starts the app process again. Each shard has its own job and emulator here, so the two
+        # run at the same time. The nightly run keeps both shards in one job, because the number of jobs at a time is its limit.
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,6 +138,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          cache-read-only: true
       - uses: ./.github/actions/maven-mirror
       - name: Allow KVM access
         run: |
@@ -160,14 +168,14 @@ jobs:
             adb shell am force-stop com.google.android.apps.nexuslauncher
             adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'
             mkdir -p logcat
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}.txt &
-            scripts/run_device_tests.sh ${{ matrix.api }} 2
-            scripts/check_outside_events.sh
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}.txt &
+            scripts/run_device_tests.sh ${{ matrix.api }} 2 ${{ matrix.part }}
+            if [ "${{ matrix.part }}" = 1 ]; then scripts/check_outside_events.sh; fi
       - name: Upload device reports and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-${{ matrix.api }}-results
+          name: android-${{ matrix.api }}-part-${{ matrix.part }}-results
           retention-days: 14
           path: |
             app/build/reports/androidTests/
@@ -175,3 +183,20 @@ jobs:
             app/build/outputs/connected_android_test_additional_output/
             shard-results/
             logcat/
+
+  device-result:
+    name: Device tests
+    # The ruleset waits for this one check, so the Android versions and the parts can change without a change of the ruleset. A ruleset counts a
+    # job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs always, and it fails unless
+    # every part passed.
+    needs: device
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the device tests passed
+        env:
+          RESULT: ${{ needs.device.result }}
+        run: |
+          echo "Device tests: $RESULT"
+          [ "$RESULT" = success ]

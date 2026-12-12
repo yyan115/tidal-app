@@ -14,12 +14,14 @@ REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received 
 class DeviceTestRun(unittest.TestCase):
     """The script that runs the device tests starts Gradle once for each shard, and tries again when Maven Central refuses a download."""
 
-    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, applied: str = "Override size: 1600x2560"):
+    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, applied: str = "Override size: 1600x2560",
+                   part: str | None = None):
         """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound' or 'failed'."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
+            shutil.copy(SCRIPT.with_name("gradle_with_retry.sh"), root / "scripts" / "gradle_with_retry.sh")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             gradle = root / "gradlew"
             gradle.write_text(f"""#!/usr/bin/env bash
@@ -41,7 +43,8 @@ esac
             adb.write_text('#!/usr/bin/env bash\necho "$*" >> "$(dirname "$0")/../adb.log"\n'
                            f'[ "$*" = "shell wm size" ] && printf "Physical size: 1080x2400\\n{applied}\\n"\nexit 0\n', encoding="utf-8")
             adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
-            done = subprocess.run(["bash", "scripts/run_device_tests.sh", api, str(shards)], cwd=root, capture_output=True, text=True,
+            arguments = [api, str(shards)] + ([part] if part is not None else [])
+            done = subprocess.run(["bash", "scripts/run_device_tests.sh", *arguments], cwd=root, capture_output=True, text=True,
                                   env={**os.environ, "RETRY_SECONDS": "0", "PATH": f"{root / 'bin'}:{os.environ['PATH']}", **(env or {})})
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
@@ -54,6 +57,32 @@ esac
         self.assertIn("shardIndex=0", calls[0]); self.assertIn("shardIndex=1", calls[1])
         self.assertIn("numShards=2", calls[0])
         self.assertEqual(["0", "1"], results)
+
+    def test_a_part_runs_only_its_shard_and_keeps_the_number_of_shards(self):
+        code, calls, results = self.run_script("ok", shards=2, part="2")
+        self.assertEqual(0, code)
+        self.assertEqual(1, len(calls))
+        self.assertIn("shardIndex=1", calls[0]); self.assertIn("numShards=2", calls[0])
+        self.assertEqual(["1"], results)
+
+    def test_the_parts_together_run_every_shard_once(self):
+        indexes = []
+        for part in ("1", "2", "3"):
+            _, calls, _ = self.run_script("ok", shards=3, part=part)
+            indexes += [argument.split("=")[1] for call in calls for argument in call.split() if "shardIndex=" in argument]
+        self.assertEqual(["0", "1", "2"], indexes)
+
+    def test_a_part_that_does_not_exist_stops_the_run_before_any_test(self):
+        for part in ("0", "3", "x"):
+            code, calls, _ = self.run_script("ok", shards=2, part=part, env={"SCREEN": "1600x2560@320"})
+            self.assertNotEqual(0, code)
+            self.assertEqual([], calls)
+            self.assertEqual([], self.adb_calls)
+
+    def test_a_failed_part_fails_the_run(self):
+        code, calls, _ = self.run_script("failed", shards=2, part="1")
+        self.assertNotEqual(0, code)
+        self.assertEqual(1, len(calls))
 
     def test_a_refused_download_is_tried_again(self):
         code, calls, _ = self.run_script("refused refused ok")

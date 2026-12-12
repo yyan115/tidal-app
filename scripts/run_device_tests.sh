@@ -2,13 +2,19 @@
 # Runs the device tests of the app in several runs, and each run starts the app process again.
 # The tests share one app process. On the small emulator of the CI the app has 16 MB of heap, and what the tests leave behind adds up until a
 # test runs out of memory. A run for each shard of the tests starts with an empty process.
-# Usage: scripts/run_device_tests.sh API [SHARDS], two shards when the number is left out
+# Usage: scripts/run_device_tests.sh API [SHARDS [PART]], two shards when the number is left out
+# With PART, a number from 1 to SHARDS, only that shard runs. The checks of a pull request start a job for each part, so the parts of one Android
+# version run at the same time, each on its own emulator.
 #
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens and the crawler.
 # SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start.
 set -u
-api="$1"; shards="${2:-2}"
+api="$1"; shards="${2:-2}"; part="${3:-}"
+if [ -n "$part" ] && { ! [[ "$part" =~ ^[0-9]+$ ]] || [ "$part" -lt 1 ] || [ "$part" -gt "$shards" ]; }; then
+  echo "Part $part is not one of the $shards parts of the device tests."
+  exit 2
+fi
 extra=()
 stride=3
 case "$api" in
@@ -31,25 +37,15 @@ if [ -n "${SCREEN:-}" ]; then
   fi
 fi
 
-# Maven Central refuses a download now and then, with the status 429, when many runs of the CI ask at the same time. Gradle shows a refused plugin
-# download as a plugin that was not found, without the status. The tests have not started when that happens, so Gradle is started again, up to four
-# times, with a wait that grows. Any other failure, such as a failed test, ends the attempt.
-run_gradle() {
-  local attempt code log
-  log="$(mktemp)"
-  for attempt in 1 2 3 4; do
-    ./gradlew "$@" 2>&1 | tee "$log"
-    code=${PIPESTATUS[0]}
-    if [ "$code" -eq 0 ]; then rm -f "$log"; return 0; fi
-    if [ "$attempt" -eq 4 ] || ! grep -qE "status code 429|was not found in any of the following sources" "$log"; then rm -f "$log"; return "$code"; fi
-    echo "A download was refused (attempt $attempt of 4). Waiting before the next attempt."
-    sleep $(( ${RETRY_SECONDS:-60} * attempt ))
-  done
-}
+# Gradle is started through the script that tries again when Maven Central refuses a download. The tests have not started when that happens. A
+# failed test is never tried again.
+gradle="$(dirname "$0")/gradle_with_retry.sh"
 
+first=0; last=$((shards - 1))
+if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
 status=0
-for ((shard = 0; shard < shards; shard++)); do
-  run_gradle --no-daemon :app:connectedDebugAndroidTest "${extra[@]}" \
+for ((shard = first; shard <= last; shard++)); do
+  "$gradle" --no-daemon :app:connectedDebugAndroidTest "${extra[@]}" \
     -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
     -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
     -Pandroid.testInstrumentationRunnerArguments.numShards="$shards" \
