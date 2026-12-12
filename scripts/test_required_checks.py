@@ -45,6 +45,27 @@ class RequiredChecks(unittest.TestCase):
         missing = [name for name in required if name not in reported]
         self.assertEqual([], missing, f"No job reports these required checks. Change the ruleset together with the workflow: {missing}")
 
+    def test_the_device_check_of_the_ruleset_fails_when_a_part_fails(self):
+        jobs = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))["jobs"]
+        result = next(job for job in jobs.values() if job.get("name") == "Device tests")
+        # A ruleset counts a skipped job as passed, and a job is skipped when a job that it needs has failed. So the job must always run.
+        self.assertEqual("always()", result["if"])
+        self.assertEqual("device", result["needs"])
+        steps = str(result["steps"])
+        self.assertIn("needs.device.result", steps)
+        self.assertIn('[ "$RESULT" = success ]', steps)
+
+    def test_every_android_version_of_the_checks_runs_every_part_of_the_device_tests(self):
+        device = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))["jobs"]["device"]
+        matrix = device["strategy"]["matrix"]
+        self.assertEqual([29, 33, 36, "37.0"], matrix["api"])
+        self.assertNotIn("exclude", matrix)
+        parts = matrix["part"]
+        self.assertEqual(list(range(1, len(parts) + 1)), parts)
+        # The number of shards that the script is given is the number of parts of the matrix, so that no shard is left out.
+        self.assertIn(f"scripts/run_device_tests.sh ${{{{ matrix.api }}}} {len(parts)} ${{{{ matrix.part }}}}", str(device["steps"]))
+        self.assertIn(f"part ${{{{ matrix.part }}}} of {len(parts)}", device["name"])
+
     def test_the_nightly_run_is_not_a_required_check(self):
         required = REQUIRED.read_text(encoding="utf-8")
         self.assertNotIn("Nightly", required)

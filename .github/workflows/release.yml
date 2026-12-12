@@ -114,7 +114,7 @@ jobs:
           OPENTUNE_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           OPENTUNE_KEY_ALIAS: opentune
           OPENTUNE_KEY_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-daemon :app:assembleRelease
+        run: scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease
       - name: Verify signature and prepare files
         run: |
           mkdir dist

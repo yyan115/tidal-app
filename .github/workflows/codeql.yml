@@ -39,7 +39,7 @@ jobs:
           languages: java-kotlin
           build-mode: manual
       # CodeQL traces the compiler, so the build must compile and not restore its output from the Gradle cache.
-      - run: ./gradlew --no-daemon --no-build-cache :app:assembleDebug
+      - run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache :app:assembleDebug
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:java-kotlin

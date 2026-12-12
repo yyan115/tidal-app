@@ -7,6 +7,12 @@ on:
   schedule:
     - cron: '17 1 * * *'
   workflow_dispatch:
+    inputs:
+      parallel:
+        description: Jobs at a time. The account runs twenty at a time, and a lower number leaves room for the checks of a pull request.
+        required: false
+        default: '20'
+        type: string
 
 permissions:
   contents: read
@@ -23,8 +29,9 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      # The free plan runs twenty jobs at a time for the whole account, so some room is left for a pull request that is checked at the same time.
-      max-parallel: 14
+      # The free plan runs twenty jobs at a time for the whole account. The run of the night takes all of them. A run by hand can take fewer, so that
+      # a pull request is checked at the same time.
+      max-parallel: ${{ fromJSON(inputs.parallel || '20') }}
       matrix:
         api: [29, 30, 31, 32, 33, 34, 35, 36, "37.0"]
         screen:
@@ -44,6 +51,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-provider: basic
+          cache-read-only: true
       - uses: ./.github/actions/maven-mirror
       - name: Allow KVM access
         run: |
