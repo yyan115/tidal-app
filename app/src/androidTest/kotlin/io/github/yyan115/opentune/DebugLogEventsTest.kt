@@ -206,12 +206,37 @@ class DebugLogEventsTest {
             shell("svc wifi disable")
             shell("svc data disable")
             written(Category.NET, "^no network$")
-            shell("svc wifi enable")
+            // The radio is given time to go down. Android 15 does not always bring Wi-Fi back after one that is switched on again at once.
+            Thread.sleep(5_000)
+            restoreNetwork()
             written(Category.NET, "^Wi-Fi")
-        } finally {
-            shell("svc wifi enable")
-            shell("svc data enable")
+        } finally { restoreNetwork() }
+    }
+
+    /** Whether the phone has a Wi-Fi network that Android found to reach the internet, waited for up to [seconds]. */
+    private fun wifiIsBack(seconds: Int): Boolean {
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val until = System.currentTimeMillis() + seconds * 1_000L
+        while (System.currentTimeMillis() < until) {
+            val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            if (capabilities != null && capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return true
+            Thread.sleep(500)
         }
+        return false
+    }
+
+    /**
+     * Puts the network back and waits for it, so that the tests after this one have a network. A switch that does not bring Wi-Fi back is made again,
+     * and a network that stays away fails this test, where the tests after it would fail for a reason that is not theirs.
+     */
+    private fun restoreNetwork() {
+        repeat(3) {
+            shell("svc wifi enable"); shell("svc data enable")
+            if (wifiIsBack(40)) return
+            shell("svc wifi disable"); Thread.sleep(5_000)
+        }
+        fail("The network did not come back after it was switched off")
     }
 
     @Test fun requestsAreWrittenDownAndNothingOfTheirParameters() {
