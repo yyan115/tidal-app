@@ -7,6 +7,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.DocumentKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -14,8 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 /** The state of a folder scan. [found] counts the audio files seen so far. [failed] means that the folder could not be read. */
 data class ScanState(val found: Int = 0, val running: Boolean = true, val failed: Boolean = false)
@@ -24,7 +25,8 @@ data class ScanState(val found: Int = 0, val running: Boolean = true, val failed
 @androidx.media3.common.util.UnstableApi
 class LocalFolders(private val app: OpenTuneApp) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = ConcurrentHashMap<String, Job>()
+    /** The scan that runs for each folder. A scan enters and leaves this map together with its state in [scans], under the lock of the map. */
+    private val jobs = HashMap<String, Job>()
     private val mutable = MutableStateFlow<Map<String, ScanState>>(emptyMap())
     val scans = mutable.asStateFlow()
 
@@ -37,25 +39,45 @@ class LocalFolders(private val app: OpenTuneApp) {
     }
 
     fun remove(id: String) {
-        jobs.remove(id)?.cancel()
-        mutable.update { it - id }
+        synchronized(jobs) {
+            jobs.remove(id)?.cancel()
+            mutable.update { it - id }
+        }
         app.library.folders().firstOrNull { it.id == id }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(it.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         app.library.removeFolder(id)
     }
 
+    /**
+     * Scans a folder, unless a scan of it runs. A scan gives up its place in the same step that changes its state, so a request that follows the
+     * end of a scan is taken, and two requests at the same time start one scan.
+     */
     fun rescan(folder: LocalFolder) {
-        if (jobs[folder.id]?.isActive == true) return
-        mutable.update { it + (folder.id to ScanState()) }
-        jobs[folder.id] = scope.launch {
-            try {
-                scan(folder)
-                mutable.update { it - folder.id }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) {
-                android.util.Log.w("OpenTune", "Scan of ${folder.name} failed: ${error.javaClass.simpleName}")
-                mutable.update { it + (folder.id to ScanState(running = false, failed = true)) }
+        synchronized(jobs) {
+            if (folder.id in jobs) return
+            val next = scope.launch(start = CoroutineStart.LAZY) {
+                val job = coroutineContext.job
+                var failed = false
+                try {
+                    scan(folder, job)
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) {
+                    android.util.Log.w("OpenTune", "Scan of ${folder.name} failed: ${error.javaClass.simpleName}")
+                    failed = true
+                } finally { ended(folder.id, job, failed) }
             }
+            jobs[folder.id] = next
+            mutable.update { it + (folder.id to ScanState()) }
+            next.start()
         }
+    }
+
+    /** Shows how far a scan is. A scan whose folder was removed has lost its place, and it changes nothing. */
+    private fun progress(id: String, job: Job, found: Int) = synchronized(jobs) {
+        if (jobs[id] === job) mutable.update { it + (id to ScanState(found = found)) }
+    }
+
+    private fun ended(id: String, job: Job, failed: Boolean) = synchronized(jobs) {
+        if (jobs.remove(id, job)) mutable.update { if (failed) it + (id to ScanState(running = false, failed = true)) else it - id }
     }
 
     /** Scans every folder that was not scanned during the last [maxAgeMs], and every folder when files were read by an older importer. */
@@ -80,12 +102,12 @@ class LocalFolders(private val app: OpenTuneApp) {
         }
     }
 
-    private suspend fun scan(folder: LocalFolder) {
+    private suspend fun scan(folder: LocalFolder, job: Job) {
         val tree = Uri.parse(folder.uri)
         val scanner = FolderScanner(DocumentTreeReader(app, tree))
         val seen = linkedSetOf<String>()
         for (file in scanner.audioFiles(DocumentsContract.getTreeDocumentId(tree))) {
-            kotlin.coroutines.coroutineContext.ensureActive()
+            job.ensureActive()
             val entry = file.entry
             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
             val key = DocumentKey.of(uri.toString())
@@ -104,7 +126,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                 null
             }
             if (id != null) seen += id else if (known != null && app.library.get(known.trackId) != null) seen += known.trackId
-            if (seen.size % 10 == 0) mutable.update { it + (folder.id to ScanState(found = seen.size)) }
+            if (seen.size % 10 == 0) progress(folder.id, job, seen.size)
         }
         // A folder that answers with nothing while it held music before is not trusted. The card may be missing, and the listener may not have emptied it.
         if (seen.isEmpty() && app.library.folderTrackIds(folder.id).isNotEmpty()) throw java.io.IOException("The folder is empty. Its files were kept.")
