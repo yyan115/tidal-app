@@ -116,7 +116,7 @@ jobs:
           path: core/build/reports/pitest/
 
   device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 2
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 3
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -124,9 +124,10 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
-        # The device tests run in two shards, and each shard starts the app process again. Each shard has its own job and emulator here, so the two
-        # run at the same time. The nightly run keeps both shards in one job, because the number of jobs at a time is its limit.
-        part: [1, 2]
+        # The device tests run in shards, and each shard starts the app process again. Each shard has its own job and emulator here, so the
+        # shards run at the same time. The slowest shard sets the time of the run, so there are three. The nightly run keeps two shards in one
+        # job, because the number of jobs at a time is its limit.
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,7 +170,7 @@ jobs:
             adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'
             mkdir -p logcat
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}.txt &
-            scripts/run_device_tests.sh ${{ matrix.api }} 2 ${{ matrix.part }}
+            scripts/run_device_tests.sh ${{ matrix.api }} 3 ${{ matrix.part }}
             if [ "${{ matrix.part }}" = 1 ]; then scripts/check_outside_events.sh; fi
       - name: Upload device reports and screenshots
         if: always()
