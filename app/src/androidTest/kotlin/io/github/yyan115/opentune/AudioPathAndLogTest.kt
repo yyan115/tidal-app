@@ -1,7 +1,16 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.test.onAllNodesWithText
+import io.github.yyan115.opentune.ui.DebugLogState
+import io.github.yyan115.opentune.ui.DebugLogContent
+import io.github.yyan115.opentune.ui.DebugLogActions
+import io.github.yyan115.opentune.data.DebugLog
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -18,7 +27,6 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.playback.OutputDevice
 import io.github.yyan115.opentune.playback.PlaybackPath
-import io.github.yyan115.opentune.ui.DebugLogContent
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.SourceDetailsSheet
 import org.junit.Assert.assertEquals
@@ -66,30 +74,50 @@ class AudioPathAndLogTest {
         listOf("source-decoder", "source-output", "source-android", "source-device").forEach { assertTrue(it, compose.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty()) }
     }
 
-    @Test fun theLogHasItsSectionsAndNamesNoSong() {
-        app.library.save(track)
-        app.debugLog.playback("FLAC 24 bit 96 kHz, TIDAL, sent as 24 bit, mixer, speaker")
-        app.debugLog.error("Playback error ERROR_CODE_IO_NETWORK_CONNECTION_FAILED", java.io.IOException("timeout"))
-        val report = DebugReport.build(app)
-        val order = listOf("OpenTune debug log", "App ", "Phone ", "Audio settings ", "Audio devices ", "Playback ", "Errors ").map(report::indexOf)
-        assertTrue("The sections are all there, in order: $order", order.all { it >= 0 } && order == order.sorted())
-        assertTrue(report.contains("Phone speaker"))
-        assertTrue(report.contains("sent as 24 bit"))
-        assertTrue(report.contains("java.io.IOException (timeout)"))
-        assertFalse(report.contains("Must Not Hold"))
+    @Test fun theReportStartsWithTheAppThePhoneTheSettingsAndTheOutputs() {
+        val header = DebugReport.header(app)
+        assertEquals(4, header.size)
+        assertTrue(header[0], header[0].startsWith("OpenTune ${BuildConfig.VERSION_NAME} · "))
+        assertTrue(header[1], header[1].contains("Android ${android.os.Build.VERSION.RELEASE}"))
+        assertTrue(header[2], header[2].startsWith("Quality ") && header[2].contains("bit-perfect "))
+        assertTrue(header[3], header[3].startsWith("Outputs: ") && header[3].contains("phone speaker"))
+        val text = DebugReport.text(DebugReport.lines(header, emptyList(), names = false))
+        assertTrue(text, text.startsWith("OpenTune debug log\nOpenTune "))
     }
 
-    @Test fun theLogPageShowsTheTextAndCanHandItOn() {
-        val sections = mutableStateOf(listOf(DebugReport.Section("App", listOf("test version")), DebugReport.Section("Errors", listOf("none"))))
-        compose.setContent { OpenTuneTheme("light") { DebugLogContent(sections.value) } }
-        listOf("App", "test version", "Errors", "none").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
-        assertEquals("OpenTune debug log\nApp             test version\nErrors          none\n", DebugReport.text(sections.value))
-        compose.onNodeWithText("Save").assertIsEnabled()
-        compose.onNodeWithText("Share").assertIsEnabled()
+    /**
+     * The log as the page holds it once it has read it. It is read before the page is drawn, because the clock of a test can go on, after work in
+     * the background, on that background thread, and a list cannot be drawn there.
+     */
+    private fun loaded() = DebugLogState().also { it.header = DebugReport.header(app); it.entries = app.debugLog.entries() }
+
+    @Test fun thePageLeavesSongNamesOutUntilTheListenerIncludesThem() {
+        app.library.save(track)
+        app.debugLog.add(DebugLog.Category.PLAYER, "now ${DebugLog.SONG}: chosen", DebugLog.song(track))
+        val state = loaded()
+        compose.setContent { OpenTuneTheme("light") { Column { Row { DebugLogActions(state) }; DebugLogContent(state) } } }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(" PLAYER now song #", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("The page opens at the newest line", compose.onAllNodesWithText("Must Not Hold", substring = true).fetchSemanticsNodes().isEmpty())
+        assertFalse(DebugReport.text(state.lines!!).contains("Must Not Hold"))
+        compose.onNodeWithText("Include song names").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Must Not Hold", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(DebugReport.text(state.lines!!).contains("\"A Title That The Log Must Not Hold\" by An Artist That The Log Must Not Hold"))
+        compose.onNodeWithContentDescription("Save").assertIsEnabled()
+        compose.onNodeWithContentDescription("Share").assertIsEnabled()
         // The file that Share hands on can be read through the address that another app gets.
         val file = File(app.cacheDir, "debug").apply { mkdirs() }.resolve("opentune-log-test.txt").also { it.writeText("shared text") }
         val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
         assertEquals("shared text", app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() })
         file.delete()
+    }
+
+    @Test fun aLongLogOpensAtItsEnd() {
+        repeat(3_000) { app.debugLog.add(DebugLog.Category.APP, "filler line $it") }
+        app.debugLog.add(DebugLog.Category.APP, "the newest line of the log")
+        val state = loaded()
+        compose.setContent { OpenTuneTheme("light") { DebugLogContent(state) } }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("the newest line of the log", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("debug-log-text").performScrollToIndex(0)
+        compose.onNodeWithText("OpenTune ${BuildConfig.VERSION_NAME}", substring = true).assertIsDisplayed()
     }
 }

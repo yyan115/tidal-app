@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.yyan115.opentune.core.Placeholders
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.data.AppSettings
+import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.data.OfflineExporter
@@ -15,13 +16,17 @@ import java.util.concurrent.TimeUnit
 @androidx.media3.common.util.UnstableApi
 class OpenTuneApp : Application() {
     val sessions by lazy { SecureSessionStore(this) }
-    val settings by lazy { AppSettings(this) }
-    val debugLog by lazy { io.github.yyan115.opentune.data.DebugLog(java.io.File(filesDir, "debug/events.log")) }
+    val settings by lazy { AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } } }
+    val debugLog by lazy { DebugLog(java.io.File(filesDir, "debug/events.log")) }
     /** Set when the audio output stopped for good, until the screen has said so. */
     val outputStopped = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Wraps every audio output of the player. Tests put an output that stops in its place. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
     val library by lazy { LibraryStore(this) }
     val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http) }
     val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
+        .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
         .addInterceptor { chain ->
             if (settings.state.value.offline) throw java.io.IOException("Offline mode is enabled")
             chain.proceed(chain.request())
@@ -50,7 +55,9 @@ class OpenTuneApp : Application() {
             debugLog.crash(error)
             previous?.uncaughtException(thread, error)
         }
+        debugLog.add(DebugLog.Category.APP, "started, version ${BuildConfig.VERSION_NAME}")
         Thread({ runCatching { io.github.yyan115.opentune.data.DebugReport.recordExits(this) } }, "exit-reasons").start()
+        runCatching { io.github.yyan115.opentune.data.SystemLog(this).start() }
         runCatching {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }

@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.stateDescription
@@ -115,10 +117,13 @@ private fun placeholderBrush(seed: String?): Brush {
 fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false) =
     Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large)
 
+private val TagPadding = 4.dp
+private val TagGap = 5.dp
+
 /** A small outlined tag, such as the mark of a local file before its artist. */
 @Composable
 private fun Tag(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+    Text(text, modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = TagPadding, vertical = 1.dp),
         fontFamily = AppFonts.body, fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -130,56 +135,61 @@ fun LocalBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.labe
 @Composable
 fun AiBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
 
+/** Marks a track or an album that TIDAL marks as explicit. A screen reader says the word in full. */
+@Composable
+fun ExplicitBadge(modifier: Modifier = Modifier) {
+    val spoken = stringResource(R.string.label_explicit)
+    Tag(stringResource(R.string.label_explicit_mark), modifier.testTag("explicit-tag").semantics { contentDescription = spoken })
+}
+
 /**
- * The title of a track or a release, with the AI tag after its last word when TIDAL marks it as AI-generated, which is where TIDAL puts the tag.
- * The tag stands on the last line of the title, and a title that is cut keeps its tag. A title without the tag is a plain text, laid out as any title.
+ * The title of a track or a release, with the tags of TIDAL before its first word: E for explicit and AI for AI-generated. A title of several lines
+ * starts after the tags and continues under them. A title without a tag is a plain text, laid out as any title.
  */
 @Composable
-fun TaggedTitle(text: String, ai: Boolean, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
+fun TaggedTitle(text: String, explicit: Boolean, ai: Boolean, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
     fontWeight: FontWeight? = null, maxLines: Int = Int.MAX_VALUE, textAlign: TextAlign? = null) {
-    if (!ai) {
+    if (!explicit && !ai) {
         Text(text, modifier, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign, style = style)
         return
     }
-    // The lines of the title are measured here as well, so the tag is placed by them in the same pass and nothing moves afterwards.
+    // The lines of the title are measured here as well, so the tags are placed by them in the same pass and nothing moves afterwards.
     val measurer = rememberTextMeasurer()
     val measured = style.copy(fontWeight = fontWeight ?: style.fontWeight)
-    Layout(content = {
-        Text(text, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = style)
-        AiBadge()
-    }, modifier = modifier) { (words, mark), constraints ->
-        fun linesIn(width: Int) = measurer.measure(text, measured, overflow = TextOverflow.Ellipsis, maxLines = maxLines, constraints = Constraints(maxWidth = width))
-        val gap = 6.dp.roundToPx()
-        val tag = mark.measure(Constraints())
-        // The title keeps its whole width, and so its line breaks, while the tag fits after its last word. Else it leaves room for the tag and wraps
-        // or is cut earlier. When that room would break a word in two and a line is free, the tag takes the free line instead.
-        var below = false
-        val room = if (!constraints.hasBoundedWidth) Constraints.Infinity else {
-            val whole = linesIn(constraints.maxWidth)
-            val end = whole.lineCount - 1
-            val fits = !whole.hasVisualOverflow && whole.getLineRight(end) - whole.getLineLeft(end) + gap + tag.width <= constraints.maxWidth
-            val narrow = (constraints.maxWidth - tag.width - gap).coerceAtLeast(0)
-            below = !fits && !whole.hasVisualOverflow && whole.lineCount < maxLines && narrow < whole.multiParagraph.minIntrinsicWidth
-            if (fits || below) constraints.maxWidth else narrow
+    SubcomposeLayout(modifier) { constraints ->
+        val marks = subcompose("marks") {
+            Row(horizontalArrangement = Arrangement.spacedBy(TagGap)) { if (explicit) ExplicitBadge(); if (ai) AiBadge() }
+        }.single().measure(Constraints())
+        val room = marks.width + TagGap.roundToPx()
+        val limit = constraints.maxWidth
+        val firstWord = measurer.measure(text.trim().substringBefore(' '), measured).size.width
+        // A first word that has no room beside the tags would be broken in two, so the tags then take a line of their own.
+        val above = maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit && firstWord <= limit
+        // One line stands beside the tags. More lines indent only the first one. In a layout from the right to the left, Android does not keep the
+        // indent on the side of the tags for words of the other direction, so the whole title stands beside them there.
+        val beside = !above && (maxLines == 1 || layoutDirection == LayoutDirection.Rtl)
+        val indented = !beside && !above
+        val shown = if (indented) style.copy(textIndent = TextIndent(firstLine = room.toSp())) else style
+        val lines = if (above) maxLines - 1 else maxLines
+        val titleConstraints = when {
+            beside -> Constraints(maxWidth = if (constraints.hasBoundedWidth) (limit - room).coerceAtLeast(0) else Constraints.Infinity)
+            constraints.hasBoundedWidth -> Constraints(minWidth = limit, maxWidth = limit)
+            else -> Constraints()
         }
-        val title = words.measure(Constraints(maxWidth = room))
-        val layout = linesIn(room)
-        val last = layout.lineCount - 1
-        // The tag follows the last word. In text that is read from the right to the left, that is the left end of the line, and the title moves
-        // over when the line starts too near the edge to leave room there.
-        val leftward = layout.getParagraphDirection(layout.getLineStart(last)) == ResolvedTextDirection.Rtl
-        val after = if (leftward) floor(layout.getLineLeft(last)).toInt() - gap - tag.width else ceil(layout.getLineRight(last)).toInt().coerceAtMost(title.width) + gap
-        val shift = if (below) 0 else (-after).coerceAtLeast(0)
-        val x = if (!below) after + shift else if (leftward) (title.width - tag.width).coerceAtLeast(0) else 0
-        val line = layout.getLineBottom(last) - layout.getLineTop(last)
-        val top = if (below) title.height + ((line - tag.height) / 2f).roundToInt().coerceAtLeast(0)
-            else ((layout.getLineTop(last) + layout.getLineBottom(last)) / 2f - tag.height / 2f).roundToInt().coerceAtLeast(0)
-        val block = maxOf(shift + title.width, x + tag.width)
+        val title = subcompose("title") {
+            Text(text, color = color, fontWeight = fontWeight, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = textAlign, style = shown)
+        }.single().measure(titleConstraints)
+        val layout = measurer.measure(text, shown.copy(fontWeight = fontWeight ?: style.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = lines, constraints = titleConstraints)
+        // In text that is read from the right to the left, the tags stand at its right end, which is where it starts.
+        val leftward = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
+        val block = if (beside) room + title.width else maxOf(title.width, marks.width)
         val width = maxOf(constraints.minWidth, block)
-        layout(width, maxOf(title.height, top + tag.height)) {
+        val titleTop = if (above) marks.height + TagGap.roundToPx() / 2 else 0
+        val markTop = if (above) 0 else ((layout.getLineTop(0) + layout.getLineBottom(0)) / 2f - marks.height / 2f).roundToInt().coerceAtLeast(0)
+        layout(width, maxOf(titleTop + title.height, markTop + marks.height)) {
             val start = if (layoutDirection == LayoutDirection.Rtl) width - block else 0
-            title.place(start + shift, 0)
-            tag.place(start + x, top)
+            title.place(start + if (beside && !leftward) room else 0, titleTop)
+            marks.place(start + if (!leftward) 0 else if (beside) title.width + TagGap.roundToPx() else block - marks.width, markTop)
         }
     }
 }
@@ -290,14 +300,10 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         else TrackArtwork(track, null, grey.size(48.dp))
         Column(grey.weight(1f).padding(horizontal = 14.dp)) {
-            TaggedTitle(track.title, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
+            TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (track.explicit) {
-                    Text("E", Modifier.padding(end = 6.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(2.dp)).padding(horizontal = 3.dp),
-                        style = MaterialTheme.typography.labelSmall)
-                }
                 if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
                 else if (track.onDevice) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(track.artist, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -350,7 +356,7 @@ fun TitleAction(icon: ImageVector, description: String, onClick: () -> Unit, mod
 fun ReleaseCard(release: Release, onClick: () -> Unit) {
     Column(Modifier.width(152.dp).opens(accessTo(release, onClick)).padding(4.dp)) {
         Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
-        TaggedTitle(release.title, release.ai, LocalTextStyle.current.merge(TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
+        TaggedTitle(release.title, release.explicit, release.ai, LocalTextStyle.current.merge(TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
             Modifier.padding(top = 10.dp), maxLines = 2)
         Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 3.dp), fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

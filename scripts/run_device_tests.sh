@@ -23,6 +23,12 @@ fi
 if [ -n "${SCREEN:-}" ]; then
   adb shell wm size "${SCREEN%@*}"
   adb shell wm density "${SCREEN#*@}"
+  # Android limits a size to twice the screen of the emulator and says nothing, so another screen than the named one would be tested.
+  applied="$(adb shell wm size | tail -n 1 | tr -d '\r')"
+  if [ "${applied##* }" != "${SCREEN%@*}" ]; then
+    echo "The emulator did not take the screen size ${SCREEN%@*}. $applied"
+    exit 1
+  fi
 fi
 
 # Maven Central refuses a download now and then, with the status 429, when many runs of the CI ask at the same time. Gradle shows a refused plugin

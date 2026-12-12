@@ -44,6 +44,8 @@
     <string name="label_videos">Videos</string>
     <string name="label_local">Local</string>
     <string name="label_ai">AI</string>
+    <string name="label_explicit_mark" translatable="false">E</string>
+    <string name="label_explicit">Explicit</string>
 
     <!-- Navigation -->
     <string name="nav_search">Search</string>
@@ -422,6 +424,7 @@
     <string name="settings_bitperfect_text">Sends audio to a USB DAC without resampling. Requires Android 14 or later.</string>
     <string name="settings_general">General</string>
     <string name="settings_theme">Theme</string>
+    <string name="settings_permissions_text">Controls what OpenTune can access</string>
     <string name="settings_scrobble_on">On · %1$s</string>
     <string name="settings_backup">Back up data</string>
     <string name="settings_backup_text">Settings, local playlists and listening history</string>
@@ -640,29 +643,30 @@
 
     <!-- Links of TIDAL -->
     <string name="setup_app_links">App links</string>
-    <string name="setup_app_links_text">Opens tidal.com links</string>
+    <string name="setup_app_links_text">Opens supported links</string>
     <string name="links_owned_title">TIDAL links open in TIDAL</string>
-    <string name="links_owned_text">Turn off \"Open supported links\" for TIDAL first, then allow it for OpenTune.</string>
-    <string name="links_owned_open">Open settings</string>
+    <string name="links_owned_text_switch">Turn off \"Open supported links\" for TIDAL, then come back.</string>
+    <string name="links_owned_text_choice">Choose \"In your browser\" for TIDAL, then come back.</string>
+    <string name="links_owned_open">Open TIDAL settings</string>
     <string name="link_connect">Connect TIDAL to open this link</string>
     <string name="link_failed">This link cannot be opened</string>
 
     <!-- Bit-perfect output and the settings that it excludes -->
     <string name="bitperfect_on_title">Turn on bit-perfect output?</string>
-    <string name="bitperfect_on_equalizer">Equalizer is not compatible with it and will be turned off.</string>
-    <string name="bitperfect_on_normalization">Volume normalization is not compatible with it and will be turned off.</string>
-    <string name="bitperfect_on_both">Equalizer and volume normalization are not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_equalizer"><b>Equalizer</b> is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_normalization"><b>Volume normalization</b> is not compatible with it and will be turned off.</string>
+    <string name="bitperfect_on_both"><b>Equalizer</b> and <b>volume normalization</b> are not compatible with it and will be turned off.</string>
     <string name="bitperfect_turn_on">Turn on</string>
     <string name="bitperfect_incompatible">Not compatible with bit-perfect output</string>
     <string name="bitperfect_off_title">Turn off bit-perfect output?</string>
-    <string name="bitperfect_off_equalizer">Equalizer is not compatible with it.</string>
-    <string name="bitperfect_off_normalization">Volume normalization is not compatible with it.</string>
+    <string name="bitperfect_off_equalizer"><b>Equalizer</b> is not compatible with it.</string>
+    <string name="bitperfect_off_normalization"><b>Volume normalization</b> is not compatible with it.</string>
     <string name="bitperfect_turn_off">Turn off</string>
 
     <!-- Debug log -->
     <string name="debug_log">Debug log</string>
-    <string name="debug_log_text">View, save or share</string>
     <string name="debug_log_share">Share</string>
+    <string name="debug_log_names">Include song names</string>
     <string name="debug_log_view">View debug log</string>
     <string name="output_not_responding">Audio output is not responding</string>
 

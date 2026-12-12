@@ -51,6 +51,10 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** A status for the next requests of a path, such as 503. A path that holds the text is refused. */
     @Volatile var refuse: Pair<String, Int>? = null
+    /** How long a request of a path that holds the text waits for its answer, in milliseconds. */
+    @Volatile var slow: Pair<String, Long>? = null
+    /** The requests that wait for their answer now. */
+    val waiting = java.util.concurrent.atomic.AtomicInteger()
 
     /** The DASH manifest that answers the request for the stream of a track, and the files of the stream, which are served under [audioAddress]. */
     @Volatile var manifest: String? = null
@@ -99,6 +103,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             val url = request.requestUrl!!
             val path = url.encodedPath.removePrefix("/v1/").removePrefix("/v2/")
             log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
+            slow?.let { (part, wait) -> if (path.contains(part)) { waiting.incrementAndGet(); Thread.sleep(wait); waiting.decrementAndGet() } }
             refuse?.let { (part, status) -> if (path.contains(part)) return MockResponse().setResponseCode(status) }
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()

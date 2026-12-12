@@ -2,6 +2,8 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -57,13 +59,19 @@ class QueueSheetTest {
     }
 
     private fun closeQueue() {
-        // The scrim covers the screen behind the sheet, and the sheet covers most of it, so the tap goes to the strip above the sheet.
-        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.08f)) }
+        // Back, because the sheet can reach to the top of the screen, which leaves nothing outside it to tap.
+        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty() }
     }
 
     private fun sheetHeight() = compose.onNodeWithTag("queue-sheet").fetchSemanticsNode().boundsInRoot.height
     private fun screenHeight() = compose.onAllNodes(isRoot()).fetchSemanticsNodes().maxOf { it.boundsInRoot.height }
+
+    /** The height between the status bar and the navigation bar, which three buttons make taller than a gesture handle does. */
+    private fun usableHeight(): Float {
+        val bars = ViewCompat.getRootWindowInsets(compose.activity.window.decorView)!!.getInsets(WindowInsetsCompat.Type.systemBars())
+        return screenHeight() - bars.top - bars.bottom
+    }
 
     @Test fun theSheetHasTheSameHeightForAShortAndALongQueue() {
         play(2); openQueue(2)
@@ -73,7 +81,7 @@ class QueueSheetTest {
         play(30); openQueue(30)
         val long = sheetHeight()
         assertEquals("The queue sheet with 2 tracks and with 30 tracks", short, long, 1f)
-        assertTrue("The sheet is full height: $short of ${screenHeight()}", short >= screenHeight() * 0.85f)
+        assertTrue("The sheet is full height: $short of ${usableHeight()}", short >= usableHeight() * 0.9f)
     }
 
     @Test fun theSheetKeepsItsHeightWhenTheQueueIsCleared() {

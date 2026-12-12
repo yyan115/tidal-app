@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.text.TextLayoutResult
 
 /**
  * Rules that every screen keeps in every state and on every phone setting. They read what is on the screen and know nothing of which screen it is,
@@ -21,6 +22,28 @@ object LayoutRules {
 
     private fun overlap(a: Rect, b: Rect): Float { val i = a.intersect(b); return if (i.isEmpty) 0f else i.width * i.height }
 
+    /**
+     * How much two texts cover each other. A tag stands before the first word of a title, so it lies within the box of the title, in the indent of its
+     * first line. It is held against the words of the other text instead of against its box.
+     */
+    private fun covered(a: SemanticsNode, b: SemanticsNode): Float {
+        val tag = listOf(a, b).firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) in setOf("ai-tag", "explicit-tag") } ?: return overlap(a.boundsInRoot, b.boundsInRoot)
+        return lines(if (tag === a) b else a).sumOf { overlap(tag.boundsInRoot, it).toDouble() }.toFloat()
+    }
+
+    private fun lines(node: SemanticsNode): List<Rect> {
+        val results = ArrayList<TextLayoutResult>()
+        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        val layout = results.firstOrNull() ?: return listOf(node.boundsInRoot)
+        // The ends of a line are those of its first and its last character, as the left edge of an indented line is not that of its words.
+        return (0 until layout.lineCount).map { line ->
+            val start = layout.getLineStart(line)
+            val end = (layout.getLineEnd(line, visibleEnd = true) - 1).coerceAtLeast(start)
+            val first = layout.getBoundingBox(start); val last = layout.getBoundingBox(end)
+            Rect(minOf(first.left, last.left), layout.getLineTop(line), maxOf(first.right, last.right), layout.getLineBottom(line)).translate(node.positionInRoot)
+        }
+    }
+
     /** What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen, controls on top of each other and controls with no name. */
     fun problems(compose: ComposeTestRule): List<String> {
         compose.waitForIdle()
@@ -32,7 +55,7 @@ object LayoutRules {
             val texts = Readability.texts(root).filter { placed(it) && !Readability.isDisabled(it) && textOf(it).isNotBlank() }
             for (i in texts.indices) for (j in i + 1 until texts.size) {
                 val a = texts[i]; val b = texts[j]
-                val shared = overlap(a.boundsInRoot, b.boundsInRoot)
+                val shared = covered(a, b)
                 val smaller = minOf(a.boundsInRoot.width * a.boundsInRoot.height, b.boundsInRoot.width * b.boundsInRoot.height)
                 if (smaller > 0f && shared > 0.25f * smaller) found += "overlap: \"${textOf(a).take(30)}\" and \"${textOf(b).take(30)}\""
             }

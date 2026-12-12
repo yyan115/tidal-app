@@ -88,13 +88,36 @@ class AudioOutputRulesTest {
         detector.reset(0)
         detector.moved(0, 0)
         assertFalse(detector.stalled(playing = true, now = 4_999))
-        detector.moved(100, 4_999)
+        detector.moved(5_000_000, 4_999)
         assertFalse("It moved", detector.stalled(true, 9_000))
-        detector.moved(100, 9_000)
+        detector.moved(5_000_000, 9_000)
         assertTrue("The same position for five seconds", detector.stalled(true, 9_999))
         assertFalse("Paused", detector.stalled(false, 20_000))
         assertFalse("The wait starts over when it plays again", detector.stalled(true, 24_999))
         assertTrue(detector.stalled(true, 25_000))
+    }
+
+    /** The positions that an emulator reported, one a second, after its audio hardware was stopped. */
+    @Test fun aStoppedOutputWhosePositionWandersIsNoticed() {
+        val detector = StallDetector(5_000)
+        detector.reset(0)
+        val wandering = listOf(9_646_922L, 9_350_057L, 9_552_711L, 9_883_990L, 9_687_811L, 9_405_635L, 9_883_000L)
+        wandering.forEachIndexed { second, position -> detector.moved(position, second * 1_000L) }
+        assertTrue(detector.stalled(playing = true, now = 6_000))
+    }
+
+    @Test fun aSeekBackAndAPlayerThatPlaysSlowlyAreNotStopped() {
+        val detector = StallDetector(5_000)
+        detector.reset(0)
+        detector.moved(60_000_000, 0)
+        detector.moved(10_000_000, 4_000)
+        assertFalse("A seek back", detector.stalled(true, 8_999))
+        // Half speed moves a second of audio in every two seconds.
+        detector.reset(9_000)
+        for (second in 0..20) {
+            detector.moved(10_000_000L + second * 500_000L, 9_000L + second * 1_000L)
+            assertFalse("Half speed at second $second", detector.stalled(true, 9_000L + second * 1_000L))
+        }
     }
 
     @Test fun anOutputThatNeverReportsIsNoticed() {

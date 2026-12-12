@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.data.DebugLog
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
@@ -52,6 +53,8 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
             if (intent.action == Intent.ACTION_VIEW && intent.dataString?.let(TidalLink::parse) != null) intent.data = null
         }
+        // An activity that Android builds again was not opened again.
+        if (savedInstanceState == null) logOpening(intent)
         acceptIntent(intent)
         // The system bars are transparent and the system draws no veil behind the three buttons, so that the screen shows through them on every version of Android.
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -91,7 +94,21 @@ class MainActivity : ComponentActivity() {
         if (androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java].state.value.video != null) enterVideoPip()
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); acceptIntent(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); logOpening(intent); acceptIntent(intent) }
+
+    /** Writes into the debug log what opened the app. The address of a link and the words of a request are not written. */
+    private fun logOpening(incoming: Intent) {
+        val link = incoming.dataString?.let(TidalLink::parse)
+        (application as OpenTuneApp).debugLog.add(DebugLog.Category.APP, when {
+            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by a voice request"
+            link != null -> "opened with a TIDAL link to ${link.type.name.lowercase()}"
+            incoming.dataString?.let(SignInCallback::supported) == true -> "opened with the answer to a sign-in"
+            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from the download notification"
+            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from the recent apps"
+            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from the launcher"
+            else -> "opened from a notification or another app"
+        })
+    }
 
     private fun acceptIntent(incoming: Intent) {
         if (incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH") incomingSearch = incoming.getStringExtra(android.app.SearchManager.QUERY)

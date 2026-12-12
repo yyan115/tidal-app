@@ -23,7 +23,7 @@ class BottomStripPagesTest {
     private var before = ""
 
     @Before fun threeButtons() { before = BottomStrip.useThreeButtons(); Thread.sleep(1500) }
-    @After fun restore() { BottomStrip.restore(before) }
+    @After fun restore() { BottomStrip.shell("cmd uimode night auto"); BottomStrip.restore(before) }
 
     private fun problemOf(page: String, theme: String): String? {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,15 +42,17 @@ class BottomStripPagesTest {
         }
     }
 
-    @Test fun everyPageHasNoBandBehindTheButtons() {
+    /** Every page in every theme, with the phone at night or by day. Each of the two has its own test, so that a slow emulator keeps within the time of one test. */
+    private fun everyPage(night: String) {
         val failures = mutableListOf<String>()
-        for (night in listOf("yes", "no")) {
-            BottomStrip.shell("cmd uimode night $night"); Thread.sleep(1500)
-            for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) for (page in listOf("home", "player", "settings")) {
-                problemOf(page, theme)?.let { failures += "$page in $theme with the phone at night=$night: $it" }
-            }
+        BottomStrip.shell("cmd uimode night $night"); Thread.sleep(1500)
+        for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) for (page in listOf("home", "player", "settings")) {
+            problemOf(page, theme)?.let { failures += "$page in $theme with the phone at night=$night: $it" }
         }
-        BottomStrip.shell("cmd uimode night auto")
         assertTrue("A band shows behind the buttons:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
+
+    @Test fun everyPageHasNoBandBehindTheButtonsAtNight() = everyPage("yes")
+
+    @Test fun everyPageHasNoBandBehindTheButtonsByDay() = everyPage("no")
 }

@@ -44,16 +44,13 @@ class SetupScreenTest {
         compose.onNodeWithText("Change").assertIsDisplayed()
     }
 
-    @Test fun notificationsAreOptionalAndAskedForFromAndroid13() {
+    @Test fun theOptionalPermissionsAreThoseThatThisAndroidHas() {
         show()
-        if (Build.VERSION.SDK_INT >= 33) {
-            compose.onNodeWithText("Optional").assertExists()
-            compose.onNodeWithText("Notifications").assertExists()
-            compose.onNodeWithText("Shows download progress").assertExists()
-        } else {
-            compose.onAllNodesWithText("Optional").assertCountEquals(0)
-            compose.onAllNodesWithText("Notifications").assertCountEquals(0)
-        }
+        // The links of TIDAL can be given to an app from Android 12, and notifications are asked for from Android 13.
+        compose.onAllNodesWithText("Optional").assertCountEquals(if (Build.VERSION.SDK_INT >= 31) 1 else 0)
+        compose.onAllNodesWithText("App links").assertCountEquals(if (Build.VERSION.SDK_INT >= 31) 1 else 0)
+        compose.onAllNodesWithText("Notifications").assertCountEquals(if (Build.VERSION.SDK_INT >= 33) 1 else 0)
+        compose.onAllNodesWithText("Shows download progress").assertCountEquals(if (Build.VERSION.SDK_INT >= 33) 1 else 0)
     }
 
     @Test fun aChosenFolderReplacesTheDefaultText() {

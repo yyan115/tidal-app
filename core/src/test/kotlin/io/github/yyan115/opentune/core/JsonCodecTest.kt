@@ -17,6 +17,14 @@ class JsonCodecTest {
         assertEquals(listOf(track), JsonCodec.decodeTracks(JsonCodec.encodeTracks(listOf(track))))
     }
 
+    @Test fun anAlbumKeepsTheMarkOfExplicitAndOtherReleasesHaveNone() {
+        val value = JSONObject("""{"id":7,"title":"Frank","explicit":true}""")
+        val album = JsonCodec.release(value, ReleaseType.ALBUM)
+        assertTrue(album.explicit)
+        assertFalse(JsonCodec.release(value, ReleaseType.PLAYLIST).explicit)
+        assertEquals(listOf(album), JsonCodec.decodeReleases(JsonCodec.encodeReleases(listOf(album))))
+    }
+
     @Test fun unwrapsCollectionItems() {
         val values = JsonCodec.items(JSONObject("""{"items":[{"created":"today","item":{"id":42,"title":"Song"}},{"id":43,"title":"Other"}]}"""))
         assertEquals(listOf("42", "43"), values.map { it.get("id").toString() })

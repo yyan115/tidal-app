@@ -58,11 +58,12 @@ fun Context.problemText(error: Throwable): String = when (error) {
 }
 
 /** Download failures are kept in the work data as a code, so that they appear in the language of the moment. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun downloadErrorCode(error: Throwable): String = when (error) {
     is ServiceException -> "problem:${error.problem.name}:${error.status}"
     is ProtectedStreamException -> "problem:${Problem.PROTECTED_STREAM.name}:0"
     is io.github.yyan115.opentune.data.DownloadFolderUnavailableException -> "folder"
-    is IOException -> "interrupted"
+    is IOException -> if (io.github.yyan115.opentune.data.DownloadRetry.storageFailed(error)) "save" else "interrupted"
     else -> "save"
 }
 

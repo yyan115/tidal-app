@@ -152,7 +152,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TrackArtwork(entry.track, null, Modifier.size(44.dp))
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text(entry.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                            TaggedTitle(entry.track.title, entry.track.explicit, entry.track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(entry.track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(R.string.repeats_played, dateFormat.format(Date(entry.playedAt))), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(stringResource(R.string.repeats_available, durationText(left)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -214,7 +214,7 @@ fun StatisticsLists(stats: ListeningStats) {
             }
         }
         androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("stats-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (tab == 0) itemsIndexed(stats.tracks, key = { _, entry -> entry.track.id }) { index, entry -> StatisticsRow(index + 1, entry.track.title, entry.track.artist, entry.plays) }
+            if (tab == 0) itemsIndexed(stats.tracks, key = { _, entry -> entry.track.id }) { index, entry -> StatisticsRow(index + 1, entry.track.title, entry.track.artist, entry.plays, entry.track.explicit, entry.track.ai) }
             else itemsIndexed(stats.artists, key = { _, entry -> entry.first }) { index, (name, plays) -> StatisticsRow(index + 1, name, null, plays) }
         }
     }
@@ -222,12 +222,12 @@ fun StatisticsLists(stats: ListeningStats) {
 
 /** A row of the statistics: the place, the name with its artist, and the number of plays in a column of its own, so that a long name is cut before it. */
 @Composable
-private fun StatisticsRow(place: Int, name: String, artist: String?, plays: Int) {
+private fun StatisticsRow(place: Int, name: String, artist: String?, plays: Int, explicit: Boolean = false, ai: Boolean = false) {
     Column {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(place.toString(), Modifier.widthIn(min = 32.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TaggedTitle(name, explicit, ai, MaterialTheme.typography.bodyMedium, maxLines = 1)
                 if (artist != null) Text(artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(stringResource(R.string.stats_times, plays), Modifier.padding(start = 16.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

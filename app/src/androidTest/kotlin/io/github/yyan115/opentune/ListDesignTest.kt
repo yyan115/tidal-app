@@ -1,5 +1,9 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.test.onAllNodesWithTag
+import io.github.yyan115.opentune.ui.NextInQueue
+import io.github.yyan115.opentune.ui.TaggedTitle
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.ComponentActivity
@@ -88,16 +92,18 @@ class ListDesignTest {
     private fun firstLineCentre(node: SemanticsNode): Float = layoutOf(node).let { node.boundsInRoot.top + (it.getLineTop(0) + it.getLineBottom(0)) / 2f }
 
     private fun words(text: String) = compose.onNode(hasText(text), useUnmergedTree = true).fetchSemanticsNode()
-    private fun tag() = compose.onNodeWithTag("ai-tag", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+    private fun tag(name: String = "ai-tag") = compose.onNodeWithTag(name, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
-    /** The tag stands on the last line of the title [text], directly after its words. */
-    private fun assertTheTagStandsAfter(text: String) {
-        val title = words(text); val layout = layoutOf(title); val last = layout.lineCount - 1
-        val tag = tag()
-        assertEquals("The middle of the tag is the middle of the last line of the title", title.boundsInRoot.top + (layout.getLineTop(last) + layout.getLineBottom(last)) / 2f, tag.center.y, 2f)
-        // Some versions of Android give a line that is cut a right edge beyond the text box, which the box does not draw.
-        val gap = tag.left - (title.boundsInRoot.left + minOf(layout.getLineRight(last), title.size.width.toFloat()))
-        assertTrue("The tag follows the last word with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
+    /** Where the first character of [title] starts on the screen. */
+    private fun firstCharacter(title: SemanticsNode) = layoutOf(title).getBoundingBox(0).translate(title.boundsInRoot.topLeft)
+
+    /** The tag [name] stands on the first line of the title [text], directly before its first word. */
+    private fun assertTheTagStandsBefore(text: String, name: String = "ai-tag") {
+        val title = words(text)
+        val tag = tag(name)
+        assertEquals("The middle of the tag is the middle of the first line of the title", firstLineCentre(title), tag.center.y, 2f)
+        val gap = firstCharacter(title).left - tag.right
+        assertTrue("The tag stands before the first word with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
     }
 
     private fun player(track: Track): @Composable (MainViewModel) -> Unit = { vm ->
@@ -110,27 +116,49 @@ class ListDesignTest {
 
     private val longTitle = "A marked song with a title that goes on and on, far past the end of any line of a phone, and then a good deal further still"
 
-    @Test fun theAiTagOfTheFullPlayerStandsAfterTheTitle() {
+    @Test fun theAiTagOfTheFullPlayerStandsBeforeTheTitle() {
         show(player(Track("ai1", "Marked song", "Marked artist", "Album", "album", ai = true)))
         compose.waitForIdle()
-        assertTheTagStandsAfter("Marked song")
+        assertTheTagStandsBefore("Marked song")
         assertTrue("The tag is above the line of the artist", tag().bottom <= artistNode().boundsInRoot.top)
     }
 
-    @Test fun aTitleOfTheFullPlayerThatIsCutKeepsItsTag() {
-        show(player(Track("ai2", longTitle, "Marked artist", "Album", "album", ai = true)))
+    @Test fun theNextSongOfTheFullPlayerHasItsTag() {
+        show { Column { NextInQueue(Track("next", "The next song", "Artist", "Album", "album", explicit = true)) } }
         compose.waitForIdle()
-        assertEquals(2, layoutOf(words(longTitle)).lineCount)
-        assertTheTagStandsAfter(longTitle)
-        assertTrue("The tag is on the screen", tag().right <= compose.activity.resources.displayMetrics.widthPixels)
+        assertTheTagStandsBefore("The next song", "explicit-tag")
     }
 
-    @Test fun aRowWhoseTitleIsCutKeepsItsTagBeforeTheMenuButton() {
-        show { TrackRow(Track("ai3", longTitle, "Marked artist", ai = true), onPlay = {}, onMenu = {}) }
+    @Test fun aTitleOfTheFullPlayerThatIsCutHasItsTagsOnTheFirstLine() {
+        show(player(Track("ai2", longTitle, "Marked artist", "Album", "album", explicit = true, ai = true)))
+        compose.waitForIdle()
+        assertEquals(2, layoutOf(words(longTitle)).lineCount)
+        assertTheTagStandsBefore(longTitle)
+        assertTrue("E stands before AI", tag("explicit-tag").right <= tag().left)
+        assertTrue("The second line starts under the tags", layoutOf(words(longTitle)).getBoundingBox(layoutOf(words(longTitle)).getLineStart(1)).left < firstCharacter(words(longTitle)).left - words(longTitle).boundsInRoot.left)
+    }
+
+    @Test fun aRowWhoseTitleIsCutKeepsItsTagsAndStopsBeforeTheMenuButton() {
+        show { TrackRow(Track("ai3", longTitle, "Marked artist", explicit = true, ai = true), onPlay = {}, onMenu = {}) }
         compose.waitForIdle()
         assertEquals(1, layoutOf(words(longTitle)).lineCount)
-        assertTheTagStandsAfter(longTitle)
-        assertTrue("The tag stops before the menu button", tag().right <= compose.onNodeWithContentDescription("Options for $longTitle").fetchSemanticsNode().boundsInRoot.left + 1f)
+        assertTheTagStandsBefore(longTitle)
+        assertTrue("The title stops before the menu button", words(longTitle).boundsInRoot.right <= compose.onNodeWithContentDescription("Options for $longTitle").fetchSemanticsNode().boundsInRoot.left + 1f)
+    }
+
+    @Test fun aFirstWordThatHasNoRoomBesideTheTagsStartsUnderThem() {
+        val word = "Honorificabilitudinitatibus"
+        show { Box(Modifier.width(190.dp)) { TaggedTitle(word, explicit = true, ai = true, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, maxLines = 2) } }
+        compose.waitForIdle()
+        assertEquals("The word is not broken", 1, layoutOf(words(word)).lineCount)
+        assertTrue("The tags stand on a line above it", tag().bottom <= words(word).boundsInRoot.top)
+    }
+
+    @Test fun theExplicitTagOfARowStandsBeforeTheTitleAndNotByTheArtist() {
+        show { TrackRow(Track("e1", "A frank song", "An artist", explicit = true), onPlay = {}, onMenu = {}) }
+        compose.waitForIdle()
+        assertTheTagStandsBefore("A frank song", "explicit-tag")
+        compose.onNodeWithContentDescription("Explicit", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test fun aRowOfAMarkedSongHasTheHeightOfAnyOtherRow() {
@@ -141,13 +169,26 @@ class ListDesignTest {
         assertEquals("The artist of the marked song starts where the other one does", artists[0].boundsInRoot.left, artists[1].boundsInRoot.left, 0.5f)
     }
 
-    @Test fun theTagFollowsATitleThatIsReadFromTheRightOnItsLeft() {
+    @Test fun theTagStandsRightOfATitleThatIsReadFromTheRight() {
         val title = "\u05E9\u05D9\u05E8 \u05DC\u05D3\u05D5\u05D2\u05DE\u05D4"
         show { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { TrackRow(Track("rtl", title, "Artist", ai = true), onPlay = {}, onMenu = {}) } }
         compose.waitForIdle()
-        // The box of a short title is as wide as its words.
-        val gap = words(title).boundsInRoot.left - tag().right
-        assertTrue("The tag stands left of the words with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
+        val gap = tag().left - words(title).boundsInRoot.right
+        assertTrue("The tag stands right of the words with a small gap, not $gap", gap in 0f..with(compose.density) { 8.dp.toPx() })
+    }
+
+    @Test fun aTitleOfTwoLinesInALayoutFromTheRightKeepsItsTagsClearOfItsWords() {
+        val titles = listOf("Album number 1", "A longer album title that needs a second line to be read")
+        show { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Column { titles.forEachIndexed { index, title ->
+            Box(Modifier.width(150.dp).testTag("card$index")) { TaggedTitle(title, explicit = false, ai = true, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, maxLines = 2) }
+        } } } }
+        compose.waitForIdle()
+        val tags = compose.onAllNodesWithTag("ai-tag", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        titles.forEachIndexed { index, title ->
+            val words = words(title).boundsInRoot
+            assertTrue("The tag of '$title' at ${tags[index]} stands right of its words $words", tags[index].left >= words.right)
+            assertTrue("The tag stays in the card", tags[index].right <= bounds("card$index").right + 1f)
+        }
     }
 
     @Test fun aLongListOfMarkedSongsWithOneTitleScrollsToTheEndAndBack() {

@@ -147,9 +147,14 @@ class LibraryActionsTest {
         screen.onAllNodes(hasText("Saved tracks") and hasClickAction()).assertCountEquals(0)
         // The player names the list for a tap on a song and for Shuffle. Another list plays first each time, so the name has to change.
         val source = { model.state.value.playback.source }
-        for (start in listOf<() -> Unit>({ screen.onNodeWithText("Song 701").performClick() }, { screen.onNodeWithTag("shuffle-all").performClick() })) {
-            screen.runOnIdle { model.play(model.state.value.favorites, 0, "Another list") }
+        // The song that plays is also in the small player, so the row of the list is the one that is not in it.
+        val row = hasText("Song 701") and !hasAnyAncestor(hasTestTag("mini-player"))
+        for (start in listOf<() -> Unit>({ screen.onNode(row).performClick() }, { screen.onNodeWithTag("shuffle-all").performClick() })) {
+            // The song 701 plays first, so that the small player shows the title that the row of the list has too.
+            screen.runOnIdle { model.play(model.state.value.favorites.sortedBy(Track::id), 0, "Another list") }
             screen.waitUntil(15_000) { source() == "Another list" }
+            screen.waitUntil(15_000) { screen.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty() }
+            screen.onAllNodes(row).assertCountEquals(1)
             start()
             screen.waitUntil(30_000) { source() == "Saved tracks" }
         }

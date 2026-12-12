@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import io.github.yyan115.opentune.core.LogCleaner
+import io.github.yyan115.opentune.core.Track
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -9,55 +10,78 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
- * What happened to playback and which errors came, kept in a file of the app. Nothing sends it anywhere: it leaves the phone only when the listener
- * saves or shares it. Every line is cleaned of what could name the listener before it is written, and only the newest [limit] lines are kept.
+ * What the app did and why, as one timeline in a file of the app. Nothing sends it anywhere: it leaves the phone only when the listener saves or
+ * shares it. Every line is cleaned of what could name the listener before it is written. A song is kept apart from the words of its line, so that
+ * the listener decides whether its name is part of what they share. The newest [limit] bytes are kept.
  */
-class DebugLog(private val file: File, private val limit: Int = 1_000, private val now: () -> Long = System::currentTimeMillis) {
-    enum class Kind(val mark: Char) { PLAYBACK('P'), ERROR('E') }
-    data class Entry(val kind: Kind, val at: Long, val text: String)
+class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024, private val now: () -> Long = System::currentTimeMillis) {
+    enum class Category { APP, PLAYER, QUEUE, CTRL, AUDIO, NET, TIDAL, DL, SET, ERROR }
 
-    // One thread writes, so that a screen never waits for the storage.
+    /** A song of a line. [name] is empty for a file of the listener, whose name can be the name of the file. */
+    data class Song(val id: String, val name: String)
+
+    /** One line. [text] holds [SONG] where the song stands. */
+    data class Entry(val category: Category, val at: Long, val text: String, val song: Song? = null)
+
+    // One thread writes, so that a screen or the player never waits for the storage.
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "debug-log").apply { isDaemon = true } }
-    private var count = -1
+    private var size = -1L
 
-    fun playback(text: String) = add(Kind.PLAYBACK, text)
-
-    fun error(text: String, cause: Throwable? = null) = add(Kind.ERROR, if (cause == null) text else "$text: ${describe(cause)}")
-
-    /** Written before this returns, because the app ends after it. */
-    fun crash(error: Throwable) {
-        runCatching { writer.submit(Callable { write(Entry(Kind.ERROR, now(), LogCleaner.clean("Crash: ${describe(error)}"))) }).get() }
-    }
-
-    private fun add(kind: Kind, text: String) {
-        val entry = Entry(kind, now(), LogCleaner.clean(text.replace('\n', ' ')))
+    fun add(category: Category, text: String, song: Song? = null) {
+        val entry = entry(category, text, song)
         writer.execute { runCatching { write(entry) } }
     }
 
-    fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse).takeLast(limit) }).get()
+    fun error(text: String, cause: Throwable? = null, song: Song? = null) = add(Category.ERROR, if (cause == null) text else "$text: ${describe(cause)}", song)
+
+    /** Written before this returns, because the app ends after it. */
+    fun crash(error: Throwable) {
+        runCatching { writer.submit(Callable { write(entry(Category.ERROR, "Crash: ${describe(error)}", null)) }).get() }
+    }
+
+    fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
+
+    private fun entry(category: Category, text: String, song: Song?): Entry {
+        val words = if (song != null && SONG !in text) "$text $SONG" else text
+        return Entry(category, now(), flat(LogCleaner.clean(flat(words))), song?.let { Song(flat(it.id), flat(it.name)) })
+    }
+
+    private fun flat(text: String) = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
 
     private fun lines(): List<String> = if (file.exists()) file.readLines() else emptyList()
 
     private fun write(entry: Entry) {
         file.parentFile?.mkdirs()
-        if (count < 0) count = lines().size
-        file.appendText("${entry.kind.mark}\t${entry.at}\t${entry.text}\n")
+        if (size < 0) size = if (file.exists()) file.length() else 0
+        val line = listOfNotNull(entry.category.name, entry.at.toString(), entry.text, entry.song?.id, entry.song?.name).joinToString("\t") + "\n"
+        file.appendText(line)
+        size += line.toByteArray().size
         // The file is cut back in steps, not at every line.
-        if (++count > limit + limit / 5) {
-            val kept = lines().takeLast(limit)
-            file.writeText(kept.joinToString("\n", postfix = "\n"))
-            count = kept.size
-        }
+        if (size > limit + limit / 10) cut()
+    }
+
+    private fun cut() {
+        var room = limit
+        val kept = lines().takeLastWhile { room -= it.toByteArray().size + 1; room >= 0 }
+        val next = File(file.path + ".new")
+        next.writeText(kept.joinToString("") { it + "\n" })
+        next.renameTo(file)
+        size = file.length()
     }
 
     private fun parse(line: String): Entry? {
-        val parts = line.split('\t', limit = 3)
-        if (parts.size != 3) return null
-        val kind = Kind.entries.firstOrNull { it.mark.toString() == parts[0] } ?: return null
-        return Entry(kind, parts[1].toLongOrNull() ?: return null, parts[2])
+        val parts = line.split('\t')
+        val category = Category.entries.firstOrNull { it.name == parts[0] } ?: return null
+        if (parts.size < 3) return null
+        val song = if (parts.size >= 5) Song(parts[3], parts[4]) else null
+        return Entry(category, parts[1].toLongOrNull() ?: return null, parts[2], song)
     }
 
     companion object {
+        const val SONG = "{song}"
+
+        fun song(track: Track) = Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
+
         /** The kinds of the error and of its causes, their messages, and where it arose. */
         fun describe(error: Throwable): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
@@ -66,15 +90,31 @@ class DebugLog(private val file: File, private val limit: Int = 1_000, private v
             return "$causes $frames".replace('\n', ' ').trim()
         }
 
-        /** The entries as lines of the report: the time of each, and the date when it changes. */
-        fun format(entries: List<Entry>): List<String> {
+        /**
+         * The entries as the lines that are shown and shared: the time, the category and the words of each, and the date where it changes. Songs are
+         * numbered in the order in which they appear, and named only when [names] is on.
+         */
+        fun format(entries: List<Entry>, names: Boolean): List<String> {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
             val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
+            val numbers = HashMap<String, Int>()
             var shown = ""
-            return entries.flatMap { entry ->
-                val date = day.format(Date(entry.at))
-                listOfNotNull(date.takeIf { it != shown }?.also { shown = it }, "${time.format(Date(entry.at))}  ${entry.text}")
+            val lines = ArrayList<String>(entries.size + 4)
+            for (entry in entries) {
+                val moment = Date(entry.at)
+                val date = day.format(moment)
+                if (date != shown) { shown = date; lines += date }
+                val song = entry.song?.let { song ->
+                    val number = "song #${numbers.getOrPut(song.id) { numbers.size + 1 }}"
+                    when {
+                        song.name.isEmpty() -> "$number (local file)"
+                        names -> "$number ${song.name}"
+                        else -> number
+                    }
+                }
+                lines += "${time.format(moment)} ${entry.category.name.padEnd(6)} ${if (song == null) entry.text else entry.text.replace(SONG, song)}"
             }
+            return lines
         }
     }
 }

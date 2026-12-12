@@ -91,7 +91,7 @@ fun MiniPlayer(state: PlaybackState, position: State<Long>, onOpen: () -> Unit, 
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(start = 10.dp, end = 2.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 TrackArtwork(track, null, Modifier.size(35.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
-                    TaggedTitle(track.title, track.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)), maxLines = 1)
+                    TaggedTitle(track.title, track.explicit, track.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)), maxLines = 1)
                     Text(if (state.noConnection) stringResource(R.string.error_no_connection) else if (state.error != null) stringResource(R.string.player_stopped) else track.artist, Modifier.padding(top = 2.dp),
                         fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -199,11 +199,25 @@ private fun PlayerHeading(track: Track, compact: Boolean, onAlbum: (Track) -> Un
     // A TIDAL track links to its album and its artist, as in TIDAL's own apps. A file on the device has neither page.
     val album = track.albumId.isNotBlank() && !track.isFile
     val artist = track.artistId.isNotBlank() && !track.isFile
-    TaggedTitle(track.title, track.ai, if (compact) AppFonts.title(34, 40) else AppFonts.title(48, 54), Modifier.fillMaxWidth().testTag("player-title").padding(top = if (compact) 8.dp else 12.dp)
+    TaggedTitle(track.title, track.explicit, track.ai, if (compact) AppFonts.title(34, 40) else AppFonts.title(48, 54), Modifier.fillMaxWidth().testTag("player-title").padding(top = if (compact) 8.dp else 12.dp)
         .then(if (album) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_album)) { onAlbum(track) } else Modifier), maxLines = 2)
     val openArtist = if (artist) Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.track_go_artist)) { onArtist(track) } else Modifier
     Text(track.artist, Modifier.padding(top = 6.dp, bottom = 18.dp).fillMaxWidth().testTag("player-artist").heightIn(min = 32.dp).then(openArtist),
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+/** The card of the next song in the full player. It is a preview: the button below has the count and is the only way to the queue. */
+@Composable
+fun NextInQueue(next: Track) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        TrackArtwork(next, null, Modifier.size(34.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            UpperLabel(stringResource(R.string.player_next_in_queue))
+            TaggedTitle(next.title, next.explicit, next.ai, androidx.compose.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp)), maxLines = 1)
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -250,18 +264,7 @@ private fun GalleryControls(state: AppState, vm: MainViewModel, onQueue: () -> U
         }
     }
     // The next track sits above the actions, so that the actions stay the lowest element of the screen.
-    if (!compact) player.queue.getOrNull(player.nextIndex)?.let { next ->
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // The card is a preview of the next song. The button below has the count and is the only way to the queue.
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(next, null, Modifier.size(34.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                UpperLabel(stringResource(R.string.player_next_in_queue))
-                Text(next.title, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
+    if (!compact) player.queue.getOrNull(player.nextIndex)?.let { NextInQueue(it) }
     val remaining by rememberSleepMinutes(state.sleepEndsAt)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary

@@ -224,8 +224,11 @@ class LocalPlaybackTest {
         compose.onAllNodesWithTag("nav-device").assertCountEquals(0)
         compose.onAllNodesWithTag("nav-search").assertCountEquals(0)
         compose.onNode(hasText("Search") and hasSetTextAction()).performTextInput("Night")
+        // On a small screen the result is below the fold, as it is for the listener.
+        compose.onNodeWithTag("device-list").performScrollToNode(hasText("Night Walk"))
         compose.onNodeWithText("Night Walk").assertIsDisplayed()
         screenshot("filter-local")
+        compose.onNodeWithTag("device-list").performScrollToNode(hasText("Add files"))
         compose.onNodeWithText("Add files").assertIsDisplayed()
         compose.onNodeWithText("Add folder").assertIsDisplayed()
         screenshot("downloads")

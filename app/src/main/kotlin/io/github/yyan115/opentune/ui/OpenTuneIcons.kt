@@ -79,7 +79,7 @@ object OpenTuneIcons {
     val PrivacyTip by lazy { glyph("Privacy", "M12 2.5L20 6V12C20 17 15.5 20.5 12 22C8.5 20.5 4 17 4 12V6Z M9 12L11.5 14.5L16 9.5") }
     val Description get() = Lyrics
     val Code by lazy { glyph("SourceCode", "M8 6L2 12L8 18 M16 6L22 12L16 18 M14 3L10 21") }
-    val Key by lazy { glyph("Key", "M12 8A5 5 0 1 1 2 8A5 5 0 0 1 12 8Z M11 11L21 21 M16 16L19 13 M19 19L22 16") }
+    val Lock by lazy { glyph("Lock", "M8 10.5V7.5A4 4 0 0 1 16 7.5V10.5 M6.5 10.5H17.5A1.5 1.5 0 0 1 19 12V19A1.5 1.5 0 0 1 17.5 20.5H6.5A1.5 1.5 0 0 1 5 19V12A1.5 1.5 0 0 1 6.5 10.5Z M12 14.5V16.5") }
     val Refresh by lazy { glyph("Refresh", "M20 9A8 8 0 0 0 6 5L3 8 M3 3V8H8 M4 15A8 8 0 0 0 18 19L21 16 M16 16H21V21") }
     val Edit by lazy { glyph("Edit", "M4 16L15.5 4.5L19.5 8.5L8 20H4Z M13 7L17 11 M14 21H21") }
     val RemoveCircleOutline by lazy { glyph("Remove", "M21 12A9 9 0 1 1 3 12A9 9 0 0 1 21 12Z M7 12H17") }

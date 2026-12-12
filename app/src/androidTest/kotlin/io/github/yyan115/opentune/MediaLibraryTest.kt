@@ -31,6 +31,7 @@ class MediaLibraryTest {
     private val app get() = context.applicationContext as OpenTuneApp
     private lateinit var browser: MediaBrowser
     private lateinit var track: Track
+    private var screen: androidx.test.core.app.ActivityScenario<MainActivity>? = null
 
     private fun <T> onMain(block: () -> ListenableFuture<T>): T {
         lateinit var future: ListenableFuture<T>
@@ -49,10 +50,13 @@ class MediaLibraryTest {
         instrumentation.context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
         track = Track("local:browse-test", "Night Walk", "Playback test", "Local audio checks", durationMs = 30_000, localUri = Uri.fromFile(file).toString())
         app.library.save(track); app.library.played(track)
+        // From Android 15 on, Android refuses audio focus to an app that is not on the screen and has no service in the foreground yet, which is
+        // what this test is before it plays. The app is on the screen, as it is when the listener has opened it.
+        if (android.os.Build.VERSION.SDK_INT >= 35) screen = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
         browser = onMain { MediaBrowser.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync() }
     }
 
-    @After fun disconnect() { instrumentation.runOnMainSync { browser.release() } }
+    @After fun disconnect() { instrumentation.runOnMainSync { browser.release() }; screen?.close() }
 
     @Test fun rootListsTheFoldersAndRecentTracksArePlayable() {
         val root = onMain { browser.getLibraryRoot(null) }.ok()

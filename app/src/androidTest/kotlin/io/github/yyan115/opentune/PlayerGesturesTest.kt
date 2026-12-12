@@ -47,9 +47,22 @@ class PlayerGesturesTest {
 
     private fun playerIsOpen() = compose.onAllNodesWithContentDescription("Close player").fetchSemanticsNodes().isNotEmpty()
 
-    /** A drag of the finger from the middle of the node of [tag] by [distance] pixels, which is negative upward. */
-    private fun dragVertically(tag: String, distance: Float, millis: Long) {
-        compose.onNodeWithTag(tag).performTouchInput { swipe(Offset(center.x, center.y), Offset(center.x, center.y + distance), millis) }
+    /**
+     * A drag of the finger from the middle of the node of [tag] by [distance] pixels, which is negative upward. With [rests], the finger stays where
+     * it is for a moment before it lifts, as it does when a listener lets go slowly. The speed of a drag is then none at the lift, whatever the
+     * timing of the injected events was. A slow emulator that stalls delivers the last events of a slow drag in a burst, which is a fast flick.
+     */
+    private fun dragVertically(tag: String, distance: Float, millis: Long, rests: Boolean = false) {
+        compose.onNodeWithTag(tag).performTouchInput {
+            if (!rests) swipe(Offset(center.x, center.y), Offset(center.x, center.y + distance), millis)
+            else {
+                val steps = 24
+                down(Offset(center.x, center.y))
+                repeat(steps) { moveBy(Offset(0f, distance / steps), millis / steps) }
+                advanceEventTime(150)
+                up()
+            }
+        }
         compose.waitForIdle()
     }
 
@@ -65,12 +78,12 @@ class PlayerGesturesTest {
     }
 
     @Test fun aShortSlowDragLetsTheFullPlayerFallBackToWhereItWas() {
-        dragVertically("mini-player", -screenHeight() * .15f, 900)
+        dragVertically("mini-player", -screenHeight() * .15f, 900, rests = true)
         compose.waitUntil(5_000) { !playerIsOpen() }
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         compose.onNodeWithTag("mini-player").performClick()
         compose.waitUntil(5_000) { playerIsOpen() }
-        dragVertically("player-cover", screenHeight() * .15f, 900)
+        dragVertically("player-cover", screenHeight() * .15f, 900, rests = true)
         compose.waitUntil(5_000) { playerIsOpen() }
         compose.onNodeWithTag("player-title").assertIsDisplayed()
     }

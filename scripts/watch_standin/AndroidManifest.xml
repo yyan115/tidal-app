@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A separate app that stands in for the app of a watch, and for an app that takes the sound. It is built by scripts/check_outside_events.sh.
+     It targets Android 14, because later targets may not take the sound from the background. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.yyan115.opentune.standin" android:versionCode="1" android:versionName="1">
+    <application android:label="Watch stand-in" android:hasCode="true">
+        <service android:name=".Listener" android:exported="true" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+    </application>
+</manifest>

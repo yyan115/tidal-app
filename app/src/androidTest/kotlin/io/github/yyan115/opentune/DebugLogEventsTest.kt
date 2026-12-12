@@ -1,0 +1,267 @@
+package io.github.yyan115.opentune
+
+import android.net.Uri
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.util.UnstableApi
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DebugLog.Category
+import io.github.yyan115.opentune.data.RequestLog
+import io.github.yyan115.opentune.ui.MainViewModel
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/**
+ * Each kind of line of the debug log comes from a real event: the test plays music, uses the controls, changes settings and the network, and reads
+ * what the app wrote. What another app or the hardware does is caused by scripts/check_outside_events.sh.
+ */
+@UnstableApi
+@RunWith(AndroidJUnit4::class)
+class DebugLogEventsTest {
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val app get() = compose.activity.application as OpenTuneApp
+    private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+    private var started = 0L
+    private lateinit var kept: io.github.yyan115.opentune.data.Settings
+
+    private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+    }
+
+    private fun songs(count: Int) = (1..count).map { number ->
+        val file = File(app.filesDir, "events-$number.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
+        Track("240000$number", "Quiet Name $number", "Quiet Artist", localUri = Uri.fromFile(file).toString(), durationMs = 30_000, replayGain = -6.0)
+            .also(app.library::save)
+    }
+
+    @Before fun begin() {
+        kept = app.settings.state.value
+        compose.runOnIdle { model.stopPlayback(); model.settings { it.copy(offline = true, welcomeDone = true, setupPending = false, normalization = "off", equalizer = false) } }
+        compose.waitUntil(10_000) { model.state.value.settings.offline }
+        started = System.currentTimeMillis()
+    }
+
+    /** The player keeps shuffle and repeat from one queue to the next, and for the tests that come after this one. */
+    private fun shuffleAndRepeatOff() {
+        if (model.state.value.playback.shuffle) {
+            compose.runOnIdle { model.toggleShuffle() }
+            compose.waitUntil(5_000) { !model.state.value.playback.shuffle }
+        }
+        while (model.state.value.playback.repeat != 0) {
+            val before = model.state.value.playback.repeat
+            compose.runOnIdle { model.toggleRepeat() }
+            compose.waitUntil(5_000) { model.state.value.playback.repeat != before }
+        }
+    }
+
+    @After fun end() {
+        shuffleAndRepeatOff()
+        compose.runOnIdle { model.stopPlayback(); model.setSleepTimer(0); app.settings.update { kept } }
+    }
+
+    private fun lines() = app.debugLog.entries().filter { it.at >= started }
+
+    private fun written(category: Category, words: String) {
+        val pattern = Regex(words)
+        val until = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < until) {
+            if (lines().any { it.category == category && pattern.containsMatchIn(it.text) }) return
+            Thread.sleep(200)
+        }
+        fail("No $category line with '$words' in:\n" + DebugLog.format(lines(), names = true).joinToString("\n"))
+    }
+
+    @Test fun playingAndTheControlsAreWrittenDownWithTheirReasons() {
+        val songs = songs(5)
+        compose.runOnIdle { model.play(songs) }
+        compose.waitUntil(25_000) { model.state.value.playback.playing }
+        shuffleAndRepeatOff()
+        written(Category.QUEUE, "^playing a new queue of 5 songs")
+        written(Category.QUEUE, "^the queue holds 5 songs$")
+        written(Category.CTRL, "^change the queue from the app$")
+        written(Category.CTRL, "^play or pause from the app$")
+        written(Category.AUDIO, "loads from its download$")
+        written(Category.PLAYER, "^now .*: the queue changed$")
+        written(Category.PLAYER, "^buffering, ")
+        written(Category.PLAYER, "^ready, ")
+        written(Category.PLAYER, "^sound starts at 0:0")
+        written(Category.AUDIO, "^decoder ")
+        written(Category.AUDIO, "^format audio/")
+        written(Category.AUDIO, "^output opened: .*, Downloaded, sent as (16|24) bit, through the mixer of Android, ")
+
+        compose.runOnIdle { model.togglePlay() }
+        written(Category.PLAYER, "^pause: asked by a button$")
+        written(Category.PLAYER, "^sound stops at ")
+        // The player says why it plays only when that changes, so the reason is looked for after a pause.
+        compose.runOnIdle { model.togglePlay() }
+        written(Category.PLAYER, "^play: asked by a button$")
+        compose.waitUntil(10_000) { model.state.value.playback.playing }
+        compose.runOnIdle { model.togglePlay() }
+        compose.waitUntil(10_000) { !model.state.value.playback.playing }
+        compose.runOnIdle { model.seek(12_000) }
+        written(Category.PLAYER, "^seek from 0:\\d\\d to 0:12$")
+        compose.runOnIdle { model.next() }
+        written(Category.CTRL, "^next from the app$")
+        written(Category.PLAYER, "^now .*: chosen or skipped to$")
+
+        compose.runOnIdle { model.toggleShuffle() }
+        written(Category.QUEUE, "^shuffle on$")
+        written(Category.QUEUE, "^shuffled the 3 songs to come")
+        compose.runOnIdle { model.toggleShuffle() }
+        written(Category.QUEUE, "^the order from before shuffle is back$")
+        compose.runOnIdle { model.toggleRepeat() }
+        written(Category.QUEUE, "^repeat one song$")
+        compose.runOnIdle { model.queue(songs[0]) }
+        written(Category.QUEUE, "^added to the queue: ")
+        compose.waitUntil(10_000) { model.state.value.playback.queue.size == 6 }
+        compose.runOnIdle { model.removeQueue(5) }
+        written(Category.QUEUE, "^removed from the queue: ")
+
+        compose.runOnIdle { model.settings { it.copy(normalization = "track") } }
+        written(Category.SET, "^normalization: off to track$")
+        written(Category.AUDIO, "^volume 0\\.50, normalization track$")
+        compose.runOnIdle { model.settings { it.copy(equalizer = true) } }
+        written(Category.SET, "^equalizer: off to on$")
+        written(Category.AUDIO, "^equalizer on$|^The equalizer")
+        compose.runOnIdle { model.setSleepTimer(15) }
+        written(Category.APP, "^sleep timer set to 15 min$")
+        compose.runOnIdle { model.clearQueue() }
+        written(Category.QUEUE, "^queue cleared$")
+
+        val text = DebugLog.format(lines(), names = false).joinToString("\n")
+        assertFalse("No name of a song without the switch:\n$text", text.contains("Quiet"))
+        assertFalse("No name of a file:\n$text", text.contains("events-") || text.contains("/data/"))
+    }
+
+    @Test fun aSongThatCannotPlayIsAnErrorWithTheDecisionThatFollows() {
+        val gone = Track("local:gone", "Gone", "Nobody", localUri = Uri.fromFile(File(app.filesDir, "not-there.flac")).toString(), durationMs = 30_000)
+        app.library.save(gone)
+        compose.runOnIdle { model.play(listOf(gone)) }
+        written(Category.ERROR, "^Playback error ERROR_CODE_IO_FILE_NOT_FOUND, which stays")
+        written(Category.PLAYER, "^stopping: no song after this one$")
+        assertFalse(DebugLog.format(lines(), names = true).joinToString("\n").contains("not-there"))
+    }
+
+    /** Whether the log gets a line of [category] that matches [words] within [seconds]. */
+    private fun seen(category: Category, words: String, seconds: Int): Boolean {
+        val pattern = Regex(words)
+        val until = System.currentTimeMillis() + seconds * 1_000L
+        while (System.currentTimeMillis() < until) {
+            if (lines().any { it.category == category && pattern.containsMatchIn(it.text) }) return true
+            Thread.sleep(200)
+        }
+        return false
+    }
+
+    /**
+     * Sets battery saving and waits for the line of the log. Android puts battery saving back at once while the phone is still thought to charge, so
+     * the phone is waited for to be unplugged, and the setting is made again when the change was lost.
+     */
+    private fun batterySaver(on: Boolean) {
+        val word = if (on) "on" else "off"
+        repeat(3) { attempt ->
+            if (on) {
+                shell("dumpsys battery unplug")
+                val until = System.currentTimeMillis() + 10_000
+                while (System.currentTimeMillis() < until && "AC powered: false" !in String(shell("dumpsys battery"))) Thread.sleep(250)
+            }
+            shell("settings put global low_power ${if (on) 1 else 0}")
+            if (seen(Category.APP, "^battery saver $word$", seconds = 8)) return
+            // The change was lost, so the opposite is set, and the next try makes the change anew.
+            shell("settings put global low_power ${if (on) 0 else 1}"); Thread.sleep(1_000)
+        }
+        written(Category.APP, "^battery saver $word$")
+    }
+
+    @Test fun leavingTheAppBatterySavingAndTheNetworkAreWrittenDown() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        written(Category.APP, "^left the screen$")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        written(Category.APP, "^on the screen$")
+        try {
+            batterySaver(on = true)
+            batterySaver(on = false)
+        } finally {
+            shell("settings put global low_power 0")
+            shell("dumpsys battery reset")
+        }
+        try {
+            shell("svc wifi disable")
+            shell("svc data disable")
+            written(Category.NET, "^no network$")
+            // The radio is given time to go down. Android 15 does not always bring Wi-Fi back after one that is switched on again at once.
+            Thread.sleep(5_000)
+            restoreNetwork()
+            written(Category.NET, "^Wi-Fi")
+        } finally { restoreNetwork() }
+    }
+
+    /** Whether the phone has a Wi-Fi network that Android found to reach the internet, waited for up to [seconds]. */
+    private fun wifiIsBack(seconds: Int): Boolean {
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val until = System.currentTimeMillis() + seconds * 1_000L
+        while (System.currentTimeMillis() < until) {
+            val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            if (capabilities != null && capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) &&
+                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return true
+            Thread.sleep(500)
+        }
+        return false
+    }
+
+    /**
+     * Puts the network back and waits for it, so that the tests after this one have a network. A switch that does not bring Wi-Fi back is made again,
+     * and a network that stays away fails this test, where the tests after it would fail for a reason that is not theirs.
+     */
+    private fun restoreNetwork() {
+        repeat(3) {
+            shell("svc wifi enable"); shell("svc data enable")
+            if (wifiIsBack(40)) return
+            shell("svc wifi disable"); Thread.sleep(5_000)
+        }
+        fail("The network did not come back after it was switched off")
+    }
+
+    @Test fun requestsAreWrittenDownAndNothingOfTheirParameters() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7"))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.start()
+        try {
+            // The client of the app writes a failed request with its host alone. A client that counts the server as TIDAL writes the path as well.
+            val tidal = OkHttpClient.Builder().addInterceptor(RequestLog({ app.debugLog }, service = { true })).retryOnConnectionFailure(false).build()
+            fun get(client: OkHttpClient, path: String) = runCatching { client.newCall(Request.Builder().url(server.url(path)).build()).execute().close() }
+            get(tidal, "/v1/users/183456789/favorites?countryCode=SG&query=hidden")
+            written(Category.TIDAL, "^GET /v1/users/\\{id\\}/favorites answered 200 in \\d+ ms$")
+            get(tidal, "/v1/tracks/42")
+            written(Category.TIDAL, "^GET /v1/tracks/\\{id\\} answered 429 in \\d+ ms, wait 7 s$")
+            get(tidal, "/v1/search?query=hidden")
+            written(Category.TIDAL, "^GET /v1/search failed after \\d+ ms: ")
+            compose.runOnIdle { model.settings { it.copy(offline = false) } }
+            compose.waitUntil(10_000) { !app.settings.state.value.offline }
+            get(app.http, "/cover/183456789.jpg")
+            written(Category.NET, "answered 404$")
+            val text = DebugLog.format(lines(), names = true).joinToString("\n")
+            listOf("183456789", "hidden", "countryCode", "SG", "cover/").forEach { assertFalse("$it is in:\n$text", text.contains(it)) }
+        } finally { server.shutdown() }
+    }
+}
