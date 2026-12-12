@@ -187,18 +187,27 @@ jobs:
             logcat/
 
   device-result:
-    name: Device tests
-    # The ruleset waits for this one check, so the Android versions and the parts can change without a change of the ruleset. A ruleset counts a
-    # job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs always, and it fails unless
-    # every part passed.
+    name: Android ${{ matrix.api }} device tests
+    # The ruleset waits for one check of each Android version, under this name, so the number of parts can change without a change of the
+    # ruleset. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs
+    # always, and it fails unless every part of its version passed.
     needs: device
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the results of the jobs of this run.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33, 36, "37.0"]
     steps:
-      - name: Every part of the device tests passed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every part of the device tests of this version passed
         env:
-          RESULT: ${{ needs.device.result }}
-        run: |
-          echo "Device tests: $RESULT"
-          [ "$RESULT" = success ]
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/device_result.sh ${{ matrix.api }} 3
