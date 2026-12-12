@@ -20,6 +20,7 @@ name: Release
 #      attests its provenance, installs the previous release on Android 10, 16 and 17 emulators, installs the new APK over it,
 #      starts both and fails when the app stops or logs a crash, and then creates a draft release with the APK and SHA256SUMS.
 #      Versions below 1.0.0 are marked as prereleases. A draft is invisible to downloaders and to the update check in the app.
+#      A draft of the same version from an earlier run is replaced.
 #   3. Download the APK from the draft, install it over the current version on a phone, check sign-in, playback and a download,
 #      and publish the draft on GitHub or with "gh release edit vX.Y.Z --draft=false".
 #
@@ -214,7 +215,12 @@ jobs:
           name: release-files
           path: release
       - name: Create the draft
+        # A draft of the same version from an earlier run is replaced. A published release is never touched here: the run stops at
+        # "Check the version" when the tag of the version exists, and only a draft is deleted.
         run: |
+          if [ "$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> /dev/null)" = "true" ]; then
+            gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          fi
           flags=()
           case "$VERSION" in 0.*) flags+=(--prerelease) ;; esac
           gh release create "v$VERSION" release/dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
