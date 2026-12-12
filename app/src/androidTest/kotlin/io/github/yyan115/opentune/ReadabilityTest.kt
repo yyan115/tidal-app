@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 abstract class ReadabilityTest(private val small: Boolean) {
     private val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(if (small) SmallScreen() else SmallScreen("1080x2400", "420")).around(compose)
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 

@@ -25,6 +25,7 @@ import java.io.File
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackFeaturesTest {
+    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
     @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var app: OpenTuneApp

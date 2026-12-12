@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 class LibraryActionsTest {
     private val fake = FakeTidal()
     private val screen = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
 
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
