@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.net.Uri
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -220,8 +221,10 @@ class ScreenTourTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("device-list").performScrollToNode(hasText("Glass Rooms"))
             picture("70-track-rows")
-            val y = compose.onNode(hasText("Glass Rooms")).fetchSemanticsNode().boundsInRoot.center.y
-            compose.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * .05f, y), androidx.compose.ui.geometry.Offset(width * .40f, y), 500) }
+            // The buttons behind a row have a fixed width, so the swipe has a fixed length. A share of the width of a tablet would be a long swipe.
+            val text = compose.onNode(hasText("Glass Rooms")).fetchSemanticsNode().boundsInRoot
+            val length = with(compose.density) { 126.dp.toPx() }
+            compose.onRoot().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(text.left, text.center.y), androidx.compose.ui.geometry.Offset(text.left + length, text.center.y), 500) }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty() }
             picture("71-track-row-swiped")
         } finally {

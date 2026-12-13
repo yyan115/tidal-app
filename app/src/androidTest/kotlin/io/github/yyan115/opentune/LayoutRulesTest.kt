@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -34,7 +35,8 @@ class LayoutRulesTest {
     private var density = 1f
 
     private fun problems(content: @androidx.compose.runtime.Composable () -> Unit): List<String> {
-        compose.setContent { density = LocalDensity.current.density; content() }
+        // The theme gives the sample texts a size. Compose reports the places of the letters of a text without a size on another scale.
+        compose.setContent { density = LocalDensity.current.density; MaterialTheme { content() } }
         compose.waitForIdle()
         return LayoutRules.problems(compose)
     }
@@ -63,7 +65,8 @@ class LayoutRulesTest {
     }
 
     @Test fun textBeyondTheEdgeOfTheScreenIsFound() {
-        val found = problems { Box(Modifier.fillMaxSize()) { Text("A text that starts near the right edge and runs beyond it", Modifier.offset(x = 250.dp)) } }
+        // The text starts a short way before the right edge of the screen, whatever the width of the screen is.
+        val found = problems { BoxWithConstraints(Modifier.fillMaxSize()) { Text("A text that starts near the right edge and runs beyond it", Modifier.offset(x = maxWidth - 60.dp), softWrap = false) } }
         assertTrue("A text outside the screen is reported: $found", found.any { it.startsWith("outside the screen") })
     }
 

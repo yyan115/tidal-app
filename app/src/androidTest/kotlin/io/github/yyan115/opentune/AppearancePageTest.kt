@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,7 +45,9 @@ class AppearancePageTest {
         val names = appThemes.map { compose.activity.getString(it.nameRes) }
         compose.onAllNodesWithText(names[0]).onFirst().assertExists()
         for (index in 1..appThemes.lastIndex) {
-            compose.onNodeWithTag("theme-pager").performTouchInput { swipe(Offset(width * .75f, centerY), Offset(width * .25f, centerY), 250) }
+            // A preview has a fixed width, so the swipe has a fixed length. Half the width of a tablet would pass more than one preview.
+            val length = with(compose.density) { 120.dp.toPx() }
+            compose.onNodeWithTag("theme-pager").performTouchInput { swipe(Offset(centerX + length / 2, centerY), Offset(centerX - length / 2, centerY), 250) }
             compose.waitForIdle()
             compose.onAllNodesWithText(names[index]).onFirst().assertExists()
             if (appThemes[index].id in setOf("cyberpunk", "paper", "gold")) screenshot("appearance-${appThemes[index].id}")

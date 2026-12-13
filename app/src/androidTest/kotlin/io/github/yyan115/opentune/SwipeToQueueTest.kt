@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,18 +52,31 @@ class SwipeToQueueTest {
         (tracks + playing).forEach { app.library.removeLocal(it.id) }
     }
 
-    /** Swipes the row of [title] from a share of the width of the screen to another one. */
-    private fun swipeRow(title: String, from: Float, to: Float) {
+    /**
+     * Swipes the row of [title] to the right by [distance], or over the whole width of the screen when no distance is given.
+     * The buttons behind a row have a fixed width, so a share of the width of a tablet would be a long swipe.
+     */
+    private fun swipeRow(title: String, distance: Dp? = null) {
         compose.onNodeWithTag("device-list").performScrollToNode(hasText(title))
-        val y = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot.center.y
-        compose.onRoot().performTouchInput { swipe(Offset(width * from, y), Offset(width * to, y), 500) }
+        val text = compose.onNode(hasText(title)).fetchSemanticsNode().boundsInRoot
+        val y = text.center.y
+        val length = distance?.let { with(compose.density) { it.toPx() } }
+        compose.onRoot().performTouchInput {
+            if (length == null) swipe(Offset(width * .03f, y), Offset(width * .97f, y), 500) else swipe(Offset(text.left, y), Offset(text.left + length, y), 500)
+        }
         compose.waitForIdle()
+    }
+
+    private companion object {
+        /** Past half of the two buttons, which are 176 dp wide together, and short of their end. */
+        val SHORT = 126.dp
+        val TOO_SHORT = 11.dp
     }
 
     private fun queue() = model.state.value.playback.queue.map(Track::title)
 
     @Test fun aShortSwipeShowsTheTwoButtonsAndAddToQueueAddsTheTrack() {
-        swipeRow("Swipe Alpha", .05f, .40f)
+        swipeRow("Swipe Alpha", SHORT)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Play next") and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText("Add to queue") and hasClickAction()).performClick()
@@ -70,26 +85,26 @@ class SwipeToQueueTest {
     }
 
     @Test fun thePlayNextButtonGoesAheadOfTheTracksAddedBefore() {
-        swipeRow("Swipe Alpha", .05f, .40f)
+        swipeRow("Swipe Alpha", SHORT)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Add to queue") and hasClickAction()).performClick()
         compose.waitUntil(5_000) { queue().size == 2 }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty() }
-        swipeRow("Swipe Beta", .05f, .40f)
+        swipeRow("Swipe Beta", SHORT)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasText("Play next") and hasClickAction()).performClick()
         compose.waitUntil(5_000) { queue() == listOf("Swipe Playing", "Swipe Beta", "Swipe Alpha") }
     }
 
     @Test fun aLongSwipePlaysTheTrackNextAndTheRowReturns() {
-        swipeRow("Swipe Gamma", .03f, .97f)
+        swipeRow("Swipe Gamma")
         compose.waitUntil(5_000) { queue() == listOf("Swipe Playing", "Swipe Gamma") }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Swipe Gamma").assertIsDisplayed()
     }
 
     @Test fun aTapOnAnOpenRowClosesItAndPlaysNothing() {
-        swipeRow("Swipe Beta", .05f, .40f)
+        swipeRow("Swipe Beta", SHORT)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Swipe Beta").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty() }
@@ -98,7 +113,7 @@ class SwipeToQueueTest {
     }
 
     @Test fun aSwipeThatStaysShortLeavesTheRowWhereItWas() {
-        swipeRow("Swipe Alpha", .05f, .08f)
+        swipeRow("Swipe Alpha", TOO_SHORT)
         assertEquals(0, compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().size)
         assertEquals(listOf("Swipe Playing"), queue())
     }

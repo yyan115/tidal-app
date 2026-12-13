@@ -30,6 +30,9 @@ class SectionActionsTest {
 
     @Test fun viewAllKeepsItsArrow() {
         open("home")
+        // On a wide screen the cover of the first card fills the screen, and the sections with "View all" start below it.
+        compose.waitUntil(10_000) { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("View all"))
         compose.waitUntil(10_000) { compose.onAllNodesWithText("View all").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasTestTag("section-arrow"), useUnmergedTree = true).assertCountEquals(compose.onAllNodesWithText("View all").fetchSemanticsNodes().size)
     }
