@@ -84,9 +84,12 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
         else -> R.string.repeats_error_large
     }
     val valid = error == null
-    // The entry scrolls into view when it appears, because on a small screen it starts below the options.
+    // The entry scrolls into view when it appears, because on a small screen it starts below the options. It does so again while the keyboard
+    // opens and when the line of the error appears, so that the keyboard covers neither the fields nor that line.
     val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) { requester.bringIntoView() }
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
+    LaunchedEffect(error) { snapshotFlow { keyboard.getBottom(density) }.collect { requester.bringIntoView() } }
     @Composable fun Field(value: String, onValue: (String) -> Unit, @StringRes label: Int, tag: String, modifier: Modifier) {
         OutlinedTextField(value, { input -> onValue(input.filter(Char::isDigit).take(5)); total()?.let(onChange) }, modifier.testTag(tag), label = { Text(stringResource(label), maxLines = 1) },
             singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -120,7 +123,8 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
     val excluded by produceState<List<MainViewModel.ExcludedTrack>?>(null, minutes, revision, now) { value = vm.excludedTracks(minutes) }
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().testTag("repeats-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+    // The list ends above the keyboard. The page already stands above the navigation bar, which the height of the keyboard includes.
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.navigationBars).imePadding().testTag("repeats-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Text(stringResource(if (state.signedIn) R.string.settings_repeats_text_tidal else R.string.settings_repeats_text), Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { UpperLabel(stringResource(R.string.repeats_window), Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) }
         items(RepeatWindow.presets.size) { index ->
