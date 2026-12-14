@@ -35,6 +35,15 @@ class SourceDepthTest {
         assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, data))
     }
 
+    @Test fun theSampleRateOfAFlacStreamInMp4ComesFromStreamInfoWhereTheContainerSaysZero() {
+        // TIDAL sends 24-bit songs as FLAC in MP4, whose rate field holds at most 65,535, so 96 kHz arrives as 0.
+        assertEquals(96_000, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 0, listOf(withMarker(streamInfo(24, rate = 96_000)))))
+        assertEquals(192_000, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 0, listOf(streamInfo(24, rate = 192_000))))
+        assertEquals(44_100, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 44_100, listOf(withMarker(streamInfo(16, rate = 44_100)))))
+        assertEquals("Without a STREAMINFO block the container's rate stands", 48_000, SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 48_000, emptyList()))
+        assertNull("A rate of 0 is never written as a rate", SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 0, emptyList()))
+    }
+
     @Test fun theBlockWithoutTheMarkerIsReadToo() {
         assertEquals(24, SourceDepth.bits(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, listOf(streamInfo(24))))
     }

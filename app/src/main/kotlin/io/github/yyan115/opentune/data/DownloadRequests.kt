@@ -33,7 +33,7 @@ object DownloadRequests {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(networkTypeFor(wifiOnly)).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, DownloadRetry.WAIT_SECONDS, TimeUnit.SECONDS)
             .addTag("audio-download").addTag("track:${track.id}").addTag(DownloadOrder.tag(order)).build()
-        (context.applicationContext as? OpenTuneApp)?.debugLog?.add(DebugLog.Category.DL, "queued ${DebugLog.SONG}, ${if (wifiOnly) "waits for Wi-Fi" else "any network"}", DebugLog.song(track))
+        (context.applicationContext as? OpenTuneApp)?.debugLog?.add(DebugLog.Category.DL, "download queued: ${if (wifiOnly) "Wi-Fi only" else "any network"}", DebugLog.song(track))
         WorkManager.getInstance(context).enqueueUniqueWork("download:${track.id}", policy, request)
     }
 

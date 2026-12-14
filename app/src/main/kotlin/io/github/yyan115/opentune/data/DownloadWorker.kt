@@ -61,13 +61,13 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         val track = JsonCodec.decodeTrack(JSONObject(encoded))
         title = track.title
         if (track.onDevice || app.library.get(track.id)?.onDevice == true) return@withContext Result.success()
-        if (app.settings.state.value.offline) { note(track, "waits: offline mode is on"); return@withContext Result.retry() }
+        if (app.settings.state.value.offline) { note(track, "download waiting: offline mode on"); return@withContext Result.retry() }
         setProgress(workDataOf(WAITING to true))
         waitForTurn()
         transfer.withLock { download(track) }
     }
 
-    private fun note(track: Track, text: String) = app.debugLog.add(DebugLog.Category.DL, "$text: ${DebugLog.SONG}", DebugLog.song(track))
+    private fun note(track: Track, text: String) = app.debugLog.add(DebugLog.Category.DL, text, DebugLog.song(track))
 
     /** Waits until every download that was queued before this one is finished. */
     private suspend fun waitForTurn() {
@@ -88,7 +88,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             enterForeground(track.title)
             val wanted = app.settings.state.value.quality
             val stream = app.tidal.stream(track.id, wanted)
-            note(track, "starts, asked ${DebugReport.quality(wanted)}, got ${stream.qualityLabel}")
+            note(track, "download started: asked ${DebugReport.quality(wanted)}, got ${stream.qualityLabel}")
             if (stream.dashManifest != null) {
                 // The segments arrive first, which is most of the work. Then they become one tagged audio file in the download folder.
                 val item = MediaItem.Builder().setUri(app.sources.manifestUri(stream)).setMimeType(MimeTypes.APPLICATION_MPD).build()
@@ -142,7 +142,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             app.library.recordDownloadFile(file.key, track.id)
             progress(100)
             DownloadRetry.forget(id)
-            note(track, "saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s")
+            note(track, "download saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s")
             Result.success()
         } catch (error: Exception) {
             temporary?.delete()
@@ -150,12 +150,12 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             dash?.let { runCatching { it.remove() } }
             if (dash != null) app.sources.offlineFile(track.id).delete()
             if (isStopped) {
-                note(track, "stopped at $lastProgress%" + if (android.os.Build.VERSION.SDK_INT >= 31) ", reason $stopReason of Android" else "")
+                note(track, "download stopped by Android at $lastProgress%" + if (android.os.Build.VERSION.SDK_INT >= 31) ": stop reason $stopReason" else "")
                 throw error
             }
-            if (app.settings.state.value.offline) { note(track, "paused: offline mode is on"); return Result.retry() }
+            if (app.settings.state.value.offline) { note(track, "download paused: offline mode on"); return Result.retry() }
             // A lost connection is not the end of a download. Android runs the work again, and only while the network of its rule is there.
-            if (DownloadRetry.passes(error) && DownloadRetry.another(id)) { note(track, "broke off at $lastProgress% with ${error.javaClass.simpleName}, will run again"); return Result.retry() }
+            if (DownloadRetry.passes(error) && DownloadRetry.another(id)) { note(track, "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying"); return Result.retry() }
             DownloadRetry.forget(id)
             app.debugLog.fault(Fault.DOWNLOAD_FAILED, "${downloadErrorCode(error)} at $lastProgress%", error, DebugLog.song(track))
             Result.failure(workDataOf("error" to downloadErrorCode(error)))

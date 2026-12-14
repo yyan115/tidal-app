@@ -100,12 +100,12 @@ class MainActivity : ComponentActivity() {
     private fun logOpening(incoming: Intent) {
         val link = incoming.dataString?.let(TidalLink::parse)
         (application as OpenTuneApp).debugLog.add(DebugLog.Category.APP, when {
-            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by a voice request"
-            link != null -> "opened with a TIDAL link to ${link.type.name.lowercase()}"
-            incoming.dataString?.let(SignInCallback::supported) == true -> "opened with the answer to a sign-in"
-            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from the download notification"
-            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from the recent apps"
-            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from the launcher"
+            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by voice request"
+            link != null -> "opened by TIDAL link: ${link.type.name.lowercase()}"
+            incoming.dataString?.let(SignInCallback::supported) == true -> "opened by sign-in answer"
+            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from download notification"
+            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from recent apps"
+            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from launcher"
             else -> "opened from a notification or another app"
         })
     }

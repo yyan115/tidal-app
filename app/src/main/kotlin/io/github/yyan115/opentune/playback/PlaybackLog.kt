@@ -31,21 +31,21 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
 
     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
         log.add(PLAYER, when (state) {
-            Player.STATE_BUFFERING -> "buffering, ${seconds(eventTime.totalBufferedDurationMs)} loaded"
-            Player.STATE_READY -> "ready, ${seconds(eventTime.totalBufferedDurationMs)} loaded"
-            Player.STATE_ENDED -> "the queue ended"
+            Player.STATE_BUFFERING -> "buffering: ${seconds(eventTime.totalBufferedDurationMs)} buffered"
+            Player.STATE_READY -> "ready: ${seconds(eventTime.totalBufferedDurationMs)} buffered"
+            Player.STATE_ENDED -> "queue ended"
             else -> "idle"
         })
     }
 
     override fun onPlayWhenReadyChanged(eventTime: AnalyticsListener.EventTime, playWhenReady: Boolean, reason: Int) {
         val why = when (reason) {
-            Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "asked by a button"
-            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "another app took the sound"
-            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "headphones were disconnected"
-            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "asked by a remote device"
-            Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "the song ended and the timer stops here"
-            Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "held for too long"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "user request"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "audio focus lost to another app"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "headphones disconnected"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "remote request"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "end of song, sleep timer"
+            Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "suppressed too long"
             else -> "reason $reason"
         }
         log.add(PLAYER, "${if (playWhenReady) "play" else "pause"}: $why")
@@ -53,26 +53,26 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
 
     override fun onPlaybackSuppressionReasonChanged(eventTime: AnalyticsListener.EventTime, playbackSuppressionReason: Int) {
         log.add(PLAYER, when (playbackSuppressionReason) {
-            Player.PLAYBACK_SUPPRESSION_REASON_NONE -> "no longer held"
-            Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS -> "held: another app plays a short sound"
-            Player.PLAYBACK_SUPPRESSION_REASON_UNSUITABLE_AUDIO_OUTPUT -> "held: no output that may play"
-            else -> "held: reason $playbackSuppressionReason"
+            Player.PLAYBACK_SUPPRESSION_REASON_NONE -> "suppression ended"
+            Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS -> "suppressed: short sound of another app"
+            Player.PLAYBACK_SUPPRESSION_REASON_UNSUITABLE_AUDIO_OUTPUT -> "suppressed: unsuitable output"
+            else -> "suppressed: reason $playbackSuppressionReason"
         })
     }
 
     override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) {
-        log.add(PLAYER, "${if (isPlaying) "sound starts" else "sound stops"} at ${time(eventTime.currentPlaybackPositionMs)} of ${DebugLog.SONG}", song(eventTime))
+        log.add(PLAYER, "${if (isPlaying) "sound starts" else "sound stops"} at ${time(eventTime.currentPlaybackPositionMs)}", song(eventTime))
     }
 
     override fun onMediaItemTransition(eventTime: AnalyticsListener.EventTime, mediaItem: MediaItem?, reason: Int) {
         if (mediaItem == null) return
         val why = when (reason) {
-            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "the one before ended"
-            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "chosen or skipped to"
-            Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> "repeated"
-            else -> "the queue changed"
+            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "previous song ended"
+            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "selected or skipped to"
+            Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> "repeat"
+            else -> "queue changed"
         }
-        log.add(PLAYER, "now ${DebugLog.SONG}: $why", songOf(mediaItem))
+        log.add(PLAYER, "now playing: $why", songOf(mediaItem))
     }
 
     override fun onPositionDiscontinuity(eventTime: AnalyticsListener.EventTime, oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -81,7 +81,7 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
     }
 
     override fun onRepeatModeChanged(eventTime: AnalyticsListener.EventTime, repeatMode: Int) {
-        log.add(QUEUE, "repeat ${when (repeatMode) { Player.REPEAT_MODE_ONE -> "one song"; Player.REPEAT_MODE_ALL -> "the queue"; else -> "off" }}")
+        log.add(QUEUE, "repeat ${when (repeatMode) { Player.REPEAT_MODE_ONE -> "one"; Player.REPEAT_MODE_ALL -> "all"; else -> "off" }}")
     }
 
     override fun onShuffleModeChanged(eventTime: AnalyticsListener.EventTime, shuffleModeEnabled: Boolean) {
@@ -92,20 +92,23 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
         val count = eventTime.timeline.windowCount
         if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || count == queued) return
         queued = count
-        log.add(QUEUE, "the queue holds $count ${if (count == 1) "song" else "songs"}")
+        log.add(QUEUE, "queue: $count ${if (count == 1) "song" else "songs"}")
     }
 
     override fun onAudioDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
-        log.add(AUDIO, "decoder $decoderName")
+        log.add(AUDIO, "decoder: $decoderName", song(eventTime))
     }
 
     override fun onAudioInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
-        log.add(AUDIO, listOfNotNull("format ${format.sampleMimeType}", format.sampleRate.takeIf { it != Format.NO_VALUE }?.let { "$it Hz" },
-            format.channelCount.takeIf { it != Format.NO_VALUE }?.let { "$it channels" }, format.bitrate.takeIf { it != Format.NO_VALUE }?.let { "${it / 1000} kbps" }).joinToString(", "))
+        val rate = SourceDepth.sampleRate(format.sampleMimeType, format.sampleRate, format.initializationData)
+        val bits = SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
+        log.add(AUDIO, "input format: " + listOfNotNull(format.sampleMimeType, bits?.let { "$it-bit" }, rate?.let { "$it Hz" },
+            format.channelCount.takeIf { it != Format.NO_VALUE }?.let { "$it channels" }, format.bitrate.takeIf { it != Format.NO_VALUE }?.let { "${it / 1000} kbps" },
+            format.containerMimeType?.let { "in $it" }).joinToString(", "), song(eventTime))
     }
 
     override fun onAudioUnderrun(eventTime: AnalyticsListener.EventTime, bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {
-        log.add(AUDIO, "the output ran dry: buffer $bufferSizeMs ms, last filled $elapsedSinceLastFeedMs ms before")
+        log.add(AUDIO, "underrun: buffer $bufferSizeMs ms, last write $elapsedSinceLastFeedMs ms before", song(eventTime))
     }
 
     override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) = log.fault(Fault.OUTPUT_ERROR, null, audioSinkError, song(eventTime))
@@ -113,7 +116,7 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
     override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) = log.fault(Fault.DECODER_ERROR, null, audioCodecError, song(eventTime))
 
     override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean) {
-        if (!wasCanceled) log.add(PLAYER, "loading from ${loadEventInfo.uri.host ?: "the device"} failed: ${error.javaClass.simpleName}")
+        if (!wasCanceled) log.fault(Fault.LOAD_FAILED, "from ${loadEventInfo.uri.host ?: "the device"}: ${error.javaClass.simpleName}${error.message?.let { " ($it)" }.orEmpty()}", song = song(eventTime))
     }
 
     private fun seconds(ms: Long) = String.format(Locale.ROOT, "%.1f s", ms / 1000.0)

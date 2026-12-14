@@ -402,7 +402,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Opens what a link of TIDAL names. A song opens its album and plays. */
     /** Opens the item of a link. A link that is still loading gives way to the next one, so that a slow answer cannot open over a later link. */
     fun openLink(link: TidalLink) {
-        app.debugLog.add(Category.APP, "loading the ${link.type.name.lowercase()} of a link")
+        app.debugLog.add(Category.APP, "link opened: ${link.type.name.lowercase()}")
         linkJob?.cancel()
         linkJob = viewModelScope.launch { load(link) }
     }
@@ -500,10 +500,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tracks = AiContent.playable(list, aiAllowed)
         preferences.edit().putString("source", source).apply()
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
-        val player = controller ?: run { app.debugLog.add(Category.QUEUE, "not started: the player is not ready"); notify(app.getString(R.string.notify_service_starting)); return }
+        val player = controller ?: run { app.debugLog.add(Category.QUEUE, "play request dropped: player not connected"); notify(app.getString(R.string.notify_service_starting)); return }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
-        app.debugLog.add(Category.QUEUE, "playing a new queue of ${tracks.size} songs" +
-            (if (tracks.size < list.size) ", ${list.size - tracks.size} AI songs left out" else "") + ", starting with ${DebugLog.SONG}", DebugLog.song(list[start]))
+        app.debugLog.add(Category.QUEUE, "new queue: ${tracks.size} songs" +
+            (if (tracks.size < list.size) ", ${list.size - tracks.size} AI songs left out" else "") + ", starting with this song", DebugLog.song(list[start]))
         if (shuffle != null && player.shuffleModeEnabled != shuffle) player.shuffleModeEnabled = shuffle
         val shuffled = shuffle ?: player.shuffleModeEnabled
         // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
@@ -560,19 +560,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val player = controller ?: return
         if (player.mediaItemCount == 0) { play(listOf(track)); return }
         // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after the tracks that were added before it.
-        app.debugLog.add(Category.QUEUE, "${if (next) "play next" else "added to the queue"}: ${DebugLog.SONG}", DebugLog.song(track))
+        app.debugLog.add(Category.QUEUE, if (next) "queued to play next" else "added to queue", DebugLog.song(track))
         player.addMediaItem(QueueOrder.insertIndex(player.manualMarks(), player.currentMediaItemIndex, next), app.sources.unresolved(track, manual = true))
         notify(app.getString(if (next) R.string.notify_plays_next else R.string.notify_added_queue))
     }
     fun removeQueue(index: Int) {
-        ui.value.playback.queue.getOrNull(index)?.let { app.debugLog.add(Category.QUEUE, "removed from the queue: ${DebugLog.SONG}", DebugLog.song(it)) }
+        ui.value.playback.queue.getOrNull(index)?.let { app.debugLog.add(Category.QUEUE, "removed from queue", DebugLog.song(it)) }
         controller?.removeMediaItem(index)
     }
     fun moveQueue(from: Int, to: Int) { controller?.let { if (to in 0 until it.mediaItemCount) it.moveMediaItem(from, to) } }
     fun jumpTo(index: Int) { controller?.let { it.seekToDefaultPosition(index); it.play() } }
     fun clearQueue() { app.debugLog.add(Category.QUEUE, "queue cleared"); controller?.clearMediaItems() }
     /** Stops playback and empties the queue, which hides the mini player. */
-    fun stopPlayback() { app.debugLog.add(Category.QUEUE, "playback closed and the queue cleared"); controller?.let { it.stop(); it.clearMediaItems() } }
+    fun stopPlayback() { app.debugLog.add(Category.QUEUE, "playback stopped: queue cleared"); controller?.let { it.stop(); it.clearMediaItems() } }
 
     fun favorite(track: Track) = viewModelScope.launch {
         val previous = ui.value.favorites.any { it.id == track.id }
@@ -678,7 +678,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun cancelDownload(work: WorkInfo) {
         val track = ui.value.downloadTracks[trackIdOf(work)]
-        app.debugLog.add(Category.DL, "cancelled by the listener", track?.let(DebugLog::song))
+        app.debugLog.add(Category.DL, "download cancelled by user", track?.let(DebugLog::song))
         WorkManager.getInstance(app).cancelWorkById(work.id)
     }
 
@@ -856,7 +856,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             last.isFile -> "the last song is a local file"
             else -> null
         }
-        if (stays != null) { app.debugLog.add(Category.QUEUE, "no similar music added: $stays"); return }
+        if (stays != null) { app.debugLog.add(Category.QUEUE, "autoplay skipped: $stays"); return }
         viewModelScope.launch {
             val known = state.playback.queue.map(Track::id).toSet()
             val similar = try { fresh(playable(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, "autoplay") }

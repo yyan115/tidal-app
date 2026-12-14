@@ -18,6 +18,15 @@ object SourceDepth {
         else -> null
     }
 
+    /**
+     * The sample rate of a source. A FLAC stream inside MP4, as TIDAL sends 24-bit songs, has a rate field in its container that holds at most
+     * 65,535, so a rate such as 96 kHz is written there as 0. The STREAMINFO block of FLAC always holds the real rate, and it is read first.
+     */
+    fun sampleRate(mimeType: String?, containerRate: Int, initializationData: List<ByteArray>): Int? {
+        val fromFlac = if (mimeType == MimeTypes.AUDIO_FLAC) initializationData.firstNotNullOfOrNull(::flacRate) else null
+        return fromFlac ?: containerRate.takeIf { it > 0 }
+    }
+
     fun isHighResolution(mimeType: String?, pcmEncoding: Int, initializationData: List<ByteArray>) = (bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16
 
     private fun rawBits(encoding: Int): Int? = when (encoding) {
@@ -38,6 +47,18 @@ object SourceDepth {
         val high = data[start + 12].toInt() and 0x01
         val low = (data[start + 13].toInt() and 0xF0) ushr 4
         return ((high shl 4) or low) + 1
+    }
+
+    private fun flacStart(data: ByteArray): Int? = when {
+        data.size >= 42 && data[0] == 0x66.toByte() && data[1] == 0x4C.toByte() && data[2] == 0x61.toByte() && data[3] == 0x43.toByte() -> 8
+        data.size == 34 -> 0
+        else -> null
+    }
+
+    private fun flacRate(data: ByteArray): Int? {
+        val start = flacStart(data) ?: return null
+        val rate = ((data[start + 10].toInt() and 0xFF) shl 12) or ((data[start + 11].toInt() and 0xFF) shl 4) or ((data[start + 12].toInt() and 0xF0) ushr 4)
+        return rate.takeIf { it > 0 }
     }
 
     /** The cookie of ALAC: 4 bytes frame length, 1 byte compatible version, then the bit depth. */

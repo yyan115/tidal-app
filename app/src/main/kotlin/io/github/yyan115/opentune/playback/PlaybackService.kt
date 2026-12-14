@@ -132,7 +132,7 @@ class PlaybackService : MediaLibraryService() {
             val error = player.playerError ?: return
             if (isTransient(error)) {
                 android.util.Log.i("OpenTune", "Network is back, preparing the player again")
-                app.debugLog.add(Category.PLAYER, "the network is back, trying the song again")
+                app.debugLog.add(Category.PLAYER, "network back: retrying song")
                 backoff.reset(); player.prepare()
             }
         }
@@ -251,16 +251,16 @@ class PlaybackService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
                 if (controller.packageName != packageName && !controller.isTrusted && !hasNotificationAccess(controller)) {
-                    app.debugLog.add(Category.CTRL, "refused ${who(session, controller)}: Android does not trust it to control media")
+                    app.debugLog.add(Category.CTRL, "controller refused: ${who(session, controller)}, not trusted by Android")
                     return MediaSession.ConnectionResult.reject()
                 }
-                app.debugLog.add(Category.CTRL, "${who(session, controller)} connected")
+                app.debugLog.add(Category.CTRL, "controller connected: ${who(session, controller)}")
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(PlaybackCommands.SleepTimer).add(PlaybackCommands.Reshuffle).build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
             }
 
             override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-                app.debugLog.add(Category.CTRL, "${who(session, controller)} disconnected")
+                app.debugLog.add(Category.CTRL, "controller disconnected: ${who(session, controller)}")
             }
 
             @Deprecated("Media3 asks here before a command runs, which is where it is written down")
@@ -329,7 +329,7 @@ class PlaybackService : MediaLibraryService() {
                             else listOf(tree.resolve(item))
                         }
                     }
-                    if (controller.packageName != packageName) app.debugLog.add(Category.CTRL, "${who(mediaSession, controller)} asked for music, ${expanded.size} songs found")
+                    if (controller.packageName != packageName) app.debugLog.add(Category.CTRL, "music requested by ${who(mediaSession, controller)}: ${expanded.size} songs")
                     result.set(expanded.toMutableList())
                 }
                 return result
@@ -350,9 +350,9 @@ class PlaybackService : MediaLibraryService() {
         val recent = if (minutes > 0) app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L) else emptySet()
         val upcoming = orderBeforeShuffle.subList(first, count)
         val held = first - player.currentMediaItemIndex - 1
-        app.debugLog.add(Category.QUEUE, "shuffled the ${upcoming.size} songs to come" +
-            (if (held > 0) ", $held added by hand stay first" else "") +
-            (if (minutes > 0) ", ${upcoming.count { it.mediaId in recent }} played in the last $minutes min moved to the end" else ""))
+        app.debugLog.add(Category.QUEUE, "shuffle: ${upcoming.size} upcoming songs reordered" +
+            (if (held > 0) ", $held added by hand kept first" else "") +
+            (if (minutes > 0) ", ${upcoming.count { it.mediaId in recent }} played in the last $minutes min moved to end" else ""))
         player.replaceMediaItems(first, count, RepeatPolicy.deferRecent(upcoming.shuffled(), { it.mediaId }, recent))
     }
 
@@ -366,7 +366,7 @@ class PlaybackService : MediaLibraryService() {
         orderBeforeShuffle = emptyList()
         val count = player.mediaItemCount
         if (original.isEmpty() || count == 0) return
-        app.debugLog.add(Category.QUEUE, "the order from before shuffle is back")
+        app.debugLog.add(Category.QUEUE, "shuffle off: original order restored")
         val positions = HashMap<String, ArrayDeque<Int>>()
         original.forEachIndexed { position, item -> positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position) }
         val queue = (0 until count).map(player::getMediaItemAt)
@@ -412,7 +412,7 @@ class PlaybackService : MediaLibraryService() {
         val before = player.mediaItemCount
         try { player.removeAiItems() } finally { removingAiItems = false }
         val removed = before - player.mediaItemCount
-        if (removed > 0) app.debugLog.add(Category.QUEUE, "$removed AI songs taken out, as AI content is off")
+        if (removed > 0) app.debugLog.add(Category.QUEUE, "$removed AI songs removed: AI content off")
     }
 
     private fun loggedSong(item: MediaItem): DebugLog.Song = trackOf(item)?.let(DebugLog::song) ?: DebugLog.Song(item.mediaId, "(no details)")
@@ -643,11 +643,11 @@ class PlaybackService : MediaLibraryService() {
                 val endsAt = System.currentTimeMillis() + minutes * 60_000L
                 extras.putLong(PlaybackCommands.EXTRA_ENDS_AT, endsAt)
                 app.debugLog.add(Category.APP, "sleep timer set to $minutes min")
-                sleepJob = scope.launch { delay(minutes * 60_000L); app.debugLog.add(Category.APP, "sleep timer ended, pausing"); player.pause(); clearSleepTimer() }
+                sleepJob = scope.launch { delay(minutes * 60_000L); app.debugLog.add(Category.APP, "sleep timer ended: paused"); player.pause(); clearSleepTimer() }
             }
             endOfTrack -> {
                 sleepAtTrackEnd = true; player.pauseAtEndOfMediaItems = true
-                app.debugLog.add(Category.APP, "sleep timer set to the end of the song")
+                app.debugLog.add(Category.APP, "sleep timer set to end of song")
                 extras.putBoolean(PlaybackCommands.EXTRA_AT_TRACK_END, true)
             }
         }
@@ -674,7 +674,7 @@ class PlaybackService : MediaLibraryService() {
         listenedTrack = null; listenedMs = 0
         val needed = if (track.durationMs > 0) minOf(track.durationMs / 2, 240_000L).coerceAtLeast(30_000L) else 30_000L
         if (listened < needed) return
-        app.debugLog.add(Category.PLAYER, "counted as played after ${listened / 1000} s: ${DebugLog.SONG}", DebugLog.song(track))
+        app.debugLog.add(Category.PLAYER, "counted as played after ${listened / 1000} s", DebugLog.song(track))
         scope.launch(Dispatchers.IO) {
             runCatching { app.library.recordPlay(track, listened, startedAt) }
             runCatching { DownloadRequests.afterPlay(app, track) }
@@ -687,7 +687,7 @@ class PlaybackService : MediaLibraryService() {
         if (player.mediaItemCount > 0) saveQueue(wait = true)
         val current = session?.player
         val stops = current == null || !current.playWhenReady || current.mediaItemCount == 0
-        app.debugLog.add(Category.APP, "removed from the recent apps, playback ${if (stops) "stops" else "goes on"}")
+        app.debugLog.add(Category.APP, "removed from recent apps: playback ${if (stops) "stops" else "continues"}")
         if (stops) stopSelf()
     }
     override fun onDestroy() {
@@ -768,11 +768,11 @@ class PlaybackService : MediaLibraryService() {
     /** A track that cannot play, such as one that was removed, is skipped, so that the queue goes on with the next track. */
     private fun skipUnplayable() {
         if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) {
-            app.debugLog.add(Category.PLAYER, if (skipped >= MAX_SKIPPED) "stopping: $skipped songs in a row could not play" else "stopping: no song after this one")
+            app.debugLog.add(Category.PLAYER, if (skipped >= MAX_SKIPPED) "playback stopped: $skipped songs in a row failed" else "playback stopped: no next song")
             return
         }
         skipped++
-        app.debugLog.add(Category.PLAYER, "going to the next song, $skipped skipped in a row")
+        app.debugLog.add(Category.PLAYER, "skipping to next song: $skipped skipped in a row")
         android.util.Log.i("OpenTune", "Skipping a track that cannot play ($skipped in a row)")
         player.seekToNextMediaItem()
         player.prepare()
@@ -786,15 +786,15 @@ class PlaybackService : MediaLibraryService() {
         retryJob?.cancel()
         val wait = backoff.next() ?: run {
             android.util.Log.i("OpenTune", "Retry stopped: every try is used")
-            app.debugLog.add(Category.PLAYER, "no more tries for this song")
+            app.debugLog.add(Category.PLAYER, "retries used up")
             return
         }
-        app.debugLog.add(Category.PLAYER, "next try in ${wait / 1000} s")
+        app.debugLog.add(Category.PLAYER, "retry in ${wait / 1000} s")
         retryJob = scope.launch {
             delay(wait)
             if (player.playerError == null || !player.playWhenReady) {
                 android.util.Log.i("OpenTune", "Retry stopped: error=${player.playerError != null} playWhenReady=${player.playWhenReady}")
-                app.debugLog.add(Category.PLAYER, "try dropped: ${if (player.playerError == null) "the song plays again" else "paused meanwhile"}")
+                app.debugLog.add(Category.PLAYER, "retry dropped: ${if (player.playerError == null) "song playing again" else "paused"}")
                 return@launch
             }
             android.util.Log.i("OpenTune", "Retrying playback after ${wait / 1000} s")
