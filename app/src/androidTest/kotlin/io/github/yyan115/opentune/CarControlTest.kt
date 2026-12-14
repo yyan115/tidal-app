@@ -42,9 +42,7 @@ class CarControlTest {
         }
         val future = MediaController.Builder(context, SessionToken(context, ComponentName(context, PlaybackService::class.java))).buildAsync()
         player = future.get(20, java.util.concurrent.TimeUnit.SECONDS)
-        car.allow()
-        // Android binds the stand-in a moment after access is given.
-        await("the stand-in answers") { car.send("who") != null }
+        car.connect()
     }
 
     @After fun disconnect() {
