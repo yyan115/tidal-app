@@ -72,6 +72,12 @@ private val ArtworkRetryDelays = listOf(2_000L, 5_000L, 12_000L)
 val MAX_CONTENT_WIDTH = 600.dp
 
 /**
+ * A size of the layout in whole dp, as Android gives the size of a screen. A size in pixels turned into dp can fall a fraction short, such as
+ * 599.99 dp on a screen 600 dp wide, and a breakpoint at 600 dp would then take the screen for a narrower one.
+ */
+fun Dp.wholeDp(): Dp = value.roundToInt().dp
+
+/**
  * A cover picture. A load that fails is requested again after two, five and twelve seconds.
  * When the device regains a network, the schedule starts again at once, because a request made while it was away fails.
  * A [large] picture asks for the larger copy of a TIDAL cover. If that copy cannot be loaded, the standard copy takes its place at once

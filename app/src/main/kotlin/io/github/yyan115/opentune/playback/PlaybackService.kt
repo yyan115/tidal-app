@@ -591,7 +591,7 @@ class PlaybackService : MediaLibraryService() {
         synchronized(playedFrames) { playedFrames.clear() }
         PlaybackPath.change { it.copy(outputBits = bitsOf(opened.encoding), outputRate = opened.sampleRate, bitPerfect = opened.bitPerfect != null) }
         val item = audioRenderer?.song ?: player.currentMediaItem
-        val routed = opened.output.audioTrack()?.routedDevice?.let { DebugReport.device(it.type, it.productName) }
+        val routed = opened.output.audioTrack()?.let(OutputReads::device)
         Handler(Looper.getMainLooper()).post {
             describeDevice()
             val path = PlaybackPath.state.value ?: return@post
@@ -615,9 +615,7 @@ class PlaybackService : MediaLibraryService() {
     private fun outputReport(): String {
         val track = lastOutput?.output?.audioTrack() ?: return "no output details"
         val frames = synchronized(playedFrames) { if (playedFrames.size >= 2) playedFrames.last() - playedFrames.first() else null }
-        val device = track.routedDevice?.let { DebugReport.device(it.type, it.productName) } ?: "no device"
-        val state = when (track.playState) { android.media.AudioTrack.PLAYSTATE_PLAYING -> "playing"; android.media.AudioTrack.PLAYSTATE_PAUSED -> "paused"; else -> "stopped" }
-        return listOfNotNull(frames?.let { "$it frames played in ${playedFrames.size - 1} s" }, "${track.underrunCount} underruns", "routed to $device", "track $state").joinToString(", ")
+        return listOfNotNull(frames?.let { "$it frames played in ${playedFrames.size - 1} s" }, OutputReads.report(track)).joinToString(", ")
     }
 
     private fun bitsOf(encoding: Int): Int? = when (encoding) {
@@ -634,8 +632,8 @@ class PlaybackService : MediaLibraryService() {
         val now = SystemClock.elapsedRealtime()
         // The position of the player, and not the one that the output reports, which wanders while the output stands still.
         stall.moved(player.currentPosition * 1_000, now)
-        if (playing) lastOutput?.output?.audioTrack()?.let { track ->
-            synchronized(playedFrames) { playedFrames.addLast(track.playbackHeadPosition.toLong() and 0xFFFFFFFFL); while (playedFrames.size > 6) playedFrames.removeFirst() }
+        if (playing) lastOutput?.output?.audioTrack()?.let(OutputReads::playedFrames)?.let { frames ->
+            synchronized(playedFrames) { playedFrames.addLast(frames); while (playedFrames.size > 6) playedFrames.removeFirst() }
         }
         if (!stall.stalled(playing, now)) return
         stall.reset(now)

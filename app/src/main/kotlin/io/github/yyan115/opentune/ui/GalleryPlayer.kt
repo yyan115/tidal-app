@@ -144,10 +144,12 @@ fun NowPlayingScreen(state: AppState, vm: MainViewModel, sheet: PlayerSheet, onC
             color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 val large = LocalDensity.current.fontScale > 1.3f
-                val landscape = maxWidth > maxHeight && maxWidth >= 480.dp && !large
+                val width = maxWidth.wholeDp()
+                val height = maxHeight.wholeDp()
+                val landscape = width > height && width >= 480.dp && !large
                 // The controls stay at the bottom of the screen. Only a very short screen scrolls the whole page.
-                val scrolling = maxHeight < 480.dp || (large && maxHeight < 700.dp)
-                val dense = maxHeight < 700.dp || large
+                val scrolling = height < 480.dp || (large && height < 700.dp)
+                val dense = height < 700.dp || large
                 val landscapeArtworkSize = minOf(maxHeight - 100.dp, maxWidth * .35f)
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -85,6 +85,9 @@ class FastScrollTest {
         list(500)
         compose.onNodeWithTag("list").performTouchInput { swipeUp() }
         compose.waitUntil(3_000) { thumbShown() }
+        // The swipe moves the list further on a taller screen, so the list goes back to its top and the thumb starts there on every screen.
+        compose.runOnIdle { kotlinx.coroutines.runBlocking { state.scrollToItem(0) } }
+        compose.waitUntil(3_000) { thumbShown() && state.firstVisibleItemIndex == 0 }
         val height = compose.onNodeWithTag("fast-scroll").fetchSemanticsNode().size.height.toFloat()
         compose.onNodeWithTag("fast-scroll-thumb").performTouchInput {
             down(center)

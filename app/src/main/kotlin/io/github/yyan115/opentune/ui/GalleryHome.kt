@@ -83,7 +83,7 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
                 // A phone held upright shows the cover across the screen. A wider space, such as a tablet, an open foldable, a phone on its side or
                 // a window beside another app, shows the cover beside the title, so that the cover does not fill the screen and Home shows more.
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val space = maxWidth
+                    val space = maxWidth.wholeDp()
                     if (space >= MEDIUM_WIDTH) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         // The cover takes at most a third of the height of the screen, so a phone on its side keeps room below it.

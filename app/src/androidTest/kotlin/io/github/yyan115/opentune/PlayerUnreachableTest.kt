@@ -15,6 +15,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.PlaybackService
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlayerUnreachableTest {
+    @get:Rule val cleanup = LibraryCleanup()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val service get() = ComponentName(app, PlaybackService::class.java)
@@ -77,7 +79,6 @@ class PlayerUnreachableTest {
         } finally {
             app.packageManager.setComponentEnabledSetting(service, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP)
             instrumentation.runOnMainSync { playing.release() }
-            app.library.writableDatabase.delete("tracks", "id=?", arrayOf("local:unreachable"))
         }
         // The service starts again once it is turned on.
         connect()
