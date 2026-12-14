@@ -8,12 +8,12 @@ It places the longest tests first, each in the part with the least time so far.
 The file it writes, app/src/androidTest/assets/device-test-parts.json, is read on the device by DeviceTestParts. A test that the file does not name,
 such as a new one, goes to a part by a checksum of its name, so every test belongs to exactly one part.
 
-To refresh the file after the tests have changed:
-    gh run download RUN_ID -p 'android-*-results' -D /tmp/results
-    scripts/split_device_tests.py 4 /tmp/results > app/src/androidTest/assets/device-test-parts.json
+To refresh the file after the tests have changed, from one or more check runs:
+    gh run download RUN_ID -p 'android-*-results' -D /tmp/results/RUN_ID
+    scripts/split_device_tests.py 4 /tmp/results "Check runs RUN_ID" > app/src/androidTest/assets/device-test-parts.json
 
 Usage: scripts/split_device_tests.py PARTS FOLDER [RUN_NAME]
-FOLDER holds the result folders of the device jobs as GitHub names them, such as android-36-part-2-results.
+FOLDER holds the result folders of the device jobs as GitHub names them, such as android-36-part-2-results, directly or one level down.
 """
 import json
 import pathlib
@@ -34,8 +34,9 @@ def version_of(path: pathlib.Path, root: pathlib.Path) -> str | None:
 
 
 def read_times(root: pathlib.Path) -> dict[str, dict[str, float]]:
-    """The time of each test in seconds, by Android version. A test that ran in several result files keeps its longest time."""
-    times: dict[str, dict[str, float]] = {}
+    """The time of each test in seconds, by Android version. A test that ran in several result files, such as in the runs of two check runs, takes
+    the mean of its times, because the runners of GitHub are not equally fast."""
+    found: dict[str, dict[str, list[float]]] = {}
     for path in sorted(root.rglob("*.xml")):
         version = version_of(path, root)
         if version is None:
@@ -46,10 +47,8 @@ def read_times(root: pathlib.Path) -> dict[str, dict[str, float]]:
             continue
         for case in tree.getroot().iter("testcase"):
             name = f"{case.get('classname')}#{case.get('name')}"
-            seconds = float(case.get("time") or 0)
-            tests = times.setdefault(version, {})
-            tests[name] = max(seconds, tests.get(name, 0.0))
-    return times
+            found.setdefault(version, {}).setdefault(name, []).append(float(case.get("time") or 0))
+    return {version: {name: sum(values) / len(values) for name, values in tests.items()} for version, tests in found.items()}
 
 
 def split(tests: dict[str, float], parts: int) -> tuple[dict[str, int], list[float]]:

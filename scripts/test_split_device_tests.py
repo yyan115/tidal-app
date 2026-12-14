@@ -52,12 +52,12 @@ class SplitDeviceTests(unittest.TestCase):
             self.assertEqual(written["versions"]["29"]["a.A#one"], 1)
             self.assertEqual(written["versions"]["29"]["a.A#two"], 2)
 
-    def test_a_test_in_two_files_keeps_its_longest_time(self):
+    def test_a_test_of_two_runs_takes_the_mean_of_its_times(self):
         with tempfile.TemporaryDirectory() as name:
             folder = pathlib.Path(name)
-            results(folder, "android-33-part-1-results", {"a.A#one": 2.0})
-            results(folder, "android-33-part-2-results", {"a.A#one": 9.0})
-            self.assertEqual(split_device_tests.read_times(folder), {"33": {"a.A#one": 9.0}})
+            results(folder / "run1", "android-33-part-1-results", {"a.A#one": 2.0, "a.A#two": 4.0})
+            results(folder / "run2", "android-33-part-3-results", {"a.A#one": 9.0})
+            self.assertEqual(split_device_tests.read_times(folder), {"33": {"a.A#one": 5.5, "a.A#two": 4.0}})
 
     def test_files_outside_a_job_folder_are_left_out(self):
         with tempfile.TemporaryDirectory() as name:

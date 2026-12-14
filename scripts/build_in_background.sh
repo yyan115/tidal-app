@@ -19,8 +19,9 @@ case "${1:-}" in
     [ "$#" -gt 0 ] || { echo "Name the Gradle tasks to build." >&2; exit 2; }
     mkdir -p "$folder"
     rm -f "$folder/result" "$folder/result.part"
-    # The build holds none of the outputs of the step, so the step ends at once and the build goes on.
-    nohup "$0" run "$@" < /dev/null > /dev/null 2>&1 &
+    # The build holds none of the outputs of the step, so the step ends at once and the build goes on. It runs at the lowest priority of the
+    # processor, so that the emulator starts as fast as it does alone, and the build takes the time that the emulator leaves.
+    nohup nice -n 19 "$0" run "$@" < /dev/null > /dev/null 2>&1 &
     echo "The build of $* runs in the background."
     ;;
   run)
