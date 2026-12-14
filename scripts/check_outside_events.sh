@@ -110,7 +110,7 @@ logged() {
 }
 check_log() { if logged "$1" "$2"; then pass "$3"; else fail "$3"; fi; }
 
-check_log CTRL "^$standin connected$" "The log names the app that connects"
+check_log CTRL "^controller connected: $standin$" "The log names the app that connects"
 check_log CTRL "^(play or pause|next|previous) from $standin$" "The log names the app that presses a button"
 
 watch play > /dev/null
@@ -123,7 +123,7 @@ watch play > /dev/null
 until_player playing "$first" > /dev/null
 [ "$(watch take)" = "taken" ] || fail "The stand-in could not take the sound"
 if until_player paused "$first" > /dev/null; then pass "Pause when another app takes the sound"; else fail "Pause when another app takes the sound"; fi
-check_log PLAYER "^pause: another app took the sound$" "The log says that another app took the sound"
+check_log PLAYER "^pause: audio focus lost to another app$" "The log says that another app took the sound"
 
 watch play > /dev/null
 until_player playing "$first" > /dev/null
@@ -131,7 +131,7 @@ until_player playing "$first" > /dev/null
 if adb root > /dev/null 2>&1 && adb wait-for-device && [ "$(adb shell id -u | tr -d '\r')" = "0" ]; then
   adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY > /dev/null
   if until_player paused "$first" > /dev/null; then pass "Pause when headphones are pulled out"; else fail "Pause when headphones are pulled out"; fi
-  check_log PLAYER "^pause: headphones were disconnected$" "The log says that headphones were disconnected"
+  check_log PLAYER "^pause: headphones disconnected$" "The log says that headphones were disconnected"
 else
   echo "SKIP  Headphones that are pulled out: this emulator image gives no root"
 fi

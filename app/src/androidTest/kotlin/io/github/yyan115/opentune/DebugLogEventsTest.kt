@@ -96,53 +96,53 @@ class DebugLogEventsTest {
         compose.runOnIdle { model.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
         shuffleAndRepeatOff()
-        written(Category.QUEUE, "^playing a new queue of 5 songs")
-        written(Category.QUEUE, "^the queue holds 5 songs$")
+        written(Category.QUEUE, "^new queue: 5 songs")
+        written(Category.QUEUE, "^queue: 5 songs$")
         written(Category.CTRL, "^change the queue from the app$")
         written(Category.CTRL, "^play or pause from the app$")
-        written(Category.AUDIO, "loads from its download$")
-        written(Category.PLAYER, "^now .*: the queue changed$")
-        written(Category.PLAYER, "^buffering, ")
-        written(Category.PLAYER, "^ready, ")
+        written(Category.AUDIO, "^source: download$")
+        written(Category.PLAYER, "^now playing: queue changed$")
+        written(Category.PLAYER, "^buffering: ")
+        written(Category.PLAYER, "^ready: ")
         written(Category.PLAYER, "^sound starts at 0:0")
-        written(Category.AUDIO, "^decoder ")
-        written(Category.AUDIO, "^format audio/")
-        written(Category.AUDIO, "^output opened: .*, Downloaded, sent as (16|24) bit, through the mixer of Android, ")
+        written(Category.AUDIO, "^decoder: ")
+        written(Category.AUDIO, "^input format: audio/")
+        written(Category.AUDIO, "^output opened in \\d+ ms: .* from download, sent as (16|24)-bit, mixer, ")
 
         compose.runOnIdle { model.togglePlay() }
-        written(Category.PLAYER, "^pause: asked by a button$")
+        written(Category.PLAYER, "^pause: user request$")
         written(Category.PLAYER, "^sound stops at ")
         // The player says why it plays only when that changes, so the reason is looked for after a pause.
         compose.runOnIdle { model.togglePlay() }
-        written(Category.PLAYER, "^play: asked by a button$")
+        written(Category.PLAYER, "^play: user request$")
         compose.waitUntil(10_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.togglePlay() }
         compose.waitUntil(10_000) { !model.state.value.playback.playing }
         compose.runOnIdle { model.seek(12_000) }
-        written(Category.PLAYER, "^seek from 0:\\d\\d to 0:12$")
+        written(Category.PLAYER, "^seek from 0:\\d\\d\\.\\d to 0:12\\.0$")
         compose.runOnIdle { model.next() }
         written(Category.CTRL, "^next from the app$")
-        written(Category.PLAYER, "^now .*: chosen or skipped to$")
+        written(Category.PLAYER, "^now playing: selected or skipped to$")
 
         compose.runOnIdle { model.toggleShuffle() }
         written(Category.QUEUE, "^shuffle on$")
-        written(Category.QUEUE, "^shuffled the 3 songs to come")
+        written(Category.QUEUE, "^shuffle: 3 upcoming songs reordered")
         compose.runOnIdle { model.toggleShuffle() }
-        written(Category.QUEUE, "^the order from before shuffle is back$")
+        written(Category.QUEUE, "^shuffle off: original order restored$")
         compose.runOnIdle { model.toggleRepeat() }
-        written(Category.QUEUE, "^repeat one song$")
+        written(Category.QUEUE, "^repeat one$")
         compose.runOnIdle { model.queue(songs[0]) }
-        written(Category.QUEUE, "^added to the queue: ")
+        written(Category.QUEUE, "^added to queue$")
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 6 }
         compose.runOnIdle { model.removeQueue(5) }
-        written(Category.QUEUE, "^removed from the queue: ")
+        written(Category.QUEUE, "^removed from queue$")
 
         compose.runOnIdle { model.settings { it.copy(normalization = "track") } }
         written(Category.SET, "^normalization: off to track$")
         written(Category.AUDIO, "^volume 0\\.50, normalization track$")
         compose.runOnIdle { model.settings { it.copy(equalizer = true) } }
         written(Category.SET, "^equalizer: off to on$")
-        written(Category.AUDIO, "^equalizer on$|^The equalizer")
+        written(Category.AUDIO, "^equalizer on$|^equalizer failed")
         compose.runOnIdle { model.setSleepTimer(15) }
         written(Category.APP, "^sleep timer set to 15 min$")
         compose.runOnIdle { model.clearQueue() }
@@ -157,8 +157,8 @@ class DebugLogEventsTest {
         val gone = Track("local:gone", "Gone", "Nobody", localUri = Uri.fromFile(File(app.filesDir, "not-there.flac")).toString(), durationMs = 30_000)
         app.library.save(gone)
         compose.runOnIdle { model.play(listOf(gone)) }
-        written(Category.ERROR, "^Playback error ERROR_CODE_IO_FILE_NOT_FOUND, which stays")
-        written(Category.PLAYER, "^stopping: no song after this one$")
+        written(Category.ERROR, "^playback error: ERROR_CODE_IO_FILE_NOT_FOUND, skipping")
+        written(Category.PLAYER, "^playback stopped: no next song$")
         assertFalse(DebugLog.format(lines(), names = true).joinToString("\n").contains("not-there"))
     }
 
@@ -195,9 +195,9 @@ class DebugLogEventsTest {
 
     @Test fun leavingTheAppBatterySavingAndTheNetworkAreWrittenDown() {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        written(Category.APP, "^left the screen$")
+        written(Category.APP, "^app in background$")
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        written(Category.APP, "^on the screen$")
+        written(Category.APP, "^app in foreground$")
         try {
             batterySaver(on = true)
             batterySaver(on = false)
@@ -211,10 +211,10 @@ class DebugLogEventsTest {
         val lost = try {
             shell("svc wifi disable")
             shell("svc data disable")
-            written(Category.NET, "^no network$")
-            lines().last { it.category == Category.NET && it.text == "no network" }.at
+            written(Category.NET, "^network: none$")
+            lines().last { it.category == Category.NET && it.text == "network: none" }.at
         } finally { restoreNetwork(found, wifi) }
-        fun back() = lines().any { it.category == Category.NET && it.at >= lost && it.text.startsWith(found) }
+        fun back() = lines().any { it.category == Category.NET && it.at >= lost && it.text.startsWith("network: $found") }
         val until = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < until && !back()) Thread.sleep(200)
         assertTrue("No line for $found after the network came back in:\n" + DebugLog.format(lines(), names = true).joinToString("\n"), back())
