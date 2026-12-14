@@ -15,6 +15,7 @@ import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,21 +41,27 @@ class DetailRowsTest {
     private fun numbers() = (1..4).sumOf { compose.onAllNodes(hasText("%02d".format(it)), useUnmergedTree = true).fetchSemanticsNodes().size }
     private fun covers() = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("track-artwork"), useUnmergedTree = true).fetchSemanticsNodes().size
 
+    /** The rows that the list draws: a small screen draws only the first rows of the page. */
+    private fun rows() = compose.onAllNodes(hasText("Song ", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+
     @Test fun aPlaylistShowsTheCoverOfEachSongAndNoNumbers() {
         show(ReleaseType.PLAYLIST)
+        assertTrue("The page draws rows", rows() >= 1)
         assertEquals(0, numbers())
-        assertEquals(4, covers())
+        assertEquals("Every row that is drawn has its cover", rows(), covers())
     }
 
     @Test fun aMixShowsTheCoverOfEachSongAndNoNumbers() {
         show(ReleaseType.MIX)
+        assertTrue("The page draws rows", rows() >= 1)
         assertEquals(0, numbers())
-        assertEquals(4, covers())
+        assertEquals("Every row that is drawn has its cover", rows(), covers())
     }
 
     @Test fun anAlbumNumbersItsTracks() {
         show(ReleaseType.ALBUM)
-        assertEquals(4, numbers())
+        assertTrue("The page draws rows", rows() >= 1)
+        assertEquals("Every row that is drawn has its number", rows(), numbers())
         assertEquals(0, covers())
     }
 }

@@ -65,11 +65,13 @@ class MediaLibraryTest {
         assertEquals(listOf("Recently played", "Tracks", "Albums", "Playlists", "On device"), top.map { it.mediaMetadata.title.toString() })
         assertTrue(top.all { it.mediaMetadata.isBrowsable == true })
         val recent = onMain { browser.getChildren("recent", 0, 50, null) }.ok()
-        val item = recent.first { it.mediaId == track.id }
+        // A song of a list carries the list in its id, so that a car plays the rest of the list after it.
+        val item = recent.first { songOf(it) == track.id }
+        assertEquals("recent", io.github.yyan115.opentune.playback.BrowseTree.entry(item.mediaId)?.first)
         assertEquals(true, item.mediaMetadata.isPlayable)
         assertEquals("Night Walk", item.mediaMetadata.title.toString())
         val downloads = onMain { browser.getChildren("downloads", 0, 50, null) }.ok()
-        assertTrue(downloads.any { it.mediaId == track.id })
+        assertTrue(downloads.any { songOf(it) == track.id })
     }
 
     @Test fun searchFindsDeviceTracks() {
@@ -78,7 +80,7 @@ class MediaLibraryTest {
     }
 
     @Test fun aTrackChosenInTheBrowserStartsPlaying() {
-        val item = onMain { browser.getChildren("recent", 0, 50, null) }.ok().first { it.mediaId == track.id }
+        val item = onMain { browser.getChildren("recent", 0, 50, null) }.ok().first { songOf(it) == track.id }
         instrumentation.runOnMainSync { browser.setMediaItem(item); browser.prepare(); browser.play() }
         val deadline = System.currentTimeMillis() + 25_000
         while (System.currentTimeMillis() < deadline && !read { browser.isPlaying }) Thread.sleep(250)
@@ -86,6 +88,9 @@ class MediaLibraryTest {
         assertEquals(track.id, read { browser.currentMediaItem?.mediaId })
         instrumentation.runOnMainSync { browser.pause() }
     }
+
+    /** The song of an entry of a list, or the id of an item that is not in a list, such as a search result. */
+    private fun songOf(item: androidx.media3.common.MediaItem) = io.github.yyan115.opentune.playback.BrowseTree.entry(item.mediaId)?.second ?: item.mediaId
 
     @Test fun unknownFoldersAreEmpty() {
         assertTrue(onMain { browser.getChildren("album:does-not-exist", 0, 10, null) }.ok().isEmpty())
