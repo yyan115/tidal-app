@@ -63,6 +63,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val breaks = java.util.concurrent.ConcurrentHashMap<String, Int>()
     val audioAddress get() = server.url("/audio/").toString()
 
+    /** The answers for pages, such as pages/for_you, and for the rows of pages, by path and offset. A path without an answer is not found. */
+    @Volatile var pages: (path: String, offset: Int) -> String? = { _, _ -> null }
+
     val userId = "9"
 
     // Every item is a copy of an item of a real answer of the service, with its own id and title. So the app reads the fields that TIDAL really sends,
@@ -108,6 +111,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()
             if (url.encodedPath.startsWith("/audio/")) return audioFile(url.encodedPath.removePrefix("/audio/"))
+            if (request.method == "GET" && path.startsWith("pages/")) pages(path, url.queryParameter("offset")?.toIntOrNull() ?: 0)?.let { return MockResponse().setBody(it) }
             return when {
                 request.method == "GET" && path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) && manifest != null -> MockResponse().setBody(JSONObject()
                     .put("assetPresentation", "FULL").put("audioQuality", "LOSSLESS").put("bitDepth", 24).put("sampleRate", 96_000)

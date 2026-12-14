@@ -67,7 +67,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
             }
             try {
                 val json = app.tidal.pageJson(route.path, route.query)
-                val page = PageCodec.parse(json)
+                val page = withEveryMix(PageCodec.parse(json))
                 withContext(Dispatchers.IO) {
                     app.library.cache(account, "page:$key", json.toString())
                     app.library.pruneCache("page:", MAX_CACHED_PAGES)
@@ -81,6 +81,27 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /**
+     * A row of mixes holds every mix of the listener, as TIDAL's app shows them. TIDAL sends the first few of a row with their number, and the
+     * rest is asked for at once. A row whose rest cannot be loaded keeps what TIDAL sent, and the log says why.
+     */
+    private suspend fun withEveryMix(page: PageData): PageData = page.copy(modules = page.modules.map { module ->
+        val path = (module as? CarouselModule)?.dataPath
+        if (module !is CarouselModule || module.layout != CarouselLayout.MIXES || path == null || module.items.size >= module.total) return@map module
+        val items = module.items.toMutableList()
+        try {
+            while (items.size < module.total && items.size < MAX_MIXES) {
+                val next = PageCodec.releases(app.tidal.moduleItems(path, items.size), module.layout, ReleaseType.MIX).filter { mix -> items.none { it.id == mix.id } }
+                if (next.isEmpty()) break
+                items += next
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            app.debugLog.fault(Fault.PAGE_LOAD_FAILED, "rest of a row of mixes: ${items.size} of ${module.total}", error)
+        }
+        module.copy(items = items)
+    })
 
     fun loadMore(routeKey: String, module: PageModule) {
         val path = when (module) { is CarouselModule -> module.dataPath; is TrackListModule -> module.dataPath; else -> null } ?: return
@@ -140,6 +161,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         const val FRESH_MS = 5 * 60_000L
         const val MAX_CACHED_PAGES = 60
         const val MAX_PLAY_ALL = 500
+        /** A listener has a few mixes. A row that claims more than this is read no further. */
+        const val MAX_MIXES = 50
     }
 }
 

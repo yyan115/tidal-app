@@ -76,7 +76,8 @@ object JsonCodec {
             })
         }
         val subtitle = when (type) {
-            ReleaseType.MIX -> text(value, "shortSubtitle").ifBlank { text(value, "subTitle") }
+            // The short subtitle of a mix is "Created by TIDAL" for every mix. The subtitle names its artists, as TIDAL's app shows them.
+            ReleaseType.MIX -> text(value, "subTitle").ifBlank { text(value, "shortSubtitle") }
             ReleaseType.VIDEO -> formatDuration(value.optLong("duration") * 1000)
             else -> text(value, "releaseDate").take(4)
         }
