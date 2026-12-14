@@ -30,6 +30,7 @@ class LibraryActionsTest {
     private val fake = FakeTidal()
     private val screen = createAndroidComposeRule<MainActivity>()
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
 
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
@@ -38,6 +39,9 @@ class LibraryActionsTest {
 
     @Before fun prepare() {
         screen.runOnIdle { model.clearQueue(); model.settings { it.copy(offline = false, welcomeDone = true, downloadSaved = false, allowAiContent = true, theme = "dark") } }
+        // The player plays a song from the copy that the library holds. An earlier test can leave a copy of these songs without their file, so
+        // the library gets them with their file before each test.
+        mixed.forEach(app.library::save)
         // The view model loads the library by itself when the screen starts, and the tests start after that load.
         screen.waitUntil(30_000) { fake.log.any { it.contains("playlistsAndFavoritePlaylists") } && !model.state.value.syncing }
         // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the shuffled order.
