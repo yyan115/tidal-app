@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -97,8 +98,9 @@ fun FastScroller(state: LazyListState, modifier: Modifier = Modifier, label: (An
         val text = if (dragging) position.firstKey?.let(label) else null
         if (text != null) {
             val bubble = with(density) { BUBBLE_SIZE.toPx() }
+            // The bubble is wider than the strip of the scrollbar, so it takes the width of its text and stands beside the strip.
             Surface(
-                Modifier.align(Alignment.TopEnd).offset { IntOffset(-with(density) { (TOUCH_WIDTH + 4.dp).roundToPx() }, (top + with(density) { THUMB_HEIGHT.toPx() } / 2 - bubble / 2).roundToInt()) }
+                Modifier.align(Alignment.TopEnd).wrapContentWidth(Alignment.End, unbounded = true).offset { IntOffset(-with(density) { (TOUCH_WIDTH + 4.dp).roundToPx() }, (top + with(density) { THUMB_HEIGHT.toPx() } / 2 - bubble / 2).roundToInt()) }
                     .widthIn(min = BUBBLE_SIZE).testTag("fast-scroll-label"),
                 shape = RoundedCornerShape(BUBBLE_SIZE / 2), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {

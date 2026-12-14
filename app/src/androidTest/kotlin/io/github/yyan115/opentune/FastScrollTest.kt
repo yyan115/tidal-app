@@ -15,7 +15,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -95,6 +98,19 @@ class FastScrollTest {
         val texts = generateSequence(listOf(label)) { nodes -> nodes.flatMap { it.children }.ifEmpty { null } }.flatten()
             .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }.map { it.text }.toList()
         assertEquals("The bubble names the part of the first row", listOf("Part ${middle / 100}"), texts)
+        // The name can be read: its line has room in the bubble, and the bubble lies on the screen beside the thumb, not under it.
+        val name = compose.onNode(hasText("Part ${middle / 100}"), useUnmergedTree = true)
+        val layouts = mutableListOf<TextLayoutResult>()
+        name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        // The flag of an overflow of the width is set whenever the width is not limited, so the width is compared with what the text needs.
+        val layout = layouts.single()
+        val needed = kotlin.math.ceil(layout.multiParagraph.maxIntrinsicWidth).toInt()
+        assertTrue("The name fits its bubble on one line: it is ${layout.size} and needs $needed px across, in ${layout.lineCount} lines",
+            layout.size.width >= needed && layout.lineCount == 1 && !layout.didOverflowHeight)
+        val bubble = compose.onNodeWithTag("fast-scroll-label").fetchSemanticsNode().boundsInRoot
+        val thumb = compose.onNodeWithTag("fast-scroll-thumb").fetchSemanticsNode().boundsInRoot
+        assertTrue("The bubble $bubble is beside the thumb $thumb and on the screen", bubble.right <= thumb.left && bubble.left >= 0f)
+        assertTrue("The name ${name.fetchSemanticsNode().boundsInRoot} lies inside its bubble $bubble", bubble.contains(name.fetchSemanticsNode().boundsInRoot.center))
         compose.onNodeWithTag("fast-scroll-thumb").performTouchInput { moveBy(Offset(0f, height)); up() }
         compose.waitForIdle()
         assertTrue("The bottom of the thumb is the end of the list", state.layoutInfo.visibleItemsInfo.any { it.index == 499 })
