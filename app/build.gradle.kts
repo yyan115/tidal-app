@@ -89,6 +89,8 @@ android {
 tasks.named("preBuild") { dependsOn(copyNotices) }
 kotlin { jvmToolchain(21) }
 dependencies {
+    // The rules of this project for the code, such as that no caught error goes unlogged. Lint checks them with its own.
+    lintChecks(project(":lint-rules"))
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

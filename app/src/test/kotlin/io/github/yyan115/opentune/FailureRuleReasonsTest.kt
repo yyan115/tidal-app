@@ -1,0 +1,35 @@
+package io.github.yyan115.opentune
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * A failure that the app catches is written to the debug log, see the Lint rules of `lint-rules`. A place that keeps a failure to itself says
+ * why in the same line as the exception to the rule, so that a reader can judge it. An annotation turns a rule off without a reason, so it is
+ * not used for these rules.
+ */
+class FailureRuleReasonsTest {
+    private val rules = listOf("SilentCatch", "SilentRunCatching", "ErrorWithoutFault")
+    private val lines = listOf("src/main", "src/debug").flatMap { root ->
+        File(root).walkTopDown().filter { it.extension == "kt" }.flatMap { file -> file.readLines().mapIndexed { index, line -> Triple(file.name, index + 1, line) } }
+    }
+
+    @Test fun everyExceptionToTheRulesGivesItsReason() {
+        val bare = lines.filter { (_, _, line) -> rules.any { rule -> "noinspection $rule" in line } }
+            .filterNot { (_, _, line) -> Regex("""//noinspection (${rules.joinToString("|")}): \S.{19,}""").containsMatchIn(line) }
+            .map { (file, number, _) -> "$file:$number" }
+        assertTrue("These exceptions to the failure rules give no reason of at least 20 characters: $bare", bare.isEmpty())
+    }
+
+    @Test fun noAnnotationTurnsTheRulesOff() {
+        val annotated = lines.filter { (_, _, line) -> Regex("""@(file:)?Suppress(Lint)?\([^)]*(${rules.joinToString("|")})""").containsMatchIn(line) }
+            .map { (file, number, _) -> "$file:$number" }
+        assertTrue("These annotations turn a failure rule off without a reason: $annotated", annotated.isEmpty())
+    }
+
+    @Test fun theAppRunsTheRules() {
+        val build = File("build.gradle.kts").readText()
+        assertTrue("The app checks its code with the rules of lint-rules", "lintChecks(project(\":lint-rules\"))" in build)
+    }
+}

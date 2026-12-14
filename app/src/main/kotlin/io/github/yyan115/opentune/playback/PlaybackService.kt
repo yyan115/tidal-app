@@ -196,7 +196,7 @@ class PlaybackService : MediaLibraryService() {
                 finishListening()
                 val track = mediaItem?.let(::trackOf)
                 if (track != null) {
-                    scope.launch(Dispatchers.IO) { runCatching { app.library.played(track) } }
+                    scope.launch(Dispatchers.IO) { runCatching { app.library.played(track) }.onFailure { app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "recently played", it, DebugLog.song(track)) } }
                     startListening(track)
                 }
                 applyNormalization()
@@ -241,11 +241,12 @@ class PlaybackService : MediaLibraryService() {
         bitPerfectWas = bitPerfectOn()
         scope.launch { app.settings.state.collect { AudioSpectrum.enabled = it.visualizer; applyNormalization(); applyEqualizer(); applyBitPerfectChange(); keepAiOutOfTheQueue() } }
         scope.launch { while (true) { delay(1_000); checkStalledOutput() } }
-        scope.launch { runCatching { app.scrobbler.flush() } }
+        scope.launch { app.scrobbler.flush() }
         // The position moves without an event, so it is written about every ten seconds while the player plays.
         scope.launch { while (true) { delay(10_000); if (player.isPlaying) saveQueue(wait = false) } }
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback, Handler(Looper.getMainLooper())) }
+            .onFailure { app.debugLog.add(Category.NET, "network not watched by the player: ${DebugLog.describe(it)}") }
 
         // The player notification, the lock screen and the media controls of Android open the full player of the song. The intent looks like the
         // one of the launcher, so it reaches the app that is open and leaves it what it was started as, as the tap on a download does.
@@ -298,7 +299,7 @@ class PlaybackService : MediaLibraryService() {
                 ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
                 val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
                 scope.launch {
-                    val items = runCatching { withContext(Dispatchers.IO) { tree.children(parentId) } }.getOrDefault(emptyList())
+                    val items = carList("list ${parentId.substringBefore(':')}") { tree.children(parentId) }
                     val from = (page * pageSize).coerceAtMost(items.size)
                     result.set(LibraryResult.ofItemList(ImmutableList.copyOf(items.subList(from, (from + pageSize).coerceAtMost(items.size))), params))
                 }
@@ -306,7 +307,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onSearch(session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?): ListenableFuture<LibraryResult<Void>> {
-                scope.launch { session.notifySearchResultChanged(browser, query, runCatching { withContext(Dispatchers.IO) { tree.search(query) } }.getOrDefault(emptyList()).size, params) }
+                scope.launch { session.notifySearchResultChanged(browser, query, carList("search") { tree.search(query) }.size, params) }
                 return Futures.immediateFuture(LibraryResult.ofVoid())
             }
 
@@ -314,7 +315,7 @@ class PlaybackService : MediaLibraryService() {
                 ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
                 val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
                 scope.launch {
-                    val items = runCatching { withContext(Dispatchers.IO) { tree.search(query) } }.getOrDefault(emptyList())
+                    val items = carList("search results") { tree.search(query) }
                     val from = (page * pageSize).coerceAtMost(items.size)
                     result.set(LibraryResult.ofItemList(ImmutableList.copyOf(items.subList(from, (from + pageSize).coerceAtMost(items.size))), params))
                 }
@@ -350,7 +351,10 @@ class PlaybackService : MediaLibraryService() {
                         mediaItems.flatMap { item ->
                             val query = item.requestMetadata.searchQuery
                             // A spoken request such as "play Nujabes" arrives as a search query.
-                            if (query != null && item.mediaId.isBlank() || query != null && item.localConfiguration == null && tree.item(item.mediaId) == null) runCatching { tree.search(query) }.getOrDefault(emptyList())
+                            if (query != null && item.mediaId.isBlank() || query != null && item.localConfiguration == null && tree.item(item.mediaId) == null) runCatching { tree.search(query) }.getOrElse {
+                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                app.debugLog.fault(Fault.SEARCH_FAILED, "voice request from ${who(mediaSession, controller)}", it); emptyList()
+                            }
                             else listOf(tree.resolve(item))
                         }
                     }
@@ -417,10 +421,12 @@ class PlaybackService : MediaLibraryService() {
             val bytes = artwork?.takeIf { it.startsWith("https://") || it.startsWith("file:") }?.let { address ->
                 runCatching {
                     if (address.startsWith("file:")) java.io.File(android.net.Uri.parse(address).path.orEmpty()).readBytes()
-                    else app.http.newCall(okhttp3.Request.Builder().url(address).build()).execute().use { response -> if (response.isSuccessful) response.body.bytes() else null }
-                }.getOrNull()
+                    else app.http.newCall(okhttp3.Request.Builder().url(address).build()).execute().use { response ->
+                        if (response.isSuccessful) response.body.bytes() else { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched: HTTP ${response.code}"); null }
+                    }
+                }.onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it) }.getOrNull()
             }
-            runCatching { WidgetState.saveArtwork(this@PlaybackService, bytes) }
+            runCatching { WidgetState.saveArtwork(this@PlaybackService, bytes) }.onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not saved", it) }
             withContext(Dispatchers.Main) { NowPlayingWidget.refresh(this@PlaybackService) }
         }
     }
@@ -456,7 +462,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun trackOf(item: MediaItem): Track? = item.mediaMetadata.extras?.getString("track")
-        ?.let { runCatching { JsonCodec.decodeTrack(JSONObject(it)) }.getOrNull() }
+        ?.let { app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") { JsonCodec.decodeTrack(JSONObject(it)) } }
 
     /**
      * The output stopped a stream that the decoder would have played as noise. Nothing was played. The song starts again where it was, and this
@@ -542,7 +548,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun describeDevice() {
-        val device = PlaybackPath.device(audioManager, mediaAttributes)
+        val device = PlaybackPath.device(audioManager, mediaAttributes) { app.debugLog.add(Category.AUDIO, "output device unreadable: ${DebugLog.describe(it)}") }
         val kind = device?.let { PlaybackPath.kind(it.type) }
         val formats = if (Build.VERSION.SDK_INT >= 34 && device != null && kind == OutputDevice.USB) AndroidMixerPort(audioManager) { mediaAttributes }.offered(Dac(device.id, "")) else emptyList()
         PlaybackPath.change { it.copy(device = kind, deviceName = device?.productName?.toString().orEmpty(), formats = formats) }
@@ -637,12 +643,23 @@ class PlaybackService : MediaLibraryService() {
         player.volume = volume
     }
 
+    private fun releaseEqualizer() {
+        runCatching { equalizer?.release() }.onFailure { app.debugLog.add(Category.AUDIO, "equalizer not released: ${DebugLog.describe(it)}") }
+    }
+
+    /** The items of a list for a car or a watch. A list that cannot be read is written down and shown empty. */
+    private suspend fun carList(what: String, read: suspend () -> List<MediaItem>): List<MediaItem> =
+        try { withContext(Dispatchers.IO) { read() } } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            app.debugLog.fault(Fault.CAR_BROWSE_FAILED, what, error); emptyList()
+        }
+
     private fun applyEqualizer() {
         val settings = app.settings.state.value
         val sessionId = player.audioSessionId
         if (!settings.equalizer || bitPerfectOn() || sessionId == C.AUDIO_SESSION_ID_UNSET) {
             if (equalizer != null) app.debugLog.add(Category.AUDIO, "equalizer off")
-            runCatching { equalizer?.release() }; equalizer = null; equalizerSession = C.AUDIO_SESSION_ID_UNSET; return
+            releaseEqualizer(); equalizer = null; equalizerSession = C.AUDIO_SESSION_ID_UNSET; return
         }
         runCatching {
             if (equalizer == null || equalizerSession != sessionId) {
@@ -701,10 +718,10 @@ class PlaybackService : MediaLibraryService() {
         if (listened < needed) return
         app.debugLog.add(Category.PLAYER, "counted as played after ${listened / 1000} s", DebugLog.song(track))
         scope.launch(Dispatchers.IO) {
-            runCatching { app.library.recordPlay(track, listened, startedAt) }
-            runCatching { DownloadRequests.afterPlay(app, track) }
+            runCatching { app.library.recordPlay(track, listened, startedAt) }.onFailure { app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "play count", it, DebugLog.song(track)) }
+            runCatching { DownloadRequests.afterPlay(app, track) }.onFailure { app.debugLog.fault(Fault.DOWNLOAD_FAILED, "not queued after play", it, DebugLog.song(track)) }
         }
-        scope.launch { runCatching { app.scrobbler.listened(track, startedAt) } }
+        scope.launch { app.scrobbler.listened(track, startedAt) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -721,9 +738,10 @@ class PlaybackService : MediaLibraryService() {
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
         runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+            .onFailure { app.debugLog.add(Category.NET, "network watch of the player not ended: ${DebugLog.describe(it)}") }
         app.sources.onGains = null
         WidgetState.write(this, null); NowPlayingWidget.refresh(this)
-        runCatching { equalizer?.release() }
+        releaseEqualizer()
         bitPerfect?.release()
         scope.cancel(); session?.player?.release(); session?.release(); session = null; super.onDestroy()
     }

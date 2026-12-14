@@ -1,5 +1,7 @@
 [versions]
 agp = "8.13.2"
+# The checks of Android Lint that ship with the plugin: always the version of the plugin plus 23.0.0.
+lint = "31.13.2"
 kotlin = "2.4.21"
 compose = "2026.05.01"
 activity = "1.12.4"
@@ -12,6 +14,9 @@ junit = "4.13.2"
 work = "2.12.0"
 
 [libraries]
+lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
+lint-checks = { module = "com.android.tools.lint:lint-checks", version.ref = "lint" }
+lint-tests = { module = "com.android.tools.lint:lint-tests", version.ref = "lint" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }

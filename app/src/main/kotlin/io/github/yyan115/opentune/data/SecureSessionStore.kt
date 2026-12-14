@@ -23,6 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SecureSessionStore(context: Context, private val keySource: (() -> SecretKey)? = null) : SessionStore {
     private val preferences = context.getSharedPreferences("private_session", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
     private val alias = "opentune.session.v1"
     private var sessionLoaded = false
     private var cachedSession: Session? = null
@@ -67,6 +68,8 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
             }
             Stored.Value(cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8))
         } catch (error: Exception) {
+            // A failure of the keystore or of the cipher names no secret, so its message goes into the log.
+            appContext.logFault(Fault.SESSION_UNREADABLE, "$name, ${if (unreadableForGood(error)) "removed" else "read again later"}", error)
             if (!unreadableForGood(error)) return Stored.Unavailable
             preferences.edit().remove(name).apply()
             Stored.Missing
@@ -85,7 +88,10 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
                     val value = JSONObject(text)
                     Session(value.getString("accessToken"), value.getString("refreshToken"), value.getLong("expiresAt"),
                         value.optString("userId"), value.optString("country", "US"))
-                } catch (_: Exception) { null }
+                } catch (error: Exception) {
+                    // The message of a JSON failure can quote the text, which holds the tokens, so only the kind of the failure is written.
+                    appContext.logFault(Fault.SESSION_UNREADABLE, "session fields: ${error.javaClass.simpleName}"); null
+                }
             }
             sessionLoaded = true
         }
@@ -111,7 +117,7 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
         val json = JSONObject(text)
         PkceLogin(json.getString("url"), json.getString("verifier"), json.getString("state"), json.getString("unique"), json.getLong("expiresAt"))
             .takeIf { it.expiresAt > System.currentTimeMillis() }
-    }.getOrNull() }
+    }.onFailure { appContext.logFault(Fault.SESSION_UNREADABLE, "pending sign-in: ${it.javaClass.simpleName}") }.getOrNull() }
 
     fun clearPkce() { preferences.edit().remove("pending_pkce").apply() }
 

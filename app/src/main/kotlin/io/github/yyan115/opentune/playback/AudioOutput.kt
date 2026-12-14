@@ -11,7 +11,9 @@ data class EqualizerInfo(val minLevel: Int, val maxLevel: Int, val centerHz: Lis
         /** Some devices fill the end of a preset name with NUL characters. */
         internal fun cleanName(raw: String): String = raw.trim { it == '\u0000' || it.isWhitespace() }
 
-        fun read(): EqualizerInfo? = runCatching {
+        /** Reads the equalizer of the device. A device without one, or one that refuses, goes to [failed] and gives null. */
+        //noinspection SilentRunCatching: the caller writes the failure to the log through failed
+        fun read(failed: (Throwable) -> Unit): EqualizerInfo? = runCatching {
             val effect = Equalizer(0, 0)
             try {
                 val bands = effect.numberOfBands.toInt()
@@ -22,6 +24,6 @@ data class EqualizerInfo(val minLevel: Int, val maxLevel: Int, val centerHz: Lis
                 EqualizerInfo(effect.bandLevelRange[0].toInt(), effect.bandLevelRange[1].toInt(),
                     (0 until bands).map { effect.getCenterFreq(it.toShort()) / 1000 }, presets)
             } finally { effect.release() }
-        }.getOrNull()
+        }.onFailure(failed).getOrNull()
     }
 }

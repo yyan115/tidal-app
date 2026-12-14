@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.logFault
 
 /** Whether this version of Android has a permission that the listener can allow here. */
 fun hasOptionalPermissions() = Permissions.notificationsApply() || AppLinks.applies()
@@ -41,7 +43,10 @@ fun OptionalPermissions(openPage: ((Intent) -> Unit)? = null, tidalHolds: (Conte
     var refresh by remember { mutableIntStateOf(0) }
     var linksHeld by remember { mutableStateOf(false) }
     var sentToTidal by rememberSaveable { mutableStateOf(false) }
-    fun open(intent: Intent) { if (openPage != null) openPage(intent) else runCatching { context.startActivity(intent) } }
+    fun open(intent: Intent) {
+        if (openPage != null) openPage(intent)
+        else runCatching { context.startActivity(intent) }.onFailure { context.logFault(Fault.ACTIVITY_NOT_FOUND, "Android page ${intent.action}", it) }
+    }
     // The listener changes these on pages of Android, so they are read again on the way back.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         refresh++

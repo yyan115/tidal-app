@@ -43,7 +43,7 @@ class OfflineExporter(private val app: OpenTuneApp) {
             val bytes = response.body.bytes()
             if (bytes.size > MAX_COVER_BYTES) null else FlacMp4.Picture(type, bytes)
         }
-    }.getOrNull()
+    }.onFailure { app.debugLog.fault(Fault.COVER_READ_FAILED, "cover for the file tags", it, DebugLog.song(track)) }.getOrNull()
 
     /** "Artist - Title" with the extension. Characters that a file system does not allow become underscores. */
     fun fileName(track: Track, extension: String): String {

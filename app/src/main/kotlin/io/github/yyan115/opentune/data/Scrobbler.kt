@@ -27,23 +27,33 @@ class Scrobbler(private val app: OpenTuneApp) {
 
     suspend fun playingNow(track: Track) {
         if (!enabled || !sendable(track)) return
-        withContext(Dispatchers.IO) { runCatching { client.playingNow(track.artist, track.title, track.album, track.durationMs) } }
+        withContext(Dispatchers.IO) {
+            runCatching { client.playingNow(track.artist, track.title, track.album, track.durationMs) }
+                .onFailure { app.debugLog.fault(Fault.SCROBBLE_FAILED, "playing now", it, DebugLog.song(track)) }
+        }
     }
 
     suspend fun listened(track: Track, startedAtMs: Long) {
         if (!enabled || !sendable(track)) return
-        withContext(Dispatchers.IO) {
+        val queued = withContext(Dispatchers.IO) {
             val listen = Listen(startedAtMs / 1000, track.artist, track.title, track.album, track.durationMs, track.trackNumber)
-            app.library.queueScrobble(listen.listenedAt, client.listenJson(listen).toString())
+            runCatching { app.library.queueScrobble(listen.listenedAt, client.listenJson(listen).toString()) }
+                .onFailure { app.debugLog.fault(Fault.SCROBBLE_FAILED, "listen not queued", it, DebugLog.song(track)) }.isSuccess
         }
-        flush()
+        if (queued) flush()
     }
 
-    /** Sends the queued listens. A batch that the server refuses for good is dropped, and a server that cannot take them at the moment keeps the queue for later. */
+    /**
+     * Sends the queued listens. A batch that the server refuses for good is dropped, and a server that cannot take them at the moment keeps the
+     * queue for later. A failure is written down and never reaches the caller.
+     */
     suspend fun flush() {
         if (!enabled) return
         lock.withLock {
-            withContext(Dispatchers.IO) { ListenUpload.flush({ app.library.pendingScrobbles(50) }, client::submit, app.library::scrobblesSent) }
+            withContext(Dispatchers.IO) {
+                runCatching { ListenUpload.flush({ app.library.pendingScrobbles(50) }, client::submit, app.library::scrobblesSent) }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else app.debugLog.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", it) }
+            }
         }
     }
 

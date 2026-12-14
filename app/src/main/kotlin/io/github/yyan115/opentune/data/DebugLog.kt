@@ -26,19 +26,54 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     // One thread writes, so that a screen or the player never waits for the storage.
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "debug-log").apply { isDaemon = true } }
     private var size = -1L
+    private var lost = 0
+    private var lostCause = ""
 
     fun add(category: Category, text: String, song: Song? = null) {
         val entry = entry(category, text, song)
-        writer.execute { runCatching { write(entry) } }
+        writer.execute { keep(entry) }
+    }
+
+    /**
+     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that cannot be read gives null, and [fault] is
+     * written with [what], so that a cache that the app ignores still shows in the log.
+     */
+    inline fun <T> readOrNull(fault: Fault, what: String, read: () -> T): T? = try { read() } catch (error: Exception) {
+        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+        fault(fault, what, error)
+        null
+    }
+
+    /**
+     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines that were lost are counted and the count goes in
+     * with the next line that can be written.
+     */
+    private fun keep(entry: Entry) {
+        try {
+            if (lost > 0) { write(entry(Category.APP, "$lost log lines lost: $lostCause", null)); lost = 0 }
+            write(entry)
+        } catch (error: java.io.IOException) {
+            //noinspection SilentCatch: the log counts its lost lines and writes the count with its next line
+            lost++; lostCause = describe(error)
+        }
     }
 
     /** Writes [fault] with what is known about the case: [detail] and the chain of [cause]. */
     fun fault(fault: Fault, detail: String? = null, cause: Throwable? = null, song: Song? = null) =
+        //noinspection ErrorWithoutFault: this is the one place that writes the faults
         add(Category.ERROR, faultText(fault, detail, cause), song)
 
     /** Written before this returns, because the app ends after it. */
     fun crash(error: Throwable) {
-        runCatching { writer.submit(Callable { write(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }).get() }
+        try { writer.submit(Callable { keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }).get() }
+        catch (interrupted: InterruptedException) {
+            //noinspection SilentCatch: the app ends right after this, and the interrupt is passed on
+            Thread.currentThread().interrupt()
+        }
+        catch (failed: java.util.concurrent.ExecutionException) {
+            //noinspection SilentCatch: the crash line itself failed to be written, and the app ends right after this
+            android.util.Log.e("OpenTune", "crash not logged", failed)
+        }
     }
 
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()

@@ -53,7 +53,8 @@ class BackupManager(private val app: OpenTuneApp) {
         if (json.optInt("version") !in 1..1) throw BackupException(Problem.BACKUP_TOO_NEW, "This backup comes from a newer version of OpenTune.")
         json.optJSONObject("settings")?.let { values ->
             app.settings.update { current ->
-                fun quality(name: String, fallback: AudioQuality) = runCatching { AudioQuality.valueOf(values.getString(name)) }.getOrDefault(fallback)
+                fun quality(name: String, fallback: AudioQuality) = runCatching { AudioQuality.valueOf(values.getString(name)) }
+                    .onFailure { app.debugLog.add(DebugLog.Category.SET, "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(it)}") }.getOrDefault(fallback)
                 current.copy(
                     quality = quality("quality", current.quality), mobileQuality = quality("mobileQuality", current.mobileQuality),
                     downloadOnWifi = values.optBoolean("downloadOnWifi", current.downloadOnWifi),

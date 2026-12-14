@@ -74,7 +74,10 @@ class BrowseTree(private val app: OpenTuneApp) {
         val local = (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
             it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true)
         }
-        val remote = if (online()) runCatching { app.tidal.search(query).tracks }.getOrDefault(emptyList()) else emptyList()
+        val remote = if (online()) runCatching { app.tidal.search(query).tracks }.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            app.debugLog.fault(io.github.yyan115.opentune.data.Fault.SEARCH_FAILED, "car search", it); emptyList()
+        } else emptyList()
         return tracks((local + remote).distinctBy(Track::id).take(MAX_SEARCH_RESULTS))
     }
 
@@ -95,10 +98,11 @@ class BrowseTree(private val app: OpenTuneApp) {
 
     private fun online() = app.tidal.signedIn && !app.settings.state.value.offline
 
-    private fun cached(kind: String): List<Track> = app.library.cache(app.tidal.accountId, kind)?.let { runCatching { JsonCodec.decodeTracks(it) }.getOrNull() }.orEmpty()
+    private fun cached(kind: String): List<Track> = app.library.cache(app.tidal.accountId, kind)
+        ?.let { app.debugLog.readOrNull(io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE, "car $kind") { JsonCodec.decodeTracks(it) } }.orEmpty()
 
     private fun releases(kind: String, prefix: String): List<MediaItem> =
-        app.library.cache(app.tidal.accountId, kind)?.let { runCatching { JsonCodec.decodeReleases(it) }.getOrNull() }.orEmpty().map {
+        app.library.cache(app.tidal.accountId, kind)?.let { app.debugLog.readOrNull(io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE, "car $kind") { JsonCodec.decodeReleases(it) } }.orEmpty().map {
             folder("$prefix:${it.id}", it.title, it.artist.ifBlank { null }, it.artwork)
         }
 

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.OutputStop
+import io.github.yyan115.opentune.data.logFault
 
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.pluralStringResource
@@ -126,20 +127,17 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
             onDownloadQueueShown()
         }
     }
-    // A tap on the player notification opens the full player over wherever the app was, while a song is loaded, playing or paused. With nothing
-    // loaded the app opens as it was. The queue may still be on its way from the player when the app starts, so the request waits for it.
-    LaunchedEffect(showPlayer, state.playback.track != null) {
-        if (showPlayer && state.playback.track != null) {
+    // A tap on the player notification opens the full player over wherever the app was, while a song is loaded, playing or paused. The queue may
+    // still be on its way from the player when the app starts, so the request is decided once the player has reported it: with nothing loaded the
+    // app stays as it was, and the request ends.
+    LaunchedEffect(showPlayer, state.playback.known) {
+        if (!showPlayer || !state.playback.known) return@LaunchedEffect
+        if (state.playback.track != null) {
             queue = false; trackMenu = null; detailsTrack = null
             closeSettings(); downloadQueue = false
             nowPlaying = true
-            onPlayerShown()
         }
-    }
-    LaunchedEffect(showPlayer) {
-        if (!showPlayer) return@LaunchedEffect
-        kotlinx.coroutines.delay(PLAYER_REQUEST_WAIT_MS)
-        if (showPlayer) onPlayerShown()
+        onPlayerShown()
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
     // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
@@ -357,7 +355,11 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         confirmButton = { DialogDismiss(onClick = { statsInfo = false }) { Text(stringResource(R.string.action_close)) } })
     state.update?.let { found -> AppDialog(onDismissRequest = vm::dismissUpdate, title = { Text(stringResource(R.string.update_title)) },
         text = { Text(stringResource(R.string.update_text, found.version)) },
-        confirmButton = { DialogConfirm(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url))) }; vm.dismissUpdate() }) { Text(stringResource(R.string.update_download)) } },
+        confirmButton = { DialogConfirm(onClick = {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url))) }
+                .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.ACTIVITY_NOT_FOUND, "release page", it) }
+            vm.dismissUpdate()
+        }) { Text(stringResource(R.string.update_download)) } },
         dismissButton = { DialogDismiss(onClick = vm::dismissUpdate) { Text(stringResource(R.string.update_later)) } }) }
     detailsTrack?.let { listed -> val track = state.current(listed); SourceDetailsSheet(track.quality.orEmpty(), track, vm) { detailsTrack = null } }
     state.video?.let { video -> VideoPlayerOverlay(video, state.settings.offline, vm::closeVideo) }
@@ -391,6 +393,3 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         confirmButton = { DialogConfirm(destructive = true, onClick = { vm.removeLocal(track); removeTrack = null }) { Text(stringResource(R.string.action_remove)) } },
         dismissButton = { DialogDismiss(onClick = { removeTrack = null }) { Text(stringResource(R.string.action_cancel)) } }) }
 }
-
-/** How long a request to open the full player waits for the queue of the player, after the app was opened by a tap on the player notification. */
-private const val PLAYER_REQUEST_WAIT_MS = 3_000L

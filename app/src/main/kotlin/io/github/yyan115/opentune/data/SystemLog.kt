@@ -17,11 +17,20 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 
-/** Writes what Android does to the app into the debug log: the network, the screen of the app, battery saving, idle and low memory. */
+/**
+ * Writes what Android does to the app into the debug log: the network, the screen of the app, battery saving, idle and low memory. While a screen
+ * of the app shows, a frozen screen is written too.
+ */
 @UnstableApi
 class SystemLog(private val app: OpenTuneApp) {
     private var network = ""
     private var screens = 0
+    private val freezes = FreezeWatch(
+        post = { android.os.Handler(android.os.Looper.getMainLooper()).post(it) },
+        mainStack = { android.os.Looper.getMainLooper().thread.stackTrace },
+        fault = { app.debugLog.fault(Fault.SCREEN_FROZEN, it) },
+        line = ::add,
+    )
 
     fun start() {
         watchNetwork()
@@ -53,9 +62,11 @@ class SystemLog(private val app: OpenTuneApp) {
     }
 
     private fun watchScreens() = app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityStarted(activity: Activity) { if (screens++ == 0) add("app in foreground") }
+        override fun onActivityStarted(activity: Activity) { if (screens++ == 0) { add("app in foreground"); freezes.start() } }
         // A turn of the phone stops one screen and starts the next, which is no change.
-        override fun onActivityStopped(activity: Activity) { if (--screens == 0 && !activity.isChangingConfigurations) add("app in background") }
+        override fun onActivityStopped(activity: Activity) {
+            if (--screens == 0 && !activity.isChangingConfigurations) { add("app in background"); freezes.stop() }
+        }
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
         override fun onActivityResumed(activity: Activity) {}
         override fun onActivityPaused(activity: Activity) {}

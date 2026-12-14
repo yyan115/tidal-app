@@ -42,15 +42,21 @@ class FolderScanner(private val reader: TreeReader, private val maxDepth: Int = 
     /** The folders below the root that could not be read. A scan with failures is incomplete. Valid once the sequence ended. */
     val failed = mutableListOf<String>()
 
+    /** The kinds of the failures of [failed], for the log. A folder id can hold the names of folders, so the log takes these in its place. */
+    val causes = mutableListOf<String>()
+
     /** The root folder must be readable. A failure of a folder below it is recorded in [failed] and the walk goes on. */
     fun audioFiles(rootId: String): Sequence<ScannedFile> = sequence {
-        failed.clear()
+        failed.clear(); causes.clear()
         var found = 0
         val pending = ArrayDeque<Pair<String, Int>>().apply { add(rootId to 0) }
         while (pending.isNotEmpty()) {
             val (folder, depth) = pending.removeLast()
             val entries = try { reader.children(folder).sortedBy { it.name.lowercase() } }
-            catch (error: IOException) { if (folder == rootId) throw error else { failed += folder; continue } }
+            catch (error: IOException) {
+                //noinspection SilentCatch: the folder scan writes the count and the causes of the unreadable folders to the log
+                if (folder == rootId) throw error else { failed += folder; causes += error.javaClass.simpleName; continue }
+            }
             // The stack is last in, first out. Folders go on in reverse so that the walk reads them in name order.
             for (entry in entries.asReversed()) if (entry.isDirectory && depth < maxDepth && !entry.name.startsWith(".")) pending.addLast(entry.documentId to depth + 1)
             val cover = entries.firstOrNull { !it.isDirectory && isCover(it) }

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.logLine
 
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -91,10 +92,13 @@ fun Artwork(uri: String?, description: String?, modifier: Modifier = Modifier, p
             // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
             if (address != uri && r.data == address) { largeFailed = true; attempt++ } else failures++
             android.util.Log.w("OpenTune", "Cover ${r.data.toString().takeLast(36)} failed: ${result.throwable.javaClass.simpleName}")
+            // A list may hold many covers, so only the cover of the player goes into the log.
+            logAs?.let { song -> context.logLine(DebugLog.Category.PLAYER,
+                "player cover failed after ${android.os.SystemClock.elapsedRealtime() - requested} ms: ${result.throwable.javaClass.simpleName}", song) }
         }, onSuccess = { _, result ->
             failures = 0
             // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
-            logAs?.let { song -> (context.applicationContext as io.github.yyan115.opentune.OpenTuneApp).debugLog.add(DebugLog.Category.PLAYER,
+            logAs?.let { song -> context.logLine(DebugLog.Category.PLAYER,
                 "player cover from ${result.dataSource.name.lowercase().replace('_', ' ')} after ${android.os.SystemClock.elapsedRealtime() - requested} ms", song) }
         }).build() }
     LaunchedEffect(epoch) { if (failures > 0) { failures = 0; attempt++ } }

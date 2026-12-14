@@ -47,6 +47,7 @@ sealed interface BitPerfectRequest {
  */
 class BitPerfectControl(private val port: MixerPort, private val note: (String) -> Unit = {}, private val enabled: () -> Boolean) {
     private fun <T> ask(what: String, fallback: T, call: () -> T): T = try { call() } catch (error: RuntimeException) {
+        //noinspection SilentCatch: note writes the failure to the debug log
         note("bit-perfect: Android failed to $what: ${error.javaClass.simpleName}${error.message?.let { " ($it)" }.orEmpty()}")
         fallback
     }

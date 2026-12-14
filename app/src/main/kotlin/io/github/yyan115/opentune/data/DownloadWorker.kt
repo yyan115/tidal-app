@@ -72,6 +72,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         transfer.withLock { download(track) }
     }
 
+    @WritesLog
     private fun note(track: Track, text: String) = app.debugLog.add(DebugLog.Category.DL, text, DebugLog.song(track))
 
     /** Waits until every download that was queued before this one is finished. */
@@ -128,7 +129,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
             Result.success()
         } catch (error: Exception) {
             // A file in the download folder is only kept once it is whole. What arrived from TIDAL is kept for the next try.
-            stored?.let { runCatching { app.downloadFiles.delete(it.uri) } }
+            stored?.let { runCatching { app.downloadFiles.delete(it.uri) }.onFailure { failed -> app.debugLog.fault(Fault.FILE_DELETE_FAILED, "unfinished download file", failed, DebugLog.song(track)) } }
             if (isStopped) {
                 note(track, "download stopped by Android at $lastProgress%, kept for the next try" + if (android.os.Build.VERSION.SDK_INT >= 31) ": stop reason $stopReason" else "")
                 throw error
@@ -191,7 +192,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     private suspend fun enterForeground(title: String) {
         inForeground = try { setForeground(notification(title, 0)); true }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
-        catch (_: Exception) { false }
+        catch (error: Exception) { app.debugLog.add(DebugLog.Category.DL, "download runs without a notification: ${DebugLog.describe(error)}"); false }
     }
 
     private fun progress(value: Int) {

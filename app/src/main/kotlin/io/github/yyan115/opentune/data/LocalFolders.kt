@@ -43,7 +43,10 @@ class LocalFolders(private val app: OpenTuneApp) {
             jobs.remove(id)?.cancel()
             mutable.update { it - id }
         }
-        app.library.folders().firstOrNull { it.id == id }?.let { runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(it.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        app.library.folders().firstOrNull { it.id == id }?.let {
+            runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(it.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                .onFailure { failed -> app.debugLog.add(DebugLog.Category.APP, "folder permission not released: ${DebugLog.describe(failed)}") }
+        }
         app.library.removeFolder(id)
     }
 
@@ -61,7 +64,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                     scan(folder, job)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
-                    android.util.Log.w("OpenTune", "Scan of ${folder.name} failed: ${error.javaClass.simpleName}")
+                    app.debugLog.fault(Fault.FOLDER_SCAN_FAILED, null, error)
                     failed = true
                 } finally { ended(folder.id, job, failed) }
             }
@@ -97,6 +100,7 @@ class LocalFolders(private val app: OpenTuneApp) {
             val uri = track.localUri?.let(Uri::parse) ?: continue
             runCatching { app.importer.import(uri, direct = true) }.onFailure {
                 if (it is CancellationException) throw it
+                app.debugLog.fault(Fault.IMPORT_FAILED, "file added by hand", it)
                 app.library.sourceFor(DocumentKey.of(uri.toString()))?.let { source -> app.library.recordSource(source.copy(version = LocalImporter.VERSION)) }
             }
         }
@@ -121,6 +125,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                 app.importer.import(uri, entry.modified, entry.size, cover).id
             }.getOrElse {
                 if (it is CancellationException) throw it
+                app.debugLog.fault(Fault.IMPORT_FAILED, "file of a music folder", it)
                 // A file that cannot be read is not tried again until it changes.
                 known?.let { source -> app.library.recordSource(source.copy(modified = entry.modified, size = entry.size, version = LocalImporter.VERSION)) }
                 null
@@ -130,11 +135,14 @@ class LocalFolders(private val app: OpenTuneApp) {
         }
         // A folder that answers with nothing while it held music before is not trusted. The card may be missing, and the listener may not have emptied it.
         if (seen.isEmpty() && app.library.folderTrackIds(folder.id).isNotEmpty()) throw java.io.IOException("The folder is empty. Its files were kept.")
+        if (scanner.failed.isNotEmpty()) app.debugLog.add(DebugLog.Category.APP,
+            "folder scan incomplete: ${scanner.failed.size} folders unreadable: ${scanner.causes.groupingBy { it }.eachCount().entries.joinToString { "${it.value} × ${it.key}" }}")
         app.library.recordScan(folder.id, seen, complete = scanner.failed.isEmpty())
     }
 
     private fun displayName(tree: Uri): String = runCatching {
         val document = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         app.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-    }.getOrNull() ?: tree.lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: "Music"
+    }.onFailure { app.debugLog.add(DebugLog.Category.APP, "folder name unreadable: ${DebugLog.describe(it)}") }.getOrNull()
+        ?: tree.lastPathSegment?.substringAfterLast(':')?.ifBlank { null } ?: "Music"
 }

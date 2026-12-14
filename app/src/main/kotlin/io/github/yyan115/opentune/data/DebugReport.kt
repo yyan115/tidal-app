@@ -113,7 +113,11 @@ object DebugReport {
     /** The kind of the network that the app uses now. Its name and its addresses are never read. */
     fun network(context: Context): String {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        return network(runCatching { connectivity.getNetworkCapabilities(connectivity.activeNetwork) }.getOrNull())
+        val capabilities = try { connectivity.getNetworkCapabilities(connectivity.activeNetwork) } catch (error: SecurityException) {
+            //noinspection SilentCatch: the text names the failure in place of the network, and goes into the log and the report
+            return "network unreadable: ${error.javaClass.simpleName}"
+        }
+        return network(capabilities)
     }
 
     fun network(capabilities: NetworkCapabilities?): String {
@@ -132,10 +136,13 @@ object DebugReport {
 
     /** Which app installed this one. A package of an installer says nothing about the listener. */
     private fun source(context: Context): String {
-        val installer = runCatching {
+        val installer = try {
             if (Build.VERSION.SDK_INT >= 30) context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
             else @Suppress("DEPRECATION") context.packageManager.getInstallerPackageName(context.packageName)
-        }.getOrNull()
+        } catch (error: Exception) {
+            //noinspection SilentCatch: the header of the report names the failure in place of the source
+            return "source unreadable: ${error.javaClass.simpleName}"
+        }
         return when {
             installer == null || installer.endsWith(".packageinstaller") -> "APK file"
             installer.startsWith("dev.imranr.obtainium") -> "Obtainium"
@@ -185,7 +192,10 @@ object DebugReport {
     /** The lines of the main thread in the trace that Android keeps for a frozen app or a native crash, or null when it keeps none. */
     private fun mainThread(exit: ApplicationExitInfo): String? {
         if (Build.VERSION.SDK_INT < 31 || exit.reason !in setOf(ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_CRASH_NATIVE)) return null
-        val trace = try { exit.traceInputStream?.bufferedReader()?.use { it.readText() } } catch (error: java.io.IOException) { return "trace unreadable: ${error.javaClass.simpleName}" }
+        val trace = try { exit.traceInputStream?.bufferedReader()?.use { it.readText() } } catch (error: java.io.IOException) {
+            //noinspection SilentCatch: the fault line of the earlier run names the failure in place of the trace
+            return "trace unreadable: ${error.javaClass.simpleName}"
+        }
             ?: return "no trace"
         val lines = trace.lines()
         val start = lines.indexOfFirst { it.startsWith("\"main\"") }

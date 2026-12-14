@@ -24,6 +24,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugReport
+import io.github.yyan115.opentune.data.logFault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,7 +88,10 @@ fun DebugLogActions(state: DebugLogState) {
     val ready = state.entries != null
     val save = rememberLauncherForActivityResult(CreateDocumentAtRoot("text/plain")) { uri ->
         val lines = state.lines ?: return@rememberLauncherForActivityResult
-        if (uri != null) scope.launch(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(DebugReport.text(lines).toByteArray()) } } }
+        if (uri != null) scope.launch(Dispatchers.IO) {
+            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(DebugReport.text(lines).toByteArray()) } }
+                .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.LOG_EXPORT_FAILED, "file not saved", it) }
+        }
     }
     fun share(text: String) = scope.launch {
         val file = withContext(Dispatchers.IO) { File(context.cacheDir, "debug").apply { mkdirs() }.resolve(name).also { it.writeText(text) } }
@@ -95,6 +99,7 @@ fun DebugLogActions(state: DebugLogState) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(name, uri)
         runCatching { context.startActivity(Intent.createChooser(send, null)) }
+            .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.LOG_EXPORT_FAILED, "share sheet not opened", it) }
     }
     IconButton(onClick = { save.launch(name) }, modifier = Modifier.testTag("debug-log-save"), enabled = ready) {
         Icon(OpenTuneIcons.Download, stringResource(R.string.action_save), Modifier.size(22.dp))

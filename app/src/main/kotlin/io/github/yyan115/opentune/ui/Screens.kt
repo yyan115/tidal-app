@@ -376,7 +376,10 @@ fun startLogin(context: android.content.Context, vm: MainViewModel) {
     try {
         val pending = vm.beginBrowserLogin()
         CustomTabsIntent.Builder().setShowTitle(true).setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(context, Uri.parse(pending.authorizationUrl))
-    } catch (_: Exception) { vm.notify(context.getString(R.string.login_no_browser)) }
+    } catch (error: Exception) {
+        vm.app.debugLog.fault(io.github.yyan115.opentune.data.Fault.SIGN_IN_FAILED, "browser not opened", error)
+        vm.notify(context.getString(R.string.login_no_browser))
+    }
 }
 
 /** The first Android version on which the visualizer was checked to receive the audio of the player. */
@@ -458,6 +461,7 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
             if (AppVersion.isPrerelease(BuildConfig.VERSION_NAME)) stringResource(R.string.settings_version_prerelease, BuildConfig.VERSION_NAME) else BuildConfig.VERSION_NAME) }
         item { SettingRow(OpenTuneIcons.Code, stringResource(R.string.settings_source), "github.com/yyan115/tidal-app", {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/yyan115/tidal-app"))) }
+                .onFailure { vm.app.debugLog.fault(io.github.yyan115.opentune.data.Fault.ACTIVITY_NOT_FOUND, "source code page", it) }
         }) }
         item { SettingRow(OpenTuneIcons.PrivacyTip, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_text)) }
         item { SettingRow(OpenTuneIcons.Log, stringResource(R.string.debug_log), onClick = { onOpenPage(SettingsPage.DebugLog) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }

@@ -16,6 +16,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
+import io.github.yyan115.opentune.data.Fault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +57,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
             val account = app.tidal.accountId
             if (current?.page == null) {
                 val cached = withContext(Dispatchers.IO) { app.library.cache(account, "page:$key") }
-                cached?.let { runCatching { PageCodec.parse(JSONObject(it)) }.getOrNull() }?.let { page -> update(key) { it.copy(page = page) } }
+                cached?.let { app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "page ${key.substringBefore(':')}") { PageCodec.parse(JSONObject(it)) } }
+                    ?.let { page -> update(key) { it.copy(page = page) } }
             }
             val offline = app.settings.state.value.offline
             if (offline || !app.tidal.signedIn) {
@@ -73,6 +75,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 update(key) { PageUi(page = page, loadedAt = System.currentTimeMillis()) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                val kept = mutable.value[key]?.page?.let { ", earlier page kept" }.orEmpty()
+                app.debugLog.fault(Fault.PAGE_LOAD_FAILED, "${key.substringBefore(':')}$kept", error)
                 update(key) { it.copy(loading = false, error = if (it.page == null) app.pageError(error) else null) }
             }
         }
@@ -100,6 +104,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
+                app.debugLog.fault(Fault.PAGE_LOAD_FAILED, "more of a row of ${routeKey.substringBefore(':')}", error)
             } finally { update(routeKey) { it.copy(loadingMore = it.loadingMore - module.id) } }
         }
     }
@@ -116,7 +121,10 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 if (next.isEmpty()) break
                 result += next
             }
-        } catch (error: Exception) { if (error is CancellationException) throw error }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            app.debugLog.fault(Fault.PAGE_LOAD_FAILED, "all songs of a row: ${result.size} of ${module.total} loaded", error)
+        }
         return result.distinctBy { it.id }
     }
 

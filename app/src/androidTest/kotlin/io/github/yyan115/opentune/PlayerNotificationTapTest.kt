@@ -77,13 +77,10 @@ class PlayerNotificationTapTest {
         val track = song()
         compose.runOnIdle { model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }; model.stopPlayback() }
         compose.waitUntil(10_000) { model.state.value.playback.track == null }
-        compose.mainClock.autoAdvance = false
         compose.activity.startActivity(Intent(compose.activity, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .putExtra(MainActivity.EXTRA_PLAYER, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         instrumentation.waitForIdleSync()
-        // The request waits a moment for the queue of the player, and then ends.
-        compose.mainClock.advanceTimeBy(5_000)
-        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         assertTrue("Nothing is loaded, so no player opens", !playerShown())
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(20_000) { model.state.value.playback.playing }

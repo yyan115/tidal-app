@@ -11,13 +11,13 @@ enum class Fault(val text: String) {
     OUTPUT_ERROR("audio output error"),
     OUTPUT_FLOAT_REJECTED("24-bit output rejected"),
     BIT_PERFECT_REFUSED("bit-perfect output refused"),
-    BIT_PERFECT_NOT_CONFIRMED("bit-perfect not confirmed by Android"),
     BIT_PERFECT_FAILED("bit-perfect output failed, playback paused"),
     DECODER_ERROR("decoder error"),
     EQUALIZER_FAILED("equalizer failed"),
 
     // Player
     PLAYBACK_ERROR("playback error"),
+    PLAYER_UNREACHABLE("player service unreachable"),
     LOAD_FAILED("loading failed"),
 
     // App
@@ -55,6 +55,7 @@ enum class Fault(val text: String) {
 
     // Stored data
     LIBRARY_WRITE_FAILED("library write failed"),
+    LIBRARY_UNREADABLE("library entry unreadable"),
     CACHE_UNREADABLE("cached data unreadable"),
     QUEUE_UNREADABLE("saved queue unreadable"),
     PLAYLIST_SAVE_FAILED("playlist save failed"),

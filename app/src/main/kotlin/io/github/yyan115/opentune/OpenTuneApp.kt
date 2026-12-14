@@ -24,7 +24,7 @@ class OpenTuneApp : Application() {
     @androidx.annotation.VisibleForTesting
     @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
     val library by lazy { LibraryStore(this) }
-    val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http) }
+    val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause -> debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause) }) }
     val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
         .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
         .addInterceptor { chain ->

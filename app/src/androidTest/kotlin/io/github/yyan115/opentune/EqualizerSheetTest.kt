@@ -30,7 +30,7 @@ class EqualizerSheetTest {
     @get:Rule val compose = createComposeRule()
 
     private fun check(density: Float, fontScale: Float) {
-        val info = EqualizerInfo.read()
+        val info = EqualizerInfo.read {}
         assumeTrue("This device has no equalizer with enough presets", info != null && info.presets.size >= 6)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { OpenTuneTheme("dark") { EqualizerSheet(Settings(equalizer = true, equalizerUsesCustom = true), {}, {}) } }
@@ -57,7 +57,7 @@ class EqualizerSheetTest {
 
     /** The labels of the bands show whole in one line, and the sliders start and end at the same place in every row. */
     private fun checkLabels(density: Float, fontScale: Float) {
-        assumeTrue("This device has no equalizer", EqualizerInfo.read() != null)
+        assumeTrue("This device has no equalizer", EqualizerInfo.read {} != null)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { OpenTuneTheme("dark") { EqualizerSheet(Settings(equalizer = true), {}, {}) } }
         }
@@ -79,7 +79,7 @@ class EqualizerSheetTest {
 
     /** The menu opens below the field in its first frames and stays there. It does not open above the field and then move. */
     @Test fun theMenuOpensBelowTheFieldAtOnceTheFirstTime() {
-        assumeTrue("This device has no equalizer with enough presets", EqualizerInfo.read().let { it != null && it.presets.size >= 6 })
+        assumeTrue("This device has no equalizer with enough presets", EqualizerInfo.read {}.let { it != null && it.presets.size >= 6 })
         compose.setContent { OpenTuneTheme("dark") { EqualizerSheet(Settings(equalizer = true, equalizerUsesCustom = true), {}, {}) } }
         compose.waitForIdle()
         val field = compose.onNode(hasText("Custom") and hasClickAction()).fetchSemanticsNode().boundsInRoot

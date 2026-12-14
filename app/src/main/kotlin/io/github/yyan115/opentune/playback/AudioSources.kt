@@ -128,8 +128,10 @@ class AudioSources(private val app: OpenTuneApp) {
         check(temp.renameTo(file)) { "The download record could not be saved." }
     }
 
-    /** The quality that the listener asked for when the download of [id] began, or null. */
-    fun requestedQuality(id: String): String? = runCatching { JSONObject(offlineFile(id).readText()).optString("requested").ifBlank { null } }.getOrNull()
+    /** The quality that the listener asked for when the download of [id] began, or null. A download without a record of its stream has none. */
+    fun requestedQuality(id: String): String? = offlineFile(id).takeIf { it.exists() }?.let { file ->
+        app.debugLog.readOrNull(io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE, "download record") { JSONObject(file.readText()).optString("requested").ifBlank { null } }
+    }
 
     fun readOffline(id: String): StreamInfo {
         val json = JSONObject(offlineFile(id).readText())

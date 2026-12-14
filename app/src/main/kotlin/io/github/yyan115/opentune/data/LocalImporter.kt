@@ -80,7 +80,8 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 if (track.containsKey(MediaFormat.KEY_SAMPLE_RATE)) rate = track.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 if (bitrate == null && track.containsKey(MediaFormat.KEY_BIT_RATE)) bitrate = track.getInteger(MediaFormat.KEY_BIT_RATE) / 1000
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            context.logLine(DebugLog.Category.APP, "file format not read by the extractor, using the retriever: ${DebugLog.describe(error)}")
         } finally { extractor.release() }
         if (rate == null && Build.VERSION.SDK_INT >= 31) rate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()
         val codec = codecName(mime)
@@ -97,7 +98,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             while (read < count) { val n = input.read(buffer, read, count - read); if (n < 0) break; read += n }
             buffer.copyOf(read)
         }
-    }.getOrNull() ?: ByteArray(0)
+    }.onFailure { context.logLine(DebugLog.Category.APP, "start of a file unreadable: ${DebugLog.describe(it)}") }.getOrNull() ?: ByteArray(0)
 
     /** Stores a picture that sits inside a file. The name comes from the picture, so the files of one album share one copy. */
     private fun storeEmbeddedCover(bytes: ByteArray): String {
@@ -117,7 +118,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             if (bytes.size in 1..MAX_COVER_BYTES) file.writeBytes(bytes)
         }
         if (file.exists()) Uri.fromFile(file).toString() else null
-    }.getOrNull()
+    }.onFailure { context.logFault(Fault.COVER_READ_FAILED, "cover file of a folder", it) }.getOrNull()
 
     companion object {
         /** Raise this when the importer reads more from a file, so that the next scan reads every file again. 2 reads the disc and the album artist. */

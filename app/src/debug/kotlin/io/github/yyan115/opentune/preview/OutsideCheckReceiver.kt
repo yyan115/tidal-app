@@ -20,6 +20,7 @@ class OutsideCheckReceiver : BroadcastReceiver() {
         val app = context.applicationContext as OpenTuneApp
         val answer = goAsync()
         thread {
+            //noinspection SilentRunCatching: the failure goes back to the check script as the answer of the broadcast
             answer.resultData = runCatching {
                 when (intent.getStringExtra("command")) {
                     "seed" -> seed(app)

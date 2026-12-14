@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.annotation.RequiresApi
 import io.github.yyan115.opentune.core.TidalLink
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.logLine
 
 /**
  * Whether Android opens links of TIDAL in this app. The domain is TIDAL's, so Android never gives its links to another app by itself: the listener
@@ -30,7 +32,7 @@ object AppLinks {
         val state = context.getSystemService(DomainVerificationManager::class.java).getDomainVerificationUserState(packageName) ?: return false
         val held = state.hostToStateMap.filterValues { it == DomainVerificationUserState.DOMAIN_STATE_SELECTED || it == DomainVerificationUserState.DOMAIN_STATE_VERIFIED }.keys
         state.isLinkHandlingAllowed && if (all) held.containsAll(TidalLink.HOSTS) else TidalLink.HOSTS.any(held::contains)
-    }.getOrDefault(false)
+    }.onFailure { context.logLine(DebugLog.Category.APP, "link settings of $packageName unreadable: ${DebugLog.describe(it)}") }.getOrDefault(false)
 
     /** The page of Android where the links of [packageName] are added and turned off. */
     @RequiresApi(31)
