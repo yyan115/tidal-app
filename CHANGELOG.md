@@ -4,6 +4,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+
+- Keyboard covering the custom time of Avoid repeats on a small screen
+
 ## [0.8.3] - 2026-12-13
 
 ### Added
