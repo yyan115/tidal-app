@@ -52,7 +52,7 @@ class BitPerfectOutputTest {
             runCatching {
                 val base = AudioTrackAudioOutputProvider.Builder(context).build()
                 val control = BitPerfectControl(MadeUpDac(DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO))) { true }
-                val provider = BitPerfectOutputProvider(base, { control }) { opened = it.encoding }
+                val provider = BitPerfectOutputProvider(base, { control }, { opened = it.encoding })
                 val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(encoding).setChannelCount(2).setSampleRate(rate).build()
                 val config = provider.getOutputConfig(AudioOutputProvider.FormatConfig.Builder(format).setEnableHighResolutionPcmOutput(true).build())
                 val output: AudioOutput = provider.getAudioOutput(config)

@@ -466,6 +466,8 @@ class PlaybackService : MediaLibraryService() {
             StallPolicy.Action.RESTART -> { app.debugLog.add(Category.AUDIO, "bit-perfect output reopens once: ${error.errorCodeName}", song); restartOutput() }
             StallPolicy.Action.GIVE_UP -> {
                 app.debugLog.fault(Fault.BIT_PERFECT_FAILED, "$label on ${failure.dac.name}, ${error.errorCodeName}", song = song)
+                // The device is left as it was before the app asked for anything, so that other apps can use it.
+                bitPerfect?.release()
                 player.pause()
                 app.outputStopped.value = OutputStop.BitPerfect(label)
             }
@@ -588,7 +590,7 @@ class PlaybackService : MediaLibraryService() {
         when (stallPolicy.stalled(player.currentMediaItem?.mediaId.orEmpty())) {
             StallPolicy.Action.RESTART -> { app.debugLog.fault(Fault.OUTPUT_STALLED, "5 s $where, reopening", song = song); restartOutput() }
             StallPolicy.Action.GIVE_UP -> {
-                if (bitPerfect != null) app.debugLog.fault(Fault.BIT_PERFECT_FAILED, "${bitPerfect.label()} output stalled 5 s again $where", song = song)
+                if (bitPerfect != null) { app.debugLog.fault(Fault.BIT_PERFECT_FAILED, "${bitPerfect.label()} output stalled 5 s again $where", song = song); this.bitPerfect?.release() }
                 else app.debugLog.fault(Fault.OUTPUT_STALLED_AGAIN, "5 s $where", song = song)
                 player.pause()
                 app.outputStopped.value = if (bitPerfect != null) OutputStop.BitPerfect(bitPerfect.label()) else OutputStop.Unresponsive

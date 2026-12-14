@@ -1,0 +1,130 @@
+package io.github.yyan115.opentune
+
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioOutputProvider
+import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.playback.BitPerfectControl
+import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
+import io.github.yyan115.opentune.playback.ConvertingOutput
+import io.github.yyan115.opentune.playback.Dac
+import io.github.yyan115.opentune.playback.MixerPort
+import io.github.yyan115.opentune.playback.OpenedOutput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import java.lang.reflect.Proxy
+
+/**
+ * The order in which an output on a bit-perfect connection opens: Android reopens the connection to a DAC when the app asks for a format while one
+ * of its outputs still plays there, and an output that opens during that reopen can stand still. So the outputs of earlier songs are released
+ * first, then the format is asked for and read back, then the output opens. A refusal never turns into playback through the mixer of Android.
+ */
+@UnstableApi
+class BitPerfectOutputProviderTest {
+    private val stereo = 12
+    private val dac = Dac(3, "DAC")
+    private val events = mutableListOf<String>()
+    /** Until this moment of [System.nanoTime] an output of an earlier song is still being released. */
+    @Volatile private var releasingUntil = 0L
+    private fun releasing() = System.nanoTime() < releasingUntil
+    private var opens = 0
+    private var refuseToOpen = false
+
+    private inner class Port(private val formats: List<DacFormat>, private val refuses: Boolean = false) : MixerPort {
+        private var held: DacFormat? = null
+        override fun connected() = listOf(dac)
+        override fun playing() = dac
+        override fun offered(dac: Dac) = formats
+        override fun prefer(dac: Dac, format: DacFormat): Boolean {
+            events += if (releasing()) "asked while an earlier output was releasing" else "asked"
+            if (!refuses) held = format
+            return !refuses
+        }
+        override fun preferred(dac: Dac) = held
+        override fun clear(dac: Dac) { held = null }
+    }
+
+    private val output: AudioOutput = Proxy.newProxyInstance(AudioOutput::class.java.classLoader, arrayOf(AudioOutput::class.java)) { _, method, _ ->
+        when (method.returnType) { java.lang.Boolean.TYPE -> false; Integer.TYPE -> 0; java.lang.Long.TYPE -> 0L; java.lang.Float.TYPE -> 0f; else -> null }
+    } as AudioOutput
+
+    private val base: AudioOutputProvider = Proxy.newProxyInstance(AudioOutputProvider::class.java.classLoader, arrayOf(AudioOutputProvider::class.java)) { _, method, _ ->
+        when (method.name) {
+            "hasPendingReleases" -> releasing()
+            "getAudioOutput" -> {
+                opens++
+                events += if (releasing()) "opened while an earlier output was releasing" else "opened"
+                if (refuseToOpen) throw AudioOutputProvider.InitializationException()
+                output
+            }
+            else -> null
+        }
+    } as AudioOutputProvider
+
+    private val failures = mutableListOf<String>()
+    private val waits = mutableListOf<Pair<Long, Boolean>>()
+    private val opened = mutableListOf<OpenedOutput>()
+
+    private fun provider(port: Port, limitMs: Long = 1_000) = BitPerfectOutputProvider(base, { BitPerfectControl(port) { true } }, { opened += it },
+        object : BitPerfectOutputProvider.Events {
+            override fun releasesAwaited(ms: Long, released: Boolean) { waits += ms to released }
+            override fun bitPerfectFailed(dac: Dac, format: DacFormat, reason: String, cause: Throwable?) { failures += "${format.bits}-bit ${format.sampleRate}: $reason" }
+        }, limitMs)
+
+    private fun config(encoding: Int = C.ENCODING_PCM_16BIT, rate: Int = 48_000) =
+        AudioOutputProvider.OutputConfig.Builder().setEncoding(encoding).setSampleRate(rate).setChannelMask(stereo).setBufferSize(19_200).build()
+
+    @Test fun theFormatIsAskedForOnlyAfterTheOutputOfTheEarlierSongIsReleased() {
+        releasingUntil = System.nanoTime() + 150_000_000
+        provider(Port(listOf(DacFormat(48_000, 16, stereo)))).getAudioOutput(config())
+        assertEquals(listOf("asked", "opened"), events)
+        assertEquals(1, waits.size)
+        assertTrue("The wait is written down with its length: $waits", waits.single().second && waits.single().first >= 100)
+        assertEquals(DacFormat(48_000, 16, stereo), opened.single().bitPerfect)
+    }
+
+    @Test fun aReleaseThatNeverEndsHoldsTheOutputOnlyUpToTheLimitAndIsWrittenDown() {
+        releasingUntil = Long.MAX_VALUE
+        provider(Port(listOf(DacFormat(48_000, 16, stereo))), limitMs = 60).getAudioOutput(config())
+        assertEquals(false, waits.single().second)
+        assertEquals(1, opens)
+    }
+
+    @Test fun nothingWaitsWhenNoEarlierOutputIsReleased() {
+        provider(Port(listOf(DacFormat(48_000, 16, stereo)))).getAudioOutput(config())
+        assertTrue(waits.isEmpty())
+        assertEquals(listOf("asked", "opened"), events)
+    }
+
+    @Test fun aRefusedFormatOpensNoOutputAtAllAndIsReported() {
+        try { provider(Port(listOf(DacFormat(48_000, 16, stereo)), refuses = true)).getAudioOutput(config()); fail("A refused format opened an output") }
+        catch (expected: AudioOutputProvider.InitializationException) { assertTrue(expected.cause?.message.orEmpty().contains("refused")) }
+        assertEquals("No output opens through the mixer in place of the refused connection", 0, opens)
+        assertEquals(listOf("16-bit 48000: Android refused the format"), failures)
+    }
+
+    @Test fun anOutputThatDoesNotOpenInTheFormatIsReportedAndNeverReopenedThroughTheMixer() {
+        refuseToOpen = true
+        try { provider(Port(listOf(DacFormat(96_000, 24, stereo)))).getAudioOutput(config(C.ENCODING_PCM_FLOAT, 96_000)); fail("The output opened") }
+        catch (expected: AudioOutputProvider.InitializationException) { }
+        assertEquals(1, opens)
+        assertEquals(listOf("24-bit 96000: the output did not open"), failures)
+    }
+
+    @Test fun aFloatSongOnA24BitConnectionIsWrittenAsWholeNumbers() {
+        val opened = provider(Port(listOf(DacFormat(96_000, 24, stereo)))).getAudioOutput(config(C.ENCODING_PCM_FLOAT, 96_000))
+        assertTrue(opened is ConvertingOutput)
+        assertEquals(C.ENCODING_PCM_24BIT, this.opened.single().encoding)
+    }
+
+    @Test fun aSongThatTheDacDoesNotTakeOpensAsAskedWithoutAFailure() {
+        provider(Port(listOf(DacFormat(96_000, 24, stereo)))).getAudioOutput(config(C.ENCODING_PCM_16BIT, 44_100))
+        assertEquals(listOf("opened"), events)
+        assertTrue(failures.isEmpty())
+        assertFalse(opened.single().bitPerfect != null)
+    }
+}
