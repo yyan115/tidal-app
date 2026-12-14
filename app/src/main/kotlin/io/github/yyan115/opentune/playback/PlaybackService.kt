@@ -221,7 +221,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onPlayerError(error: PlaybackException) {
                 val song = player.currentMediaItem?.let(::loggedSong)
-                val failure = bitPerfectFailure
+                val failure = bitPerfectFailure ?: bitPerfectOutputFailed(error)
                 if (failure != null) { bitPerfectFailure = null; bitPerfectFailed(failure, error, song); return }
                 val transient = isTransient(error)
                 android.util.Log.w("OpenTune", "Playback error ${error.errorCodeName}, transient=$transient, chain=${generateSequence<Throwable>(error) { it.cause }.joinToString(" > ") { it.javaClass.simpleName }}")
@@ -495,7 +495,8 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A bit-perfect connection failed: Android refused the format, or the output did not open in it. The output opens again once for a song. When
+     * A bit-perfect connection failed: Android refused the format, the output did not open in it, or it opened and then stopped taking the audio.
+     * The output opens again once for a song. When
      * that fails as well, playback pauses and the app says so. The song never plays through the mixer of Android in place of the connection.
      */
     private fun bitPerfectFailed(failure: BitPerfectFailure, error: PlaybackException, song: DebugLog.Song?) {
@@ -510,6 +511,17 @@ class PlaybackService : MediaLibraryService() {
                 app.outputStopped.value = OutputStop.BitPerfect(label)
             }
         }
+    }
+
+    /**
+     * A bit-perfect output that Android opened and that then fails to take the audio, as an output does when the USB DAC stops responding. Such a
+     * failure is one of the bit-perfect connection and not of the song, so the song is not skipped as one that cannot play. Null for any other error.
+     */
+    private fun bitPerfectOutputFailed(error: PlaybackException): BitPerfectFailure? {
+        if (error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED && error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED) return null
+        val format = lastOutput?.bitPerfect ?: return null
+        val dac = connectedDac() ?: return null
+        return BitPerfectFailure(Dac(dac.id, dac.productName.toString()), format)
     }
 
     /** What the provider of the outputs reports beside the outputs: the wait for earlier outputs and a bit-perfect connection that failed. */

@@ -30,11 +30,6 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * Plays through a real USB DAC. Runs only where the run names how its DAC answers a bit-perfect request, with `-e usbDac plays` or
- * `-e usbDac refuses`: the emulator of `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz, and its sound system, like
- * that of a phone without bit-perfect support, refuses to open the bit-perfect output.
- */
-/**
  * The calls of Android 14 that the test makes. They stand apart from the test class, so that the class loads on older versions of Android, where
  * the test is skipped.
  */
@@ -47,6 +42,11 @@ private object MixerProbe {
         audio.getPreferredMixerAttributes(media, device)?.takeIf { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }?.format?.sampleRate
 }
 
+/**
+ * Plays through a real USB DAC. Runs only where the run names how its DAC answers a bit-perfect request, with `-e usbDac plays` or
+ * `-e usbDac refuses`. The emulator of `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz. Its sound system, like that
+ * of a phone without full bit-perfect support, refuses the bit-perfect output, or opens it and then fails to take the audio.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class UsbDacPlaybackTest {
@@ -140,7 +140,8 @@ class UsbDacPlaybackTest {
         val log = lines().joinToString("\n")
         assertEquals("The output opens again once before the app gives up:\n$log", 1, logged("bit-perfect output reopens once"))
         assertEquals(log, 1, logged(Fault.BIT_PERFECT_FAILED.text))
-        assertTrue(log, logged(Fault.BIT_PERFECT_REFUSED.text) >= 2)
+        assertTrue("Both tries failed at the bit-perfect output, by a refusal or by an error of the output:\n$log",
+            logged(Fault.BIT_PERFECT_REFUSED.text) >= 2 || logged(Fault.OUTPUT_ERROR.text) >= 2)
         assertEquals("A refused bit-perfect output is never retried as a passing fault:\n$log", 0, logged("${Fault.PLAYBACK_ERROR.text}:"))
         assertTrue("The song never plays through the mixer in place of bit-perfect output", entries().none { it.text.contains("from local file") && it.text.contains(", mixer, ") && it.song?.id == bitPerfectSong.id })
         assertNull("The app leaves the DAC as it found it", preferredRate())
