@@ -3,6 +3,7 @@
  "job_minutes": {
   "Release scripts": 2,
   "Build and lint": 9,
+  "Preview app": 9,
   "Mutation tests": 8,
   "Fix tests on the code of main": 9,
   "Android * device tests, part * of 4": 10,
