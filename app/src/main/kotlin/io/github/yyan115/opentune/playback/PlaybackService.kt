@@ -256,6 +256,11 @@ class PlaybackService : MediaLibraryService() {
         // one of the launcher, so it reaches the app that is open and leaves it what it was started as, as the tap on a download does.
         val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER).putExtra(MainActivity.EXTRA_PLAYER, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // A session id is unique in the app, so the session of a service that Android dropped without ending it would stop this one from starting.
+        openSession?.let { leftover ->
+            app.debugLog.add(Category.APP, "session of an earlier player service released")
+            leftover.player.release(); leftover.release()
+        }
         session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
                 if (controller.packageName != packageName && !controller.isTrusted && !hasNotificationAccess(controller)) {
@@ -370,7 +375,7 @@ class PlaybackService : MediaLibraryService() {
                 }
                 return result
             }
-        }).setSessionActivity(activity).build()
+        }).setSessionActivity(activity).build().also { openSession = it }
     }
 
     /**
@@ -762,7 +767,9 @@ class PlaybackService : MediaLibraryService() {
         WidgetState.write(this, null); NowPlayingWidget.refresh(this)
         releaseEqualizer()
         bitPerfect?.release()
-        scope.cancel(); session?.player?.release(); session?.release(); session = null; super.onDestroy()
+        scope.cancel(); session?.player?.release(); session?.release()
+        if (openSession === session) openSession = null
+        session = null; super.onDestroy()
     }
 
     /**
@@ -793,6 +800,12 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val MAX_SKIPPED = 5
+
+        /**
+         * The session of the service that runs. Android can drop the service without ending it, such as when its component is turned off, and
+         * its session then stays registered in the app.
+         */
+        @Volatile private var openSession: MediaLibrarySession? = null
 
         /** How often the service prepared the player again after a failure, for tests and reports. */
         @Volatile var retries = 0
