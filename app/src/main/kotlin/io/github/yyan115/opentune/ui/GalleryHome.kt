@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,11 +59,19 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
     LaunchedEffect(online) { if (online) { pages.load(PageRoute.ForYou); pages.load(PageRoute.Home) } }
     val forYou = entries[PageRoute.ForYou.key]?.takeIf { online }
     val home = entries[PageRoute.Home.key]?.takeIf { online }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The rows of TIDAL can come from the cache before the played tracks are read, and a list keeps its first row in view when a row comes
+    // above it. The card of the last track then came above the screen. A list that the listener has not moved goes back to its top for it.
+    var moved by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(list) {
+        list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) moved = true }
+    }
+    LaunchedEffect(hero != null) { if (hero != null && !moved) list.scrollToItem(0) }
     PullToRefreshBox(isRefreshing = (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
         onRefresh = { if (online) { pages.load(PageRoute.ForYou, true); pages.load(PageRoute.Home, true); vm.sync() } }, modifier = Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("home-list"), state = list, contentPadding = PaddingValues(bottom = 28.dp)) {
         if (hero != null) {
-            item {
+            item(key = "continue") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     UpperLabel(stringResource(R.string.home_continue), Modifier.weight(1f))
                     if (available(hero)) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
