@@ -69,9 +69,9 @@ class DownloadConnectionTest {
         val file = app.contentResolver.openInputStream(Uri.parse(app.library.get(track.id)!!.localUri))!!.use { it.readBytes() }
         assertArrayEquals("The file holds the whole audio", segments.frames, file.copyOfRange(file.size - segments.frames.size, file.size))
         val lines = logged(from)
-        assertTrue("$lines", lines.any { it.startsWith("starts, asked ") })
-        assertTrue("$lines", lines.any { it.matches(Regex("broke off at \\d+% with \\w+, will run again: .*")) })
-        assertTrue("$lines", lines.any { it.matches(Regex("saved after \\d+ s: .*")) })
+        assertTrue("$lines", lines.any { it.startsWith("download started: asked ") })
+        assertTrue("$lines", lines.any { it.matches(Regex("download interrupted at \\d+%: \\w+, retrying")) })
+        assertTrue("$lines", lines.any { it.matches(Regex("download saved after \\d+ s")) })
     }
 
     @Test fun aDownloadWhoseConnectionBreaksOffAtEveryTryFails() {
@@ -80,7 +80,7 @@ class DownloadConnectionTest {
         repeat(DownloadRetry.TRIES - 1) { assertEquals("Try ${it + 1}", Result.retry(), run()) }
         val last = run()
         assertEquals("interrupted", (last as Result.Failure).outputData.getString("error"))
-        assertTrue(logged(from).any { it.startsWith("Download failed (interrupted) at ") })
+        assertTrue(logged(from).any { it.startsWith("download failed: interrupted at ") })
     }
 
     @Test fun aBusyServiceIsAskedAgain() {

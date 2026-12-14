@@ -76,11 +76,16 @@ class AudioPathAndLogTest {
 
     @Test fun theReportStartsWithTheAppThePhoneTheSettingsAndTheOutputs() {
         val header = DebugReport.header(app)
-        assertEquals(4, header.size)
+        val dacs = app.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            .count { it.type == android.media.AudioDeviceInfo.TYPE_USB_DEVICE || it.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET }
+        assertEquals("Six lines and one more for each USB DAC: $header", 6 + dacs, header.size)
+        header.drop(6).forEach { assertTrue(it, it.matches(Regex("USB .*: bit-perfect: .* · mixer: .* · device reports .*"))) }
         assertTrue(header[0], header[0].startsWith("OpenTune ${BuildConfig.VERSION_NAME} · "))
-        assertTrue(header[1], header[1].contains("Android ${android.os.Build.VERSION.RELEASE}"))
+        assertTrue(header[1], header[1].contains("Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT}, build "))
         assertTrue(header[2], header[2].startsWith("Quality ") && header[2].contains("bit-perfect "))
-        assertTrue(header[3], header[3].startsWith("Outputs: ") && header[3].contains("phone speaker"))
+        assertTrue(header[3], header[3].startsWith("Power: battery use ") && header[3].contains(" · Data Saver "))
+        assertTrue(header[4], header[4].matches(Regex("Storage: \\d+\\.\\d GB free · permissions: notifications (allowed|blocked), app links .*, \\d+ music folders")))
+        assertTrue(header[5], header[5].startsWith("Outputs: ") && header[5].contains("phone speaker"))
         val text = DebugReport.text(DebugReport.lines(header, emptyList(), names = false))
         assertTrue(text, text.startsWith("OpenTune debug log\nOpenTune "))
     }
@@ -93,10 +98,10 @@ class AudioPathAndLogTest {
 
     @Test fun thePageLeavesSongNamesOutUntilTheListenerIncludesThem() {
         app.library.save(track)
-        app.debugLog.add(DebugLog.Category.PLAYER, "now ${DebugLog.SONG}: chosen", DebugLog.song(track))
+        app.debugLog.add(DebugLog.Category.PLAYER, "now playing: chosen", DebugLog.song(track))
         val state = loaded()
         compose.setContent { OpenTuneTheme("light") { Column { Row { DebugLogActions(state) }; DebugLogContent(state) } } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(" PLAYER now song #", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(" PLAYER song #", substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("The page opens at the newest line", compose.onAllNodesWithText("Must Not Hold", substring = true).fetchSemanticsNodes().isEmpty())
         assertFalse(DebugReport.text(state.lines!!).contains("Must Not Hold"))
         compose.onNodeWithText("Include song names").performClick()

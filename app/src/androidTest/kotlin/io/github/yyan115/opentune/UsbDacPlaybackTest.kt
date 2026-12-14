@@ -34,6 +34,19 @@ import java.io.File
  * `-e usbDac refuses`: the emulator of `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz, and its sound system, like
  * that of a phone without bit-perfect support, refuses to open the bit-perfect output.
  */
+/**
+ * The calls of Android 14 that the test makes. They stand apart from the test class, so that the class loads on older versions of Android, where
+ * the test is skipped.
+ */
+@androidx.annotation.RequiresApi(34)
+private object MixerProbe {
+    fun offers16Bit48(audio: AudioManager, device: AudioDeviceInfo) = audio.getSupportedMixerAttributes(device)
+        .any { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT && it.format.sampleRate == 48_000 && it.format.encoding == AudioFormat.ENCODING_PCM_16BIT }
+
+    fun preferredRate(audio: AudioManager, media: AudioAttributes, device: AudioDeviceInfo): Int? =
+        audio.getPreferredMixerAttributes(media, device)?.takeIf { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }?.format?.sampleRate
+}
+
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class UsbDacPlaybackTest {
@@ -79,8 +92,7 @@ class UsbDacPlaybackTest {
         startedAt = System.currentTimeMillis()
         val device = dac()
         assertNotNull("The run says that a USB DAC is connected, and none is", device)
-        val formats = audio.getSupportedMixerAttributes(device!!).filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
-        assertTrue("The USB DAC offers no bit-perfect 16-bit 48 kHz: $formats", formats.any { it.format.sampleRate == 48_000 && it.format.encoding == AudioFormat.ENCODING_PCM_16BIT })
+        assertTrue("The USB DAC offers no bit-perfect 16-bit 48 kHz", MixerProbe.offers16Bit48(audio, device!!))
         bitPerfectSong = song("usb-dac-16-48.flac", "local:usb-dac-16-48", "Sweep 48", "FLAC · 16-bit · 48 kHz")
         mixerSong = song("usb-dac-16-44.flac", "local:usb-dac-16-44", "Sweep 44", "FLAC · 16-bit · 44.1 kHz")
         listOf(bitPerfectSong, mixerSong).forEach(app.library::save)
@@ -97,7 +109,8 @@ class UsbDacPlaybackTest {
         compose.runOnIdle { model.stopPlayback(); app.outputStopped.value = null; model.settings { it.copy(bitPerfect = false) } }
     }
 
-    private fun preferred(): AudioMixerAttributes? = dac()?.let { audio.getPreferredMixerAttributes(media, it) }
+    /** The sample rate of the bit-perfect setting that Android holds for the DAC, or null when it holds none. */
+    private fun preferredRate(): Int? = dac()?.let { MixerProbe.preferredRate(audio, media, it) }
 
     private fun playsFor(ms: Long, within: Long = 20_000) {
         compose.waitUntil(within) { model.position.value >= ms || model.state.value.playback.error != null || app.outputStopped.value != null }
@@ -109,7 +122,7 @@ class UsbDacPlaybackTest {
     @Test fun aSongInAFormatThatTheDacDoesNotTakePlaysThroughTheMixerOnTheDac() {
         compose.runOnIdle { model.play(listOf(mixerSong), 0, "", shuffle = false) }
         playsFor(2_000)
-        assertNull("A song that the DAC does not take leaves no bit-perfect setting", preferred())
+        assertNull("A song that the DAC does not take leaves no bit-perfect setting", preferredRate())
         assertTrue(lines().joinToString("\n"), logged("bit-perfect unavailable: no 16-bit 44.1 kHz format on ") == 1)
         assertTrue(lines().joinToString("\n"), entries().any { it.text.startsWith("output opened in ") && it.text.contains(", mixer, USB ") })
     }
@@ -118,7 +131,7 @@ class UsbDacPlaybackTest {
         compose.runOnIdle { model.play(listOf(bitPerfectSong), 0, "", shuffle = false) }
         if (expected == "plays") {
             playsFor(3_000)
-            assertEquals(48_000, preferred()?.format?.sampleRate)
+            assertEquals(48_000, preferredRate())
             assertTrue(lines().joinToString("\n"), logged("bit-perfect confirmed by Android: 16-bit 48 kHz") >= 1)
             return
         }
@@ -130,7 +143,7 @@ class UsbDacPlaybackTest {
         assertTrue(log, logged(Fault.BIT_PERFECT_REFUSED.text) >= 2)
         assertEquals("A refused bit-perfect output is never retried as a passing fault:\n$log", 0, logged("${Fault.PLAYBACK_ERROR.text}:"))
         assertTrue("The song never plays through the mixer in place of bit-perfect output", entries().none { it.text.contains("from local file") && it.text.contains(", mixer, ") && it.song?.id == bitPerfectSong.id })
-        assertNull("The app leaves the DAC as it found it", preferred())
+        assertNull("The app leaves the DAC as it found it", preferredRate())
         compose.onNode(hasText("Bit-perfect output failed"), useUnmergedTree = true).assertExists()
         compose.onNode(hasText("The USB DAC stopped responding at 16-bit 48 kHz."), useUnmergedTree = true).assertExists()
     }

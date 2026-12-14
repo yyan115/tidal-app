@@ -85,12 +85,11 @@ object DebugReport {
             (info.channelCounts.toList().distinct().sorted().ifEmpty { null }?.joinToString("/") { "$it ch" } ?: "any channels")
         if (Build.VERSION.SDK_INT < 34) return reported
         val attributes = android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()
-        val listed = AndroidMixerPort(audio) { attributes }.described(Dac(id, info.productName.toString()))
-        fun group(behaviour: String) = listed.filter { it.endsWith(" $behaviour") }.map { it.removeSuffix(" $behaviour") }
-            .groupBy { it.substringBefore(' ') }.entries.joinToString(" | ") { (depth, formats) ->
-                "$depth " + formats.joinToString(" ") { it.substringAfter(' ').removeSuffix(" 2 ch").removeSuffix(" kHz") } + " kHz"
-            }.ifEmpty { "none" }
-        return "bit-perfect ${group("bit-perfect")} · mixer ${group("mixer")} · $reported"
+        val listed = AndroidMixerPort(audio) { attributes }.listed(Dac(id, info.productName.toString()))
+        fun group(bitPerfect: Boolean) = listed.filter { it.bitPerfect == bitPerfect }.groupBy { it.depth to it.channels }.entries
+            .joinToString(" | ") { (kind, formats) -> "${kind.first} ${kind.second} ch at ${formats.map { it.sampleRate }.distinct().sorted().joinToString(", ") { kilohertz(it) }} kHz" }
+            .ifEmpty { "none" }
+        return "bit-perfect: ${group(true)} · mixer: ${group(false)} · $reported"
     }
 
     private fun depthOf(encoding: Int): Int? = when (encoding) {

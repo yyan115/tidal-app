@@ -8,7 +8,6 @@ import androidx.annotation.RequiresApi
 import io.github.yyan115.opentune.core.DacChoice
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.core.formatLabel
-import io.github.yyan115.opentune.core.kilohertz
 import io.github.yyan115.opentune.core.label
 
 /** A USB audio device that is connected. */
@@ -105,13 +104,15 @@ class AndroidMixerPort(private val audio: AudioManager, private val attributes: 
     override fun offered(dac: Dac): List<DacFormat> =
         bitPerfect(dac).mapNotNull { mixer -> bitsOf(mixer.format.encoding)?.let { DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask) } }
 
-    /** Every format that Android lists for [dac], bit-perfect or not, as the log writes it: depth, rate, channels and behaviour. */
-    fun described(dac: Dac): List<String> {
+    /** A format that Android lists for a device: its depth or encoding, its channels, its rate and whether it is bit-perfect. */
+    data class Listed(val depth: String, val channels: Int, val sampleRate: Int, val bitPerfect: Boolean)
+
+    /** Every format that Android lists for [dac], bit-perfect or not. */
+    fun listed(dac: Dac): List<Listed> {
         val device = device(dac) ?: return emptyList()
         return audio.getSupportedMixerAttributes(device).map { mixer ->
-            val depth = bitsOf(mixer.format.encoding)?.let { "$it-bit" } ?: "encoding ${mixer.format.encoding}"
-            val behaviour = if (mixer.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) "bit-perfect" else "mixer"
-            "$depth ${kilohertz(mixer.format.sampleRate)} kHz ${Integer.bitCount(mixer.format.channelMask)} ch $behaviour"
+            Listed(bitsOf(mixer.format.encoding)?.let { "$it-bit" } ?: "encoding ${mixer.format.encoding}", mixer.format.channelCount,
+                mixer.format.sampleRate, mixer.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
         }.distinct()
     }
 

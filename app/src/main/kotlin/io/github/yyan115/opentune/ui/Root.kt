@@ -41,7 +41,7 @@ import io.github.yyan115.opentune.core.*
 @UnstableApi
 @Composable
 fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destination = Destination.Home, initialPlayer: Boolean = false, initialSettings: Boolean = false, initialLyrics: Boolean = false,
-    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}, link: io.github.yyan115.opentune.core.TidalLink? = null, onLinkTaken: () -> Unit = {}) {
+    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}, showPlayer: Boolean = false, onPlayerShown: () -> Unit = {}, link: io.github.yyan115.opentune.core.TidalLink? = null, onLinkTaken: () -> Unit = {}) {
     // The position changes twice a second. Only the mini player reads it, so the rest of the screen does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -125,6 +125,21 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
             downloadQueue = true
             onDownloadQueueShown()
         }
+    }
+    // A tap on the player notification opens the full player over wherever the app was, while a song is loaded, playing or paused. With nothing
+    // loaded the app opens as it was. The queue may still be on its way from the player when the app starts, so the request waits for it.
+    LaunchedEffect(showPlayer, state.playback.track != null) {
+        if (showPlayer && state.playback.track != null) {
+            queue = false; trackMenu = null; detailsTrack = null
+            closeSettings(); downloadQueue = false
+            nowPlaying = true
+            onPlayerShown()
+        }
+    }
+    LaunchedEffect(showPlayer) {
+        if (!showPlayer) return@LaunchedEffect
+        kotlinx.coroutines.delay(PLAYER_REQUEST_WAIT_MS)
+        if (showPlayer) onPlayerShown()
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
     // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
@@ -376,3 +391,6 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         confirmButton = { DialogConfirm(destructive = true, onClick = { vm.removeLocal(track); removeTrack = null }) { Text(stringResource(R.string.action_remove)) } },
         dismissButton = { DialogDismiss(onClick = { removeTrack = null }) { Text(stringResource(R.string.action_cancel)) } }) }
 }
+
+/** How long a request to open the full player waits for the queue of the player, after the app was opened by a tap on the player notification. */
+private const val PLAYER_REQUEST_WAIT_MS = 3_000L
