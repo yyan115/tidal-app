@@ -68,6 +68,7 @@ class CarControlTest {
         await("the picked track plays") { playing("local:car-picked") }
     }
 
+    // Fixes: Android Auto playing only the selected song of a playlist or Tracks
     @Test fun aSongPickedInACarListPlaysWithTheRestOfTheList() {
         val list = app.library.recent().take(300).map { it.id }
         assertTrue("The list holds both songs of the test: $list", "local:car-picked" in list && "local:car-spoken" in list)

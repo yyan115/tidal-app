@@ -63,6 +63,7 @@ class HomeContinueCardTest {
         return bounds.width / root.width to bounds.height / root.height
     }
 
+    // Fixes: Continue listening cover filling the screen on tablets and foldables
     @Test fun onATabletOrAnOpenFoldableTheCoverLeavesRoomForTheRestOfHome() {
         showHome()
         for ((width, height) in listOf(800 to 1280, 1280 to 800, 841 to 701, 673 to 841, 600 to 960)) {

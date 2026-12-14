@@ -76,6 +76,7 @@ class DownloadConnectionTest {
         assertTrue("$lines", lines.any { it.matches(Regex("download saved after \\d+ s")) })
     }
 
+    // Fixes: Interrupted downloads starting over from the beginning
     @Test fun theNextTryGoesOnWithTheSegmentsThatArrivedAndKeepsThePercentage() {
         tidal.breaks["seg2.m4s"] = 1
         assertEquals(Result.retry(), run())

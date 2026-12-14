@@ -56,6 +56,7 @@ class RangedDownloadTest {
 
     private fun part() = folder.root.resolve("song.part")
 
+    // Fixes: Interrupted downloads starting over from the beginning
     @Test fun anInterruptedFileGoesOnWhereItStopped() {
         breaks = 1
         try { fetch(); fail("The first try did not break off") } catch (expected: IOException) { }

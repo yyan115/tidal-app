@@ -1,0 +1,23 @@
+name: Gradle cache
+description: Restores the libraries and the plugins that Gradle downloaded, from the entry of these build files or from the newest earlier entry.
+# Every job of a run started with an empty cache when the build files changed, so all of them downloaded every library and plugin at the same
+# moment, and the Gradle plugin portal refused some of them. A job now starts from the newest earlier entry and downloads only what is new.
+# Only the build job saves an entry, with actions/cache/save and the key that this action gives.
+outputs:
+  cache-hit:
+    description: Whether the entry of these build files was restored, so that nothing needs to be saved.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The key of the entry of these build files.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: gradle-${{ runner.os }}-

@@ -51,6 +51,7 @@ class AvoidRepeatsKeyboardTest {
 
     @After fun reset() { compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0) } } }
 
+    // Fixes: Keyboard covering the custom time of Avoid repeats on a small screen
     @Test fun theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError() {
         // Two days is none of the preset windows, so the page opens with the fields of a custom time.
         compose.runOnIdle { model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, avoidRepeatMinutes = 2 * 1440) } }

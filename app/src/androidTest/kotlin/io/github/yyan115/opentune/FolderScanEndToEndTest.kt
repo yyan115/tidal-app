@@ -92,6 +92,7 @@ class FolderScanEndToEndTest {
         assertEquals(setOf("01 Night Walk.flac", "Solo.flac"), tracks().map(::fileName).toSet())
     }
 
+    // Fixes: Folder scan skipped when requested as another scan ends
     @Test fun aScanThatIsRequestedAtTheMomentAnotherEndsRuns() {
         val running = AtomicBoolean(false)
         val requested = AtomicBoolean(false)

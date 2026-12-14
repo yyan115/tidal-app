@@ -8,6 +8,7 @@ class DeviceOrderTest {
     private fun song(title: String, album: String, disc: Int, number: Int, artist: String = "Band", albumArtist: String = "") =
         Track("local:$title", title, artist, album, discNumber = disc, trackNumber = number, albumArtist = albumArtist)
 
+    // Fixes: Album sort under On device mixing discs and albums with the same name
     @Test fun aTwoDiscAlbumPlaysDiscOneBeforeDiscTwo() {
         val songs = listOf(song("2-1", "Double", 2, 1), song("1-2", "Double", 1, 2), song("2-2", "Double", 2, 2), song("1-1", "Double", 1, 1))
         assertEquals(listOf("1-1", "1-2", "2-1", "2-2"), songs.sortedWith(DeviceOrder.byAlbum).map { it.title })

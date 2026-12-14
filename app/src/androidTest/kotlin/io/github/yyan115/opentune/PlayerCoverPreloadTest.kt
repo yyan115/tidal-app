@@ -41,6 +41,7 @@ class PlayerCoverPreloadTest {
 
     private fun inMemory(address: String?) = address != null && SingletonImageLoader.get(app).memoryCache?.get(MemoryCache.Key(address)) != null
 
+    // Fixes: Cover and audio format missing in the player after unlocking the phone
     @Test fun theCoverOfTheNextSongIsInMemoryBeforeThePlayerShowsIt() {
         val first = song(1, Color.RED)
         val second = song(2, Color.BLUE)

@@ -41,18 +41,28 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # One entry of the Gradle cache exists for each state of the build files, and the first job that ends writes it for good. This job is the
-      # only one that writes it. It builds every variant and the test app, so the entry holds the libraries and the outputs that the other jobs
-      # need. Every other job only reads.
+      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds every
+      # variant and the test app, so the entry holds the libraries and the plugins that the other jobs need. Every other job only reads, and a
+      # job of new build files starts from the newest earlier entry.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
+          cache-disabled: true
+      - id: gradle-cache
+        uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
       - name: Test, lint, and build both variants and the test app
         run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Save the Gradle cache for the other jobs
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.key }}
       - name: Build the preview app
         # The preview app installs next to the real app and is built like the release app. A pull request from a fork or from
         # Dependabot has no secrets, so its preview is signed with the debug key. The release workflow does not need a preview.
@@ -102,8 +112,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
-          cache-read-only: true
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
       - name: Change the code of the core module in small ways and run its tests on each change
         run: scripts/gradle_with_retry.sh --no-daemon :core:pitest
@@ -114,6 +124,30 @@ jobs:
           name: mutation-report
           retention-days: 14
           path: core/build/reports/pitest/
+
+  regression:
+    name: Fix tests on the code of main
+    # A test that proves a fix fails while the fault is there. This job runs the unit tests of a pull request that are marked for a line under
+    # Fixed of the changelog on the code of main, where each must fail.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Run the marked tests on the code of main
+        run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
   device:
     name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 3
@@ -138,8 +172,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
-          cache-provider: basic
-          cache-read-only: true
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
       - name: Allow KVM access
         run: |
