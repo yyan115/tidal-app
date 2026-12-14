@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.data.DebugLog
+
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.contentDescription
@@ -72,21 +74,29 @@ private val ArtworkRetryDelays = listOf(2_000L, 5_000L, 12_000L)
  * and the larger copy is not requested again for that cover.
  */
 @Composable
-fun Artwork(uri: String?, description: String?, modifier: Modifier = Modifier, placeholderSeed: String? = null, large: Boolean = false) {
+fun Artwork(uri: String?, description: String?, modifier: Modifier = Modifier, placeholderSeed: String? = null, large: Boolean = false, logAs: DebugLog.Song? = null) {
     val context = LocalContext.current
+    val requested = remember(uri) { android.os.SystemClock.elapsedRealtime() }
     val offline = LocalOfflineMode.current
     val epoch = LocalNetworkEpoch.current
     var attempt by remember(uri) { mutableIntStateOf(0) }
     var failures by remember(uri) { mutableIntStateOf(0) }
     var largeFailed by remember(uri) { mutableStateOf(false) }
     val address = if (large && !offline && !largeFailed) ArtworkSize.large(uri) else uri
-    val request = remember(address, offline, context, attempt) { ImageRequest.Builder(context).data(address)
+    // The picture that is in memory for the address stands in while a load runs, so a cover drawn again at another size, as after a fold or a turn
+    // of the phone, keeps its picture and never shows the empty tile.
+    val request = remember(address, offline, context, attempt) { ImageRequest.Builder(context).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
         .crossfade(true).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
         .listener(onError = { r, result ->
             // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
             if (address != uri && r.data == address) { largeFailed = true; attempt++ } else failures++
             android.util.Log.w("OpenTune", "Cover ${r.data.toString().takeLast(36)} failed: ${result.throwable.javaClass.simpleName}")
-        }, onSuccess = { _, _ -> failures = 0 }).build() }
+        }, onSuccess = { _, result ->
+            failures = 0
+            // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
+            logAs?.let { song -> (context.applicationContext as io.github.yyan115.opentune.OpenTuneApp).debugLog.add(DebugLog.Category.PLAYER,
+                "player cover from ${result.dataSource.name.lowercase().replace('_', ' ')} after ${android.os.SystemClock.elapsedRealtime() - requested} ms", song) }
+        }).build() }
     LaunchedEffect(epoch) { if (failures > 0) { failures = 0; attempt++ } }
     LaunchedEffect(failures) {
         val failed = failures
@@ -114,8 +124,9 @@ private fun placeholderBrush(seed: String?): Brush {
 
 /** The cover of a track. A file without a picture gets a coloured tile with a note, which tells it from a TIDAL track whose cover is still loading. */
 @Composable
-fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false) =
-    Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large)
+fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false, logged: Boolean = false) =
+    Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large,
+        if (logged) DebugLog.song(track) else null)
 
 private val TagPadding = 4.dp
 private val TagGap = 5.dp

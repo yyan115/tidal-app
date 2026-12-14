@@ -173,7 +173,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controller?.let { player ->
                     clock.value = player.currentPosition.coerceAtLeast(0)
                     ui.update { it.copy(playback = it.playback.copy(
-                        quality = it.playback.track?.let { track -> PlaybackQuality.of(app.sources.quality(track.id), track.quality, it.local.firstOrNull { saved -> saved.id == track.id }?.quality) }.orEmpty(),
+                        quality = qualityOf(it.playback.track, it.local),
                         duration = player.duration.takeIf { d -> d > 0 } ?: it.playback.track?.durationMs ?: 0)) }
                 }
             }
@@ -1014,12 +1014,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             decodedTracks.keys.retainAll(texts.toSet())
             tracks
         }
-        val quality = player.currentMediaItem?.localConfiguration?.tag as? String ?: queue.getOrNull(player.currentMediaItemIndex)?.quality.orEmpty()
+        // The format comes from one place, the same as in the clock above. A controller does not receive the tag of an item, and the copy of a song
+        // in the queue often has no format, so reading either here blanked the format at every event of the player until the next tick.
+        val quality = qualityOf(queue.getOrNull(player.currentMediaItemIndex), ui.value.local)
+        loadPlayerCovers(queue.getOrNull(player.currentMediaItemIndex), queue.getOrNull(player.nextMediaItemIndex))
         ui.update { it.copy(playback = it.playback.copy(queue = queue, index = player.currentMediaItemIndex.coerceAtLeast(0),
             playing = player.isPlaying, buffering = player.playbackState == Player.STATE_BUFFERING,
             shuffle = player.shuffleModeEnabled, repeat = player.repeatMode, quality = quality, nextIndex = player.nextMediaItemIndex,
             error = if (player.playerError == null) null else it.playback.error, noConnection = player.playerError != null && it.playback.noConnection)) }
     }
+
+    private var coversLoadedFor: Pair<String?, String?>? = null
+
+    /**
+     * Loads the covers of the song that plays and of the next one into memory, at the address that the player uses. A song that changes while the
+     * phone is locked then shows its cover at once when the screen comes back, without the empty tile of a cover that loads.
+     */
+    private fun loadPlayerCovers(current: Track?, next: Track?) {
+        val pair = current?.id to next?.id
+        if (pair == coversLoadedFor) return
+        coversLoadedFor = pair
+        val offline = ui.value.settings.offline
+        val loader = coil3.SingletonImageLoader.get(app)
+        listOfNotNull(current, next).mapNotNull { io.github.yyan115.opentune.core.ArtworkSize.large(it.artwork).takeIf { _ -> !offline } ?: it.artwork }.forEach { address ->
+            loader.enqueue(coil3.request.ImageRequest.Builder(app).data(address).memoryCacheKey(address).build())
+        }
+    }
+
+    /** The format of [track] as the player shows it: the stream that plays, then the record of the song, then the file on the device. */
+    private fun qualityOf(track: Track?, local: List<Track>): String =
+        track?.let { PlaybackQuality.of(app.sources.quality(it.id), it.quality, local.firstOrNull { saved -> saved.id == it.id }?.quality) }.orEmpty()
 
     private fun restoreQueue() {
         if ((controller?.mediaItemCount ?: 0) > 0) return

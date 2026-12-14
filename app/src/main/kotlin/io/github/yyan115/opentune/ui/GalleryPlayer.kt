@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -231,6 +232,16 @@ private fun GalleryControls(state: AppState, vm: MainViewModel, onQueue: () -> U
     val timerOn = state.sleepEndsAt > 0 || state.sleepAtTrackEnd
     val timerDescription = stringResource(if (timerOn) R.string.player_timer_on else R.string.player_timer_set)
     val saved = state.favorites.any { it.id == track.id }
+    // A format that stays unknown is written down, so that a player that shows "SOURCE" for longer than a song needs to start names its song.
+    val context = LocalContext.current
+    LaunchedEffect(track.id, player.quality.isBlank()) {
+        if (player.quality.isBlank()) {
+            kotlinx.coroutines.delay(FORMAT_EXPECTED_MS)
+            (context.applicationContext as io.github.yyan115.opentune.OpenTuneApp).debugLog.add(io.github.yyan115.opentune.data.DebugLog.Category.PLAYER,
+                "player shows no format after ${FORMAT_EXPECTED_MS / 1000} s: ${if (player.playing) "playing" else if (player.buffering) "buffering" else "paused"}",
+                io.github.yyan115.opentune.data.DebugLog.song(track))
+        }
+    }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = 44.dp).clickable(onClick = onSource).semantics { contentDescription = sourceDetails }, verticalAlignment = Alignment.CenterVertically) {
             val format = SourceReadout.from(player.quality)
@@ -284,7 +295,7 @@ private fun GalleryControls(state: AppState, vm: MainViewModel, onQueue: () -> U
 private fun PlayerArtwork(track: Track, description: String, modifier: Modifier, visualizer: Boolean, playing: Boolean, change: ChangeTrack) {
     SwipeToChangeTrack(track.id, change, modifier.testTag("player-cover")) {
         Box(Modifier.fillMaxSize()) {
-            TrackArtwork(track, description, Modifier.fillMaxSize().graphicsLayer { alpha = if (visualizer) VISUALIZER_COVER_ALPHA else 1f }, large = true)
+            TrackArtwork(track, description, Modifier.fillMaxSize().graphicsLayer { alpha = if (visualizer) VISUALIZER_COVER_ALPHA else 1f }, large = true, logged = true)
             if (visualizer) SpectrumBars(playing, Modifier.matchParentSize().padding(12.dp).testTag("spectrum"))
         }
     }
@@ -407,3 +418,6 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
         stringResource(if (file) R.string.label_local else if (downloaded) R.string.player_downloaded else if (pending) R.string.player_downloading else R.string.player_label_download),
         stringResource(if (file) R.string.source_origin_file else if (downloaded) R.string.player_downloaded else R.string.player_download), muted, modifier, enabled = !downloaded && !pending, busy = pending) { onDownload(track) }
 }
+
+/** How long a song needs to start before the player knows its format. */
+private const val FORMAT_EXPECTED_MS = 3_000L
