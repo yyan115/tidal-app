@@ -68,6 +68,9 @@ val LocalNetworkEpoch = staticCompositionLocalOf { 0 }
 
 private val ArtworkRetryDelays = listOf(2_000L, 5_000L, 12_000L)
 
+/** The widest that a page of one column, such as the first screens or the top of a playlist, grows on a wide screen. A phone is narrower. */
+val MAX_CONTENT_WIDTH = 600.dp
+
 /**
  * A cover picture. A load that fails is requested again after two, five and twelve seconds.
  * When the device regains a network, the schedule starts again at once, because a request made while it was away fails.

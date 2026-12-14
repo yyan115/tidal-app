@@ -25,6 +25,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Cover and audio format missing in the player after unlocking the phone
 - Continue listening cover filling the screen on tablets and foldables
 - Continue listening card hidden above the top of Home after the app opens
+- Buttons spanning the whole screen on tablets
 - Keyboard covering the custom time of Avoid repeats on a small screen
 - Album sort under On device mixing discs and albums with the same name
 - Folder scan skipped when requested as another scan ends

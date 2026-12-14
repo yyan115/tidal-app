@@ -360,7 +360,10 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
     Box(Modifier.fillMaxSize()) {
     FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f)) { key -> key.toString().takeIf { ':' in it }?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" } }
     LazyColumn(Modifier.fillMaxSize().testTag("detail-list"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The top of the page keeps the width of a phone on a wide screen, so that its title stays under the cover and its buttons do not
+        // span the screen. The songs below use the whole width.
+        item { Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).testTag("detail-header"),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             val size = if (largeText) 120.dp else 248.dp
             if (release.isDevicePlaylist && release.artwork == null) Surface(Modifier.size(size), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Box(contentAlignment = Alignment.Center) { Icon(OpenTuneIcons.PlaylistPlay, null, Modifier.size(size / 4), tint = MaterialTheme.colorScheme.primary) }
