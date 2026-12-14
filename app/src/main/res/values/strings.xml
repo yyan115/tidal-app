@@ -669,6 +669,8 @@
     <string name="debug_log_names">Include song names</string>
     <string name="debug_log_view">View debug log</string>
     <string name="output_not_responding">Audio output is not responding</string>
+    <string name="bitperfect_failed_title">Bit-perfect output failed</string>
+    <string name="bitperfect_failed_text">The USB DAC stopped responding at %1$s.</string>
 
     <!-- Audio details: the path of the audio -->
     <string name="source_decoder">Decoder</string>

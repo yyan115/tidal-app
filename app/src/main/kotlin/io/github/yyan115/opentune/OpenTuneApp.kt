@@ -19,7 +19,7 @@ class OpenTuneApp : Application() {
     val settings by lazy { AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } } }
     val debugLog by lazy { DebugLog(java.io.File(filesDir, "debug/events.log")) }
     /** Set when the audio output stopped for good, until the screen has said so. */
-    val outputStopped = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val outputStopped = kotlinx.coroutines.flow.MutableStateFlow<OutputStop?>(null)
     /** Wraps every audio output of the player. Tests put an output that stops in its place. */
     @androidx.annotation.VisibleForTesting
     @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
@@ -55,14 +55,18 @@ class OpenTuneApp : Application() {
             debugLog.crash(error)
             previous?.uncaughtException(thread, error)
         }
-        debugLog.add(DebugLog.Category.APP, "started, version ${BuildConfig.VERSION_NAME}")
-        Thread({ runCatching { io.github.yyan115.opentune.data.DebugReport.recordExits(this) } }, "exit-reasons").start()
-        runCatching { io.github.yyan115.opentune.data.SystemLog(this).start() }
-        runCatching {
+        debugLog.add(DebugLog.Category.APP, "started: version ${BuildConfig.VERSION_NAME}")
+        Thread({
+            try { io.github.yyan115.opentune.data.DebugReport.recordExits(this) }
+            catch (error: RuntimeException) { debugLog.add(DebugLog.Category.APP, "exit reasons unreadable: ${DebugLog.describe(error)}") }
+        }, "exit-reasons").start()
+        try { io.github.yyan115.opentune.data.SystemLog(this).start() }
+        catch (error: RuntimeException) { debugLog.add(DebugLog.Category.APP, "system events not watched: ${DebugLog.describe(error)}") }
+        try {
             getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }
             })
-        }
+        } catch (error: RuntimeException) { debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}") }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -75,6 +79,14 @@ class OpenTuneApp : Application() {
         Placeholders.untitled = getString(R.string.placeholder_untitled)
         Placeholders.unknownArtist = getString(R.string.placeholder_unknown_artist)
     }
+}
+
+/** Why the audio output stopped for good, as the screen tells it. */
+sealed interface OutputStop {
+    /** The output stood still twice for a song. */
+    data object Unresponsive : OutputStop
+    /** A bit-perfect connection to the USB DAC failed twice for a song, in the format of [label], such as "24-bit 96 kHz". */
+    data class BitPerfect(val label: String) : OutputStop
 }
 
 /** The language and region for TIDAL page text, in the form that TIDAL expects. */

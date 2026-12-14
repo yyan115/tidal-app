@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.OutputStop
+
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -326,9 +328,13 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
     // The notice is a dialog, so that it shows over the full player as well.
     val app = context.applicationContext as io.github.yyan115.opentune.OpenTuneApp
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
-    if (outputStopped) AppDialog(onDismissRequest = { app.outputStopped.value = false }, title = { Text(stringResource(R.string.output_not_responding)) },
-        confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = false; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
-        dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = false }) { Text(stringResource(R.string.action_close)) } })
+    outputStopped?.let { stop ->
+        AppDialog(onDismissRequest = { app.outputStopped.value = null },
+            title = { Text(stringResource(if (stop is OutputStop.BitPerfect) R.string.bitperfect_failed_title else R.string.output_not_responding)) },
+            text = if (stop is OutputStop.BitPerfect) ({ Text(stringResource(R.string.bitperfect_failed_text, stop.label)) }) else null,
+            confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = null; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
+            dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = null }) { Text(stringResource(R.string.action_close)) } })
+    }
     // Settings that were restored or kept from before can have bit-perfect output together with what it excludes. The listener decides which stays.
     if (!welcome && !setup && state.settings.usesBitPerfect() && state.settings.changingAudio().isNotEmpty())
         TurnOnBitPerfectDialog(state.settings, onConfirm = { vm.settings { it.withBitPerfect() } }, onCancel = { vm.settings { it.copy(bitPerfect = false) } })

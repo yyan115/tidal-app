@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.DebugLog.Category.AUDIO
 import io.github.yyan115.opentune.data.DebugLog.Category.PLAYER
 import io.github.yyan115.opentune.data.DebugLog.Category.QUEUE
@@ -107,9 +108,9 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
         log.add(AUDIO, "the output ran dry: buffer $bufferSizeMs ms, last filled $elapsedSinceLastFeedMs ms before")
     }
 
-    override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) = log.error("Audio output error", audioSinkError)
+    override fun onAudioSinkError(eventTime: AnalyticsListener.EventTime, audioSinkError: Exception) = log.fault(Fault.OUTPUT_ERROR, null, audioSinkError, song(eventTime))
 
-    override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) = log.error("Decoder error", audioCodecError)
+    override fun onAudioCodecError(eventTime: AnalyticsListener.EventTime, audioCodecError: Exception) = log.fault(Fault.DECODER_ERROR, null, audioCodecError, song(eventTime))
 
     override fun onLoadError(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData, error: IOException, wasCanceled: Boolean) {
         if (!wasCanceled) log.add(PLAYER, "loading from ${loadEventInfo.uri.host ?: "the device"} failed: ${error.javaClass.simpleName}")
@@ -117,9 +118,10 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
 
     private fun seconds(ms: Long) = String.format(Locale.ROOT, "%.1f s", ms / 1000.0)
 
-    private fun time(ms: Long) = if (ms == C.TIME_UNSET) "?" else String.format(Locale.ROOT, "%d:%02d", ms / 60_000, ms / 1000 % 60)
-
     companion object {
+        /** A position in a song as the log writes it, such as 1:28.4. */
+        fun time(ms: Long) = if (ms == C.TIME_UNSET) "?" else String.format(Locale.ROOT, "%d:%04.1f", ms / 60_000, ms % 60_000 / 1000.0)
+
         /** The words for a command of a controller, or null for one that only reads. */
         fun command(command: Int): String? = when (command) {
             Player.COMMAND_PLAY_PAUSE -> "play or pause"

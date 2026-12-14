@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.RequestLog
 import io.github.yyan115.opentune.data.SettingsLog
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -39,9 +40,9 @@ class DebugLogTest {
     @Test fun writesNothingThatCouldNameTheListener() {
         val log = log()
         log.add(Category.APP, "Opened /storage/emulated/0/Music/Anna's songs/Track.flac")
-        log.error("Request failed", java.io.IOException("https://api.tidal.com/v1/users/12345678/favorites?token=abcdef was reset for anna@example.org"))
-        log.error("No route", java.net.ConnectException("Failed to connect to api.tidal.com/104.18.36.20:443 from /192.168.1.5"))
-        log.error("No route", java.net.ConnectException("Failed to connect to api.tidal.com/2606:4700:4400::6812:2414%9:443"))
+        log.fault(Fault.LIBRARY_LOAD_FAILED, null, java.io.IOException("https://api.tidal.com/v1/users/12345678/favorites?token=abcdef was reset for anna@example.org"))
+        log.fault(Fault.PAGE_LOAD_FAILED, null, java.net.ConnectException("Failed to connect to api.tidal.com/104.18.36.20:443 from /192.168.1.5"))
+        log.fault(Fault.PAGE_LOAD_FAILED, null, java.net.ConnectException("Failed to connect to api.tidal.com/2606:4700:4400::6812:2414%9:443"))
         log.add(Category.AUDIO, "Device 4C:87:5D:0A:11:F2 left, countryCode=SG")
         log.crash(IllegalStateException("content://media/external/audio/media/42 is gone\nsecond line"))
         log.entries()
@@ -65,13 +66,13 @@ class DebugLogTest {
         val first = DebugLog.song(Track("11", "Code: Red", "An Artist"))
         val second = DebugLog.song(Track("22", "Second", "Other"))
         val file = DebugLog.song(Track("local:3", "My holiday recording", "Me", localUri = "content://documents/3"))
-        log.add(Category.PLAYER, "now ${DebugLog.SONG}: chosen", first)
+        log.add(Category.PLAYER, "now playing: chosen", first)
         log.add(Category.DL, "queued", second)
-        log.add(Category.PLAYER, "now ${DebugLog.SONG}: chosen", first)
-        log.add(Category.PLAYER, "now ${DebugLog.SONG}: chosen", file)
+        log.add(Category.PLAYER, "now playing: chosen", first)
+        log.add(Category.PLAYER, "now playing: chosen", file)
         val entries = log.entries()
         val hidden = DebugLog.format(entries, names = false).drop(1)
-        assertEquals(listOf("now song #1: chosen", "queued song #2", "now song #1: chosen", "now song #3 (local file): chosen"), hidden.map { it.substring(16) })
+        assertEquals(listOf("song #1: now playing: chosen", "song #2: queued", "song #1: now playing: chosen", "song #3 (local file): now playing: chosen"), hidden.map { it.substring(20) })
         assertFalse(hidden.joinToString().contains("Red"))
         val shown = DebugLog.format(entries, names = true).drop(1).joinToString("\n")
         assertTrue(shown, shown.contains("song #1 \"Code: Red\" by An Artist"))
@@ -88,9 +89,23 @@ class DebugLogTest {
         val lines = DebugLog.format(log.entries(), names = false)
         assertEquals(5, lines.size)
         assertTrue(lines[0].matches(Regex("\\d{4}-\\d\\d-\\d\\d")))
-        assertTrue(lines[1], lines[1].matches(Regex("\\d\\d:\\d\\d:\\d\\d APP    First")))
-        assertTrue(lines[2], lines[2].matches(Regex("\\d\\d:\\d\\d:\\d\\d PLAYER Second")))
+        assertTrue(lines[1], lines[1].matches(Regex("\\d\\d:\\d\\d:\\d\\d\\.\\d{3} APP    First")))
+        assertTrue(lines[2], lines[2].matches(Regex("\\d\\d:\\d\\d:\\d\\d\\.\\d{3} PLAYER Second")))
         assertTrue(lines[3].matches(Regex("\\d{4}-\\d\\d-\\d\\d")))
+    }
+
+    @Test fun aLineOfAnOlderVersionKeepsItsSongWhereItsWordsNameIt() {
+        val log = log()
+        log.add(Category.PLAYER, "now ${DebugLog.SONG}: chosen", DebugLog.song(Track("11", "Old", "Artist")))
+        assertEquals("now song #1: chosen", DebugLog.format(log.entries(), names = false)[1].substring(20))
+    }
+
+    @Test fun aFaultIsOneLineWithItsTextItsDetailsAndItsCause() {
+        val log = log()
+        log.fault(Fault.OUTPUT_STALLED, "5 s at 0:00.0: 0 frames played in 5 s", java.io.IOException("write failed"))
+        val text = log.entries().single().text
+        assertTrue(text, text.startsWith("output stalled: 5 s at 0:00.0: 0 frames played in 5 s: java.io.IOException (write failed) at "))
+        assertEquals(Category.ERROR, log.entries().single().category)
     }
 
     @Test fun aLogThatWasNeverWrittenIsEmpty() { assertEquals(emptyList<DebugLog.Entry>(), log().entries()) }

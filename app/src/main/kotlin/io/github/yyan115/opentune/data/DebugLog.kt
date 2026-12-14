@@ -32,19 +32,19 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
         writer.execute { runCatching { write(entry) } }
     }
 
-    fun error(text: String, cause: Throwable? = null, song: Song? = null) = add(Category.ERROR, if (cause == null) text else "$text: ${describe(cause)}", song)
+    /** Writes [fault] with what is known about the case: [detail] and the chain of [cause]. */
+    fun fault(fault: Fault, detail: String? = null, cause: Throwable? = null, song: Song? = null) =
+        add(Category.ERROR, faultText(fault, detail, cause), song)
 
     /** Written before this returns, because the app ends after it. */
     fun crash(error: Throwable) {
-        runCatching { writer.submit(Callable { write(entry(Category.ERROR, "Crash: ${describe(error)}", null)) }).get() }
+        runCatching { writer.submit(Callable { write(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }).get() }
     }
 
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
 
-    private fun entry(category: Category, text: String, song: Song?): Entry {
-        val words = if (song != null && SONG !in text) "$text $SONG" else text
-        return Entry(category, now(), flat(LogCleaner.clean(flat(words))), song?.let { Song(flat(it.id), flat(it.name)) })
-    }
+    private fun entry(category: Category, text: String, song: Song?): Entry =
+        Entry(category, now(), flat(LogCleaner.clean(flat(text))), song?.let { Song(flat(it.id), flat(it.name)) })
 
     private fun flat(text: String) = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
 
@@ -80,6 +80,9 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     companion object {
         const val SONG = "{song}"
 
+        fun faultText(fault: Fault, detail: String?, cause: Throwable?): String =
+            listOfNotNull(fault.text, detail?.takeIf { it.isNotBlank() }, cause?.let(::describe)).joinToString(": ")
+
         fun song(track: Track) = Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
 
         /** The kinds of the error and of its causes, their messages, and where it arose. */
@@ -91,12 +94,13 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
         }
 
         /**
-         * The entries as the lines that are shown and shared: the time, the category and the words of each, and the date where it changes. Songs are
-         * numbered in the order in which they appear, and named only when [names] is on.
+         * The entries as the lines that are shown and shared: the time to the millisecond, the category and the words of each, and the date where
+         * it changes. A line about a song starts with the song. Songs are numbered in the order in which they appear, and named only when [names]
+         * is on. A line written by an older version holds the song where its words name it.
          */
         fun format(entries: List<Entry>, names: Boolean): List<String> {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-            val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
+            val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
             val numbers = HashMap<String, Int>()
             var shown = ""
             val lines = ArrayList<String>(entries.size + 4)
@@ -112,7 +116,12 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
                         else -> number
                     }
                 }
-                lines += "${time.format(moment)} ${entry.category.name.padEnd(6)} ${if (song == null) entry.text else entry.text.replace(SONG, song)}"
+                val words = when {
+                    song == null -> entry.text
+                    SONG in entry.text -> entry.text.replace(SONG, song)
+                    else -> "$song: ${entry.text}"
+                }
+                lines += "${time.format(moment)} ${entry.category.name.padEnd(6)} $words"
             }
             return lines
         }

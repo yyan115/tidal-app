@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.DebugLog.Category
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -298,7 +299,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 settings { if (it.setupShown) it else it.copy(setupPending = true) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                app.debugLog.error("Sign-in failed", error)
+                app.debugLog.fault(Fault.SIGN_IN_FAILED, null, error)
                 ui.update { it.copy(signingIn = false, error = userMessage(error)) }
                 notify(userMessage(error))
             }
@@ -392,7 +393,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 syncFailedAt = SystemClock.elapsedRealtime()
-                app.debugLog.error("The library could not be loaded", error)
+                app.debugLog.fault(Fault.LIBRARY_LOAD_FAILED, null, error)
                 ui.update { it.copy(error = userMessage(error)) }
             } finally { ui.update { it.copy(syncing = false) } }
         }
@@ -433,7 +434,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 TidalLink.Type.MIX -> show(Release(link.id, "", "", type = ReleaseType.MIX))
             }
         } catch (error: CancellationException) { throw error } catch (error: Exception) {
-            app.debugLog.error("A link could not be opened", error)
+            app.debugLog.fault(Fault.LINK_FAILED, null, error)
             notify(app.getString(R.string.link_failed))
         }
     }
@@ -859,7 +860,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val known = state.playback.queue.map(Track::id).toSet()
             val similar = try { fresh(playable(app.tidal.trackRadio(last.id)).filterNot { it.id in known }, "autoplay") }
-            catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.error("Autoplay could not get similar music", error); return@launch }
+            catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.fault(Fault.AUTOPLAY_FAILED, null, error); return@launch }
             if (similar.isEmpty()) return@launch
             val first = player.mediaItemCount
             player.addMediaItems(similar.map(app.sources::unresolved))
@@ -1129,7 +1130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun accountAction(action: suspend () -> Unit) = viewModelScope.launch {
         if (!app.tidal.signedIn || ui.value.settings.offline) { notify(app.getString(R.string.notify_account_change)); return@launch }
         try { action() }
-        catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.error("An action on TIDAL failed", error); notify(userMessage(error)) }
+        catch (error: Exception) { if (error is CancellationException) throw error; app.debugLog.fault(Fault.TIDAL_ACTION_FAILED, null, error); notify(userMessage(error)) }
     }
     private fun userMessage(error: Exception): String = app.problemText(error)
     private companion object {

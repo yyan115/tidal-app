@@ -5,7 +5,10 @@ import android.media.MediaFormat
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
@@ -16,6 +19,9 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  * 16-bit song and a lossy song are decoded to float as well. Only a song of more than 16 bits has any use for float samples, and a decoder of
  * some phones returns them without saying so. This renderer asks for float samples only for such a song, and only on a phone that has not failed
  * the check of the output. Every other song is decoded the way that 0.7.0 decoded it.
+ *
+ * The renderer also knows which song its output plays: the player hands over the next song before the current one ends, so the song that is
+ * current in the queue is not always the one whose audio reaches the output. The debug log names the song of an output by [song].
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -30,6 +36,29 @@ class OpenTuneAudioRenderer(
 ) : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, output) {
     private var requestedFloat = false
     private var sourceBits: Int? = null
+    private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
+
+    /** The song whose audio the renderer hands to the output now. Written on the thread of the player. */
+    @Volatile var song: MediaItem? = null
+        private set
+
+    override fun onStreamChanged(formats: Array<out Format>, startPositionUs: Long, offsetUs: Long, mediaPeriodId: MediaSource.MediaPeriodId) {
+        songsByOffset[offsetUs] = songOf(mediaPeriodId)
+        while (songsByOffset.size > SONGS_KEPT) songsByOffset.remove(songsByOffset.keys.first())
+        super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
+    }
+
+    override fun onOutputStreamOffsetUsChanged(outputStreamOffsetUs: Long) {
+        super.onOutputStreamOffsetUsChanged(outputStreamOffsetUs)
+        if (outputStreamOffsetUs in songsByOffset) song = songsByOffset[outputStreamOffsetUs]
+    }
+
+    private fun songOf(id: MediaSource.MediaPeriodId): MediaItem? {
+        val timeline = timeline
+        val index = timeline.getIndexOfPeriod(id.periodUid)
+        if (index == C.INDEX_UNSET) return null
+        return timeline.getWindow(timeline.getPeriod(index, Timeline.Period()).windowIndex, Timeline.Window()).mediaItem
+    }
 
     override fun getMediaFormat(format: Format, codecMimeType: String, codecMaxInputSize: Int, codecOperatingRate: Float): MediaFormat {
         val mediaFormat = super.getMediaFormat(format, codecMimeType, codecMaxInputSize, codecOperatingRate)
@@ -44,5 +73,9 @@ class OpenTuneAudioRenderer(
         output.expectFloat(requestedFloat)
         output.expectSourceBits(sourceBits)
         super.onOutputFormatChanged(format, mediaFormat)
+    }
+
+    private companion object {
+        const val SONGS_KEPT = 8
     }
 }

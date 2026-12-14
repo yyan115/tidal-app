@@ -60,7 +60,7 @@ class StoppedOutputTest {
 
     @After fun restore() {
         stopped.set(false)
-        compose.runOnIdle { app.audioOutputs = { it }; app.outputStopped.value = false; model.stopPlayback(); model.settings { it.copy(offline = false) } }
+        compose.runOnIdle { app.audioOutputs = { it }; app.outputStopped.value = null; model.stopPlayback(); model.settings { it.copy(offline = false) } }
     }
 
     @Test fun theOutputIsOpenedAgainOnceAndThenPlaybackPausesWithAMessage() {

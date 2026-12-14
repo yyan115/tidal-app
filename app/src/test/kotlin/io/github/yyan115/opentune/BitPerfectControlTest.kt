@@ -2,10 +2,12 @@ package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.BitPerfectControl
+import io.github.yyan115.opentune.playback.BitPerfectRequest
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The bit-perfect setting that the app asks of Android, checked against devices that only write down what is asked of them. */
@@ -18,51 +20,74 @@ class BitPerfectControlTest {
         /** What Android keeps: the format that was asked for each device. */
         val asked = mutableMapOf<Int, DacFormat>()
         var refuses = false
+        /** Android says yes and keeps nothing, as a phone that drops the setting does. */
+        var forgets = false
+        var broken = false
         override fun connected() = connected
-        override fun playing() = playing
+        override fun playing(): Dac? { if (broken) throw IllegalStateException("audio service died"); return playing }
         override fun offered(dac: Dac) = formats
-        override fun prefer(dac: Dac, format: DacFormat): Boolean { if (!refuses) asked[dac.id] = format; return !refuses }
+        override fun prefer(dac: Dac, format: DacFormat): Boolean { if (!refuses && !forgets) asked[dac.id] = format; return !refuses }
+        override fun preferred(dac: Dac) = asked[dac.id]
         override fun clear(dac: Dac) { asked.remove(dac.id) }
     }
 
     private val formats = listOf(DacFormat(44_100, 16, 12), DacFormat(96_000, 24, 12), DacFormat(96_000, 32, 12))
     private fun port() = Port(listOf(dac, other), dac, formats)
+    private val notes = mutableListOf<String>()
+    private fun control(port: Port, on: Boolean = true) = BitPerfectControl(port, { notes += it }) { on }
 
     @Test fun aSettingThatAnEarlierRunLeftIsRemoved() {
         val port = port().apply { asked[dac.id] = formats[0]; asked[other.id] = formats[1] }
-        BitPerfectControl(port) { true }.release()
+        control(port).release()
         assertEquals(emptyMap<Int, DacFormat>(), port.asked)
+        assertEquals(listOf("bit-perfect setting removed from DAC", "bit-perfect setting removed from Other DAC"), notes)
     }
 
-    @Test fun asksForTheSongsOwnRateAndEveryBit() {
+    @Test fun asksForTheSongsOwnRateAndEveryBitAndReadsItBack() {
         val port = port()
-        assertEquals(DacFormat(96_000, 24, stereo), BitPerfectControl(port) { true }.prepare(96_000, stereo, 24))
+        assertEquals(BitPerfectRequest.Granted(dac, DacFormat(96_000, 24, stereo)), control(port).request(96_000, stereo, 24))
         assertEquals(mapOf(dac.id to DacFormat(96_000, 24, stereo)), port.asked)
+        assertEquals(listOf("bit-perfect requested: DAC, 24-bit 96 kHz", "bit-perfect confirmed by Android: 24-bit 96 kHz"), notes)
     }
 
     @Test fun leavesNothingAskedWhenTheDeviceHasNoFormatForTheSong() {
         val port = port().apply { asked[dac.id] = formats[0] }
-        assertNull(BitPerfectControl(port) { true }.prepare(48_000, stereo, 16))
+        assertEquals(BitPerfectRequest.Unavailable(dac), control(port).request(48_000, stereo, 16))
         assertEquals(emptyMap<Int, DacFormat>(), port.asked)
+        assertTrue(notes.toString(), "bit-perfect unavailable: no 16-bit 48 kHz format on DAC, using mixer" in notes)
     }
 
     @Test fun leavesNothingAskedWhileTheSettingIsOffOrNoUsbDevicePlays() {
         val off = port().apply { asked[dac.id] = formats[0] }
-        assertNull(BitPerfectControl(off) { false }.prepare(96_000, stereo, 24))
+        assertEquals(BitPerfectRequest.Off, control(off, on = false).request(96_000, stereo, 24))
         assertEquals(emptyMap<Int, DacFormat>(), off.asked)
         val speaker = port().apply { playing = null; asked[dac.id] = formats[0] }
-        assertNull(BitPerfectControl(speaker) { true }.prepare(96_000, stereo, 24))
+        assertEquals(BitPerfectRequest.Off, control(speaker).request(96_000, stereo, 24))
         assertEquals(emptyMap<Int, DacFormat>(), speaker.asked)
+        assertTrue(notes.toString(), "bit-perfect off: no USB DAC plays" in notes)
     }
 
-    @Test fun aRefusalIsNotCountedAsBitPerfect() {
-        val port = port().apply { refuses = true }
-        assertNull(BitPerfectControl(port) { true }.prepare(96_000, stereo, 24))
+    @Test fun aRefusalIsReportedAndNeverCountedAsBitPerfect() {
+        val result = control(port().apply { refuses = true }).request(96_000, stereo, 24)
+        assertEquals(BitPerfectRequest.Refused(dac, DacFormat(96_000, 24, stereo), "Android refused the format"), result)
+    }
+
+    @Test fun aFormatThatAndroidDoesNotKeepIsARefusal() {
+        val result = control(port().apply { forgets = true }).request(96_000, stereo, 24)
+        assertEquals(BitPerfectRequest.Refused(dac, DacFormat(96_000, 24, stereo), "Android holds no format"), result)
+        assertFalse("A format that Android does not hold is never written down as confirmed", notes.any { it.startsWith("bit-perfect confirmed") })
     }
 
     @Test fun anotherDeviceKeepsNoSetting() {
         val port = port().apply { asked[other.id] = formats[0] }
-        BitPerfectControl(port) { true }.prepare(96_000, stereo, 24)
+        control(port).request(96_000, stereo, 24)
         assertEquals(setOf(dac.id), port.asked.keys)
+    }
+
+    @Test fun aFailingCallToAndroidIsWrittenDownAndPlaysAsUsual() {
+        val port = port().apply { broken = true }
+        assertEquals(BitPerfectRequest.Off, control(port).request(96_000, stereo, 24))
+        assertTrue(notes.toString(), "bit-perfect: Android failed to name the playing device: IllegalStateException (audio service died)" in notes)
+        assertFalse(control(port).wanted())
     }
 }
