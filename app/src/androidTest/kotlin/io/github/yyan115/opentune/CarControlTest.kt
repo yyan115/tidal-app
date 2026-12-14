@@ -68,6 +68,18 @@ class CarControlTest {
         await("the picked track plays") { playing("local:car-picked") }
     }
 
+    @Test fun aSongPickedInACarListPlaysWithTheRestOfTheList() {
+        val list = app.library.recent().take(300).map { it.id }
+        assertTrue("The list holds both songs of the test: $list", "local:car-picked" in list && "local:car-spoken" in list)
+        assertEquals("Recently played;Tracks;Albums;Playlists;On device;played", car.send("car-pick", "Picked In The Car"))
+        await("the picked track plays") { playing("local:car-picked") }
+        var queue = emptyList<String>()
+        var index = -1
+        instrumentation.runOnMainSync { queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }; index = player.currentMediaItemIndex }
+        assertEquals("The queue is the list the song was picked from, in its order", list, queue)
+        assertEquals("The picked song plays first", list.indexOf("local:car-picked"), index)
+    }
+
     @Test fun aTrackAskedForByNamePlays() {
         assertEquals("asked", car.send("car-say", "Spoken In The Car"))
         await("the spoken track plays") { playing("local:car-spoken") }

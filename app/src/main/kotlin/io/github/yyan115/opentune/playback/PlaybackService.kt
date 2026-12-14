@@ -318,6 +318,28 @@ class PlaybackService : MediaLibraryService() {
                 return result
             }
 
+            /**
+             * A car or another controller that picks one song of a list plays the whole list from that song, as the phone does. Any other request,
+             * such as a spoken one, goes through [onAddMediaItems].
+             */
+            override fun onSetMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
+                startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                val picked = mediaItems.singleOrNull()?.mediaId?.let(BrowseTree::entry)
+                    ?: return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
+                val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+                scope.launch {
+                    val list = withContext(Dispatchers.IO) { tree.queue(picked.first, picked.second) }
+                    if (list == null) {
+                        app.debugLog.add(Category.CTRL, "song picked by ${who(mediaSession, controller)}: not in its list any more, playing it alone")
+                        result.set(MediaSession.MediaItemsWithStartPosition(listOf(tree.resolve(mediaItems.single())), 0, startPositionMs))
+                    } else {
+                        app.debugLog.add(Category.CTRL, "song picked by ${who(mediaSession, controller)}: playing its list of ${list.first.size} from #${list.second + 1}")
+                        result.set(MediaSession.MediaItemsWithStartPosition(list.first, list.second, startPositionMs))
+                    }
+                }
+                return result
+            }
+
             override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> {
                 val result = SettableFuture.create<MutableList<MediaItem>>()
                 scope.launch {

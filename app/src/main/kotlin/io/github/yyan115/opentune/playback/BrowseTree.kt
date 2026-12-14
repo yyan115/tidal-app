@@ -23,27 +23,52 @@ class BrowseTree(private val app: OpenTuneApp) {
 
     fun item(id: String): MediaItem? = when {
         id == ROOT -> root()
+        entry(id) != null -> entry(id)?.let { (parent, track) -> app.library.get(track)?.let { listed(parent, app.sources.unresolved(it)) } }
         id in TOP -> folder(id, topTitle(id))
         id.startsWith("album:") || id.startsWith("playlist:") || id.startsWith("lp:") -> folder(id, id.substringAfter(':'))
         else -> app.library.get(id)?.let(app.sources::unresolved)
     }
 
+    /**
+     * The items of a folder. A song of a list carries the list in its id, so that a song picked in a car plays with the rest of its list, as on
+     * the phone. [queue] gives the songs of the list for the player.
+     */
     suspend fun children(parentId: String): List<MediaItem> = when {
         parentId == ROOT -> TOP.map { folder(it, topTitle(it)) }
+        parentId == ALBUMS -> releases("albums", "album")
+        parentId == PLAYLISTS -> app.library.playlists().map { folder("lp:${it.id}", it.title, app.resources.getQuantityString(R.plurals.track_count, it.trackIds.size, it.trackIds.size)) } + releases("playlists", "playlist")
+        else -> songsOf(parentId).map { listed(parentId, it) }
+    }
+
+    /** The songs of the list [parentId] for the player, with the song [trackId] as the one to start with, or null when it is not in the list. */
+    suspend fun queue(parentId: String, trackId: String): Pair<List<MediaItem>, Int>? {
+        val songs = songsOf(parentId)
+        val start = songs.indexOfFirst { it.mediaId == trackId }
+        return if (start < 0) null else songs to start
+    }
+
+    private suspend fun songsOf(parentId: String): List<MediaItem> = when {
         parentId == RECENT -> tracks(app.library.recent())
         parentId == FAVORITES -> tracks((app.library.favorites() + cached("favorites")).distinctBy(Track::id))
         parentId == DOWNLOADS -> tracks(app.library.localTracks())
-        parentId == ALBUMS -> releases("albums", "album")
-        parentId == PLAYLISTS -> app.library.playlists().map { folder("lp:${it.id}", it.title, app.resources.getQuantityString(R.plurals.track_count, it.trackIds.size, it.trackIds.size)) } + releases("playlists", "playlist")
         parentId.startsWith("album:") -> {
             val id = parentId.removePrefix("album:")
-            tracks(if (online()) runCatching { app.tidal.allTracks(Release(id, "", "", type = ReleaseType.ALBUM)) }.getOrDefault(emptyList())
-                else app.library.localTracks().filter { it.albumId == id })
+            tracks(if (online()) remote(parentId) { app.tidal.allTracks(Release(id, "", "", type = ReleaseType.ALBUM)) } else app.library.localTracks().filter { it.albumId == id })
         }
-        parentId.startsWith("playlist:") -> tracks(if (online()) runCatching { app.tidal.allTracks(Release(parentId.removePrefix("playlist:"), "", "", type = ReleaseType.PLAYLIST)) }.getOrDefault(emptyList()) else emptyList())
+        parentId.startsWith("playlist:") -> tracks(if (online()) remote(parentId) { app.tidal.allTracks(Release(parentId.removePrefix("playlist:"), "", "", type = ReleaseType.PLAYLIST)) } else emptyList())
         parentId.startsWith("lp:") -> tracks(app.library.playlistTracks(parentId.removePrefix("lp:")))
         else -> emptyList()
     }
+
+    /** A list from TIDAL. When TIDAL fails, the car shows an empty list and the log says why. */
+    private suspend fun remote(parentId: String, load: suspend () -> List<Track>): List<Track> = try { load() } catch (error: java.io.IOException) {
+        app.debugLog.fault(io.github.yyan115.opentune.data.Fault.CAR_BROWSE_FAILED, parentId.substringBefore(':'), error); emptyList()
+    } catch (error: io.github.yyan115.opentune.core.ServiceException) {
+        app.debugLog.fault(io.github.yyan115.opentune.data.Fault.CAR_BROWSE_FAILED, parentId.substringBefore(':'), error); emptyList()
+    }
+
+    /** The song [item] as an entry of the list [parentId]: its id holds both. */
+    private fun listed(parentId: String, item: MediaItem): MediaItem = item.buildUpon().setMediaId("$ENTRY$parentId$SEPARATOR${item.mediaId}").build()
 
     suspend fun search(query: String): List<MediaItem> {
         val local = (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
@@ -53,10 +78,11 @@ class BrowseTree(private val app: OpenTuneApp) {
         return tracks((local + remote).distinctBy(Track::id).take(MAX_SEARCH_RESULTS))
     }
 
-    /** Replaces a bare request from a controller by the full queue item. */
+    /** Replaces a bare request from a controller by the full queue item. An entry of a list stands for its song. */
     fun resolve(item: MediaItem): MediaItem {
         if (item.localConfiguration != null) return item
-        return app.library.get(item.mediaId)?.let(app.sources::unresolved) ?: item
+        val id = entry(item.mediaId)?.second ?: item.mediaId
+        return app.library.get(id)?.let(app.sources::unresolved) ?: item
     }
 
     private fun topTitle(id: String): String = app.getString(when (id) {
@@ -88,6 +114,18 @@ class BrowseTree(private val app: OpenTuneApp) {
             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()).build()
 
     companion object {
+        private const val ENTRY = "in:"
+        private const val SEPARATOR = "|"
+
+        /** The list and the song of an entry of a list, or null for any other id. */
+        fun entry(id: String): Pair<String, String>? {
+            if (!id.startsWith(ENTRY)) return null
+            val rest = id.removePrefix(ENTRY)
+            // A list id never holds the separator, and the id of a file may, so the first one splits.
+            val at = rest.indexOf(SEPARATOR)
+            return if (at <= 0 || at == rest.length - 1) null else rest.substring(0, at) to rest.substring(at + 1)
+        }
+
         const val ROOT = "root"
         const val RECENT = "recent"
         const val FAVORITES = "favorites"

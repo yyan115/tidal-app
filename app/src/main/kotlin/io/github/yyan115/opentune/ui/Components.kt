@@ -298,7 +298,7 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
         verticalAlignment = Alignment.CenterVertically) {
         if (index != null) Text("%02d".format(index + 1), grey.widthIn(min = 32.dp), fontFamily = AppFonts.mono, fontSize = 10.sp,
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        else TrackArtwork(track, null, grey.size(48.dp))
+        else TrackArtwork(track, null, grey.size(48.dp).testTag("track-artwork"))
         Column(grey.weight(1f).padding(horizontal = 14.dp)) {
             TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
