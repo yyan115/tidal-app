@@ -49,6 +49,8 @@ class DownloadConnectionTest {
         app.library.get(track.id)?.localUri?.let { runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
         app.library.removeLocal(track.id)
         DownloadRetry.forget(work)
+        // What a broken try kept is removed, so the next test starts without it.
+        io.github.yyan115.opentune.data.PartialDownload(app, track.id).drop()
     }
 
     /** One run of the same work, as WorkManager runs it again after a retry. */
@@ -70,8 +72,20 @@ class DownloadConnectionTest {
         assertArrayEquals("The file holds the whole audio", segments.frames, file.copyOfRange(file.size - segments.frames.size, file.size))
         val lines = logged(from)
         assertTrue("$lines", lines.any { it.startsWith("download started: asked ") })
-        assertTrue("$lines", lines.any { it.matches(Regex("download interrupted at \\d+%: \\w+, retrying")) })
+        assertTrue("$lines", lines.any { it.matches(Regex("download interrupted at \\d+%: \\w+, retrying from there")) })
         assertTrue("$lines", lines.any { it.matches(Regex("download saved after \\d+ s")) })
+    }
+
+    @Test fun theNextTryGoesOnWithTheSegmentsThatArrivedAndKeepsThePercentage() {
+        tidal.breaks["seg2.m4s"] = 1
+        assertEquals(Result.retry(), run())
+        val kept = io.github.yyan115.opentune.data.PartialDownload.progress(app, track.id)
+        assertTrue("The percentage of the first try is kept while the download waits: $kept", kept > 0)
+        assertTrue("The second run succeeds", run() is Result.Success)
+        assertEquals("The first segment arrived once, the second try does not fetch it again: ${tidal.log}", 1, tidal.log.count { it.endsWith("/seg1.m4s") })
+        assertEquals("The second try goes on with the stream of the first: ${tidal.log}", 1, tidal.log.count { it.contains("playbackinfopostpaywall") })
+        assertEquals("Nothing of the tries is left once the file is whole", 0, io.github.yyan115.opentune.data.PartialDownload.progress(app, track.id))
+        assertTrue(!app.sources.offlineFile(track.id).exists())
     }
 
     @Test fun aDownloadWhoseConnectionBreaksOffAtEveryTryFails() {
@@ -81,6 +95,8 @@ class DownloadConnectionTest {
         val last = run()
         assertEquals("interrupted", (last as Result.Failure).outputData.getString("error"))
         assertTrue(logged(from).any { it.startsWith("download failed: interrupted at ") })
+        assertEquals("A failed download leaves nothing behind", 0, io.github.yyan115.opentune.data.PartialDownload.progress(app, track.id))
+        assertTrue(!app.sources.offlineFile(track.id).exists())
     }
 
     @Test fun aBusyServiceIsAskedAgain() {

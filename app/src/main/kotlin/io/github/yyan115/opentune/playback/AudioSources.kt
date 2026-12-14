@@ -114,10 +114,12 @@ class AudioSources(private val app: OpenTuneApp) {
 
     fun offlineFile(id: String): File = File(app.filesDir, "downloads").apply { mkdirs() }.resolve(safeId(id) + ".json")
 
-    fun saveOffline(id: String, stream: StreamInfo) {
+    /** Saves the description of the stream of a download. [requested] is the quality that the listener asked for, so that a later try can go on. */
+    fun saveOffline(id: String, stream: StreamInfo, requested: String? = null) {
         val file = offlineFile(id)
         val temp = File(file.path + ".tmp")
         temp.writeText(JSONObject().apply {
+            requested?.let { put("requested", it) }
             put("uri", stream.uri); put("manifest", stream.dashManifest); put("mime", stream.mimeType)
             put("codec", stream.codec); put("quality", stream.quality); put("bitDepth", stream.bitDepth); put("sampleRate", stream.sampleRate)
             stream.trackGain?.let { put("trackGain", it) }; stream.trackPeak?.let { put("trackPeak", it) }
@@ -125,6 +127,9 @@ class AudioSources(private val app: OpenTuneApp) {
         }.toString())
         check(temp.renameTo(file)) { "The download record could not be saved." }
     }
+
+    /** The quality that the listener asked for when the download of [id] began, or null. */
+    fun requestedQuality(id: String): String? = runCatching { JSONObject(offlineFile(id).readText()).optString("requested").ifBlank { null } }.getOrNull()
 
     fun readOffline(id: String): StreamInfo {
         val json = JSONObject(offlineFile(id).readText())

@@ -679,7 +679,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelDownload(work: WorkInfo) {
         val track = ui.value.downloadTracks[trackIdOf(work)]
         app.debugLog.add(Category.DL, "download cancelled by user", track?.let(DebugLog::song))
-        WorkManager.getInstance(app).cancelWorkById(work.id)
+        val stopped = WorkManager.getInstance(app).cancelWorkById(work.id)
+        // A cancelled download leaves nothing behind: the part of its file, its segments and its percentage go once the work has stopped.
+        trackIdOf(work)?.let { id -> viewModelScope.launch(Dispatchers.IO) { dropPartial(id, stopped) } }
+    }
+
+    private fun dropPartial(trackId: String, stopped: androidx.work.Operation) {
+        try { stopped.result.get(); io.github.yyan115.opentune.data.PartialDownload(app, trackId).drop() }
+        catch (error: Exception) { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "partial download of a cancelled download", error) }
     }
 
     /** Stops every download that waits or runs. Downloads that finished stay on the device, and a failed one stays in the list until it is cleared. */
@@ -694,7 +701,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else if (player.currentMediaItem?.mediaId == track.id) player.stop()
             }
             withContext(Dispatchers.IO) {
-                WorkManager.getInstance(app).cancelUniqueWork("download:${track.id}").result.get()
+                dropPartial(track.id, WorkManager.getInstance(app).cancelUniqueWork("download:${track.id}"))
                 if (track.localUri?.startsWith("opentune-offline:") == true) app.sources.removeOffline(track.id)
                 // The file of a download lies in the download folder. A file that Android does not let the app remove stays, and the track leaves the library.
                 else if (track.isDownload && track.localUri != null) app.downloadFiles.delete(Uri.parse(track.localUri))
