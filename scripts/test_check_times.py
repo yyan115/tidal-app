@@ -1,0 +1,118 @@
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+FOLDER = pathlib.Path(__file__).resolve().parent
+TESTS = FOLDER / "check_test_times.py"
+JOBS = FOLDER / "check_job_times.py"
+
+BUDGETS = {
+    "check_minutes": 10,
+    "job_minutes": {"Build and lint": 9, "Android * device tests, part * of 4": 9, "Android * device tests": 2},
+    "test_seconds": 40,
+    "tests": {"a.Long#slow": {"seconds": 120, "reason": "test"}, "a.Matrix#rows": {"seconds": 60, "reason": "test"}},
+}
+
+
+def result_file(folder: pathlib.Path, cases: dict[str, float], name: str = "TEST-a.xml") -> None:
+    rows = "".join(f'<testcase name="{n.split("#")[1]}" classname="{n.split("#")[0]}" time="{t}"/>' for n, t in cases.items())
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(f'<?xml version="1.0"?><testsuite>{rows}</testsuite>')
+
+
+def job(name: str, start: str, end: str | None, conclusion: str | None = "success", steps: list | None = None) -> dict:
+    return {"name": name, "started_at": f"2026-12-14T10:{start}Z", "completed_at": f"2026-12-14T10:{end}Z" if end else None,
+            "status": "completed" if end else "in_progress", "conclusion": conclusion, "steps": steps or []}
+
+
+class Times(unittest.TestCase):
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.budgets = self.folder / "budgets.json"
+        self.budgets.write_text(json.dumps(BUDGETS))
+
+    def check_tests(self, cases: dict[str, float]):
+        result_file(self.folder / "results" / "0", cases)
+        return subprocess.run([sys.executable, str(TESTS), str(self.folder / "results"), str(self.budgets)], capture_output=True, text=True)
+
+    def check_jobs(self, jobs: list[dict]):
+        path = self.folder / "jobs.txt"
+        path.write_text("\n".join(json.dumps(item) for item in jobs))
+        return subprocess.run([sys.executable, str(JOBS), str(path), str(self.budgets)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+
+    def test_tests_within_their_budgets_pass(self):
+        done = self.check_tests({"a.Short#one": 39.0, "a.Long#slow": 119.0, "a.Matrix#rows[Search]": 59.0})
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("a.Long#slow", done.stdout)
+
+    def test_a_test_over_the_budget_of_every_test_fails_by_name(self):
+        done = self.check_tests({"a.Short#one": 41.0, "a.Short#two": 3.0})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::a.Short#one took 41.0 s, over its budget of 40 s", done.stdout)
+        self.assertNotIn("a.Short#two took", done.stdout)
+
+    def test_a_named_test_and_each_of_its_parameters_keep_their_own_budget(self):
+        done = self.check_tests({"a.Long#slow": 121.0, "a.Matrix#rows[Search]": 61.0})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("a.Long#slow took 121.0 s, over its budget of 120 s", done.stdout)
+        self.assertIn("a.Matrix#rows[Search] took 61.0 s, over its budget of 60 s", done.stdout)
+
+    def test_a_run_without_results_fails(self):
+        (self.folder / "results").mkdir()
+        done = subprocess.run([sys.executable, str(TESTS), str(self.folder / "results"), str(self.budgets)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("No test results", done.stderr)
+
+    def test_jobs_within_their_budgets_pass_and_every_step_is_listed(self):
+        done = self.check_jobs([job("Build and lint", "00:00", "08:00", steps=[{"name": "Build", "started_at": "2026-12-14T10:01:00Z", "completed_at": "2026-12-14T10:06:00Z"}]),
+                          job("Android 36 device tests, part 2 of 4", "00:10", "09:00"), job("Android 36 device tests", "09:05", "09:20"),
+                          job("Time budgets", "09:21", None)])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("The check took 9.3 min", done.stdout)
+        self.assertIn("| &nbsp;&nbsp;Build | 300 s |", done.stdout)
+
+    def test_a_job_over_its_budget_fails(self):
+        done = self.check_jobs([job("Android 29 device tests, part 4 of 4", "00:00", "09:30")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
+
+    def test_a_whole_check_over_its_budget_fails_when_each_job_is_within_its_own(self):
+        done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 33 device tests, part 1 of 4", "02:00", "10:30")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("The check took 10.5 min from its first job to its last, over its budget of 10 min", done.stdout)
+
+    def test_a_job_without_a_budget_fails(self):
+        done = self.check_jobs([job("New job", "00:00", "01:00")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("New job has no time budget", done.stdout)
+
+    def test_skipped_jobs_and_the_name_of_a_calling_workflow_are_handled(self):
+        done = self.check_jobs([job("Release / Build and lint", "00:00", "05:00"), job("Fix tests on the code of main", "00:00", "00:00", "skipped")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertNotIn("Fix tests", done.stdout)
+
+    def test_a_job_that_has_not_ended_fails(self):
+        done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 36 device tests", "05:00", None)])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("Android 36 device tests has not ended", done.stdout)
+
+    def test_the_budgets_of_the_repository_cover_every_job_of_the_checks(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
+        names = ["Release scripts", "Build and lint", "Mutation tests", "Fix tests on the code of main", "Android 36 device tests, part 4 of 4",
+                 "Android 37.0 device tests", "Time budgets"]
+        sys.path.insert(0, str(FOLDER))
+        import check_job_times
+        for name in names:
+            self.assertIsNotNone(check_job_times.budget_of(name, budgets), name)
+        workflow = (FOLDER.parent / ".github" / "workflows" / "check.yml").read_text()
+        for line in workflow.splitlines():
+            if line.strip().startswith("name:") and line.startswith("    name:"):
+                name = line.split("name:", 1)[1].strip().replace("${{ matrix.api }}", "36").replace("${{ matrix.part }}", "1")
+                self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' of check.yml has no time budget")
+
+
+if __name__ == "__main__":
+    unittest.main()
