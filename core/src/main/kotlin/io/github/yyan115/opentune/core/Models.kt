@@ -14,6 +14,10 @@ data class Track(
     val addedAt: Long = System.currentTimeMillis(),
     val artistId: String = "",
     val trackNumber: Int = 0,
+    /** The disc of the album that holds the track, from 1, or 0 when not known. */
+    val discNumber: Int = 0,
+    /** The artist of the whole album, which can differ from the artist of a track on a compilation. Empty when not known. */
+    val albumArtist: String = "",
     val replayGain: Double? = null,
     val peak: Double? = null,
     val tags: List<String> = emptyList(),
@@ -26,6 +30,16 @@ data class Track(
     val onDevice get() = localUri != null
     /** A track that was downloaded from TIDAL. */
     val isDownload get() = onDevice && !isFile
+}
+
+/**
+ * The orders of songs on the device. An album is told apart by its name and its artist, so two albums of the same name stay apart, and its songs
+ * follow the order of their discs and their numbers on the album.
+ */
+object DeviceOrder {
+    private fun Track.albumOwner() = albumArtist.ifBlank { artist }.lowercase()
+    val byAlbum: Comparator<Track> = compareBy({ it.album.lowercase() }, { it.albumOwner() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
+    val byArtist: Comparator<Track> = compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
 }
 
 /** Files and playlists made on the device have ids that start with this prefix. TIDAL ids are numbers or UUIDs. */

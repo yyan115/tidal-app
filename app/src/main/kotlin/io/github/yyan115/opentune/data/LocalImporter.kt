@@ -54,7 +54,9 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM).orEmpty(), artwork = art ?: previous?.artwork?.takeIf { File(Uri.parse(it).path.orEmpty()).exists() },
                 durationMs = duration, localUri = address.toString(), quality = format.label.ifBlank { null },
                 addedAt = previous?.addedAt ?: System.currentTimeMillis(),
-                trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0)
+                trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0,
+                discNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0,
+                albumArtist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)?.trim().orEmpty())
             library.save(track)
             library.recordSource(LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true))
             track
@@ -118,8 +120,8 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
     }.getOrNull()
 
     companion object {
-        /** Raise this when the importer reads more from a file, so that the next scan reads every file again. */
-        const val VERSION = 1
+        /** Raise this when the importer reads more from a file, so that the next scan reads every file again. 2 reads the disc and the album artist. */
+        const val VERSION = 2
         private const val MAX_COVER_BYTES = 8 * 1024 * 1024
         private val LOSSLESS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WavPack")
 

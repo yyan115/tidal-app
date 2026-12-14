@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.core.DeviceOrder
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,8 +49,8 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
         when (sort) {
             DeviceSort.Recent -> matching
             DeviceSort.Title -> matching.sortedBy { it.title.lowercase() }
-            DeviceSort.Artist -> matching.sortedWith(compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.trackNumber }, { it.title.lowercase() }))
-            DeviceSort.Album -> matching.sortedWith(compareBy({ it.album.lowercase() }, { it.trackNumber }, { it.title.lowercase() }))
+            DeviceSort.Artist -> matching.sortedWith(DeviceOrder.byArtist)
+            DeviceSort.Album -> matching.sortedWith(DeviceOrder.byAlbum)
         }
     }
     val sourceLabel = stringResource(R.string.nav_device)

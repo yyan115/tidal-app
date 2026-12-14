@@ -26,6 +26,7 @@ object JsonCodec {
             explicit = value.optBoolean("explicit"),
             artistId = primary?.opt("id")?.toString()?.takeIf { it != "null" }.orEmpty(),
             trackNumber = value.optInt("trackNumber"),
+            discNumber = value.optInt("volumeNumber"),
             replayGain = number(value, "replayGain"),
             peak = number(value, "peak"),
             tags = tags(value),
@@ -129,6 +130,8 @@ object JsonCodec {
         put("explicit", track.explicit); put("localUri", track.localUri)
         put("quality", track.quality); put("addedAt", track.addedAt)
         put("artistId", track.artistId); put("trackNumber", track.trackNumber)
+        if (track.discNumber > 0) put("discNumber", track.discNumber)
+        if (track.albumArtist.isNotEmpty()) put("albumArtist", track.albumArtist)
         track.replayGain?.let { put("replayGain", it) }
         track.peak?.let { put("peak", it) }
         if (track.tags.isNotEmpty()) put("tags", JSONArray(track.tags))
@@ -145,6 +148,7 @@ object JsonCodec {
         addedAt = value.optLong("addedAt"),
         artistId = value.optString("artistId").takeIf { it != "null" }.orEmpty(),
         trackNumber = value.optInt("trackNumber"),
+        discNumber = value.optInt("discNumber"), albumArtist = value.optString("albumArtist"),
         replayGain = number(value, "replayGain"), peak = number(value, "peak"),
         tags = value.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
         ai = value.optBoolean("ai"),
