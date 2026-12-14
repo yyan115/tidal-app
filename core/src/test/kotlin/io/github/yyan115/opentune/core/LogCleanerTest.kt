@@ -44,13 +44,15 @@ class LogCleanerTest {
 
     @Test fun keepsWhatExplainsAFault() {
         listOf("java.lang.IllegalStateException at io.github.yyan115.opentune.playback.PlaybackService.onCreate(PlaybackService.kt:120)",
-            "FLAC 24 bit 96000 Hz, TIDAL, bit-perfect", "No progress for 5 s, output restarted", "ERROR_CODE_AUDIO_TRACK_INIT_FAILED")
+            "FLAC 24 bit 96000 Hz, TIDAL, bit-perfect", "No progress for 5 s, output restarted", "ERROR_CODE_AUDIO_TRACK_INIT_FAILED",
+            "InvalidResponseCodeException (Response code: 404)", "status code 503 from the server")
             .forEach { assertEquals(it, LogCleaner.clean(it)) }
     }
 
     @Test fun aPathThatEndsInTokenKeepsTheWordsAfterIt() {
         assertEquals("POST /v1/oauth2/token answered 200 in 12 ms", LogCleaner.clean("POST /v1/oauth2/token answered 200 in 12 ms"))
         assertEquals("refresh_token=<removed> and Bearer <removed>", LogCleaner.clean("refresh_token=abc123 and Bearer xyz"))
+        assertEquals("A code of digits that is longer than a status is removed", "code=<removed>", LogCleaner.clean("code=4041"))
     }
 
 }

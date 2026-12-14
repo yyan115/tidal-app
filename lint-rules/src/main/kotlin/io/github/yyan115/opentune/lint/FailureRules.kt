@@ -27,6 +27,7 @@ import org.jetbrains.uast.UThrowExpression
 import org.jetbrains.uast.UTryExpression
 import org.jetbrains.uast.UVariable
 import org.jetbrains.uast.UYieldExpression
+import org.jetbrains.uast.visitor.AbstractUastVisitor
 
 /**
  * A failure that the app catches is written to the debug log or passed on, so that a report of the listener names its cause. A catch that keeps
@@ -37,6 +38,7 @@ class FailureRules : Detector(), SourceCodeScanner {
 
     override fun createUastHandler(context: JavaContext): UElementHandler = object : UElementHandler() {
         override fun visitCatchClause(node: UCatchClause) {
+            checkCauses(context, node)
             if (handles(node.body) || reasonInside(node)) return
             context.report(SILENT_CATCH, node, context.getLocation(node as UElement),
                 "This catch neither writes the failure to the debug log nor passes it on: log it with `debugLog.fault` or `debugLog.add`, throw it, or give the reason as `//noinspection SilentCatch: <reason>`")
@@ -71,6 +73,36 @@ class FailureRules : Detector(), SourceCodeScanner {
         }
         context.report(SILENT_RUN_CATCHING, call, context.getLocation(call as UElement),
             "The failure of this `runCatching` goes nowhere: handle it in `.onFailure { }` with `debugLog.fault` or `debugLog.add`, or give the reason as `//noinspection SilentRunCatching: <reason>`")
+    }
+
+    /**
+     * A catch that throws a new exception in place of the one it caught passes the caught one on as the cause, so that the log keeps what failed
+     * underneath, such as the answer of a server behind a message for the listener.
+     */
+    private fun checkCauses(context: JavaContext, node: UCatchClause) {
+        val caught = node.parameters.firstOrNull()?.name?.takeIf { it.isNotBlank() && it != "_" }
+        node.body.accept(object : AbstractUastVisitor() {
+            override fun visitThrowExpression(node: UThrowExpression): Boolean {
+                // A class named with its package, such as test.Unreadable(…), is a call behind a qualified name.
+                val thrown = node.thrownExpression.let { if (it is UParenthesizedExpression) it.expression else it }
+                    .let { if (it is UQualifiedReferenceExpression) it.selector else it }
+                val made = thrown is UCallExpression && (thrown.resolve()?.isConstructor == true || nameOf(thrown)?.firstOrNull()?.isUpperCase() == true)
+                val passed = caught != null && Regex("""\b${Regex.escape(caught)}\b""").containsMatchIn(thrown.sourcePsi?.text.orEmpty())
+                if (made && !passed && !reasonBefore(node)) context.report(LOST_CAUSE, node, context.getLocation(node as UElement),
+                    "This throw replaces the caught failure without it: pass it on as the cause, or give the reason as `//noinspection LostCause: <reason>`")
+                return false
+            }
+        })
+    }
+
+    /** The reason of an exception to the cause rule stands in the line before the throw. */
+    private fun reasonBefore(node: UThrowExpression): Boolean {
+        val text = node.sourcePsi?.containingFile?.text ?: return false
+        val start = node.sourcePsi?.textRange?.startOffset ?: return false
+        val lineStart = text.lastIndexOf('\n', start - 1)
+        val previous = text.substring(text.lastIndexOf('\n', (lineStart - 1).coerceAtLeast(0)) + 1, lineStart.coerceAtLeast(0))
+        val sameLine = text.substring(lineStart + 1, start)
+        return Regex("""//noinspection ${LOST_CAUSE.id}:""").let { it.containsMatchIn(previous) || it.containsMatchIn(sameLine) }
     }
 
     /** A catch may also give its reason as the first line of its body, where a catch that follows `}` on the same line has room for it. */
@@ -135,6 +167,9 @@ class FailureRules : Detector(), SourceCodeScanner {
             Category.CORRECTNESS, 8, Severity.ERROR, IMPLEMENTATION)
         val ERROR_WITHOUT_FAULT = Issue.create("ErrorWithoutFault", "An error line outside the list of faults",
             "Every error of the debug log is one of the faults of `Fault`, so that each has its test and its text stays the same.",
+            Category.CORRECTNESS, 8, Severity.ERROR, IMPLEMENTATION)
+        val LOST_CAUSE = Issue.create("LostCause", "A new exception thrown in place of a caught one without it",
+            "An exception thrown in a catch in place of the one caught keeps that one as its cause. Without it, the log shows only the new message and not what failed underneath.",
             Category.CORRECTNESS, 8, Severity.ERROR, IMPLEMENTATION)
     }
 }

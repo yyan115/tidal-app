@@ -52,7 +52,7 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
       - name: Test, lint, and build both variants and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Build the preview app
         # The preview app installs next to the real app and is built like the release app. A pull request from a fork or from
         # Dependabot has no secrets, so its preview is signed with the debug key. The release workflow does not need a preview.

@@ -13,7 +13,10 @@ object SignInCallback {
             val target = URI(expected)
             actual.scheme == target.scheme && actual.host == target.host && actual.rawPath == target.rawPath &&
                 actual.port == target.port && actual.rawUserInfo == null && actual.rawFragment == null
-        } catch (_: Exception) { false }
+        } catch (unreadable: java.net.URISyntaxException) {
+            //noinspection SilentCatch: an address that cannot be read is not the callback, and the sign-in says so with SIGN_IN_WRONG_CALLBACK
+            false
+        }
     }
 
     fun supported(address: String) = matches(address, NATIVE)

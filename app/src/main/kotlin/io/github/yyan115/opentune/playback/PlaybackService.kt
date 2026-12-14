@@ -228,7 +228,11 @@ class PlaybackService : MediaLibraryService() {
                 app.debugLog.fault(Fault.PLAYBACK_ERROR, "${error.errorCodeName}, ${if (transient) "retrying" else "skipping"}", error, song)
                 if (transient) scheduleRetry() else skipUnplayable()
             }
-            override fun onAudioSessionIdChanged(audioSessionId: Int) { applyEqualizer() }
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                // Effects of the phone and of other apps attach to the session, so its number shows which of them reach this audio.
+                app.debugLog.add(Category.AUDIO, "audio session $audioSessionId")
+                applyEqualizer()
+            }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && sleepAtTrackEnd) clearSleepTimer()
                 // The listener asked to play, so a failure after this starts with the shortest wait.

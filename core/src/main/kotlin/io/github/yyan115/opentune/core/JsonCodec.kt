@@ -111,11 +111,29 @@ object JsonCodec {
         }
     }
 
-    fun items(value: JSONObject): List<JSONObject> {
+    fun items(value: JSONObject): List<JSONObject> = entries(value).map { it.second }
+
+    /** The entries of a list with their items. An entry such as a saved track holds its item and facts about it, such as when it was saved. */
+    fun entries(value: JSONObject): List<Pair<JSONObject, JSONObject>> {
         val array = value.optJSONArray("items") ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
-            array.optJSONObject(index)?.let { it.optJSONObject("item") ?: it }
+            array.optJSONObject(index)?.let { it to (it.optJSONObject("item") ?: it) }
         }
+    }
+
+    /** A time of TIDAL, such as 2026-11-19T07:05:30.375+0000, in milliseconds. A time that cannot be read is 0, which is no time. */
+    fun time(text: String): Long {
+        if (text.isBlank()) return 0
+        val normalized = text.replace(Regex("""([+-]\d{2})(\d{2})$"""), "$1:$2")
+        return listOf<(String) -> Long>(
+            { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+            { java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() },
+        ).firstNotNullOfOrNull { parse ->
+            try { parse(normalized) } catch (unreadable: java.time.format.DateTimeParseException) {
+                //noinspection SilentCatch: a time in another form is read by the next form, and a time in none is 0, which the list shows without a month
+                null
+            }
+        } ?: 0
     }
 
     fun image(id: String?, size: String = "640x640"): String? = id?.takeIf { it.isNotBlank() && it != "null" }?.let {

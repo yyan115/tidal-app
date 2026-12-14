@@ -1,7 +1,7 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.OutputStop
-import io.github.yyan115.opentune.data.logFault
+import io.github.yyan115.opentune.data.openOrLog
 
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.pluralStringResource
@@ -355,11 +355,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         confirmButton = { DialogDismiss(onClick = { statsInfo = false }) { Text(stringResource(R.string.action_close)) } })
     state.update?.let { found -> AppDialog(onDismissRequest = vm::dismissUpdate, title = { Text(stringResource(R.string.update_title)) },
         text = { Text(stringResource(R.string.update_text, found.version)) },
-        confirmButton = { DialogConfirm(onClick = {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url))) }
-                .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.ACTIVITY_NOT_FOUND, "release page", it) }
-            vm.dismissUpdate()
-        }) { Text(stringResource(R.string.update_download)) } },
+        confirmButton = { DialogConfirm(onClick = { context.openOrLog(Intent(Intent.ACTION_VIEW, Uri.parse(found.url)), "release page"); vm.dismissUpdate() }) { Text(stringResource(R.string.update_download)) } },
         dismissButton = { DialogDismiss(onClick = vm::dismissUpdate) { Text(stringResource(R.string.update_later)) } }) }
     detailsTrack?.let { listed -> val track = state.current(listed); SourceDetailsSheet(track.quality.orEmpty(), track, vm) { detailsTrack = null } }
     state.video?.let { video -> VideoPlayerOverlay(video, state.settings.offline, vm::closeVideo) }

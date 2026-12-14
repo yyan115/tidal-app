@@ -15,7 +15,7 @@ import java.io.IOException
 import java.io.OutputStream
 
 /** The folder that the listener picked for downloads cannot be written to. It may have been removed, or the access to it may have been withdrawn. */
-class DownloadFolderUnavailableException : IOException("The download folder is not available.")
+class DownloadFolderUnavailableException(cause: Throwable? = null) : IOException("The download folder is not available.", cause)
 
 /**
  * Keeps a finished download as one audio file in the Music/OpenTune folder, where every file manager and music player sees it.
@@ -45,7 +45,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     private suspend fun createInPickedFolder(tree: Uri, name: String, mime: String, write: suspend (OutputStream) -> Unit): Stored {
         val resolver = app.contentResolver
-        val parent = try { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) } catch (_: IllegalArgumentException) { throw DownloadFolderUnavailableException() }
+        val parent = try { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) } catch (error: IllegalArgumentException) { throw DownloadFolderUnavailableException(error) }
         // The provider adds a number to a name that is taken, and its own key is read from the address that it returns.
         val uri = try { DocumentsContract.createDocument(resolver, parent, mime, name) } catch (error: Exception) {
             if (error !is SecurityException && error !is IllegalArgumentException && error !is java.io.FileNotFoundException && error !is UnsupportedOperationException) throw error

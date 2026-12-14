@@ -94,7 +94,7 @@ class DownloadConnectionTest {
         repeat(DownloadRetry.TRIES - 1) { assertEquals("Try ${it + 1}", Result.retry(), run()) }
         val last = run()
         assertEquals("interrupted", (last as Result.Failure).outputData.getString("error"))
-        assertTrue(logged(from).any { it.startsWith("download failed: interrupted at ") })
+        assertTrue(logged(from).any { it.startsWith("${io.github.yyan115.opentune.data.Fault.DOWNLOAD_FAILED.text}: interrupted at ") })
         assertEquals("A failed download leaves nothing behind", 0, io.github.yyan115.opentune.data.PartialDownload.progress(app, track.id))
         assertTrue(!app.sources.offlineFile(track.id).exists())
     }

@@ -123,7 +123,10 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
         /** The kinds of the error and of its causes, their messages, and where it arose. */
         fun describe(error: Throwable): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
-            val causes = chain.joinToString(" > ") { cause -> cause.javaClass.name + (cause.message?.let { " ($it)" } ?: "") }
+            // The status of an answer of a service is the fact that the message of the exception, which is written for the listener, leaves out.
+            val causes = chain.joinToString(" > ") { cause ->
+                cause.javaClass.name + ((cause as? io.github.yyan115.opentune.core.ServiceException)?.let { " HTTP ${it.status}" } ?: "") + (cause.message?.let { " ($it)" } ?: "")
+            }
             val frames = chain.last().stackTrace.take(6).joinToString(" ") { "at ${it.className}.${it.methodName}:${it.lineNumber}" }
             return "$causes $frames".replace('\n', ' ').trim()
         }

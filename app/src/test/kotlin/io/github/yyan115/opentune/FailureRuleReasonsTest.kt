@@ -10,8 +10,8 @@ import java.io.File
  * not used for these rules.
  */
 class FailureRuleReasonsTest {
-    private val rules = listOf("SilentCatch", "SilentRunCatching", "ErrorWithoutFault")
-    private val lines = listOf("src/main", "src/debug").flatMap { root ->
+    private val rules = listOf("SilentCatch", "SilentRunCatching", "ErrorWithoutFault", "LostCause")
+    private val lines = listOf("src/main", "src/debug", "../core/src/main").flatMap { root ->
         File(root).walkTopDown().filter { it.extension == "kt" }.flatMap { file -> file.readLines().mapIndexed { index, line -> Triple(file.name, index + 1, line) } }
     }
 
@@ -28,8 +28,11 @@ class FailureRuleReasonsTest {
         assertTrue("These annotations turn a failure rule off without a reason: $annotated", annotated.isEmpty())
     }
 
-    @Test fun theAppRunsTheRules() {
-        val build = File("build.gradle.kts").readText()
-        assertTrue("The app checks its code with the rules of lint-rules", "lintChecks(project(\":lint-rules\"))" in build)
+    @Test fun theAppAndCoreRunTheRulesAndTheCheckRunsBoth() {
+        listOf("build.gradle.kts", "../core/build.gradle.kts").forEach { file ->
+            assertTrue("$file checks its code with the rules of lint-rules", "lintChecks(project(\":lint-rules\"))" in File(file).readText())
+        }
+        val check = File("../.github/workflows/check.yml").readText()
+        assertTrue("The check runs Lint on core and on the app", ":core:lint" in check && ":app:lintDebug" in check)
     }
 }

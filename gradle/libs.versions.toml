@@ -54,6 +54,7 @@ work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 [plugins]
 pitest = { id = "info.solidsoft.pitest", version = "1.19.0" }
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-lint = { id = "com.android.lint", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

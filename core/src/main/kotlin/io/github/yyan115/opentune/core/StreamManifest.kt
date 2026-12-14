@@ -14,7 +14,7 @@ object StreamManifest {
             throw ServiceException(403, "TIDAL returned a preview instead of a full track. Check this client's account access.", Problem.PREVIEW_ONLY)
         }
         val bytes = try { Base64.getDecoder().decode(response.getString("manifest")) }
-        catch (_: IllegalArgumentException) { throw ServiceException(502, "The stream manifest is invalid.", Problem.STREAM_INVALID) }
+        catch (error: IllegalArgumentException) { throw ServiceException(502, "The stream manifest is invalid.", Problem.STREAM_INVALID, error) }
         val manifest = bytes.toString(Charsets.UTF_8)
         if (manifest.length > 2_000_000 || manifest.contains("<!DOCTYPE", ignoreCase = true) || manifest.contains("<!ENTITY", ignoreCase = true)) {
             throw ServiceException(502, "The stream manifest contains unsupported XML declarations.", Problem.STREAM_INVALID)
@@ -43,9 +43,14 @@ object StreamManifest {
             "application/dash+xml" -> {
                 val factory = DocumentBuilderFactory.newInstance().apply {
                     isNamespaceAware = true
-                    runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                    runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-                    runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                    // A parser without one of these features still never reads a declaration: a manifest with one is refused above, and the
+                    // resolver below refuses every external entity.
+                    for ((feature, on) in listOf("http://apache.org/xml/features/disallow-doctype-decl" to true,
+                        "http://xml.org/sax/features/external-general-entities" to false, "http://xml.org/sax/features/external-parameter-entities" to false)) {
+                        try { setFeature(feature, on) } catch (unsupported: javax.xml.parsers.ParserConfigurationException) {
+                            //noinspection SilentCatch: the manifest check and the entity resolver hold without the feature, see above
+                        }
+                    }
                 }
                 val builder = factory.newDocumentBuilder().apply {
                     setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External XML entities are not supported.") }
@@ -62,7 +67,8 @@ object StreamManifest {
                     sampleRate = sampleRate.takeIf { it > 0 } ?: representation?.getAttribute("audioSamplingRate")?.toIntOrNull() ?: 0,
                     trackGain = trackGain, trackPeak = trackPeak, albumGain = albumGain, albumPeak = albumPeak)
             }
-            else -> throw ServiceException(502, "This stream format is not supported.", Problem.STREAM_UNSUPPORTED)
+            else -> throw ServiceException(502, "This stream format is not supported.", Problem.STREAM_UNSUPPORTED,
+                IllegalStateException("Manifest type ${response.getString("manifestMimeType")}"))
         }
     }
 
@@ -72,8 +78,8 @@ object StreamManifest {
             throw ServiceException(403, "TIDAL returned a preview instead of the full video.", Problem.PREVIEW_ONLY)
         }
         val bytes = try { Base64.getDecoder().decode(response.getString("manifest")) }
-        catch (_: Exception) { throw ServiceException(502, "The video manifest is invalid.", Problem.STREAM_INVALID) }
-        val data = try { JSONObject(bytes.toString(Charsets.UTF_8)) } catch (_: Exception) { throw ServiceException(502, "The video manifest is invalid.", Problem.STREAM_INVALID) }
+        catch (error: Exception) { throw ServiceException(502, "The video manifest is invalid.", Problem.STREAM_INVALID, error) }
+        val data = try { JSONObject(bytes.toString(Charsets.UTF_8)) } catch (error: Exception) { throw ServiceException(502, "The video manifest is invalid.", Problem.STREAM_INVALID, error) }
         if (data.optString("encryptionType", "NONE") != "NONE") throw ProtectedStreamException()
         val url = data.optJSONArray("urls")?.optString(0)?.takeIf(String::isNotBlank)
             ?: throw ServiceException(502, "No video URL was returned.", Problem.STREAM_INVALID)

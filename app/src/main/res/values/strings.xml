@@ -671,6 +671,8 @@
     <string name="output_not_responding">Audio output is not responding</string>
     <string name="bitperfect_failed_title">Bit-perfect output failed</string>
     <string name="bitperfect_failed_text">The USB DAC stopped responding at %1$s.</string>
+    <!-- The scrollbar of a long list, as a screen reader names it -->
+    <string name="fast_scroll">Fast scroll</string>
 
     <!-- Audio details: the path of the audio -->
     <string name="source_decoder">Decoder</string>

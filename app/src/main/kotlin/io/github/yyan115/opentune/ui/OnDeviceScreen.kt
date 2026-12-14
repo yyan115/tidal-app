@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,7 +56,20 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
     }
     val sourceLabel = stringResource(R.string.nav_device)
     val filters = listOf(R.string.device_filter_all, R.string.device_filter_downloads, R.string.device_filter_files).map { stringResource(it) }
-    LazyColumn(Modifier.fillMaxSize().testTag("device-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val list = rememberLazyListState()
+    val byId = remember(state.local) { state.local.associateBy(Track::id) }
+    // The bubble of the scrollbar names the part of the list by what the list is sorted by.
+    fun partOf(key: Any): String? = byId[key]?.let { track ->
+        when (sort) {
+            DeviceSort.Recent -> ListPosition.month(track.addedAt)
+            DeviceSort.Title -> ListPosition.letter(track.title)
+            DeviceSort.Artist -> ListPosition.letter(track.artist)
+            DeviceSort.Album -> ListPosition.letter(track.album)
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+    FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::partOf)
+    LazyColumn(Modifier.fillMaxSize().testTag("device-list"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TuneOutlinedButton(onClick = onAddFiles, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp)) { Icon(OpenTuneIcons.AudioFile, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.device_add_files), maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -120,6 +134,7 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
             items(shown, key = Track::id) { track -> TrackRow(track, state.playback.track?.id == track.id, { vm.play(shown, shown.indexOf(track), sourceLabel) }, { onMenu(track) }) }
             if (shown.isEmpty()) item { Text(stringResource(R.string.device_filter_empty), Modifier.padding(horizontal = 24.dp, vertical = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }
     }
     removing?.let { folder ->
         AppDialog(onDismissRequest = { removing = null }, title = { Text(stringResource(R.string.device_folder_remove_title, folder.name)) },

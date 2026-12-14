@@ -78,6 +78,12 @@ fun DebugLogContent(state: DebugLogState) {
     }
 }
 
+/** Writes the debug log [text] into the file at [uri] that the listener picked. A file that cannot be written is written down in the log. */
+fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String) {
+    runCatching { (context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("No stream for the file")).use { it.write(text.toByteArray()) } }
+        .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.LOG_EXPORT_FAILED, "file not saved", it) }
+}
+
 /** Saves the debug log as a file or hands it to the share sheet of Android. */
 @UnstableApi
 @Composable
@@ -88,13 +94,13 @@ fun DebugLogActions(state: DebugLogState) {
     val ready = state.entries != null
     val save = rememberLauncherForActivityResult(CreateDocumentAtRoot("text/plain")) { uri ->
         val lines = state.lines ?: return@rememberLauncherForActivityResult
-        if (uri != null) scope.launch(Dispatchers.IO) {
-            runCatching { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(DebugReport.text(lines).toByteArray()) } }
-                .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.LOG_EXPORT_FAILED, "file not saved", it) }
-        }
+        if (uri != null) scope.launch(Dispatchers.IO) { saveLog(context, uri, DebugReport.text(lines)) }
     }
     fun share(text: String) = scope.launch {
-        val file = withContext(Dispatchers.IO) { File(context.cacheDir, "debug").apply { mkdirs() }.resolve(name).also { it.writeText(text) } }
+        val file = withContext(Dispatchers.IO) {
+            runCatching { File(context.cacheDir, "debug").apply { mkdirs() }.resolve(name).also { it.writeText(text) } }
+                .onFailure { context.logFault(io.github.yyan115.opentune.data.Fault.LOG_EXPORT_FAILED, "file for sharing not written", it) }.getOrNull()
+        } ?: return@launch
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(name, uri)

@@ -16,6 +16,7 @@ object DocumentKey {
     private val document = Regex("^content://([^/]+)/(?:tree/[^/]+/)?document/([^/?#]+)")
 
     // The overload that takes a Charset exists from Android 13. The one that takes the name works on every version.
+    //noinspection SilentRunCatching: a document id that is not encoded keeps its own text, which is its key
     @Suppress("DEPRECATION") private fun decode(value: String) = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
 
     /** The key of an address. An address that is not a document keeps its own text. */

@@ -13,7 +13,7 @@ class FavoriteSyncTest {
     private class Outcome { val sent = mutableListOf<String>(); val rejected = mutableListOf<String>() }
 
     private suspend fun upload(outcome: Outcome, active: () -> Boolean = { true }, send: suspend (String, Boolean) -> Unit) =
-        FavoriteSync.upload(changes, active, send, { id, _ -> outcome.sent += id }, { id, _ -> outcome.rejected += id })
+        FavoriteSync.upload(changes, active, send, { id, _ -> outcome.sent += id }, { id, _, _ -> outcome.rejected += id })
 
     @Test fun everyChangeIsSentInOrder() = runBlocking {
         val outcome = Outcome()

@@ -8,7 +8,7 @@ import com.android.tools.lint.detector.api.Issue
 /** The rules of failures, each checked on code that breaks it and on code that keeps it. */
 class FailureRulesTest : LintDetectorTest() {
     override fun getDetector(): Detector = FailureRules()
-    override fun getIssues(): List<Issue> = listOf(FailureRules.SILENT_CATCH, FailureRules.SILENT_RUN_CATCHING, FailureRules.ERROR_WITHOUT_FAULT)
+    override fun getIssues(): List<Issue> = listOf(FailureRules.SILENT_CATCH, FailureRules.SILENT_RUN_CATCHING, FailureRules.ERROR_WITHOUT_FAULT, FailureRules.LOST_CAUSE)
 
     private val log: TestFile = kotlin("""
         package io.github.yyan115.opentune.data
@@ -22,6 +22,48 @@ class FailureRulesTest : LintDetectorTest() {
     """).indented()
 
     private fun check(code: String) = lint().files(log, kotlin(code).indented()).allowMissingSdk().run()
+
+    fun testANewExceptionWithoutTheCaughtOneIsAnError() {
+        check("""
+        package test
+        class Unreadable(message: String, cause: Throwable? = null) : Exception(message, cause)
+        fun read(): Int = try { error("x") } catch (failure: IllegalStateException) { throw Unreadable("The answer is unreadable.") }
+    """).expectErrorCount(1)
+    }
+
+    fun testANewExceptionThatKeepsTheCaughtOneIsAllowed() {
+        check("""
+        package test
+        class Unreadable(message: String, cause: Throwable? = null) : Exception(message, cause)
+        fun read(): Int = try { error("x") } catch (failure: IllegalStateException) { throw Unreadable("The answer is unreadable.", failure) }
+    """).expectClean()
+    }
+
+    fun testAnUnnamedCatchThatThrowsANewExceptionIsAnError() {
+        check("""
+        package test
+        class Unreadable(message: String) : Exception(message)
+        fun read(): Int = try { error("x") } catch (_: IllegalStateException) { throw Unreadable("The answer is unreadable.") }
+    """).expectErrorCount(1)
+    }
+
+    fun testThrowingTheCaughtExceptionAgainIsAllowed() {
+        check("""
+        package test
+        fun read(): Int = try { error("x") } catch (failure: IllegalStateException) { if (failure.message == null) throw failure; 0 }
+    """).expectErrorCount(1)
+    }
+
+    fun testANewExceptionWithAReasonIsAllowed() {
+        check("""
+        package test
+        class Stopped : Exception()
+        fun read(): Int = try { error("x") } catch (failure: IllegalStateException) {
+            //noinspection LostCause: a stop of the listener is no failure, and its cause says nothing
+            throw Stopped()
+        }
+    """).expectClean()
+    }
 
     fun testACatchThatLogsIsAllowed() {
         check("""

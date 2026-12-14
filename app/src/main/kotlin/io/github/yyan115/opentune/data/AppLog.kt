@@ -12,6 +12,11 @@ fun Context.logFault(fault: Fault, detail: String? = null, cause: Throwable? = n
     (applicationContext as? OpenTuneApp)?.debugLog?.fault(fault, detail, cause)
 }
 
+/** Opens [intent] in another app or a page of Android. An intent that no app takes is written as [Fault.ACTIVITY_NOT_FOUND] with [what]. */
+fun Context.openOrLog(intent: android.content.Intent, what: String) {
+    runCatching { startActivity(intent) }.onFailure { logFault(Fault.ACTIVITY_NOT_FOUND, what, it) }
+}
+
 /** Writes a line to the debug log of the app that this context belongs to. */
 @WritesLog
 @OptIn(UnstableApi::class)

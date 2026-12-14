@@ -51,8 +51,11 @@ class Scrobbler(private val app: OpenTuneApp) {
         if (!enabled) return
         lock.withLock {
             withContext(Dispatchers.IO) {
-                runCatching { ListenUpload.flush({ app.library.pendingScrobbles(50) }, client::submit, app.library::scrobblesSent) }
-                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else app.debugLog.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", it) }
+                runCatching {
+                    ListenUpload.flush({ app.library.pendingScrobbles(50) }, client::submit, app.library::scrobblesSent) { error, dropped ->
+                        app.debugLog.fault(Fault.SCROBBLE_FAILED, if (dropped > 0) "$dropped listens refused for good and removed" else "queued listens wait for the next upload", error)
+                    }
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else app.debugLog.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", it) }
             }
         }
     }

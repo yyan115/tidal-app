@@ -1,9 +1,16 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.pitest)
+    // The rules of failures of lint-rules hold here too: a failure is passed on with its cause, so that the app can write it to its log.
+    alias(libs.plugins.android.lint)
 }
 kotlin { jvmToolchain(21) }
+lint {
+    abortOnError = true
+    checkTestSources = false
+}
 dependencies {
+    lintChecks(project(":lint-rules"))
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
     compileOnly(libs.json)

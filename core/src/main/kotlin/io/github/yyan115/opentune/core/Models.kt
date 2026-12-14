@@ -155,7 +155,8 @@ object Placeholders {
     @Volatile var unknownArtist = "Unknown artist"
 }
 
-class ServiceException(val status: Int, message: String, val problem: Problem = Problem.forStatus(status)) : Exception(message) {
+/** A request that a service answered with an error. [message] is written for the listener, and [cause] keeps what the service said. */
+class ServiceException(val status: Int, message: String, val problem: Problem = Problem.forStatus(status), cause: Throwable? = null) : Exception(message, cause) {
     /**
      * Whether the service refused the request for good, so that sending it again cannot succeed.
      * A missing sign-in, a timeout and a rate limit pass by, and the request can be sent again.

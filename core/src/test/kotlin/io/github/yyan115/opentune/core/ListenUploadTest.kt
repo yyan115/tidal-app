@@ -13,13 +13,19 @@ class ListenUploadTest {
         fun sent(ids: List<Long>) { waiting.removeAll { it.first in ids } }
     }
 
-    private fun flush(queue: Queue, answer: (Int) -> Exception?) = ListenUpload.flush(queue::next, { queue.submitted++; answer(queue.submitted)?.let { throw it } }, queue::sent)
+    /** The failures that the upload reported, as the status or kind with the number of listens that each removed. */
+    private val failures = mutableListOf<Pair<String, Int>>()
+
+    private fun flush(queue: Queue, answer: (Int) -> Exception?) = ListenUpload.flush(queue::next, { queue.submitted++; answer(queue.submitted)?.let { throw it } }, queue::sent) { error, dropped ->
+        failures += ((error as? ServiceException)?.status?.toString() ?: error.javaClass.simpleName) to dropped
+    }
 
     @Test fun everyBatchIsSentUntilNothingWaits() {
         val queue = Queue(5)
         flush(queue) { null }
         assertEquals(3, queue.submitted)
         assertEquals(0, queue.waiting.size)
+        assertEquals(emptyList<Pair<String, Int>>(), failures)
     }
 
     @Test fun aRateLimitKeepsEveryListenForLater() {
@@ -27,6 +33,7 @@ class ListenUploadTest {
         flush(queue) { ServiceException(429, "Too many requests.") }
         assertEquals("The upload stops at the rate limit", 1, queue.submitted)
         assertEquals(4, queue.waiting.size)
+        assertEquals("The failure is reported with nothing removed", listOf("429" to 0), failures)
     }
 
     @Test fun aTokenThatIsNotAcceptedKeepsEveryListenForLater() {
@@ -39,6 +46,7 @@ class ListenUploadTest {
         val queue = Queue(4)
         flush(queue) { IOException("The server answered with HTTP 503.") }
         assertEquals(4, queue.waiting.size)
+        assertEquals(listOf("IOException" to 0), failures)
     }
 
     @Test fun aBatchThatIsRefusedForGoodIsRemovedAndTheNextBatchIsSent() {
@@ -46,5 +54,6 @@ class ListenUploadTest {
         flush(queue) { attempt -> if (attempt == 1) ServiceException(400, "The server rejected the listen.") else null }
         assertEquals(2, queue.submitted)
         assertEquals(0, queue.waiting.size)
+        assertEquals("The removed listens are counted", listOf("400" to 2), failures)
     }
 }

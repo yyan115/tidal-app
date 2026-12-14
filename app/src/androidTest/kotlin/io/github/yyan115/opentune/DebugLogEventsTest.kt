@@ -157,7 +157,7 @@ class DebugLogEventsTest {
         val gone = Track("local:gone", "Gone", "Nobody", localUri = Uri.fromFile(File(app.filesDir, "not-there.flac")).toString(), durationMs = 30_000)
         app.library.save(gone)
         compose.runOnIdle { model.play(listOf(gone)) }
-        written(Category.ERROR, "^playback error: ERROR_CODE_IO_FILE_NOT_FOUND, skipping")
+        written(Category.ERROR, "^${io.github.yyan115.opentune.data.Fault.PLAYBACK_ERROR.text}: ERROR_CODE_IO_FILE_NOT_FOUND, skipping")
         written(Category.PLAYER, "^playback stopped: no next song$")
         assertFalse(DebugLog.format(lines(), names = true).joinToString("\n").contains("not-there"))
     }

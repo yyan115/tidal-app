@@ -173,35 +173,58 @@ object DebugReport {
         val exits = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 8).filter { it.timestamp > seen }
         if (exits.isEmpty()) return
         exits.asReversed().forEach { exit ->
-            val moment = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(java.util.Date(exit.timestamp))
-            val details = listOfNotNull("on $moment", exit.description?.takeIf { it.isNotBlank() }?.let { "\"$it\"" },
-                "status ${exit.status}".takeIf { exit.reason == ApplicationExitInfo.REASON_SIGNALED || exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE },
-                "importance ${exit.importance}", mainThread(exit)).joinToString(", ")
-            val fault = when (exit.reason) {
-                ApplicationExitInfo.REASON_ANR -> Fault.NOT_RESPONDING
-                ApplicationExitInfo.REASON_CRASH_NATIVE -> Fault.CRASH_NATIVE
-                ApplicationExitInfo.REASON_LOW_MEMORY -> Fault.KILLED_FOR_MEMORY
-                else -> null
-            }
+            val earlier = EarlierExit(exit.reason, exit.timestamp, exit.description, exit.status, exit.importance) { traceOf(exit) }
+            val (fault, details) = exitLine(earlier)
             if (fault != null) app.debugLog.fault(fault, details)
-            else app.debugLog.add(DebugLog.Category.APP, "previous run ended: ${exitReason(exit.reason)}, $details")
+            else app.debugLog.add(DebugLog.Category.APP, "previous run ended: $details")
         }
         store.edit().putLong("exit", exits.maxOf { it.timestamp }).apply()
     }
 
-    /** The lines of the main thread in the trace that Android keeps for a frozen app or a native crash, or null when it keeps none. */
-    private fun mainThread(exit: ApplicationExitInfo): String? {
-        if (Build.VERSION.SDK_INT < 31 || exit.reason !in setOf(ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_CRASH_NATIVE)) return null
-        val trace = try { exit.traceInputStream?.bufferedReader()?.use { it.readText() } } catch (error: java.io.IOException) {
-            //noinspection SilentCatch: the fault line of the earlier run names the failure in place of the trace
-            return "trace unreadable: ${error.javaClass.simpleName}"
+    /** What Android tells of an earlier run of the app. [trace] reads the trace that Android keeps for a frozen app or a native crash. */
+    class EarlierExit(val reason: Int, val timestamp: Long, val description: String?, val status: Int, val importance: Int, val trace: () -> String?)
+
+    /**
+     * The fault of an earlier run, or null for a run that ended without one, and what the line says of it: the reason where it is no fault, the
+     * time, the words of Android, the signal of a native crash, the importance and the main thread of the trace.
+     */
+    fun exitLine(exit: EarlierExit, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Pair<Fault?, String> {
+        val fault = when (exit.reason) {
+            ApplicationExitInfo.REASON_ANR -> Fault.NOT_RESPONDING
+            ApplicationExitInfo.REASON_CRASH_NATIVE -> Fault.CRASH_NATIVE
+            ApplicationExitInfo.REASON_LOW_MEMORY -> Fault.KILLED_FOR_MEMORY
+            else -> null
         }
-            ?: return "no trace"
+        val moment = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply { timeZone = zone }.format(java.util.Date(exit.timestamp))
+        val traced = exit.reason == ApplicationExitInfo.REASON_ANR || exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+        val details = listOfNotNull(exitReason(exit.reason).takeIf { fault == null }, "on $moment", exit.description?.takeIf { it.isNotBlank() }?.let { "\"$it\"" },
+            "status ${exit.status}".takeIf { exit.reason == ApplicationExitInfo.REASON_SIGNALED || exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE },
+            "importance ${exit.importance}", if (traced) mainThread(exit.trace()) else null).joinToString(", ")
+        return fault to details
+    }
+
+    /** The trace of [exit], which Android 11 keeps for no exit and Android 12 and later keep for a frozen app and a native crash. */
+    private fun traceOf(exit: ApplicationExitInfo): String? {
+        if (Build.VERSION.SDK_INT < 31) return null
+        return try { exit.traceInputStream?.bufferedReader()?.use { it.readText() } ?: NO_TRACE } catch (error: java.io.IOException) {
+            //noinspection SilentCatch: the fault line of the earlier run names the failure in place of the trace
+            "$UNREADABLE${error.javaClass.simpleName}"
+        }
+    }
+
+    /** The lines of the main thread in [trace], or what stands in their place. */
+    private fun mainThread(trace: String?): String? {
+        if (trace == null) return null
+        if (trace == NO_TRACE) return "no trace"
+        if (trace.startsWith(UNREADABLE)) return "trace unreadable: ${trace.removePrefix(UNREADABLE)}"
         val lines = trace.lines()
         val start = lines.indexOfFirst { it.startsWith("\"main\"") }
         if (start < 0) return "trace without a main thread"
         return "main thread: " + lines.drop(start).takeWhile { it.isNotBlank() }.take(MAIN_THREAD_LINES).joinToString(" | ") { it.trim() }
     }
+
+    private const val NO_TRACE = "\u0000no trace"
+    private const val UNREADABLE = "\u0000unreadable "
 
     private const val MAIN_THREAD_LINES = 25
 

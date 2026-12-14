@@ -114,11 +114,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val searchRetry = MutableStateFlow(0L)
     private val preferences = application.getSharedPreferences("playback", Application.MODE_PRIVATE)
     private var controller: MediaController? = null
-    private val controllerFuture = MediaController.Builder(application,
-        SessionToken(application, ComponentName(application, PlaybackService::class.java)))
-        .setListener(object : MediaController.Listener {
-            override fun onExtrasChanged(controller: MediaController, extras: android.os.Bundle) { updateSleepTimer(extras) }
-        }).buildAsync()
+    // Android cannot name the service of a broken install, and the token then fails at once. That failure takes the same way as a service that
+    // refuses the connection: the log names it and the screen says so, and the app keeps running.
+    private val controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController> = try {
+        MediaController.Builder(application, SessionToken(application, ComponentName(application, PlaybackService::class.java)))
+            .setListener(object : MediaController.Listener {
+                override fun onExtrasChanged(controller: MediaController, extras: android.os.Bundle) { updateSleepTimer(extras) }
+            }).buildAsync()
+    } catch (error: IllegalArgumentException) {
+        //noinspection SilentCatch: the failed future reaches the listener of the controller, which writes PLAYER_UNREACHABLE
+        com.google.common.util.concurrent.Futures.immediateFailedFuture(error)
+    }
     private var loginJob: Job? = null
     private var detailJob: Job? = null
     private var syncJob: Job? = null
@@ -614,9 +620,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val track = withContext(Dispatchers.IO) { app.library.favoriteSynced(account, id, favorite); app.library.get(id) }
                     if (account == app.tidal.accountId) cloudFavorites = if (favorite && track != null) (listOf(track) + cloudFavorites).distinctBy(Track::id) else cloudFavorites.filterNot { it.id == id }
                 },
-                rejected = { id, favorite ->
+                rejected = { id, favorite, answer ->
                     // TIDAL refuses this change for good, so it leaves the waiting changes and the sync goes on. A track that could not be saved is not shown as saved.
                     withContext(Dispatchers.IO) {
+                        app.debugLog.fault(Fault.TIDAL_ACTION_FAILED, "${if (favorite) "save" else "removal"} refused for good", answer, app.library.get(id)?.let(DebugLog::song))
                         app.library.favoriteSynced(account, id, favorite)
                         if (favorite) app.library.get(id)?.let { app.library.setFavorite(it, false) }
                     }
@@ -802,7 +809,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveScrobbling(enabled: Boolean, server: String, token: String) {
         try { app.sessions.setScrobbleToken(token) } catch (error: Exception) {
-            app.debugLog.fault(Fault.SCROBBLE_FAILED, "token not saved", error)
+            // The log cleans the value after the word for a sign-in value, so these lines name the step in other words.
+            app.debugLog.fault(Fault.SCROBBLE_FAILED, "login not saved", error)
             notify(app.getString(R.string.notify_token_not_saved)); return
         }
         settings { it.copy(scrobble = enabled, scrobbleServer = server.trim().ifBlank { "https://api.listenbrainz.org" }) }
@@ -811,8 +819,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun checkScrobbling(server: String, token: String): String = try {
         app.scrobbler.check(server, token.trim())?.let { name -> if (name.isBlank()) app.getString(R.string.scrobble_token_valid) else app.getString(R.string.scrobble_token_ok, name) } ?: app.getString(R.string.error_scrobble_token_rejected)
-    } catch (error: ServiceException) { app.debugLog.fault(Fault.SCROBBLE_FAILED, "token check", error); app.problemText(error) }
-    catch (error: java.io.IOException) { app.debugLog.fault(Fault.SCROBBLE_FAILED, "token check", error); app.getString(R.string.scrobble_unreachable) }
+    } catch (error: ServiceException) { app.debugLog.fault(Fault.SCROBBLE_FAILED, "login check", error); app.problemText(error) }
+    catch (error: java.io.IOException) { app.debugLog.fault(Fault.SCROBBLE_FAILED, "login check", error); app.getString(R.string.scrobble_unreachable) }
 
     suspend fun listeningStats(days: Int): ListeningStats = withContext(Dispatchers.IO) {
         val since = if (days <= 0) 0L else System.currentTimeMillis() - days * 86_400_000L
