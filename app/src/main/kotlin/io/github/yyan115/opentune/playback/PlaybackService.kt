@@ -274,6 +274,9 @@ class PlaybackService : MediaLibraryService() {
             @Deprecated("Media3 asks here before a command runs, which is where it is written down")
             override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
                 PlaybackLog.command(playerCommand)?.let { app.debugLog.add(Category.CTRL, "$it from ${who(session, controller)}") }
+                // The limit of songs that fail in a row stops a queue that cannot play. A song that the listener then chooses starts the count again,
+                // so that its queue skips a song that cannot play, as any queue does.
+                if (PlaybackLog.choosesWhatPlays(playerCommand)) skipped = 0
                 return SessionResult.RESULT_SUCCESS
             }
 

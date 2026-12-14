@@ -147,6 +147,20 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
+    // Fixes: Playback stopping at a song that cannot play after earlier songs failed
+    @Test fun aNewQueueSkipsASongThatCannotPlayAfterAQueueStoppedAtTheLimit() {
+        // Six songs that cannot play stop their queue at the limit of five skipped in a row.
+        val earlier = (1..6).map { track.copy(id = "local:gone-limit-$it", title = "Gone limit $it", localUri = Uri.fromFile(File(app.filesDir, "gone-limit-$it.flac")).toString()) }
+        compose.runOnIdle { model.play(earlier) }
+        compose.waitUntil(30_000) { model.state.value.playback.index == 5 && model.state.value.playback.error != null }
+        // The listener then chooses a new queue, whose first song cannot play either. It is skipped, as in any queue.
+        val gone = track.copy(id = "local:gone-new", title = "Gone New", localUri = Uri.fromFile(File(app.filesDir, "gone-new.flac")).toString())
+        compose.runOnIdle { model.play(listOf(gone, track.copy(id = "local:after-gone-new", title = "After Gone New"))) }
+        compose.waitUntil(20_000) { model.state.value.playback.index == 1 && model.state.value.playback.playing }
+        assertEquals("After Gone New", model.state.value.playback.track?.title)
+        compose.runOnIdle { model.stopPlayback() }
+    }
+
     @Test fun localFlacRemainsPlayableInOfflineMode() {
         compose.runOnIdle { model.settings { it.copy(offline = true) }; model.play(listOf(track)) }
         compose.waitUntil(15_000) { model.state.value.playback.playing || model.state.value.playback.error != null }
