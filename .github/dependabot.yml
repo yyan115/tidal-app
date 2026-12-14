@@ -47,6 +47,10 @@ updates:
         update-types:
           - version-update:semver-major
           - version-update:semver-minor
+      # The newer versions of the mutation testing plugin are only on the Gradle plugin portal, which refuses runners of the CI at times. The
+      # version is raised by hand when Maven Central has a newer one, see gradle/libs.versions.toml.
+      - dependency-name: info.solidsoft.pitest
+      - dependency-name: info.solidsoft.gradle.pitest:gradle-pitest-plugin
   - package-ecosystem: github-actions
     directory: /
     schedule:

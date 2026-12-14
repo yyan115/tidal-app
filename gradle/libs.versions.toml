@@ -52,7 +52,9 @@ work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work"
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 
 [plugins]
-pitest = { id = "info.solidsoft.pitest", version = "1.19.0" }
+# 1.15.0 is the newest version of the plugin on Maven Central. Newer ones are only on the Gradle plugin portal, which refuses runners of the CI
+# at times, and then a job stopped before its first test. Raise it when Maven Central has a newer version.
+pitest = { id = "info.solidsoft.pitest", version = "1.15.0" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-lint = { id = "com.android.lint", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
