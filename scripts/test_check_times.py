@@ -23,9 +23,10 @@ def result_file(folder: pathlib.Path, cases: dict[str, float], name: str = "TEST
     (folder / name).write_text(f'<?xml version="1.0"?><testsuite>{rows}</testsuite>')
 
 
-def job(name: str, start: str, end: str | None, conclusion: str | None = "success", steps: list | None = None) -> dict:
-    return {"name": name, "started_at": f"2026-12-14T10:{start}Z", "completed_at": f"2026-12-14T10:{end}Z" if end else None,
-            "status": "completed" if end else "in_progress", "conclusion": conclusion, "steps": steps or []}
+def job(name: str, start: str, end: str | None, conclusion: str | None = "success", steps: list | None = None, created: str | None = None) -> dict:
+    return {"name": name, "created_at": f"2026-12-14T10:{created or start}Z", "started_at": f"2026-12-14T10:{start}Z",
+            "completed_at": f"2026-12-14T10:{end}Z" if end else None, "status": "completed" if end else "in_progress", "conclusion": conclusion,
+            "steps": steps or []}
 
 
 class Times(unittest.TestCase):
@@ -71,7 +72,7 @@ class Times(unittest.TestCase):
                           job("Android 36 device tests, part 2 of 4", "00:10", "09:00"), job("Android 36 device tests", "09:05", "09:20"),
                           job("Time budgets", "09:21", None)])
         self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertIn("The check took 9.3 min", done.stdout)
+        self.assertIn("The check took 9.2 min without its waits for runners", done.stdout)
         self.assertIn("| &nbsp;&nbsp;Build | 300 s |", done.stdout)
 
     def test_a_job_over_its_budget_fails(self):
@@ -82,7 +83,20 @@ class Times(unittest.TestCase):
     def test_a_whole_check_over_its_budget_fails_when_each_job_is_within_its_own(self):
         done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 33 device tests, part 1 of 4", "02:00", "10:30")])
         self.assertEqual(done.returncode, 1)
-        self.assertIn("The check took 10.5 min from its first job to its last, over its budget of 10 min", done.stdout)
+        self.assertIn("The check took 10.5 min without its waits for runners, over its budget of 10 min", done.stdout)
+
+    def test_the_waits_for_runners_are_not_counted(self):
+        # The device jobs wait 20 min for runners that other runs hold, and the result job comes when they end.
+        done = self.check_jobs([job("Build and lint", "01:00", "07:00", created="00:00"),
+                                job("Android 36 device tests, part 1 of 4", "20:00", "29:00", created="00:00"),
+                                job("Android 36 device tests", "29:10", "29:20", created="29:05")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("The check took 9.2 min without its waits for runners, and 29.3 min from its start to its end", done.stdout)
+
+    def test_a_chain_of_jobs_counts_each_of_them(self):
+        done = self.check_jobs([job("Android 33 device tests, part 1 of 4", "00:00", "08:00"), job("Android 33 device tests", "08:00", "10:30", created="08:00")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("The check took 10.5 min without its waits for runners", done.stdout)
 
     def test_a_job_without_a_budget_fails(self):
         done = self.check_jobs([job("New job", "00:00", "01:00")])

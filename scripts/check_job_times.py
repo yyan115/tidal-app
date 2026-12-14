@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Fails when a job of the checks, or the whole check, took longer than its time budget, and lists the time of every job and step.
 
-The budgets are in .github/time-budgets.json: check_minutes for the whole check, from the start of its first job to the end of its last, and
-job_minutes for each job, from its start to its end, by its name. A name may hold * for any text, such as the Android version. A job without a
-budget fails the check, so that each new job gets one. Time that a job waits for a free runner is not counted.
+The budgets are in .github/time-budgets.json: check_minutes for the whole check and job_minutes for each job, from its start to its end, by its
+name. A name may hold * for any text, such as the Android version. A job without a budget fails the check, so that each new job gets one.
+
+Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
+creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
+without its wait for a runner.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. Without it the jobs of this attempt of the run are
@@ -27,6 +30,20 @@ def seconds(start: str | None, end: str | None) -> float | None:
         return None
     parse = lambda text: datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))  # noqa: E731
     return (parse(end) - parse(start)).total_seconds()
+
+
+def work_time(jobs: list[dict]) -> float:
+    """The seconds of the longest chain of jobs without their waits for runners. A job created after the first ones waited for the jobs that
+    ended before its creation, so it starts in the chain when the last of them ends there."""
+    parse = lambda text: datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))  # noqa: E731
+    created = {id(job): parse(job.get("created_at") or job["started_at"]) for job in jobs}
+    first = min(created.values())
+    ends: dict[int, float] = {}
+    for job in sorted(jobs, key=lambda job: created[id(job)]):
+        before = [ends[id(other)] for other in jobs if id(other) in ends and parse(other["completed_at"]) <= created[id(job)]]
+        start = max(before) if before else (created[id(job)] - first).total_seconds()
+        ends[id(job)] = start + seconds(job["started_at"], job["completed_at"])
+    return max(ends.values())
 
 
 def own_name(name: str) -> str:
@@ -75,12 +92,12 @@ def main(arguments: list[str]) -> int:
             errors.append(f"{job['name']} has no time budget in .github/time-budgets.json")
         elif took > limit * 60:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
-    start = min(job["started_at"] for job in ran)
-    end = max(job["completed_at"] for job in ran)
-    whole = seconds(start, end)
+    span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
+    whole = work_time(ran)
     if whole > budgets["check_minutes"] * 60:
-        errors.append(f"The check took {whole / 60:.1f} min from its first job to its last, over its budget of {budgets['check_minutes']} min")
-    report = f"The check took {whole / 60:.1f} min from its first job to its last. Its budget is {budgets['check_minutes']} min.\n\n" + "\n".join(lines) + "\n"
+        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
+    report = (f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
+              f"Its budget is {budgets['check_minutes']} min.\n\n" + "\n".join(lines) + "\n")
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
