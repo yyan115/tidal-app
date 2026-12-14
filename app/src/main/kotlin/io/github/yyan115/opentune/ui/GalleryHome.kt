@@ -21,10 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,13 +60,12 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
     val forYou = entries[PageRoute.ForYou.key]?.takeIf { online }
     val home = entries[PageRoute.Home.key]?.takeIf { online }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    // The rows of TIDAL can come from the cache before the played tracks are read, and a list keeps its first row in view when a row comes
-    // above it. The card of the last track then came above the screen. A list that the listener has not moved goes back to its top for it.
-    var moved by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(list) {
-        list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) moved = true }
-    }
-    LaunchedEffect(hero != null) { if (hero != null && !moved) list.scrollToItem(0) }
+    // The parts of Home come one after another: the rows of the two pages of TIDAL, each from the cache or from TIDAL, and the card of the last
+    // track once the played tracks are read. A list keeps the row in view where it is when a row comes above it, so Home opened below its top.
+    // A list that stands at its top stays at its top when rows come above. One that the listener has scrolled stays where it is.
+    val atTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
+    val keepTop = atTop && !list.isScrollInProgress
+    SideEffect { if (keepTop) list.requestScrollToItem(0) }
     PullToRefreshBox(isRefreshing = (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
         onRefresh = { if (online) { pages.load(PageRoute.ForYou, true); pages.load(PageRoute.Home, true); vm.sync() } }, modifier = Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().testTag("home-list"), state = list, contentPadding = PaddingValues(bottom = 28.dp)) {

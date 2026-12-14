@@ -91,7 +91,14 @@ class LibraryActionsTest {
     }
 
     // Songs 502, 504 and 506 are marked as AI-generated.
-    private val mixed = (501..506).map { Track("$it", "Song $it", "Artist", "Album", "5", ai = it % 2 == 0) }
+    // They play from a file, as downloaded songs do, so the player stays on the song that a test waits for. A song whose stream cannot load would
+    // be skipped, and the song that plays would then depend on how many songs failed before it.
+    private val mixed by lazy {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val file = java.io.File(instrumentation.targetContext.filesDir, "library-actions.flac")
+        instrumentation.context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
+        (501..506).map { Track("$it", "Song $it", "Artist", "Album", "5", ai = it % 2 == 0, durationMs = 30_000, localUri = android.net.Uri.fromFile(file).toString()) }
+    }
 
     @Test fun aQueueHoldsEverySongWhileAiContentIsAllowed() {
         screen.runOnIdle { model.play(mixed, 1) }

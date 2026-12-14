@@ -3,6 +3,8 @@ package io.github.yyan115.opentune
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -18,29 +20,35 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 
 /**
- * Home opens at its top. At a start of the app Home shows that its rows load, the played tracks are read in the meantime, and the card of the
- * last track comes above the row that shows. The card then stays in view as the first thing of Home, also after the rows have come.
+ * Home opens at its top. Its parts come one after another at a start of the app: the rows of the page of the listener and of the general page of
+ * TIDAL, each from the cache or from TIDAL, and the card of the last track once the played tracks are read. Each part that comes above the rows
+ * in view stays in view as the top of Home.
  */
-// Fixes: Continue listening card hidden above the top of Home after the app opens
+// Fixes: Home opening below its top, past the Continue listening card or its first rows
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class HomeTopTest {
     // More rows than one screen holds, as on Home of a listener, so that the list can be out of its top.
-    private val page = """{"title":"For you","rows":[${(1..14).joinToString(",") { row ->
-        """{"modules":[{"id":"row$row","type":"MIX_LIST","title":"Row $row","pagedList":{"limit":6,"offset":0,"totalNumberOfItems":2,"items":[
-        {"id":"m$row-1","title":"Mix $row 1","subTitle":"Artist"},{"id":"m$row-2","title":"Mix $row 2","subTitle":"Artist"}]}}]}"""
+    private fun page(title: String, name: String) = """{"title":"$title","rows":[${(1..14).joinToString(",") { row ->
+        """{"modules":[{"id":"$name$row","type":"MIX_LIST","title":"$name row $row","pagedList":{"limit":6,"offset":0,"totalNumberOfItems":2,"items":[
+        {"id":"$name$row-1","title":"$name mix $row 1","subTitle":"Artist"},{"id":"$name$row-2","title":"$name mix $row 2","subTitle":"Artist"}]}}]}"""
     }}]}"""
+    private val forYou = page("For you", "Personal")
+    private val general = page("Home", "General")
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
-    // The page of TIDAL takes a while, so that Home shows that it loads when the card of the last track comes.
-    private val tidal = FakeTidal().apply { pages = { path, _ -> if (path == "pages/for_you") page else null }; slow = "pages/for_you" to 4_000L }
+    // The page of the listener takes a while, so that Home shows the other parts before it comes.
+    private val tidal = FakeTidal().apply { pages = { path, _ -> mapOf("pages/for_you" to forYou, "pages/home" to general)[path] }; slow = "pages/for_you" to 4_000L }
 
-    private val opened = TestRule { base, _ -> object : org.junit.runners.model.Statement() {
+    private val opened = TestRule { base, description -> object : org.junit.runners.model.Statement() {
         override fun evaluate() {
             app.settings.update { it.copy(welcomeDone = true, setupPending = false, offline = false) }
             // Nothing has played yet, so that the card comes only with the track that the test plays.
             app.library.clearHistory()
-            // The rows of an earlier start are in the cache, so Home shows them at once, as it does at every start after the first.
-            app.library.cache(tidal.userId, "page:${PageRoute.ForYou.key}", page)
+            // The rows of an earlier start are in the cache, so Home shows them at once, as it does at every start after the first. The cache
+            // can hold the general page and not the page of the listener, whose rows then come above the general ones.
+            app.library.clearCache(tidal.userId)
+            if (description.methodName == "homeOpensAtTheFirstRowOfThePageOfTheListener") app.library.cache(tidal.userId, "page:${PageRoute.Home.key}", general)
+            else app.library.cache(tidal.userId, "page:${PageRoute.ForYou.key}", forYou)
             base.evaluate()
         }
     } }
@@ -58,6 +66,16 @@ class HomeTopTest {
         screen.waitForIdle()
         assertTrueWithin("The card of the last track is in view") { screen.onAllNodesWithTag("continue-cover").fetchSemanticsNodes().isNotEmpty() }
         screen.onNodeWithTag("continue-cover").assertIsDisplayed()
+    }
+
+    @Test fun homeOpensAtTheFirstRowOfThePageOfTheListener() {
+        // The general rows from the cache show, and the page of the listener has not come yet.
+        screen.waitUntil(20_000) { pages.state.value[PageRoute.Home.key]?.page != null && tidal.waiting.get() > 0 }
+        screen.waitForIdle()
+        screen.waitUntil(30_000) { pages.state.value[PageRoute.ForYou.key]?.page != null }
+        screen.waitForIdle()
+        assertTrueWithin("The first row of the listener is in view") { screen.onAllNodesWithText("Personal mix 1 1").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithText("Personal mix 1 1").assertIsDisplayed()
     }
 
     private fun assertTrueWithin(message: String, check: () -> Boolean) {
