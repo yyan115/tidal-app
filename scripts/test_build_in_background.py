@@ -1,0 +1,66 @@
+import os
+import pathlib
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+
+SCRIPT = pathlib.Path(__file__).resolve().parent / "build_in_background.sh"
+
+
+class BuildInBackground(unittest.TestCase):
+    """The script is copied next to a stand-in for gradle_with_retry.sh, which it calls by its own folder."""
+
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        (self.folder / "build_in_background.sh").write_text(SCRIPT.read_text())
+        (self.folder / "build_in_background.sh").chmod(0o755)
+        self.env = {**os.environ, "BUILD_LOG_FOLDER": str(self.folder / "log"), "BUILD_WAIT_SECONDS": "20"}
+
+    def gradle(self, body: str):
+        path = self.folder / "gradle_with_retry.sh"
+        path.write_text("#!/usr/bin/env bash\n" + body)
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+    def run_script(self, *arguments: str):
+        return subprocess.run([str(self.folder / "build_in_background.sh"), *arguments], capture_output=True, text=True, env=self.env, timeout=60)
+
+    def test_start_returns_before_the_build_ends_and_wait_gives_its_output(self):
+        self.gradle('sleep 2; echo "built $*"\n')
+        began = time.monotonic()
+        started = self.run_script("start", ":app:assembleDebug")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        self.assertLess(time.monotonic() - began, 1.5)
+        self.assertFalse((self.folder / "log" / "result").exists())
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 0, waited.stderr)
+        self.assertIn("built --daemon :app:assembleDebug", waited.stdout)
+
+    def test_wait_fails_with_the_result_of_a_failed_build(self):
+        self.gradle('echo "compile error"; exit 3\n')
+        self.run_script("start", ":app:assembleDebug")
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 3)
+        self.assertIn("compile error", waited.stdout)
+
+    def test_wait_without_a_started_build_fails(self):
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 2)
+        self.assertIn("No build was started", waited.stderr)
+
+    def test_wait_stops_at_its_limit(self):
+        self.gradle("sleep 30\n")
+        self.env["BUILD_WAIT_SECONDS"] = "2"
+        self.run_script("start", ":app:assembleDebug")
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 1)
+        self.assertIn("did not end within 2 seconds", waited.stderr)
+
+    def test_start_without_tasks_is_refused(self):
+        self.gradle("exit 0\n")
+        self.assertEqual(self.run_script("start").returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
