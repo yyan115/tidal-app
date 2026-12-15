@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.problemText
+import io.github.yyan115.opentune.data.logFault
+import io.github.yyan115.opentune.data.logLine
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.stringResource
 import android.app.Activity
@@ -51,6 +53,7 @@ private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
 /** Whether this activity can show a picture-in-picture window. */
 fun Activity.enterVideoPip() {
     runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+        .onFailure { logLine(io.github.yyan115.opentune.data.DebugLog.Category.PLAYER, "picture-in-picture refused: ${io.github.yyan115.opentune.data.DebugLog.describe(it)}") }
 }
 
 /**
@@ -115,7 +118,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
             }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            android.util.Log.w("OpenTune", "The video request failed: ${failure.javaClass.simpleName}")
+            context.logFault(io.github.yyan115.opentune.data.Fault.LOAD_FAILED, "music video", failure)
             error = if (failure is io.github.yyan115.opentune.core.ServiceException) context.problemText(failure) else resources.getString(R.string.video_error_load)
         }
     }

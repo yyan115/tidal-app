@@ -38,7 +38,7 @@ class DownloadMigration(private val app: OpenTuneApp) {
         }
         app.library.save((app.library.get(track.id) ?: track).copy(localUri = stored.uri.toString()))
         app.library.recordDownloadFile(stored.key, track.id)
-        runCatching { app.sources.removeOffline(track.id) }
+        runCatching { app.sources.removeOffline(track.id) }.onFailure { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "segments of a moved download", it, DebugLog.song(track)) }
     }
 
     /** Moves every pending download and returns how many moved. [onProgress] gets the number of the download in work and the total. */
@@ -47,7 +47,10 @@ class DownloadMigration(private val app: OpenTuneApp) {
         var moved = 0
         pending.forEachIndexed { index, track ->
             onProgress(index + 1, pending.size)
-            try { move(track); moved++ } catch (error: Exception) { if (error is CancellationException) throw error }
+            try { move(track); moved++ } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                app.debugLog.fault(Fault.DOWNLOAD_MOVE_FAILED, null, error, DebugLog.song(track))
+            }
         }
         return moved
     }

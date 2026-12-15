@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.core.kilohertz
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.logLine
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.yyan115.opentune.playback.OutputDevice
@@ -55,7 +57,7 @@ private fun mediaStoreLocation(context: android.content.Context, uri: Uri): io.g
     context.contentResolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) DocumentKey.fromPath("primary", it.getString(0).orEmpty(), it.getString(1).orEmpty()) else null
     }
-}.getOrNull()
+}.onFailure { context.logLine(DebugLog.Category.APP, "file place unreadable: ${DebugLog.describe(it)}") }.getOrNull()
 
 /** What can be told about the file of a track: where it lies, how large it is and which folder holds it. */
 private class FileFacts(val location: String?, val fileName: String?, val folder: String?, val size: Long?)
@@ -76,7 +78,8 @@ fun SourceDetailsSheet(label: String, track: Track?, vm: MainViewModel?, path: P
         val uri = stored?.localUri ?: return@produceState
         value = withContext(Dispatchers.IO) {
             val parsed = DocumentKey.location(uri) ?: mediaStoreLocation(context, Uri.parse(uri))
-            val size = runCatching { context.contentResolver.query(Uri.parse(uri), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull()
+            val size = runCatching { context.contentResolver.query(Uri.parse(uri), arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }
+                .onFailure { context.logLine(DebugLog.Category.APP, "file size unreadable: ${DebugLog.describe(it)}") }.getOrNull()
             FileFacts(parsed?.let { it.folders.joinToString(" › ") }, parsed?.fileName, if (track.isFile) vm?.app?.library?.folderOf(track.id)?.name else null, size)
         }
     }.value

@@ -26,6 +26,7 @@ object JsonCodec {
             explicit = value.optBoolean("explicit"),
             artistId = primary?.opt("id")?.toString()?.takeIf { it != "null" }.orEmpty(),
             trackNumber = value.optInt("trackNumber"),
+            discNumber = value.optInt("volumeNumber"),
             replayGain = number(value, "replayGain"),
             peak = number(value, "peak"),
             tags = tags(value),
@@ -75,7 +76,8 @@ object JsonCodec {
             })
         }
         val subtitle = when (type) {
-            ReleaseType.MIX -> text(value, "shortSubtitle").ifBlank { text(value, "subTitle") }
+            // The short subtitle of a mix is "Created by TIDAL" for every mix. The subtitle names its artists, as TIDAL's app shows them.
+            ReleaseType.MIX -> text(value, "subTitle").ifBlank { text(value, "shortSubtitle") }
             ReleaseType.VIDEO -> formatDuration(value.optLong("duration") * 1000)
             else -> text(value, "releaseDate").take(4)
         }
@@ -110,11 +112,29 @@ object JsonCodec {
         }
     }
 
-    fun items(value: JSONObject): List<JSONObject> {
+    fun items(value: JSONObject): List<JSONObject> = entries(value).map { it.second }
+
+    /** The entries of a list with their items. An entry such as a saved track holds its item and facts about it, such as when it was saved. */
+    fun entries(value: JSONObject): List<Pair<JSONObject, JSONObject>> {
         val array = value.optJSONArray("items") ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
-            array.optJSONObject(index)?.let { it.optJSONObject("item") ?: it }
+            array.optJSONObject(index)?.let { it to (it.optJSONObject("item") ?: it) }
         }
+    }
+
+    /** A time of TIDAL, such as 2026-11-19T07:05:30.375+0000, in milliseconds. A time that cannot be read is 0, which is no time. */
+    fun time(text: String): Long {
+        if (text.isBlank()) return 0
+        val normalized = text.replace(Regex("""([+-]\d{2})(\d{2})$"""), "$1:$2")
+        return listOf<(String) -> Long>(
+            { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() },
+            { java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() },
+        ).firstNotNullOfOrNull { parse ->
+            try { parse(normalized) } catch (unreadable: java.time.format.DateTimeParseException) {
+                //noinspection SilentCatch: a time in another form is read by the next form, and a time in none is 0, which the list shows without a month
+                null
+            }
+        } ?: 0
     }
 
     fun image(id: String?, size: String = "640x640"): String? = id?.takeIf { it.isNotBlank() && it != "null" }?.let {
@@ -129,6 +149,8 @@ object JsonCodec {
         put("explicit", track.explicit); put("localUri", track.localUri)
         put("quality", track.quality); put("addedAt", track.addedAt)
         put("artistId", track.artistId); put("trackNumber", track.trackNumber)
+        if (track.discNumber > 0) put("discNumber", track.discNumber)
+        if (track.albumArtist.isNotEmpty()) put("albumArtist", track.albumArtist)
         track.replayGain?.let { put("replayGain", it) }
         track.peak?.let { put("peak", it) }
         if (track.tags.isNotEmpty()) put("tags", JSONArray(track.tags))
@@ -145,6 +167,7 @@ object JsonCodec {
         addedAt = value.optLong("addedAt"),
         artistId = value.optString("artistId").takeIf { it != "null" }.orEmpty(),
         trackNumber = value.optInt("trackNumber"),
+        discNumber = value.optInt("discNumber"), albumArtist = value.optString("albumArtist"),
         replayGain = number(value, "replayGain"), peak = number(value, "peak"),
         tags = value.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
         ai = value.optBoolean("ai"),

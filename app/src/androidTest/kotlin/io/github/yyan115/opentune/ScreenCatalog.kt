@@ -133,8 +133,16 @@ object ScreenCatalog {
         add(ScreenCase("AvoidRepeatsPage", "default") { vm -> AvoidRepeatsPage(AppState(settings = Settings(welcomeDone = true)), vm) })
         // The page sits under the top bar of the app. The case gives it the space of the status bar, so that the clock of the emulator does not draw over its first row.
         add(ScreenCase("StatisticsPage", "default") { vm -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.statusBarsPadding()) { StatisticsPage(vm) } })
-        add(ScreenCase("LicencesPage", "default") { LicencesPage {} })
-        add(ScreenCase("LicenceDocumentPage", "Apache") { LicenceDocumentPage(SettingsPage.Apache) })
+        // The licences are read before the pages are drawn, for the same reason as the log.
+        add(ScreenCase("LicencesPage", "default") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val appName = androidx.compose.ui.res.stringResource(io.github.yyan115.opentune.R.string.brand_name)
+            LicencesContent(androidx.compose.runtime.remember { licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName) }) {}
+        })
+        add(ScreenCase("LicenceDocumentPage", "Apache") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            LicenceDocumentContent(androidx.compose.runtime.remember { licenceAsset(context, LicenceDocuments.getValue(SettingsPage.Apache)) })
+        })
         for ((name, s) in listOf("playing" to queueOf(5, false), "last song" to queueOf(1, false)))
             add(ScreenCase("NowPlayingScreen", name) { vm ->
                 val scope = rememberCoroutineScope()

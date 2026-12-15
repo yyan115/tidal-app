@@ -1,5 +1,7 @@
 [versions]
 agp = "8.13.2"
+# The checks of Android Lint that ship with the plugin: always the version of the plugin plus 23.0.0.
+lint = "31.13.2"
 kotlin = "2.4.21"
 compose = "2026.05.01"
 activity = "1.12.4"
@@ -12,6 +14,9 @@ junit = "4.13.2"
 work = "2.12.0"
 
 [libraries]
+lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
+lint-checks = { module = "com.android.tools.lint:lint-checks", version.ref = "lint" }
+lint-tests = { module = "com.android.tools.lint:lint-tests", version.ref = "lint" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
@@ -47,8 +52,11 @@ work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work"
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 
 [plugins]
-pitest = { id = "info.solidsoft.pitest", version = "1.19.0" }
+# 1.15.0 is the newest version of the plugin on Maven Central. Newer ones are only on the Gradle plugin portal, which refuses runners of the CI
+# at times, and then a job stopped before its first test. Raise it when Maven Central has a newer version.
+pitest = { id = "info.solidsoft.pitest", version = "1.15.0" }
 android-application = { id = "com.android.application", version.ref = "agp" }
+android-lint = { id = "com.android.lint", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

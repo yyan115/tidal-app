@@ -10,6 +10,12 @@ data class DacFormat(val sampleRate: Int, val bits: Int, val channelMask: Int)
 /** A sample rate in kilohertz as it is written, such as 44.1 or 96. */
 fun kilohertz(rate: Int): String = java.math.BigDecimal(rate).movePointLeft(3).stripTrailingZeros().toPlainString()
 
+/** A depth and a sample rate as the app writes them, such as "24-bit 96 kHz". */
+fun formatLabel(bits: Int, sampleRate: Int): String = "$bits-bit ${kilohertz(sampleRate)} kHz"
+
+/** The label of [format], such as "16-bit 44.1 kHz". */
+fun DacFormat.label(): String = formatLabel(bits, sampleRate)
+
 /** Which format of a DAC carries a song without a change. */
 object DacChoice {
     /**

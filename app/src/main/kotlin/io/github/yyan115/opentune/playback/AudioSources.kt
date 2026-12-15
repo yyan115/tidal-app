@@ -63,13 +63,13 @@ class AudioSources(private val app: OpenTuneApp) {
         val saved = app.library.get(track.id) ?: track
         fun note(category: DebugLog.Category, text: String) = app.debugLog.add(category, text, DebugLog.song(saved))
         saved.localUri?.let { local ->
-            if (local.startsWith("opentune-offline:")) { note(DebugLog.Category.AUDIO, "${DebugLog.SONG} loads from its download"); return item(saved, readOffline(saved.id)) }
+            if (local.startsWith("opentune-offline:")) { note(DebugLog.Category.AUDIO, "source: download"); return item(saved, readOffline(saved.id)) }
             // The file of a download is in a folder that the listener can reach. When it is gone, the track is a stream again.
             if (!saved.isDownload || app.downloadFiles.readable(Uri.parse(local))) {
-                note(DebugLog.Category.AUDIO, "${DebugLog.SONG} loads from ${if (saved.isDownload) "its download" else "its file"}")
+                note(DebugLog.Category.AUDIO, "source: ${if (saved.isDownload) "download" else "local file"}")
                 return metadata(saved).setUri(local).build()
             }
-            note(DebugLog.Category.AUDIO, "the downloaded file of ${DebugLog.SONG} is gone, so it streams")
+            note(DebugLog.Category.AUDIO, "download file missing: streaming")
             app.library.removeLocal(saved.id)
         }
         if (app.settings.state.value.offline) throw ServiceException(0, "This track is not available offline. Download it first.", Problem.NOT_AVAILABLE_OFFLINE)
@@ -77,7 +77,7 @@ class AudioSources(private val app: OpenTuneApp) {
         val wifi = wifi()
         val wanted = if (wifi) settings.quality else settings.mobileQuality
         val stream = app.tidal.stream(track.id, wanted)
-        note(DebugLog.Category.TIDAL, "stream of ${DebugLog.SONG}: asked ${DebugReport.quality(wanted)} (${if (wifi) "Wi-Fi" else "mobile"} setting), got ${stream.qualityLabel}")
+        note(DebugLog.Category.TIDAL, "stream: asked ${DebugReport.quality(wanted)} (${if (wifi) "Wi-Fi" else "mobile"} setting), got ${stream.qualityLabel}")
         return item(track, stream)
     }
 
@@ -114,16 +114,23 @@ class AudioSources(private val app: OpenTuneApp) {
 
     fun offlineFile(id: String): File = File(app.filesDir, "downloads").apply { mkdirs() }.resolve(safeId(id) + ".json")
 
-    fun saveOffline(id: String, stream: StreamInfo) {
+    /** Saves the description of the stream of a download. [requested] is the quality that the listener asked for, so that a later try can go on. */
+    fun saveOffline(id: String, stream: StreamInfo, requested: String? = null) {
         val file = offlineFile(id)
         val temp = File(file.path + ".tmp")
         temp.writeText(JSONObject().apply {
+            requested?.let { put("requested", it) }
             put("uri", stream.uri); put("manifest", stream.dashManifest); put("mime", stream.mimeType)
             put("codec", stream.codec); put("quality", stream.quality); put("bitDepth", stream.bitDepth); put("sampleRate", stream.sampleRate)
             stream.trackGain?.let { put("trackGain", it) }; stream.trackPeak?.let { put("trackPeak", it) }
             stream.albumGain?.let { put("albumGain", it) }; stream.albumPeak?.let { put("albumPeak", it) }
         }.toString())
         check(temp.renameTo(file)) { "The download record could not be saved." }
+    }
+
+    /** The quality that the listener asked for when the download of [id] began, or null. A download without a record of its stream has none. */
+    fun requestedQuality(id: String): String? = offlineFile(id).takeIf { it.exists() }?.let { file ->
+        app.debugLog.readOrNull(io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE, "download record") { JSONObject(file.readText()).optString("requested").ifBlank { null } }
     }
 
     fun readOffline(id: String): StreamInfo {

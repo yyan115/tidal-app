@@ -122,6 +122,9 @@ class SettingsPagesTest {
         compose.waitUntil(5_000) { minutes == 5 }
     }
 
+    /** Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few frames. */
+    private fun waitShown(text: String) = compose.waitUntil(5_000) { runCatching { compose.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
+
     @Test fun theRangeIsNeverShownAndEachWrongTimeSaysWhy() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()
@@ -129,11 +132,11 @@ class SettingsPagesTest {
         compose.onAllNodesWithText("1 minute to 365 days").assertCountEquals(0)
         listOf("Time must not be empty", "Time must be at least 1 minute", "Time must be 365 days or less").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
         field("repeats-days").performTextReplacement(""); field("repeats-hours").performTextReplacement(""); field("repeats-minutes").performTextReplacement("")
-        compose.onNodeWithText("Time must not be empty").assertIsDisplayed()
+        waitShown("Time must not be empty")
         field("repeats-days").performTextReplacement("0")
-        compose.onNodeWithText("Time must be at least 1 minute").assertIsDisplayed()
+        waitShown("Time must be at least 1 minute")
         field("repeats-days").performTextReplacement("366")
-        compose.onNodeWithText("Time must be 365 days or less").assertIsDisplayed()
+        waitShown("Time must be 365 days or less")
         field("repeats-days").performTextReplacement("3")
         listOf("Time must not be empty", "Time must be at least 1 minute", "Time must be 365 days or less").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
     }

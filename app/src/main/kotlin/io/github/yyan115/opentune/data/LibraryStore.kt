@@ -18,6 +18,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 class LibraryStore(context: Context, databaseName: String = "library.db") : SQLiteOpenHelper(context, databaseName, null, 7) {
+    private val appContext = context.applicationContext
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
     val changes = revision.asStateFlow()
@@ -47,7 +48,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
             // Files that exist already were found by a scan or added by hand. The next scan reads them again, because their version is zero.
             db.rawQuery("SELECT id, payload FROM tracks WHERE id LIKE 'local:%'", null).use { cursor ->
                 while (cursor.moveToNext()) {
-                    val track = runCatching { JsonCodec.decodeTrack(JSONObject(cursor.getString(1))) }.getOrNull() ?: continue
+                    val track = runCatching { JsonCodec.decodeTrack(JSONObject(cursor.getString(1))) }
+                        .onFailure { appContext.logFault(Fault.LIBRARY_UNREADABLE, "file song in an upgrade", it) }.getOrNull() ?: continue
                     val uri = track.localUri ?: continue
                     val inFolder = db.rawQuery("SELECT 1 FROM folder_tracks WHERE track_id=?", arrayOf(track.id)).use { it.moveToFirst() }
                     db.insertWithOnConflict("local_sources", null, ContentValues().apply {

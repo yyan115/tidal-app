@@ -14,13 +14,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,29 +59,42 @@ fun ListenScreen(state: AppState, vm: MainViewModel, onImport: () -> Unit, onLog
     LaunchedEffect(online) { if (online) { pages.load(PageRoute.ForYou); pages.load(PageRoute.Home) } }
     val forYou = entries[PageRoute.ForYou.key]?.takeIf { online }
     val home = entries[PageRoute.Home.key]?.takeIf { online }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The parts of Home come one after another: the rows of the two pages of TIDAL, each from the cache or from TIDAL, and the card of the last
+    // track once the played tracks are read. A list keeps the row in view where it is when a row comes above it, so Home opened below its top.
+    // A list that stands at its top stays at its top when rows come above. One that the listener has scrolled stays where it is.
+    val atTop by remember(list) { derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 } }
+    val keepTop = atTop && !list.isScrollInProgress
+    SideEffect { if (keepTop) list.requestScrollToItem(0) }
     PullToRefreshBox(isRefreshing = (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
         onRefresh = { if (online) { pages.load(PageRoute.ForYou, true); pages.load(PageRoute.Home, true); vm.sync() } }, modifier = Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    LazyColumn(Modifier.fillMaxSize().testTag("home-list"), state = list, contentPadding = PaddingValues(bottom = 28.dp)) {
         if (hero != null) {
-            item {
+            item(key = "continue") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     UpperLabel(stringResource(R.string.home_continue), Modifier.weight(1f))
                     if (available(hero)) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val configuration = LocalConfiguration.current
-                val wide = configuration.screenWidthDp > configuration.screenHeightDp
                 val quality = state.playback.quality.takeIf { current?.id == hero.id }.orEmpty()
                 val playing = current?.id == hero.id && state.playback.playing
                 val buffering = current?.id == hero.id && state.playback.buffering
                 val toggle = { if (current?.id == hero.id) vm.togglePlay() else vm.play(heroTracks, heroIndex) }
-                if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    ListeningArtwork(hero, quality, Modifier.width(240.dp), 1.5f, ::openHero)
-                    ListeningTitle(hero, playing, buffering, Modifier.weight(1f), toggle)
-                } else {
-                    ListeningArtwork(hero, quality, Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        if (configuration.screenHeightDp < 700) 1.9f else 1.6f, ::openHero)
-                    ListeningTitle(hero, playing, buffering, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), toggle)
+                // A phone held upright shows the cover across the screen. A wider space, such as a tablet, an open foldable, a phone on its side or
+                // a window beside another app, shows the cover beside the title, so that the cover does not fill the screen and Home shows more.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val space = maxWidth.wholeDp()
+                    if (space >= MEDIUM_WIDTH) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        // The cover takes at most a third of the height of the screen, so a phone on its side keeps room below it.
+                        val coverWidth = minOf(space * 0.4f, 360.dp, (configuration.screenHeightDp * 0.35f * 1.5f).dp).coerceAtLeast(160.dp)
+                        ListeningArtwork(hero, quality, Modifier.width(coverWidth), 1.5f, ::openHero)
+                        ListeningTitle(hero, playing, buffering, Modifier.weight(1f), toggle)
+                    } else Column {
+                        ListeningArtwork(hero, quality, Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                            if (configuration.screenHeightDp < 700) 1.9f else 1.6f, ::openHero)
+                        ListeningTitle(hero, playing, buffering, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), toggle)
+                    }
                 }
             }
         } else {
@@ -140,7 +157,7 @@ private fun PageData.tidied(mixesTitle: String): PageData {
 
 @Composable
 private fun ListeningArtwork(track: Track, quality: String, modifier: Modifier, ratio: Float, onClick: () -> Unit) {
-    Box(modifier.clickable(onClick = onClick)) {
+    Box(modifier.testTag("continue-cover").clickable(onClick = onClick)) {
         TrackArtwork(track, stringResource(R.string.player_artwork, track.album.ifBlank { track.title }), Modifier.fillMaxWidth().aspectRatio(ratio))
         if (quality.isNotBlank()) Surface(Modifier.align(Alignment.TopStart).padding(12.dp),
             color = androidx.compose.ui.graphics.Color(0xE0121213), shape = RoundedCornerShape(3.dp)) {
@@ -162,3 +179,6 @@ private fun ListeningTitle(track: Track, playing: Boolean, buffering: Boolean, m
         PlayControl(playing, buffering, size = 54.dp, onClick = onPlay)
     }
 }
+
+/** The width from which Material counts a window as medium, such as a small tablet or an open foldable. */
+private val MEDIUM_WIDTH = 600.dp

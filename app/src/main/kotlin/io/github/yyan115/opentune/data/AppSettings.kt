@@ -55,10 +55,11 @@ data class Settings(
 }
 
 class AppSettings(context: Context, private val changed: (List<String>) -> Unit = {}) {
+    private val appContext = context.applicationContext
     private val preferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private fun quality(key: String, fallback: AudioQuality) = runCatching {
         AudioQuality.valueOf(preferences.getString(key, fallback.name)!!)
-    }.getOrDefault(fallback)
+    }.onFailure { appContext.logLine(DebugLog.Category.SET, "$key unknown, using ${fallback.name}: ${DebugLog.describe(it)}") }.getOrDefault(fallback)
     private val mutable = MutableStateFlow(Settings(
         quality = quality("quality", AudioQuality.LOSSLESS), mobileQuality = quality("mobileQuality", AudioQuality.LOSSLESS),
         downloadOnWifi = preferences.getBoolean("downloadOnWifi", true), offline = preferences.getBoolean("offline", false),

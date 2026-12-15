@@ -30,6 +30,7 @@ class LibraryActionsTest {
     private val fake = FakeTidal()
     private val screen = createAndroidComposeRule<MainActivity>()
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
+    @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
 
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
@@ -38,6 +39,9 @@ class LibraryActionsTest {
 
     @Before fun prepare() {
         screen.runOnIdle { model.clearQueue(); model.settings { it.copy(offline = false, welcomeDone = true, downloadSaved = false, allowAiContent = true, theme = "dark") } }
+        // The player plays a song from the copy that the library holds. An earlier test can leave a copy of these songs without their file, so
+        // the library gets them with their file before each test.
+        mixed.forEach(app.library::save)
         // The view model loads the library by itself when the screen starts, and the tests start after that load.
         screen.waitUntil(30_000) { fake.log.any { it.contains("playlistsAndFavoritePlaylists") } && !model.state.value.syncing }
         // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the shuffled order.
@@ -91,7 +95,14 @@ class LibraryActionsTest {
     }
 
     // Songs 502, 504 and 506 are marked as AI-generated.
-    private val mixed = (501..506).map { Track("$it", "Song $it", "Artist", "Album", "5", ai = it % 2 == 0) }
+    // They play from a file, as downloaded songs do, so the player stays on the song that a test waits for. A song whose stream cannot load would
+    // be skipped, and the song that plays would then depend on how many songs failed before it.
+    private val mixed by lazy {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val file = java.io.File(instrumentation.targetContext.filesDir, "library-actions.flac")
+        instrumentation.context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
+        (501..506).map { Track("$it", "Song $it", "Artist", "Album", "5", ai = it % 2 == 0, durationMs = 30_000, localUri = android.net.Uri.fromFile(file).toString()) }
+    }
 
     @Test fun aQueueHoldsEverySongWhileAiContentIsAllowed() {
         screen.runOnIdle { model.play(mixed, 1) }

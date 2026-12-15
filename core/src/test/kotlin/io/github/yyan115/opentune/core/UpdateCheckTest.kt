@@ -3,6 +3,7 @@ package io.github.yyan115.opentune.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,9 +58,13 @@ class UpdateCheckTest {
         assertEquals("0.6.1", UpdateCheck.newest(json)?.version)
     }
 
-    @Test fun noReleasesAndBrokenAnswersGiveNothing() {
+    @Test fun noReleasesGiveNothing() {
         assertNull(UpdateCheck.newest("[]"))
-        assertNull(UpdateCheck.newest("{\"message\":\"Not Found\"}"))
-        assertNull(UpdateCheck.newest("not json"))
+    }
+
+    @Test fun anAnswerThatIsNoListThrowsSoThatTheCheckWritesIt() {
+        listOf("{\"message\":\"Not Found\"}", "not json").forEach { answer ->
+            assertThrows(answer, org.json.JSONException::class.java) { UpdateCheck.newest(answer) }
+        }
     }
 }

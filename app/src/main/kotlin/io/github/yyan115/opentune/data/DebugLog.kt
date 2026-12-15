@@ -26,25 +26,60 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     // One thread writes, so that a screen or the player never waits for the storage.
     private val writer = Executors.newSingleThreadExecutor { Thread(it, "debug-log").apply { isDaemon = true } }
     private var size = -1L
+    private var lost = 0
+    private var lostCause = ""
 
     fun add(category: Category, text: String, song: Song? = null) {
         val entry = entry(category, text, song)
-        writer.execute { runCatching { write(entry) } }
+        writer.execute { keep(entry) }
     }
 
-    fun error(text: String, cause: Throwable? = null, song: Song? = null) = add(Category.ERROR, if (cause == null) text else "$text: ${describe(cause)}", song)
+    /**
+     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that cannot be read gives null, and [fault] is
+     * written with [what], so that a cache that the app ignores still shows in the log.
+     */
+    inline fun <T> readOrNull(fault: Fault, what: String, read: () -> T): T? = try { read() } catch (error: Exception) {
+        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+        fault(fault, what, error)
+        null
+    }
+
+    /**
+     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines that were lost are counted and the count goes in
+     * with the next line that can be written.
+     */
+    private fun keep(entry: Entry) {
+        try {
+            if (lost > 0) { write(entry(Category.APP, "$lost log lines lost: $lostCause", null)); lost = 0 }
+            write(entry)
+        } catch (error: java.io.IOException) {
+            //noinspection SilentCatch: the log counts its lost lines and writes the count with its next line
+            lost++; lostCause = describe(error)
+        }
+    }
+
+    /** Writes [fault] with what is known about the case: [detail] and the chain of [cause]. */
+    fun fault(fault: Fault, detail: String? = null, cause: Throwable? = null, song: Song? = null) =
+        //noinspection ErrorWithoutFault: this is the one place that writes the faults
+        add(Category.ERROR, faultText(fault, detail, cause), song)
 
     /** Written before this returns, because the app ends after it. */
     fun crash(error: Throwable) {
-        runCatching { writer.submit(Callable { write(entry(Category.ERROR, "Crash: ${describe(error)}", null)) }).get() }
+        try { writer.submit(Callable { keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }).get() }
+        catch (interrupted: InterruptedException) {
+            //noinspection SilentCatch: the app ends right after this, and the interrupt is passed on
+            Thread.currentThread().interrupt()
+        }
+        catch (failed: java.util.concurrent.ExecutionException) {
+            //noinspection SilentCatch: the crash line itself failed to be written, and the app ends right after this
+            android.util.Log.e("OpenTune", "crash not logged", failed)
+        }
     }
 
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
 
-    private fun entry(category: Category, text: String, song: Song?): Entry {
-        val words = if (song != null && SONG !in text) "$text $SONG" else text
-        return Entry(category, now(), flat(LogCleaner.clean(flat(words))), song?.let { Song(flat(it.id), flat(it.name)) })
-    }
+    private fun entry(category: Category, text: String, song: Song?): Entry =
+        Entry(category, now(), flat(LogCleaner.clean(flat(text))), song?.let { Song(flat(it.id), flat(it.name)) })
 
     private fun flat(text: String) = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
 
@@ -80,23 +115,30 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     companion object {
         const val SONG = "{song}"
 
+        fun faultText(fault: Fault, detail: String?, cause: Throwable?): String =
+            listOfNotNull(fault.text, detail?.takeIf { it.isNotBlank() }, cause?.let(::describe)).joinToString(": ")
+
         fun song(track: Track) = Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
 
         /** The kinds of the error and of its causes, their messages, and where it arose. */
         fun describe(error: Throwable): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
-            val causes = chain.joinToString(" > ") { cause -> cause.javaClass.name + (cause.message?.let { " ($it)" } ?: "") }
+            // The status of an answer of a service is the fact that the message of the exception, which is written for the listener, leaves out.
+            val causes = chain.joinToString(" > ") { cause ->
+                cause.javaClass.name + ((cause as? io.github.yyan115.opentune.core.ServiceException)?.let { " HTTP ${it.status}" } ?: "") + (cause.message?.let { " ($it)" } ?: "")
+            }
             val frames = chain.last().stackTrace.take(6).joinToString(" ") { "at ${it.className}.${it.methodName}:${it.lineNumber}" }
             return "$causes $frames".replace('\n', ' ').trim()
         }
 
         /**
-         * The entries as the lines that are shown and shared: the time, the category and the words of each, and the date where it changes. Songs are
-         * numbered in the order in which they appear, and named only when [names] is on.
+         * The entries as the lines that are shown and shared: the time to the millisecond, the category and the words of each, and the date where
+         * it changes. A line about a song starts with the song. Songs are numbered in the order in which they appear, and named only when [names]
+         * is on. A line written by an older version holds the song where its words name it.
          */
         fun format(entries: List<Entry>, names: Boolean): List<String> {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
-            val time = SimpleDateFormat("HH:mm:ss", Locale.ROOT)
+            val time = SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT)
             val numbers = HashMap<String, Int>()
             var shown = ""
             val lines = ArrayList<String>(entries.size + 4)
@@ -112,7 +154,12 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
                         else -> number
                     }
                 }
-                lines += "${time.format(moment)} ${entry.category.name.padEnd(6)} ${if (song == null) entry.text else entry.text.replace(SONG, song)}"
+                val words = when {
+                    song == null -> entry.text
+                    SONG in entry.text -> entry.text.replace(SONG, song)
+                    else -> "$song: ${entry.text}"
+                }
+                lines += "${time.format(moment)} ${entry.category.name.padEnd(6)} $words"
             }
             return lines
         }

@@ -42,6 +42,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     private var title = ""
     private var lastNotified = 0L
     private var inForeground = false
+    private var currentTrack: String? = null
 
     companion object {
         /** The share of the progress bar that the arrival of the segments takes. The rest is the writing of the file. */
@@ -52,6 +53,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         /** The key of the progress data that says a download waits for its turn. */
         const val WAITING = "waiting"
 
+        /** Answers that say that the addresses of a stream ran out. */
+        private val EXPIRED = setOf(401, 403, 404, 410)
+
         // WorkManager starts every download that it may run. They wait for the ones that were queued before them, and only one transfers at a time.
         private val transfer = Mutex()
     }
@@ -61,13 +65,15 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         val track = JsonCodec.decodeTrack(JSONObject(encoded))
         title = track.title
         if (track.onDevice || app.library.get(track.id)?.onDevice == true) return@withContext Result.success()
-        if (app.settings.state.value.offline) { note(track, "waits: offline mode is on"); return@withContext Result.retry() }
-        setProgress(workDataOf(WAITING to true))
+        if (app.settings.state.value.offline) { note(track, "download waiting: offline mode on"); return@withContext Result.retry() }
+        // A download that stopped before shows how far it came while it waits for its turn.
+        setProgress(workDataOf(WAITING to true, "progress" to PartialDownload.progress(app, track.id)))
         waitForTurn()
         transfer.withLock { download(track) }
     }
 
-    private fun note(track: Track, text: String) = app.debugLog.add(DebugLog.Category.DL, "$text: ${DebugLog.SONG}", DebugLog.song(track))
+    @WritesLog
+    private fun note(track: Track, text: String) = app.debugLog.add(DebugLog.Category.DL, text, DebugLog.song(track))
 
     /** Waits until every download that was queued before this one is finished. */
     private suspend fun waitForTurn() {
@@ -79,87 +85,104 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     }
 
     private suspend fun download(track: Track): Result {
-        progress(0)
-        var temporary: File? = null
-        var dash: DashDownloader? = null
+        val partial = PartialDownload(app, track.id)
+        currentTrack = track.id
+        progress(PartialDownload.progress(app, track.id))
         var stored: DownloadFiles.Stored? = null
         val started = android.os.SystemClock.elapsedRealtime()
         return try {
             enterForeground(track.title)
             val wanted = app.settings.state.value.quality
-            val stream = app.tidal.stream(track.id, wanted)
-            note(track, "starts, asked ${DebugReport.quality(wanted)}, got ${stream.qualityLabel}")
-            if (stream.dashManifest != null) {
-                // The segments arrive first, which is most of the work. Then they become one tagged audio file in the download folder.
-                val item = MediaItem.Builder().setUri(app.sources.manifestUri(stream)).setMimeType(MimeTypes.APPLICATION_MPD).build()
-                val downloader = DashDownloader.Factory(app.sources.downloadSource()).setExecutor(java.util.concurrent.Executor { it.run() }).create(item)
-                dash = downloader
-                try {
-                    downloader.download { _, _, percent ->
-                        if (isStopped || app.settings.state.value.offline) throw InterruptedIOException("Download paused")
-                        progress((percent * SEGMENT_SHARE / 100).toInt())
-                    }
-                    app.sources.saveOffline(track.id, stream)
-                } finally { if (isStopped) downloader.cancel() }
+            if (partial.hasSegments(wanted.name)) {
+                // The segments of an earlier try are kept with the description of their stream, so that the download goes on with them.
+                val earlier = app.sources.readOffline(track.id)
+                note(track, "download resumed at $lastProgress%: segments of the earlier try, ${earlier.qualityLabel}")
+                try { downloadSegments(track, earlier) } catch (error: androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                    if (error.responseCode !in EXPIRED) throw error
+                    // The addresses of the earlier try ran out. The download starts again with new ones.
+                    note(track, "download restarted: earlier addresses expired, HTTP ${error.responseCode}")
+                    partial.dropSegments(); lastProgress = -1; progress(0)
+                    downloadSegments(track, freshStream(track, wanted, partial))
+                }
+            } else {
+                partial.dropSegments()
+                val stream = freshStream(track, wanted, partial)
+                if (stream.dashManifest != null) downloadSegments(track, stream) else stored = downloadFile(track, stream, partial)
+            }
+            if (stored == null) {
+                val stream = app.sources.readOffline(track.id)
                 val spec = app.exporter.spec(track, stream)
                 val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
                 stored = app.downloadFiles.create(spec.fileName, spec.mimeType) { output ->
                     app.exporter.writeDash(track, output, cover) { percent -> progress(SEGMENT_SHARE + percent * (100 - SEGMENT_SHARE) / 100) }
                 }
-                // The file is complete, so the segments are not needed any more.
-                runCatching { app.sources.removeOffline(track.id) }
-            } else {
-                val url = requireNotNull(stream.uri)
-                StreamManifest.requireHttps(url)
-                val directory = File(app.filesDir, "downloads").apply { mkdirs() }
-                val part = File(directory, AudioSources.safeId(track.id) + ".part")
-                temporary = part
-                app.http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    check(response.isSuccessful) { "The audio download failed (HTTP ${response.code})." }
-                    val length = response.body.contentLength()
-                    var total = 0L
-                    response.body.byteStream().use { input -> part.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            if (isStopped || app.settings.state.value.offline) throw InterruptedIOException("Download paused")
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count); total += count
-                            check(total <= 2L * 1024 * 1024 * 1024) { "The audio file exceeds the download limit." }
-                            if (length > 0) progress((total * SEGMENT_SHARE / length).toInt())
-                        }
-                        output.fd.sync()
-                    } }
-                    if (total == 0L || length > 0 && total != length) throw IOException("The download was interrupted.")
-                }
-                val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
-                val flac = header.contentEquals("fLaC".toByteArray())
-                stored = app.downloadFiles.create(app.exporter.fileName(track, if (flac) "flac" else "m4a"), if (flac) "audio/flac" else "audio/mp4") { output -> part.inputStream().use { it.copyTo(output) } }
-                part.delete()
             }
             val file = checkNotNull(stored)
-            app.library.save(track.copy(localUri = file.uri.toString(), quality = stream.qualityLabel))
+            val quality = if (app.sources.offlineFile(track.id).exists()) app.sources.readOffline(track.id).qualityLabel else track.quality
+            app.library.save(track.copy(localUri = file.uri.toString(), quality = quality))
             app.library.recordDownloadFile(file.key, track.id)
+            // The file is complete, so what the tries kept is not needed any more.
+            partial.drop()
             progress(100)
             DownloadRetry.forget(id)
-            note(track, "saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s")
+            note(track, "download saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s")
             Result.success()
         } catch (error: Exception) {
-            temporary?.delete()
-            stored?.let { runCatching { app.downloadFiles.delete(it.uri) } }
-            dash?.let { runCatching { it.remove() } }
-            if (dash != null) app.sources.offlineFile(track.id).delete()
+            // A file in the download folder is only kept once it is whole. What arrived from TIDAL is kept for the next try.
+            stored?.let { runCatching { app.downloadFiles.delete(it.uri) }.onFailure { failed -> app.debugLog.fault(Fault.FILE_DELETE_FAILED, "unfinished download file", failed, DebugLog.song(track)) } }
             if (isStopped) {
-                note(track, "stopped at $lastProgress%" + if (android.os.Build.VERSION.SDK_INT >= 31) ", reason $stopReason of Android" else "")
+                note(track, "download stopped by Android at $lastProgress%, kept for the next try" + if (android.os.Build.VERSION.SDK_INT >= 31) ": stop reason $stopReason" else "")
                 throw error
             }
-            if (app.settings.state.value.offline) { note(track, "paused: offline mode is on"); return Result.retry() }
+            if (app.settings.state.value.offline) { note(track, "download paused at $lastProgress%: offline mode on"); return Result.retry() }
             // A lost connection is not the end of a download. Android runs the work again, and only while the network of its rule is there.
-            if (DownloadRetry.passes(error) && DownloadRetry.another(id)) { note(track, "broke off at $lastProgress% with ${error.javaClass.simpleName}, will run again"); return Result.retry() }
+            if (DownloadRetry.passes(error) && DownloadRetry.another(id)) {
+                note(track, "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying from there")
+                return Result.retry()
+            }
             DownloadRetry.forget(id)
-            app.debugLog.error("Download failed (${downloadErrorCode(error)}) at $lastProgress%: ${DebugLog.SONG}", error, DebugLog.song(track))
+            app.debugLog.fault(Fault.DOWNLOAD_FAILED, "${downloadErrorCode(error)} at $lastProgress%", error, DebugLog.song(track))
+            runCatching { partial.drop() }.onFailure { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "partial download", it, DebugLog.song(track)) }
             Result.failure(workDataOf("error" to downloadErrorCode(error)))
         }
+    }
+
+    /** Asks TIDAL for the stream of [track]. A stream in segments is described on the device at once, so that an interrupted try can go on with it. */
+    private suspend fun freshStream(track: Track, wanted: io.github.yyan115.opentune.core.AudioQuality, partial: PartialDownload): io.github.yyan115.opentune.core.StreamInfo {
+        val stream = app.tidal.stream(track.id, wanted)
+        note(track, "download started: asked ${DebugReport.quality(wanted)}, got ${stream.qualityLabel}")
+        if (stream.dashManifest != null) { partial.dropPart(); app.sources.saveOffline(track.id, stream, requested = wanted.name) }
+        return stream
+    }
+
+    /** Fetches the segments of a stream into the store of the app. Segments that an earlier try fetched are not fetched again. */
+    private fun downloadSegments(track: Track, stream: io.github.yyan115.opentune.core.StreamInfo) {
+        // The segments arrive first, which is most of the work. Then they become one tagged audio file in the download folder.
+        val item = MediaItem.Builder().setUri(app.sources.manifestUri(stream)).setMimeType(MimeTypes.APPLICATION_MPD).build()
+        val downloader = DashDownloader.Factory(app.sources.downloadSource()).setExecutor(java.util.concurrent.Executor { it.run() }).create(item)
+        try {
+            downloader.download { _, _, percent ->
+                if (isStopped || app.settings.state.value.offline) throw InterruptedIOException("Download paused")
+                progress((percent * SEGMENT_SHARE / 100).toInt())
+            }
+        } finally { if (isStopped) downloader.cancel() }
+    }
+
+    /**
+     * Fetches a song that TIDAL sends as one file and keeps it in the download folder. A part that an earlier try fetched for the same quality is
+     * kept, and the rest is asked for with a range. A server that answers with the whole file, or a part that does not fit the file, starts over.
+     */
+    private suspend fun downloadFile(track: Track, stream: io.github.yyan115.opentune.core.StreamInfo, partial: PartialDownload): DownloadFiles.Stored {
+        val url = requireNotNull(stream.uri)
+        StreamManifest.requireHttps(url)
+        val part = partial.part
+        io.github.yyan115.opentune.core.RangedDownload(app.http).fetch(url, part, stream.qualityLabel, partial.partOf(), partial::describePart,
+            { note(track, it) }, { isStopped || app.settings.state.value.offline }) { written, total -> if (total > 0) progress((written * SEGMENT_SHARE / total).toInt()) }
+        val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
+        val flac = header.contentEquals("fLaC".toByteArray())
+        val stored = app.downloadFiles.create(app.exporter.fileName(track, if (flac) "flac" else "m4a"), if (flac) "audio/flac" else "audio/mp4") { output -> part.inputStream().use { it.copyTo(output) } }
+        partial.dropPart()
+        return stored
     }
 
     /**
@@ -169,7 +192,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
     private suspend fun enterForeground(title: String) {
         inForeground = try { setForeground(notification(title, 0)); true }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
-        catch (_: Exception) { false }
+        catch (error: Exception) { app.debugLog.add(DebugLog.Category.DL, "download runs without a notification: ${DebugLog.describe(error)}"); false }
     }
 
     private fun progress(value: Int) {
@@ -177,6 +200,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
         if (percent > lastProgress) {
             lastProgress = percent
             setProgressAsync(workDataOf("progress" to percent))
+            // The percentage outlives the try, so that the queue shows it while the download waits for the next one.
+            currentTrack?.let { if (percent < 100) PartialDownload.keepProgress(app, it, percent) }
             // The notification follows the download. Android drops updates that come too fast, so it changes about once a second.
             val now = android.os.SystemClock.elapsedRealtime()
             if (inForeground && (percent == 100 || now - lastNotified >= 900)) { lastNotified = now; setForegroundAsync(notification(title.ifBlank { applicationContext.getString(R.string.download_preparing) }, percent)) }

@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.data.Fault
+
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -17,6 +19,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,11 +59,11 @@ class StoppedOutputTest {
         }
     }
 
-    private fun logged(text: String) = app.debugLog.entries().count { it.text == text }
+    private fun logged(text: String) = app.debugLog.entries().count { it.text.startsWith("$text: ") }
 
     @After fun restore() {
         stopped.set(false)
-        compose.runOnIdle { app.audioOutputs = { it }; app.outputStopped.value = false; model.stopPlayback(); model.settings { it.copy(offline = false) } }
+        compose.runOnIdle { app.audioOutputs = { it }; app.outputStopped.value = null; model.stopPlayback(); model.settings { it.copy(offline = false) } }
     }
 
     @Test fun theOutputIsOpenedAgainOnceAndThenPlaybackPausesWithAMessage() {
@@ -80,13 +83,16 @@ class StoppedOutputTest {
         assertEquals(pauses + 1, logged(PAUSED))
         assertEquals("One new output for a song", restarts + 1, logged(RESTARTED))
         assertFalse(model.state.value.playback.playing)
+        // The line names what Android said about the output when it stood still.
+        val line = app.debugLog.entries().last { it.text.startsWith("$PAUSED: ") }.text
+        assertTrue(line, line.contains("frames played in ") && line.contains(" underruns, routed to ") && line.contains("track "))
 
         compose.onNodeWithText("View debug log").performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("debug-log-text").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private companion object {
-        const val RESTARTED = "No progress for 5 s, the output opens again"
-        const val PAUSED = "No progress for 5 s again, playback pauses and the app says so"
+        val RESTARTED = Fault.OUTPUT_STALLED.text
+        val PAUSED = Fault.OUTPUT_STALLED_AGAIN.text
     }
 }

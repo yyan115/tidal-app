@@ -4,6 +4,33 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Scrollbar on long lists
+- Artist names under each mix
+- Message when a USB DAC stops responding in bit-perfect mode
+
+### Changed
+
+- Song covers in playlist rows
+- All mixes from TIDAL under My Mixes
+- Player notification opens the full player while a song is loaded
+- More detail and millisecond times in the debug log
+
+### Fixed
+
+- Android Auto playing only the selected song of a playlist or Tracks
+- Short pause in playback when Bit-perfect USB output is turned on or off without a USB DAC
+- Interrupted downloads starting over from the beginning
+- Cover and audio format missing in the player after unlocking the phone
+- Continue listening cover filling the screen on tablets and foldables
+- Home opening below its top, past the Continue listening card or its first rows
+- Buttons spanning the whole screen on tablets
+- Playback stopping at a song that cannot play after earlier songs failed
+- Keyboard covering the custom time of Avoid repeats on a small screen
+- Album sort under On device mixing discs and albums with the same name
+- Folder scan skipped when requested as another scan ends
+
 ## [0.8.3] - 2026-12-13
 
 ### Added

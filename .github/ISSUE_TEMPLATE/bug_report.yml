@@ -44,8 +44,12 @@ body:
   - type: textarea
     id: attachments
     attributes:
-      label: Screenshots or logs
-      description: Remove account details, tokens, signed audio URLs and private recordings.
+      label: Screenshots
+  - type: textarea
+    id: debug-log
+    attributes:
+      label: Debug log
+      description: In OpenTune, open Settings, About, Debug log, then use Share or Save, and attach the file here.
   - type: checkboxes
     id: checks
     attributes:

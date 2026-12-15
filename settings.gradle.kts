@@ -21,4 +21,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "OpenTune"
-include(":core", ":app")
+include(":core", ":app", ":lint-rules")

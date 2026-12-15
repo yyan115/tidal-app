@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.DownloadFolder
 
@@ -23,7 +24,9 @@ import io.github.yyan115.opentune.data.DownloadFolder
 fun SetupScreen(folder: String, onFolderPicked: (Uri) -> Unit, onContinue: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(onFolderPicked) }
     Surface(Modifier.fillMaxSize().testTag("setup"), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
+        // A wide screen, such as a tablet, keeps the page in a column of the width of a phone, so that its button does not span the screen.
+        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
             Spacer(Modifier.height(48.dp))
             Text(stringResource(R.string.setup_title), Modifier.padding(horizontal = 24.dp), style = AppFonts.title(44, 50))
             Text(stringResource(R.string.setup_intro), Modifier.padding(horizontal = 24.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -38,6 +41,7 @@ fun SetupScreen(folder: String, onFolderPicked: (Uri) -> Unit, onContinue: () ->
             }
             Spacer(Modifier.weight(1f))
             TuneButton(onClick = onContinue, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 52.dp).testTag("setup-continue")) { Text(stringResource(R.string.setup_continue)) }
+        }
         }
     }
 }

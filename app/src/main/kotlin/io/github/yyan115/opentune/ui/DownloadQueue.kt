@@ -33,6 +33,20 @@ fun isTransferring(work: WorkInfo): Boolean = work.state == WorkInfo.State.RUNNI
 fun trackIdOf(work: WorkInfo): String? = work.tags.firstOrNull { it.startsWith("track:") }?.removePrefix("track:")
 
 /**
+ * How far a download came: its progress while it runs, and while it waits for its next try the percentage that an earlier try reached, because
+ * the next try goes on from there.
+ */
+@UnstableApi
+@Composable
+fun downloadPercent(work: WorkInfo): Int {
+    val context = LocalContext.current
+    val running = work.progress.getInt("progress", -1)
+    if (running >= 0) return running
+    if (work.state.isFinished) return 0
+    return trackIdOf(work)?.let { io.github.yyan115.opentune.data.PartialDownload.progress(context, it) } ?: 0
+}
+
+/**
  * What the card of the downloads shows in the list of what is on the device. [first] is the download that transfers now or, while
  * none transfers, the next one in line. It is null when only failed downloads are left. [waiting] counts the other downloads that
  * have not finished, and [failed] the downloads that failed.
@@ -66,7 +80,7 @@ private fun waitingStatus(work: WorkInfo, onWifiOnly: Boolean): String = stringR
 fun DownloadCard(entry: DownloadEntry, tracks: Map<String, Track>, onWifiOnly: Boolean, onClick: () -> Unit) {
     val first = entry.first
     val transfer = first?.takeIf(::isTransferring)
-    val percent = transfer?.progress?.getInt("progress", 0) ?: 0
+    val percent = first?.let { downloadPercent(it) } ?: 0
     val named = first?.let { tracks[trackIdOf(it)] }
     val title = if (first == null) stringResource(R.string.downloads_queue_title) else named?.title ?: stringResource(R.string.downloads_unnamed)
     val status = listOfNotNull(
@@ -105,13 +119,14 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
         items(queue, key = { it.id }) { work ->
             val track = state.downloadTracks[trackIdOf(work)]
             val transferring = isTransferring(work)
+            val percent = downloadPercent(work)
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         TaggedTitle(track?.title ?: stringResource(R.string.downloads_unnamed), track?.explicit == true, track?.ai == true, MaterialTheme.typography.titleSmall)
                         Text(when {
-                            transferring -> stringResource(R.string.download_progress, work.progress.getInt("progress", 0))
+                            transferring -> stringResource(R.string.download_progress, percent)
                             work.state == WorkInfo.State.FAILED -> context.downloadErrorText(work.outputData.getString("error"))
                             else -> waitingStatus(work, state.settings.downloadOnWifi)
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -119,7 +134,8 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                     if (!work.state.isFinished) IconButton(onClick = { vm.cancelDownload(work) }) { Icon(OpenTuneIcons.Close, stringResource(R.string.download_cancel)) }
                     else if (track != null) TextButton(onClick = { vm.download(track) }) { Text(stringResource(R.string.action_retry)) }
                 }
-                if (transferring) LinearProgressIndicator(progress = { work.progress.getInt("progress", 0) / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), drawStopIndicator = {})
+                // A download that waits for its next try keeps the bar of how far it came.
+                if (transferring || (percent > 0 && !work.state.isFinished)) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), drawStopIndicator = {})
             }
         }
         // Only a failed download stays in the list, so this is the only case where there is something to clear.

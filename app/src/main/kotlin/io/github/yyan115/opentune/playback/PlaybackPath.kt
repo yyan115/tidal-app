@@ -32,12 +32,13 @@ data class PlaybackPath(
 
         fun change(edit: (PlaybackPath) -> PlaybackPath) = state.update { edit(it ?: PlaybackPath()) }
 
-        /** The device that media plays on, as far as this version of Android tells. */
-        fun device(audio: AudioManager, attributes: android.media.AudioAttributes): AudioDeviceInfo? = runCatching {
+        /** The device that media plays on, as far as this version of Android tells. A question that Android refuses goes to [failed]. */
+        //noinspection SilentRunCatching: the caller writes the failure to the log through failed
+        fun device(audio: AudioManager, attributes: android.media.AudioAttributes, failed: (Throwable) -> Unit): AudioDeviceInfo? = runCatching {
             if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(attributes).firstOrNull()
             // Before Android 13 the app is not told. Android prefers a device that was plugged in or connected over the speaker.
             else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).minByOrNull { rank(kind(it.type)) }
-        }.getOrNull()
+        }.onFailure(failed).getOrNull()
 
         fun kind(type: Int): OutputDevice = when (type) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE -> OutputDevice.SPEAKER

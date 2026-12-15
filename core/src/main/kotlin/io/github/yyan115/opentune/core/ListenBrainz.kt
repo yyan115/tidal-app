@@ -70,6 +70,6 @@ class ListenBrainzClient(private val http: OkHttpClient, private val server: () 
     private fun requireToken() = token()?.takeIf(String::isNotBlank) ?: throw ServiceException(401, "Add a ListenBrainz token first.", Problem.SCROBBLE_TOKEN_MISSING)
 
     private fun url(path: String) = (server().trim().trimEnd('/') + "/" + path).let {
-        try { it.toHttpUrl() } catch (_: IllegalArgumentException) { throw ServiceException(400, "The server address is not valid.", Problem.SCROBBLE_ADDRESS_INVALID) }
+        try { it.toHttpUrl() } catch (error: IllegalArgumentException) { throw ServiceException(400, "The server address is not valid.", Problem.SCROBBLE_ADDRESS_INVALID, error) }
     }
 }

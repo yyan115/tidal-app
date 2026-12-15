@@ -32,6 +32,24 @@ class CompanionApp {
     }
     fun disallow() { shell("cmd notification disallow_listener $component") }
 
+    /**
+     * Gives notification access and waits until the answer of the stand-in to "who" is [ready]. Android records the access at once and binds the
+     * stand-in a moment later. A stand-in that an earlier test let go can stay unbound after its access is given again, and Android binds it when
+     * the access is taken and given once more. So that is done after 10 s without an answer, up to three times.
+     */
+    fun connect(ready: (String?) -> Boolean = { it != null }) {
+        repeat(3) { attempt ->
+            if (attempt > 0) disallow()
+            allow()
+            val end = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < end) {
+                if (ready(send("who"))) return
+                Thread.sleep(200)
+            }
+        }
+        throw AssertionError("The stand-in did not answer after its access was given three times")
+    }
+
     /** Returns the answer of the stand-in, or null when it gave none. */
     fun send(command: String, text: String? = null): String? {
         val app = instrumentation.targetContext

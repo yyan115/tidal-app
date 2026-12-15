@@ -82,9 +82,9 @@ class TidalClient(
                 "redirect_uri" to expectedRedirect, "scope" to "r_usr w_usr", "code_verifier" to login.verifier, "client_unique_key" to login.uniqueKey))
         } } catch (error: OAuthException) {
             when (error.code) {
-                "invalid_grant", "expired_token" -> throw ServiceException(401, "This sign-in expired or was already used. Start a new sign-in.", Problem.SIGN_IN_USED)
-                "invalid_client", "unauthorized_client" -> throw ServiceException(401, "TIDAL rejected this app's sign-in configuration. Update OpenTune and try again.", Problem.SIGN_IN_CONFIG_REJECTED)
-                else -> throw ServiceException(401, "TIDAL could not finish sign-in. Start a new sign-in and try again.", Problem.SIGN_IN_FAILED)
+                "invalid_grant", "expired_token" -> throw ServiceException(401, "This sign-in expired or was already used. Start a new sign-in.", Problem.SIGN_IN_USED, error)
+                "invalid_client", "unauthorized_client" -> throw ServiceException(401, "TIDAL rejected this app's sign-in configuration. Update OpenTune and try again.", Problem.SIGN_IN_CONFIG_REJECTED, error)
+                else -> throw ServiceException(401, "TIDAL could not finish sign-in. Start a new sign-in and try again.", Problem.SIGN_IN_FAILED, error)
             }
         }
         authenticate(response, expectedGeneration)
@@ -117,8 +117,12 @@ class TidalClient(
 
     private fun <T> page(value: JSONObject, read: (JSONObject) -> T) = Page(JsonCodec.items(value).map(read), value.optInt("totalNumberOfItems", -1))
 
-    private suspend fun favoritesPage(offset: Int) = page(request("users/${userId()}/favorites/tracks",
-        mapOf("limit" to "100", "offset" to "$offset", "order" to "DATE", "orderDirection" to "DESC")), JsonCodec::track)
+    // A saved track keeps the time it was saved, which names the parts of the list in the order of that time.
+    private suspend fun favoritesPage(offset: Int): Page<Track> {
+        val value = request("users/${userId()}/favorites/tracks", mapOf("limit" to "100", "offset" to "$offset", "order" to "DATE", "orderDirection" to "DESC"))
+        return Page(JsonCodec.entries(value).map { (entry, item) -> JsonCodec.track(item).copy(addedAt = JsonCodec.time(entry.optString("created"))) },
+            value.optInt("totalNumberOfItems", -1))
+    }
 
     private suspend fun favoriteAlbumsPage(offset: Int) =
         page(request("users/${userId()}/favorites/albums", mapOf("limit" to "100", "offset" to "$offset"))) { JsonCodec.release(it, ReleaseType.ALBUM) }
@@ -205,26 +209,31 @@ class TidalClient(
         // Lossy audio in answer to a lossless request means a wrong sign-in, when the song offers lossless. A song that is not offered in lossless
         // quality, such as an uploaded one, has only lossy audio to play, and that is what it gets.
         if (quality in setOf(AudioQuality.LOSSLESS, AudioQuality.HI_RES_LOSSLESS) &&
-            !stream.codec.equals("flac", ignoreCase = true) && !stream.codec.equals("alac", ignoreCase = true) && offersLossless(id)) {
-            throw ServiceException(406, "TIDAL returned lossy audio instead of lossless. Sign in again using Sign in to TIDAL, or choose High quality to allow AAC.", Problem.LOSSY_AUDIO)
+            !stream.codec.equals("flac", ignoreCase = true) && !stream.codec.equals("alac", ignoreCase = true)) {
+            // When the answer about the song cannot be read, the song counts as offered, and the failure of that answer goes with the message.
+            val offered = try { offersLossless(id) } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (error: Exception) { throw lossy(error) }
+            if (offered) throw lossy(null)
         }
         return stream
     }
 
+    private fun lossy(cause: Throwable?) = ServiceException(406, "TIDAL returned lossy audio instead of lossless. Sign in again using Sign in to TIDAL, or choose High quality to allow AAC.",
+        Problem.LOSSY_AUDIO, cause)
+
     /**
-     * Whether TIDAL offers the song in lossless quality, by the best quality that it names and by its quality tags. When the answer cannot be read,
-     * or says nothing about quality, the song counts as offered, so that a lossy answer is never played without a reason that can be shown.
+     * Whether TIDAL offers the song in lossless quality, by the best quality that it names and by its quality tags. An answer that says nothing
+     * about quality counts as offered, so that a lossy answer is never played without a reason that can be shown.
      */
-    private suspend fun offersLossless(id: String): Boolean = try {
+    private suspend fun offersLossless(id: String): Boolean {
         val song = request("tracks/$id")
         val best = if (song.isNull("audioQuality")) "" else song.optString("audioQuality")
         val tags = JsonCodec.tags(song)
-        when {
+        return when {
             best in LOSSLESS_QUALITIES || tags.any { it in LOSSLESS_TAGS } -> true
             best.isBlank() && tags.isEmpty() -> true
             else -> false
         }
-    } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (error: Exception) { true }
+    }
 
     suspend fun setFavorite(id: String, favorite: Boolean) {
         if (favorite) request("users/${userId()}/favorites/tracks", method = "POST", form = mapOf("trackIds" to id))
@@ -325,7 +334,10 @@ class TidalClient(
 
     suspend fun lyrics(id: String): Lyrics? = try {
         LyricsParser.parse(request("tracks/$id/lyrics", pageParameters)).takeIf { !it.isEmpty }
-    } catch (error: ServiceException) { if (error.status == 404) null else throw error }
+    } catch (error: ServiceException) {
+        //noinspection SilentCatch: TIDAL answers 404 for a song without lyrics, which is the answer and no failure
+        if (error.status == 404) null else throw error
+    }
 
     suspend fun credits(kind: String, id: String): List<Credit> =
         CreditsParser.parse(request("${if (kind == "album") "albums" else "tracks"}/$id/credits"))
@@ -374,7 +386,7 @@ class TidalClient(
         val profile = withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(apiBase + "sessions").header("Authorization", "Bearer ${pending.accessToken}").build()).execute().use { result ->
                 if (!result.isSuccessful) throw ServiceException(result.code, errorMessage(result.code))
-                try { JSONObject(result.body.string()) } catch (_: Exception) { throw ServiceException(502, "TIDAL returned an unreadable account response.", Problem.UNREADABLE_RESPONSE) }
+                try { JSONObject(result.body.string()) } catch (error: Exception) { throw ServiceException(502, "TIDAL returned an unreadable account response.", Problem.UNREADABLE_RESPONSE, error) }
             }
         }
         currentCoroutineContext().ensureActive()
@@ -395,8 +407,8 @@ class TidalClient(
                 "grant_type" to "refresh_token", "refresh_token" to session.refreshToken)) }
         } catch (error: OAuthException) {
             // TIDAL refused the app and not the session. The listener stays signed in, so that a new version can restore access.
-            if (error.code in setOf("invalid_client", "unauthorized_client")) throw ServiceException(401, "TIDAL no longer accepts this version of OpenTune. Update the app and try again.", Problem.SIGN_IN_CONFIG_REJECTED)
-            throw ServiceException(401, "Your TIDAL session expired. Sign in again.", Problem.SESSION_EXPIRED)
+            if (error.code in setOf("invalid_client", "unauthorized_client")) throw ServiceException(401, "TIDAL no longer accepts this version of OpenTune. Update the app and try again.", Problem.SIGN_IN_CONFIG_REJECTED, error)
+            throw ServiceException(401, "Your TIDAL session expired. Sign in again.", Problem.SESSION_EXPIRED, error)
         }
         tokenSession(response, session).also { saveSession(it, requestGeneration) }.accessToken
     }
@@ -432,7 +444,7 @@ class TidalClient(
             if (method != "GET") sessions.read()?.userId?.let { LibraryFreshness.listChangedBy(path, it) }?.let { onLibraryWritten?.invoke(it) }
             return if (result.second.isBlank()) JSONObject() else try {
                 if (result.second.trimStart().startsWith("[")) JSONObject().put("items", org.json.JSONArray(result.second)) else JSONObject(result.second)
-            } catch (_: Exception) { throw ServiceException(502, "TIDAL returned an unreadable response.", Problem.UNREADABLE_RESPONSE) }
+            } catch (error: Exception) { throw ServiceException(502, "TIDAL returned an unreadable response.", Problem.UNREADABLE_RESPONSE, error) }
         }
         throw ServiceException(401, "Your session could not be renewed.", Problem.SESSION_NOT_RENEWED)
     }
@@ -440,8 +452,10 @@ class TidalClient(
     private fun form(path: String, values: Map<String, String>): JSONObject {
         val body = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
         return http.newCall(Request.Builder().url(authBase + path).post(body).build()).execute().use { response ->
-            val json = try { JSONObject(response.body.string()) } catch (_: Exception) {
-                throw ServiceException(response.code, "TIDAL rejected this sign-in request. Start a new sign-in and try again.", Problem.SIGN_IN_FAILED)
+            val json = try { JSONObject(response.body.string()) } catch (error: Exception) {
+                // The message of a JSON failure can quote the answer, which can hold sign-in values, so the cause names only the kind of the failure.
+                throw ServiceException(response.code, "TIDAL rejected this sign-in request. Start a new sign-in and try again.", Problem.SIGN_IN_FAILED,
+                    IllegalStateException("The sign-in answer is no JSON: ${error.javaClass.simpleName}"))
             }
             if (!response.isSuccessful) throw OAuthException(json.optString("error", "unknown"))
             json
@@ -455,9 +469,11 @@ class TidalClient(
         userId = previous?.userId.orEmpty(), country = previous?.country ?: "US")
 
     /** The sub statuses 4004 and 4005 of TIDAL mean that the asset of a track is missing or not ready. */
+    //noinspection SilentRunCatching: an answer that is no JSON has no sub status, and the 401 that holds it is passed on as it is
     private fun unavailableAsset(body: String): Boolean = runCatching { JSONObject(body).optInt("subStatus") in setOf(4004, 4005) }.getOrDefault(false)
 
-    private class OAuthException(val code: String) : Exception("OAuth authorization failed")
+    // The code of TIDAL, such as invalid_grant, is no secret and names why a sign-in failed.
+    private class OAuthException(val code: String) : Exception("TIDAL refused the sign-in with $code")
     private fun errorMessage(status: Int) = when (status) {
         401 -> "Your TIDAL session expired. Sign in again."
         403 -> "TIDAL did not grant access. Check your subscription, region, and client configuration."

@@ -49,8 +49,8 @@ class WatchControlTest {
         player = model
         compose.runOnIdle { player.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
-        // Android binds the listener a moment after access is given.
-        compose.waitUntil(20_000) { press("who") == app.packageName }
+        // The stand-in sees the player of the app once Android has bound it.
+        companion.connect { it == app.packageName }
     }
 
     @After fun stop() {

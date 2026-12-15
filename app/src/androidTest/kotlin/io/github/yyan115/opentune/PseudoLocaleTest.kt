@@ -318,7 +318,7 @@ class PseudoLocaleTest {
     private fun systemTexts(): Set<String> = buildSet {
         val devices = activity.getSystemService(android.media.AudioManager::class.java).getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
         devices.forEach { it.productName?.toString()?.let(::add) }
-        io.github.yyan115.opentune.playback.EqualizerInfo.read()?.presets?.forEach { add(it.name) }
+        io.github.yyan115.opentune.playback.EqualizerInfo.read {}?.presets?.forEach { add(it.name) }
         add(activity.packageName)
     }
 }

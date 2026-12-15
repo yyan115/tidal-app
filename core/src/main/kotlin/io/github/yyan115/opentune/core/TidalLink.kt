@@ -17,7 +17,10 @@ data class TidalLink(val type: Type, val id: String) {
 
         /** The page that [address] names, or null when it is not a link to a song, album, artist, playlist, mix or video of TIDAL. */
         fun parse(address: String): TidalLink? {
-            val uri = try { URI(address.trim()) } catch (_: URISyntaxException) { return null }
+            val uri = try { URI(address.trim()) } catch (unreadable: URISyntaxException) {
+                //noinspection SilentCatch: text that is no address is no link of TIDAL, and the caller writes a link that it could not open
+                return null
+            }
             if (uri.scheme?.lowercase() != "https" && uri.scheme?.lowercase() != "http") return null
             if (uri.host?.lowercase()?.removePrefix("www.") !in HOSTS) return null
             var parts = uri.path.orEmpty().split('/').filter(String::isNotEmpty)

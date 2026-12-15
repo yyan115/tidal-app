@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.OutputStop
+import io.github.yyan115.opentune.data.openOrLog
+
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,7 +42,7 @@ import io.github.yyan115.opentune.core.*
 @UnstableApi
 @Composable
 fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destination = Destination.Home, initialPlayer: Boolean = false, initialSettings: Boolean = false, initialLyrics: Boolean = false,
-    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}, link: io.github.yyan115.opentune.core.TidalLink? = null, onLinkTaken: () -> Unit = {}) {
+    showDownloadQueue: Boolean = false, onDownloadQueueShown: () -> Unit = {}, showPlayer: Boolean = false, onPlayerShown: () -> Unit = {}, link: io.github.yyan115.opentune.core.TidalLink? = null, onLinkTaken: () -> Unit = {}) {
     // The position changes twice a second. Only the mini player reads it, so the rest of the screen does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -123,6 +126,18 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
             downloadQueue = true
             onDownloadQueueShown()
         }
+    }
+    // A tap on the player notification opens the full player over wherever the app was, while a song is loaded, playing or paused. The queue may
+    // still be on its way from the player when the app starts, so the request is decided once the player has reported it: with nothing loaded the
+    // app stays as it was, and the request ends.
+    LaunchedEffect(showPlayer, state.playback.known) {
+        if (!showPlayer || !state.playback.known) return@LaunchedEffect
+        if (state.playback.track != null) {
+            queue = false; trackMenu = null; detailsTrack = null
+            closeSettings(); downloadQueue = false
+            nowPlaying = true
+        }
+        onPlayerShown()
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
     // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
@@ -326,9 +341,13 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
     // The notice is a dialog, so that it shows over the full player as well.
     val app = context.applicationContext as io.github.yyan115.opentune.OpenTuneApp
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
-    if (outputStopped) AppDialog(onDismissRequest = { app.outputStopped.value = false }, title = { Text(stringResource(R.string.output_not_responding)) },
-        confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = false; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
-        dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = false }) { Text(stringResource(R.string.action_close)) } })
+    outputStopped?.let { stop ->
+        AppDialog(onDismissRequest = { app.outputStopped.value = null },
+            title = { Text(stringResource(if (stop is OutputStop.BitPerfect) R.string.bitperfect_failed_title else R.string.output_not_responding)) },
+            text = if (stop is OutputStop.BitPerfect) ({ Text(stringResource(R.string.bitperfect_failed_text, stop.label)) }) else null,
+            confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = null; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
+            dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = null }) { Text(stringResource(R.string.action_close)) } })
+    }
     // Settings that were restored or kept from before can have bit-perfect output together with what it excludes. The listener decides which stays.
     if (!welcome && !setup && state.settings.usesBitPerfect() && state.settings.changingAudio().isNotEmpty())
         TurnOnBitPerfectDialog(state.settings, onConfirm = { vm.settings { it.withBitPerfect() } }, onCancel = { vm.settings { it.copy(bitPerfect = false) } })
@@ -336,7 +355,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         confirmButton = { DialogDismiss(onClick = { statsInfo = false }) { Text(stringResource(R.string.action_close)) } })
     state.update?.let { found -> AppDialog(onDismissRequest = vm::dismissUpdate, title = { Text(stringResource(R.string.update_title)) },
         text = { Text(stringResource(R.string.update_text, found.version)) },
-        confirmButton = { DialogConfirm(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(found.url))) }; vm.dismissUpdate() }) { Text(stringResource(R.string.update_download)) } },
+        confirmButton = { DialogConfirm(onClick = { context.openOrLog(Intent(Intent.ACTION_VIEW, Uri.parse(found.url)), "release page"); vm.dismissUpdate() }) { Text(stringResource(R.string.update_download)) } },
         dismissButton = { DialogDismiss(onClick = vm::dismissUpdate) { Text(stringResource(R.string.update_later)) } }) }
     detailsTrack?.let { listed -> val track = state.current(listed); SourceDetailsSheet(track.quality.orEmpty(), track, vm) { detailsTrack = null } }
     state.video?.let { video -> VideoPlayerOverlay(video, state.settings.offline, vm::closeVideo) }

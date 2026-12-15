@@ -15,7 +15,7 @@ import java.io.IOException
 import java.io.OutputStream
 
 /** The folder that the listener picked for downloads cannot be written to. It may have been removed, or the access to it may have been withdrawn. */
-class DownloadFolderUnavailableException : IOException("The download folder is not available.")
+class DownloadFolderUnavailableException(cause: Throwable? = null) : IOException("The download folder is not available.", cause)
 
 /**
  * Keeps a finished download as one audio file in the Music/OpenTune folder, where every file manager and music player sees it.
@@ -38,20 +38,26 @@ class DownloadFiles(private val app: OpenTuneApp) {
         app.contentResolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
             it.moveToFirst() && it.getInt(0) and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE != 0
         } ?: false
-    } catch (_: Exception) { false }
+    } catch (error: Exception) {
+        app.debugLog.fault(Fault.DOWNLOAD_FOLDER_UNUSABLE, "folder not writable", error)
+        false
+    }
 
     private suspend fun createInPickedFolder(tree: Uri, name: String, mime: String, write: suspend (OutputStream) -> Unit): Stored {
         val resolver = app.contentResolver
-        val parent = try { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) } catch (_: IllegalArgumentException) { throw DownloadFolderUnavailableException() }
+        val parent = try { DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)) } catch (error: IllegalArgumentException) { throw DownloadFolderUnavailableException(error) }
         // The provider adds a number to a name that is taken, and its own key is read from the address that it returns.
-        val uri = try { DocumentsContract.createDocument(resolver, parent, mime, name) }
-        catch (_: SecurityException) { null } catch (_: IllegalArgumentException) { null } catch (_: java.io.FileNotFoundException) { null } catch (_: UnsupportedOperationException) { null }
+        val uri = try { DocumentsContract.createDocument(resolver, parent, mime, name) } catch (error: Exception) {
+            if (error !is SecurityException && error !is IllegalArgumentException && error !is java.io.FileNotFoundException && error !is UnsupportedOperationException) throw error
+            app.debugLog.fault(Fault.DOWNLOAD_FOLDER_UNUSABLE, "file not created in the picked folder", error)
+            null
+        }
         if (uri == null) throw DownloadFolderUnavailableException()
         try {
             (resolver.openOutputStream(uri, "w") ?: throw IOException("The audio file could not be opened.")).use { write(it) }
             return Stored(uri, DocumentKey.of(uri.toString()))
         } catch (error: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            runCatching { DocumentsContract.deleteDocument(resolver, uri) }.onFailure { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "unfinished file in the picked folder", it) }
             throw error
         }
     }
@@ -70,7 +76,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
             val kept = resolver.query(uri, arrayOf(MediaStore.Audio.Media.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: name
             return Stored(uri, keyOf(kept))
         } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
+            runCatching { resolver.delete(uri, null, null) }.onFailure { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "unfinished file in Music/OpenTune", it) }
             throw error
         }
     }
@@ -94,7 +100,15 @@ class DownloadFiles(private val app: OpenTuneApp) {
         else app.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
     }
 
-    private fun withDownloadFile(uri: Uri, missing: Boolean, action: () -> Boolean): Boolean = try { action() } catch (_: SecurityException) { false } catch (_: java.io.FileNotFoundException) { missing } catch (_: IllegalArgumentException) { missing }
+    /**
+     * Runs [action] on a download file. A file that Android does not let the app touch gives false, and a file that is gone gives [missing]. Both are
+     * written down, as a download that is gone or locked is what a listener reports.
+     */
+    private fun withDownloadFile(uri: Uri, missing: Boolean, action: () -> Boolean): Boolean = try { action() } catch (error: Exception) {
+        val answer = when (error) { is SecurityException -> false; is java.io.FileNotFoundException, is IllegalArgumentException -> missing; else -> throw error }
+        app.debugLog.add(DebugLog.Category.DL, "download file ${if (error is SecurityException) "not accessible" else "missing"}: ${error.javaClass.simpleName}")
+        answer
+    }
 
     companion object {
         const val FOLDER = "Music/OpenTune"

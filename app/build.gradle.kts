@@ -23,6 +23,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A test that stops answering fails after four minutes with its stack, so that it does not hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
+        testInstrumentationRunnerArguments["listener"] = "io.github.yyan115.opentune.DebugLogOnFailure"
     }
     fun signingValue(name: String) = providers.environmentVariable("OPENTUNE_$name")
     val releaseKeyPath = signingValue("KEYSTORE").orNull
@@ -89,6 +90,8 @@ android {
 tasks.named("preBuild") { dependsOn(copyNotices) }
 kotlin { jvmToolchain(21) }
 dependencies {
+    // The rules of this project for the code, such as that no caught error goes unlogged. Lint checks them with its own.
+    lintChecks(project(":lint-rules"))
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

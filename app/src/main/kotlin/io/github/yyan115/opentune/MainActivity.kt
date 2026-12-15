@@ -39,11 +39,14 @@ class MainActivity : ComponentActivity() {
     private var incomingCallback by mutableStateOf<String?>(null)
     private var incomingSearch by mutableStateOf<String?>(null)
     private var incomingDownloadQueue by mutableStateOf(false)
+    private var incomingPlayer by mutableStateOf(false)
     private var incomingLink by mutableStateOf<TidalLink?>(null)
 
     companion object {
         /** An intent with this extra opens the page of the download queue. */
         const val EXTRA_DOWNLOAD_QUEUE = "download_queue"
+        /** An intent with this extra, such as a tap on the player notification, opens the full player while a song is loaded. */
+        const val EXTRA_PLAYER = "player"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
         // An activity that Android builds again, or that is opened from the list of recent apps, does not repeat the tap that opened it first.
         if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
             intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
+            intent.removeExtra(EXTRA_PLAYER)
             if (intent.action == Intent.ACTION_VIEW && intent.dataString?.let(TidalLink::parse) != null) intent.data = null
         }
         // An activity that Android builds again was not opened again.
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
             val queueTrack = remember(model) { { track: io.github.yyan115.opentune.core.Track, next: Boolean -> model.queue(track, next) } }
             OpenTuneTheme(themeId) { CompositionLocalProvider(LocalOfflineMode provides state.settings.offline, LocalNetworkEpoch provides networkEpoch, LocalPlaybackPosition provides model.position, LocalQueueTrack provides queueTrack,
                 LocalAiGate provides remember(state.settings.allowAiContent, model) { AiGate(state.settings.allowAiContent, model::aiContentIsOff) }) { OpenTuneRoot(model, state, showDownloadQueue = incomingDownloadQueue, onDownloadQueueShown = { incomingDownloadQueue = false },
+                    showPlayer = incomingPlayer, onPlayerShown = { incomingPlayer = false },
                     link = incomingLink, onLinkTaken = { incomingLink = null }) } }
         }
     }
@@ -100,12 +105,13 @@ class MainActivity : ComponentActivity() {
     private fun logOpening(incoming: Intent) {
         val link = incoming.dataString?.let(TidalLink::parse)
         (application as OpenTuneApp).debugLog.add(DebugLog.Category.APP, when {
-            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by a voice request"
-            link != null -> "opened with a TIDAL link to ${link.type.name.lowercase()}"
-            incoming.dataString?.let(SignInCallback::supported) == true -> "opened with the answer to a sign-in"
-            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from the download notification"
-            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from the recent apps"
-            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from the launcher"
+            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by voice request"
+            link != null -> "opened by TIDAL link: ${link.type.name.lowercase()}"
+            incoming.dataString?.let(SignInCallback::supported) == true -> "opened by sign-in answer"
+            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from download notification"
+            incoming.getBooleanExtra(EXTRA_PLAYER, false) -> "opened from player notification"
+            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from recent apps"
+            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from launcher"
             else -> "opened from a notification or another app"
         })
     }
@@ -123,6 +129,10 @@ class MainActivity : ComponentActivity() {
         if (incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false)) {
             incomingDownloadQueue = true
             incoming.removeExtra(EXTRA_DOWNLOAD_QUEUE)
+        }
+        if (incoming.getBooleanExtra(EXTRA_PLAYER, false)) {
+            incomingPlayer = true
+            incoming.removeExtra(EXTRA_PLAYER)
         }
         setIntent(incoming)
     }

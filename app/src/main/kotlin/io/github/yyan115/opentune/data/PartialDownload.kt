@@ -1,0 +1,59 @@
+package io.github.yyan115.opentune.data
+
+import android.content.Context
+import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.core.PartInfo
+import io.github.yyan115.opentune.playback.AudioSources
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * What an interrupted download keeps for its next try, so that it goes on where it stopped: the part of the file that arrived for a song that TIDAL
+ * sends as one file, or the segments and the stream description for a song that TIDAL sends in segments. It also keeps the percentage, so that the
+ * queue shows it while the download waits for its next try. A cancelled or failed download leaves nothing behind.
+ */
+@UnstableApi
+class PartialDownload(private val app: OpenTuneApp, private val trackId: String) {
+    private val directory = File(app.filesDir, "downloads").apply { mkdirs() }
+    private val name = AudioSources.safeId(trackId)
+
+    /** The part of a file that arrived. */
+    val part = File(directory, "$name.part")
+    /** What the part belongs to: the quality that TIDAL sent and the length of the whole file. */
+    private val partInfo = File(directory, "$name.part.json")
+
+    /** What [part] belongs to, or null when no part is kept. */
+    fun partOf(): PartInfo? {
+        if (!part.exists() || !partInfo.exists()) return null
+        val json = JSONObject(partInfo.readText())
+        return PartInfo(json.getString("quality"), json.optLong("length", -1))
+    }
+
+    fun describePart(info: PartInfo) =
+        partInfo.writeText(JSONObject().put("quality", info.quality).put("length", info.length).toString())
+
+    fun dropPart() { part.delete(); partInfo.delete() }
+
+    /** Whether the segments of an earlier try for [requested] quality are kept, with the description of their stream. */
+    fun hasSegments(requested: String): Boolean = app.sources.offlineFile(trackId).exists() && app.sources.requestedQuality(trackId) == requested
+
+    /** Removes the segments of an earlier try and the description of their stream. */
+    fun dropSegments() {
+        if (app.sources.offlineFile(trackId).exists()) app.sources.removeOffline(trackId)
+    }
+
+    /** Removes everything that a try kept, and its percentage. */
+    fun drop() { dropPart(); dropSegments(); forgetProgress(app, trackId) }
+
+    companion object {
+        private fun store(context: Context) = context.getSharedPreferences("download_progress", Context.MODE_PRIVATE)
+
+        /** The percentage that a download reached before it stopped, or 0. */
+        fun progress(context: Context, trackId: String): Int = store(context).getInt(trackId, 0)
+
+        fun keepProgress(context: Context, trackId: String, percent: Int) = store(context).edit().putInt(trackId, percent).apply()
+
+        fun forgetProgress(context: Context, trackId: String) = store(context).edit().remove(trackId).apply()
+    }
+}

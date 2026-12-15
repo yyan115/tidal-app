@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.ui
 
 import io.github.yyan115.opentune.downloadErrorText
+import io.github.yyan115.opentune.data.openOrLog
 import androidx.compose.ui.res.pluralStringResource
 import io.github.yyan115.opentune.R
 import androidx.compose.ui.res.stringResource
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -231,9 +233,25 @@ fun LibraryScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onNew
     // The refresh is also an action of the list for screen readers and switch access, which cannot pull.
     val refresh = { if (online) { vm.sync(); if (filter == 4) pages.load(mixes, force = true) } }
     val refreshLabel = stringResource(R.string.library_refresh)
+    val list = rememberLazyListState()
+    // The bubble of the scrollbar names the part of the list by what the list is sorted by: the letter of a title or an artist, or the month a
+    // song was saved. A list in the order of TIDAL, such as albums, has no such parts.
+    val savedById = remember(state.favorites) { state.favorites.associateBy(Track::id) }
+    val albumsById = remember(state.albums) { state.albums.associateBy(Release::id) }
+    val titlesByKey = remember(state.artists, state.playlists, state.localPlaylists, state.folders) {
+        state.artists.associate { "artist:${it.id}" to it.title } +
+            (state.playlists + state.folders.values.flatten() + state.localPlaylists.map(::deviceRelease)).associate { "${it.type}:${it.id}" to it.title }
+    }
+    fun partOf(key: Any): String? = when (filter) {
+        0 -> savedById[key]?.let { track -> when (sort) { LibrarySort.Recent -> ListPosition.month(track.addedAt); LibrarySort.Title -> ListPosition.letter(track.title); LibrarySort.Artist -> ListPosition.letter(track.artist) } }
+        1 -> albumsById[key.toString().substringBefore(':')]?.let { album -> when (sort) { LibrarySort.Recent -> null; LibrarySort.Title -> ListPosition.letter(album.title); LibrarySort.Artist -> ListPosition.letter(album.artist) } }
+        2, 3 -> titlesByKey[key]?.let(ListPosition::letter)
+        else -> null
+    }
     PullToRefreshBox(isRefreshing = state.syncing, onRefresh = refresh,
         modifier = Modifier.fillMaxSize().semantics { customActions = listOf(CustomAccessibilityAction(refreshLabel) { refresh(); true }) }) {
-    LazyColumn(Modifier.fillMaxSize().testTag("library-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+    FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::partOf)
+    LazyColumn(Modifier.fillMaxSize().testTag("library-list"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Spacer(Modifier.height(8.dp)) }
         item { LazyRow(modifier = Modifier.testTag("library-filters"), state = filters, contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             itemsIndexed(libraryTabs) { index, label -> FilterTab(filter == index, { onFilter(index) }, label) }
@@ -337,8 +355,15 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
     val release = state.detail ?: return
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
-    LazyColumn(Modifier.fillMaxSize().testTag("detail-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val list = rememberLazyListState()
+    // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the place of a song in it.
+    Box(Modifier.fillMaxSize()) {
+    FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f)) { key -> key.toString().takeIf { ':' in it }?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" } }
+    LazyColumn(Modifier.fillMaxSize().testTag("detail-list"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+        // The top of the page keeps the width of a phone on a wide screen, so that its title stays under the cover and its buttons do not
+        // span the screen. The songs below use the whole width.
+        item { Column(Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).testTag("detail-header"),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             val size = if (largeText) 120.dp else 248.dp
             if (release.isDevicePlaylist && release.artwork == null) Surface(Modifier.size(size), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Box(contentAlignment = Alignment.Center) { Icon(OpenTuneIcons.PlaylistPlay, null, Modifier.size(size / 4), tint = MaterialTheme.colorScheme.primary) }
@@ -359,11 +384,14 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
         } }
         if (state.detailLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
         state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
+        // An album numbers its tracks in their order on the album. The songs of a playlist or a mix come from many albums, so each shows its cover.
+        val numbered = release.type == ReleaseType.ALBUM
         itemsIndexed(state.detailTracks, key = { index, track -> "$index:${track.id}" }) { index, track -> TrackRow(track, state.playback.track?.id == track.id,
-            { vm.play(state.detailTracks, index, release.title) }, { onMenu(track, index) }, index) }
+            { vm.play(state.detailTracks, index, release.title) }, { onMenu(track, index) }, index.takeIf { numbered }) }
         if (!state.detailLoading && state.detailTracks.isEmpty() && state.error == null) item { EmptyState(OpenTuneIcons.PlaylistPlay, stringResource(R.string.detail_no_tracks), stringResource(R.string.detail_no_tracks_text)) }
         if (state.detailAlbums.isNotEmpty()) item { SectionTitle(stringResource(R.string.label_albums)) }
         items(state.detailAlbums, key = Release::id) { ReleaseRow(it) { vm.open(it) } }
+    }
     }
 }
 
@@ -374,7 +402,10 @@ fun startLogin(context: android.content.Context, vm: MainViewModel) {
     try {
         val pending = vm.beginBrowserLogin()
         CustomTabsIntent.Builder().setShowTitle(true).setShareState(CustomTabsIntent.SHARE_STATE_OFF).build().launchUrl(context, Uri.parse(pending.authorizationUrl))
-    } catch (_: Exception) { vm.notify(context.getString(R.string.login_no_browser)) }
+    } catch (error: Exception) {
+        vm.app.debugLog.fault(io.github.yyan115.opentune.data.Fault.SIGN_IN_FAILED, "browser not opened", error)
+        vm.notify(context.getString(R.string.login_no_browser))
+    }
 }
 
 /** The first Android version on which the visualizer was checked to receive the audio of the player. */
@@ -455,7 +486,7 @@ fun SettingsScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onOp
         item { SettingRow(OpenTuneIcons.Info, stringResource(R.string.settings_version),
             if (AppVersion.isPrerelease(BuildConfig.VERSION_NAME)) stringResource(R.string.settings_version_prerelease, BuildConfig.VERSION_NAME) else BuildConfig.VERSION_NAME) }
         item { SettingRow(OpenTuneIcons.Code, stringResource(R.string.settings_source), "github.com/yyan115/tidal-app", {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/yyan115/tidal-app"))) }
+            context.openOrLog(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/yyan115/tidal-app")), "source code page")
         }) }
         item { SettingRow(OpenTuneIcons.PrivacyTip, stringResource(R.string.settings_privacy), stringResource(R.string.settings_privacy_text)) }
         item { SettingRow(OpenTuneIcons.Log, stringResource(R.string.debug_log), onClick = { onOpenPage(SettingsPage.DebugLog) }, trailing = { Icon(OpenTuneIcons.ChevronRight, null) }) }

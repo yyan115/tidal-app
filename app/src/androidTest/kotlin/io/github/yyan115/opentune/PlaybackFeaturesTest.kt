@@ -89,7 +89,7 @@ class PlaybackFeaturesTest {
     }
 
     @Test fun equalizerCanBeSwitchedOnWhilePlaying() {
-        val info = EqualizerInfo.read()
+        val info = EqualizerInfo.read { throw AssertionError("The equalizer of the emulator could not be read", it) }
         assertNotNull("The emulator should provide the built-in equalizer", info)
         assertTrue(info!!.bands > 0 && info.maxLevel > info.minLevel)
         startPlaying()

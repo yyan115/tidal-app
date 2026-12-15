@@ -10,6 +10,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.*
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +35,48 @@ class HomeContinueCardTest {
         val state = AppState(settings = Settings(welcomeDone = true, offline = true), recent = recent, local = recent)
         compose.setContent { OpenTuneTheme("light") { CompositionLocalProvider(LocalAiGate provides AiGate(aiAllowed)) { ListenScreen(state, model, {}, {}, {}, {}, {}, {}) } } }
         compose.waitForIdle()
+    }
+
+    private val screen = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.DpSize(412.dp, 915.dp))
+
+    /** Shows Home once, at the size that [screen] holds. */
+    private fun showHome() {
+        val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+        val recent = played(marked = emptySet())
+        val state = AppState(settings = Settings(welcomeDone = true, offline = true), recent = recent, local = recent)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(screen.value)) {
+                OpenTuneTheme("light") { CompositionLocalProvider(LocalAiGate provides AiGate(true)) { ListenScreen(state, model, {}, {}, {}, {}, {}, {}) } }
+            }
+        }
+    }
+
+    /**
+     * The cover of the card at a screen of [width] by [height] dp, as shares of the width and the height of the screen. The override reaches a
+     * size by changing the density, so the cover is measured against the screen in pixels, not converted to dp.
+     */
+    private fun cover(width: Int, height: Int): Pair<Float, Float> {
+        compose.runOnIdle { screen.value = androidx.compose.ui.unit.DpSize(width.dp, height.dp) }
+        compose.waitForIdle()
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val bounds = compose.onNodeWithTag("continue-cover").fetchSemanticsNode().boundsInRoot
+        return bounds.width / root.width to bounds.height / root.height
+    }
+
+    // Fixes: Continue listening cover filling the screen on tablets and foldables
+    @Test fun onATabletOrAnOpenFoldableTheCoverLeavesRoomForTheRestOfHome() {
+        showHome()
+        for ((width, height) in listOf(800 to 1280, 1280 to 800, 841 to 701, 673 to 841, 600 to 960)) {
+            val share = cover(width, height).second
+            assertTrue("At $width x $height dp the cover takes ${(share * 100).toInt()}% of the height", share <= 0.35f)
+        }
+    }
+
+    @Test fun onAPhoneHeldUprightTheCoverStillSpansTheScreen() {
+        showHome()
+        for ((width, height) in listOf(360 to 640, 412 to 915)) {
+            assertEquals("At $width x $height dp", (width - 48f) / width, cover(width, height).first, 0.01f)
+        }
     }
 
     @Test fun theCardShowsTheLastTrackWhileAiContentIsAllowed() {

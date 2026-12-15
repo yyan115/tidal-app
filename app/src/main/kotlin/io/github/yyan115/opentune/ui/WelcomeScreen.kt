@@ -27,7 +27,7 @@ fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
             Text(stringResource(R.string.brand_name), Modifier.padding(top = 20.dp), style = AppFonts.title(52, 58), textAlign = TextAlign.Center)
             Text(stringResource(R.string.welcome_tagline), Modifier.padding(top = 12.dp).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            TuneButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp).testTag("welcome-sign-in")) { Text(stringResource(R.string.login_button)) }
+            TuneButton(onClick = onSignIn, modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 52.dp).testTag("welcome-sign-in")) { Text(stringResource(R.string.login_button)) }
             TextButton(onClick = onLocalOnly, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp).testTag("welcome-local")) { Text(stringResource(R.string.welcome_local)) }
             // One sentence for each line, both in the largest size at which the longer one fits.
             WelcomeNote(listOf(stringResource(R.string.welcome_note), stringResource(R.string.welcome_risk)), Modifier.padding(top = 16.dp))

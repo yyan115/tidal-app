@@ -61,6 +61,7 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
                         }
                     }
                 } catch (error: Exception) {
+                    //noinspection SilentCatch: the failure is passed on to the player by maybeThrowSourceInfoRefreshError, which writes it to the log
                     handler.post { if (scope === owner) failure = IOException(error.message ?: "The audio could not be loaded.", error) }
                 }
             }

@@ -40,6 +40,7 @@ class BitPerfectOutputTest {
         override fun playing() = Dac(1, "Made up")
         override fun offered(dac: Dac) = listOf(format)
         override fun prefer(dac: Dac, format: DacFormat) = true
+        override fun preferred(dac: Dac) = format
         override fun clear(dac: Dac) = Unit
     }
 
@@ -51,7 +52,7 @@ class BitPerfectOutputTest {
             runCatching {
                 val base = AudioTrackAudioOutputProvider.Builder(context).build()
                 val control = BitPerfectControl(MadeUpDac(DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO))) { true }
-                val provider = BitPerfectOutputProvider(base, { control }) { out, _, _ -> opened = out }
+                val provider = BitPerfectOutputProvider(base, { control }, { opened = it.encoding })
                 val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(encoding).setChannelCount(2).setSampleRate(rate).build()
                 val config = provider.getOutputConfig(AudioOutputProvider.FormatConfig.Builder(format).setEnableHighResolutionPcmOutput(true).build())
                 val output: AudioOutput = provider.getAudioOutput(config)

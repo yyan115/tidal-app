@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.data.logFault
 import io.github.yyan115.opentune.playback.EqualizerInfo
 import kotlinx.coroutines.delay
 
@@ -66,7 +67,8 @@ private const val VISIBLE_ENTRIES = 4.5f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: () -> Unit) {
-    val info = remember { EqualizerInfo.read() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val info = remember { EqualizerInfo.read { context.logFault(io.github.yyan115.opentune.data.Fault.EQUALIZER_FAILED, "bands not read", it) } }
     AppSheet(onDismissRequest = onClose) {
         Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.eq_title), style = MaterialTheme.typography.headlineSmall)
