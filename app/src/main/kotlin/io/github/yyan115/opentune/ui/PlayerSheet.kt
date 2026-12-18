@@ -45,6 +45,9 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     /** Moves the player to open or closed, so that a button or the Back key opens and closes it with the same motion. */
     fun moveTo(open: Boolean) = moveTo(if (open) 1f else 0f, 0f)
 
+    /** Opens the player without a motion, for an app that opens with it. */
+    fun openAtOnce() { animation?.cancel(); target = 1f; progress = 1f }
+
     private fun moveTo(to: Float, velocity: Float) {
         target = to
         animation?.cancel()

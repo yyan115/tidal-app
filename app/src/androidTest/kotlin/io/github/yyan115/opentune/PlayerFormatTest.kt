@@ -24,7 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(AndroidJUnit4::class)
 class PlayerFormatTest {
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -1) val tidal = FakeTidal()
+    @get:Rule(order = -2) val tidal = FakeTidal()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]

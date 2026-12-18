@@ -52,9 +52,9 @@ class BitPerfectControlTest {
 
     @Test fun leavesNothingAskedWhenTheDeviceHasNoFormatForTheSong() {
         val port = port().apply { asked[dac.id] = formats[0] }
-        assertEquals(BitPerfectRequest.Unavailable(dac), control(port).request(48_000, stereo, 16))
+        assertEquals(BitPerfectRequest.Unavailable(dac, 16, 48_000), control(port).request(48_000, stereo, 16))
         assertEquals(emptyMap<Int, DacFormat>(), port.asked)
-        assertTrue(notes.toString(), "bit-perfect unavailable: no 16-bit 48 kHz format on DAC, using mixer" in notes)
+        assertTrue(notes.toString(), "bit-perfect unavailable: no 16-bit 48 kHz format on DAC" in notes)
     }
 
     @Test fun leavesNothingAskedWhileTheSettingIsOffOrNoUsbDevicePlays() {

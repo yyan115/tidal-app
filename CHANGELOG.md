@@ -4,9 +4,21 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Message when the USB DAC has no bit-perfect format for a song
+
+### Changed
+
+- Track number beside the cover in playlist and mix rows
+
 ### Fixed
 
 - Crash with thousands of songs in the download queue
+- Songs playing through the Android mixer while Bit-perfect USB output is on
+- Scrollbar missing on mixes and artist radios opened from Home
+- Main screen showing before the full player after a tap on the player notification
+- Text cursor handle of the search field staying on top of a playing video
 
 ## [0.8.4] - 2026-12-15
 

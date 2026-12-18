@@ -1,0 +1,24 @@
+package io.github.yyan115.opentune
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The rules of a device test prepare the app: a fake TIDAL has to be in place before the screen starts. JUnit runs rules of the same order in an order
+ * that it does not promise, so a test of two such rules passes on one run and fails on the next. Every rule of a class has an order of its own.
+ */
+class DeviceTestRuleOrderTest {
+    private val rule = Regex("""@get:Rule(?:\(order = (-?\d+)\))?""")
+
+    @Test fun noTwoRulesOfADeviceTestShareAnOrder() {
+        val files = File("src/androidTest/kotlin").walkTopDown().filter { it.extension == "kt" }.toList()
+        assertTrue("Only ${files.size} files found", files.size >= 100)
+        val shared = files.mapNotNull { file ->
+            // A rule without an order has the order -1.
+            val orders = rule.findAll(file.readText()).map { it.groupValues[1].ifEmpty { "-1" }.toInt() }.toList()
+            orders.groupingBy { it }.eachCount().filter { it.value > 1 }.keys.takeIf { it.isNotEmpty() }?.let { "${file.name}: $it" }
+        }
+        assertTrue("These classes have rules that share an order: $shared", shared.isEmpty())
+    }
+}

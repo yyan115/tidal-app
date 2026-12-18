@@ -383,10 +383,10 @@ fun DetailScreen(state: AppState, vm: MainViewModel, onMenu: (Track, Int) -> Uni
         } }
         if (state.detailLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
         state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
-        // An album numbers its tracks in their order on the album. The songs of a playlist or a mix come from many albums, so each shows its cover.
-        val numbered = release.type == ReleaseType.ALBUM
+        // Every row has its place in the list. The songs of a playlist or a mix come from many albums, so each shows its cover as well.
+        val covers = release.type != ReleaseType.ALBUM
         itemsIndexed(state.detailTracks, key = { index, track -> "$index:${track.id}" }) { index, track -> TrackRow(track, state.playback.track?.id == track.id,
-            { vm.play(state.detailTracks, index, release.title) }, { onMenu(track, index) }, index.takeIf { numbered }) }
+            { vm.play(state.detailTracks, index, release.title) }, { onMenu(track, index) }, index, cover = covers) }
         if (!state.detailLoading && state.detailTracks.isEmpty() && state.error == null) item { EmptyState(OpenTuneIcons.PlaylistPlay, stringResource(R.string.detail_no_tracks), stringResource(R.string.detail_no_tracks_text)) }
         if (state.detailAlbums.isNotEmpty()) item { SectionTitle(stringResource(R.string.label_albums)) }
         items(state.detailAlbums, key = Release::id) { ReleaseRow(it) { vm.open(it) } }

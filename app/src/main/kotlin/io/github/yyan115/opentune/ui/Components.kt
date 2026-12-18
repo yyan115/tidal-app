@@ -303,26 +303,30 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/** A track in a list. Swiping the row to the right queues the track, unless [swipeToQueue] is false or the app gives no queue action. */
+/**
+ * A track in a list. [index] gives the row its place in the list as a number, and [cover] shows the cover of the song: a row of an album has the number, a
+ * row of a playlist or a mix has the number and the cover, and any other row has the cover. Swiping the row to the right queues the track, unless
+ * [swipeToQueue] is false or the app gives no queue action.
+ */
 @Composable
-fun TrackRow(track: Track, playing: Boolean = false, onPlay: () -> Unit, onMenu: () -> Unit, index: Int? = null, swipeToQueue: Boolean = true) {
+fun TrackRow(track: Track, playing: Boolean = false, onPlay: () -> Unit, onMenu: () -> Unit, index: Int? = null, cover: Boolean = index == null, swipeToQueue: Boolean = true) {
     // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its menu stays, because saving and sharing still work.
     val gate = LocalAiGate.current
-    if (AiContent.blocked(track, gate.allowed)) { TrackRowContent(track, false, gate.onBlocked, onMenu, index, blocked = true); return }
+    if (AiContent.blocked(track, gate.allowed)) { TrackRowContent(track, false, gate.onBlocked, onMenu, index, cover, blocked = true); return }
     val queue = LocalQueueTrack.current
-    if (!swipeToQueue || queue == null) { TrackRowContent(track, playing, onPlay, onMenu, index); return }
-    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = { queue(track, false) }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index) }
+    if (!swipeToQueue || queue == null) { TrackRowContent(track, playing, onPlay, onMenu, index, cover); return }
+    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = { queue(track, false) }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, cover) }
 }
 
 @Composable
-private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, index: Int?, blocked: Boolean = false) {
+private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, index: Int?, cover: Boolean, blocked: Boolean = false) {
     // The menu button keeps its full strength, because it still works.
     val grey = if (blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).notAvailableIf(blocked, stringResource(R.string.notify_ai_off)).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (index != null) Text("%02d".format(index + 1), grey.widthIn(min = 32.dp), fontFamily = AppFonts.mono, fontSize = 10.sp,
             color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        else TrackArtwork(track, null, grey.size(48.dp).testTag("track-artwork"))
+        if (cover) TrackArtwork(track, null, grey.size(48.dp).testTag("track-artwork"))
         Column(grey.weight(1f).padding(horizontal = 14.dp)) {
             TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
