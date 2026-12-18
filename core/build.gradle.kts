@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
-    alias(libs.plugins.pitest)
     // The rules of failures of lint-rules hold here too: a failure is passed on with its cause, so that the app can write it to its log.
     alias(libs.plugins.android.lint)
 }
@@ -9,7 +8,9 @@ lint {
     abortOnError = true
     checkTestSources = false
 }
+val pitest: Configuration by configurations.creating
 dependencies {
+    pitest(libs.pitest)
     lintChecks(project(":lint-rules"))
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
@@ -24,16 +25,36 @@ tasks.test { testLogging { events("failed", "skipped") } }
 // Mutation testing: `./gradlew :core:pitest` changes the code in small ways, such as turning a comparison round or removing a call, and runs the tests on each change.
 // A change that no test notices is a fault that the tests would let through. The share of changes that the tests notice is the mutation score, which says how good
 // the tests are, where code coverage says only which code they run. The report is in core/build/reports/pitest.
-pitest {
-    pitestVersion.set("1.17.0")
-    // The share of changes that the tests notice. It was 68% when this check was added and 70% after the tests of the requests of the client, and it may only go up, so the build fails below it.
-    mutationThreshold.set(71)
-    targetClasses.set(listOf("io.github.yyan115.opentune.core.*"))
-    targetTests.set(listOf("io.github.yyan115.opentune.core.*"))
-    threads.set(2)
-    outputFormats.set(listOf("HTML", "XML"))
-    timestampedReports.set(false)
-    // Kotlin writes checks of its own into the code, and a change to them is not a fault of ours.
-    excludedMethods.set(listOf("hashCode", "equals", "toString", "copy", "component*"))
-    avoidCallsTo.set(listOf("kotlin.jvm.internal", "kotlin.ranges", "kotlin.collections"))
+// The tool runs by itself and not through a plugin of Gradle. The plugin that works with Gradle 9 is only on the Gradle plugin portal, which refuses runners of the CI at times.
+tasks.register<JavaExec>("pitest") {
+    group = "verification"
+    description = "Changes the code in small ways and checks that the tests notice"
+    dependsOn(tasks.testClasses)
+    val tested = sourceSets.test.get().runtimeClasspath
+    val changed = sourceSets.main.get().output.classesDirs
+    val sources = files("src/main/kotlin")
+    val report = layout.buildDirectory.dir("reports/pitest")
+    inputs.files(tested, changed, sources); outputs.dir(report)
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    classpath = pitest
+    mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
+    argumentProviders.add {
+        listOf(
+            "--classPath" to tested.files.joinToString(","),
+            // Only the code of the module is changed, and not its tests.
+            "--mutableCodePaths" to changed.files.joinToString(","),
+            "--sourceDirs" to sources.asPath,
+            "--reportDir" to report.get().asFile.path,
+            "--targetClasses" to "io.github.yyan115.opentune.core.*",
+            "--targetTests" to "io.github.yyan115.opentune.core.*",
+            // The share of changes that the tests notice. It was 68% when this check was added and 70% after the tests of the requests of the client, and it may only go up, so the build fails below it.
+            "--mutationThreshold" to "71",
+            "--threads" to "2",
+            "--outputFormats" to "HTML,XML",
+            "--timestampedReports" to "false",
+            // Kotlin writes checks of its own into the code, and a change to them is not a fault of ours.
+            "--excludedMethods" to "hashCode,equals,toString,copy,component*",
+            "--avoidCallsTo" to "kotlin.jvm.internal,kotlin.ranges,kotlin.collections",
+        ).map { (name, value) -> "$name=$value" }
+    }
 }
