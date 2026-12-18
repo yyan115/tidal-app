@@ -13,6 +13,11 @@ on:
         required: false
         default: '20'
         type: string
+      queues_only:
+        description: Only the long download queues, without the device tests of every version and screen.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -25,6 +30,7 @@ concurrency:
 jobs:
   device:
     name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
+    if: ${{ !inputs.queues_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
