@@ -6,13 +6,14 @@ import io.github.yyan115.opentune.data.Fault
 
 /**
  * Waits for the line of [fault] that the app wrote since [since], a time of the clock, and returns its words. A test of a fault causes it in the
- * real app and reads its line: the app writes every fault, and no test writes one itself, see `FaultCoverageRulesTest`.
+ * real app and reads its line: the app writes every fault, and no test writes one itself, see `FaultCoverageRulesTest`. The app works on its own while a
+ * test runs, and what it does can fail in the same way for another reason. [holds] then names the line that the test caused.
  */
 @UnstableApi
-fun OpenTuneApp.faultLine(fault: Fault, since: Long, timeoutMs: Long = 25_000): String {
+fun OpenTuneApp.faultLine(fault: Fault, since: Long, timeoutMs: Long = 25_000, holds: (String) -> Boolean = { true }): String {
     val end = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < end) {
-        debugLog.entries().lastOrNull { it.at >= since && it.category == DebugLog.Category.ERROR && (it.text == fault.text || it.text.startsWith("${fault.text}: ")) }
+        debugLog.entries().lastOrNull { it.at >= since && it.category == DebugLog.Category.ERROR && (it.text == fault.text || it.text.startsWith("${fault.text}: ")) && holds(it.text) }
             ?.let { return it.text }
         Thread.sleep(100)
     }
