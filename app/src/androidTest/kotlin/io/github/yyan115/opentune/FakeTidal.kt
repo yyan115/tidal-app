@@ -31,7 +31,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val playlists = CopyOnWriteArrayList<String>()
 
     /** Every request that arrived, as `METHOD path?query`. [logs] says which ones a test of many requests keeps. */
-    val log: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
+    val log = CopyOnWriteArrayList<String>()
     @Volatile var logs: (path: String) -> Boolean = { true }
 
     /** The bodies of the requests that carry a form, in the order of arrival, as `path` to form text. */

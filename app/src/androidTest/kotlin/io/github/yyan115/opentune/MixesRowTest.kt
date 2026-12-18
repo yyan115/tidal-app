@@ -52,7 +52,10 @@ class MixesRowTest {
 
     private fun everyCardShows(count: Int) {
         mixes = count
-        screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }; pages.load(PageRoute.ForYou, force = true) }
+        screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) } }
+        // Home loads the page by itself when it opens, and a load that runs is not started again. The page with this number of mixes is asked for after it.
+        screen.waitUntil(20_000) { pages.state.value[PageRoute.ForYou.key]?.loading == false }
+        screen.runOnIdle { pages.load(PageRoute.ForYou, force = true) }
         screen.waitUntil(20_000) { (pages.state.value[PageRoute.ForYou.key]?.page?.modules?.singleOrNull() as? CarouselModule)?.items?.size == count }
         val home = androidx.compose.ui.test.hasTestTag("home-list")
         val row = androidx.compose.ui.test.hasScrollToIndexAction() and androidx.compose.ui.test.hasAnyChild(androidx.compose.ui.test.hasText("My Mix", substring = true))
