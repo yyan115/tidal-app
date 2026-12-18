@@ -163,6 +163,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val unreadable = ui.value.playback.track?.isFile == true && generateSequence<Throwable>(error) { it.cause }.any { it is java.io.FileNotFoundException || it is SecurityException }
                         val noConnection = !unreadable && PlaybackFailures.isNoConnection(error)
                         ui.update { it.copy(playback = it.playback.copy(noConnection = noConnection, error = when {
+                            // A bit-perfect output that cannot play has its own message, which names the cause. The general line would blame the connection.
+                            app.outputStopped.value != null -> null
                             unreadable -> app.getString(R.string.error_file_unreadable)
                             noConnection -> app.getString(R.string.error_no_connection)
                             cause is ServiceException || cause is ProtectedStreamException -> app.problemText(cause)

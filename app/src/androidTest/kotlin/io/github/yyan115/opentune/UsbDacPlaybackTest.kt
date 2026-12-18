@@ -126,6 +126,7 @@ class UsbDacPlaybackTest {
         assertNull("A song that the DAC does not take leaves no bit-perfect setting", preferredRate())
         val log = lines().joinToString("\n")
         assertEquals(log, 1, logged(Fault.BIT_PERFECT_UNAVAILABLE.text))
+        assertNull("The player blames nothing else, such as the connection", model.state.value.playback.error)
         assertEquals("No output opened for the song:\n$log", 0, logged("output opened in "))
         compose.onNode(hasText("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC."), useUnmergedTree = true).assertExists()
     }

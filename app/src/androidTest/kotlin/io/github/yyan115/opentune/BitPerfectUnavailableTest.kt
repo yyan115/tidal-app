@@ -23,6 +23,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -90,6 +91,7 @@ class BitPerfectUnavailableTest {
         compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
         assertTrue(shown("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC."))
         assertFalse("The song is paused", model.state.value.playback.playing)
+        assertNull("The player blames nothing else, such as the connection", model.state.value.playback.error)
         assertEquals("Nothing was sent to the mixer: ${lines()}", 0, lines().count { it.startsWith("output opened in ") })
         assertEquals("One line says why: ${lines()}", 1, lines().count { it == "${Fault.BIT_PERFECT_UNAVAILABLE.text}: no 16-bit 44.1 kHz format on Test DAC" })
         assertEquals("No other try is made: ${lines()}", 0, lines().count { it.startsWith("bit-perfect output reopens") })
@@ -97,6 +99,7 @@ class BitPerfectUnavailableTest {
         compose.onNode(hasText("Close") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
+        assertNull(model.state.value.playback.error)
     }
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
