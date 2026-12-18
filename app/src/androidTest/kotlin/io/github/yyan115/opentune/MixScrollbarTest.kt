@@ -61,10 +61,12 @@ class MixScrollbarTest {
         val place = compose.onAllNodes(hasText("", substring = true) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("fast-scroll-label")), useUnmergedTree = true).fetchSemanticsNodes()
             .single().config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text.toInt()
         assertTrue("The bubble names a song in the middle of the list: $place", place in 25..60)
-        // The number in the bubble is the number of the first row that can be read: more than half of it lies below the top of the list.
+        // The bubble names the first row that can be read: the middle of that row lies below the top of the list, and the middle of the row before it
+        // above the top. Each place may be off by the rounding of a pixel.
         val top = compose.onNodeWithTag("page-list").fetchSemanticsNode().boundsInRoot.top
-        val first = (1..83).first { number -> compose.onAllNodes(hasText("%02d".format(number)), useUnmergedTree = true).fetchSemanticsNodes().any { it.positionInRoot.y + it.size.height / 2 >= top } }
-        assertEquals("The bubble and the first row that can be read", first, place)
+        fun middle(number: Int) = compose.onAllNodes(hasText("%02d".format(number)), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.let { it.positionInRoot.y + it.size.height / 2f }
+        assertTrue("Song $place is the first that can be read: its middle is at ${middle(place)} and the list starts at $top", middle(place)!! >= top - 2)
+        assertTrue("Song ${place - 1} cannot be read: its middle is at ${middle(place - 1)} and the list starts at $top", (middle(place - 1) ?: 0f) <= top + 2)
         compose.onNodeWithTag("fast-scroll-thumb").performTouchInput { moveBy(Offset(0f, height)); up() }
         compose.waitForIdle()
         assertTrue("The end of the bar is the end of the list", shown("Radio song 83"))
