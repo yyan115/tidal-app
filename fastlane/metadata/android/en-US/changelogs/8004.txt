@@ -1,0 +1,11 @@
+- Scrollbar on long lists
+- Artist names under each mix
+- Message when a USB DAC stops responding in bit-perfect mode
+
+- Song covers in playlist rows
+- All mixes from TIDAL under My Mixes
+- Player notification opens the full player while a song is loaded
+- More detail and millisecond times in the debug log
+
+- Android Auto playing only the selected song of a playlist or Tracks
+- Short pause in playback when Bit-perfect USB output is turned on or off without a USB DAC
