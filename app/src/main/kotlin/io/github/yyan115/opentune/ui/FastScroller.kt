@@ -51,7 +51,7 @@ import kotlin.math.roundToInt
 /**
  * The scrollbar of a long list. It shows while the list scrolls and fades [HIDE_AFTER_MS] after the list stops, and only on a list that is at
  * least [MIN_SCREENS] screens long. Its thumb can be dragged, and while it is dragged a bubble beside it names where the list stands, as [label]
- * gives it for the key of the first row that shows: the first letter of a title or a month. A screen reader finds it as a slider.
+ * gives it for the key of the first row that can be read: the first letter of a title or a month. A screen reader finds it as a slider.
  */
 @Composable
 fun FastScroller(state: LazyListState, modifier: Modifier = Modifier, label: (Any) -> String? = { null }) {
@@ -126,7 +126,8 @@ data class ListPosition(val long: Boolean, val fraction: Float, val firstKey: An
 
         fun of(state: LazyListState): ListPosition = of(state.layoutInfo.totalItemsCount, state.layoutInfo.viewportSize.height,
             state.layoutInfo.visibleItemsInfo.map { it.size }, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset,
-            state.layoutInfo.visibleItemsInfo.firstOrNull()?.key)
+            // A row that is more than half above the list cannot be read, so the bubble names the one below it.
+            state.layoutInfo.run { (visibleItemsInfo.firstOrNull { it.offset + it.size / 2 >= viewportStartOffset } ?: visibleItemsInfo.lastOrNull())?.key })
 
         /** [sizes] are the heights of the rows that show, [first] the row at the top and [offset] how far it is scrolled out of view. */
         fun of(total: Int, viewport: Int, sizes: List<Int>, first: Int, offset: Int, firstKey: Any?): ListPosition {
