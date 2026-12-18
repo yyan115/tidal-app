@@ -19,6 +19,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Scrollbar missing on mixes and artist radios opened from Home
 - Main screen showing before the full player after a tap on the player notification
 - Text cursor handle of the search field staying on top of a playing video
+- Crash while playing a damaged song file on Android 17
 
 ## [0.8.4] - 2026-12-15
 

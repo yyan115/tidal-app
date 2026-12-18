@@ -29,6 +29,9 @@ import java.nio.ByteOrder
  * of such a stream are therefore held back and checked by a [StreamGuard] before anything reaches the speaker. When they do not fit, nothing is
  * played, the phone is marked in [policy], and the player starts the song again without asking for float samples.
  *
+ * Every buffer is copied before the output below gets it. The memory of a buffer belongs to the decoder, which takes it back when it is flushed, as after
+ * a damaged frame. An output that still held the rest of such a buffer read memory that was gone, and the app crashed.
+ *
  * The output also lets the visualizer see the audio that arrives.
  */
 @UnstableApi
@@ -41,12 +44,10 @@ class OutputSink(
     private val tap = SpectrumTap()
     private var current: AudioSink = integer
     private var playing = false
-    // A buffer that the output did not take in full arrives again, and the visualizer must see it once.
-    private var bufferSeen = false
     // The renderer says before it configures a stream whether it asked the decoder for float samples.
     @Volatile private var floatExpected = false
     private var guard: StreamGuard? = null
-    // Buffers that wait for the verdict of the guard, and then for the output to take them.
+    // Copies of buffers that wait for the verdict of the guard, or for the output to take them.
     private class Held(val data: ByteBuffer, val presentationUs: Long, val accessUnits: Int) { var seen = false }
     private val held = ArrayDeque<Held>()
     private var verdict: StreamGuard.Verdict = StreamGuard.Verdict.Ok
@@ -74,7 +75,6 @@ class OutputSink(
         guard = if (floatExpected && current === float) StreamGuard(frameBytes(format), format.sampleRate, format.pcmEncoding == C.ENCODING_PCM_FLOAT) else null
         verdict = if (guard == null) StreamGuard.Verdict.Ok else StreamGuard.Verdict.Pending
         tap.configure(format)
-        bufferSeen = false
         configured(sourceBits, format.pcmEncoding)
         current.configure(audioSinkConfig)
     }
@@ -83,19 +83,28 @@ class OutputSink(
         if (dropping) { buffer.position(buffer.limit()); return true }
         val checking = guard
         if (checking != null && verdict == StreamGuard.Verdict.Pending) {
-            // The buffer waits here. It is a copy, because the decoder reuses its own, and the output accepts only little-endian buffers.
-            val copy = ByteBuffer.allocate(buffer.remaining()).order(ByteOrder.LITTLE_ENDIAN).also { it.put(buffer.duplicate()); it.flip() }
-            buffer.position(buffer.limit())
-            held += Held(copy, presentationTimeUs, encodedAccessUnitCount)
+            val copy = hold(buffer, presentationTimeUs, encodedAccessUnitCount)
             decide(checking.add(copy.remaining(), presentationTimeUs, floatSamples(copy)))
             return true
         }
+        // One buffer waits at most. The decoder keeps the next one until the output took it.
         if (!deliverHeld()) return false
-        if (!bufferSeen) tap.accept(buffer)
-        val handled = current.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-        bufferSeen = !handled
-        return handled
+        hold(buffer, presentationTimeUs, encodedAccessUnitCount)
+        deliverHeld()
+        return true
     }
+
+    /** Takes the whole buffer over as a copy, in the little-endian order that the output accepts. */
+    private fun hold(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): ByteBuffer {
+        val size = buffer.remaining()
+        val copy = (spare?.takeIf { it.capacity() >= size } ?: ByteBuffer.allocateDirect(size)).also { spare = null }
+        copy.clear(); copy.order(ByteOrder.LITTLE_ENDIAN); copy.put(buffer.duplicate()); copy.flip()
+        buffer.position(buffer.limit())
+        held += Held(copy, presentationTimeUs, encodedAccessUnitCount)
+        return copy
+    }
+    // The memory of the copy that was played last, for the next one.
+    private var spare: ByteBuffer? = null
 
     private fun decide(next: StreamGuard.Verdict) {
         verdict = next
@@ -113,6 +122,7 @@ class OutputSink(
             if (!next.seen) { tap.accept(next.data); next.seen = true }
             if (!current.handleBuffer(next.data, next.presentationUs, next.accessUnits)) return false
             held.removeFirst()
+            spare = next.data
         }
         return true
     }
@@ -126,12 +136,12 @@ class OutputSink(
     override fun play() { playing = true; current.play() }
     override fun pause() { playing = false; current.pause() }
     override fun flush() {
-        bufferSeen = false; held.clear(); dropping = false
+        held.clear(); dropping = false
         // A seek moves the time of the buffers. What the guard saw before it cannot be compared with what comes after.
         guard?.discontinuity()
         outputs.forEach { it.flush() }
     }
-    override fun reset() { bufferSeen = false; held.clear(); dropping = false; guard = null; verdict = StreamGuard.Verdict.Ok; outputs.forEach { it.reset() } }
+    override fun reset() { held.clear(); dropping = false; guard = null; verdict = StreamGuard.Verdict.Ok; outputs.forEach { it.reset() } }
     override fun release() { outputs.forEach { it.release() } }
 
     // What the renderer asks before it configures a stream is answered by the output that the stream will use.
@@ -145,8 +155,13 @@ class OutputSink(
     override fun handleDiscontinuity() { guard?.discontinuity(); current.handleDiscontinuity() }
     override fun playToEndOfStream() {
         // A short stream ends before the guard decided. Without proof of a fault it plays.
-        if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
-        deliverHeld()
+        try {
+            if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
+            deliverHeld()
+        } catch (error: AudioSink.InitializationException) {
+            // The player expects only a failed write at the end of a stream, and an output can open this late for a short one.
+            throw AudioSink.WriteException(error.audioTrackState, error.format, error.isRecoverable).apply { initCause(error) }
+        }
         if (held.isEmpty()) current.playToEndOfStream()
     }
     override fun isEnded() = held.isEmpty() && current.isEnded
