@@ -10,6 +10,7 @@ SCRIPT = pathlib.Path(__file__).with_name("gradle_with_retry.sh")
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
 NOT_FOUND = "Plugin [id: 'org.jetbrains.kotlin.android', version: '2.4.21', apply: false] was not found in any of the following sources:"
 REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received status code 429 from server: Too Many Requests"
+WRAPPER = "Exception in thread main java.io.IOException: Downloading from https://services.gradle.org/distributions/gradle-9.9.4-bin.zip failed: timeout (10000ms)"
 NETWORK = "Could not GET 'https://maven-central.storage-download.googleapis.com/maven2/x.pom'. The server may not support the client's requested TLS protocol versions"
 
 
@@ -34,6 +35,7 @@ case "$what" in
   refused) echo "{REFUSED}"; exit 1 ;;
   notfound) echo "{NOT_FOUND}"; exit 1 ;;
   network) echo "{NETWORK}"; exit 1 ;;
+  wrapper) echo "{WRAPPER}"; exit 1 ;;
   failed) echo "SomeTest > aTest FAILED"; exit 7 ;;
 esac
 """, encoding="utf-8")
@@ -63,6 +65,11 @@ esac
 
     def test_a_download_that_failed_on_the_network_is_tried_again(self):
         code, calls, _ = self.run_script("network ok")
+        self.assertEqual(0, code)
+        self.assertEqual(2, len(calls))
+
+    def test_a_download_of_gradle_itself_that_failed_is_tried_again(self):
+        code, calls, _ = self.run_script("wrapper ok")
         self.assertEqual(0, code)
         self.assertEqual(2, len(calls))
 
