@@ -70,19 +70,28 @@ exit 0
         self.assertIn("numShards=2", calls[0])
         self.assertEqual(["0", "1"], results)
 
-    def test_a_part_runs_only_its_shard_and_keeps_the_number_of_shards(self):
+    def test_a_part_runs_once_with_the_filter_of_its_part_and_its_version(self):
         code, calls, results = self.run_script("ok", shards=2, part="2")
         self.assertEqual(0, code)
         self.assertEqual(1, len(calls))
-        self.assertIn("shardIndex=1", calls[0]); self.assertIn("numShards=2", calls[0])
+        self.assertIn("filter=io.github.yyan115.opentune.DeviceTestParts", calls[0])
+        self.assertIn("testPart=2", calls[0]); self.assertIn("testParts=2", calls[0]); self.assertIn("testVersion=29", calls[0])
+        # The shards of the runner would split the tests of the part once more.
+        self.assertNotIn("shardIndex", calls[0]); self.assertNotIn("numShards", calls[0])
         self.assertEqual(["1"], results)
 
-    def test_the_parts_together_run_every_shard_once(self):
-        indexes = []
+    def test_the_parts_together_ask_for_every_part_once(self):
+        asked = []
         for part in ("1", "2", "3"):
             _, calls, _ = self.run_script("ok", shards=3, part=part)
-            indexes += [argument.split("=")[1] for call in calls for argument in call.split() if "shardIndex=" in argument]
-        self.assertEqual(["0", "1", "2"], indexes)
+            asked += [argument.split("=")[1] for call in calls for argument in call.split() if "testPart=" in argument]
+        self.assertEqual(["1", "2", "3"], asked)
+
+    def test_the_gradle_daemon_is_used_only_when_asked(self):
+        _, calls, _ = self.run_script("ok", shards=2, part="1")
+        self.assertIn("--no-daemon", calls[0])
+        _, calls, _ = self.run_script("ok", shards=2, part="1", env={"GRADLE_DAEMON": "1"})
+        self.assertIn("--daemon", calls[0].split()); self.assertNotIn("--no-daemon", calls[0])
 
     def test_a_part_that_does_not_exist_stops_the_run_before_any_test(self):
         for part in ("0", "3", "x"):

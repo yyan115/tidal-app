@@ -3,8 +3,9 @@
 # The tests share one app process. On the small emulator of the CI the app has 16 MB of heap, and what the tests leave behind adds up until a
 # test runs out of memory. A run for each shard of the tests starts with an empty process.
 # Usage: scripts/run_device_tests.sh API [SHARDS [PART]], two shards when the number is left out
-# With PART, a number from 1 to SHARDS, only that shard runs. The checks of a pull request start a job for each part, so the parts of one Android
-# version run at the same time, each on its own emulator.
+# With PART, a number from 1 to SHARDS, only that part runs. The checks of a pull request start a job for each part, so the parts of one Android
+# version run at the same time, each on its own emulator. A part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it,
+# so that the parts take about the same time (see scripts/split_device_tests.py). Without PART, the shards of the test runner split the tests.
 #
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens and the crawler.
@@ -55,11 +56,23 @@ status=0
 for ((shard = first; shard <= last; shard++)); do
   # The screen is set before each shard, so that a shard never starts with what the shard before it left behind.
   set_screen || exit 1
-  "$gradle" --no-daemon :app:connectedDebugAndroidTest "${extra[@]}" \
+  if [ -n "$part" ]; then
+    selection=(-Pandroid.testInstrumentationRunnerArguments.filter=io.github.yyan115.opentune.DeviceTestParts
+      -Pandroid.testInstrumentationRunnerArguments.testPart="$part"
+      -Pandroid.testInstrumentationRunnerArguments.testParts="$shards"
+      -Pandroid.testInstrumentationRunnerArguments.testVersion="$api")
+  else
+    selection=(-Pandroid.testInstrumentationRunnerArguments.numShards="$shards"
+      -Pandroid.testInstrumentationRunnerArguments.shardIndex="$shard")
+  fi
+  # GRADLE_DAEMON=1 uses the Gradle daemon that an earlier build of the same job left running, such as the build that
+  # scripts/build_in_background.sh started while the emulator started.
+  daemon=(--no-daemon)
+  [ "${GRADLE_DAEMON:-}" = "1" ] && daemon=(--daemon)
+  "$gradle" "${daemon[@]}" :app:connectedDebugAndroidTest "${extra[@]}" \
     -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
     -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
-    -Pandroid.testInstrumentationRunnerArguments.numShards="$shards" \
-    -Pandroid.testInstrumentationRunnerArguments.shardIndex="$shard" || status=1
+    "${selection[@]}" || status=1
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
   cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true

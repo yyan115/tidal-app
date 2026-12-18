@@ -4,6 +4,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-15
+
 ### Added
 
 - Scrollbar on long lists

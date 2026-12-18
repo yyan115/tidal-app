@@ -79,8 +79,10 @@ until_player() {
 [ "$(app seed)" = "seeded 3" ] || { echo "The app did not take the songs."; exit 1; }
 adb shell am start -W -a android.media.action.MEDIA_PLAY_FROM_SEARCH -n "$pkg/$code.MainActivity" --es query Outside > /dev/null || exit 1
 if first="$(until_player playing 'Outside Song *')"; then pass "A watch app sees the song that plays"; else fail "A watch app sees the song that plays"; exit 1; fi
-# The buttons of a watch arrive while the app is in the background.
-adb shell input keyevent KEYCODE_HOME
+# The buttons of a watch arrive while the app is in the background. The launcher is opened by its intent and not by the Home key: after an
+# app-switch key Android drops every key that is still waiting when the switch takes longer than half a second, and the headset button below
+# is such a key on a slow emulator.
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null
 
 watch pause > /dev/null
 if until_player paused "$first" > /dev/null; then pass "Pause from a watch app"; else fail "Pause from a watch app"; fi

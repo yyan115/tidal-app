@@ -17,3 +17,7 @@ test-results/
 *.p12
 *.pfx
 __pycache__/
+
+# Results of a local run of scripts/run_device_tests.sh, which the device jobs upload as artifacts
+shard-results/
+build-log/
