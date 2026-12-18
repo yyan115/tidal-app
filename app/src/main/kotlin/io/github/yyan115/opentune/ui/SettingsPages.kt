@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -27,7 +28,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.data.RepeatWindow
 import io.github.yyan115.opentune.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import java.text.DateFormat
 import java.util.Date
 
@@ -64,6 +69,16 @@ fun durationText(milliseconds: Long): String {
     }
 }
 
+private const val SCROLL_TRIES = 30
+
+/** Scrolls until the entry is in view. False when another scroll took over before that. */
+@OptIn(ExperimentalFoundationApi::class)
+private suspend fun BringIntoViewRequester.broughtIntoView(): Boolean = try { bringIntoView(); true } catch (cancelled: CancellationException) {
+    //noinspection SilentCatch: a scroll that another one replaced is no failure, and the caller starts it again
+    currentCoroutineContext().ensureActive()
+    false
+}
+
 /**
  * The fields of a custom time window: days, hours and minutes. A valid time applies at once, and an invalid one leaves the window as it was.
  * The fields stand side by side, and one under the other when the text is large.
@@ -85,16 +100,27 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
     }
     val valid = error == null
     // The entry scrolls into view when it appears, because on a small screen it starts below the options. It does so again while the keyboard
-    // opens and when the line of the error appears, so that the keyboard covers neither the fields nor that line.
+    // opens and when the line of the error has its place, so that the keyboard covers neither the fields nor that line.
     val requester = remember { BringIntoViewRequester() }
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
-    LaunchedEffect(error) { snapshotFlow { keyboard.getBottom(density) }.collect { requester.bringIntoView() } }
+    var height by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { keyboard.getBottom(density) to height }.collectLatest {
+            // The page takes its new height in the frame after the change, and until then the entry counts as in view. The field with the focus
+            // scrolls for itself as well, and of two scrolls the later one cancels the other. So the scroll waits for the layout, and one that was
+            // cancelled starts again.
+            repeat(SCROLL_TRIES) {
+                withFrameNanos { }; withFrameNanos { }
+                if (requester.broughtIntoView()) return@collectLatest
+            }
+        }
+    }
     @Composable fun Field(value: String, onValue: (String) -> Unit, @StringRes label: Int, tag: String, modifier: Modifier) {
         OutlinedTextField(value, { input -> onValue(input.filter(Char::isDigit).take(5)); total()?.let(onChange) }, modifier.testTag(tag), label = { Text(stringResource(label), maxLines = 1) },
             singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     }
-    Column(Modifier.bringIntoViewRequester(requester).fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+    Column(Modifier.bringIntoViewRequester(requester).onSizeChanged { height = it.height }.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
         if (LocalDensity.current.fontScale > 1.3f) {
             Field(days, { days = it }, R.string.repeats_days, "repeats-days", Modifier.fillMaxWidth())
             Field(hours, { hours = it }, R.string.repeats_hours, "repeats-hours", Modifier.fillMaxWidth().padding(top = 8.dp))

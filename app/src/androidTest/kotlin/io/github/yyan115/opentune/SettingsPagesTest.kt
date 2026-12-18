@@ -125,6 +125,7 @@ class SettingsPagesTest {
     /** Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few frames. */
     private fun waitShown(text: String) = compose.waitUntil(5_000) { runCatching { compose.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
 
+    // Fixes: Message under the custom time of Avoid repeats hidden by the keyboard on a small screen
     @Test fun theRangeIsNeverShownAndEachWrongTimeSaysWhy() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()

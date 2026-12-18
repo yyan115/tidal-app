@@ -25,8 +25,8 @@ import org.junit.runners.Parameterized
  * queue, the real job and the screen of the queue, from a fake service on the device into the download folder. The queue may cost the same memory for
  * each song whatever its length: a design that reads the whole queue at every change costs more for each song the longer the queue is.
  *
- * Every check queues all the sizes and downloads the first songs. The runner argument `scaleSongs` is the largest size of which every song is
- * downloaded. The nightly run sets it to the largest size, which takes most of an hour.
+ * Every check queues all the sizes and downloads the first songs. The runner argument `scaleSongs` names the sizes of which every song is downloaded,
+ * such as `500,1000`. The nightly run names all of them, and the largest one takes most of an hour.
  */
 @UnstableApi
 @RunWith(Parameterized::class)
@@ -107,8 +107,8 @@ class DownloadScaleTest(private val size: Int) {
 
     // Fixes: Crash with thousands of songs in the download queue
     @Test fun everySongIsSavedOnceAndInOrderWithinTheMemory() {
-        val largest = InstrumentationRegistry.getArguments().getString("scaleSongs")?.toInt() ?: 8
-        assumeTrue("This size runs in the nightly run", size <= largest)
+        val sizes = InstrumentationRegistry.getArguments().getString("scaleSongs")?.split(",")?.map { it.trim().toInt() } ?: listOf(8)
+        assumeTrue("This size runs in the nightly run", size in sizes)
         download(size) {
             val end = System.currentTimeMillis() + 30_000
             while (app.downloads.list.waiting() > 0 && System.currentTimeMillis() < end) Thread.sleep(50)

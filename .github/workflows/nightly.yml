@@ -101,3 +101,65 @@ jobs:
             app/build/outputs/connected_android_test_additional_output/
             shard-results/
             logcat/
+
+  # Every song of a long download queue, from the fake service into the download folder, at each size of DownloadScaleTest. The checks of a pull request queue the
+  # same sizes and download the first songs only, because the largest one takes most of an hour.
+  large-queues:
+    name: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+        songs:
+          - { name: "500 to 5,000", sizes: "500,1000,5000" }
+          - { name: "10,000", sizes: "10000" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 2048M
+          disk-size: 6G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ matrix.api }}
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            scripts/prepare_emulator.sh
+            scripts/ensure_network.sh
+            adb shell pm disable-user --user 0 com.google.android.gms || true
+            mkdir -p logcat
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}.txt &
+            scripts/gradle_with_retry.sh --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.yyan115.opentune.DownloadScaleTest -Pandroid.testInstrumentationRunnerArguments.scaleSongs=${{ matrix.songs.sizes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=9000000
+            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}.txt | grep ' songs: '
+      - name: Upload device reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: queue-${{ matrix.api }}-${{ strategy.job-index }}-results
+          retention-days: 7
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            logcat/
