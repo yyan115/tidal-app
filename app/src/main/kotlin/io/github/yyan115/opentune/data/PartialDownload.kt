@@ -54,6 +54,9 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
 
         fun keepProgress(context: Context, trackId: String, percent: Int) = store(context).edit().putInt(trackId, percent).apply()
 
+        /** The songs whose download kept something for its next try. */
+        fun kept(context: Context): Set<String> = store(context).all.keys.toSet()
+
         fun forgetProgress(context: Context, trackId: String) = store(context).edit().remove(trackId).apply()
     }
 }

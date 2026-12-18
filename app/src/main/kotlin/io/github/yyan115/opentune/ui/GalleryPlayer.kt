@@ -413,7 +413,7 @@ private fun PlayerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Track) -> Unit) {
     val track = state.playingTrack ?: return
     val downloaded = track.onDevice || state.local.any { it.id == track.id }
-    val pending = state.downloads.any { "track:${track.id}" in it.tags && !it.state.isFinished }
+    val pending = state.playingTrackQueued
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val file = track.isFile
     PlayerAction(if (file) OpenTuneIcons.Device else if (downloaded) OpenTuneIcons.DownloadDone else OpenTuneIcons.Download,

@@ -26,12 +26,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.*
 import io.github.yyan115.opentune.data.DownloadRequests
-import io.github.yyan115.opentune.data.DownloadWorker
+import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackCommands
@@ -49,6 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -86,8 +86,9 @@ data class AppState(
     val signingIn: Boolean = false,
     val pkceLogin: PkceLogin? = null,
     val detail: Release? = null, val detailTracks: List<Track> = emptyList(), val detailAlbums: List<Release> = emptyList(), val detailLoading: Boolean = false,
-    val downloads: List<WorkInfo> = emptyList(), val playback: PlaybackState = PlaybackState(),
-    val downloadTracks: Map<String, Track> = emptyMap(),
+    val downloads: DownloadQueueState = DownloadQueueState(), val playback: PlaybackState = PlaybackState(),
+    /** Whether the song that plays waits for its download or is downloaded now. */
+    val playingTrackQueued: Boolean = false,
     val lyrics: Lyrics? = null, val lyricsStatus: LyricsStatus = LyricsStatus.Idle, val lyricsTrackId: String = "",
     val routes: List<PageRoute> = emptyList(), val artists: List<Release> = emptyList(),
     val credits: CreditsUi? = null, val recentSearches: List<String> = emptyList(), val video: Release? = null,
@@ -135,7 +136,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val favoriteSyncLock = Mutex()
     private var collectionReady = false
     private var updateChecked = false
-    private var wifiOnly = app.settings.state.value.downloadOnWifi
     private val themePreview = MutableStateFlow<String?>(null)
     /** The theme that the picker shows while the listener swipes. It replaces the saved theme until the picker closes. */
     val previewTheme = themePreview.asStateFlow()
@@ -206,11 +206,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ui.update { it.copy(settings = settings) }
             if (!wasOffline && settings.offline) app.http.dispatcher.cancelAll()
             if (wasOffline && !settings.offline && collectionReady) sync()
-            // Downloads that wait follow the switch for mobile data.
-            if (settings.downloadOnWifi != wifiOnly) {
-                wifiOnly = settings.downloadOnWifi
-                viewModelScope.launch(Dispatchers.IO) { DownloadRequests.applyNetworkRule(app, settings.downloadOnWifi) }
-            }
             // The check waits for the first screen to be answered, so a dialog never covers it.
             if (!updateChecked && settings.checkUpdates && !settings.offline && (settings.welcomeDone || ui.value.signedIn)) {
                 updateChecked = true
@@ -218,13 +213,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         } }
         viewModelScope.launch {
-            WorkManager.getInstance(application).getWorkInfosByTagFlow("audio-download").collect { jobs ->
-                val tracks = withContext(Dispatchers.IO) { jobs.mapNotNull { work ->
-                    work.tags.firstOrNull { it.startsWith("track:") }?.removePrefix("track:")?.let { app.library.get(it) }
-                }.associateBy(Track::id) }
-                ui.update { it.copy(downloads = jobs, downloadTracks = tracks) }
+            // The queue can change faster than it is read. Only the newest change is read then, and always the same few rows.
+            combine(app.downloads.list.changes, ui.map { it.playback.track?.id }.distinctUntilChanged()) { revision, playing -> revision to playing }.conflate().collect { (revision, playing) ->
+                val (queue, queued) = withContext(Dispatchers.IO) {
+                    val list = app.downloads.list
+                    DownloadQueueState(list.waiting(), list.failed(), list.next(), list.rows(0, DownloadQueueState.HEAD), revision = revision) to (playing != null && list.waits(playing))
+                }
+                ui.update { it.copy(downloads = queue.copy(transfer = app.downloads.transfer.value), playingTrackQueued = queued) }
             }
         }
+        viewModelScope.launch { app.downloads.transfer.collect { transfer -> ui.update { it.copy(downloads = it.downloads.copy(transfer = transfer)) } } }
         viewModelScope.launch {
             combine(query.debounce(350).distinctUntilChanged(), app.settings.state.map { it.offline }.distinctUntilChanged(),
                 ui.map { it.signedIn }.distinctUntilChanged(), searchRetry) { text, offline, signedIn, _ -> Triple(text, offline, signedIn) }
@@ -688,26 +686,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (track.onDevice || withContext(Dispatchers.IO) { app.library.get(track.id)?.onDevice == true }) { if (!quiet) notify(app.getString(R.string.notify_already_local)); return@launch }
         if (!app.tidal.signedIn) { if (!quiet) notify(app.getString(R.string.notify_download_sign_in)); return@launch }
         if (ui.value.settings.offline) { if (!quiet) notify(app.getString(R.string.notify_download_offline)); return@launch }
-        withContext(Dispatchers.IO) { app.library.save(track) }
-        DownloadRequests.enqueue(app, track, ui.value.settings.downloadOnWifi)
-        if (!quiet) notify(app.getString(if (ui.value.settings.downloadOnWifi && !app.sources.wifi()) R.string.notify_download_queued_wifi else R.string.notify_download_queued))
-    }
-    fun cancelDownload(work: WorkInfo) {
-        val track = ui.value.downloadTracks[trackIdOf(work)]
-        app.debugLog.add(Category.DL, "download cancelled by user", track?.let(DebugLog::song))
-        val stopped = WorkManager.getInstance(app).cancelWorkById(work.id)
-        // A cancelled download leaves nothing behind: the part of its file, its segments and its percentage go once the work has stopped.
-        trackIdOf(work)?.let { id -> viewModelScope.launch(Dispatchers.IO) { dropPartial(id, stopped) } }
+        withContext(Dispatchers.IO) { app.downloads.add(listOf(track)) }
+        if (!quiet) notifyQueued()
     }
 
-    private fun dropPartial(trackId: String, stopped: androidx.work.Operation) {
-        try { stopped.result.get(); io.github.yyan115.opentune.data.PartialDownload(app, trackId).drop() }
-        catch (error: Exception) { app.debugLog.fault(Fault.FILE_DELETE_FAILED, "partial download of a cancelled download", error) }
+    /** Downloads the songs of a whole page. They go into the queue in one step, however many they are. */
+    fun downloadAll(tracks: List<Track>) = viewModelScope.launch {
+        if (tracks.size == 1) { download(tracks.single()); return@launch }
+        val missing = withContext(Dispatchers.IO) {
+            val local = app.library.localTracks().mapTo(HashSet(), Track::id)
+            AiContent.playable(tracks, aiAllowed).filterNot { it.onDevice || it.id in local }
+        }
+        if (missing.isEmpty()) return@launch
+        if (!app.tidal.signedIn) { notify(app.getString(R.string.notify_download_sign_in)); return@launch }
+        if (ui.value.settings.offline) { notify(app.getString(R.string.notify_download_offline)); return@launch }
+        withContext(Dispatchers.IO) { app.downloads.add(missing) }
+        notifyQueued()
+    }
+
+    private fun notifyQueued() =
+        notify(app.getString(if (ui.value.settings.downloadOnWifi && !app.sources.wifi()) R.string.notify_download_queued_wifi else R.string.notify_download_queued))
+
+    /** The rows of the queue of downloads from place [offset] on. */
+    suspend fun downloadRows(offset: Int, limit: Int): List<Download> = withContext(Dispatchers.IO) { app.downloads.list.rows(offset, limit) }
+
+    fun cancelDownload(track: Track) {
+        app.debugLog.add(Category.DL, "download cancelled by user", DebugLog.song(track))
+        viewModelScope.launch(Dispatchers.IO) { app.downloads.cancel(track.id) }
     }
 
     /** Stops every download that waits or runs. Downloads that finished stay on the device, and a failed one stays in the list until it is cleared. */
-    fun cancelAllDownloads() { queuedDownloads(ui.value).filter { !it.state.isFinished }.forEach(::cancelDownload) }
-    fun clearDownloadHistory() { WorkManager.getInstance(app).pruneWork() }
+    fun cancelAllDownloads() {
+        app.debugLog.add(Category.DL, "${ui.value.downloads.waiting} downloads cancelled by user")
+        viewModelScope.launch(Dispatchers.IO) { app.downloads.cancelAll() }
+    }
+    fun clearDownloadHistory() { viewModelScope.launch(Dispatchers.IO) { app.downloads.list.removeFailed() } }
 
     fun removeLocal(track: Track) = viewModelScope.launch {
         try {
@@ -717,7 +730,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else if (player.currentMediaItem?.mediaId == track.id) player.stop()
             }
             withContext(Dispatchers.IO) {
-                dropPartial(track.id, WorkManager.getInstance(app).cancelUniqueWork("download:${track.id}"))
+                app.downloads.cancel(track.id)
                 if (track.localUri?.startsWith("opentune-offline:") == true) app.sources.removeOffline(track.id)
                 // The file of a download lies in the download folder. A file that Android does not let the app remove stays, and the track leaves the library.
                 else if (track.isDownload && track.localUri != null) app.downloadFiles.delete(Uri.parse(track.localUri))

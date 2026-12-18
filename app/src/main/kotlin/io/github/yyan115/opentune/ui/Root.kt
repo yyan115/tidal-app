@@ -210,7 +210,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                     if (settingsPageOpen == SettingsPage.Statistics) IconButton(onClick = { statsInfo = true }) { Icon(OpenTuneIcons.Info, stringResource(R.string.stats_info_label)) }
                     if (settingsPageOpen == SettingsPage.DebugLog) DebugLogActions(debugLog)
                     // The button is on the page whether or not a download waits, so that it does not appear when the list loads.
-                    if (downloadQueue) TextButton(onClick = { cancelAllDownloads = true }, enabled = queuedDownloads(state).any { !it.state.isFinished }) { Text(stringResource(R.string.downloads_cancel_all)) }
+                    if (downloadQueue) TextButton(onClick = { cancelAllDownloads = true }, enabled = state.downloads.waiting > 0) { Text(stringResource(R.string.downloads_cancel_all)) }
                 }
             }
         Scaffold(modifier = Modifier.weight(1f), contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
@@ -330,7 +330,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         }
     }
     if (cancelAllDownloads) {
-        val cancellable = queuedDownloads(state).count { !it.state.isFinished }
+        val cancellable = state.downloads.waiting
         // A download may finish while the question is open, and the question then has no subject.
         LaunchedEffect(cancellable) { if (cancellable == 0) cancelAllDownloads = false }
         if (cancellable > 0) AppDialog(onDismissRequest = { cancelAllDownloads = false }, title = { Text(pluralStringResource(R.plurals.downloads_cancel_all_title, cancellable, cancellable)) },

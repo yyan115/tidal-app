@@ -362,7 +362,6 @@
         <item quantity="one">%d failed</item>
         <item quantity="other">%d failed</item>
     </plurals>
-    <string name="downloads_unnamed">Download</string>
     <string name="download_progress">%1$d%%</string>
     <string name="download_current_status">Downloading · %1$d%%</string>
     <plurals name="downloads_waiting">
@@ -391,7 +390,6 @@
     <string name="setup_continue">Continue</string>
     <string name="download_error_interrupted">The connection was interrupted. Retry the download.</string>
     <string name="download_error_save">The audio could not be saved. Check available storage and retry.</string>
-    <string name="download_waiting">Waiting</string>
     <string name="download_queued_wifi">Queued · Wi-Fi only</string>
     <string name="download_queued">Queued</string>
     <string name="download_cancel">Cancel download</string>

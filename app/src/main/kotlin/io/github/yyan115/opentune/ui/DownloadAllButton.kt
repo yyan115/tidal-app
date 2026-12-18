@@ -24,14 +24,14 @@ import kotlinx.coroutines.launch
  * more than [BulkDownload.CONFIRM_ABOVE] songs asks first and names how many there are.
  */
 @Composable
-fun DownloadAllButton(tracks: suspend () -> List<Track>, onDownload: (Track) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onTitle: Boolean = false) {
+fun DownloadAllButton(tracks: suspend () -> List<Track>, onDownload: (List<Track>) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, onTitle: Boolean = false) {
     val scope = rememberCoroutineScope()
     val aiAllowed = LocalAiGate.current.allowed
     var pending by remember { mutableStateOf<List<Track>?>(null) }
     val start = {
         scope.launch {
             val missing = BulkDownload.pending(tracks(), aiAllowed)
-            if (BulkDownload.needsConfirmation(missing.size)) pending = missing else missing.forEach(onDownload)
+            if (BulkDownload.needsConfirmation(missing.size)) pending = missing else if (missing.isNotEmpty()) onDownload(missing)
         }
         Unit
     }
@@ -41,7 +41,7 @@ fun DownloadAllButton(tracks: suspend () -> List<Track>, onDownload: (Track) -> 
     pending?.let { list ->
         AppDialog(onDismissRequest = { pending = null }, title = { Text(pluralStringResource(R.plurals.download_all_title, list.size, list.size)) },
             text = { Text(stringResource(R.string.download_all_text)) },
-            confirmButton = { DialogConfirm(onClick = { pending = null; list.forEach(onDownload) }) { Text(stringResource(R.string.action_download)) } },
+            confirmButton = { DialogConfirm(onClick = { pending = null; onDownload(list) }) { Text(stringResource(R.string.action_download)) } },
             dismissButton = { DialogDismiss(onClick = { pending = null }) { Text(stringResource(R.string.action_cancel)) } })
     }
 }

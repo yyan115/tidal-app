@@ -257,7 +257,7 @@ private fun AlbumHeaderRow(header: AlbumHeader, ctx: PageContext, routeKey: Stri
         if (facts.isNotBlank()) Text(facts, Modifier.padding(top = 4.dp).fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         QualityBadges(header.tags, Modifier.fillMaxWidth().padding(top = 10.dp))
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = { playFromPage(ctx, routeKey, page, true) }, modifier = Modifier.padding(top = 18.dp)) {
-            DownloadAllButton(tracks = { firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty() }, onDownload = { ctx.vm.download(it) })
+            DownloadAllButton(tracks = { firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty() }, onDownload = ctx.vm::downloadAll)
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (ctx.state.signedIn) TextButton(onClick = { ctx.vm.favoriteAlbum(header.album) }) {

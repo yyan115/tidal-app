@@ -41,6 +41,7 @@ class OpenTuneApp : Application() {
     val scrobbler by lazy { io.github.yyan115.opentune.data.Scrobbler(this) }
     val exporter by lazy { OfflineExporter(this) }
     val downloadFiles by lazy { io.github.yyan115.opentune.data.DownloadFiles(this) }
+    val downloads by lazy { io.github.yyan115.opentune.data.Downloads(this) }
     val folders by lazy { io.github.yyan115.opentune.data.LocalFolders(this) }
     val sources by lazy { AudioSources(this) }
 
@@ -67,6 +68,7 @@ class OpenTuneApp : Application() {
                 override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }
             })
         } catch (error: RuntimeException) { debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}") }
+        downloads.start()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

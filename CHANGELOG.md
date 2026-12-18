@@ -4,6 +4,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+
+- Crash with thousands of songs in the download queue
+
 ## [0.8.4] - 2026-12-15
 
 ### Added

@@ -17,7 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-class LibraryStore(context: Context, databaseName: String = "library.db") : SQLiteOpenHelper(context, databaseName, null, 7) {
+class LibraryStore(context: Context, databaseName: String = "library.db") : SQLiteOpenHelper(context, databaseName, null, 8) {
     private val appContext = context.applicationContext
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
@@ -33,6 +33,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
         createSourceTables(db)
         createRepeatTables(db)
         createDownloadFileTables(db)
+        createDownloadQueueTables(db)
     }
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true); db.enableWriteAheadLogging() }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -60,12 +61,20 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
         }
         if (oldVersion < 6) createRepeatTables(db)
         if (oldVersion < 7) createDownloadFileTables(db)
+        if (oldVersion < 8) createDownloadQueueTables(db)
     }
 
     /** A file on the device is known by the document it came from. [version] says how it was read, [direct] says that the listener added it by hand. */
     /** The audio files that downloads became, by the key of the file. A folder scan leaves these files out, because their tracks are known. */
     private fun createDownloadFileTables(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE download_files (key TEXT PRIMARY KEY, track_id TEXT NOT NULL)")
+    }
+
+    /** The queue of downloads, see [DownloadList]. The indexes hold what is asked for at every change, so that it costs the same however long the queue is. */
+    private fun createDownloadQueueTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE download_queue (track_id TEXT PRIMARY KEY, position INTEGER NOT NULL, payload TEXT NOT NULL, failed INTEGER NOT NULL DEFAULT 0, error TEXT)")
+        db.execSQL("CREATE UNIQUE INDEX download_queue_position ON download_queue(position)")
+        db.execSQL("CREATE INDEX download_queue_failed ON download_queue(failed, position)")
     }
 
     @Synchronized fun recordDownloadFile(key: String, trackId: String) {
