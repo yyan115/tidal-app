@@ -44,7 +44,7 @@ jobs:
       # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds every
       # variant and the test app, so the entry holds the libraries and the plugins that the other jobs need. Every other job only reads, and a
       # job of new build files starts from the newest earlier entry.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - id: gradle-cache
@@ -63,10 +63,42 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.key }}
+      - name: Upload reports and debug APK
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-results
+          retention-days: 14
+          path: |
+            core/build/reports/tests/
+            app/build/reports/lint-results-*
+            app/build/outputs/apk/debug/*.apk
+
+  preview:
+    name: Preview app
+    # The preview app installs next to the real app and is built like the release app. It has its own job, so that it is built beside the
+    # other jobs and adds no time to the check. The release workflow does not need a preview.
+    if: github.workflow == 'Check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build the preview app
-        # The preview app installs next to the real app and is built like the release app. A pull request from a fork or from
-        # Dependabot has no secrets, so its preview is signed with the debug key. The release workflow does not need a preview.
-        if: github.workflow == 'Check'
+        # A pull request from a fork or from Dependabot has no secrets, so its preview is signed with the debug key.
         env:
           PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
           OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
@@ -81,22 +113,11 @@ jobs:
           cp app/build/outputs/apk/preview/app-preview.apk "preview/opentune-preview-${GITHUB_SHA::7}.apk"
           rm -f "$RUNNER_TEMP/preview.p12"
       - name: Upload the preview app
-        if: github.workflow == 'Check'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: preview-app
           retention-days: 14
           path: preview/*.apk
-      - name: Upload reports and debug APK
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-results
-          retention-days: 14
-          path: |
-            core/build/reports/tests/
-            app/build/reports/lint-results-*
-            app/build/outputs/apk/debug/*.apk
 
   mutation:
     name: Mutation tests
@@ -110,7 +131,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
@@ -141,7 +162,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
@@ -150,7 +171,7 @@ jobs:
         run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
   device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 3
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 4
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -158,10 +179,10 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
-        # The device tests run in shards, and each shard starts the app process again. Each shard has its own job and emulator here, so the
-        # shards run at the same time. The slowest shard sets the time of the run, so there are three. The nightly run keeps two shards in one
-        # job, because the number of jobs at a time is its limit.
-        part: [1, 2, 3]
+        # The device tests of each version run in four parts, each in its own job and emulator, at the same time. The slowest part sets the
+        # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
+        # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,11 +191,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      # The build does not need the emulator, so it runs while the emulator is installed and starts. The tests wait for it.
+      - name: Start the build of the app and the test app
+        run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -186,6 +210,8 @@ jobs:
           arch: x86_64
           target: google_apis
           ram-size: 2048M
+          # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
+          cores: 4
           # The Android 17 image leaves too little room for the app in the default data partition.
           disk-size: 6G
           disable-animations: true
@@ -205,7 +231,9 @@ jobs:
             adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'
             mkdir -p logcat
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}.txt &
-            scripts/run_device_tests.sh ${{ matrix.api }} 3 ${{ matrix.part }}
+            scripts/build_in_background.sh wait
+            GRADLE_DAEMON=1 scripts/run_device_tests.sh ${{ matrix.api }} 4 ${{ matrix.part }}
+            python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/check_outside_events.sh; fi
       - name: Upload device reports and screenshots
         if: always()
@@ -219,6 +247,7 @@ jobs:
             app/build/outputs/connected_android_test_additional_output/
             shard-results/
             logcat/
+            build-log/
 
   device-result:
     name: Android ${{ matrix.api }} device tests
@@ -244,4 +273,26 @@ jobs:
       - name: Every part of the device tests of this version passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/device_result.sh ${{ matrix.api }} 3
+        run: scripts/device_result.sh ${{ matrix.api }} 4
+
+  budgets:
+    name: Time budgets
+    # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
+    # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
+    # because its jobs share the run with the jobs of that workflow.
+    needs: [scripts, build, preview, mutation, regression, device, device-result]
+    if: always() && github.workflow == 'Check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the times of the jobs of this run.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every job and the whole check kept within their time budgets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_job_times.py
