@@ -78,8 +78,9 @@ class AppFaultsTest {
     @Test fun anUpdateCheckWithoutAnAnswerIsWritten() {
         screen.runOnIdle { model.settings { it.copy(offline = true) } }
         assertNull(runBlocking { app.updates.newer("0.0.1") })
-        val line = line(Fault.UPDATE_CHECK_FAILED)
-        assertTrue(line, line.startsWith("no answer: ") && line.contains("Offline mode"))
+        // The app looks for an update on its own when it starts, and offline mode breaks that off with another reason. The line of this check names the mode.
+        val line = detailOf(Fault.UPDATE_CHECK_FAILED, app.faultLine(Fault.UPDATE_CHECK_FAILED, since) { it.contains("Offline mode") })
+        assertTrue(line, line.startsWith("no answer: "))
     }
 
     @Test fun aStoredSignInThatCannotBeReadIsWrittenAndRemoved() {
