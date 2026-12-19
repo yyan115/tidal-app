@@ -108,7 +108,7 @@ class OutputSequenceTest {
     }
 
     @Test fun everySongIsRightAfterEveryOtherKindOfSong() {
-        // The shortest song lasts under a second, and the screen reads the position twice a second. Each song repeats until the test has seen it play.
+        // The short songs last one and a half seconds, and the screen reads the position twice a second. Each song repeats until the test has seen it play.
         repeatMode(Player.REPEAT_MODE_ONE)
         heard(0, "start") { model.play(queue.map { it.second }, 0, "", shuffle = false) }
         for (index in 1..queue.lastIndex) heard(index, "forward to $index") { model.next() }
@@ -118,5 +118,19 @@ class OutputSequenceTest {
         val jumps = listOf(2, 0, 3, 1, 3, 5.coerceAtMost(queue.lastIndex), 2, 2, 0)
         for (jump in jumps) heard(jump, "jump to $jump") { model.jumpTo(jump) }
         assertTrue("These songs reached the output wrongly after other songs had played:\n" + failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    // Fixes: End of a song cut off when the next one has a different bit depth
+    /** A song of 16 bits and one of 24 bits use different outputs. The one that plays has to finish before the other takes over, and nobody presses a button. */
+    @Test fun songsOfDifferentDepthsRunIntoEachOtherAndKeepTheirEnds() {
+        fun named(asset: String) = queue.first { it.first.asset == asset }.second
+        val songs = List(3) { listOf(named("table-wav16.wav"), named("table-wav24.wav")) }.flatten()
+        val begin = System.currentTimeMillis()
+        fun at(text: String) = app.debugLog.entries().firstOrNull { it.at >= begin && it.text.startsWith(text) }?.at
+        compose.runOnIdle { model.play(songs, 0, "", shuffle = false) }
+        while (at("queue ended") == null) { assertTrue("The queue never ends", System.currentTimeMillis() - begin < 60_000); Thread.sleep(250) }
+        val played = checkNotNull(at("queue ended")) - checkNotNull(at("sound starts"))
+        val length = songs.size * 1_500L
+        assertTrue("The songs last $length ms, and they played for $played ms", played in length - 150..length + 5_000)
     }
 }
