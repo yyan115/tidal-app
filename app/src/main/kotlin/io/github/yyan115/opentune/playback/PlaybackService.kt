@@ -149,6 +149,13 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         app = application as OpenTuneApp
         app.debugLog.add(Category.APP, "playback service started")
+        var shown = notificationNumber.current
+        setMediaNotificationProvider(androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).setNotificationIdProvider {
+            val number = notificationNumber.current
+            // A queue that is emptied and filled again in one step gets a new number while the notification before it still shows.
+            if (number != shown) getSystemService(android.app.NotificationManager::class.java).cancel(shown)
+            number.also { shown = it }
+        }.build())
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)), Build.FINGERPRINT).also { policy ->
             policy.restore()
@@ -191,6 +198,8 @@ class PlaybackService : MediaLibraryService() {
             // A queue can come from the app, from a car, from a headset or from the last session. Whatever its origin, it holds no track that the listener does not allow.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) keepAiOutOfTheQueue()
+                // An empty player has no notification, so the next one is a new one.
+                if (timeline.isEmpty) notificationNumber.next()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 backoff.reset()
@@ -288,6 +297,7 @@ class PlaybackService : MediaLibraryService() {
                 val key = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
                 if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0)
                     app.debugLog.add(Category.CTRL, "button ${android.view.KeyEvent.keyCodeToString(key.keyCode).removePrefix("KEYCODE_")} from ${who(session, controllerInfo)}")
+                if (intent.getBooleanExtra(androidx.media3.session.MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) notificationNumber.next()
                 return false
             }
 
@@ -810,6 +820,9 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val MAX_SKIPPED = 5
+
+        /** Kept while the process lives, so that a service that starts again does not give out the number of the notification before it. */
+        private val notificationNumber = NotificationNumber()
 
         /**
          * The session of the service that runs. Android can drop the service without ending it, such as when its component is turned off, and
