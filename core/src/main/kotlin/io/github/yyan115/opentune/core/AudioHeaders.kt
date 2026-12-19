@@ -35,8 +35,10 @@ object AudioHeaders {
                 val bits = (head[at + 14].toInt() and 0xFF) or ((head[at + 15].toInt() and 0xFF) shl 8)
                 return AudioFormatInfo("WAV", bits.takeIf { it > 0 }, rate.takeIf { it > 0 })
             }
-            if (size < 0) return null
-            position += 8 + size + (size and 1)
+            // A damaged file names any length. The next chunk lies inside the bytes that were read, or it is not looked at.
+            val next = position + 8L + size + (size and 1)
+            if (size < 0 || next > head.size) return null
+            position = next.toInt()
         }
         return null
     }

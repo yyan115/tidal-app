@@ -31,7 +31,7 @@ class DownloadAllTest {
 
     private fun show(tracks: List<Track>, aiAllowed: Boolean = true, onTitle: Boolean = false) {
         compose.setContent { OpenTuneTheme("dark") { androidx.compose.runtime.CompositionLocalProvider(io.github.yyan115.opentune.ui.LocalAiGate provides io.github.yyan115.opentune.ui.AiGate(aiAllowed)) {
-            DownloadAllButton(tracks = { tracks }, onDownload = { started += it.id }, onTitle = onTitle)
+            DownloadAllButton(tracks = { tracks }, onDownload = { list -> started += list.map(Track::id) }, onTitle = onTitle)
         } } }
     }
 

@@ -135,11 +135,17 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         if (state.playback.track != null) {
             queue = false; trackMenu = null; detailsTrack = null
             closeSettings(); downloadQueue = false
+            // The player is what the tap asked for, so it is there at once and does not slide over the screen that was open before.
+            sheet.openAtOnce()
             nowPlaying = true
-        }
-        onPlayerShown()
+        } else onPlayerShown()
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
+    // The handle under the cursor of a text field and the keyboard are windows of their own, so they would stay on top of a video or of the full
+    // player. They belong to the focus of the field, which ends when something opens over it.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val covered = state.video != null || nowPlaying
+    LaunchedEffect(covered) { if (covered) focus.clearFocus() }
     // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
     val firstScreens = welcome || state.settings.setupPending
     LaunchedEffect(link, firstScreens) {
@@ -210,7 +216,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
                     if (settingsPageOpen == SettingsPage.Statistics) IconButton(onClick = { statsInfo = true }) { Icon(OpenTuneIcons.Info, stringResource(R.string.stats_info_label)) }
                     if (settingsPageOpen == SettingsPage.DebugLog) DebugLogActions(debugLog)
                     // The button is on the page whether or not a download waits, so that it does not appear when the list loads.
-                    if (downloadQueue) TextButton(onClick = { cancelAllDownloads = true }, enabled = queuedDownloads(state).any { !it.state.isFinished }) { Text(stringResource(R.string.downloads_cancel_all)) }
+                    if (downloadQueue) TextButton(onClick = { cancelAllDownloads = true }, enabled = state.downloads.waiting > 0) { Text(stringResource(R.string.downloads_cancel_all)) }
                 }
             }
         Scaffold(modifier = Modifier.weight(1f), contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
@@ -266,7 +272,8 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
 
     // The sign-in finishes in the browser, so a spinner covers the screen while the app exchanges the answer.
     if (state.signingIn) SigningIn()
-    if ((nowPlaying || playerShown) && state.playback.track != null) NowPlayingScreen(state, vm, sheet, onClose = { nowPlaying = false }, onQueue = { queue = true }, onMenu = openTrackMenu, onDownload = { track ->
+    if ((nowPlaying || playerShown) && state.playback.track != null) NowPlayingScreen(state, vm, sheet, onClose = { nowPlaying = false }, onQueue = { queue = true }, onMenu = openTrackMenu,
+        onDrawn = if (showPlayer) onPlayerShown else null, onDownload = { track ->
         askPermissions()
         vm.download(track)
     }, onAlbum = { track -> openRelease(Release(track.albumId, track.album, track.artist, track.artwork)) },
@@ -330,7 +337,7 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
         }
     }
     if (cancelAllDownloads) {
-        val cancellable = queuedDownloads(state).count { !it.state.isFinished }
+        val cancellable = state.downloads.waiting
         // A download may finish while the question is open, and the question then has no subject.
         LaunchedEffect(cancellable) { if (cancellable == 0) cancelAllDownloads = false }
         if (cancellable > 0) AppDialog(onDismissRequest = { cancelAllDownloads = false }, title = { Text(pluralStringResource(R.plurals.downloads_cancel_all_title, cancellable, cancellable)) },
@@ -343,8 +350,16 @@ fun OpenTuneRoot(vm: MainViewModel, state: AppState, initialDestination: Destina
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
     outputStopped?.let { stop ->
         AppDialog(onDismissRequest = { app.outputStopped.value = null },
-            title = { Text(stringResource(if (stop is OutputStop.BitPerfect) R.string.bitperfect_failed_title else R.string.output_not_responding)) },
-            text = if (stop is OutputStop.BitPerfect) ({ Text(stringResource(R.string.bitperfect_failed_text, stop.label)) }) else null,
+            title = { Text(stringResource(when (stop) {
+                is OutputStop.BitPerfect -> R.string.bitperfect_failed_title
+                is OutputStop.BitPerfectUnavailable -> R.string.bitperfect_unavailable_title
+                OutputStop.Unresponsive -> R.string.output_not_responding
+            })) },
+            text = when (stop) {
+                is OutputStop.BitPerfect -> ({ Text(stringResource(R.string.bitperfect_failed_text, stop.label)) })
+                is OutputStop.BitPerfectUnavailable -> ({ Text(stringResource(R.string.bitperfect_unavailable_text, stop.label)) })
+                OutputStop.Unresponsive -> null
+            },
             confirmButton = { DialogConfirm(onClick = { app.outputStopped.value = null; nowPlaying = false; queue = false; vm.closeAll(); settings = true; settingsPage = SettingsPage.DebugLog.name; downloadQueue = false }) { Text(stringResource(R.string.debug_log_view)) } },
             dismissButton = { DialogDismiss(onClick = { app.outputStopped.value = null }) { Text(stringResource(R.string.action_close)) } })
     }

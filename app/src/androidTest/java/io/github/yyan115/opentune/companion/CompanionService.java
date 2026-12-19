@@ -7,12 +7,15 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.service.notification.NotificationListenerService;
 
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Stands in for the other apps that control the player: the companion app of a watch, such as Gadgetbridge, and the app of a car. Both have
@@ -44,6 +47,7 @@ public class CompanionService extends NotificationListenerService {
                 setResultData(now == PlaybackState.STATE_PLAYING ? "playing" : now == PlaybackState.STATE_PAUSED ? "paused" : "busy");
                 return;
             }
+            if ("queue".equals(command)) { setResultData(queueOf(controller)); return; }
             MediaController.TransportControls controls = controller.getTransportControls();
             if ("play".equals(command)) controls.play();
             else if ("pause".equals(command)) controls.pause();
@@ -56,6 +60,19 @@ public class CompanionService extends NotificationListenerService {
             setResultData(controller.getPackageName());
         }
     };
+
+    /** The titles of the queue, and after a bar the names of the extra values that its entries carry. */
+    private static String queueOf(MediaController controller) {
+        List<MediaSession.QueueItem> queue = controller.getQueue();
+        if (queue == null) return "none";
+        StringBuilder titles = new StringBuilder();
+        Set<String> extras = new TreeSet<>();
+        for (MediaSession.QueueItem entry : queue) {
+            titles.append(entry.getDescription().getTitle()).append(';');
+            if (entry.getDescription().getExtras() != null) extras.addAll(entry.getDescription().getExtras().keySet());
+        }
+        return titles + "|" + String.join(";", extras);
+    }
 
     private boolean registered;
 

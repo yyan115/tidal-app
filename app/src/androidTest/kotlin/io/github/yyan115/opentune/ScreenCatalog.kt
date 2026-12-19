@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.media3.common.util.UnstableApi
-import androidx.work.Data
-import androidx.work.WorkInfo
 import io.github.yyan115.opentune.core.Contributor
 import io.github.yyan115.opentune.core.Credit
 import io.github.yyan115.opentune.core.LocalPlaylist
@@ -13,11 +11,12 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SearchResult
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadTransfer
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.playback.OutputPolicyState
 import io.github.yyan115.opentune.ui.*
-import java.util.UUID
 
 /** One screen in one state. [screen] is the name of the composable, and [state] says which state of it this is. */
 class ScreenCase(val screen: String, val state: String, val content: @Composable (MainViewModel) -> Unit)
@@ -30,7 +29,6 @@ object Fixtures {
     val playlist = Release("fx-playlist", "A playlist with a name that is long enough to wrap", "TIDAL", null, type = ReleaseType.PLAYLIST)
     val albums = (1..6).map { Release("fx-album$it", "Album number $it", "Artist number $it", null) }
     val failure = "TIDAL could not be reached. Check the connection and try again."
-    fun work(state: WorkInfo.State, track: Track) = WorkInfo(id = UUID.randomUUID(), state = state, tags = setOf("audio-download", "track:${track.id}"), outputData = Data.EMPTY)
 }
 
 /** Every screen of the app in every state that it can be in, built from the real composables. */
@@ -66,18 +64,17 @@ object ScreenCatalog {
             "downloads" to AppState(local = Fixtures.tracks(8, onDevice = 8)), screen = "OnDeviceScreen",
             content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         val queued = Fixtures.tracks(5)
-        fun queue(vararg states: WorkInfo.State) = AppState(local = Fixtures.tracks(8, onDevice = 8).drop(5), downloads = states.mapIndexed { index, state -> Fixtures.work(state, queued[index]) },
-            downloadTracks = queued.associateBy { it.id })
-        addAll(state("a download that transfers, downloads that wait and a failed download" to queue(WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.ENQUEUED, WorkInfo.State.FAILED),
-            "downloads that wait" to queue(WorkInfo.State.ENQUEUED, WorkInfo.State.ENQUEUED), "failed downloads only" to queue(WorkInfo.State.FAILED, WorkInfo.State.FAILED),
+        fun queue(waiting: Int, failed: Int, transfers: Boolean = false) = AppState(local = Fixtures.tracks(8, onDevice = 8).drop(5),
+            downloads = DownloadQueueState(queued.take(waiting + failed).mapIndexed { index, song -> Download(song, failed = index >= waiting) }, if (transfers) DownloadTransfer(queued[0].id, 40) else null))
+        addAll(state("a download that transfers, downloads that wait and a failed download" to queue(waiting = 3, failed = 1, transfers = true),
+            "downloads that wait" to queue(waiting = 2, failed = 0), "failed downloads only" to queue(waiting = 0, failed = 2),
             screen = "OnDeviceScreen", content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         addAll(state("signed out and empty" to AppState(), "signed in" to signed, "offline" to signed.copy(settings = Settings(welcomeDone = true, offline = true)), screen = "ListenScreen",
             content = { vm, s -> ListenScreen(s, vm, {}, {}, {}, {}, {}, {}) }))
         addAll(state("signed out" to AppState(), "signed in" to signed, "bit-perfect on" to signed.copy(settings = signed.settings.copy(bitPerfect = true)), screen = "SettingsScreen",
             content = { vm, s -> SettingsScreen(s, vm, {}, {}) }))
         val waiting = Fixtures.track(1); val failed = Fixtures.track(2)
-        addAll(state("empty" to AppState(), "waiting and failed" to AppState(downloads = listOf(Fixtures.work(WorkInfo.State.ENQUEUED, waiting), Fixtures.work(WorkInfo.State.FAILED, failed)),
-            downloadTracks = mapOf(waiting.id to waiting, failed.id to failed)), screen = "DownloadQueuePage", content = { vm, s -> DownloadQueuePage(s, vm) }))
+        addAll(state("empty" to AppState(), "waiting and failed" to AppState(downloads = DownloadQueueState(listOf(Download(waiting), Download(failed, failed = true)))), screen = "DownloadQueuePage", content = { vm, s -> DownloadQueuePage(s, vm) }))
         addAll(state("empty" to queueOf(0, false), "one song" to queueOf(1, false), "many songs" to queueOf(40, false), "shuffled" to queueOf(12, true), screen = "QueueSheet",
             content = { vm, s -> QueueSheet(s, vm) {} }))
         for ((name, ui) in listOf("loading" to CreditsUi("An album", loading = true), "none" to CreditsUi("An album", loading = false), "failed" to CreditsUi("An album", loading = false, error = Fixtures.failure),

@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SettingsPagesTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val closedKeyboard = ClosedKeyboard()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val minutes get() = model.state.value.settings.avoidRepeatMinutes
 
@@ -125,6 +126,7 @@ class SettingsPagesTest {
     /** Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few frames. */
     private fun waitShown(text: String) = compose.waitUntil(5_000) { runCatching { compose.onNodeWithText(text).assertIsDisplayed() }.isSuccess }
 
+    // Fixes: Message under the custom time of Avoid repeats hidden by the keyboard on a small screen
     @Test fun theRangeIsNeverShownAndEachWrongTimeSaysWhy() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()

@@ -3,6 +3,24 @@ package io.github.yyan115.opentune.core
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * The text with each half of a sign, such as the first half of an emoji that a service cut, replaced by the sign for an unreadable one. The database of
+ * Android joins such a half with the sign after it. In a stored entry that is the closing quote, and the entry can then not be read any more.
+ */
+fun String.wellFormed(): String {
+    if (none(Char::isSurrogate)) return this
+    return buildString(length) {
+        var index = 0
+        while (index < this@wellFormed.length) {
+            val sign = this@wellFormed[index++]
+            if (sign.isHighSurrogate() && index < this@wellFormed.length && this@wellFormed[index].isLowSurrogate()) append(sign).append(this@wellFormed[index++])
+            else append(if (sign.isSurrogate()) UNREADABLE else sign)
+        }
+    }
+}
+
+private val UNREADABLE = Char(0xFFFD)
+
 object JsonCodec {
     fun track(value: JSONObject): Track {
         val album = value.optJSONObject("album")
@@ -173,7 +191,10 @@ object JsonCodec {
         ai = value.optBoolean("ai"),
     )
 
-    fun encodeTracks(tracks: List<Track>) = JSONArray().apply { tracks.forEach { put(encodeTrack(it)) } }.toString()
+    /** [track] as the text that the device stores. */
+    fun storeTrack(track: Track): String = encodeTrack(track).toString().wellFormed()
+
+    fun encodeTracks(tracks: List<Track>) = JSONArray().apply { tracks.forEach { put(encodeTrack(it)) } }.toString().wellFormed()
     fun decodeTracks(value: String): List<Track> = JSONArray(value).let { array ->
         (0 until array.length()).map { decodeTrack(array.getJSONObject(it)) }
     }
@@ -193,7 +214,7 @@ object JsonCodec {
         json.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
         json.optString("description"), json.optString("artistId"), json.optBoolean("ai"), json.optBoolean("explicit"))
 
-    fun encodeReleases(releases: List<Release>) = JSONArray().apply { releases.forEach { put(encodeRelease(it)) } }.toString()
+    fun encodeReleases(releases: List<Release>) = JSONArray().apply { releases.forEach { put(encodeRelease(it)) } }.toString().wellFormed()
 
     fun decodeReleases(value: String): List<Release> = JSONArray(value).let { array ->
         (0 until array.length()).map { decodeRelease(array.getJSONObject(it)) }

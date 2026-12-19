@@ -12,6 +12,7 @@ enum class Fault(val text: String) {
     OUTPUT_FLOAT_REJECTED("24-bit output rejected"),
     BIT_PERFECT_REFUSED("bit-perfect output refused"),
     BIT_PERFECT_FAILED("bit-perfect output failed, playback paused"),
+    BIT_PERFECT_UNAVAILABLE("bit-perfect unavailable, playback paused"),
     DECODER_ERROR("decoder error"),
     EQUALIZER_FAILED("equalizer failed"),
 

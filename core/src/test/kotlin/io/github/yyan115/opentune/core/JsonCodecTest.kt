@@ -5,6 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JsonCodecTest {
+    @Test fun aTextKeepsItsSignsAndLosesTheHalvesOfSigns() {
+        val moon = "🌙"; val unreadable = Char(0xFFFD)
+        for (text in listOf("", "Walk", "Ночь 夜", "$moon$moon", "Walk $moon")) assertEquals(text, text.wellFormed())
+        assertEquals("$unreadable", moon.take(1).wellFormed())
+        assertEquals("$unreadable", moon.drop(1).wellFormed())
+        assertEquals("a${unreadable}b$moon$unreadable", ("a" + moon.take(1) + "b" + moon + moon.take(1)).wellFormed())
+        assertEquals("$unreadable$unreadable", (moon.drop(1) + moon.take(1)).wellFormed())
+        val stored = JsonCodec.storeTrack(Track("1", "Walk " + moon.take(1), "Artist"))
+        assertEquals("Walk $unreadable", JsonCodec.decodeTrack(JSONObject(stored)).title)
+    }
+
     @Test fun collectionCachePreservesPlaylistOwnershipAndTypes() {
         val releases = listOf(Release("playlist-42", "Evening", "Owner", "https://example.org/art.jpg", "12 tracks", ReleaseType.PLAYLIST, "account-7"),
             Release("album-10", "Album", "Artist"))

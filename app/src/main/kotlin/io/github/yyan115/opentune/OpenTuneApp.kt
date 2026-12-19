@@ -23,6 +23,9 @@ class OpenTuneApp : Application() {
     /** Wraps every audio output of the player. Tests put an output that stops in its place. */
     @androidx.annotation.VisibleForTesting
     @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
+    /** What Android offers for bit-perfect output. Tests put a USB DAC of their own in its place. Null asks Android. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
     val library by lazy { LibraryStore(this) }
     val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause -> debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause) }) }
     val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
@@ -41,6 +44,7 @@ class OpenTuneApp : Application() {
     val scrobbler by lazy { io.github.yyan115.opentune.data.Scrobbler(this) }
     val exporter by lazy { OfflineExporter(this) }
     val downloadFiles by lazy { io.github.yyan115.opentune.data.DownloadFiles(this) }
+    val downloads by lazy { io.github.yyan115.opentune.data.Downloads(this) }
     val folders by lazy { io.github.yyan115.opentune.data.LocalFolders(this) }
     val sources by lazy { AudioSources(this) }
 
@@ -67,6 +71,7 @@ class OpenTuneApp : Application() {
                 override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }
             })
         } catch (error: RuntimeException) { debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}") }
+        downloads.start()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -87,6 +92,8 @@ sealed interface OutputStop {
     data object Unresponsive : OutputStop
     /** A bit-perfect connection to the USB DAC failed twice for a song, in the format of [label], such as "24-bit 96 kHz". */
     data class BitPerfect(val label: String) : OutputStop
+    /** Android offers no bit-perfect format of the USB DAC for a song in the format of [label]. */
+    data class BitPerfectUnavailable(val label: String) : OutputStop
 }
 
 /** The language and region for TIDAL page text, in the form that TIDAL expects. */

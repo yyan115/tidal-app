@@ -78,8 +78,7 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
         }
         if (!state.signedIn) item { ConnectCard(onLogin) }
         // The queue of downloads has one entry in this list, the card. A tap opens the queue.
-        val entry = downloadEntry(state)
-        if (entry != null) item(key = "download-card") { DownloadCard(entry, state.downloadTracks, state.settings.downloadOnWifi, onOpenQueue) }
+        if (state.downloads.size > 0) item(key = "download-card") { DownloadCard(state.downloads, state.settings.downloadOnWifi, onOpenQueue) }
 
         if (state.deviceFolders.isNotEmpty()) {
             item { SectionTitle(stringResource(R.string.device_folders)) }
@@ -108,7 +107,7 @@ fun OnDeviceScreen(state: AppState, vm: MainViewModel, onAddFiles: () -> Unit, o
 
         if (state.local.isEmpty()) {
             // The icon, the title and the text sit in the middle of the free space.
-            if (entry == null) item { CenteredInFreeSpace(.5f) {
+            if (state.downloads.size == 0) item { CenteredInFreeSpace(.5f) {
                 EmptyState(OpenTuneIcons.AudioFile, stringResource(R.string.device_empty_title), stringResource(if (state.signedIn) R.string.device_empty_text else R.string.device_empty_text_local))
             } }
         } else {

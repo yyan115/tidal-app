@@ -5,7 +5,6 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.core.os.bundleOf
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -21,6 +20,7 @@ import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.playback.PlaybackService
+import io.github.yyan115.opentune.playback.setSongRecord
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.saveLog
 import kotlinx.coroutines.runBlocking
@@ -216,7 +216,7 @@ class AppFaultsTest {
         val future = instrumentation.run { var built: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null; runOnMainSync { built = MediaController.Builder(app, token).buildAsync() }; built!! }
         val controller = future.get(10, TimeUnit.SECONDS)
         try {
-            val broken = MediaItem.Builder().setMediaId("broken-song").setMediaMetadata(MediaMetadata.Builder().setTitle("Broken").setExtras(bundleOf("track" to "not a song")).build()).build()
+            val broken = MediaItem.Builder().setMediaId("broken-song").setSongRecord("not a song").setMediaMetadata(MediaMetadata.Builder().setTitle("Broken").build()).build()
             instrumentation.runOnMainSync { controller.setMediaItem(broken) }
             val line = line(Fault.QUEUE_UNREADABLE)
             assertTrue(line, line.startsWith("song of the player: ") && line.contains("JSONException"))

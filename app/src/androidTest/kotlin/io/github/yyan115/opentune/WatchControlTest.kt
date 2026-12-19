@@ -84,6 +84,13 @@ class WatchControlTest {
 
     @Test fun theButtonsReachThePlayerWhileTheAppIsOnTheScreen() = allButtons()
 
+    // Fixes: Screen freezing with thousands of songs in the play queue
+    /** Android copies every entry at every change of the queue, so an entry holds what a watch or a car shows and not the record of the song. */
+    @Test fun theQueueThatOtherAppsReadHasTheTitlesAndNoSongRecords() {
+        await("the queue reaches the companion app") { press("queue").orEmpty().startsWith("Watch Song 1;Watch Song 2;Watch Song 3;|") }
+        assertEquals("What the entries carry beside their titles", "", press("queue").orEmpty().substringAfter('|'))
+    }
+
     @Test fun theButtonsReachThePlayerWhileTheAppIsInTheBackground() {
         shell("input keyevent KEYCODE_HOME")
         Thread.sleep(1_500)

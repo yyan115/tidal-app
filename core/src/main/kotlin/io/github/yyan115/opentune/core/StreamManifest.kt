@@ -55,7 +55,9 @@ object StreamManifest {
                 val builder = factory.newDocumentBuilder().apply {
                     setEntityResolver { _, _ -> throw org.xml.sax.SAXException("External XML entities are not supported.") }
                 }
-                val document = builder.parse(InputSource(StringReader(manifest)))
+                // The parser of Android answers some damaged texts with a RuntimeException in place of a SAXException.
+                val document = try { builder.parse(InputSource(StringReader(manifest))) }
+                    catch (error: Exception) { throw ServiceException(502, "The stream manifest is invalid.", Problem.STREAM_INVALID, error) }
                 if (document.getElementsByTagNameNS("*", "ContentProtection").length > 0) throw ProtectedStreamException()
                 val nodes = document.getElementsByTagNameNS("*", "Representation")
                 val representation = nodes.item(0) as? org.w3c.dom.Element
@@ -88,7 +90,7 @@ object StreamManifest {
     }
 
     fun requireHttps(value: String) {
-        val uri = URI(value)
+        val uri = try { URI(value) } catch (error: java.net.URISyntaxException) { throw ServiceException(502, "The service returned an unreadable audio URL.", Problem.STREAM_INVALID, error) }
         if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null) {
             throw ServiceException(502, "The service returned an unsafe audio URL.", Problem.STREAM_INVALID)
         }

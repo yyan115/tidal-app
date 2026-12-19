@@ -5,7 +5,6 @@ import androidx.media3.datasource.cache.Cache
 import io.github.yyan115.opentune.core.ServiceException
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -17,10 +16,10 @@ object DownloadRetry {
     /** The tries of one download before it counts as failed. */
     const val TRIES = 5
 
-    /** The wait before the next try. It grows by this much with every run of the work. */
+    /** The wait before the next try. It grows by this much with every try. */
     const val WAIT_SECONDS = 10L
 
-    private val failures = ConcurrentHashMap<UUID, Int>()
+    private val failures = ConcurrentHashMap<String, Int>()
 
     /** Whether [error] can be gone at the next try. */
     fun passes(error: Throwable): Boolean = when (error) {
@@ -37,8 +36,8 @@ object DownloadRetry {
 
     private val STORAGE_ERRORS = listOf("ENOSPC", "EDQUOT", "EROFS")
 
-    /** Counts a failed try of the work [id] and says whether it has a try left. */
-    fun another(id: UUID): Boolean = failures.merge(id, 1, Int::plus)!! < TRIES
+    /** Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next try, or null when it has none left. */
+    fun waitForAnother(trackId: String): Long? = failures.merge(trackId, 1, Int::plus)!!.takeIf { it < TRIES }?.let { it * WAIT_SECONDS * 1_000 }
 
-    fun forget(id: UUID) { failures.remove(id) }
+    fun forget(trackId: String) { failures.remove(trackId) }
 }

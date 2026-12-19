@@ -22,7 +22,7 @@ import org.junit.runner.RunWith
 
 /**
  * The rows of an album number its tracks in their order on the album. The songs of a playlist or a mix come from many albums, so each row shows
- * the cover of its song, as in TIDAL.
+ * its number and then the cover of its song.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -44,18 +44,19 @@ class DetailRowsTest {
     /** The rows that the list draws: a small screen draws only the first rows of the page. */
     private fun rows() = compose.onAllNodes(hasText("Song ", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
 
-    @Test fun aPlaylistShowsTheCoverOfEachSongAndNoNumbers() {
-        show(ReleaseType.PLAYLIST)
-        assertTrue("The page draws rows", rows() >= 1)
-        assertEquals(0, numbers())
-        assertEquals("Every row that is drawn has its cover", rows(), covers())
-    }
+    @Test fun aPlaylistShowsTheNumberAndTheCoverOfEachSong() = numberThenCover(ReleaseType.PLAYLIST)
 
-    @Test fun aMixShowsTheCoverOfEachSongAndNoNumbers() {
-        show(ReleaseType.MIX)
+    @Test fun aMixShowsTheNumberAndTheCoverOfEachSong() = numberThenCover(ReleaseType.MIX)
+
+    private fun numberThenCover(type: ReleaseType) {
+        show(type)
         assertTrue("The page draws rows", rows() >= 1)
-        assertEquals(0, numbers())
+        assertEquals("Every row that is drawn has its number", rows(), numbers())
         assertEquals("Every row that is drawn has its cover", rows(), covers())
+        fun bounds(matcher: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val number = bounds(hasText("01")); val cover = bounds(androidx.compose.ui.test.hasTestTag("track-artwork")); val title = bounds(hasText("Song 1"))
+        assertTrue("The number $number stands before the cover $cover and the cover before the title $title", number.right <= cover.left && cover.right <= title.left)
+        assertEquals("The number stands at the middle of the cover", cover.center.y, number.center.y, 2f)
     }
 
     @Test fun anAlbumNumbersItsTracks() {

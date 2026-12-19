@@ -91,7 +91,16 @@ class RequiredChecks(unittest.TestCase):
         # Android 10 to Android 16 by their level, and Android 17 by the name of its system image, which carries a minor version.
         self.assertEqual([*range(29, 37), "37.0"], sorted(matrix["api"], key=float))
         self.assertEqual(5, len(matrix["screen"]))
-        self.assertEqual(45, len(job_names(WORKFLOWS / "nightly.yml")))
+        self.assertEqual(45, len([name for name in job_names(WORKFLOWS / "nightly.yml") if re.match(r"Android [\d.]+, ", name)]))
+
+    def test_the_nightly_run_downloads_every_song_of_every_size_of_the_queue(self):
+        nightly = yaml.safe_load((WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))
+        run = nightly["jobs"]["large-queues"]["strategy"]["matrix"]["songs"]
+        listed = sorted(int(size) for entry in run for size in entry["sizes"].split(","))
+        # The sizes of the test itself, without the smallest one, which the checks of a pull request download in full.
+        source = (ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune/DownloadScaleTest.kt").read_text(encoding="utf-8")
+        sizes = [int(size.replace("_", "")) for size in re.search(r"fun sizes\(\) = listOf\(([\d_, ]+)\)", source).group(1).split(",")]
+        self.assertEqual(sorted(sizes)[1:], listed)
 
 
 if __name__ == "__main__":

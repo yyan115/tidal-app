@@ -111,10 +111,27 @@ fun MiniPlayer(state: PlaybackState, position: State<Long>, onOpen: () -> Unit, 
     }
 }
 
+/** Draws the view once more and returns when that is done. */
+private suspend fun android.view.View.awaitDraw() = kotlinx.coroutines.suspendCancellableCoroutine { waiting ->
+    val observer = viewTreeObserver
+    val listener = object : android.view.ViewTreeObserver.OnDrawListener {
+        override fun onDraw() {
+            // A listener cannot be removed while it is called, and the drawing is done only after this call.
+            post {
+                if (observer.isAlive) observer.removeOnDrawListener(this) else viewTreeObserver.removeOnDrawListener(this)
+                if (waiting.isActive) waiting.resumeWith(Result.success(Unit))
+            }
+        }
+    }
+    observer.addOnDrawListener(listener)
+    waiting.invokeOnCancellation { if (observer.isAlive) observer.removeOnDrawListener(listener) }
+    invalidate()
+}
+
 @UnstableApi
 @Composable
 fun NowPlayingScreen(state: AppState, vm: MainViewModel, sheet: PlayerSheet, onClose: () -> Unit, onQueue: () -> Unit, onMenu: (Track) -> Unit, onDownload: (Track) -> Unit,
-    onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, initialLyrics: Boolean = false) {
+    onAlbum: (Track) -> Unit = {}, onArtist: (Track) -> Unit = {}, initialLyrics: Boolean = false, onDrawn: (() -> Unit)? = null) {
     val track = state.playingTrack ?: return
     val queueMessages = remember { SnackbarHostState() }
     val atEnd = stringResource(R.string.queue_end)
@@ -129,7 +146,10 @@ fun NowPlayingScreen(state: AppState, vm: MainViewModel, sheet: PlayerSheet, onC
     LaunchedEffect(track.id, lyrics) { if (lyrics) vm.loadLyrics() }
     var source by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val window = (LocalView.current.parent as DialogWindowProvider).window
+        val view = LocalView.current
+        val window = (view.parent as DialogWindowProvider).window
+        // Who opened the player can wait for its first picture. The player is a window of its own, which Android shows once it is drawn.
+        LaunchedEffect(onDrawn != null) { onDrawn?.let { drawn -> view.awaitDraw(); drawn() } }
         ClearNavigationBar()
         // The player slides over the app by itself, so the window needs neither a dimmed background nor an animation of its own.
         SideEffect { window.setDimAmount(0f); window.setWindowAnimations(0) }
@@ -413,7 +433,7 @@ private fun PlayerAction(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Track) -> Unit) {
     val track = state.playingTrack ?: return
     val downloaded = track.onDevice || state.local.any { it.id == track.id }
-    val pending = state.downloads.any { "track:${track.id}" in it.tags && !it.state.isFinished }
+    val pending = state.playingTrackQueued
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val file = track.isFile
     PlayerAction(if (file) OpenTuneIcons.Device else if (downloaded) OpenTuneIcons.DownloadDone else OpenTuneIcons.Download,

@@ -28,8 +28,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TidalFaultsTest {
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
-    @get:Rule(order = -1) val tidal = FakeTidal()
+    @get:Rule(order = -4) val cleanup = LibraryCleanup()
+    @get:Rule(order = -2) val tidal = FakeTidal()
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]

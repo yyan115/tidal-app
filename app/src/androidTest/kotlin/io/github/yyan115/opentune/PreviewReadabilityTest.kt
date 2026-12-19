@@ -24,7 +24,7 @@ class PreviewReadabilityTest {
             val scenario = ActivityScenario.launch<android.app.Activity>(Intent().setClassName(context.packageName, "io.github.yyan115.opentune.preview.ThemePreviewActivity")
                 .putExtra("page", page).putExtra("theme", theme.id).putExtra("lyrics", lyrics))
             try {
-                compose.waitForIdle(); Thread.sleep(500); compose.waitForIdle()
+                // A picture that is taken before the page shows has no text at the places of the texts, so it is read again and never passes.
                 val problems = Readability.problems(compose)
                 assertTrue("The $page page${if (lyrics) " with lyrics" else ""} is hard to read in ${theme.id}:\n" + problems.joinToString("\n"), problems.isEmpty())
             } finally { scenario.close() }

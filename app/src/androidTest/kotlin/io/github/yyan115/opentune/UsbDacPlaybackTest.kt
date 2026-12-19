@@ -119,11 +119,21 @@ class UsbDacPlaybackTest {
         assertTrue("Playback stood still at ${model.position.value} ms:\n" + lines().joinToString("\n"), model.position.value >= ms)
     }
 
-    @Test fun aSongInAFormatThatTheDacDoesNotTakePlaysThroughTheMixerOnTheDac() {
+    @Test fun aSongInAFormatThatTheDacDoesNotTakeStopsWithTheMessageAndNeverPlaysThroughTheMixer() {
         compose.runOnIdle { model.play(listOf(mixerSong), 0, "", shuffle = false) }
-        playsFor(2_000)
+        compose.waitUntil(30_000) { app.outputStopped.value != null }
+        assertEquals(OutputStop.BitPerfectUnavailable("16-bit 44.1 kHz"), app.outputStopped.value)
         assertNull("A song that the DAC does not take leaves no bit-perfect setting", preferredRate())
-        assertTrue(lines().joinToString("\n"), logged("bit-perfect unavailable: no 16-bit 44.1 kHz format on ") == 1)
+        val log = lines().joinToString("\n")
+        assertEquals(log, 1, logged(Fault.BIT_PERFECT_UNAVAILABLE.text))
+        assertNull("The player blames nothing else, such as the connection", model.state.value.playback.error)
+        assertEquals("No output opened for the song:\n$log", 0, logged("output opened in "))
+        compose.onNode(hasText("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC."), useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun theSameSongPlaysOnTheDacThroughTheMixerWhileBitPerfectOutputIsOff() {
+        compose.runOnIdle { model.settings { it.copy(bitPerfect = false) }; model.play(listOf(mixerSong), 0, "", shuffle = false) }
+        playsFor(2_000)
         assertTrue(lines().joinToString("\n"), entries().any { it.text.startsWith("output opened in ") && it.text.contains(", mixer, USB ") })
     }
 
@@ -150,10 +160,11 @@ class UsbDacPlaybackTest {
     }
 
     @Test fun theBitPerfectRequestComesAfterTheOutputOfTheEarlierSongIsReleased() {
-        compose.runOnIdle { model.play(listOf(mixerSong, bitPerfectSong), 0, "", shuffle = false) }
+        compose.runOnIdle { model.settings { it.copy(bitPerfect = false) }; model.play(listOf(bitPerfectSong), 0, "", shuffle = false) }
         playsFor(2_000)
         val since = now()
-        compose.runOnIdle { model.next() }
+        // The setting closes the output that plays through the mixer and opens a bit-perfect one for the same song.
+        compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         // Android closes a clashing output while the app asks, so its line is written before the app hears the answer.
         compose.waitUntil(30_000) { logged("bit-perfect confirmed by Android") + logged(Fault.BIT_PERFECT_REFUSED.text) >= 1 }
         val system = systemLog(since)

@@ -11,7 +11,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -156,7 +155,7 @@ class LiveServiceTest {
         assertTrue(model.state.value.playback.duration > 30_000)
         compose.runOnIdle { model.download(track) }
         compose.waitUntil(120_000) {
-            app.library.get(track.id)?.onDevice == true || WorkManager.getInstance(app).getWorkInfosForUniqueWork("download:${track.id}").get().any { it.state == androidx.work.WorkInfo.State.FAILED }
+            app.library.get(track.id)?.onDevice == true || app.downloads.list.failed() > 0
         }
         assertTrue("The live audio download did not complete", app.library.get(track.id)?.onDevice == true)
         compose.runOnIdle { model.clearQueue(); model.signOut(); model.settings { it.copy(offline = true) } }
