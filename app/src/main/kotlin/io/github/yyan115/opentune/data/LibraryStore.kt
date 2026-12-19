@@ -3,6 +3,7 @@ package io.github.yyan115.opentune.data
 import android.content.ContentValues
 import java.io.File
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
@@ -16,6 +17,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+
+/** The signs of a stored answer that are read in one go. A sign takes up to four bytes, and Android reads two megabytes at most. */
+private const val CACHE_PART = 400_000
 
 class LibraryStore(context: Context, databaseName: String = "library.db") : SQLiteOpenHelper(context, databaseName, null, 8) {
     private val appContext = context.applicationContext
@@ -133,8 +137,16 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
         db.execSQL("CREATE TABLE pending_favorites (account TEXT NOT NULL, track_id TEXT NOT NULL, favorite INTEGER NOT NULL, PRIMARY KEY(account,track_id))")
     }
 
-    @Synchronized fun cache(account: String, kind: String): String? = readableDatabase.rawQuery(
-        "SELECT payload FROM cloud_cache WHERE account=? AND kind=?", arrayOf(account, kind)).use { if (it.moveToFirst()) it.getString(0) else null }
+    /**
+     * The stored answer of the account, or null. Android stops an app that reads a row of more than two megabytes in one go, and the list of some
+     * thousand saved tracks is longer than that, so a long answer is read by parts.
+     */
+    @Synchronized fun cache(account: String, kind: String): String? {
+        fun <T> row(column: String, read: (Cursor) -> T): T? = readableDatabase.rawQuery("SELECT $column FROM cloud_cache WHERE account=? AND kind=?", arrayOf(account, kind))
+            .use { if (it.moveToFirst()) read(it) else null }
+        val length = row("LENGTH(payload)") { it.getInt(0) } ?: return null
+        return buildString(length) { for (from in 1..length step CACHE_PART) append(row("SUBSTR(payload,$from,$CACHE_PART)") { it.getString(0) } ?: return null) }
+    }
 
     @Synchronized fun cache(account: String, kind: String, payload: String) {
         if (account.isBlank()) return
