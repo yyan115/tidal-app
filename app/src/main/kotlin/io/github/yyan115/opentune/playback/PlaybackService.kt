@@ -483,7 +483,7 @@ class PlaybackService : MediaLibraryService() {
         else -> controller.packageName
     }
 
-    private fun trackOf(item: MediaItem): Track? = item.mediaMetadata.extras?.getString("track")
+    private fun trackOf(item: MediaItem): Track? = item.songRecord
         ?.let { app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") { JsonCodec.decodeTrack(JSONObject(it)) } }
 
     /**
@@ -847,7 +847,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun saveQueue(wait: Boolean) {
         val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
-        val snapshot = QueueSnapshot(items.map { it.mediaMetadata.extras?.getString("track") ?: "{}" }, items.map { it.isManual() },
+        val snapshot = QueueSnapshot(items.map { it.songRecord ?: "{}" }, items.map { it.isManual() },
             player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0), player.shuffleModeEnabled, player.repeatMode)
         val number = ++snapshotsTaken
         fun write() {

@@ -114,8 +114,10 @@ class LongListsTest(private val size: Int) {
     @Test fun aPlaylist() {
         tidal.playlistItems["long"] = java.util.concurrent.CopyOnWriteArrayList((1..size).toList())
         step("open the playlist", 2_000 + pages() * MAX_LOAD_MS_PER_PAGE, { compose.runOnIdle { model.open(Release("long", "Long playlist", "Listener", type = ReleaseType.PLAYLIST)) } }) {
-            model.state.value.detailTracks.size == size && shown("Song 1")
+            model.state.value.detailTracks.size == size
         }
+        // On a small screen the first song is below the cover and the buttons of the playlist.
+        step("show the first song", act = { compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Song 1")) }) { shown("Song 1") }
         step("scroll to the last song", act = { scrollToTheEnd("detail-list") }) { shown("Song $size") }
         step("play the last song", act = { compose.runOnIdle { model.play(model.state.value.detailTracks, size - 1, "Long playlist") } }) {
             model.state.value.playback.let { it.queue.size == size && it.index == size - 1 }

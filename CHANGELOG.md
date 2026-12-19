@@ -23,6 +23,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playback stopping by itself just after it starts on Android 13 and 14
 - Crash when shuffle is turned off during a song from the end of an album or playlist
 - Crash at the start of the app with thousands of saved tracks
+- Screen freezing with thousands of songs in the play queue
 - Crash with a song title that ends in half an emoji
 - Parts of a damaged backup restored before the error message
 - Last song hidden with the scrollbar at the end of a long list

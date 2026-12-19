@@ -39,6 +39,7 @@ import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.manualMarks
+import io.github.yyan115.opentune.playback.songRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -1059,7 +1060,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun updatePlayback(rebuildQueue: Boolean = true) {
         val player = controller ?: return
         val queue = if (!rebuildQueue) ui.value.playback.queue else {
-            val texts = (0 until player.mediaItemCount).mapNotNull { index -> player.getMediaItemAt(index).mediaMetadata.extras?.getString("track") }
+            val texts = (0 until player.mediaItemCount).mapNotNull { index -> player.getMediaItemAt(index).songRecord }
             val tracks = texts.mapNotNull { text -> decodedTracks[text] ?: if (text in undecodable) null else
                 app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") { JsonCodec.decodeTrack(JSONObject(text)) }.also { if (it == null) undecodable += text else decodedTracks[text] = it } }
             decodedTracks.keys.retainAll(texts.toSet())
