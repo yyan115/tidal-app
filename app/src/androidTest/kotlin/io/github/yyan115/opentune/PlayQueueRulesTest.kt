@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -63,18 +64,25 @@ class PlayQueueRulesTest {
     /** What the queue holds: the songs in order, the place of the one that plays, and the marks of the ones added by hand. */
     private data class State(val songs: List<String>, val current: Int, val manual: List<Boolean>) { val playing get() = songs.getOrNull(current) }
 
-    /** The state once the player has answered: the same in two looks, with the work of the main thread done in between. */
+    private fun Player.state() = State(List(mediaItemCount) { getMediaItemAt(it).mediaId }, currentMediaItemIndex, manualMarks())
+
+    /**
+     * The state once the player has answered. The controller shows a change at once, and the player in the service follows, such as with the new order
+     * of a shuffled queue. Both hold the same queue when the change is done.
+     */
     private fun state(): State {
-        var last: State? = null
-        repeat(50) {
-            var now = State(emptyList(), 0, emptyList())
+        val end = System.currentTimeMillis() + 10_000
+        while (true) {
+            var shown: State? = null; var held: State? = null; var sameShuffle = false
             instrumentation.waitForIdleSync()
-            instrumentation.runOnMainSync { now = State(List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }, player.currentMediaItemIndex, player.manualMarks()) }
-            if (now == last) return now
-            last = now
+            instrumentation.runOnMainSync {
+                val inService = checkNotNull(PlaybackService.openSession).player
+                shown = player.state(); held = inService.state(); sameShuffle = player.shuffleModeEnabled == inService.shuffleModeEnabled
+            }
+            if (sameShuffle && shown == held) return checkNotNull(shown)
+            check(System.currentTimeMillis() < end) { "The player holds $held, and the app shows $shown" }
             Thread.sleep(5)
         }
-        return checkNotNull(last)
     }
 
     private fun main(block: () -> Unit) = instrumentation.runOnMainSync(block)

@@ -829,7 +829,8 @@ class PlaybackService : MediaLibraryService() {
          * The session of the service that runs. Android can drop the service without ending it, such as when its component is turned off, and
          * its session then stays registered in the app.
          */
-        @Volatile private var openSession: MediaLibrarySession? = null
+        @Volatile internal var openSession: MediaLibrarySession? = null
+            private set
 
         /** How often the service prepared the player again after a failure, for tests and reports. */
         @Volatile var retries = 0
