@@ -33,11 +33,17 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: java-kotlin
           build-mode: manual
+      # CodeQL reads the code through the Kotlin compiler and knows its versions up to 2.4.2x. The code uses nothing of a newer one, so the analysis compiles it
+      # with the newest version that CodeQL knows. This step goes once CodeQL supports the version in gradle/libs.versions.toml.
+      - name: Compile with a Kotlin version that CodeQL knows
+        run: |
+          sed -i 's/^kotlin = .*/kotlin = "2.4.21"/' gradle/libs.versions.toml
+          grep -q '^kotlin = "2.4.21"$' gradle/libs.versions.toml
       # CodeQL traces the compiler, so the build must compile and not restore its output from the Gradle cache.
       - run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache :app:assembleDebug
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
