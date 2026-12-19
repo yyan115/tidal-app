@@ -53,15 +53,17 @@ object Readability {
         // Only what is wrong at the same place in two readings counts.
         // A frame of an emulator can come out wrong, so what counts is what is wrong at the same place in three readings.
         var found = problemsOnce(compose, minimum, keep)
+        // A message of Android or of another app, a toast, can lie over the screen for some seconds and hides the text under it. It is no part of the app.
+        var toast = false
         repeat(2) {
             if (found.isEmpty()) return found
+            toast = toast || toastShows()
             Thread.sleep(400)
             val again = problemsOnce(compose, minimum, null, keepProblems).toSet()
             found = found.filter { it in again }
         }
-        // A message of Android or of another app, a toast, can lie over the screen for some seconds and hides the text under it. It is no part of the app,
-        // so what is wrong has to be wrong once no message is on the screen.
-        if (found.isEmpty()) return found
+        if (found.isEmpty() || !(toast || toastShows())) return found
+        // What is wrong then has to be wrong once no message is on the screen.
         val end = System.currentTimeMillis() + 15_000
         while (toastShows() && System.currentTimeMillis() < end) Thread.sleep(200)
         // Android takes a toast off its list of windows a moment before the toast leaves the screen. What is wrong with the app itself stays wrong, so it is
