@@ -20,6 +20,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -525,7 +526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val shuffled = shuffle ?: player.shuffleModeEnabled
         // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
         val queue = if (shuffled) listOf(tracks[start]) + tracks.filterIndexed { position, _ -> position != start } else tracks
-        player.setMediaItems(queue.map(app.sources::unresolved), if (shuffled) 0 else start, 0)
+        player.setMediaItems(queue.map { queueItem(it) }, if (shuffled) 0 else start, 0)
         if (shuffled) reshuffleOnceApplied(player, queue.size, queue.first().id)
         player.prepare(); player.play()
     }
@@ -1057,6 +1058,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // A song of the player that cannot be read is written down once, not at every update.
     private val undecodable = HashSet<String>()
 
+    /** A queue item for [track], which the player reports back. The track is known, so a long queue is not read from its texts on the main thread. */
+    private fun queueItem(track: Track, manual: Boolean = false): MediaItem =
+        app.sources.unresolved(track, manual).also { item -> item.songRecord?.let { decodedTracks[it] = track } }
+
     private fun updatePlayback(rebuildQueue: Boolean = true) {
         val player = controller ?: return
         val queue = if (!rebuildQueue) ui.value.playback.queue else {
@@ -1110,7 +1115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // The saved queue is in the order it was shuffled to, so shuffle is set before the tracks and does not shuffle them again.
             it.shuffleModeEnabled = shuffle
             val manual = QueueOrder.decode(preferences.getString("manual", null), tracks.size)
-            it.setMediaItems(tracks.mapIndexed { place, track -> app.sources.unresolved(track, manual[place]) }, index, position)
+            it.setMediaItems(tracks.mapIndexed { place, track -> queueItem(track, manual[place]) }, index, position)
             it.repeatMode = repeat
             ui.update { state -> state.copy(playback = state.playback.copy(source = preferences.getString("source", "").orEmpty())) }
         }

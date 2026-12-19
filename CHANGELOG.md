@@ -20,6 +20,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Main screen showing before the full player after a tap on the player notification
 - Text cursor handle of the search field staying on top of a playing video
 - Crash while playing a damaged song file on Android 17
+- End of a song cut off when the next one has a different bit depth
 - Playback stopping by itself just after it starts on Android 13 and 14
 - Crash when shuffle is turned off during a song from the end of an album or playlist
 - Crash at the start of the app with thousands of saved tracks
