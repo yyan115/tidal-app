@@ -47,6 +47,10 @@ class PlayerLayoutTest {
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } && model.state.value.local.any { it.id == next.id } }
         compose.runOnIdle { model.play(listOf(track, next)) }
         compose.waitUntil(30_000) { model.state.value.playback.track != null }
+        // The song lasts thirty seconds, and on a slow device the test lasts longer. A paused song keeps its title on the screen.
+        compose.waitUntil(30_000) { model.state.value.playback.playing }
+        compose.runOnIdle { model.togglePlay() }
+        compose.waitUntil(10_000) { !model.state.value.playback.playing }
     }
 
     /** Screens from a small phone to a tall phone with a large display size, including the cover display of a Pixel Fold. */
