@@ -11,14 +11,5 @@
   "Time budgets": 2
  },
  "test_seconds": 40,
- "tests": {
-  "io.github.yyan115.opentune.BottomStripPagesTest#everyPageHasNoBandBehindTheButtonsByDay": {
-   "seconds": 120,
-   "reason": "Starts the app 36 times, three pages in each of the 12 themes, and checks a screenshot of each"
-  },
-  "io.github.yyan115.opentune.BottomStripPagesTest#everyPageHasNoBandBehindTheButtonsAtNight": {
-   "seconds": 120,
-   "reason": "Starts the app 36 times, three pages in each of the 12 themes, and checks a screenshot of each"
-  }
- }
+ "tests": {}
 }

@@ -33,6 +33,12 @@ class SplitDeviceTests(unittest.TestCase):
         _, totals = split_device_tests.split(tests, 4)
         self.assertLessEqual(max(totals) - sum(totals) / 4, max(tests.values()))
 
+    def test_the_other_work_of_the_first_part_counts(self):
+        tests = {f"a.C#t{n}": 1.0 for n in range(100)}
+        chosen, totals = split_device_tests.split(tests, 4, 20.0)
+        self.assertEqual(totals, [30.0] * 4)
+        self.assertEqual(sum(part == 1 for part in chosen.values()), 10)
+
     def test_the_same_times_give_the_same_parts(self):
         tests = {f"a.C#t{n}": 5.0 for n in range(20)}
         self.assertEqual(split_device_tests.split(tests, 3), split_device_tests.split(dict(reversed(list(tests.items()))), 3))
@@ -48,9 +54,9 @@ class SplitDeviceTests(unittest.TestCase):
             self.assertEqual(written["parts"], 4)
             self.assertEqual(written["source"], "Check run 1")
             self.assertEqual(sorted(written["versions"]), ["29", "37.0"])
-            self.assertEqual(written["versions"]["37.0"], {"a.A#one[Screen]": 1})
-            self.assertEqual(written["versions"]["29"]["a.A#one"], 1)
-            self.assertEqual(written["versions"]["29"]["a.A#two"], 2)
+            self.assertEqual(written["versions"]["37.0"], {"a.A#one[Screen]": 2})
+            self.assertEqual(written["versions"]["29"]["a.A#one"], 2)
+            self.assertEqual(written["versions"]["29"]["a.A#two"], 3)
 
     def test_a_test_of_two_runs_takes_the_mean_of_its_times(self):
         with tempfile.TemporaryDirectory() as name:
