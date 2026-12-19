@@ -10,7 +10,7 @@ such as a new one, goes to a part by a checksum of its name, so every test belon
 
 To refresh the file after the tests have changed, from one or more check runs:
     gh run download RUN_ID -p 'android-*-results' -D /tmp/results/RUN_ID
-    scripts/split_device_tests.py 5 /tmp/results "Check runs RUN_ID" > app/src/androidTest/assets/device-test-parts.json
+    scripts/split_device_tests.py 6 /tmp/results "Check runs RUN_ID" > app/src/androidTest/assets/device-test-parts.json
 
 Usage: scripts/split_device_tests.py PARTS FOLDER [RUN_NAME]
 FOLDER holds the result folders of the device jobs as GitHub names them, such as android-36-part-2-results, directly or one level down.
