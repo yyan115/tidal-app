@@ -60,12 +60,19 @@ object Readability {
             found = found.filter { it in again }
         }
         // A message of Android or of another app, a toast, can lie over the screen for some seconds and hides the text under it. It is no part of the app,
-        // so what is wrong has to be wrong in one more reading with no message on the screen.
+        // so what is wrong has to be wrong once no message is on the screen.
         if (found.isEmpty()) return found
         val end = System.currentTimeMillis() + 15_000
         while (toastShows() && System.currentTimeMillis() < end) Thread.sleep(200)
-        val last = problemsOnce(compose, minimum, null, keepProblems).toSet()
-        return found.filter { it in last }
+        // Android takes a toast off its list of windows a moment before the toast leaves the screen. What is wrong with the app itself stays wrong, so it is
+        // in every one of these readings, and a toast that is on its way out is not.
+        repeat(5) {
+            val last = problemsOnce(compose, minimum, null, keepProblems).toSet()
+            found = found.filter { it in last }
+            if (found.isEmpty()) return found
+            Thread.sleep(500)
+        }
+        return found
     }
 
     /** Whether a toast of any app is on the screen. */
