@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -66,9 +67,18 @@ class OutputSequenceTest {
     }
 
     @After fun clean() {
+        repeatMode(Player.REPEAT_MODE_OFF)
         compose.runOnIdle { model.stopPlayback() }
         OutputPolicy.state.clear()
         if (::queue.isInitialized) queue.forEach { app.library.removeLocal(it.second.id) }
+    }
+
+    private fun repeatMode(mode: Int) {
+        while (model.state.value.playback.repeat != mode) {
+            val was = model.state.value.playback.repeat
+            compose.runOnIdle { model.toggleRepeat() }
+            compose.waitUntil(10_000) { model.state.value.playback.repeat != was }
+        }
     }
 
     private val failures = mutableListOf<String>()
@@ -98,6 +108,8 @@ class OutputSequenceTest {
     }
 
     @Test fun everySongIsRightAfterEveryOtherKindOfSong() {
+        // The shortest song lasts under a second, and the screen reads the position twice a second. Each song repeats until the test has seen it play.
+        repeatMode(Player.REPEAT_MODE_ONE)
         heard(0, "start") { model.play(queue.map { it.second }, 0, "", shuffle = false) }
         for (index in 1..queue.lastIndex) heard(index, "forward to $index") { model.next() }
         // Back through the whole queue. A press of Previous within three seconds goes to the song before.

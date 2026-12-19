@@ -28,6 +28,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
  * The lists of songs at the size of an album and at the size of a library of ten thousand songs: the saved tracks, a playlist and the play queue. The same
@@ -46,6 +48,7 @@ class LongListsTest(private val size: Int) {
         /** What a list may hold in memory: a fixed part for its screen and a part for each song. */
         private const val MAX_GROWTH_MB = 16
         private const val MAX_GROWTH_KB_PER_SONG = 6
+        private const val SONG_SECONDS = 240
     }
 
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
@@ -127,11 +130,21 @@ class LongListsTest(private val size: Int) {
 
     private fun ids() = model.state.value.playback.queue.map { it.id }
 
+    /** A silent song of the usual length. The player loads the songs after a short one at once, and the queue goes to Android again for each of them. */
+    private fun silentSong(): File = File(app.filesDir, "long-list.wav").apply {
+        val rate = 8_000; val data = rate * 2 * SONG_SECONDS
+        outputStream().buffered().use { out ->
+            out.write(ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray()).putInt(16)
+                .putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(data).array())
+            val second = ByteArray(rate * 2)
+            repeat(SONG_SECONDS) { out.write(second) }
+        }
+    }
+
     @Test fun thePlayQueue() {
-        // Every song has a file of its own address, so that the one that plays does play.
-        val file = File(app.filesDir, "long-list.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
-        val songs = (1..size).map { Track("local:long-$it", "Queued $it", "Scale Artist", "Scale Album", "album-8", durationMs = 30_000, localUri = Uri.fromFile(file).toString()) }
+        // Every song has the address of a file, so that the one that plays does play.
+        val file = silentSong()
+        val songs = (1..size).map { Track("local:long-$it", "Queued $it", "Scale Artist", "Scale Album", "album-8", durationMs = SONG_SECONDS * 1_000L, localUri = Uri.fromFile(file).toString()) }
         step("play a list", act = { compose.runOnIdle { model.play(songs) } }) { ids() == songs.map { it.id } }
         compose.waitUntil(20_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.togglePlay() }
@@ -144,5 +157,6 @@ class LongListsTest(private val size: Int) {
         assertEquals("No song is lost or doubled", songs.map { it.id }.toSet(), ids().toSet()); assertEquals(size, ids().size)
         step("put the order back", act = { compose.runOnIdle { model.toggleShuffle() } }) { !model.state.value.playback.shuffle && ids() == songs.map { it.id } }
         step("empty the queue", act = { compose.runOnIdle { model.stopPlayback() } }) { ids().isEmpty() }
+        file.delete()
     }
 }
