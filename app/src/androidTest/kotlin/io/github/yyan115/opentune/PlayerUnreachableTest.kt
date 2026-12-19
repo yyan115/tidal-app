@@ -47,14 +47,17 @@ class PlayerUnreachableTest {
         val song = Track("local:unreachable", "Unreachable Walk", "Player test", localUri = Uri.fromFile(file).toString(), durationMs = 30_000)
         app.library.save(song)
         val controller = MediaController.Builder(app, SessionToken(app, service)).buildAsync().get(20, TimeUnit.SECONDS)
-        instrumentation.runOnMainSync { controller.setMediaItem(MediaItem.Builder().setMediaId(song.id).build()); controller.prepare(); controller.play() }
-        val end = System.currentTimeMillis() + 20_000
-        while (true) {
+        // Android 15 lets an app start to play only while its screen is open. The song goes on when the screen closes.
+        return ActivityScenario.launch(MainActivity::class.java).use {
+            instrumentation.runOnMainSync { controller.setMediaItem(MediaItem.Builder().setMediaId(song.id).build()); controller.prepare(); controller.play() }
+            val end = System.currentTimeMillis() + 20_000
             var playing = false
-            instrumentation.runOnMainSync { playing = controller.isPlaying }
-            if (playing) return controller
-            check(System.currentTimeMillis() < end) { "The song did not start" }
-            Thread.sleep(100)
+            while (!playing) {
+                instrumentation.runOnMainSync { playing = controller.isPlaying }
+                check(playing || System.currentTimeMillis() < end) { "The song did not start" }
+                if (!playing) Thread.sleep(100)
+            }
+            controller
         }
     }
 
