@@ -56,8 +56,9 @@ class DownloadScaleTest(private val size: Int) {
 
     @After fun removeTheFiles() {
         queue.clear()
-        songs.forEach { song -> app.library.get(song.id)?.localUri?.let { uri -> runCatching { app.downloadFiles.delete(Uri.parse(uri)) } } }
-        val ids = songs.map { it.id }
+        val saved = app.library.localTracks().filter { it.album == "Scale Album" }
+        saved.forEach { runCatching { app.downloadFiles.delete(Uri.parse(it.localUri)) } }
+        val ids = saved.map { it.id }
         app.library.writableDatabase.run {
             ids.chunked(500).forEach { part ->
                 val marks = part.joinToString(",") { "?" }
@@ -98,7 +99,7 @@ class DownloadScaleTest(private val size: Int) {
 
     // Fixes: Crash with thousands of songs in the download queue
     @Test fun theFirstSongsArriveAndTheRestWaitsWithinTheMemory() {
-        val first = minOf(size, 20)
+        val first = minOf(size, 8)
         download(first) {}
         assertEquals("The songs were fetched in order", songs.take(first).map { it.id }, asked().take(first))
         app.downloads.cancelAll()

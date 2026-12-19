@@ -83,8 +83,7 @@ class DownloadRunTest {
     @Test fun aSongThatIsAddedAtAnyMomentIsDownloaded() {
         // The songs come one by one, some while the job runs and some in the moment in which it ends.
         songs.forEachIndexed { index, song -> app.downloads.add(listOf(song)); Thread.sleep(index * 60L) }
-        until("every song is saved") { songs.all(::saved) }
-        assertEquals(0, list.waiting())
+        until("every song is saved and has left the queue") { songs.all(::saved) && list.waiting() == 0 }
     }
 
     @Test fun aCancelledSongLeavesNothingAndTheNextOneStarts() {
