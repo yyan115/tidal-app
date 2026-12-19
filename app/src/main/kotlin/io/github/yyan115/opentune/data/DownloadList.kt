@@ -39,7 +39,7 @@ class DownloadList(private val library: LibraryStore) {
                 val id = download.track.id
                 if (waits(this, id)) return@count false
                 insertWithOnConflict("download_queue", null, ContentValues().apply {
-                    put("track_id", id); put("position", ++position); put("payload", JsonCodec.encodeTrack(download.track).toString())
+                    put("track_id", id); put("position", ++position); put("payload", JsonCodec.storeTrack(download.track))
                     put("failed", if (download.failed) 1 else 0); put("error", download.error)
                 }, SQLiteDatabase.CONFLICT_REPLACE)
                 true

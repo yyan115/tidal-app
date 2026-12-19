@@ -12,6 +12,7 @@ import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDeviceId
+import io.github.yyan115.opentune.core.wellFormed
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -151,7 +152,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     @Synchronized fun cache(account: String, kind: String, payload: String) {
         if (account.isBlank()) return
         writableDatabase.insertWithOnConflict("cloud_cache", null, ContentValues().apply {
-            put("account", account); put("kind", kind); put("payload", payload); put("updated", System.currentTimeMillis())
+            put("account", account); put("kind", kind); put("payload", payload.wellFormed()); put("updated", System.currentTimeMillis())
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -185,7 +186,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     @Synchronized fun save(track: Track) {
         val previous = get(track.id)
         val merged = if (previous?.localUri != null && track.localUri == null) track.copy(localUri = previous.localUri, quality = previous.quality) else track
-        val values = ContentValues().apply { put("id", track.id); put("payload", JsonCodec.encodeTrack(merged).toString()) }
+        val values = ContentValues().apply { put("id", track.id); put("payload", JsonCodec.storeTrack(merged)) }
         writableDatabase.insertWithOnConflict("tracks", null, values, SQLiteDatabase.CONFLICT_IGNORE)
         writableDatabase.update("tracks", values, "id=?", arrayOf(track.id))
         revision.value++
@@ -197,14 +198,26 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
         db.beginTransaction()
         try {
             tracks.forEach { track ->
-                db.insertWithOnConflict("tracks", null, ContentValues().apply { put("id", track.id); put("payload", JsonCodec.encodeTrack(track).toString()) }, SQLiteDatabase.CONFLICT_IGNORE)
+                db.insertWithOnConflict("tracks", null, ContentValues().apply { put("id", track.id); put("payload", JsonCodec.storeTrack(track)) }, SQLiteDatabase.CONFLICT_IGNORE)
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
 
+    private val unreadable = HashSet<String>()
+
+    /** The song of an entry, or null when the entry cannot be read. It is written once, and the rest of the library stays in use. */
+    private fun track(row: Cursor): Track? {
+        val text = row.getString(0)
+        return try { JsonCodec.decodeTrack(JSONObject(text)) } catch (error: org.json.JSONException) {
+            //noinspection SilentCatch: the library is read often, and an entry that cannot be read is written the first time
+            if (unreadable.add(text)) appContext.logFault(Fault.LIBRARY_UNREADABLE, "stored song", error)
+            null
+        }
+    }
+
     @Synchronized fun get(id: String): Track? = readableDatabase.rawQuery("SELECT payload FROM tracks WHERE id=?", arrayOf(id)).use {
-        if (it.moveToFirst()) JsonCodec.decodeTrack(JSONObject(it.getString(0))) else null
+        if (it.moveToFirst()) track(it) else null
     }
 
     @Synchronized fun localTracks(): List<Track> = queryTracks("SELECT payload FROM tracks WHERE payload LIKE '%\"localUri\"%' ORDER BY rowid DESC").filter(Track::onDevice).sortedByDescending(Track::addedAt)
@@ -246,7 +259,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     @Synchronized fun topTracks(since: Long, limit: Int = 25): List<PlayCount> = readableDatabase.rawQuery(
         "SELECT t.payload, COUNT(*) c, SUM(p.listened_ms) FROM plays p JOIN tracks t ON t.id=p.track_id WHERE p.played_at>=? GROUP BY p.track_id ORDER BY c DESC, SUM(p.listened_ms) DESC LIMIT ?",
         arrayOf(since.toString(), limit.toString())).use {
-        buildList { while (it.moveToNext()) add(PlayCount(JsonCodec.decodeTrack(JSONObject(it.getString(0))), it.getInt(1), it.getLong(2))) }
+        buildList { while (it.moveToNext()) track(it)?.let { track -> add(PlayCount(track, it.getInt(1), it.getLong(2))) } }
     }
 
     @Synchronized fun listeningTotals(since: Long): Pair<Int, Long> = readableDatabase.rawQuery(
@@ -256,7 +269,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
 
     @Synchronized fun exportPlays(limit: Int = 5000): List<PlayEntry> = readableDatabase.rawQuery(
         "SELECT t.payload, p.played_at, p.listened_ms FROM plays p JOIN tracks t ON t.id=p.track_id ORDER BY p.played_at DESC LIMIT ?", arrayOf(limit.toString())).use {
-        buildList { while (it.moveToNext()) add(PlayEntry(JsonCodec.decodeTrack(JSONObject(it.getString(0))), it.getLong(1), it.getLong(2))) }
+        buildList { while (it.moveToNext()) track(it)?.let { track -> add(PlayEntry(track, it.getLong(1), it.getLong(2))) } }
     }
 
     /** Adds history entries that are not stored yet and returns how many were new. */
@@ -308,7 +321,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     }
 
     @Synchronized fun queueScrobble(listenedAt: Long, payload: String) {
-        writableDatabase.insert("pending_scrobbles", null, ContentValues().apply { put("listened_at", listenedAt); put("payload", payload) })
+        writableDatabase.insert("pending_scrobbles", null, ContentValues().apply { put("listened_at", listenedAt); put("payload", payload.wellFormed()) })
     }
     @Synchronized fun pendingScrobbles(limit: Int = 50): List<Pair<Long, String>> = readableDatabase.rawQuery(
         "SELECT id,payload FROM pending_scrobbles ORDER BY id LIMIT ?", arrayOf(limit.toString())).use { buildList { while (it.moveToNext()) add(it.getLong(0) to it.getString(1)) } }
@@ -340,7 +353,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
             } finally { writableDatabase.endTransaction() }
         } else {
             get(id)?.let { track -> writableDatabase.update("tracks", ContentValues().apply {
-                put("payload", JsonCodec.encodeTrack(track.copy(localUri = null, quality = null)).toString())
+                put("payload", JsonCodec.storeTrack(track.copy(localUri = null, quality = null)))
             }, "id=?", arrayOf(id)) }
             writableDatabase.delete("download_files", "track_id=?", arrayOf(id))
         }
@@ -348,7 +361,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     }
 
     @Synchronized fun createPlaylist(title: String): LocalPlaylist {
-        val trimmed = title.trim()
+        val trimmed = title.trim().wellFormed()
         require(trimmed.isNotEmpty())
         val id = "local:${UUID.randomUUID()}"
         writableDatabase.insertOrThrow("playlists", null, ContentValues().apply { put("id", id); put("title", trimmed) })
@@ -385,7 +398,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
 
     @Synchronized fun playlistTracks(id: String): List<Track> = readableDatabase.rawQuery(
         "SELECT t.payload FROM tracks t JOIN playlist_tracks p ON t.id=p.track_id WHERE p.playlist_id=? ORDER BY p.position", arrayOf(id)).use {
-        buildList { while (it.moveToNext()) add(JsonCodec.decodeTrack(JSONObject(it.getString(0)))) }
+        buildList { while (it.moveToNext()) track(it)?.let(::add) }
     }
 
     @Synchronized fun deletePlaylist(id: String) {
@@ -394,7 +407,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
 
     @Synchronized fun renamePlaylist(id: String, title: String) {
         require(title.isNotBlank())
-        writableDatabase.update("playlists", ContentValues().apply { put("title", title.trim()) }, "id=?", arrayOf(id))
+        writableDatabase.update("playlists", ContentValues().apply { put("title", title.trim().wellFormed()) }, "id=?", arrayOf(id))
         revision.value++
     }
 
@@ -404,7 +417,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") : SQLi
     }
 
     @Synchronized private fun queryTracks(sql: String): List<Track> = readableDatabase.rawQuery(sql, null).use {
-        buildList { while (it.moveToNext()) add(JsonCodec.decodeTrack(JSONObject(it.getString(0)))) }
+        buildList { while (it.moveToNext()) track(it)?.let(::add) }
     }
 
     // Folders on the device that the listener chose, and the tracks that a scan found in each.

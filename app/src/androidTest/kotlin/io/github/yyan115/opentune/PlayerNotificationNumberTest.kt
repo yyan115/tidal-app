@@ -9,6 +9,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
@@ -35,9 +36,13 @@ class PlayerNotificationNumberTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private lateinit var player: MediaController
+    private lateinit var screen: ActivityScenario<MainActivity>
     private lateinit var songs: List<MediaItem>
 
     @Before fun connect() {
+        // Android 15 lets an app start to play only while its screen is open.
+        app.settings.update { it.copy(welcomeDone = true, setupPending = false) }
+        screen = ActivityScenario.launch(MainActivity::class.java)
         val file = File(app.filesDir, "notification-number.flac")
         instrumentation.context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
         songs = (1..2).map { number ->
@@ -48,7 +53,7 @@ class PlayerNotificationNumberTest {
         player = MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync().get(20, TimeUnit.SECONDS)
     }
 
-    @After fun release() { instrumentation.runOnMainSync { player.stop(); player.clearMediaItems(); player.release() } }
+    @After fun release() { instrumentation.runOnMainSync { player.stop(); player.clearMediaItems(); player.release() }; screen.close() }
 
     private fun await(what: String, ready: () -> Boolean) {
         val end = System.currentTimeMillis() + 20_000
