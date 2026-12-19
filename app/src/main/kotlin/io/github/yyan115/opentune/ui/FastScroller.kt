@@ -116,6 +116,8 @@ fun FastScroller(state: LazyListState, modifier: Modifier = Modifier, label: (An
 data class ListPosition(val long: Boolean, val fraction: Float, val firstKey: Any?, private val total: Int, private val shownRows: Float, private val rowHeight: Float) {
     /** The row and the offset in it that put the list at [fraction] of its length. */
     fun target(fraction: Float): Pair<Int, Int> {
+        // The place is an estimate, because the rows differ in height. At the bottom the list stands at its end: a screen past the top of the last row.
+        if (fraction >= 1f && total > 0) return total - 1 to (shownRows * rowHeight).roundToInt()
         val row = fraction * (total - shownRows).coerceAtLeast(0f)
         val index = row.toInt().coerceIn(0, (total - 1).coerceAtLeast(0))
         return index to ((row - index) * rowHeight).roundToInt()

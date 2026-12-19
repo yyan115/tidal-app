@@ -21,6 +21,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Text cursor handle of the search field staying on top of a playing video
 - Crash while playing a damaged song file on Android 17
 - Playback stopping by itself just after it starts on Android 13 and 14
+- Crash when shuffle is turned off during a song from the end of an album or playlist
+- Crash at the start of the app with thousands of saved tracks
+- Parts of a damaged backup restored before the error message
+- Last song hidden with the scrollbar at the end of a long list
 - Message under the custom time of Avoid repeats hidden by the keyboard on a small screen
 
 ## [0.8.4] - 2026-12-15

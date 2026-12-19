@@ -130,6 +130,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
                 request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
                     MockResponse().addHeader("ETag", "\"1\"").setBody(JSONObject().put("uuid", path.substringAfter('/')).put("numberOfTracks", itemsOf(path.substringAfter('/')).size).toString())
+                request.method == "GET" && path.matches(Regex("playlists/[^/]+/items")) -> itemsOf(path.substringAfter("playlists/").substringBefore('/')).let { songs ->
+                    page(request, songs.size) { JSONObject().put("item", track(songs[it])).put("type", "track") }
+                }
                 request.method == "POST" && path.matches(Regex("playlists/[^/]+/items")) -> {
                     val body = request.body.peek().readUtf8()
                     val ids = body.substringAfter("trackIds=").substringBefore("&").let { java.net.URLDecoder.decode(it, "UTF-8") }.split(',').map(String::toInt)
