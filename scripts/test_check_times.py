@@ -93,6 +93,15 @@ class Times(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("The check took 9.2 min without its waits for runners, and 29.3 min from its start to its end", done.stdout)
 
+    def test_a_run_of_only_the_failed_jobs_is_not_measured_as_a_whole(self):
+        # GitHub lists the jobs of the first attempt again, with their old times and a new creation.
+        done = [job(f"Android 33 device tests, part {part} of 4", "00:00", "08:00", created="40:00") for part in (1, 2, 3)]
+        again = self.check_jobs([*done, job("Android 33 device tests, part 4 of 4", "40:05", "48:00", created="40:01")])
+        self.assertEqual(again.returncode, 0, again.stdout)
+        self.assertIn("Only some jobs of this run were started again", again.stdout)
+        slow = self.check_jobs([*done, job("Android 33 device tests, part 4 of 4", "40:05", "59:00", created="40:01")])
+        self.assertEqual(slow.returncode, 1, "The budget of each job still counts")
+
     def test_a_chain_of_jobs_counts_each_of_them(self):
         done = self.check_jobs([job("Android 33 device tests, part 1 of 4", "00:00", "08:00"), job("Android 33 device tests", "08:00", "10:30", created="08:00")])
         self.assertEqual(done.returncode, 1)

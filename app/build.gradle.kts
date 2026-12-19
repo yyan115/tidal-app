@@ -1,16 +1,22 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
 }
 val releaseVersion = rootProject.file("VERSION").readText().trim()
 val versionParts = releaseVersion.split('.').map(String::toInt)
 require(versionParts.size == 3 && versionParts.all { it in 0..999 })
-val noticeAssets = layout.buildDirectory.dir("generated/noticeAssets")
-val copyNotices = tasks.register<Sync>("copyNotices") {
-    from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt"))
-    into(noticeAssets.map { it.dir("licenses") })
+
+/** Puts the texts of the licences into the assets of the app, under licenses/. */
+abstract class CopyNotices : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val notices: ConfigurableFileCollection
+    @get:OutputDirectory abstract val directory: DirectoryProperty
+    @get:Inject abstract val files: FileSystemOperations
+
+    @TaskAction fun copy() { files.sync { from(notices); into(directory.dir("licenses")) } }
 }
+val copyNotices = tasks.register<CopyNotices>("copyNotices") { notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt")) }
+androidComponents { onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory) } }
+
 android {
     namespace = "io.github.yyan115.opentune"
     compileSdk = 36
@@ -75,19 +81,17 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     // Test helpers that the unit tests and the device tests both use live in one folder.
     sourceSets {
-        getByName("test").java.srcDir("src/sharedTest/kotlin")
-        getByName("androidTest").java.srcDir("src/sharedTest/kotlin")
+        getByName("test").kotlin.directories += "src/sharedTest/kotlin"
+        getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
         // The fake TIDAL of the tests builds its answers from real answers of the service, which the tests of the core module read as well.
-        getByName("androidTest").assets.srcDir("../core/src/test/resources/fixtures")
+        getByName("androidTest").assets.directories += "../core/src/test/resources/fixtures"
     }
     // The list of languages in the system settings follows the values-xx folders.
     androidResources { generateLocaleConfig = true }
-    sourceSets.getByName("main").assets.srcDir(noticeAssets)
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { animationsDisabled = true }
     lint { abortOnError = true; checkDependencies = true }
 }
-tasks.named("preBuild") { dependsOn(copyNotices) }
 kotlin { jvmToolchain(21) }
 dependencies {
     // The rules of this project for the code, such as that no caught error goes unlogged. Lint checks them with its own.

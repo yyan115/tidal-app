@@ -6,7 +6,8 @@ name. A name may hold * for any text, such as the Android version. A job without
 
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
 creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
-without its wait for a runner.
+without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
+creation. Such a run has no time of the whole check, so only the budget of each job counts.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. Without it the jobs of this attempt of the run are
@@ -44,6 +45,13 @@ def work_time(jobs: list[dict]) -> float:
         start = max(before) if before else (created[id(job)] - first).total_seconds()
         ends[id(job)] = start + seconds(job["started_at"], job["completed_at"])
     return max(ends.values())
+
+
+def carried_over(job: dict) -> bool:
+    """Whether the job ran in an earlier attempt of the run: GitHub creates it anew for the list of this attempt, after it had started."""
+    waited = seconds(job.get("created_at"), job.get("started_at"))
+    # The two times can be a second or two apart in the wrong order for a job that got its runner at once.
+    return waited is not None and waited < -60
 
 
 def own_name(name: str) -> str:
@@ -94,10 +102,13 @@ def main(arguments: list[str]) -> int:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
     whole = work_time(ran)
-    if whole > budgets["check_minutes"] * 60:
+    partial = any(carried_over(job) for job in ran)
+    if partial:
+        print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
+    elif whole > budgets["check_minutes"] * 60:
         errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
-    report = (f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
-              f"Its budget is {budgets['check_minutes']} min.\n\n" + "\n".join(lines) + "\n")
+    report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
+              f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

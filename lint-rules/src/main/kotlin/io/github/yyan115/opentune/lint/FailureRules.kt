@@ -63,7 +63,8 @@ class FailureRules : Detector(), SourceCodeScanner {
             // Parentheses around a part of the chain are steps of the tree of their own, and are passed over.
             val parent = org.jetbrains.uast.skipParenthesizedExprUp(element.uastParent) as? UQualifiedReferenceExpression ?: break
             val selector = parent.selector.let { if (it is UParenthesizedExpression) it.expression else it } as? UCallExpression ?: break
-            if (selector.sourcePsi == call.sourcePsi) break
+            // The call stands behind the name of its package, as in kotlin.runCatching { }. Its chain goes on after that.
+            if (selector.sourcePsi == call.sourcePsi) { element = parent; continue }
             when (nameOf(selector)) {
                 "getOrThrow" -> return
                 "onFailure", "getOrElse", "recover" -> if (selector.valueArguments.any { handles(it) }) return
