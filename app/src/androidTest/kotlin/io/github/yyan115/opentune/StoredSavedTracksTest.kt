@@ -12,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +29,8 @@ class StoredSavedTracksTest {
     /** Titles of signs that take one to four bytes, so that the parts of a long list end in the middle of any of them. */
     private val songs = List(10_000) { Track("55$it", "Ночь 夜 🌙 $it", "Artist $it", "Album", "7", artwork = "https://example.com/$it.jpg", durationMs = 200_000, addedAt = 5) }
 
-    @After fun clear() { app.library.clearCache(tidal.userId) }
+    /** Another test of the fake account may have left its lists. */
+    @Before @After fun clear() { app.library.clearCache(tidal.userId) }
 
     @Test fun aListOfAnyLengthIsReadAsItWasWritten() {
         assertNull(app.library.cache(tidal.userId, "favorites"))
