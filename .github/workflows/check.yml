@@ -171,7 +171,7 @@ jobs:
         run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
   device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 4
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 5
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -179,10 +179,10 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
-        # The device tests of each version run in four parts, each in its own job and emulator, at the same time. The slowest part sets the
+        # The device tests of each version run in five parts, each in its own job and emulator, at the same time. The slowest part sets the
         # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
         # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,7 +232,7 @@ jobs:
             mkdir -p logcat
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}.txt &
             scripts/build_in_background.sh wait
-            GRADLE_DAEMON=1 scripts/run_device_tests.sh ${{ matrix.api }} 4 ${{ matrix.part }}
+            GRADLE_DAEMON=1 scripts/run_device_tests.sh ${{ matrix.api }} 5 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/check_outside_events.sh; fi
       - name: Upload device reports and screenshots
@@ -273,7 +273,7 @@ jobs:
       - name: Every part of the device tests of this version passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/device_result.sh ${{ matrix.api }} 4
+        run: scripts/device_result.sh ${{ matrix.api }} 5
 
   budgets:
     name: Time budgets

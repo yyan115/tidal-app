@@ -48,10 +48,16 @@ class ShuffleOffTest {
         for (song in album.drop(1)) {
             main { player.shuffleModeEnabled = false; player.setMediaItems(album.map { app.sources.unresolved(Track(it, "Song $it", "Artist")) }) }
             await("the album") { songs() == album }
-            main { player.shuffleModeEnabled = true }
-            await("shuffle") { main { player.shuffleModeEnabled } && songs().sorted() == album }
+            // The service shuffles the songs after it has the setting, and the new order comes back a moment later. A shuffle that changes nothing is tried again.
+            while (songs() == album) {
+                main { player.shuffleModeEnabled = false }
+                main { player.shuffleModeEnabled = true }
+                val end = System.currentTimeMillis() + 2_000
+                while (songs() == album && System.currentTimeMillis() < end) Thread.sleep(20)
+            }
             // The listener is at the second song of the shuffled queue, whichever song of the album that is.
             main { player.moveMediaItem(songsNow().indexOf(song), 1) }
+            await("$song in the second place") { songs()[1] == song }
             main { player.seekToDefaultPosition(1) }
             await(song) { main { player.currentMediaItem?.mediaId } == song }
             main { player.shuffleModeEnabled = false }
