@@ -72,7 +72,7 @@ for ((shard = first; shard <= last; shard++)); do
   "$gradle" "${daemon[@]}" :app:connectedDebugAndroidTest "${extra[@]}" \
     -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
     -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
-    "${selection[@]}" || status=1
+    "${selection[@]}" || { status=1; [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results; }
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
   cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
