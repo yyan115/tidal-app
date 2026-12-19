@@ -8,13 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import io.github.yyan115.opentune.core.JsonCodec
-import io.github.yyan115.opentune.data.DownloadWorker
+import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.Assume.assumeTrue
@@ -151,12 +145,9 @@ class ScreenTourTest {
     @Test fun downloadQueueAndCustomRepeatTime() {
         val track = Track("2200002", "Queued Song", "Queue Artist")
         compose.runOnIdle { model.clearQueue(); model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, downloadOnWifi = true, avoidRepeatMinutes = 0) } }
-        app.library.save(track)
-        val manager = WorkManager.getInstance(app)
-        // The download waits for a device that is idle, which a device in a test is not, so that the queue has an entry to show.
-        val request = OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("track" to JsonCodec.encodeTrack(track).toString()))
-            .setConstraints(Constraints.Builder().setRequiresDeviceIdle(true).build()).addTag("audio-download").addTag("track:${track.id}").build()
-        manager.enqueueUniqueWork("download:${track.id}", ExistingWorkPolicy.REPLACE, request).result.get()
+        // Nothing runs in offline mode, so the queue has an entry to show.
+        compose.runOnIdle { model.settings { it.copy(offline = true) } }
+        app.downloads.list.add(listOf(Download(track)))
         try {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("download-card").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("device-list").performScrollToNode(hasTestTag("download-card"))
@@ -173,10 +164,8 @@ class ScreenTourTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty() }
             picture("42-avoid-repeats-custom-time")
         } finally {
-            manager.cancelAllWorkByTag("audio-download").result.get()
-            manager.pruneWork().result.get()
-            app.library.removeLocal(track.id)
-            compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0) } }
+            app.downloads.cancelAll()
+            compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0, offline = false) } }
         }
     }
 

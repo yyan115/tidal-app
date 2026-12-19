@@ -42,17 +42,18 @@ class BottomStripPagesTest {
         }
     }
 
-    /** Every page in every theme, with the phone at night or by day. Each of the two has its own test, so that a slow emulator keeps within the time of one test. */
-    private fun everyPage(night: String) {
+    /** A page in every theme, with the phone at night or by day. Each has its own test, so that the parts of the checks share them. */
+    private fun everyTheme(page: String, night: String) {
         val failures = mutableListOf<String>()
         BottomStrip.shell("cmd uimode night $night"); Thread.sleep(1500)
-        for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) for (page in listOf("home", "player", "settings")) {
-            problemOf(page, theme)?.let { failures += "$page in $theme with the phone at night=$night: $it" }
-        }
+        for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) problemOf(page, theme)?.let { failures += "$page in $theme with the phone at night=$night: $it" }
         assertTrue("A band shows behind the buttons:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
-    @Test fun everyPageHasNoBandBehindTheButtonsAtNight() = everyPage("yes")
-
-    @Test fun everyPageHasNoBandBehindTheButtonsByDay() = everyPage("no")
+    @Test fun homeHasNoBandBehindTheButtonsAtNight() = everyTheme("home", "yes")
+    @Test fun homeHasNoBandBehindTheButtonsByDay() = everyTheme("home", "no")
+    @Test fun thePlayerHasNoBandBehindTheButtonsAtNight() = everyTheme("player", "yes")
+    @Test fun thePlayerHasNoBandBehindTheButtonsByDay() = everyTheme("player", "no")
+    @Test fun theSettingsHaveNoBandBehindTheButtonsAtNight() = everyTheme("settings", "yes")
+    @Test fun theSettingsHaveNoBandBehindTheButtonsByDay() = everyTheme("settings", "no")
 }

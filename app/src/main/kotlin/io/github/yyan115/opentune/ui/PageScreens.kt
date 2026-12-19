@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.*
@@ -48,8 +50,11 @@ fun PageScreen(route: PageRoute, state: AppState, vm: MainViewModel, pages: Page
     val context = remember(state, vm, pages, scope, onMenu, route.title) { PageContext(state, vm, pages, scope, onMenu, route.title) }
     LaunchedEffect(route.key, state.signedIn, state.settings.offline) { pages.load(route) }
     val page = entry.page
+    val list = rememberLazyListState()
     PullToRefreshBox(isRefreshing = entry.loading && page != null, onRefresh = { pages.load(route, force = true) }, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("page-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
+        // A mix or a radio is one long list of songs, like a playlist, so its scrollbar names the place of a song in the same way.
+        if (page?.showsEverySong() == true) FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::placeOfSong)
+        LazyColumn(Modifier.fillMaxSize().testTag("page-list"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (page == null) {
                 item(key = "state") {
                     if (entry.error != null) ErrorCard(entry.error) { pages.load(route, force = true) }
@@ -82,7 +87,7 @@ fun LazyListScope.pageContent(page: PageData, entry: PageUi, routeKey: String, c
             }
             is LinksModule -> item(key = key) { LinksRow(module, ctx, names) }
             is CarouselModule -> carousel(module, entry, routeKey, ctx, key, viewAll, names)
-            is TrackListModule -> trackList(module, entry, routeKey, ctx, key, viewAll || page.showsEverySong(), names)
+            is TrackListModule -> trackList(module, entry, routeKey, ctx, key, viewAll || page.showsEverySong(), names, covers = !module.numbered, places = module.numbered || page.showsEverySong())
         }
     }
 }
@@ -112,8 +117,16 @@ private fun LazyListScope.carousel(module: CarouselModule, entry: PageUi, routeK
     }
 }
 
+/** The start of the key of a row that shows a song. Its place in the list follows. */
+private const val SONG_ROW = "song:"
+
+/** The place of the song in its list that the row with [key] shows, or null when the row shows something else. */
+private fun placeOfSong(key: Any): String? = (key as? String)?.takeIf { it.startsWith(SONG_ROW) }?.removePrefix(SONG_ROW)?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" }
+
+/** The songs of a list. [places] gives each row its number in the list, and [covers] the cover of its song. */
 @UnstableApi
-private fun LazyListScope.trackList(module: TrackListModule, entry: PageUi, routeKey: String, ctx: PageContext, key: String, viewAll: Boolean, names: SectionNames) {
+private fun LazyListScope.trackList(module: TrackListModule, entry: PageUi, routeKey: String, ctx: PageContext, key: String, viewAll: Boolean, names: SectionNames,
+    covers: Boolean, places: Boolean) {
     val tracks = module.tracks + entry.moreTracks[module.id].orEmpty()
     if (module.title.isNotBlank()) item(key = "$key:title") {
         val title = names.of(module.title)
@@ -122,9 +135,9 @@ private fun LazyListScope.trackList(module: TrackListModule, entry: PageUi, rout
         }
     }
     val shown = if (viewAll || module.numbered) tracks else tracks.take(PREVIEW_TRACKS)
-    itemsIndexed(shown, key = { position, track -> "$key:${track.id}:$position" }) { position, track ->
+    itemsIndexed(shown, key = { position, track -> "$SONG_ROW$position:$key:${track.id}" }) { position, track ->
         TrackRow(track, ctx.state.playback.track?.id == track.id, onPlay = { ctx.vm.play(tracks, position, ctx.source) }, onMenu = { ctx.onMenu(track) },
-            index = if (module.numbered) position else null)
+            index = if (places) position else null, cover = covers)
     }
     if (viewAll && module.hasMore(tracks.size)) item(key = "$key:more") { LoadMore(routeKey, module, entry, ctx) }
 }
@@ -257,7 +270,7 @@ private fun AlbumHeaderRow(header: AlbumHeader, ctx: PageContext, routeKey: Stri
         if (facts.isNotBlank()) Text(facts, Modifier.padding(top = 4.dp).fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         QualityBadges(header.tags, Modifier.fillMaxWidth().padding(top = 10.dp))
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = { playFromPage(ctx, routeKey, page, true) }, modifier = Modifier.padding(top = 18.dp)) {
-            DownloadAllButton(tracks = { firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty() }, onDownload = { ctx.vm.download(it) })
+            DownloadAllButton(tracks = { firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty() }, onDownload = ctx.vm::downloadAll)
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             if (ctx.state.signedIn) TextButton(onClick = { ctx.vm.favoriteAlbum(header.album) }) {

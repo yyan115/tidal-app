@@ -85,9 +85,9 @@ class PlaybackService : MediaLibraryService() {
     private var sleepJob: Job? = null
     private var sleepAtTrackEnd = false
     /** The bit-perfect setting of Android 14 and later, or null on older versions. */
-    private val bitPerfect: BitPerfectControl? by lazy {
-        if (Build.VERSION.SDK_INT >= 34) BitPerfectControl(AndroidMixerPort(audioManager) { mediaAttributes }, { app.debugLog.add(Category.AUDIO, it, streamSong()) }, ::bitPerfectOn) else null
-    }
+    private val bitPerfect: BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34) app.mixerPort?.let(::controlOf) ?: androidBitPerfect else null
+    private val androidBitPerfect: BitPerfectControl? by lazy { if (Build.VERSION.SDK_INT >= 34) controlOf(AndroidMixerPort(audioManager) { mediaAttributes }) else null }
+    private fun controlOf(port: MixerPort) = BitPerfectControl(port, { app.debugLog.add(Category.AUDIO, it, streamSong()) }, ::bitPerfectOn)
     private val mediaAttributes: android.media.AudioAttributes by lazy {
         android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
     }
@@ -101,7 +101,8 @@ class PlaybackService : MediaLibraryService() {
     @Volatile private var lastOutput: OpenedOutput? = null
     /** A bit-perfect connection that failed for the output that the player asked for, until the player reports the failure. */
     @Volatile private var bitPerfectFailure: BitPerfectFailure? = null
-    private data class BitPerfectFailure(val dac: Dac, val format: io.github.yyan115.opentune.core.DacFormat)
+    /** [label] is the format of the song, such as "24-bit 96 kHz". [offered] is false when Android has no bit-perfect format for it, which no other try changes. */
+    private data class BitPerfectFailure(val dac: Dac, val label: String, val offered: Boolean = true)
     /** Frames that Android had played, by second, while the player played: what the log shows when the output stands still. */
     private val playedFrames = ArrayDeque<Long>()
 
@@ -148,6 +149,13 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         app = application as OpenTuneApp
         app.debugLog.add(Category.APP, "playback service started")
+        var shown = notificationNumber.current
+        setMediaNotificationProvider(androidx.media3.session.DefaultMediaNotificationProvider.Builder(this).setNotificationIdProvider {
+            val number = notificationNumber.current
+            // A queue that is emptied and filled again in one step gets a new number while the notification before it still shows.
+            if (number != shown) getSystemService(android.app.NotificationManager::class.java).cancel(shown)
+            number.also { shown = it }
+        }.build())
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)), Build.FINGERPRINT).also { policy ->
             policy.restore()
@@ -190,6 +198,8 @@ class PlaybackService : MediaLibraryService() {
             // A queue can come from the app, from a car, from a headset or from the last session. Whatever its origin, it holds no track that the listener does not allow.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) keepAiOutOfTheQueue()
+                // An empty player has no notification, so the next one is a new one.
+                if (timeline.isEmpty) notificationNumber.next()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 backoff.reset()
@@ -252,10 +262,8 @@ class PlaybackService : MediaLibraryService() {
         runCatching { connectivity.registerDefaultNetworkCallback(networkCallback, Handler(Looper.getMainLooper())) }
             .onFailure { app.debugLog.add(Category.NET, "network not watched by the player: ${DebugLog.describe(it)}") }
 
-        // The player notification, the lock screen and the media controls of Android open the full player of the song. The intent looks like the
-        // one of the launcher, so it reaches the app that is open and leaves it what it was started as, as the tap on a download does.
-        val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER).putExtra(MainActivity.EXTRA_PLAYER, true), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // The player notification, the lock screen and the media controls of Android open the full player of the song.
+        val activity = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_PLAYER), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         // A session id is unique in the app, so the session of a service that Android dropped without ending it would stop this one from starting.
         openSession?.let { leftover ->
             app.debugLog.add(Category.APP, "session of an earlier player service released")
@@ -289,6 +297,7 @@ class PlaybackService : MediaLibraryService() {
                 val key = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
                 if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0)
                     app.debugLog.add(Category.CTRL, "button ${android.view.KeyEvent.keyCodeToString(key.keyCode).removePrefix("KEYCODE_")} from ${who(session, controllerInfo)}")
+                if (intent.getBooleanExtra(androidx.media3.session.MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY, false)) notificationNumber.next()
                 return false
             }
 
@@ -417,9 +426,10 @@ class PlaybackService : MediaLibraryService() {
         val ranked = others.mapIndexed { index, item -> Triple(index, item, positions[item.mediaId]?.removeFirstOrNull() ?: (original.size + index)) }.sortedBy { it.third }
         val at = ranked.indexOfFirst { it.first == current }
         if (at < 0) return
-        // The part after the current track goes first, so that the index of the current track holds while it is replaced.
-        player.replaceMediaItems(current + 1, count, held + ranked.drop(at + 1).map { it.second })
-        if (current > 0) player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        // The media session hears of both changes after the second one, and it reads the place of the current track then. The part before the current
+        // track goes first, so that the queue of each change is long enough to hold that place. The other way round, the session stopped the app.
+        player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        player.replaceMediaItems(at + 1, player.mediaItemCount, held + ranked.drop(at + 1).map { it.second })
     }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
@@ -473,7 +483,7 @@ class PlaybackService : MediaLibraryService() {
         else -> controller.packageName
     }
 
-    private fun trackOf(item: MediaItem): Track? = item.mediaMetadata.extras?.getString("track")
+    private fun trackOf(item: MediaItem): Track? = item.songRecord
         ?.let { app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") { JsonCodec.decodeTrack(JSONObject(it)) } }
 
     /**
@@ -500,22 +510,31 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A bit-perfect connection failed: Android refused the format, the output did not open in it, or it opened and then stopped taking the audio.
-     * The output opens again once for a song. When
-     * that fails as well, playback pauses and the app says so. The song never plays through the mixer of Android in place of the connection.
+     * A bit-perfect connection failed: Android has no format for the song, refused the format, the output did not open in it, or it opened and then
+     * stopped taking the audio. The output opens again once for a song, unless Android has no format for it. When that fails as well, playback pauses
+     * and the app says so. The song never plays through the mixer of Android in place of the connection.
      */
     private fun bitPerfectFailed(failure: BitPerfectFailure, error: PlaybackException, song: DebugLog.Song?) {
-        val label = failure.format.label()
+        val label = failure.label
+        if (!failure.offered) {
+            app.debugLog.fault(Fault.BIT_PERFECT_UNAVAILABLE, "no $label format on ${failure.dac.name}", song = song)
+            stopFor(OutputStop.BitPerfectUnavailable(label))
+            return
+        }
         when (stallPolicy.stalled(player.currentMediaItem?.mediaId.orEmpty())) {
             StallPolicy.Action.RESTART -> { app.debugLog.add(Category.AUDIO, "bit-perfect output reopens once: ${error.errorCodeName}", song); restartOutput() }
             StallPolicy.Action.GIVE_UP -> {
                 app.debugLog.fault(Fault.BIT_PERFECT_FAILED, "$label on ${failure.dac.name}, ${error.errorCodeName}", song = song)
-                // The device is left as it was before the app asked for anything, so that other apps can use it.
-                bitPerfect?.release()
-                player.pause()
-                app.outputStopped.value = OutputStop.BitPerfect(label)
+                stopFor(OutputStop.BitPerfect(label))
             }
         }
+    }
+
+    /** Pauses and says why. The device is left as it was before the app asked for anything, so that other apps can use it. */
+    private fun stopFor(stop: OutputStop) {
+        bitPerfect?.release()
+        player.pause()
+        app.outputStopped.value = stop
     }
 
     /**
@@ -526,7 +545,7 @@ class PlaybackService : MediaLibraryService() {
         if (error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED && error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED) return null
         val format = lastOutput?.bitPerfect ?: return null
         val dac = connectedDac() ?: return null
-        return BitPerfectFailure(Dac(dac.id, dac.productName.toString()), format)
+        return BitPerfectFailure(Dac(dac.id, dac.productName.toString()), format.label())
     }
 
     /** What the provider of the outputs reports beside the outputs: the wait for earlier outputs and a bit-perfect connection that failed. */
@@ -535,8 +554,12 @@ class PlaybackService : MediaLibraryService() {
             app.debugLog.add(Category.AUDIO, if (released) "earlier output released after $ms ms" else "earlier output still releasing after $ms ms", streamSong())
 
         override fun bitPerfectFailed(dac: Dac, format: io.github.yyan115.opentune.core.DacFormat, reason: String, cause: Throwable?) {
-            bitPerfectFailure = BitPerfectFailure(dac, format)
+            bitPerfectFailure = BitPerfectFailure(dac, format.label())
             app.debugLog.fault(Fault.BIT_PERFECT_REFUSED, "${format.label()} on ${dac.name}: $reason", cause, streamSong())
+        }
+
+        override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
+            bitPerfectFailure = BitPerfectFailure(dac, io.github.yyan115.opentune.core.formatLabel(songBits, sampleRate), offered = false)
         }
     }
 
@@ -799,11 +822,15 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val MAX_SKIPPED = 5
 
+        /** Kept while the process lives, so that a service that starts again does not give out the number of the notification before it. */
+        private val notificationNumber = NotificationNumber()
+
         /**
          * The session of the service that runs. Android can drop the service without ending it, such as when its component is turned off, and
          * its session then stays registered in the app.
          */
-        @Volatile private var openSession: MediaLibrarySession? = null
+        @Volatile internal var openSession: MediaLibrarySession? = null
+            private set
 
         /** How often the service prepared the player again after a failure, for tests and reports. */
         @Volatile var retries = 0
@@ -821,7 +848,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun saveQueue(wait: Boolean) {
         val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
-        val snapshot = QueueSnapshot(items.map { it.mediaMetadata.extras?.getString("track") ?: "{}" }, items.map { it.isManual() },
+        val snapshot = QueueSnapshot(items.map { it.songRecord ?: "{}" }, items.map { it.isManual() },
             player.currentMediaItemIndex.coerceAtLeast(0), player.currentPosition.coerceAtLeast(0), player.shuffleModeEnabled, player.repeatMode)
         val number = ++snapshotsTaken
         fun write() {

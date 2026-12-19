@@ -10,7 +10,7 @@
   <a href="https://github.com/yyan115/tidal-app/actions/workflows/check.yml"><img src="https://github.com/yyan115/tidal-app/actions/workflows/check.yml/badge.svg" alt="Check"></a>
   <a href="https://github.com/yyan115/tidal-app/releases"><img src="https://img.shields.io/github/v/release/yyan115/tidal-app?include_prereleases" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/yyan115/tidal-app" alt="License"></a>
-  <a href="https://github.com/yyan115/tidal-app/stargazers"><img src="https://img.shields.io/github/stars/yyan115/tidal-app" alt="Stars"></a>
+  <a href="https://github.com/yyan115/tidal-app/stargazers"><img src="https://img.shields.io/github/stars/yyan115/tidal-app?style=flat" alt="Stars"></a>
 </p>
 
 Stream your TIDAL library in lossless quality, with synced lyrics, offline listening, and more. Add your own music files and folders, and listen to them alongside your TIDAL library. OpenTune has no ads, analytics or tracking whatsoever. TIDAL's own data collection still applies.

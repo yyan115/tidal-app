@@ -12,7 +12,6 @@ import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.playback.OpenedOutput
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -73,6 +72,7 @@ class BitPerfectOutputProviderTest {
         object : BitPerfectOutputProvider.Events {
             override fun releasesAwaited(ms: Long, released: Boolean) { waits += ms to released }
             override fun bitPerfectFailed(dac: Dac, format: DacFormat, reason: String, cause: Throwable?) { failures += "${format.bits}-bit ${format.sampleRate}: $reason" }
+            override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) { failures += "$songBits-bit $sampleRate: no format" }
         }, limitMs)
 
     private fun config(encoding: Int = C.ENCODING_PCM_16BIT, rate: Int = 48_000) =
@@ -121,10 +121,11 @@ class BitPerfectOutputProviderTest {
         assertEquals(C.ENCODING_PCM_24BIT, this.opened.single().encoding)
     }
 
-    @Test fun aSongThatTheDacDoesNotTakeOpensAsAskedWithoutAFailure() {
-        provider(Port(listOf(DacFormat(96_000, 24, stereo)))).getAudioOutput(config(C.ENCODING_PCM_16BIT, 44_100))
-        assertEquals(listOf("opened"), events)
-        assertTrue(failures.isEmpty())
-        assertFalse(opened.single().bitPerfect != null)
+    @Test fun aSongThatAndroidOffersNoFormatForOpensNoOutputAndIsReported() {
+        try { provider(Port(listOf(DacFormat(96_000, 24, stereo)))).getAudioOutput(config(C.ENCODING_PCM_16BIT, 44_100)); fail("The song opened an output through the mixer") }
+        catch (expected: AudioOutputProvider.InitializationException) { assertTrue(expected.cause is io.github.yyan115.opentune.playback.BitPerfectUnavailableException) }
+        assertEquals(0, opens)
+        assertTrue("Nothing was asked of Android: $events", events.isEmpty())
+        assertEquals(listOf("16-bit 44100: no format"), failures)
     }
 }

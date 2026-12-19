@@ -41,13 +41,15 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { owner ->
             owner.launch {
                 try {
-                    val encoded = original.mediaMetadata.extras?.getString("track")
+                    val encoded = original.songRecord
                     val track = encoded?.let { JsonCodec.decodeTrack(JSONObject(it)) } ?: app.library.get(original.mediaId)
                         ?: throw ServiceException(0, "This track is no longer in the library.", Problem.TRACK_MISSING)
                     // The listener's marks on the queue item, such as a track added by hand, stay on the item that the player holds once it is resolved.
-                    val resolved = app.sources.resolve(track).let { item ->
-                        original.mediaMetadata.extras?.let { extras -> item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setExtras(extras).build()).build() } ?: item
-                    }
+                    // So does its record of the song, so that the queue reads the same before and after.
+                    val resolved = app.sources.resolve(track).buildUpon().apply {
+                        original.mediaMetadata.extras?.let { extras -> setMediaMetadata(build().mediaMetadata.buildUpon().setExtras(extras).build()) }
+                        encoded?.let(::setSongRecord)
+                    }.build()
                     val offlineCopy = app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
                     handler.post {
                         if (scope === owner) {

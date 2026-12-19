@@ -30,8 +30,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val artists = CopyOnWriteArrayList<Int>()
     val playlists = CopyOnWriteArrayList<String>()
 
-    /** Every request that arrived, as `METHOD path?query`. */
+    /** Every request that arrived, as `METHOD path?query`. [logs] says which ones a test of many requests keeps. */
     val log = CopyOnWriteArrayList<String>()
+    @Volatile var logs: (path: String) -> Boolean = { true }
 
     /** The bodies of the requests that carry a form, in the order of arrival, as `path` to form text. */
     val forms = CopyOnWriteArrayList<Pair<String, String>>()
@@ -105,7 +106,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val url = request.requestUrl!!
             val path = url.encodedPath.removePrefix("/v1/").removePrefix("/v2/")
-            log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
+            // The server keeps every request until somebody takes it. A test of thousands of songs would fill the memory of the app with them.
+            server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (logs(path)) log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
             slow?.let { (part, wait) -> if (path.contains(part)) { waiting.incrementAndGet(); Thread.sleep(wait); waiting.decrementAndGet() } }
             refuse?.let { (part, status) -> if (path.contains(part)) return MockResponse().setResponseCode(status) }
             val base = "users/$userId/"
@@ -127,6 +130,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
                 request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
                     MockResponse().addHeader("ETag", "\"1\"").setBody(JSONObject().put("uuid", path.substringAfter('/')).put("numberOfTracks", itemsOf(path.substringAfter('/')).size).toString())
+                request.method == "GET" && path.matches(Regex("playlists/[^/]+/items")) -> itemsOf(path.substringAfter("playlists/").substringBefore('/')).let { songs ->
+                    page(request, songs.size) { JSONObject().put("item", track(songs[it])).put("type", "track") }
+                }
                 request.method == "POST" && path.matches(Regex("playlists/[^/]+/items")) -> {
                     val body = request.body.peek().readUtf8()
                     val ids = body.substringAfter("trackIds=").substringBefore("&").let { java.net.URLDecoder.decode(it, "UTF-8") }.split(',').map(String::toInt)

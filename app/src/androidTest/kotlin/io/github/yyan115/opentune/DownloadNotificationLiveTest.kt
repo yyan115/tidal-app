@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.Assert.assertTrue
@@ -41,7 +40,7 @@ class DownloadNotificationLiveTest {
             if (seen.size >= 3 && seen.max() >= 20) break
             Thread.sleep(300)
         }
-        WorkManager.getInstance(InstrumentationRegistry.getInstrumentation().targetContext).cancelAllWork()
+        (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp).downloads.cancelAll()
         compose.runOnIdle { model.removeLocal(track) }
         assertTrue("The notification showed these percentages: $seen", seen.size >= 3 && seen.max() >= 20)
     }

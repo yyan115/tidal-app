@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 class AvoidRepeatsKeyboardTest {
     private val compose = createAndroidComposeRule<MainActivity>()
     // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at the bottom of the page.
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen("720x1280", "320")).around(SoftKeyboard()).around(compose)
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen("720x1280", "320")).around(SoftKeyboard()).around(compose).around(ClosedKeyboard())
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val fields = listOf("repeats-days", "repeats-hours", "repeats-minutes")
 

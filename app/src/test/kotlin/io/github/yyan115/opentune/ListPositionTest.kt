@@ -25,7 +25,7 @@ class ListPositionTest {
         val position = ListPosition.of(100, 1_000, rows, 0, 0, 0)
         assertEquals(0 to 0, position.target(0f))
         assertEquals(45 to 0, position.target(0.5f))
-        assertEquals(90 to 0, position.target(1f))
+        assertEquals("The bottom is the end of the last row, however high the rows are", 99 to 1_000, position.target(1f))
     }
 
     @Test fun anEmptyListIsNoList() {

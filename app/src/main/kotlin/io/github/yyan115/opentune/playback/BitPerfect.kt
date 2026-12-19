@@ -32,8 +32,8 @@ interface MixerPort {
 sealed interface BitPerfectRequest {
     /** The setting is off, or no USB device plays: the output is opened as usual. */
     data object Off : BitPerfectRequest
-    /** The device offers no format that holds the song unchanged: the song plays through the mixer of Android. */
-    data class Unavailable(val dac: Dac) : BitPerfectRequest
+    /** Android offers no format of the device that holds a song of [songBits] at [sampleRate] unchanged. The song does not play. */
+    data class Unavailable(val dac: Dac, val songBits: Int, val sampleRate: Int) : BitPerfectRequest
     /** Android holds [format] for [dac], and the output opens in it. */
     data class Granted(val dac: Dac, val format: DacFormat) : BitPerfectRequest
     /** Android refused [format] for [dac], or did not keep it. The song does not play until the output is opened again. */
@@ -66,8 +66,8 @@ class BitPerfectControl(private val port: MixerPort, private val note: (String) 
         ask("list the USB devices", emptyList()) { port.connected() }.filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
         if (dac == null) { if (on) note("bit-perfect off: no USB DAC plays"); return BitPerfectRequest.Off }
         if (format == null) {
-            note("bit-perfect unavailable: no ${formatLabel(songBits, sampleRate)} format on ${dac.name}, using mixer")
-            return BitPerfectRequest.Unavailable(dac)
+            note("bit-perfect unavailable: no ${formatLabel(songBits, sampleRate)} format on ${dac.name}")
+            return BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
         }
         note("bit-perfect requested: ${dac.name}, ${format.label()}")
         if (!ask("set ${format.label()}", false) { port.prefer(dac, format) }) return BitPerfectRequest.Refused(dac, format, "Android refused the format")

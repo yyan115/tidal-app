@@ -24,6 +24,7 @@ class LocalPlaybackTest {
     @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
     @get:Rule(order = -2) val cleanup = LibraryCleanup()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val closedKeyboard = ClosedKeyboard()
     private lateinit var app: OpenTuneApp
     private lateinit var model: MainViewModel
     private lateinit var track: Track

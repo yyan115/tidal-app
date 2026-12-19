@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -69,6 +70,8 @@ class ThemePreviewActivity : ComponentActivity() {
             playback = PlaybackState(queue = tracks, index = 0, nextIndex = 1, duration = tracks[0].durationMs, quality = "FLAC · 24-bit · 192 kHz"),
             detail = if (page == "album") albums[0] else null, detailTracks = if (page == "album") tracks.take(1) else emptyList(),
             lyrics = if (lyrics) sampleLyrics else null, lyricsStatus = if (lyrics) LyricsStatus.Ready else LyricsStatus.Idle, lyricsTrackId = tracks[0].id)
+        // The bar at the side of a wide screen has no surface of its own and lies on the window, which has the colour of the theme in the app too.
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(themeFor(themeId, false).scheme.background.toArgb()))
         setContent { OpenTuneTheme(themeId) {
             if (page == "icons") IconSheet()
             // The page has no surface of its own, because the app draws it inside its root. The preview gives it the background of the theme.

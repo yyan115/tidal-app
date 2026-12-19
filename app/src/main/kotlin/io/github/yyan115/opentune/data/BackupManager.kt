@@ -5,6 +5,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.Track
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,51 +52,55 @@ class BackupManager(private val app: OpenTuneApp) {
     fun restore(json: JSONObject): Summary {
         if (json.optString("format") != "opentune-backup") throw BackupException(Problem.BACKUP_INVALID, "This file is not an OpenTune backup.")
         if (json.optInt("version") !in 1..1) throw BackupException(Problem.BACKUP_TOO_NEW, "This backup comes from a newer version of OpenTune.")
-        json.optJSONObject("settings")?.let { values ->
-            app.settings.update { current ->
-                fun quality(name: String, fallback: AudioQuality) = runCatching { AudioQuality.valueOf(values.getString(name)) }
-                    .onFailure { app.debugLog.add(DebugLog.Category.SET, "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(it)}") }.getOrDefault(fallback)
-                current.copy(
-                    quality = quality("quality", current.quality), mobileQuality = quality("mobileQuality", current.mobileQuality),
-                    downloadOnWifi = values.optBoolean("downloadOnWifi", current.downloadOnWifi),
-                    theme = io.github.yyan115.opentune.ui.migrateTheme(values.optString("theme", current.theme), values.optString("colorTheme").ifBlank { null }),
-                    normalization = values.optString("normalization", current.normalization), equalizer = values.optBoolean("equalizer", current.equalizer),
-                    equalizerLevels = values.optJSONArray("equalizerLevels")?.let { array -> (0 until array.length()).map(array::getInt) } ?: current.equalizerLevels,
-                    bitPerfect = values.optBoolean("bitPerfect", current.bitPerfect), allowAiContent = values.optBoolean("allowAiContent", current.allowAiContent),
-                    downloadSaved = values.optBoolean("downloadSaved", values.optBoolean("keepFavoritesOffline", current.downloadSaved)),
-                    downloadPlayed = values.optBoolean("downloadPlayed", current.downloadPlayed),
-                    scrobble = values.optBoolean("scrobble", current.scrobble), scrobbleServer = values.optString("scrobbleServer", current.scrobbleServer),
-                    // A backup of an earlier version has none of the settings below, and the present values stay.
-                    equalizerCustom = values.optJSONArray("equalizerCustom")?.let { array -> (0 until array.length()).map(array::getInt) } ?: current.equalizerCustom,
-                    equalizerUsesCustom = values.optBoolean("equalizerUsesCustom", current.equalizerUsesCustom),
-                    autoplay = values.optBoolean("autoplay", current.autoplay),
-                    // A backup of an earlier version holds the window in hours.
-                    avoidRepeatMinutes = (if (values.has("avoidRepeatMinutes")) values.optInt("avoidRepeatMinutes") else if (values.has("avoidRepeatHours")) RepeatWindow.fromHours(values.optInt("avoidRepeatHours")) else current.avoidRepeatMinutes).coerceIn(0, RepeatWindow.MAX_MINUTES),
-                    visualizer = values.optBoolean("visualizer", current.visualizer), checkUpdates = values.optBoolean("checkUpdates", current.checkUpdates),
-                )
-            }
-        }
-        var playlists = 0
-        json.optJSONArray("playlists")?.let { array ->
-            for (index in 0 until array.length()) {
-                val entry = array.getJSONObject(index)
-                val title = entry.getString("title")
-                val existing = app.library.playlists().firstOrNull { it.title == title }
-                val playlist = existing ?: app.library.createPlaylist(title)
-                val present = existing?.trackIds.orEmpty().toSet()
-                val tracks = entry.optJSONArray("tracks")
-                if (tracks != null) for (position in 0 until tracks.length()) {
-                    val track = JsonCodec.decodeTrack(tracks.getJSONObject(position))
-                    if (track.id !in present) app.library.addToPlaylist(playlist.id, track)
-                }
-                playlists++
-            }
-        }
+        // The whole file is read before anything is written, so a damaged one changes nothing.
+        val settings = json.optJSONObject("settings")
+        if (settings != null) settingsOf(settings, app.settings.state.value)
+        val playlists = json.optJSONArray("playlists")?.let { array -> (0 until array.length()).map { playlistOf(array.getJSONObject(it)) } }.orEmpty()
         val plays = json.optJSONArray("plays")?.let { array ->
-            app.library.importPlays((0 until array.length()).map { position ->
+            (0 until array.length()).map { position ->
                 array.getJSONObject(position).let { LibraryStore.PlayEntry(JsonCodec.decodeTrack(it.getJSONObject("track")), it.getLong("playedAt"), it.getLong("listenedMs")) }
-            })
-        } ?: 0
-        return Summary(playlists, plays)
+            }
+        }.orEmpty()
+        if (settings != null) app.settings.update { settingsOf(settings, it) }
+        for ((title, tracks) in playlists) {
+            val existing = app.library.playlists().firstOrNull { it.title == title }
+            val playlist = existing ?: app.library.createPlaylist(title)
+            val present = existing?.trackIds.orEmpty().toSet()
+            tracks.filter { it.id !in present }.forEach { app.library.addToPlaylist(playlist.id, it) }
+        }
+        return Summary(playlists.size, app.library.importPlays(plays))
+    }
+
+    /** The name and the songs of a playlist of a backup. */
+    private fun playlistOf(entry: JSONObject): Pair<String, List<Track>> {
+        // The library keeps a name without the spaces around it.
+        val title = entry.getString("title").trim()
+        if (title.isEmpty()) throw BackupException(Problem.BACKUP_INVALID, "A playlist of this backup has no name.")
+        val tracks = entry.optJSONArray("tracks") ?: return title to emptyList()
+        return title to (0 until tracks.length()).map { JsonCodec.decodeTrack(tracks.getJSONObject(it)) }
+    }
+
+    /** The settings of a backup. What it does not name stays as it is in [current]. */
+    private fun settingsOf(values: JSONObject, current: Settings): Settings {
+        fun quality(name: String, fallback: AudioQuality) = runCatching { AudioQuality.valueOf(values.getString(name)) }
+            .onFailure { app.debugLog.add(DebugLog.Category.SET, "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(it)}") }.getOrDefault(fallback)
+        return current.copy(
+            quality = quality("quality", current.quality), mobileQuality = quality("mobileQuality", current.mobileQuality),
+            downloadOnWifi = values.optBoolean("downloadOnWifi", current.downloadOnWifi),
+            theme = io.github.yyan115.opentune.ui.migrateTheme(values.optString("theme", current.theme), values.optString("colorTheme").ifBlank { null }),
+            normalization = values.optString("normalization", current.normalization), equalizer = values.optBoolean("equalizer", current.equalizer),
+            equalizerLevels = values.optJSONArray("equalizerLevels")?.let { array -> (0 until array.length()).map(array::getInt) } ?: current.equalizerLevels,
+            bitPerfect = values.optBoolean("bitPerfect", current.bitPerfect), allowAiContent = values.optBoolean("allowAiContent", current.allowAiContent),
+            downloadSaved = values.optBoolean("downloadSaved", values.optBoolean("keepFavoritesOffline", current.downloadSaved)),
+            downloadPlayed = values.optBoolean("downloadPlayed", current.downloadPlayed),
+            scrobble = values.optBoolean("scrobble", current.scrobble), scrobbleServer = values.optString("scrobbleServer", current.scrobbleServer),
+            // A backup of an earlier version has none of the settings below, and the present values stay.
+            equalizerCustom = values.optJSONArray("equalizerCustom")?.let { array -> (0 until array.length()).map(array::getInt) } ?: current.equalizerCustom,
+            equalizerUsesCustom = values.optBoolean("equalizerUsesCustom", current.equalizerUsesCustom),
+            autoplay = values.optBoolean("autoplay", current.autoplay),
+            // A backup of an earlier version holds the window in hours.
+            avoidRepeatMinutes = (if (values.has("avoidRepeatMinutes")) values.optInt("avoidRepeatMinutes") else if (values.has("avoidRepeatHours")) RepeatWindow.fromHours(values.optInt("avoidRepeatHours")) else current.avoidRepeatMinutes).coerceIn(0, RepeatWindow.MAX_MINUTES),
+            visualizer = values.optBoolean("visualizer", current.visualizer), checkUpdates = values.optBoolean("checkUpdates", current.checkUpdates),
+        )
     }
 }

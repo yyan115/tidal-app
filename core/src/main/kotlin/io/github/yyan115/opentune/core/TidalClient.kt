@@ -189,12 +189,16 @@ class TidalClient(
         val result = mutableListOf<T>()
         val seen = HashSet<Any>()
         var offset = 0
+        var empty = 0
         while (true) {
             currentCoroutineContext().ensureActive()
             val next = page(offset)
+            val before = result.size
             next.items.filterTo(result) { key == null || seen.add(key(it)) }
-            val last = if (next.total >= 0) offset + pageSize >= next.total else next.items.size < pageSize
-            if (last) return result
+            empty = if (result.size == before) empty + 1 else 0
+            val last = if (next.total >= 0) next.total - offset <= pageSize else next.items.size < pageSize
+            // A wrong count would ask for pages without end, so a long row of pages with nothing new ends the list as well, and so does a length that no list of TIDAL has.
+            if (last || empty == MAX_EMPTY_PAGES || offset / pageSize >= MAX_PAGES - 1) return result
             offset += pageSize
         }
     }
@@ -277,6 +281,8 @@ class TidalClient(
     suspend fun playlistFolder(folderId: String = ROOT_FOLDER): List<Release> {
         val result = mutableListOf<Release>()
         var cursor: String? = null
+        // The mark of a page that came before would ask for the same pages without end.
+        val cursors = HashSet<String>()
         do {
             val page = request("my-collection/playlists/folders", buildMap {
                 put("folderId", folderId); put("limit", "50"); put("order", "NAME"); put("orderDirection", "ASC"); put("includeOnly", "")
@@ -284,7 +290,7 @@ class TidalClient(
             }, base = apiBaseV2)
             result += JsonCodec.folderEntries(page)
             cursor = page.optString("cursor").takeIf { it.isNotBlank() && it != "null" }
-        } while (cursor != null)
+        } while (cursor != null && cursors.add(cursor))
         return result
     }
 
@@ -463,7 +469,10 @@ class TidalClient(
     }
 
     private fun tokenSession(response: JSONObject, previous: Session? = null) = Session(
-        accessToken = response.getString("access_token"),
+        // The token goes into the header of each request, which holds printable signs only.
+        accessToken = response.getString("access_token").also { token ->
+            if (token.isEmpty() || token.any { it !in '!'..'~' }) throw ServiceException(502, "TIDAL returned an unreadable account response.", Problem.UNREADABLE_RESPONSE)
+        },
         refreshToken = response.optString("refresh_token").ifBlank { previous?.refreshToken.orEmpty() },
         expiresAt = System.currentTimeMillis() + response.optLong("expires_in", 3600) * 1000,
         userId = previous?.userId.orEmpty(), country = previous?.country ?: "US")
@@ -487,6 +496,9 @@ class TidalClient(
     companion object {
         const val PKCE_REDIRECT = SignInCallback.NATIVE
         const val ROOT_FOLDER = "root"
+        private const val MAX_EMPTY_PAGES = 20
+        /** A list of TIDAL holds 10,000 items at most. */
+        private const val MAX_PAGES = 500
     }
 
     private val pageParameters get() = mapOf("locale" to locale(), "deviceType" to "PHONE")

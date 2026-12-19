@@ -19,8 +19,15 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.kotest.property)
 }
-tasks.test { testLogging { events("failed", "skipped") } }
+// The tests with generated input run here and on Android, which reads JSON and addresses with code of its own (see app/build.gradle.kts).
+sourceSets.test { kotlin.srcDir("src/brokenInput/kotlin") }
+tasks.test {
+    testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    // The run of the night sets these, and a result of other cases is no result for them.
+    inputs.property("generated", listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() })
+}
 
 // Mutation testing: `./gradlew :core:pitest` changes the code in small ways, such as turning a comparison round or removing a call, and runs the tests on each change.
 // A change that no test notices is a fault that the tests would let through. The share of changes that the tests notice is the mutation score, which says how good
@@ -47,6 +54,8 @@ tasks.register<JavaExec>("pitest") {
             "--reportDir" to report.get().asFile.path,
             "--targetClasses" to "io.github.yyan115.opentune.core.*",
             "--targetTests" to "io.github.yyan115.opentune.core.*",
+            // The generated tests make thousands of cases, and a run for each change would take hours.
+            "--excludedTestClasses" to "io.github.yyan115.opentune.core.Broken*",
             // The share of changes that the tests notice. It was 68% when this check was added and 70% after the tests of the requests of the client, and it may only go up, so the build fails below it.
             "--mutationThreshold" to "71",
             "--threads" to "2",

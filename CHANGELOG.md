@@ -4,6 +4,32 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Message when the USB DAC has no bit-perfect format for a song
+
+### Changed
+
+- Track number beside the cover in playlist and mix rows
+
+### Fixed
+
+- Crash with thousands of songs in the download queue
+- Songs playing through the Android mixer while Bit-perfect USB output is on
+- Scrollbar missing on mixes and artist radios opened from Home
+- Main screen showing before the full player after a tap on the player notification
+- Text cursor handle of the search field staying on top of a playing video
+- Crash while playing a damaged song file on Android 17
+- End of a song cut off when the next one has a different bit depth
+- Playback stopping by itself just after it starts on Android 13 and 14
+- Crash when shuffle is turned off during a song from the end of an album or playlist
+- Crash at the start of the app with thousands of saved tracks
+- Screen freezing with thousands of songs in the play queue
+- Crash with a song title that ends in half an emoji
+- Parts of a damaged backup restored before the error message
+- Last song hidden with the scrollbar at the end of a long list
+- Message under the custom time of Avoid repeats hidden by the keyboard on a small screen
+
 ## [0.8.4] - 2026-12-15
 
 ### Added

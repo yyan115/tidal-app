@@ -179,6 +179,39 @@ class OutputSinkTest {
         for (i in 0 until 4) assertArrayEquals("buffer $i", buffer(frames * 8, i).array(), f.floatRecorder.buffers[i])
     }
 
+    // Fixes: Crash while playing a damaged song file on Android 17
+    @Test fun theDecoderCanTakeItsMemoryBackWhileTheOutputStillHasToPlayIt() {
+        for (encoding in listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) {
+            val f = Fixture()
+            val high = encoding == C.ENCODING_PCM_FLOAT
+            configure(f, encoding, expectFloat = high)
+            val recorder = if (high) f.floatRecorder else f.integerRecorder
+            // The check of a stream of float samples holds its first buffers. They are through before the output is full.
+            val before = if (high) 3 else 0
+            repeat(before) { pushed(f, it, frames * 8) }
+            recorder.takeBuffers = false
+            val ofTheDecoder = buffer(frames * 8, 77); val expected = ofTheDecoder.array().copyOf()
+            assertTrue("The buffer belongs to the output once it was handed over", f.sink.handleBuffer(ofTheDecoder, before * stepUs, 1))
+            assertEquals("Nothing of it is left to hand over", 0, ofTheDecoder.remaining())
+            // The decoder is flushed and its memory gets other contents, or is gone.
+            ofTheDecoder.array().fill(-1)
+            recorder.takeBuffers = true
+            f.sink.playToEndOfStream()
+            assertArrayEquals("The audio of the buffer reaches the output unchanged", expected, recorder.buffers.last())
+            assertEquals(before + 1, recorder.buffers.size)
+        }
+    }
+
+    @Test fun theMemoryOfAPlayedBufferIsUsedAgain() {
+        val f = Fixture()
+        configure(f, C.ENCODING_PCM_16BIT, expectFloat = false)
+        // Buffers of changing sizes arrive whole and in order, whatever the copy before them held.
+        val sizes = listOf(4_096, 16_384, 1_024, 16_384, 8)
+        sizes.forEachIndexed { index, size -> assertTrue(f.sink.handleBuffer(buffer(size, index), index * stepUs, 1)) }
+        assertEquals(sizes, f.integerRecorder.buffers.map { it.size })
+        sizes.forEachIndexed { index, size -> assertArrayEquals(buffer(size, index).array(), f.integerRecorder.buffers[index]) }
+    }
+
     @Test fun theStreamIsOkAfterAnotherConfigurationStartsAgain() {
         val f = Fixture()
         configure(f, C.ENCODING_PCM_FLOAT, expectFloat = true)

@@ -45,8 +45,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** An intent with this extra opens the page of the download queue. */
         const val EXTRA_DOWNLOAD_QUEUE = "download_queue"
-        /** An intent with this extra, such as a tap on the player notification, opens the full player while a song is loaded. */
-        const val EXTRA_PLAYER = "player"
+        /**
+         * A tap on the player notification opens the full player with this action while a song is loaded. It is not the action of the launcher: Android
+         * shows a stored picture of the screen that was left until an app that comes back that way has drawn itself.
+         */
+        const val ACTION_PLAYER = "io.github.yyan115.opentune.action.PLAYER"
+        private const val PLAYER_WAIT_MS = 2_000L
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +58,7 @@ class MainActivity : ComponentActivity() {
         // An activity that Android builds again, or that is opened from the list of recent apps, does not repeat the tap that opened it first.
         if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
             intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
-            intent.removeExtra(EXTRA_PLAYER)
+            if (intent.action == ACTION_PLAYER) intent.action = Intent.ACTION_MAIN
             if (intent.action == Intent.ACTION_VIEW && intent.dataString?.let(TidalLink::parse) != null) intent.data = null
         }
         // An activity that Android builds again was not opened again.
@@ -64,6 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        holdDrawingForThePlayer()
         setContent {
             val model: MainViewModel = viewModel()
             val state by model.state.collectAsStateWithLifecycle()
@@ -109,7 +114,7 @@ class MainActivity : ComponentActivity() {
             link != null -> "opened by TIDAL link: ${link.type.name.lowercase()}"
             incoming.dataString?.let(SignInCallback::supported) == true -> "opened by sign-in answer"
             incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from download notification"
-            incoming.getBooleanExtra(EXTRA_PLAYER, false) -> "opened from player notification"
+            incoming.action == ACTION_PLAYER -> "opened from player notification"
             incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from recent apps"
             incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from launcher"
             else -> "opened from a notification or another app"
@@ -130,10 +135,22 @@ class MainActivity : ComponentActivity() {
             incomingDownloadQueue = true
             incoming.removeExtra(EXTRA_DOWNLOAD_QUEUE)
         }
-        if (incoming.getBooleanExtra(EXTRA_PLAYER, false)) {
+        // The tap is taken once. The activity keeps what it was started as.
+        if (incoming.action == ACTION_PLAYER) {
             incomingPlayer = true
-            incoming.removeExtra(EXTRA_PLAYER)
+            drawnAgainBy = android.os.SystemClock.uptimeMillis() + PLAYER_WAIT_MS
+            incoming.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         }
         setIntent(incoming)
+    }
+
+    private var drawnAgainBy = 0L
+
+    /**
+     * Holds the drawing while a tap on the player notification waits for the player, so that the app opens with the full player and shows no other
+     * screen first. The player answers within a few frames. One that does not answer in [PLAYER_WAIT_MS] leaves the app where it was.
+     */
+    private fun holdDrawingForThePlayer() {
+        findViewById<android.view.View>(android.R.id.content).viewTreeObserver.addOnPreDrawListener { !incomingPlayer || android.os.SystemClock.uptimeMillis() > drawnAgainBy }
     }
 }

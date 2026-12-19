@@ -14,25 +14,22 @@ import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.work.Data
-import androidx.work.WorkInfo
-import androidx.work.workDataOf
 import io.github.yyan115.opentune.core.Track
-import io.github.yyan115.opentune.data.DownloadOrder
+import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadTransfer
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DownloadCard
+import io.github.yyan115.opentune.ui.DownloadQueueState
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OnDeviceScreen
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.appThemes
-import io.github.yyan115.opentune.ui.downloadEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.UUID
 
 /** The card of the downloads is the one entry to the queue in the list of what is on the device, in every state of the queue. */
 @UnstableApi
@@ -42,23 +39,19 @@ class DownloadCardTest {
     private val songs = listOf(Track("tidal:0", "A Long Song Title That Does Not Fit On One Line Of The Card", "Artist", "Album")) + (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
     private var opened = 0
 
-    private fun work(index: Int, state: WorkInfo.State, progress: Data = Data.EMPTY) =
-        WorkInfo(UUID.randomUUID(), state, setOf("audio-download", "track:${songs[index].id}", DownloadOrder.tag(100L + index)), Data.EMPTY, progress)
-
     /** A queue with the download that transfers at its head, then the downloads that wait, then the downloads that failed. */
-    private fun queue(transferring: Int, waiting: Int, failed: Int, percent: Int = 52): List<WorkInfo> {
-        var index = 0
-        return List(transferring) { work(index++, WorkInfo.State.RUNNING, workDataOf("progress" to percent)) } + List(waiting) { work(index++, WorkInfo.State.ENQUEUED) } +
-            List(failed) { work(index++, WorkInfo.State.FAILED) }
+    private fun queue(transferring: Int, waiting: Int, failed: Int, percent: Int = 52): DownloadQueueState {
+        val open = transferring + waiting
+        return DownloadQueueState(songs.take(open + failed).mapIndexed { index, song -> Download(song, failed = index >= open) }, if (transferring == 1) DownloadTransfer(songs[0].id, percent) else null)
     }
 
-    private fun stateOf(downloads: List<WorkInfo>, onWifiOnly: Boolean = true) = AppState(signedIn = true, settings = Settings(welcomeDone = true, downloadOnWifi = onWifiOnly),
-        downloads = downloads, downloadTracks = songs.associateBy { it.id })
+    private fun stateOf(downloads: DownloadQueueState, onWifiOnly: Boolean = true) = AppState(signedIn = true, settings = Settings(welcomeDone = true, downloadOnWifi = onWifiOnly),
+        downloads = downloads)
 
     private fun show(state: AppState, themeId: String = "dark", fontScale: Float = 1f) {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                OpenTuneTheme(themeId) { downloadEntry(state)?.let { DownloadCard(it, state.downloadTracks, state.settings.downloadOnWifi) { opened++ } } }
+                OpenTuneTheme(themeId) { DownloadCard(state.downloads, state.settings.downloadOnWifi) { opened++ } }
             }
         }
     }
@@ -116,7 +109,7 @@ class DownloadCardTest {
     ).joinToString(" · ")
 
     @Test fun theListHasOneEntryToTheQueueInEveryMixOfDownloads() {
-        val shown = mutableStateOf(stateOf(emptyList()))
+        val shown = mutableStateOf(stateOf(queue(0, 0, 0)))
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         compose.setContent { OpenTuneTheme("dark") { OnDeviceScreen(shown.value, model, {}, {}, {}, {}, onOpenQueue = { opened++ }, onMenu = {}) } }
         for (transferring in 0..1) for (waiting in listOf(0, 1, 3)) for (failed in 0..2) {
@@ -139,7 +132,7 @@ class DownloadCardTest {
         val state = stateOf(queue(1, 12, 3, percent = 64))
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                OpenTuneTheme(theme.value) { downloadEntry(state)?.let { DownloadCard(it, state.downloadTracks, true) { } } }
+                OpenTuneTheme(theme.value) { DownloadCard(state.downloads, true) { } }
             }
         }
         for (item in appThemes) {

@@ -17,7 +17,6 @@ import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.util.UUID
 
 /** Which downloads that broke off run again, and how often. */
 @UnstableApi
@@ -49,10 +48,11 @@ class DownloadRetryTest {
     }
 
     @Test fun aDownloadHasFiveTriesAndGetsThemBackWhenItIsForgotten() {
-        val work = UUID.randomUUID()
-        assertEquals(listOf(true, true, true, true, false), List(DownloadRetry.TRIES) { DownloadRetry.another(work) })
-        DownloadRetry.forget(work)
-        assertTrue(DownloadRetry.another(work))
-        DownloadRetry.forget(work)
+        assertEquals("Each wait is ten seconds longer, and the fifth try is the last", listOf(10_000L, 20_000L, 30_000L, 40_000L, null),
+            List(DownloadRetry.TRIES) { DownloadRetry.waitForAnother("song") })
+        DownloadRetry.forget("song")
+        assertEquals(10_000L, DownloadRetry.waitForAnother("song"))
+        assertEquals("Each song has its own tries", 10_000L, DownloadRetry.waitForAnother("another song"))
+        DownloadRetry.forget("song"); DownloadRetry.forget("another song")
     }
 }
