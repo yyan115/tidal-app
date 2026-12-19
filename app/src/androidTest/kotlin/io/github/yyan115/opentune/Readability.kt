@@ -59,8 +59,17 @@ object Readability {
             val again = problemsOnce(compose, minimum, null, keepProblems).toSet()
             found = found.filter { it in again }
         }
-        return found
+        // A message of Android or of another app, a toast, can lie over the screen for some seconds and hides the text under it. It is no part of the app,
+        // so what is wrong has to be wrong in one more reading with no message on the screen.
+        if (found.isEmpty()) return found
+        val end = System.currentTimeMillis() + 15_000
+        while (toastShows() && System.currentTimeMillis() < end) Thread.sleep(200)
+        val last = problemsOnce(compose, minimum, null, keepProblems).toSet()
+        return found.filter { it in last }
     }
+
+    /** Whether a toast of any app is on the screen. */
+    internal fun toastShows(): Boolean = BottomStrip.shell("dumpsys window windows").lineSequence().any { "Window #" in it && "Toast" in it }
 
     private fun problemsOnce(compose: ComposeTestRule, minimum: Double, keep: String?, keepProblems: String? = null): List<String> {
         compose.waitForIdle()
