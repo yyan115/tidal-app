@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.core.*
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
+import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackCommands
 import io.github.yyan115.opentune.playback.PlaybackFailures
@@ -191,8 +192,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        // A scan stores a file after a file. The lists refresh once the changes pause, not after each one.
-        viewModelScope.launch { app.library.changes.collectLatest { delay(200); refreshLocal() } }
+        // A scan stores a file after a file, and a queue of downloads a song after a song. The lists do not refresh after each one.
+        viewModelScope.launch { RefreshPace.follow(app.library.changes) { refreshLocal() } }
         viewModelScope.launch { app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } } }
         viewModelScope.launch(Dispatchers.IO) { app.folders.rescanStale() }
         // A download whose file the listener removed is a stream again. Downloads that an earlier version kept as segments move into the download folder.
