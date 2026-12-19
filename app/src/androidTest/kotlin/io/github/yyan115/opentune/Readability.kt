@@ -46,8 +46,9 @@ object Readability {
     /**
      * The texts on the screen whose colour has less contrast than [minimum] with the colour behind them. It looks at a picture of the whole screen,
      * so a dialog or a sheet, which is a window of its own, is looked at in the same way as the rest. A text is found by its place on the screen.
+     * [keep] names a file for the first picture, and [keepProblems] one for the last picture that was found to have a problem.
      */
-    fun problems(compose: ComposeTestRule, minimum: Double = 2.5, keep: String? = null): List<String> {
+    fun problems(compose: ComposeTestRule, minimum: Double = 2.5, keep: String? = null, keepProblems: String? = null): List<String> {
         // The picture and the tree of the screen are read one after the other, so a text that moves in between would be judged by the wrong pixels.
         // Only what is wrong at the same place in two readings counts.
         // A frame of an emulator can come out wrong, so what counts is what is wrong at the same place in three readings.
@@ -55,22 +56,23 @@ object Readability {
         repeat(2) {
             if (found.isEmpty()) return found
             Thread.sleep(400)
-            val again = problemsOnce(compose, minimum, null).toSet()
+            val again = problemsOnce(compose, minimum, null, keepProblems).toSet()
             found = found.filter { it in again }
         }
         return found
     }
 
-    private fun problemsOnce(compose: ComposeTestRule, minimum: Double, keep: String?): List<String> {
+    private fun problemsOnce(compose: ComposeTestRule, minimum: Double, keep: String?, keepProblems: String? = null): List<String> {
         compose.waitForIdle()
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        if (keep != null) {
+        fun save(name: String) {
             val output = androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
             val directory = (output?.let { java.io.File(it) } ?: instrumentation.targetContext.getExternalFilesDir("readability")!!).apply { mkdirs() }
-            java.io.File(directory, "$keep.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            java.io.File(directory, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         }
+        if (keep != null) save(keep)
         val roots = compose.onAllNodes(isRoot(), useUnmergedTree = true)
         val nodes = roots.fetchSemanticsNodes().map { it }
         // A window that is created later lies above the earlier ones. A dialog that fills the screen hides what is under it, so only it and the windows above it are looked at.
@@ -78,6 +80,7 @@ object Readability {
         // A picture of the screen is several megabytes, and a long run of tests would fill the memory of the test process if they stayed.
         return try {
             (top until nodes.size).flatMap { index -> texts(roots[index].fetchSemanticsNode()).mapNotNull { node -> problemOf(node, bitmap, minimum) } }
+                .also { if (it.isNotEmpty() && keepProblems != null) save(keepProblems) }
         } finally { bitmap.recycle() }
     }
 

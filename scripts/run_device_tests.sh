@@ -8,7 +8,7 @@
 # so that the parts take about the same time (see scripts/split_device_tests.py). Without PART, the shards of the test runner split the tests.
 #
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
-# A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens and the crawler.
+# A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens, the crawler and the longest lists.
 # SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start.
 set -u
 api="$1"; shards="${2:-2}"; part="${3:-}"
@@ -24,8 +24,12 @@ case "$api" in
   *) offset=0 ;;
 esac
 if [ "${FULL_MATRIX:-}" = "1" ]; then
-  extra=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true -Pandroid.testInstrumentationRunnerArguments.crawl=true)
+  # Every size of the long lists runs, and the tests with generated cases make five times as many, other ones each night. The number of the run names them.
+  extra=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true -Pandroid.testInstrumentationRunnerArguments.crawl=true
+    -Pandroid.testInstrumentationRunnerArguments.GENERATED_SEED="${GITHUB_RUN_ID:-1}" -Pandroid.testInstrumentationRunnerArguments.GENERATED_FACTOR=5)
   stride=1; offset=0
+else
+  extra+=(-Pandroid.testInstrumentationRunnerArguments.listSizes=8,500,1000)
 fi
 # The size and the density that the display has now, as "1080x2400@420". The last line that Android prints is the value in force.
 screen_now() {
@@ -76,6 +80,8 @@ for ((shard = first; shard <= last; shard++)); do
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
   cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
+  # The pictures of a single part stay where they are.
+  [ "$first" = "$last" ] || cp -r app/build/outputs/connected_android_test_additional_output "shard-results/$shard/" 2>/dev/null || true
   # A test that changes the screen puts back the screen of the run. One that does not would let the tests after it run on another screen.
   if [ -n "${SCREEN:-}" ] && [ "$(screen_now)" != "$SCREEN" ]; then
     echo "A test of shard $shard left the screen at $(screen_now). The run asked for $SCREEN."

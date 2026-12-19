@@ -79,9 +79,10 @@ class ScreenMatrixTest(private val screen: String) {
                 compose.waitForIdle()
                 try {
                     val layout = LayoutRules.problems(compose)
-                    val contrast = if (rowIndex % 6 == 0) Readability.problems(compose) else emptyList()
+                    val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
+                    val contrast = if (rowIndex % 6 == 0) Readability.problems(compose, keepProblems = name.takeIf { saved < 12 }) else emptyList()
                     // The first few screens that break a rule are kept as pictures, so that the report can be read against what was on the screen.
-                    if ((layout.isNotEmpty() || contrast.isNotEmpty()) && saved < 12) { saved++; Readability.problems(compose, keep = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')) }
+                    if ((layout.isNotEmpty() || contrast.isNotEmpty()) && saved < 12) { saved++; if (contrast.isEmpty()) Readability.problems(compose, keep = name) }
                     layout.forEach { failures += "$where: $it" }; contrast.forEach { failures += "$where: $it" }
                 } catch (error: Throwable) { failures += "$where: the rules could not run: ${error.javaClass.simpleName} ${error.message?.take(120)}" }
             }
