@@ -426,9 +426,10 @@ class PlaybackService : MediaLibraryService() {
         val ranked = others.mapIndexed { index, item -> Triple(index, item, positions[item.mediaId]?.removeFirstOrNull() ?: (original.size + index)) }.sortedBy { it.third }
         val at = ranked.indexOfFirst { it.first == current }
         if (at < 0) return
-        // The part after the current track goes first, so that the index of the current track holds while it is replaced.
-        player.replaceMediaItems(current + 1, count, held + ranked.drop(at + 1).map { it.second })
-        if (current > 0) player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        // The media session hears of both changes after the second one, and it reads the place of the current track then. The part before the current
+        // track goes first, so that the queue of each change is long enough to hold that place. The other way round, the session stopped the app.
+        player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        player.replaceMediaItems(at + 1, player.mediaItemCount, held + ranked.drop(at + 1).map { it.second })
     }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */

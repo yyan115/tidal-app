@@ -85,6 +85,9 @@ android {
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
         // The fake TIDAL of the tests builds its answers from real answers of the service, which the tests of the core module read as well.
         getByName("androidTest").assets.directories += "../core/src/test/resources/fixtures"
+        // The tests with damaged answers and files of the core module run on Android too, which reads JSON and addresses with code of its own.
+        getByName("androidTest").kotlin.directories += "../core/src/brokenInput/kotlin"
+        getByName("androidTest").resources.directories += "../core/src/test/resources"
     }
     // The list of languages in the system settings follows the values-xx folders.
     androidResources { generateLocaleConfig = true }
@@ -126,6 +129,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.espresso)
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(libs.mockwebserver)
+    androidTestImplementation(libs.kotest.property)
     debugImplementation(libs.compose.test.manifest)
     debugImplementation(libs.compose.tooling)
 }

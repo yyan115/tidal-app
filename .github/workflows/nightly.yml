@@ -169,3 +169,29 @@ jobs:
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             logcat/
+
+  # The tests with damaged answers, addresses and files make forty times as many cases as in the checks of a pull request, and other ones each night. A
+  # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
+  generated-cases:
+    name: Damaged answers and files
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Read damaged answers, addresses and files
+        env:
+          GENERATED_SEED: ${{ github.run_id }}
+          GENERATED_FACTOR: '40'
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'

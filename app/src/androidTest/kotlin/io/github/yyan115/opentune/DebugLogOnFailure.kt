@@ -14,6 +14,12 @@ import org.junit.runner.notification.RunListener
 class DebugLogOnFailure : RunListener() {
     @Volatile private var startedAt = 0L
 
+    /** Hands the arguments of the tests with generated cases over, which read them as they do on the PC. */
+    override fun testRunStarted(description: Description) {
+        val arguments = InstrumentationRegistry.getArguments()
+        for (name in listOf("GENERATED_SEED", "GENERATED_FACTOR")) arguments.getString(name)?.let { System.setProperty(name, it) }
+    }
+
     override fun testStarted(description: Description) { startedAt = System.currentTimeMillis() }
 
     override fun testFailure(failure: Failure) {
