@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SettingsPagesTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val closedKeyboard = ClosedKeyboard()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val minutes get() = model.state.value.settings.avoidRepeatMinutes
 

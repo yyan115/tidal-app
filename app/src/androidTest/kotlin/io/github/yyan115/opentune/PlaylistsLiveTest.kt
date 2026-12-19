@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 class PlaylistsLiveTest {
     @get:Rule(order = 0) val account = LiveAccount.rule()
     @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 2) val closedKeyboard = ClosedKeyboard()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
     @Test fun songsAreAddedToAPlaylistFromItsOwnPage() {

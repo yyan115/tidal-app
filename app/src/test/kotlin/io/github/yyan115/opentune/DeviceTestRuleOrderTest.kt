@@ -21,4 +21,12 @@ class DeviceTestRuleOrderTest {
         }
         assertTrue("These classes have rules that share an order: $shared", shared.isEmpty())
     }
+
+    /** A screen that ends under an open keyboard lets the keyboard take the Back key of the next test. */
+    @Test fun everyDeviceTestThatTypesClosesTheKeyboard() {
+        val typing = File("src/androidTest/kotlin").walkTopDown().filter { it.extension == "kt" && Regex("""\.performText(Input|Replacement)\(""").containsMatchIn(it.readText()) }.toList()
+        assertTrue("Only ${typing.size} tests that type found", typing.size >= 5)
+        val open = typing.filter { "ClosedKeyboard()" !in it.readText() }.map { it.name }
+        assertTrue("These tests leave the keyboard open: $open", open.isEmpty())
+    }
 }

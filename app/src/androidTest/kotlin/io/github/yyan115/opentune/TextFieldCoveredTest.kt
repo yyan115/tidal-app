@@ -38,6 +38,7 @@ class TextFieldCoveredTest {
     @get:Rule(order = -3) val cleanup = LibraryCleanup()
     @get:Rule(order = -2) val tidal = FakeTidal()
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val closedKeyboard = ClosedKeyboard()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
