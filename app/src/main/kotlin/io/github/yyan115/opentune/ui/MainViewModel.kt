@@ -339,25 +339,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
-        viewModelScope.launch(Dispatchers.IO) { app.folders.rescanStale() }
+        viewModelScope.launch {
+            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folders not checked", tell = false) {
+                app.folders.rescanStale()
+            }
+        }
         // A download whose file the listener removed is a stream again. Downloads that an earlier
         // version kept as segments move into the download folder.
-        viewModelScope.launch(Dispatchers.IO) {
-            app.library.localTracks().filter {
-                it.isDownload && it.localUri?.startsWith("opentune-offline:") == false
-            }
-                .filter {
-                    !app.downloadFiles.readable(Uri.parse(it.localUri.orEmpty()))
-                }.forEach { app.library.removeLocal(it.id) }
-            if (app.library.localTracks().any {
-                    it.localUri?.startsWith("opentune-offline:") == true
-                }
+        viewModelScope.launch {
+            libraryWrite(
+                Fault.LIBRARY_WRITE_FAILED,
+                "downloads without a file not removed",
+                tell = false
             ) {
-                WorkManager.getInstance(application).enqueueUniqueWork(
-                    "migrate-downloads",
-                    ExistingWorkPolicy.KEEP,
-                    OneTimeWorkRequestBuilder<MigrateDownloadsWorker>().build()
-                )
+                app.library.localTracks().filter {
+                    it.isDownload && it.localUri?.startsWith("opentune-offline:") == false
+                }
+                    .filter {
+                        !app.downloadFiles.readable(Uri.parse(it.localUri.orEmpty()))
+                    }.forEach { app.library.removeLocal(it.id) }
+                if (app.library.localTracks().any {
+                        it.localUri?.startsWith("opentune-offline:") == true
+                    }
+                ) {
+                    WorkManager.getInstance(application).enqueueUniqueWork(
+                        "migrate-downloads",
+                        ExistingWorkPolicy.KEEP,
+                        OneTimeWorkRequestBuilder<MigrateDownloadsWorker>().build()
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -606,9 +616,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                saved.forEach { app.library.setFavorite(it, true) }
-                app.library.clearCache(account)
+            // The saved songs of the account stay on the device together with the end of its
+            // cache, or neither of them happens.
+            libraryWrite(
+                Fault.LIBRARY_WRITE_FAILED,
+                "songs of the account not kept",
+                tell = false
+            ) {
+                app.library.atomically {
+                    saved.forEach { app.library.setFavorite(it, true) }
+                    app.library.clearCache(account)
+                }
             }
             refreshLocal()
         }
@@ -1263,8 +1281,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_folder_failed))
         }
     }
-    fun removeDeviceFolder(id: String) =
-        viewModelScope.launch(Dispatchers.IO) { app.folders.remove(id) }
+    fun removeDeviceFolder(id: String) = viewModelScope.launch {
+        libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folder not removed") { app.folders.remove(id) }
+    }
     fun rescanDeviceFolder(id: String) = viewModelScope.launch(Dispatchers.IO) {
         app.library.folders().firstOrNull { it.id == id }?.let(app.folders::rescan)
     }
@@ -1316,8 +1335,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!quiet) notify(app.getString(R.string.notify_download_offline))
             return@launch
         }
-        withContext(Dispatchers.IO) { app.downloads.add(listOf(track)) }
-        if (!quiet) notifyQueued()
+        val queued = libraryWrite(
+            Fault.LIBRARY_WRITE_FAILED,
+            "download not queued",
+            tell = !quiet
+        ) { app.downloads.add(listOf(track)) }
+        if (queued && !quiet) notifyQueued()
     }
 
     /**
@@ -1342,8 +1365,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_download_offline))
             return@launch
         }
-        withContext(Dispatchers.IO) { app.downloads.add(missing) }
-        notifyQueued()
+        val queued = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "downloads not queued") {
+            app.downloads.add(missing)
+        }
+        if (queued) notifyQueued()
     }
 
     private fun notifyQueued() = notify(
@@ -1362,7 +1387,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelDownload(track: Track) {
         app.debugLog.add(Category.DL, "download cancelled by user", DebugLog.song(track))
-        viewModelScope.launch(Dispatchers.IO) { app.downloads.cancel(track.id) }
+        viewModelScope.launch {
+            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "download not cancelled") {
+                app.downloads.cancel(track.id)
+            }
+        }
     }
 
     /**
@@ -1371,10 +1400,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun cancelAllDownloads() {
         app.debugLog.add(Category.DL, "${ui.value.downloads.waiting} downloads cancelled by user")
-        viewModelScope.launch(Dispatchers.IO) { app.downloads.cancelAll() }
+        viewModelScope.launch {
+            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "downloads not cancelled") {
+                app.downloads.cancelAll()
+            }
+        }
     }
     fun clearDownloadHistory() {
-        viewModelScope.launch(Dispatchers.IO) { app.downloads.list.removeFailed() }
+        viewModelScope.launch {
+            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "failed downloads not cleared") {
+                app.downloads.list.removeFailed()
+            }
+        }
     }
 
     fun removeLocal(track: Track) = viewModelScope.launch {
@@ -1439,14 +1476,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 notify(app.getString(R.string.notify_playlist_not_saved))
             }
         }
-    fun addToPlaylist(playlist: LocalPlaylist, track: Track) =
-        viewModelScope.launch(Dispatchers.IO) {
-            app.library.addToPlaylist(playlist.id, track)
+    fun addToPlaylist(playlist: LocalPlaylist, track: Track) = viewModelScope.launch {
+        if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "song not added") {
+                app.library.addToPlaylist(playlist.id, track)
+            }
+        ) {
             notify(app.getString(R.string.notify_added_to, playlist.title))
         }
-    fun deletePlaylist(id: String) = viewModelScope.launch(Dispatchers.IO) {
-        app.library.deletePlaylist(id)
-        closeDetail()
+    }
+    fun deletePlaylist(id: String) = viewModelScope.launch {
+        if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "not deleted") {
+                app.library.deletePlaylist(id)
+            }
+        ) {
+            closeDetail()
+        }
     }
 
     fun settings(transform: (Settings) -> Settings) {
@@ -1623,12 +1667,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Lets an excluded track play again at once. */
-    fun allowAgain(track: Track) =
-        viewModelScope.launch(Dispatchers.IO) { app.library.allowAgain(track.id) }
+    fun allowAgain(track: Track) = viewModelScope.launch {
+        libraryWrite(Fault.LIBRARY_WRITE_FAILED, "song not allowed again") {
+            app.library.allowAgain(track.id)
+        }
+    }
 
-    fun clearListeningHistory() = viewModelScope.launch(Dispatchers.IO) {
-        app.library.clearHistory()
-        notify(app.getString(R.string.notify_history_cleared))
+    fun clearListeningHistory() = viewModelScope.launch {
+        if (libraryWrite(Fault.LIBRARY_WRITE_FAILED, "history not cleared") {
+                app.library.clearHistory()
+            }
+        ) {
+            notify(app.getString(R.string.notify_history_cleared))
+        }
     }
 
     fun exportBackup(destination: Uri) = viewModelScope.launch(Dispatchers.IO) {
@@ -2308,6 +2359,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private fun userMessage(error: Exception): String = app.problemText(error)
+
+    /**
+     * Runs a change of the library off the main thread. When the database cannot be written, as
+     * with a full storage or a damaged file, the failure goes to the debug log as [fault] and the
+     * screen stays. [tell] says whether the listener gets a message too. Returns whether the
+     * change was made.
+     */
+    private suspend fun libraryWrite(
+        fault: Fault,
+        detail: String,
+        tell: Boolean = true,
+        write: () -> Unit
+    ): Boolean = try {
+        withContext(Dispatchers.IO) { write() }
+        true
+    } catch (error: Exception) {
+        logged(error, fault, detail)
+        if (tell) notify(userMessage(error))
+        false
+    }
 
     /** Passes a cancellation on, and writes any other failure to the debug log as [fault]. */
     @io.github.yyan115.opentune.data.WritesLog
