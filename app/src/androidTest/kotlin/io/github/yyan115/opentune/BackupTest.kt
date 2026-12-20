@@ -1,11 +1,16 @@
 package io.github.yyan115.opentune
 
+import android.content.ContentValues
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.BackupManager
-import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,27 +46,157 @@ class BackupTest {
         app.library.recordPlay(tidalTrack, 90_000, 1_700_000_000_000)
         app.settings.update { it.copy(normalization = "album", theme = "ember") }
 
-        val backup = BackupManager(app).toJson()
+        val text = BackupManager(app).text()
         assertFalse(
             "The backup must not contain tokens",
-            backup.toString().contains("access", ignoreCase = true) ||
-                backup.toString().contains("refresh", ignoreCase = true)
+            text.contains("access", ignoreCase = true) ||
+                text.contains("refresh", ignoreCase = true)
         )
-        val text = backup.toString()
 
         app.library.deletePlaylist(playlist.id)
         app.settings.update { it.copy(normalization = "off", theme = "gold") }
-        val summary = BackupManager(app).restore(JSONObject(text))
+        val summary = BackupManager(app).restore(text)
 
         assertTrue(summary.playlists >= 1)
         val restored = app.library.playlists().single { it.title == title }
         assertEquals(listOf("424242"), restored.trackIds)
         assertEquals("album", app.settings.state.value.normalization)
         assertEquals("ember", app.settings.state.value.theme)
-        assertEquals(0, BackupManager(app).restore(JSONObject(text)).plays)
+        assertEquals(0, BackupManager(app).restore(text).plays)
         assertEquals(1, app.library.playlists().count { it.title == title })
         app.library.deletePlaylist(restored.id)
         app.settings.update { it.copy(normalization = "off", theme = "gold") }
+    }
+
+    private fun playCount() = app.library.readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id=p.track_id",
+        null
+    ).use {
+        it.moveToFirst()
+        it.getLong(0)
+    }
+
+    /**
+     * Runs [work] on another thread and returns the longest time that a read of the library took
+     * meanwhile. A screen reads the library on its own thread, so a long wait here is a frozen
+     * screen there.
+     */
+    private fun longestWaitDuring(work: () -> Unit): Long {
+        val done = AtomicBoolean(false)
+        val failure = AtomicReference<Throwable?>(null)
+        val worker = thread {
+            try {
+                work()
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                done.set(true)
+            }
+        }
+        var longest = 0L
+        while (!done.get()) {
+            val start = SystemClock.elapsedRealtime()
+            app.library.playlists()
+            longest = maxOf(longest, SystemClock.elapsedRealtime() - start)
+            Thread.sleep(5)
+        }
+        worker.join()
+        failure.get()?.let { throw AssertionError("The backup work failed", it) }
+        return longest
+    }
+
+    // Fixes: Backup holding only the newest 5,000 plays
+    @Test fun everyPlayIsBackedUpAndRestoredWhileTheLibraryStaysFree() {
+        val library = app.library
+        val last = library.readableDatabase.rawQuery(
+            "SELECT COALESCE(MAX(id),0) FROM plays",
+            null
+        ).use {
+            it.moveToFirst()
+            it.getLong(0)
+        }
+        val track = Track("424243", "Long history", "Some Artist", "Some Album", "9")
+        library.save(track)
+        val plays = 20_000
+        val database = library.writableDatabase
+        database.beginTransaction()
+        try {
+            repeat(plays) {
+                database.insert(
+                    "plays",
+                    null,
+                    ContentValues().apply {
+                        put("track_id", track.id)
+                        put("played_at", 1_600_000_000_000L + it)
+                        put("listened_ms", 60_000L)
+                    }
+                )
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+        val file = File(app.cacheDir, "long-history-backup.json")
+        try {
+            val held = playCount()
+            val writing = longestWaitDuring { BackupManager(app).writeTo(file) }
+            database.delete("plays", "id>?", arrayOf(last.toString()))
+            var summary: BackupManager.Summary? = null
+            val reading = longestWaitDuring { summary = BackupManager(app).restoreFrom(file) }
+            assertEquals("Every play comes back from the backup", held, playCount())
+            assertEquals(plays, summary?.plays)
+            assertTrue(
+                "The library was busy for $writing ms while the backup was written",
+                writing < 1_000
+            )
+            assertTrue(
+                "The library was busy for $reading ms while the backup was read",
+                reading < 1_000
+            )
+        } finally {
+            file.delete()
+            database.delete("plays", "id>?", arrayOf(last.toString()))
+        }
+    }
+
+    @Test fun aBackupWithIndentsAndItsPartsInAnotherOrderIsRestored() {
+        val title = "Indented backup"
+        app.library.playlists().filter {
+            it.title == title
+        }.forEach { app.library.deletePlaylist(it.id) }
+        val text = """
+            {
+              "plays": [
+                {
+                  "track": {"id": "424244", "title": "Indented", "artist": "Some Artist"},
+                  "playedAt": 1500000000001,
+                  "listenedMs": 1000
+                }
+              ],
+              "version": 1,
+              "playlists": [
+                {
+                  "title": "$title",
+                  "tracks": [{"id": "424244", "title": "Indented", "artist": "Some Artist"}]
+                }
+              ],
+              "format": "opentune-backup"
+            }
+        """.trimIndent()
+        try {
+            val summary = BackupManager(app).restore(text)
+            assertEquals(1, summary.playlists)
+            assertEquals(1, summary.plays)
+            assertEquals(
+                listOf("424244"),
+                app.library.playlists().single { it.title == title }.trackIds
+            )
+        } finally {
+            app.library.playlists().filter {
+                it.title == title
+            }.forEach { app.library.deletePlaylist(it.id) }
+            app.library.writableDatabase.delete("plays", "played_at=?", arrayOf("1500000000001"))
+        }
     }
 
     @Test fun theSettingsOfPlaybackAndTheEqualizerSurviveABackupAndRestore() {
@@ -78,7 +213,7 @@ class BackupTest {
                     equalizerUsesCustom = true
                 )
             }
-            val text = BackupManager(app).toJson().toString()
+            val text = BackupManager(app).text()
             app.settings.update {
                 it.copy(
                     autoplay = true,
@@ -90,7 +225,7 @@ class BackupTest {
                     equalizerUsesCustom = false
                 )
             }
-            BackupManager(app).restore(JSONObject(text))
+            BackupManager(app).restore(text)
             val restored = app.settings.state.value
             assertFalse(
                 "The choice not to allow AI content is in the backup",
@@ -114,9 +249,7 @@ class BackupTest {
                 it.copy(autoplay = false, avoidRepeatMinutes = 360, checkUpdates = false)
             }
             BackupManager(app).restore(
-                JSONObject(
-                    """{"format":"opentune-backup","version":1,"settings":{"theme":"dark"}}"""
-                )
+                """{"format":"opentune-backup","version":1,"settings":{"theme":"dark"}}"""
             )
             val restored = app.settings.state.value
             assertFalse(restored.autoplay)
@@ -129,11 +262,11 @@ class BackupTest {
 
     @Test fun otherFilesAreRefused() {
         try {
-            BackupManager(app).restore(JSONObject("""{"format":"something-else"}"""))
+            BackupManager(app).restore("""{"format":"something-else"}""")
             fail()
         } catch (_: IllegalArgumentException) { }
         try {
-            BackupManager(app).restore(JSONObject("""{"format":"opentune-backup","version":9}"""))
+            BackupManager(app).restore("""{"format":"opentune-backup","version":9}""")
             fail()
         } catch (_: IllegalArgumentException) { }
     }

@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
@@ -24,12 +25,15 @@ import io.github.yyan115.opentune.playback.setSongRecord
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.saveLog
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -145,6 +149,76 @@ class AppFaultsTest {
         screen.runOnIdle { model.importBackup(Uri.fromFile(file)) }
         val line = line(Fault.RESTORE_FAILED)
         assertTrue(line, line.contains("BackupException"))
+    }
+
+    private val documents get() = "${app.packageName}.testdocuments"
+    private val storage get() = File(app.filesDir, "documents-test")
+
+    /** An empty document in the test storage, as the picker makes one for a backup. */
+    private fun newBackupDocument(): Uri {
+        storage.mkdirs()
+        storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }.forEach(File::delete)
+        return DocumentsContract.createDocument(
+            app.contentResolver,
+            DocumentsContract.buildDocumentUri(documents, "root"),
+            "application/json",
+            "backup-failure.json"
+        )!!
+    }
+
+    private fun save(document: Uri, write: (OutputStream) -> Unit) = runBlocking {
+        screen.runOnIdle { model.notify("") }
+        model.exportBackup(document, write).join()
+    }
+
+    // Fixes: Backup holding only the newest 5,000 plays
+    @Test fun aBackupThatFailsInTheMiddleLeavesNoFileAndIsReported() {
+        val document = newBackupDocument()
+        try {
+            save(document) {
+                it.write("""{"format":"opentune-backup","version":1,""".toByteArray())
+                throw IOException("The storage failed after the first bytes")
+            }
+            assertFalse("The cut file is removed", File(storage, "backup-failure.json").exists())
+            assertEquals(app.getString(R.string.notify_backup_failed), model.state.value.message)
+            val line = line(Fault.BACKUP_FAILED)
+            assertTrue(line, line.contains("after the first bytes"))
+        } finally {
+            storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }
+                .forEach(File::delete)
+        }
+    }
+
+    // Fixes: Backup holding only the newest 5,000 plays
+    @Test fun aCutBackupThatTheStorageWillNotRemoveIsReportedToo() {
+        val document = newBackupDocument()
+        try {
+            save(document) {
+                it.write("""{"format":"opentune-backup",""".toByteArray())
+                // The storage goes away in the middle of the write, as a memory card does.
+                File(storage, ".offline").createNewFile()
+                throw IOException("The storage went away")
+            }
+            assertEquals(app.getString(R.string.notify_backup_failed), model.state.value.message)
+            val line = app.faultLine(Fault.BACKUP_FAILED, since) { it.contains("not removed") }
+            assertTrue(line, line.contains("FileNotFoundException"))
+        } finally {
+            File(storage, ".offline").delete()
+            storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }
+                .forEach(File::delete)
+        }
+    }
+
+    @Test fun aBackupThatIsWrittenWholeStays() {
+        val document = newBackupDocument()
+        try {
+            save(document) { it.write("{}".toByteArray()) }
+            assertEquals(app.getString(R.string.notify_backup_saved), model.state.value.message)
+            assertEquals("{}", File(storage, "backup-failure.json").readText())
+        } finally {
+            storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }
+                .forEach(File::delete)
+        }
     }
 
     @Test fun aBackupThatCannotBeWrittenIsWritten() {
