@@ -1,0 +1,36 @@
+{
+ "limits": [
+  {
+   "name": "Time of the whole check in minutes",
+   "file": ".github/time-budgets.json",
+   "path": ["check_minutes"],
+   "direction": "down"
+  },
+  {
+   "name": "Time of a job in minutes",
+   "file": ".github/time-budgets.json",
+   "path": ["job_minutes", "*"],
+   "direction": "down",
+   "subject": "job"
+  },
+  {
+   "name": "Time of a device test in seconds",
+   "file": ".github/time-budgets.json",
+   "path": ["test_seconds"],
+   "direction": "down"
+  },
+  {
+   "name": "Time of a device test with a budget of its own in seconds",
+   "file": ".github/time-budgets.json",
+   "path": ["tests", "*", "seconds"],
+   "direction": "down",
+   "subject": "test"
+  },
+  {
+   "name": "Mutation score in percent",
+   "file": "core/build.gradle.kts",
+   "pattern": "\"--mutationThreshold\" to \"(\\d+)\"",
+   "direction": "up"
+  }
+ ]
+}

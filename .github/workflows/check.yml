@@ -43,6 +43,17 @@ jobs:
         run: |
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
           python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
+      # A limit that the project has set for itself only gets tighter. The step compares the limits of the base with those of the merge, which is the
+      # commit that the job has checked out, so that a limit that the base tightened after the branch began is not blamed on the pull request. The
+      # step has no exception, so that a pull request cannot switch it off. It fetches the base in the same way as the step before.
+      - name: Check that no limit is loosened
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGED_SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          python3 scripts/check_limits.py "$BASE_SHA" "$MERGED_SHA"
 
   build:
     name: Build and lint
