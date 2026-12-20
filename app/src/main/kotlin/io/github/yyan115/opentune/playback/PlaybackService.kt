@@ -38,7 +38,6 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.google.common.util.concurrent.SettableFuture
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
@@ -616,8 +615,9 @@ class PlaybackService : MediaLibraryService() {
                     browser: MediaSession.ControllerInfo,
                     mediaId: String
                 ): ListenableFuture<LibraryResult<MediaItem>> =
-                    requests.now("item for ${who(session, browser)}") {
-                        tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
+                    requests.later("item for ${who(session, browser)}") {
+                        withContext(Dispatchers.IO) { tree.item(mediaId) }
+                            ?.let { LibraryResult.ofItem(it, null) }
                             ?: LibraryResult.ofError(
                                 androidx.media3.session.SessionError.ERROR_BAD_VALUE
                             )
@@ -711,8 +711,10 @@ class PlaybackService : MediaLibraryService() {
                                     controller
                                 )}: not in its list any more, playing it alone"
                             )
+                            val alone =
+                                withContext(Dispatchers.IO) { tree.resolve(mediaItems.single()) }
                             MediaSession.MediaItemsWithStartPosition(
-                                listOf(tree.resolve(mediaItems.single())),
+                                listOf(alone),
                                 0,
                                 startPositionMs
                             )
@@ -782,18 +784,33 @@ class PlaybackService : MediaLibraryService() {
      * Puts the tracks after the current one in random order. The tracks before it and the current
      * one stay where they are, and so do the tracks that the listener added by hand, which play
      * first in the order of adding.
+     *
+     * The tracks that played lately go to the end. The library is read off the main thread for
+     * them, because it holds its lock during a long write. The queue is read again when the answer
+     * is there, as the listener can have changed it.
      */
     private fun shuffleUpcoming() {
+        val minutes = app.settings.state.value.avoidRepeatMinutes
+        if (minutes <= 0) {
+            reorderUpcoming(emptySet(), minutes)
+            return
+        }
+        val shuffleOn = player.shuffleModeEnabled
+        scope.launch {
+            val recent = withContext(Dispatchers.IO) {
+                app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L)
+            }
+            // The listener can turn shuffle off while the library is read.
+            if (shuffleOn && !player.shuffleModeEnabled) return@launch
+            reorderUpcoming(recent, minutes)
+        }
+    }
+
+    private fun reorderUpcoming(recent: Set<String>, minutes: Int) {
         val count = player.mediaItemCount
         orderBeforeShuffle = (0 until count).map(player::getMediaItemAt)
         val first = player.currentMediaItemIndex + 1 + player.leadingManual()
         if (count - first < 2) return
-        val minutes = app.settings.state.value.avoidRepeatMinutes
-        val recent = if (minutes > 0) {
-            app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L)
-        } else {
-            emptySet()
-        }
         val upcoming = orderBeforeShuffle.subList(first, count)
         val held = first - player.currentMediaItemIndex - 1
         app.debugLog.add(
@@ -1186,30 +1203,33 @@ class PlaybackService : MediaLibraryService() {
             describeDevice()
             val path = PlaybackPath.state.value ?: return@post
             val track = item?.let(::trackOf)
-            val origin = when {
-                track == null -> null
-                track.isFile -> "local file"
-                app.library.get(track.id)?.onDevice == true -> "download"
-                else -> "TIDAL"
+            // Where the song comes from is read in the library, off the main thread.
+            scope.launch(Dispatchers.IO) {
+                val origin = when {
+                    track == null -> null
+                    track.isFile -> "local file"
+                    app.library.get(track.id)?.onDevice == true -> "download"
+                    else -> "TIDAL"
+                }
+                val codec = track?.let {
+                    app.sources.quality(it.id) ?: it.quality
+                }?.substringBefore('·')?.trim()?.ifBlank { null }
+                val source = listOfNotNull(
+                    codec,
+                    path.sourceBits?.let { "$it-bit" },
+                    "${kilohertz(opened.sampleRate)} kHz"
+                ).joinToString(" ") + origin?.let { " from $it" }.orEmpty()
+                app.debugLog.add(
+                    Category.AUDIO,
+                    "output opened in ${opened.tookMs} ms: " + listOfNotNull(
+                        source,
+                        "sent as ${path.outputBits}-bit",
+                        if (path.bitPerfect) "bit-perfect" else "mixer",
+                        routed ?: path.device?.name?.lowercase()?.let { "$it (expected)" }
+                    ).joinToString(", "),
+                    item?.let(::loggedSong)
+                )
             }
-            val codec = track?.let {
-                app.sources.quality(it.id) ?: it.quality
-            }?.substringBefore('·')?.trim()?.ifBlank { null }
-            val source = listOfNotNull(
-                codec,
-                path.sourceBits?.let { "$it-bit" },
-                "${kilohertz(opened.sampleRate)} kHz"
-            ).joinToString(" ") + origin?.let { " from $it" }.orEmpty()
-            app.debugLog.add(
-                Category.AUDIO,
-                "output opened in ${opened.tookMs} ms: " + listOfNotNull(
-                    source,
-                    "sent as ${path.outputBits}-bit",
-                    if (path.bitPerfect) "bit-perfect" else "mixer",
-                    routed ?: path.device?.name?.lowercase()?.let { "$it (expected)" }
-                ).joinToString(", "),
-                item?.let(::loggedSong)
-            )
         }
     }
 
