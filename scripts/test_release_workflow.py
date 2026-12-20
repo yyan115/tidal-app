@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import os
 import pathlib
@@ -13,7 +14,7 @@ WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflo
 
 VERSION = "9.8.7"
 APK = f"opentune-{VERSION}.apk"
-MAPPING = f"opentune-{VERSION}-mapping.txt"
+MAPPING = f"opentune-{VERSION}-mapping.txt.gz"
 PROVENANCE = f"opentune-{VERSION}.apk.sigstore.json"
 # Stands in for the GitHub CLI: it records its arguments and fails when GH_FAIL is set.
 GH_STUB = """#!/bin/sh
@@ -54,6 +55,29 @@ class ReleaseWorkflow(unittest.TestCase):
     def test_the_new_release_is_a_draft(self):
         self.assertIn("--draft", self.create)
 
+    def test_the_files_are_verified_in_a_job_of_their_own_that_runs_in_every_run(self):
+        verify = self.jobs["verify"]
+        self.assertEqual("Verify the release files", verify["name"])
+        self.assertEqual("upgrade", verify["needs"])
+        self.assertNotIn("if", verify)
+        self.assertEqual({"contents": "read"}, verify["permissions"])
+        self.assertNotIn("Verify the files", [step.get("name") for step in self.jobs["publish"]["steps"]])
+
+    def test_a_dry_run_reaches_the_verification(self):
+        self.assertNotIn("if", self.jobs["upgrade"])
+        self.assertNotIn("dry_run", str(self.jobs["verify"]))
+
+    def test_the_draft_is_created_only_after_the_verification_and_only_by_a_real_run_on_main(self):
+        publish = self.jobs["publish"]
+        self.assertEqual("verify", publish["needs"])
+        self.assertIn("!inputs.dry_run", publish["if"])
+        self.assertIn("github.ref == 'refs/heads/main'", publish["if"])
+        self.assertEqual({"contents": "write"}, publish["permissions"])
+
+    def test_only_the_build_and_the_publish_job_can_write(self):
+        for name in ("check", "upgrade", "verify"):
+            self.assertNotIn("write", (self.jobs[name].get("permissions") or {}).values(), name)
+
     def step(self, job, name):
         return next(step for step in self.jobs[job]["steps"] if step.get("name") == name)
 
@@ -85,9 +109,30 @@ class ReleaseWorkflow(unittest.TestCase):
 
     def test_the_build_keeps_the_mapping_file_of_the_apk_it_builds(self):
         prepare = self.step("build", "Verify signature and prepare files")["run"]
-        self.assertIn('cp app/build/outputs/mapping/release/mapping.txt "dist/opentune-$VERSION-mapping.txt"', prepare)
+        self.assertIn('app/build/outputs/mapping/release/mapping.txt > "dist/opentune-$VERSION-mapping.txt.gz"', prepare)
         self.assertIn('cp app/build/outputs/apk/release/app-release.apk "dist/opentune-$VERSION.apk"', prepare)
         self.assertEqual("scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease", self.step("build", "Build signed release")["run"])
+
+    def test_the_mapping_file_is_compressed_the_same_way_every_time(self):
+        line = next(line.strip() for line in self.step("build", "Verify signature and prepare files")["run"].splitlines() if "gzip" in line)
+        self.assertIn("gzip -n -9", line)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            mapping = root / "app/build/outputs/mapping/release/mapping.txt"
+            mapping.parent.mkdir(parents=True)
+            mapping.write_text("a.B -> c:\n" * 1000)
+            (root / "dist").mkdir()
+            environment = dict(os.environ, VERSION=VERSION)
+            packed = []
+            for name in ("first", "second"):
+                subprocess.run(["bash", "-e", "-c", line], cwd=root, env=environment, check=True)
+                target = root / "dist" / MAPPING
+                packed.append(target.read_bytes())
+                mapping.touch()
+                target.rename(root / name)
+            self.assertEqual(packed[0], packed[1])
+            self.assertEqual(mapping.read_bytes(), gzip.decompress(packed[0]))
+            self.assertNotIn(b"mapping.txt", packed[0][:20])
 
     def test_the_provenance_file_is_the_bundle_of_the_attestation_of_the_apk(self):
         attest = self.step("build", "Attest build provenance")
@@ -148,9 +193,8 @@ class ReleaseWorkflow(unittest.TestCase):
         for name in ("Verify signature and prepare files", "Attest build provenance", "Add and verify the provenance file"):
             self.assertLess(self.index("build", name), sums)
 
-    def test_the_files_are_checked_again_before_the_draft_is_created(self):
-        self.assertLess(self.index("publish", "Verify the files"), self.index("publish", "Create the draft"))
-        step = self.step("publish", "Verify the files")
+    def test_the_verification_job_checks_the_sums_the_coverage_and_the_provenance_file(self):
+        step = self.step("verify", "Verify the files")
         with tempfile.TemporaryDirectory() as directory:
             files = self.release_files(directory, "release/dist")
             self.run_step(self.step("build", "Write SHA256SUMS"), pathlib.Path(directory) / "release")
@@ -169,7 +213,7 @@ class ReleaseWorkflow(unittest.TestCase):
             self.run_step(self.step("build", "Write SHA256SUMS"), pathlib.Path(directory) / "release")
             sums = files / "SHA256SUMS"
             sums.write_text("".join(line + "\n" for line in sums.read_text().splitlines() if MAPPING not in line))
-            result, calls = self.run_step(self.step("publish", "Verify the files"), directory)
+            result, calls = self.run_step(self.step("verify", "Verify the files"), directory)
             self.assertNotEqual(0, result.returncode)
             self.assertEqual([], calls)
 

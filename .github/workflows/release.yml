@@ -19,9 +19,10 @@ name: Release
 #      The workflow runs the checks, verifies VERSION and the changelog entry, builds and signs the APK, checks its certificate,
 #      attests its provenance, installs the previous release on Android 10, 16 and 17 emulators, installs the new APK over it,
 #      starts both and fails when the app stops or logs a crash, and then creates a draft release. The draft has four files:
-#      opentune-X.Y.Z.apk, opentune-X.Y.Z-mapping.txt (the R8 mapping of that APK), opentune-X.Y.Z.apk.sigstore.json (its
-#      provenance attestation) and SHA256SUMS, which lists the other three. The workflow checks the APK against the provenance
-#      file before it uploads the files and again before it creates the draft.
+#      opentune-X.Y.Z.apk, opentune-X.Y.Z-mapping.txt.gz (the R8 mapping of that APK, compressed because it is about 70 MB),
+#      opentune-X.Y.Z.apk.sigstore.json (its provenance attestation) and SHA256SUMS, which lists the other three. The workflow
+#      checks the APK against the provenance file when it writes the files. The job "Verify the release files" checks the files
+#      again in every run, a dry run included, and the draft is created only after that job.
 #      Versions below 1.0.0 are marked as prereleases. A draft is invisible to downloaders and to the update check in the app.
 #      A draft of the same version from an earlier run is replaced.
 #   3. Download the APK from the draft, install it over the current version on a phone, check sign-in, playback and a download,
@@ -40,10 +41,15 @@ name: Release
 #   OPENTUNE_KEY_ALIAS in a private environment and run "./gradlew :app:assembleRelease". Keep these values out of shell history
 #   and out of committed Gradle properties. The mapping file of that build is app/build/outputs/mapping/release/mapping.txt.
 #
+# Checking a download
+#   To check the APK against the provenance file of the release page:
+#     gh attestation verify opentune-X.Y.Z.apk --bundle opentune-X.Y.Z.apk.sigstore.json --repo yyan115/tidal-app
+#
 # Reading a crash line
 #   A release build shortens class and method names, so a frame in a debug log reads "at n2.r0.a:168". Download
-#   opentune-X.Y.Z-mapping.txt from the release page of the version that wrote the log. Put each frame on its own line in the
-#   form "at n2.r0.a(SourceFile:168)", for example with
+#   opentune-X.Y.Z-mapping.txt.gz from the release page of the version that wrote the log and unpack it with
+#     gunzip opentune-X.Y.Z-mapping.txt.gz
+#   Put each frame of the log on its own line in the form "at n2.r0.a(SourceFile:168)", for example with
 #     sed -E 's/ at /\nat /g; s/(at [^ :]+):([0-9]+)/\1(SourceFile:\2)/g' frames.txt > stack.txt
 #   and translate it with the retrace tool of the Android SDK command line tools:
 #     "$ANDROID_HOME/cmdline-tools/latest/bin/retrace" opentune-X.Y.Z-mapping.txt stack.txt
@@ -137,7 +143,8 @@ jobs:
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/opentune-$VERSION.apk"
           # The mapping of this build turns the shortened names in a crash line back into real names. A later build has other names.
-          cp app/build/outputs/mapping/release/mapping.txt "dist/opentune-$VERSION-mapping.txt"
+          # It is compressed because it is about 70 MB. -n leaves out the name and the time, so the same mapping gives the same file.
+          gzip -n -9 -c app/build/outputs/mapping/release/mapping.txt > "dist/opentune-$VERSION-mapping.txt.gz"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$apksigner" verify --verbose --print-certs "dist/opentune-$VERSION.apk" | tee "$RUNNER_TEMP/certs.txt"
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")
@@ -230,16 +237,17 @@ jobs:
           path: upgrade-${{ matrix.api }}.png
           if-no-files-found: ignore
 
-  publish:
-    name: Create the draft release
+  verify:
+    name: Verify the release files
+    # It runs in every run, a dry run included, so that the checks are tried before a real release. Only publish needs more than read access.
     needs: upgrade
-    if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     env:
       VERSION: ${{ inputs.version }}
+      # gh attestation verify with --bundle needs no token and no attestations permission. The token is read-only.
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -258,6 +266,23 @@ jobs:
             exit 1
           fi
           gh attestation verify "opentune-$VERSION.apk" --bundle "opentune-$VERSION.apk.sigstore.json" --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    name: Create the draft release
+    needs: verify
+    if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
       - name: Create the draft
         # A draft of the same version from an earlier run is replaced. A published release is never touched here: the run stops at
         # "Check the version" when the tag of the version exists, and only a draft is deleted.
