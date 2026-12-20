@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -748,6 +749,7 @@ fun LibraryScreen(
                                                 sort = option
                                                 sortMenu = false
                                             },
+                                            modifier = Modifier.choiceSemantics(sort == option),
                                             trailingIcon = {
                                                 if (sort == option) {
                                                     Icon(
@@ -1694,10 +1696,15 @@ fun SettingsScreen(
                 )
             },
             text = {
-                Column {
+                Column(Modifier.selectableGroup()) {
                     AudioQuality.entries.forEach { value ->
+                        val chosen = if (mobile) {
+                            settings.mobileQuality == value
+                        } else {
+                            settings.quality == value
+                        }
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.fillMaxWidth().choiceOption(chosen) {
                                 if (mobile) {
                                     vm.settings { it.copy(mobileQuality = value) }
                                 } else {
@@ -1708,14 +1715,7 @@ fun SettingsScreen(
                             }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(
-                                if (mobile) {
-                                    settings.mobileQuality == value
-                                } else {
-                                    settings.quality == value
-                                },
-                                onClick = null
-                            )
+                            RadioButton(chosen, onClick = null)
                             Text(
                                 stringResource(value.labelRes()),
                                 Modifier.padding(start = 12.dp),

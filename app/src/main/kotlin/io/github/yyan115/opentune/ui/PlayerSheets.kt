@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
@@ -237,9 +238,11 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                                     )
                                 )
                                 presetMenu = false
-                            })
+                            }, modifier = Modifier.choiceSemantics(chosen == name))
                         }
-                        DropdownMenuItem(text = { Text(customName) }, onClick = {
+                        DropdownMenuItem(text = {
+                            Text(customName)
+                        }, modifier = Modifier.choiceSemantics(chosen == customName), onClick = {
                             val custom = List(info.bands) {
                                 settings.equalizerCustom.getOrNull(it)
                                     ?: levels[it]
@@ -334,10 +337,10 @@ fun NormalizationDialog(current: String, onPick: (String) -> Unit, onClose: () -
     AppDialog(onDismissRequest = onClose, title = {
         Text(stringResource(R.string.normalization_title))
     }, text = {
-        Column {
+        Column(Modifier.selectableGroup()) {
             options.forEach { (value, label, description) ->
                 Row(
-                    Modifier.fillMaxWidth().clickable {
+                    Modifier.fillMaxWidth().choiceOption(current == value) {
                         onPick(value)
                         onClose()
                     }.padding(vertical = 8.dp),

@@ -160,10 +160,14 @@ fun NewPlaylistDialog(
                     ) {
                         FilterChip(home == PlaylistHome.Account, {
                             home = PlaylistHome.Account
-                        }, label = { Text(stringResource(R.string.playlist_home_account)) })
+                        }, label = {
+                            Text(stringResource(R.string.playlist_home_account))
+                        }, modifier = Modifier.choiceSemantics(home == PlaylistHome.Account))
                         FilterChip(home == PlaylistHome.Device, {
                             home = PlaylistHome.Device
-                        }, label = { Text(stringResource(R.string.label_local)) })
+                        }, label = {
+                            Text(stringResource(R.string.label_local))
+                        }, modifier = Modifier.choiceSemantics(home == PlaylistHome.Device))
                     }
                     if (home == PlaylistHome.Device) {
                         Text(

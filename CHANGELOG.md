@@ -25,6 +25,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloads still waiting after sign-out
 - Every waiting download failing when the storage is full
 - 24-bit output staying off for good on a phone that failed its check once
+- Selected option not announced by screen readers in dialogs and menus with a choice
 
 ## [0.8.5] - 2026-12-20
 

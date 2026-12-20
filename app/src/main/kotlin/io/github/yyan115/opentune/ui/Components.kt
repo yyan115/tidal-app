@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,6 +64,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -485,6 +488,22 @@ fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier = if (bl
     }
 } else {
     this
+}
+
+/**
+ * One option of a choice among several, as a screen reader gets it: a radio button that says
+ * whether it is selected. A tap on the option picks it.
+ */
+fun Modifier.choiceOption(selected: Boolean, onClick: () -> Unit): Modifier =
+    selectable(selected, role = Role.RadioButton, onClick = onClick)
+
+/**
+ * The same for an option that has a click of its own, such as the entry of a menu or a chip. The
+ * role and the state are added to it.
+ */
+fun Modifier.choiceSemantics(selected: Boolean): Modifier = semantics {
+    role = Role.RadioButton
+    this.selected = selected
 }
 
 /** What a tap on a release does, and whether the release is not available, with the reason. */
