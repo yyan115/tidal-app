@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shortcut that LeakCanary adds is for the phone of a developer, not for a test app. -->
+    <bool name="leak_canary_add_dynamic_shortcut">false</bool>
+</resources>

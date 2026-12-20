@@ -65,7 +65,7 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "io.github.yyan115.opentune.DeviceTestRunner"
         // A test that stops answering fails after four minutes with its stack, so that it does not
         // hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
@@ -271,6 +271,9 @@ dependencies {
     androidTestImplementation(libs.work.testing)
     androidTestImplementation(libs.mockwebserver)
     androidTestImplementation(libs.kotest.property)
+    // Fails a device test that leaves an activity, a view model or a service in memory. It is part
+    // of the test app only.
+    androidTestImplementation(libs.leakcanary.instrumentation)
     debugImplementation(libs.compose.test.manifest)
     debugImplementation(libs.compose.tooling)
 }

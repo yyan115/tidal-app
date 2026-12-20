@@ -68,7 +68,8 @@ class PseudoLocaleTest {
 
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<Activity>? = null
-    private lateinit var activity: Activity
+    private var current: Activity? = null
+    private val activity get() = current!!
     private lateinit var track: Track
     private val offenders = mutableListOf<String>()
     private val data = setOf(
@@ -119,13 +120,15 @@ class PseudoLocaleTest {
             it.title == "Evening"
         }.forEach { app.library.deletePlaylist(it.id) }
         app.settings.update { it.copy(welcomeDone = true) }
+        // The test must not keep the activity, which ends with it.
+        current = null
     }
 
     private fun launch(intent: Intent) {
         scenario?.close()
         val started = ActivityScenario.launch<Activity>(intent)
         scenario = started
-        started.onActivity { activity = it }
+        started.onActivity { current = it }
         assertEquals(
             "The test needs the pseudo-language",
             "en-XA",

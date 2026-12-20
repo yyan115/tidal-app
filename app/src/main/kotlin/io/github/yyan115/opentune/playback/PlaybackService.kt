@@ -101,6 +101,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
     private var equalizer: Equalizer? = null
+    private var outputPolicy: OutputPolicyState? = null
     private var equalizerSession = C.AUDIO_SESSION_ID_UNSET
     private var sleepJob: Job? = null
     private var sleepAtTrackEnd = false
@@ -240,6 +241,7 @@ class PlaybackService : MediaLibraryService() {
             PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
             checkedBuild(Build.FINGERPRINT, BuildConfig.VERSION_CODE)
         ).also { policy ->
+            outputPolicy = policy
             policy.restore()
             policy.onBlocked = { reason ->
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
@@ -1406,6 +1408,9 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         app.sources.onGains = null
+        // The policy lives in a static field, so its callback must not keep this service.
+        outputPolicy?.onBlocked = null
+        outputPolicy = null
         WidgetState.write(this, null)
         NowPlayingWidget.refresh(this)
         releaseEqualizer()

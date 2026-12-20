@@ -22,6 +22,9 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
+@org.junit.runners.Parameterized.UseParametersRunnerFactory(
+    CheckedParametersRunnerFactory::class
+)
 class ScreenMatrixTest(private val screen: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 

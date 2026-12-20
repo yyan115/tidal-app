@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.ui.FastScroller
 import io.github.yyan115.opentune.ui.OpenTuneTheme
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,19 +42,26 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FastScrollTest {
     @get:Rule val compose = createComposeRule()
-    private lateinit var state: LazyListState
+    private var current: LazyListState? = null
+    private val state get() = current!!
+
+    /** The state holds the views of the list, so it must not outlive the test. */
+    @After fun releaseState() {
+        current = null
+    }
 
     private fun list(count: Int) {
         compose.setContent {
             OpenTuneTheme("dark") {
-                state = rememberLazyListState()
+                val remembered = rememberLazyListState()
+                current = remembered
                 Box(Modifier.fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize().testTag("list"), state) {
+                    LazyColumn(Modifier.fillMaxSize().testTag("list"), remembered) {
                         items((0 until count).toList(), key = {
                             it
                         }) { Text("Row $it", Modifier.height(56.dp)) }
                     }
-                    FastScroller(state, Modifier.align(Alignment.TopEnd)) { key ->
+                    FastScroller(remembered, Modifier.align(Alignment.TopEnd)) { key ->
                         "Part ${(key as Int) / 100}"
                     }
                 }

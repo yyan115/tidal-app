@@ -33,7 +33,7 @@ class QueueRestoreAtStartTest {
         val app = context.applicationContext as OpenTuneApp
         val file = File(app.filesDir, "restore-start.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac")
-            .use { it.copyTo(file.outputStream()) }
+            .use { input -> file.outputStream().use(input::copyTo) }
         val songs = (1..3).map {
             Track(
                 "local:restore-start-$it",
