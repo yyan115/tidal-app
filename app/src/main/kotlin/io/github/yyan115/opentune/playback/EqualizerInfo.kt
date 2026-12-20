@@ -1,6 +1,3 @@
-// The file keeps its name, although it does not match the name of the class.
-@file:Suppress("ktlint:standard:filename")
-
 package io.github.yyan115.opentune.playback
 
 import android.media.audiofx.Equalizer

@@ -34,9 +34,7 @@ class SeekBarTest {
     private val position = MutableStateFlow(0L)
 
     /** The dot and the line are placed on whole pixels, so their middles can differ by one pixel. */
-    @Suppress("ktlint:standard:property-naming")
-    // The capital letters mark a fixed tolerance, as they do for a constant.
-    private val PIXEL = 1f
+    private val pixelTolerance = 1f
 
     private fun show(themeId: String = "dark") {
         compose.setContent {
@@ -64,7 +62,12 @@ class SeekBarTest {
         for (at in listOf(0L, 100_000L, 200_000L)) {
             position.value = at
             compose.waitForIdle()
-            assertEquals("The dot at $at ms", centreOf("seek-track"), centreOf("seek-thumb"), PIXEL)
+            assertEquals(
+                "The dot at $at ms",
+                centreOf("seek-track"),
+                centreOf("seek-thumb"),
+                pixelTolerance
+            )
         }
     }
 
@@ -87,7 +90,7 @@ class SeekBarTest {
                 "The dot in ${theme.id}",
                 centreOf("seek-track"),
                 centreOf("seek-thumb"),
-                PIXEL
+                pixelTolerance
             )
         }
     }
