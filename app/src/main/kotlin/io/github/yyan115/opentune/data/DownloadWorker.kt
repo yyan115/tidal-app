@@ -43,6 +43,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private var lastNotified = 0L
     private var inForeground = false
 
+    // Set when the storage of the device is full. The run ends then, and the songs that wait stay
+    // in the queue.
+    private var storageFull = false
+
     companion object {
         /**
          * The share of the progress bar that the arrival of the segments takes. The rest is the
@@ -73,7 +77,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 inputData.getBoolean(Downloads.WIFI_ONLY, app.settings.state.value.downloadOnWifi)
             )
             try {
-                while (!isStopped) download(app.downloads.nextTurn(run) ?: break)
+                while (!isStopped && !storageFull) download(app.downloads.nextTurn(run) ?: break)
             } finally {
                 app.downloads.end(run)
             }
@@ -232,6 +236,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 )
             }
             app.downloads.list.fail(track.id, downloadErrorCode(error))
+            if (DownloadRetry.storageFull(error)) {
+                note(track, "downloads stopped: the storage is full, the other songs keep waiting")
+                storageFull = true
+            }
         }
     }
 

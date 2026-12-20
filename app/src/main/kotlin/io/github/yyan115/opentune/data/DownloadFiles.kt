@@ -21,6 +21,12 @@ import kotlinx.coroutines.withContext
 class DownloadFolderUnavailableException(cause: Throwable? = null) :
     IOException("The download folder is not available.", cause)
 
+/** An output that fails with the error of every write, as a storage without room does. */
+private class FailingOutput(private val failure: () -> IOException) : OutputStream() {
+    override fun write(byte: Int) = throw failure()
+    override fun write(bytes: ByteArray, offset: Int, length: Int) = throw failure()
+}
+
 /**
  * Keeps a finished download as one audio file in the Music/OpenTune folder, where every file
  * manager and music player sees it. Android lets an app add its own audio files to the music folder
@@ -46,10 +52,28 @@ class DownloadFiles(private val app: OpenTuneApp) {
     suspend fun create(name: String, mime: String, write: suspend (OutputStream) -> Unit): Stored =
         withContext(Dispatchers.IO) {
             val folder = app.settings.state.value.downloadFolder
+            val output = writing(write)
             if (DownloadFolder.isDefault(folder)) {
-                createInMediaStore(name, mime, write)
+                createInMediaStore(name, mime, output)
             } else {
-                createInPickedFolder(Uri.parse(folder), name, mime, write)
+                createInPickedFolder(Uri.parse(folder), name, mime, output)
+            }
+        }
+
+    /**
+     * What every write to a download file ends with, instead of the write. Tests put the error of a
+     * storage without room here. Null writes the file.
+     */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var writeFailure: (() -> IOException)? = null
+
+    private fun writing(write: suspend (OutputStream) -> Unit): suspend (OutputStream) -> Unit =
+        { output ->
+            val failure = writeFailure
+            if (failure == null) {
+                write(output)
+            } else {
+                write(FailingOutput(failure))
             }
         }
 

@@ -45,7 +45,16 @@ object DownloadRetry {
                 STORAGE_ERRORS.any { code -> it.message?.contains(code) == true }
         }
 
-    private val STORAGE_ERRORS = listOf("ENOSPC", "EDQUOT", "EROFS")
+    private val FULL_ERRORS = listOf("ENOSPC", "EDQUOT")
+
+    private val STORAGE_ERRORS = FULL_ERRORS + "EROFS"
+
+    /**
+     * Whether the device has no room left. Every song behind the one that met it would meet it
+     * too.
+     */
+    fun storageFull(error: Throwable): Boolean = generateSequence(error) { it.cause }
+        .any { FULL_ERRORS.any { code -> it.message?.contains(code) == true } }
 
     /**
      * Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next
