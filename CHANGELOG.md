@@ -4,6 +4,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+
+- Picture in picture icon on the video button
+
 ### Fixed
 
 - Sound playing while paused after a change between 16-bit and 24-bit songs
