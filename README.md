@@ -91,7 +91,7 @@ Streaming requires a TIDAL subscription. OpenTune uses TIDAL's unofficial interf
 
 ## Build
 
-You need JDK 21, Android SDK 36 and Android build tools 35.0.0. Set `ANDROID_HOME` or put the SDK path in an untracked `local.properties` file.
+You need JDK 21, Android SDK 36 and Android build tools 36.0.0. Set `ANDROID_HOME` or put the SDK path in an untracked `local.properties` file.
 
 ```sh
 ./gradlew :app:assembleDebug
