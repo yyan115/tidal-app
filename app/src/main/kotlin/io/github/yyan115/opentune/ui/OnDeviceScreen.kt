@@ -330,6 +330,7 @@ fun OnDeviceScreen(
                                             sort = option
                                             sortMenu = false
                                         },
+                                        modifier = Modifier.choiceSemantics(sort == option),
                                         trailingIcon = {
                                             if (sort == option) {
                                                 Icon(
