@@ -1,0 +1,116 @@
+package io.github.yyan115.opentune.playback
+
+import android.content.Context
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.SavedQueue
+import io.github.yyan115.opentune.data.Fault
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Brings back the queue of the last session into an empty player, so that playback that starts
+ * without a screen has it: a headset button, Bluetooth, a car, the widget and the resume control of
+ * Android ask through Media3, and the screen asks when the app starts. [SavedQueue] reads the queue
+ * that the service wrote.
+ */
+@UnstableApi
+class QueueResumption(
+    private val app: OpenTuneApp,
+    private val player: Player,
+    private val scope: CoroutineScope
+) {
+    private val preferences by lazy {
+        app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    }
+
+    private class Saved(val queue: SavedQueue.Restored, val items: List<MediaItem>)
+
+    /**
+     * Answers [MediaSession.Callback.onPlaybackResumption]: the whole queue with the modes set to
+     * play it, or the one item that plays when Android only asks what it will be.
+     */
+    fun resume(forPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val answer = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+        scope.launch {
+            val saved = read()
+            if (saved == null) {
+                answer.setException(NoSuchElementException("no saved queue"))
+                return@launch
+            }
+            if (!forPlayback) {
+                answer.set(
+                    MediaSession.MediaItemsWithStartPosition(
+                        listOf(saved.items[saved.queue.index]),
+                        0,
+                        saved.queue.positionMs
+                    )
+                )
+                return@launch
+            }
+            // The saved queue is in the order it was shuffled to, so shuffle is set before the
+            // tracks and does not shuffle them again.
+            player.shuffleModeEnabled = saved.queue.shuffle
+            player.repeatMode = saved.queue.repeat
+            answer.set(
+                MediaSession.MediaItemsWithStartPosition(
+                    saved.items,
+                    saved.queue.index,
+                    saved.queue.positionMs
+                )
+            )
+        }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
+        return answer
+    }
+
+    /**
+     * Puts the saved queue into a player that holds none, without playing. The answer says in
+     * [PlaybackCommands.RESULT_RESTORED] whether the queue came back.
+     */
+    fun restoreIfEmpty(): ListenableFuture<SessionResult> {
+        val answer = SettableFuture.create<SessionResult>()
+        scope.launch {
+            val saved = if (player.mediaItemCount > 0) null else read()
+            // The player can be given a queue while the saved one is read.
+            if (saved == null || player.mediaItemCount > 0) {
+                answer.set(restored(false))
+                return@launch
+            }
+            player.shuffleModeEnabled = saved.queue.shuffle
+            player.setMediaItems(saved.items, saved.queue.index, saved.queue.positionMs)
+            player.repeatMode = saved.queue.repeat
+            answer.set(restored(true))
+        }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
+        return answer
+    }
+
+    private fun restored(restored: Boolean) = SessionResult(
+        SessionResult.RESULT_SUCCESS,
+        Bundle().apply { putBoolean(PlaybackCommands.RESULT_RESTORED, restored) }
+    )
+
+    /** The saved queue with an item for each track, built off the main thread. */
+    private suspend fun read(): Saved? = withContext(Dispatchers.Default) {
+        val queue = SavedQueue.read(preferences.all) { text ->
+            app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") {
+                JsonCodec.decodeTracks(text)
+            }
+        } ?: return@withContext null
+        Saved(
+            queue,
+            queue.tracks.mapIndexed { place, track ->
+                app.sources.unresolved(track, queue.manual[place])
+            }
+        )
+    }
+}

@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
@@ -26,6 +27,7 @@ import io.github.yyan115.opentune.core.AiContent
 import io.github.yyan115.opentune.core.BackupFile
 import io.github.yyan115.opentune.core.Credit
 import io.github.yyan115.opentune.core.FavoriteSync
+import io.github.yyan115.opentune.core.FreshSongs
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.LibraryFreshness
 import io.github.yyan115.opentune.core.LibraryList
@@ -39,7 +41,6 @@ import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
-import io.github.yyan115.opentune.core.RepeatPolicy
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.SearchResult
 import io.github.yyan115.opentune.core.ServiceException
@@ -275,11 +276,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                                 ui.value.playback.queue.size != player.mediaItemCount
                         )
-                        if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
-                            player.playbackState == Player.STATE_ENDED
-                        ) {
-                            continueWithSimilarMusic(player)
-                        }
                     }
                     override fun onPlayerError(error: PlaybackException) {
                         val cause = generateSequence<Throwable>(error) { it.cause }.last()
@@ -314,8 +310,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 })
-                restoreQueue()
-                updatePlayback()
+                restoreQueue(player)
                 updateSleepTimer(player.sessionExtras)
             } catch (error: Exception) {
                 app.debugLog.fault(Fault.PLAYER_UNREACHABLE, null, error)
@@ -1841,47 +1836,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(credits = null) }
     }
 
-    /**
-     * When the queue ends, keeps playing music that resembles the last track, as TIDAL's own apps
-     * do.
-     */
-    private fun continueWithSimilarMusic(player: Player) {
-        val state = ui.value
-        val last = state.playback.queue.lastOrNull() ?: return
-        val stays = when {
-            !state.settings.autoplay -> "autoplay is off"
-            !state.signedIn -> "no TIDAL account"
-            state.settings.offline -> "offline mode is on"
-            last.isFile -> "the last song is a local file"
-            else -> null
-        }
-        if (stays != null) {
-            app.debugLog.add(Category.QUEUE, "autoplay skipped: $stays")
-            return
-        }
-        viewModelScope.launch {
-            val known = state.playback.queue.map(Track::id).toSet()
-            val similar = try {
-                fresh(
-                    playable(app.tidal.trackRadio(last.id)).filterNot {
-                        it.id in
-                            known
-                    },
-                    "autoplay"
-                )
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                app.debugLog.fault(Fault.AUTOPLAY_FAILED, null, error)
-                return@launch
-            }
-            if (similar.isEmpty()) return@launch
-            val first = player.mediaItemCount
-            player.addMediaItems(similar.map(app.sources::unresolved))
-            player.seekTo(first, 0)
-            player.play()
-        }
-    }
-
     private val aiAllowed get() = ui.value.settings.allowAiContent
 
     /**
@@ -1892,37 +1846,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Tells the listener why a track that TIDAL marks as AI-generated does not play. */
     fun aiContentIsOff() = notify(app.getString(R.string.notify_ai_off))
 
-    /**
-     * The ids of the tracks that played within the window of the avoid repeats setting. Empty when
-     * the setting is off.
-     */
-    private suspend fun recentlyPlayed(): Set<String> {
-        val minutes = ui.value.settings.avoidRepeatMinutes
-        return if (minutes <= 0) {
-            emptySet()
-        } else {
-            withContext(Dispatchers.IO) {
-                app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L)
-            }
-        }
-    }
+    // The window of the avoid repeats setting, as the player uses it for the music that follows the
+    // queue.
+    private val freshSongs = FreshSongs(
+        { ui.value.settings.avoidRepeatMinutes },
+        { since -> withContext(Dispatchers.IO) { app.library.playedSince(since) } },
+        { app.debugLog.add(Category.QUEUE, it) }
+    )
 
     /**
      * The songs of [tracks] that were not played lately, and a line in the debug log that says how
      * many that were.
      */
-    private suspend fun fresh(tracks: List<Track>, source: String): List<Track> {
-        val kept = RepeatPolicy.dropRecent(tracks, Track::id, recentlyPlayed())
-        app.debugLog.add(
-            Category.QUEUE,
-            "$source: ${kept.size} songs" + if (kept.size < tracks.size) {
-                ", ${tracks.size - kept.size} played lately left out"
-            } else {
-                ""
-            }
-        )
-        return kept
-    }
+    private suspend fun fresh(tracks: List<Track>, source: String): List<Track> =
+        freshSongs.of(tracks, source)
 
     fun playTrackRadio(track: Track) = accountAction {
         val radio = fresh(
@@ -2215,36 +2152,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.orEmpty()
 
-    private fun restoreQueue() {
-        if ((controller?.mediaItemCount ?: 0) > 0) return
-        val saved = preferences.getString("queue", null) ?: return
-        val tracks = app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") {
-            JsonCodec.decodeTracks(saved)
-        }.orEmpty()
-        if (tracks.isEmpty()) return
-        val index = preferences.getInt("index", 0).coerceIn(tracks.indices)
-        val position = preferences.getLong("position", 0)
-        val shuffle = preferences.getBoolean("shuffle", false)
-        val repeat = preferences.getInt("repeat", Player.REPEAT_MODE_OFF)
-        controller?.let {
-            // The saved queue is in the order it was shuffled to, so shuffle is set before the
-            // tracks and does not shuffle them again.
-            it.shuffleModeEnabled = shuffle
-            val manual = QueueOrder.decode(preferences.getString("manual", null), tracks.size)
-            it.setMediaItems(
-                tracks.mapIndexed { place, track -> queueItem(track, manual[place]) },
-                index,
-                position
-            )
-            it.repeatMode = repeat
-            ui.update { state ->
-                state.copy(
-                    playback = state.playback.copy(
-                        source = preferences.getString("source", "").orEmpty()
-                    )
-                )
-            }
+    /**
+     * Asks the player for the queue of the last session when it holds none, and shows it with the
+     * source that the screen saved with it. The screen knows the queue once the player answered or
+     * the queue arrived.
+     */
+    private fun restoreQueue(player: MediaController) {
+        if (player.mediaItemCount > 0) {
+            updatePlayback()
+            return
         }
+        val answer = player.sendCustomCommand(PlaybackCommands.Restore, Bundle.EMPTY)
+        answer.addListener({
+            val restored = runCatching {
+                answer.get().extras.getBoolean(PlaybackCommands.RESULT_RESTORED)
+            }
+                .onFailure {
+                    app.debugLog.fault(Fault.PLAYER_UNREACHABLE, "queue not restored", it)
+                }
+                .getOrDefault(false)
+            if (restored) {
+                ui.update { state ->
+                    state.copy(
+                        playback = state.playback.copy(
+                            source = preferences.getString("source", "").orEmpty()
+                        )
+                    )
+                }
+            }
+            if (!restored || player.mediaItemCount > 0) updatePlayback()
+        }, ContextCompat.getMainExecutor(app))
     }
 
     fun canEdit(release: Release): Boolean = release.type == ReleaseType.PLAYLIST && (
