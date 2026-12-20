@@ -45,22 +45,19 @@ class CompanionApp {
 
     /**
      * Gives notification access and waits until the answer of the stand-in to "who" is [ready].
-     * Android records the access at once and binds the stand-in a moment later. A stand-in that an
-     * earlier test let go can stay unbound after its access is given again, and Android binds it
-     * when the access is taken and given once more. So that is done after 10 s without an answer,
-     * up to three times.
+     * Android checks the access that it recorded, and the stand-in answers from a process of its
+     * own that Android starts for the first command, so the answer does not wait for Android to
+     * bind the service of the access. Android 13 gave no answer for a minute and longer on some
+     * runs when it did.
      */
     fun connect(ready: (String?) -> Boolean = { it != null }) {
-        repeat(3) { attempt ->
-            if (attempt > 0) disallow()
-            allow()
-            val end = System.currentTimeMillis() + 10_000
-            while (System.currentTimeMillis() < end) {
-                if (ready(send("who"))) return
-                Thread.sleep(200)
-            }
+        allow()
+        val end = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < end) {
+            if (ready(send("who"))) return
+            Thread.sleep(200)
         }
-        throw AssertionError("The stand-in did not answer after its access was given three times")
+        throw AssertionError("The stand-in did not answer within 20 s of its access")
     }
 
     /** Returns the answer of the stand-in, or null when it gave none. */
@@ -68,7 +65,11 @@ class CompanionApp {
         val app = instrumentation.targetContext
         val done = CountDownLatch(1)
         var result: String? = null
-        val intent = Intent(CompanionService.ACTION).setPackage(instrumentation.context.packageName)
+        // A package that no activity of the tests has started yet is stopped, and Android sends it
+        // no broadcast without the flag.
+        val intent = Intent(CompanionService.ACTION)
+            .setPackage(instrumentation.context.packageName)
+            .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             .putExtra("command", command).putExtra("text", text).putExtra("app", app.packageName)
         app.sendOrderedBroadcast(
             intent,
