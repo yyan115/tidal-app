@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.playback
 
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 
@@ -22,6 +23,10 @@ object SourceDepth {
             MimeTypes.AUDIO_ALAC -> initializationData.firstNotNullOfOrNull(::alacBits)
             else -> null
         }
+
+    /** The bits of a sample of the stream with [format], or null when the format does not say. */
+    fun bits(format: Format): Int? =
+        bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
 
     /**
      * The sample rate of a source. A FLAC stream inside MP4, as TIDAL sends 24-bit songs, has a

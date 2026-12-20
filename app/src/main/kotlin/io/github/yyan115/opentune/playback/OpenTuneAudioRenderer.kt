@@ -46,7 +46,6 @@ class OpenTuneAudioRenderer(
     output
 ) {
     private var requestedFloat = false
-    private var sourceBits: Int? = null
     private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
 
     /**
@@ -94,9 +93,7 @@ class OpenTuneAudioRenderer(
             codecMaxInputSize,
             codecOperatingRate
         )
-        sourceBits =
-            SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
-        val needed = (sourceBits ?: 0) > 16
+        val needed = (SourceDepth.bits(format) ?: 0) > 16
         if (!(needed && policy().floatAllowed)) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
         requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
             mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) ==
@@ -104,9 +101,16 @@ class OpenTuneAudioRenderer(
         return mediaFormat
     }
 
+    /**
+     * [format] is the format of the stream whose audio reaches the output, as its file gives it,
+     * and [mediaFormat] is the format of the decoder, which is null for a stream that needs no
+     * decoder, such as a WAV file. The player asks a decoder for its format only when it uses one,
+     * so the depth of the source is read here, where every stream passes.
+     */
     override fun onOutputFormatChanged(format: Format, mediaFormat: MediaFormat?) {
+        if (mediaFormat == null) requestedFloat = false
         output.expectFloat(requestedFloat)
-        output.expectSourceBits(sourceBits)
+        output.expectSourceBits(SourceDepth.bits(format))
         super.onOutputFormatChanged(format, mediaFormat)
     }
 
