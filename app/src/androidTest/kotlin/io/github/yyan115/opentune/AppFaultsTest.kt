@@ -14,6 +14,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.BackupFile
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.data.Fault
@@ -27,6 +28,7 @@ import io.github.yyan115.opentune.ui.saveLog
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -218,6 +220,22 @@ class AppFaultsTest {
         } finally {
             storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }
                 .forEach(File::delete)
+        }
+    }
+
+    // Fixes: Crash when restoring from a very large file
+    @Test fun aRestoreOfAFileTooLargeForABackupIsRefusedBeforeItIsRead() {
+        // The file has no content, so it takes no space, and reading it whole would take more
+        // memory than the app has.
+        val file = File(app.cacheDir, "fault-large.bin")
+        RandomAccessFile(file, "rw").use { it.setLength(BackupFile.MAX_BYTES + 1) }
+        try {
+            screen.runOnIdle { model.importBackup(Uri.fromFile(file)) }
+            val line = line(Fault.RESTORE_FAILED)
+            assertTrue(line, line.contains("BackupException"))
+            assertEquals(app.getString(R.string.error_backup_invalid), model.state.value.message)
+        } finally {
+            file.delete()
         }
     }
 
