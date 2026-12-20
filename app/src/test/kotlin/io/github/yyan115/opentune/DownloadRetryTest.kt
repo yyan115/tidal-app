@@ -54,6 +54,23 @@ class DownloadRetryTest {
             .forEach { assertFalse("$it", DownloadRetry.passes(it)) }
     }
 
+    // Fixes: Every waiting download failing when the storage is full
+    @Test fun onlyAStorageWithoutRoomIsFull() {
+        listOf(
+            IOException("write failed: ENOSPC (No space left on device)"),
+            IOException("The write failed.", IOException("EDQUOT (Disk quota exceeded)"))
+        )
+            .forEach { assertTrue("$it", DownloadRetry.storageFull(it)) }
+        listOf(
+            IOException("write failed: EROFS (Read-only file system)"),
+            FileNotFoundException("gone"),
+            Cache.CacheException("The cache cannot be written."),
+            DownloadFolderUnavailableException(),
+            IOException("The download was interrupted.")
+        )
+            .forEach { assertFalse("$it", DownloadRetry.storageFull(it)) }
+    }
+
     @Test fun aStorageThatCannotBeWrittenIsNotCalledALostConnection() {
         listOf(
             FileNotFoundException("gone"),
