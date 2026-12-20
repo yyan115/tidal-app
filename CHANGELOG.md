@@ -8,6 +8,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 - Round loading indicator on every page
 - Same search field on every page
+### Added
+
+- Download button on mix and radio pages
 
 ### Fixed
 

@@ -727,7 +727,11 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
         }
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
-        }, modifier = Modifier.padding(top = 18.dp))
+        }, modifier = Modifier.padding(top = 18.dp)) {
+            DownloadAllButton(tracks = {
+                firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty()
+            }, onDownload = ctx.vm::downloadAll)
+        }
     }
 }
 
