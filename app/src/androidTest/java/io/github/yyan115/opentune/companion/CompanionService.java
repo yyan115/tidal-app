@@ -35,6 +35,13 @@ public class CompanionService extends NotificationListenerService {
         @Override
         public void onReceive(Context context, Intent intent) {
             String command = intent.getStringExtra("command");
+            if ("car-leave".equals(command)) {
+                // The car leaves. A player service that another app is connected to does not end when it is stopped.
+                if (car != null) car.disconnect();
+                car = null;
+                setResultData("left");
+                return;
+            }
             if (command.startsWith("car-")) {
                 visit(context, command, intent.getStringExtra("text"), intent.getStringExtra("app"), goAsync());
                 return;

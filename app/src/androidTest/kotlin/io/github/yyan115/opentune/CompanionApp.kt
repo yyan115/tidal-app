@@ -39,7 +39,14 @@ class CompanionApp {
             Thread.sleep(200)
         }
     }
+
+    /**
+     * Takes the access away. The car of the stand-in leaves first. It stays connected to the player
+     * service after a visit, and a service that another app is connected to does not end when it is
+     * stopped, so a later test that ends the service would wait for nothing.
+     */
     fun disallow() {
+        check(send("car-leave") == "left") { "The car of the stand-in did not leave" }
         shell("cmd notification disallow_listener $component")
     }
 
