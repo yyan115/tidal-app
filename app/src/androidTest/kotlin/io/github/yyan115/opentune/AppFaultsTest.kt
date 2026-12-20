@@ -23,6 +23,8 @@ import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.setSongRecord
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.saveLog
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertNull
@@ -31,30 +33,40 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
- * Every fault of the app outside TIDAL and the player, caused the way it happens on a phone: a file or a folder that Android does not give, a
- * storage that is busy, stored data that cannot be read, a screen that stops. Each test reads the line that the app wrote for its fault.
+ * Every fault of the app outside TIDAL and the player, caused the way it happens on a phone: a file
+ * or a folder that Android does not give, a storage that is busy, stored data that cannot be read,
+ * a screen that stops. Each test reads the line that the app wrote for its fault.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AppFaultsTest {
-    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
+    @get:Rule(order = -3)
+    val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private var since = 0L
 
-    /** An address that no app of the phone answers, as a file or a folder that was removed or that belongs to an app that is gone. */
+    /**
+     * An address that no app of the phone answers, as a file or a folder that was removed or that
+     * belongs to an app that is gone.
+     */
     private val nowhere = Uri.parse("content://io.github.yyan115.opentune.nowhere/item")
-    private val ungrantedFolder = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3AOpenTuneNoGrant")
+    private val ungrantedFolder = Uri.parse(
+        "content://com.android.externalstorage.documents/tree/primary%3AOpenTuneNoGrant"
+    )
 
     @Before fun prepare() {
-        screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) } }
+        screen.runOnIdle {
+            model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }
+        }
         since = System.currentTimeMillis()
     }
 
@@ -65,7 +77,9 @@ class AppFaultsTest {
     private fun line(fault: Fault) = detailOf(fault, app.faultLine(fault, since))
 
     private fun asset(name: String): File = File(app.filesDir, "fault-$name").also { file ->
-        instrumentation.context.assets.open(name).use { input -> file.outputStream().use(input::copyTo) }
+        instrumentation.context.assets.open(name).use { input ->
+            file.outputStream().use(input::copyTo)
+        }
     }
 
     @Test fun aScrobbleServerThatDoesNotAnswerIsWritten() {
@@ -78,20 +92,32 @@ class AppFaultsTest {
     @Test fun anUpdateCheckWithoutAnAnswerIsWritten() {
         screen.runOnIdle { model.settings { it.copy(offline = true) } }
         assertNull(runBlocking { app.updates.newer("0.0.1") })
-        // The app looks for an update on its own when it starts, and offline mode breaks that off with another reason. The line of this check names the mode.
-        val line = detailOf(Fault.UPDATE_CHECK_FAILED, app.faultLine(Fault.UPDATE_CHECK_FAILED, since) { it.contains("Offline mode") })
+        // The app looks for an update on its own when it starts, and offline mode breaks that off
+        // with another reason. The line of this check names the mode.
+        val line = detailOf(
+            Fault.UPDATE_CHECK_FAILED,
+            app.faultLine(Fault.UPDATE_CHECK_FAILED, since) { it.contains("Offline mode") }
+        )
         assertTrue(line, line.startsWith("no answer: "))
     }
 
     @Test fun aStoredSignInThatCannotBeReadIsWrittenAndRemoved() {
-        val preferences = app.getSharedPreferences("private_session", android.content.Context.MODE_PRIVATE)
+        val preferences = app.getSharedPreferences(
+            "private_session",
+            android.content.Context.MODE_PRIVATE
+        )
         preferences.edit().putString("pending_pkce", "not encrypted at all").commit()
         try {
             assertNull(SecureSessionStore(app).pendingPkce())
             val line = line(Fault.SESSION_UNREADABLE)
             assertTrue(line, line.startsWith("pending_pkce, removed: "))
-            assertTrue("A value that can never be read is removed", preferences.getString("pending_pkce", null) == null)
-        } finally { preferences.edit().remove("pending_pkce").commit() }
+            assertTrue(
+                "A value that can never be read is removed",
+                preferences.getString("pending_pkce", null) == null
+            )
+        } finally {
+            preferences.edit().remove("pending_pkce").commit()
+        }
     }
 
     @Test fun aRestoreOfAFileThatIsNoBackupIsWritten() {
@@ -110,52 +136,90 @@ class AppFaultsTest {
     @Test fun aFileThatAndroidDoesNotGiveIsWritten() {
         screen.runOnIdle { model.import(listOf(nowhere)) }
         val line = line(Fault.IMPORT_FAILED)
-        assertTrue(line, line.startsWith("file added by hand: ") && line.contains("SecurityException"))
+        assertTrue(
+            line,
+            line.startsWith("file added by hand: ") && line.contains("SecurityException")
+        )
     }
 
     @Test fun aMusicFolderThatAndroidDoesNotGiveIsWritten() {
         screen.runOnIdle { model.addDeviceFolder(ungrantedFolder) }
         val line = line(Fault.FOLDER_SCAN_FAILED)
-        assertTrue(line, line.startsWith("folder not added: ") && line.contains("SecurityException"))
+        assertTrue(
+            line,
+            line.startsWith("folder not added: ") && line.contains("SecurityException")
+        )
     }
 
     @Test fun aDownloadFolderThatAndroidDoesNotGiveIsWritten() {
         screen.runOnIdle { model.setDownloadFolder(ungrantedFolder) }
         val line = line(Fault.DOWNLOAD_FOLDER_UNUSABLE)
-        assertTrue(line, line.startsWith("folder not taken: ") && line.contains("SecurityException"))
+        assertTrue(
+            line,
+            line.startsWith("folder not taken: ") && line.contains("SecurityException")
+        )
     }
 
     @Test fun aCoverPictureThatCannotBeReadIsWrittenAndTheSongStays() {
         val file = asset("usb-dac-16-44.flac")
-        val track = runBlocking { app.importer.import(Uri.fromFile(file), cover = nowhere, direct = true) }
+        val track =
+            runBlocking { app.importer.import(Uri.fromFile(file), cover = nowhere, direct = true) }
         try {
-            assertTrue("The song is in the library without a cover", app.library.get(track.id) != null && track.artwork == null)
+            assertTrue(
+                "The song is in the library without a cover",
+                app.library.get(track.id) != null && track.artwork == null
+            )
             val line = line(Fault.COVER_READ_FAILED)
-            assertTrue(line, line.startsWith("cover file of a folder: ") && line.contains("FileNotFoundException"))
-        } finally { app.library.removeLocal(track.id) }
+            assertTrue(
+                line,
+                line.startsWith("cover file of a folder: ") &&
+                    line.contains("FileNotFoundException")
+            )
+        } finally {
+            app.library.removeLocal(track.id)
+        }
     }
 
     @Test fun aPageThatNoAppOpensIsWritten() {
-        app.openOrLog(Intent("io.github.yyan115.opentune.NO_SUCH_PAGE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), "test page")
+        app.openOrLog(
+            Intent(
+                "io.github.yyan115.opentune.NO_SUCH_PAGE"
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            "test page"
+        )
         val line = line(Fault.ACTIVITY_NOT_FOUND)
-        assertTrue(line, line.startsWith("test page: ") && line.contains("ActivityNotFoundException"))
+        assertTrue(
+            line,
+            line.startsWith("test page: ") && line.contains("ActivityNotFoundException")
+        )
     }
 
     @Test fun aDebugLogThatCannotBeSavedIsWritten() {
         saveLog(app, nowhere, "a line")
         val line = line(Fault.LOG_EXPORT_FAILED)
-        assertTrue(line, line.startsWith("file not saved: ") && line.contains("FileNotFoundException"))
+        assertTrue(
+            line,
+            line.startsWith("file not saved: ") && line.contains("FileNotFoundException")
+        )
     }
 
     @Test fun aLibraryThatAnotherConnectionHoldsIsWrittenWhenASaveFails() {
-        val other = SQLiteDatabase.openDatabase(app.getDatabasePath("library.db").path, null, SQLiteDatabase.OPEN_READWRITE)
+        val other = SQLiteDatabase.openDatabase(
+            app.getDatabasePath("library.db").path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
         try {
-            // The other connection holds the database for writing, as a second process or a stuck write would. A save waits for it and then fails.
+            // The other connection holds the database for writing, as a second process or a stuck
+            // write would. A save waits for it and then fails.
             other.beginTransaction()
             other.execSQL("CREATE TABLE IF NOT EXISTS fault_probe (x INTEGER)")
             screen.runOnIdle { model.favorite(Track("880001", "Locked Song", "Locked Artist")) }
             val line = line(Fault.LIBRARY_WRITE_FAILED)
-            assertTrue(line, line.startsWith("favorite: ") && line.contains("SQLiteDatabaseLockedException"))
+            assertTrue(
+                line,
+                line.startsWith("favorite: ") && line.contains("SQLiteDatabaseLockedException")
+            )
         } finally {
             other.endTransaction()
             other.close()
@@ -167,7 +231,9 @@ class AppFaultsTest {
         val name = "fault-upgrade.db"
         app.deleteDatabase(name)
         SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name), null).use { db ->
-            db.execSQL("CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL(
+                "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"
+            )
             db.execSQL("INSERT INTO tracks (id, payload) VALUES ('local:broken', 'no song')")
             db.version = 4
         }
@@ -175,51 +241,93 @@ class AppFaultsTest {
         try {
             store.readableDatabase
             val line = line(Fault.LIBRARY_UNREADABLE)
-            assertTrue(line, line.startsWith("file song in an upgrade: ") && line.contains("JSONException"))
-        } finally { store.close(); app.deleteDatabase(name) }
+            assertTrue(
+                line,
+                line.startsWith("file song in an upgrade: ") && line.contains("JSONException")
+            )
+        } finally {
+            store.close()
+            app.deleteDatabase(name)
+        }
     }
 
     @Test fun aDownloadThatCannotBeMovedIsWritten() {
-        val track = Track("770001", "Unmoved Song", "Unmoved Artist", localUri = "opentune-offline:770001")
+        val track =
+            Track("770001", "Unmoved Song", "Unmoved Artist", localUri = "opentune-offline:770001")
         app.library.save(track)
         try {
             assertTrue("Nothing moved", runBlocking { DownloadMigration(app).moveAll() } == 0)
             val line = line(Fault.DOWNLOAD_MOVE_FAILED)
             assertTrue(line, line.contains("FileNotFoundException"))
-        } finally { app.library.removeLocal(track.id) }
+        } finally {
+            app.library.removeLocal(track.id)
+        }
     }
 
     @Test fun aDownloadWhoseFilesCannotBeRemovedIsWritten() {
-        val record = app.sources.offlineFile("770002").apply { parentFile?.mkdirs(); writeText("no record") }
-        val track = Track("770002", "Stuck Song", "Stuck Artist", localUri = "opentune-offline:770002")
+        val record = app.sources.offlineFile("770002").apply {
+            parentFile?.mkdirs()
+            writeText("no record")
+        }
+        val track =
+            Track("770002", "Stuck Song", "Stuck Artist", localUri = "opentune-offline:770002")
         app.library.save(track)
         try {
             screen.runOnIdle { model.removeLocal(track) }
             val line = line(Fault.FILE_DELETE_FAILED)
             assertTrue(line, line.contains("JSONException"))
-        } finally { record.delete(); app.library.removeLocal(track.id) }
+        } finally {
+            record.delete()
+            app.library.removeLocal(track.id)
+        }
     }
 
     @Test fun aFrozenScreenIsWrittenWithWhereTheAppStoodAndHowLongItStood() {
         instrumentation.runOnMainSync { Thread.sleep(3_000) }
         val line = line(Fault.SCREEN_FROZEN)
-        assertTrue(line, line.startsWith("main thread blocked for over 2000 ms at ") && line.contains("sleep"))
+        assertTrue(
+            line,
+            line.startsWith("main thread blocked for over 2000 ms at ") && line.contains("sleep")
+        )
         val end = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < end && app.debugLog.entries().none { it.at >= since && it.text.startsWith("screen responding again after ") }) Thread.sleep(100)
-        val again = app.debugLog.entries().last { it.at >= since && it.text.startsWith("screen responding again after ") }.text
-        val length = again.removePrefix("screen responding again after ").removeSuffix(" ms").toLong()
+        while (System.currentTimeMillis() < end && app.debugLog.entries().none {
+                it.at >= since && it.text.startsWith("screen responding again after ")
+            }
+        ) {
+            Thread.sleep(100)
+        }
+        val again = app.debugLog.entries().last {
+            it.at >= since && it.text.startsWith("screen responding again after ")
+        }.text
+        val length = again.removePrefix(
+            "screen responding again after "
+        ).removeSuffix(" ms").toLong()
         assertTrue(again, length in 2_500..6_000)
     }
 
     @Test fun aSongOfThePlayerThatCannotBeReadIsWritten() {
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
-        val future = instrumentation.run { var built: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null; runOnMainSync { built = MediaController.Builder(app, token).buildAsync() }; built!! }
+        val future = instrumentation.run {
+            var built: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+            runOnMainSync { built = MediaController.Builder(app, token).buildAsync() }
+            built!!
+        }
         val controller = future.get(10, TimeUnit.SECONDS)
         try {
-            val broken = MediaItem.Builder().setMediaId("broken-song").setSongRecord("not a song").setMediaMetadata(MediaMetadata.Builder().setTitle("Broken").build()).build()
+            val broken = MediaItem.Builder().setMediaId("broken-song").setSongRecord(
+                "not a song"
+            ).setMediaMetadata(MediaMetadata.Builder().setTitle("Broken").build()).build()
             instrumentation.runOnMainSync { controller.setMediaItem(broken) }
             val line = line(Fault.QUEUE_UNREADABLE)
-            assertTrue(line, line.startsWith("song of the player: ") && line.contains("JSONException"))
-        } finally { instrumentation.runOnMainSync { controller.clearMediaItems(); controller.release() } }
+            assertTrue(
+                line,
+                line.startsWith("song of the player: ") && line.contains("JSONException")
+            )
+        } finally {
+            instrumentation.runOnMainSync {
+                controller.clearMediaItems()
+                controller.release()
+            }
+        }
     }
 }

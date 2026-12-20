@@ -7,13 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The comparison that LiveContractTest uses, with answers made up here, so that it runs everywhere. */
+/**
+ * The comparison that LiveContractTest uses, with answers made up here, so that it runs everywhere.
+ */
 @RunWith(AndroidJUnit4::class)
 class ContractShapesTest {
-    private fun compare(expected: String, actual: String) = ContractShapes.compare("x.json", JSONObject(expected), JSONObject(actual))
+    private fun compare(expected: String, actual: String) =
+        ContractShapes.compare("x.json", JSONObject(expected), JSONObject(actual))
 
     @Test fun answersWithTheSameFieldsAndOtherValuesHaveTheSameShape() {
-        val (broken, added) = compare("""{"id":1,"title":"A","items":[{"ai":false}]}""", """{"id":99,"title":"B","items":[{"ai":true},{"ai":false}]}""")
+        val (broken, added) = compare(
+            """{"id":1,"title":"A","items":[{"ai":false}]}""",
+            """{"id":99,"title":"B","items":[{"ai":true},{"ai":false}]}"""
+        )
         assertTrue(broken.isEmpty() && added.isEmpty())
     }
 
@@ -23,7 +29,10 @@ class ContractShapesTest {
     }
 
     @Test fun aFieldInsideAListThatIsGoneIsFoundToo() {
-        val (broken, _) = compare("""{"items":[{"item":{"ai":false,"id":1}}]}""", """{"items":[{"item":{"id":1}}]}""")
+        val (broken, _) = compare(
+            """{"items":[{"item":{"ai":false,"id":1}}]}""",
+            """{"items":[{"item":{"id":1}}]}"""
+        )
         assertEquals(listOf("x.json: the field .items[].item.ai is gone"), broken)
     }
 
@@ -44,7 +53,8 @@ class ContractShapesTest {
         assertTrue(compare("""{"version":"Remastered"}""", """{"version":null}""").first.isEmpty())
     }
 
-    @Test fun anEmptyListKeepsItsFieldsOutOfTheLiveAnswerAndThatIsAFailureOnlyWhenTheFixtureHasThem() {
+    @Test
+    fun anEmptyListKeepsItsFieldsOutOfTheLiveAnswerAndThatIsAFailureOnlyWhenTheFixtureHasThem() {
         assertEquals(1, compare("""{"items":[{"id":1}]}""", """{"items":[]}""").first.size)
         assertTrue(compare("""{"items":[]}""", """{"items":[{"id":1}]}""").first.isEmpty())
     }

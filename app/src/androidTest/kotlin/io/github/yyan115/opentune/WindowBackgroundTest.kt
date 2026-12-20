@@ -13,7 +13,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** What the screen does not cover has the colour of the theme in every theme, and the system draws no veil of its own behind the three buttons. */
+/**
+ * What the screen does not cover has the colour of the theme in every theme, and the system draws
+ * no veil of its own behind the three buttons.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class WindowBackgroundTest {
@@ -24,15 +27,28 @@ class WindowBackgroundTest {
         compose.runOnIdle { model.settings { it.copy(welcomeDone = true) } }
         for (theme in appThemes) {
             compose.runOnIdle { model.settings { it.copy(theme = theme.id) } }
-            compose.waitUntil(5_000) { (compose.activity.window.decorView.background as? ColorDrawable)?.color == theme.scheme.background.toArgb() }
-            assertEquals("The window in ${theme.id}", theme.scheme.background.toArgb(), (compose.activity.window.decorView.background as ColorDrawable).color)
+            compose.waitUntil(5_000) {
+                (compose.activity.window.decorView.background as? ColorDrawable)?.color ==
+                    theme.scheme.background.toArgb()
+            }
+            assertEquals(
+                "The window in ${theme.id}",
+                theme.scheme.background.toArgb(),
+                (compose.activity.window.decorView.background as ColorDrawable).color
+            )
         }
     }
 
     @Test fun theSystemDrawsNoVeilBehindTheButtons() {
         compose.runOnIdle {
-            if (android.os.Build.VERSION.SDK_INT >= 29) assertEquals(false, compose.activity.window.isNavigationBarContrastEnforced)
-            @Suppress("DEPRECATION") assertEquals(android.graphics.Color.TRANSPARENT, compose.activity.window.navigationBarColor)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                assertEquals(false, compose.activity.window.isNavigationBarContrastEnforced)
+            }
+            @Suppress("DEPRECATION")
+            assertEquals(
+                android.graphics.Color.TRANSPARENT,
+                compose.activity.window.navigationBarColor
+            )
         }
     }
 }

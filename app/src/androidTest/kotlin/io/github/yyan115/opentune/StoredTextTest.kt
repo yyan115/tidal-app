@@ -13,8 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A text can end in half a sign, such as half an emoji, when a service or a tag cuts it at a number of characters. The database joins that half with the
- * sign after it, which damaged the stored song, and the app stopped each time that it read its library.
+ * A text can end in half a sign, such as half an emoji, when a service or a tag cuts it at a number
+ * of characters. The database joins that half with the sign after it, which damaged the stored
+ * song, and the app stopped each time that it read its library.
  */
 @RunWith(AndroidJUnit4::class)
 class StoredTextTest {
@@ -22,8 +23,15 @@ class StoredTextTest {
     private val name = "stored-text-test.db"
     private lateinit var store: LibraryStore
 
-    @Before fun open() { context.deleteDatabase(name); store = LibraryStore(context, name) }
-    @After fun close() { store.close(); context.deleteDatabase(name) }
+    @Before fun open() {
+        context.deleteDatabase(name)
+        store = LibraryStore(context, name)
+    }
+
+    @After fun close() {
+        store.close()
+        context.deleteDatabase(name)
+    }
 
     private val half = Char(0xD83D)
     private val unreadable = Char(0xFFFD)
@@ -31,7 +39,8 @@ class StoredTextTest {
     // Fixes: Crash with a song title that ends in half an emoji
     @Test fun aSongWhoseTitleEndsInHalfASignIsStoredAndReadBack() {
         val song = Track("1", "Night Walk $half", "Artist $half", "Album", addedAt = 5)
-        store.setFavorite(song, true); store.recordPlay(song, 60_000, 1_000)
+        store.setFavorite(song, true)
+        store.recordPlay(song, 60_000, 1_000)
         val stored = store.favorites().single()
         assertEquals("Night Walk $unreadable", stored.title)
         assertEquals("Artist $unreadable", stored.artist)
@@ -43,8 +52,18 @@ class StoredTextTest {
 
     // Fixes: Crash with a song title that ends in half an emoji
     @Test fun aDamagedSongOfAnEarlierVersionIsPassedOver() {
-        for (id in listOf("1", "2", "3")) { store.setFavorite(Track(id, "Song $id", "Artist", addedAt = 5), true); store.recordPlay(Track(id, "Song $id", "Artist", addedAt = 5), 60_000, 1_000) }
-        store.writableDatabase.update("tracks", ContentValues().apply { put("payload", "{\"id\":\"2\",\"title\":\"Song ,\"artist\":\"Artist\"}") }, "id=?", arrayOf("2"))
+        for (id in listOf("1", "2", "3")) {
+            store.setFavorite(Track(id, "Song $id", "Artist", addedAt = 5), true)
+            store.recordPlay(Track(id, "Song $id", "Artist", addedAt = 5), 60_000, 1_000)
+        }
+        store.writableDatabase.update(
+            "tracks",
+            ContentValues().apply {
+                put("payload", "{\"id\":\"2\",\"title\":\"Song ,\"artist\":\"Artist\"}")
+            },
+            "id=?",
+            arrayOf("2")
+        )
         assertEquals(listOf("3", "1"), store.favorites().map { it.id })
         assertEquals(setOf("1", "3"), store.exportPlays().map { it.track.id }.toSet())
         assertEquals(setOf("1", "3"), store.topTracks(0).map { it.track.id }.toSet())

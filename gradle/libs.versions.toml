@@ -12,6 +12,8 @@ okhttp = "5.4.0"
 coil = "3.3.0"
 junit = "4.13.2"
 work = "2.12.0"
+spotless = "8.12.0"
+ktlint = "1.8.0"
 
 [libraries]
 lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
@@ -52,9 +54,12 @@ androidx-test-espresso = { module = "androidx.test.espresso:espresso-core", vers
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 pitest = { module = "org.pitest:pitest-command-line", version = "1.17.0" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
+# The code formatter that the Spotless task runs. It is a library here, so that its version is updated with the others.
+ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-lint = { id = "com.android.lint", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }

@@ -2,29 +2,64 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.*
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.advanceEventTime
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.center
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
-import org.junit.Assert.*
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalPlaybackTest {
-    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
+    @get:Rule(order = -3)
+    val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    @get:Rule(order = 1) val closedKeyboard = ClosedKeyboard()
+
+    @get:Rule(order = 1)
+    val closedKeyboard = ClosedKeyboard()
     private lateinit var app: OpenTuneApp
     private lateinit var model: MainViewModel
     private lateinit var track: Track
@@ -34,23 +69,42 @@ class LocalPlaybackTest {
         model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         compose.runOnIdle {
             model.clearQueue()
-            model.settings { it.copy(theme = "light", offline = false, welcomeDone = true, visualizer = false) }
+            model.settings {
+                it.copy(theme = "light", offline = false, welcomeDone = true, visualizer = false)
+            }
         }
-        app.library.playlists().filter { it.title == "Evening" }.forEach { app.library.deletePlaylist(it.id) }
+        app.library.playlists().filter {
+            it.title == "Evening"
+        }.forEach { app.library.deletePlaylist(it.id) }
         val file = File(app.filesDir, "playback-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { input -> file.outputStream().use(input::copyTo) }
-        track = Track("local:playback-test", "Night Walk", "Playback test", "Local audio checks", durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(), quality = "FLAC · 24-bit · 96 kHz")
+        InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "night-walk.flac"
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:playback-test",
+            "Night Walk",
+            "Playback test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 24-bit · 96 kHz"
+        )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
-        // The player keeps the shuffle setting between tests, so every test starts with shuffle off.
-        compose.runOnIdle { model.play(listOf(track), 0, "", shuffle = false); model.stopPlayback() }
+        // The player keeps the shuffle setting between tests, so every test starts with shuffle
+        // off.
+        compose.runOnIdle {
+            model.play(listOf(track), 0, "", shuffle = false)
+            model.stopPlayback()
+        }
     }
 
     @Test fun localFlacPlaysThroughTheInterfaceAndPauses() {
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Night Walk"))
         compose.onNodeWithText("Night Walk").performClick()
-        compose.waitUntil(25_000) { model.state.value.playback.playing || model.state.value.playback.error != null }
+        compose.waitUntil(25_000) {
+            model.state.value.playback.playing || model.state.value.playback.error != null
+        }
         assertNull(model.state.value.playback.error)
         assertTrue("FLAC did not begin playing", model.state.value.playback.playing)
         compose.waitUntil(10_000) { model.position.value > 500 }
@@ -61,13 +115,23 @@ class LocalPlaybackTest {
     }
 
     @Test fun queueCanBeEditedWithoutLosingDuplicateTracks() {
-        compose.runOnIdle { model.play(listOf(track, track.copy(id = "local:playback-test-2", title = "Second Track"), track)) }
+        compose.runOnIdle {
+            model.play(
+                listOf(
+                    track,
+                    track.copy(id = "local:playback-test-2", title = "Second Track"),
+                    track
+                )
+            )
+        }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 3 }
         compose.onNodeWithTag("mini-player").performClick()
         screenshot("now-playing")
         compose.onNodeWithText("Queue · 3").performClick()
         // A row leaves the queue with a swipe.
-        compose.onNode(hasContentDescription("Reorder Second Track")).performTouchInput { swipeLeft() }
+        compose.onNode(hasContentDescription("Reorder Second Track")).performTouchInput {
+            swipeLeft()
+        }
         compose.waitUntil(5_000) { model.state.value.playback.queue.size == 2 }
         assertEquals(listOf(track.id, track.id), model.state.value.playback.queue.map(Track::id))
         screenshot("queue")
@@ -84,11 +148,18 @@ class LocalPlaybackTest {
         // The row of the fourth track moved up by one place, and its swipe removes that track.
         compose.onNode(hasContentDescription("Reorder Remove 4")).performTouchInput { swipeLeft() }
         compose.waitUntil(5_000) { model.state.value.playback.queue.size == 3 }
-        assertEquals(listOf("Remove 1", "Remove 3", "Remove 5"), model.state.value.playback.queue.map(Track::title))
+        assertEquals(
+            listOf("Remove 1", "Remove 3", "Remove 5"),
+            model.state.value.playback.queue.map(Track::title)
+        )
     }
 
     @Test fun aLocalFileThatIsGoneShowsItsErrorAndIsNotTriedAgain() {
-        val gone = track.copy(id = "local:gone", title = "Gone", localUri = Uri.fromFile(File(app.filesDir, "gone.flac")).toString())
+        val gone = track.copy(
+            id = "local:gone",
+            title = "Gone",
+            localUri = Uri.fromFile(File(app.filesDir, "gone.flac")).toString()
+        )
         val before = io.github.yyan115.opentune.playback.PlaybackService.retries
         compose.runOnIdle { model.play(listOf(gone)) }
         compose.waitUntil(15_000) { model.state.value.playback.error != null }
@@ -98,28 +169,46 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
-    /** Android 8 has no FLAC decoder in its media codecs, so the player has no output to open there. */
+    /**
+     * Android 8 has no FLAC decoder in its media codecs, so the player has no output to open there.
+     */
     private fun assumeFlacCanBeDecoded() {
-        val decodes = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
-            !info.isEncoder && info.supportedTypes.any { it.equals("audio/flac", ignoreCase = true) }
+        val decodes = android.media.MediaCodecList(
+            android.media.MediaCodecList.REGULAR_CODECS
+        ).codecInfos.any { info ->
+            !info.isEncoder &&
+                info.supportedTypes.any { it.equals("audio/flac", ignoreCase = true) }
         }
         org.junit.Assume.assumeTrue("This system has no FLAC decoder", decodes)
     }
 
-    /** Plays the 24-bit test file and returns the encoding of the output that the player opens for it. */
+    /**
+     * Plays the 24-bit test file and returns the encoding of the output that the player opens for
+     * it.
+     */
     private fun outputEncodingOfTheTestFile(): Int {
         assumeFlacCanBeDecoded()
         val opened = io.github.yyan115.opentune.playback.OutputFormat.opened
         compose.runOnIdle { model.play(listOf(track)) }
-        compose.waitUntil(15_000) { model.state.value.playback.playing && io.github.yyan115.opentune.playback.OutputFormat.opened > opened }
+        compose.waitUntil(15_000) {
+            model.state.value.playback.playing &&
+                io.github.yyan115.opentune.playback.OutputFormat.opened > opened
+        }
         assertEquals(96_000, io.github.yyan115.opentune.playback.OutputFormat.sampleRate)
         return io.github.yyan115.opentune.playback.OutputFormat.encoding
     }
 
     @Test fun aTwentyFourBitFileKeepsItsBitDepthAtTheOutput() {
         val encoding = outputEncodingOfTheTestFile()
-        assertTrue("The output of a 24-bit file uses encoding $encoding, which holds 16 bits",
-            encoding in setOf(androidx.media3.common.C.ENCODING_PCM_FLOAT, androidx.media3.common.C.ENCODING_PCM_24BIT, androidx.media3.common.C.ENCODING_PCM_32BIT))
+        assertTrue(
+            "The output of a 24-bit file uses encoding $encoding, which holds 16 bits",
+            encoding in
+                setOf(
+                    androidx.media3.common.C.ENCODING_PCM_FLOAT,
+                    androidx.media3.common.C.ENCODING_PCM_24BIT,
+                    androidx.media3.common.C.ENCODING_PCM_32BIT
+                )
+        )
         compose.runOnIdle { model.stopPlayback() }
     }
 
@@ -127,23 +216,52 @@ class LocalPlaybackTest {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         try {
-            // No USB device is connected here, so the song plays the usual way, with every one of its bits.
-            assertTrue(outputEncodingOfTheTestFile() in setOf(androidx.media3.common.C.ENCODING_PCM_FLOAT, androidx.media3.common.C.ENCODING_PCM_24BIT, androidx.media3.common.C.ENCODING_PCM_32BIT))
-        } finally { compose.runOnIdle { model.settings { it.copy(bitPerfect = false) }; model.stopPlayback() } }
+            // No USB device is connected here, so the song plays the usual way, with every one of
+            // its bits.
+            assertTrue(
+                outputEncodingOfTheTestFile() in
+                    setOf(
+                        androidx.media3.common.C.ENCODING_PCM_FLOAT,
+                        androidx.media3.common.C.ENCODING_PCM_24BIT,
+                        androidx.media3.common.C.ENCODING_PCM_32BIT
+                    )
+            )
+        } finally {
+            compose.runOnIdle {
+                model.settings { it.copy(bitPerfect = false) }
+                model.stopPlayback()
+            }
+        }
     }
 
     @Test fun aTrackThatCannotPlayIsSkippedAndTheQueueGoesOn() {
-        val gone = track.copy(id = "local:gone-first", title = "Gone", localUri = Uri.fromFile(File(app.filesDir, "gone-first.flac")).toString())
-        compose.runOnIdle { model.play(listOf(gone, track.copy(id = "local:after-gone", title = "After Gone"))) }
-        compose.waitUntil(20_000) { model.state.value.playback.index == 1 && model.state.value.playback.playing }
+        val gone = track.copy(
+            id = "local:gone-first",
+            title = "Gone",
+            localUri = Uri.fromFile(File(app.filesDir, "gone-first.flac")).toString()
+        )
+        compose.runOnIdle {
+            model.play(listOf(gone, track.copy(id = "local:after-gone", title = "After Gone")))
+        }
+        compose.waitUntil(20_000) {
+            model.state.value.playback.index == 1 && model.state.value.playback.playing
+        }
         assertEquals("After Gone", model.state.value.playback.track?.title)
         compose.runOnIdle { model.stopPlayback() }
     }
 
     @Test fun aQueueOfTracksThatCannotPlayStopsWithTheErrorAfterTheLastOne() {
-        val tracks = (1..3).map { track.copy(id = "local:gone-all-$it", title = "Gone $it", localUri = Uri.fromFile(File(app.filesDir, "gone-all-$it.flac")).toString()) }
+        val tracks = (1..3).map {
+            track.copy(
+                id = "local:gone-all-$it",
+                title = "Gone $it",
+                localUri = Uri.fromFile(File(app.filesDir, "gone-all-$it.flac")).toString()
+            )
+        }
         compose.runOnIdle { model.play(tracks) }
-        compose.waitUntil(20_000) { model.state.value.playback.index == 2 && model.state.value.playback.error != null }
+        compose.waitUntil(20_000) {
+            model.state.value.playback.index == 2 && model.state.value.playback.error != null
+        }
         assertFalse(model.state.value.playback.playing)
         compose.runOnIdle { model.stopPlayback() }
     }
@@ -151,20 +269,44 @@ class LocalPlaybackTest {
     // Fixes: Playback stopping at a song that cannot play after earlier songs failed
     @Test fun aNewQueueSkipsASongThatCannotPlayAfterAQueueStoppedAtTheLimit() {
         // Six songs that cannot play stop their queue at the limit of five skipped in a row.
-        val earlier = (1..6).map { track.copy(id = "local:gone-limit-$it", title = "Gone limit $it", localUri = Uri.fromFile(File(app.filesDir, "gone-limit-$it.flac")).toString()) }
+        val earlier = (1..6).map {
+            track.copy(
+                id = "local:gone-limit-$it",
+                title = "Gone limit $it",
+                localUri = Uri.fromFile(File(app.filesDir, "gone-limit-$it.flac")).toString()
+            )
+        }
         compose.runOnIdle { model.play(earlier) }
-        compose.waitUntil(30_000) { model.state.value.playback.index == 5 && model.state.value.playback.error != null }
-        // The listener then chooses a new queue, whose first song cannot play either. It is skipped, as in any queue.
-        val gone = track.copy(id = "local:gone-new", title = "Gone New", localUri = Uri.fromFile(File(app.filesDir, "gone-new.flac")).toString())
-        compose.runOnIdle { model.play(listOf(gone, track.copy(id = "local:after-gone-new", title = "After Gone New"))) }
-        compose.waitUntil(20_000) { model.state.value.playback.index == 1 && model.state.value.playback.playing }
+        compose.waitUntil(30_000) {
+            model.state.value.playback.index == 5 && model.state.value.playback.error != null
+        }
+        // The listener then chooses a new queue, whose first song cannot play either. It is
+        // skipped, as in any queue.
+        val gone = track.copy(
+            id = "local:gone-new",
+            title = "Gone New",
+            localUri = Uri.fromFile(File(app.filesDir, "gone-new.flac")).toString()
+        )
+        compose.runOnIdle {
+            model.play(
+                listOf(gone, track.copy(id = "local:after-gone-new", title = "After Gone New"))
+            )
+        }
+        compose.waitUntil(20_000) {
+            model.state.value.playback.index == 1 && model.state.value.playback.playing
+        }
         assertEquals("After Gone New", model.state.value.playback.track?.title)
         compose.runOnIdle { model.stopPlayback() }
     }
 
     @Test fun localFlacRemainsPlayableInOfflineMode() {
-        compose.runOnIdle { model.settings { it.copy(offline = true) }; model.play(listOf(track)) }
-        compose.waitUntil(15_000) { model.state.value.playback.playing || model.state.value.playback.error != null }
+        compose.runOnIdle {
+            model.settings { it.copy(offline = true) }
+            model.play(listOf(track))
+        }
+        compose.waitUntil(15_000) {
+            model.state.value.playback.playing || model.state.value.playback.error != null
+        }
         assertNull(model.state.value.playback.error)
         assertTrue(model.state.value.playback.playing)
         compose.waitUntil(5_000) { model.position.value > 500 }
@@ -175,7 +317,9 @@ class LocalPlaybackTest {
 
     @Test fun sourceDetailsReportThePlayingFlacFormat() {
         compose.runOnIdle { model.play(listOf(track)) }
-        compose.waitUntil(15_000) { model.state.value.playback.playing || model.state.value.playback.error != null }
+        compose.waitUntil(15_000) {
+            model.state.value.playback.playing || model.state.value.playback.error != null
+        }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(5_000) { model.position.value > 500 }
         compose.onNodeWithTag("mini-player").performClick()
@@ -185,8 +329,12 @@ class LocalPlaybackTest {
         compose.onNodeWithTag("source-rate").assertTextEquals("96 kHz")
         // The sheet has no Done button, and it closes with Back.
         compose.onAllNodesWithText("Done").assertCountEquals(0)
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("source-codec").fetchSemanticsNodes().isEmpty() }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(
+            android.view.KeyEvent.KEYCODE_BACK
+        )
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("source-codec").fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithContentDescription("Close player").performClick()
         compose.runOnIdle { if (model.state.value.playback.playing) model.togglePlay() }
     }
@@ -199,7 +347,9 @@ class LocalPlaybackTest {
         compose.waitUntil(5_000) { app.library.playlists().any { it.title == "Evening" } }
         val playlist = app.library.playlists().first { it.title == "Evening" }
         app.library.addToPlaylist(playlist.id, track)
-        compose.waitUntil(5_000) { model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 } }
+        compose.waitUntil(5_000) {
+            model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 }
+        }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Evening"))
         compose.onNodeWithText("Evening").performClick()
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Night Walk"))
@@ -209,14 +359,19 @@ class LocalPlaybackTest {
     }
 
     @Test fun aNewPlaylistFromTrackOptionsContainsThatTrack() {
-        compose.onNodeWithTag("device-list").performScrollToNode(hasContentDescription("Options for Night Walk"))
+        compose.onNodeWithTag(
+            "device-list"
+        ).performScrollToNode(hasContentDescription("Options for Night Walk"))
         compose.onNodeWithContentDescription("Options for Night Walk").performClick()
         compose.onNodeWithText("Add to playlist").performScrollTo().performClick()
-        // The playlist section behind the dialog has the same action, and the dialog's own button comes last.
+        // The playlist section behind the dialog has the same action, and the dialog's own button
+        // comes last.
         compose.onAllNodesWithText("New playlist").onLast().performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
-        compose.waitUntil(5_000) { app.library.playlists().any { it.title == "Evening" && it.trackIds == listOf(track.id) } }
+        compose.waitUntil(5_000) {
+            app.library.playlists().any { it.title == "Evening" && it.trackIds == listOf(track.id) }
+        }
         val playlist = app.library.playlists().single { it.title == "Evening" }
         assertEquals(track.id, app.library.playlistTracks(playlist.id).single().id)
     }
@@ -228,10 +383,15 @@ class LocalPlaybackTest {
             compose.runOnIdle { model.play(listOf(track, track)) }
             compose.waitUntil(10_000) { model.state.value.playback.queue.size == 2 }
             compose.runOnIdle { model.removeLocal(track) }
-            compose.waitUntil(5_000) { model.state.value.local.none { it.id == track.id } && model.state.value.playback.queue.isEmpty() }
+            compose.waitUntil(5_000) {
+                model.state.value.local.none { it.id == track.id } &&
+                    model.state.value.playback.queue.isEmpty()
+            }
             assertTrue(app.library.playlistTracks(playlist.id).isEmpty())
             assertTrue(File(Uri.parse(track.localUri).path!!).isFile)
-        } finally { app.library.deletePlaylist(playlist.id) }
+        } finally {
+            app.library.deletePlaylist(playlist.id)
+        }
     }
 
     @Test fun mainScreensAndThemeCanBeOpened() {
@@ -251,7 +411,8 @@ class LocalPlaybackTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Theme"))
         compose.onNodeWithText("Theme").performClick()
-        // The page opens on the current theme. A swipe moves to the next one, and its button applies it to the whole app.
+        // The page opens on the current theme. A swipe moves to the next one, and its button
+        // applies it to the whole app.
         compose.onNodeWithTag("theme-pager").performTouchInput { swipeLeft() }
         // The app shows the swiped theme at once, and the saved theme stays until Use.
         compose.waitUntil(5_000) { model.previewTheme.value != null }
@@ -261,9 +422,15 @@ class LocalPlaybackTest {
         compose.waitUntil(5_000) { model.previewTheme.value == null }
         val chosen = model.state.value.settings.theme
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(5_000) { ViewModelProvider(compose.activity)[MainViewModel::class.java].state.value.settings.theme == chosen }
+        compose.waitUntil(5_000) {
+            ViewModelProvider(
+                compose.activity
+            )[MainViewModel::class.java].state.value.settings.theme == chosen
+        }
         screenshot("settings-dark")
     }
 
@@ -271,8 +438,14 @@ class LocalPlaybackTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         val list = compose.onNodeWithTag("settings-list")
         // Rows that change how TIDAL is streamed and downloaded need an account.
-        for (hidden in listOf("Wi-Fi audio quality", "Mobile audio quality", "Autoplay", "Volume normalization", "Offline mode", "Download over mobile data", "Download saved tracks", "Download played tracks", "Audio output", "Keep saved tracks offline", "Hide AI-generated music"))
+        for (hidden in listOf(
+            "Wi-Fi audio quality", "Mobile audio quality", "Autoplay", "Volume normalization",
+            "Offline mode", "Download over mobile data", "Download saved tracks",
+            "Download played tracks", "Audio output", "Keep saved tracks offline",
+            "Hide AI-generated music"
+        )) {
             compose.onAllNodesWithText(hidden).assertCountEquals(0)
+        }
         // The update check can be turned off.
         list.performScrollToNode(hasText("Check for updates"))
         compose.onNode(hasText("Check for updates") and hasClickAction()).performClick()
@@ -286,7 +459,9 @@ class LocalPlaybackTest {
         list.performScrollToNode(hasText("ListenBrainz"))
         compose.onNodeWithText("ListenBrainz").assertIsDisplayed()
         list.performScrollToNode(hasText("Licenses"))
-        compose.onNodeWithText("No ads, analytics or tracking. Streaming is provided by TIDAL.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "No ads, analytics or tracking. Streaming is provided by TIDAL."
+        ).assertIsDisplayed()
     }
 
     @Test fun theAvoidRepeatsPageListsTheExcludedTracksAndIncludesOneOnRequest() {
@@ -302,7 +477,9 @@ class LocalPlaybackTest {
             compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("Night Walk"))
             compose.onNodeWithText("Night Walk").assertIsDisplayed()
             compose.onNodeWithText("Allow").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("No avoided tracks").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("No avoided tracks").fetchSemanticsNodes().isNotEmpty()
+            }
             assertTrue(app.library.playedSince(0).isEmpty())
             // Every time window is one choice of several.
             compose.onNode(hasText("Off") and hasClickAction()).performClick()
@@ -321,7 +498,9 @@ class LocalPlaybackTest {
         app.library.recordPlay(track, 40_000)
         try {
             compose.onNodeWithContentDescription("Settings").performClick()
-            compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Listening statistics"))
+            compose.onNodeWithTag(
+                "settings-list"
+            ).performScrollToNode(hasText("Listening statistics"))
             compose.onNode(hasText("Listening statistics") and hasClickAction()).performClick()
             compose.onNodeWithTag("stats-range").assertIsDisplayed()
             compose.onNode(hasText("7 days") and hasClickAction()).assertIsNotSelected()
@@ -329,20 +508,33 @@ class LocalPlaybackTest {
             compose.onNode(hasText("7 days") and hasClickAction()).performClick()
             compose.onNode(hasText("7 days") and hasClickAction()).assertIsSelected()
             compose.onNode(hasText("30 days") and hasClickAction()).assertIsNotSelected()
-            compose.waitUntil(5_000) { compose.onAllNodesWithText("Night Walk").fetchSemanticsNodes().isNotEmpty() }
-        } finally { app.library.clearHistory() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("Night Walk").fetchSemanticsNodes().isNotEmpty()
+            }
+        } finally {
+            app.library.clearHistory()
+        }
     }
 
     @Test fun thePermissionsPageFollowsTheFirstScreenAndEndsWithContinue() {
-        org.junit.Assume.assumeTrue("A permission of this version of Android is still missing", io.github.yyan115.opentune.ui.Permissions.missing(app).isNotEmpty())
+        org.junit.Assume.assumeTrue(
+            "A permission of this version of Android is still missing",
+            io.github.yyan115.opentune.ui.Permissions.missing(app).isNotEmpty()
+        )
         try {
             compose.runOnIdle { model.settings { it.copy(setupPending = true) } }
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText("Permissions").assertIsDisplayed()
             compose.onNodeWithTag("setup-continue").performClick()
             compose.waitUntil(5_000) { !model.state.value.settings.setupPending }
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isEmpty() }
-        } finally { compose.runOnIdle { model.settings { it.copy(setupPending = false) } } }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isEmpty()
+            }
+        } finally {
+            compose.runOnIdle { model.settings { it.copy(setupPending = false) } }
+        }
     }
 
     @Test fun theLicencesOpenAsAListAndEachDocumentOnItsOwnPage() {
@@ -350,7 +542,9 @@ class LocalPlaybackTest {
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Licenses"))
         compose.onNode(hasText("Licenses") and hasClickAction()).performClick()
         // One row for OpenTune and for each component that it ships, each with its licence.
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("licences-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("licences-list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNode(hasText("OpenTune") and hasText("Apache License 2.0")).assertIsDisplayed()
         compose.onNodeWithTag("licences-list").performScrollToNode(hasText("OkHttp and Okio"))
         compose.onNodeWithText("Square · Apache License 2.0").assertIsDisplayed()
@@ -358,7 +552,11 @@ class LocalPlaybackTest {
         compose.onNodeWithText("JetBrains · SIL Open Font License 1.1").assertIsDisplayed()
         compose.onNodeWithTag("licences-list").performScrollToNode(hasText("OpenTune"))
         compose.onNode(hasText("OpenTune") and hasClickAction()).performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Version 2.0, January 2004", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(
+                hasText("Version 2.0, January 2004", substring = true)
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithTag("licences-list").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
@@ -369,41 +567,66 @@ class LocalPlaybackTest {
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
-        val directory = (output?.let(::File) ?: File(app.getExternalFilesDir(null), "screenshots")).apply { mkdirs() }
+        val directory = (
+            output?.let(::File) ?: File(app.getExternalFilesDir(null), "screenshots")
+            ).apply { mkdirs() }
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        File(directory, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        File(directory, "$name.png").outputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
         bitmap.recycle()
     }
 
     /**
-     * A track for the tests that look at the rows of the queue and not at the sound. The player buffers every track of a queue, and five tracks of the test file
-     * hold about ten megabytes, which is more than the memory that some emulators give an app. This file holds a fraction of a second.
+     * A track for the tests that look at the rows of the queue and not at the sound. The player
+     * buffers every track of a queue, and five tracks of the test file hold about ten megabytes,
+     * which is more than the memory that some emulators give an app. This file holds a fraction of
+     * a second.
      */
     private fun quiet(id: String, title: String): Track {
         val file = File(app.filesDir, "quiet-test.flac")
-        if (!file.exists()) InstrumentationRegistry.getInstrumentation().context.assets.open("cover-a1.flac").use { input -> file.outputStream().use(input::copyTo) }
+        if (!file.exists()) {
+            InstrumentationRegistry.getInstrumentation().context.assets.open(
+                "cover-a1.flac"
+            ).use { input -> file.outputStream().use(input::copyTo) }
+        }
         return track.copy(id = id, title = title, localUri = Uri.fromFile(file).toString())
     }
 
     @Test fun queueRowsCanBeDraggedToANewPosition() {
-        val first = quiet("local:drag-1", "First Track"); val second = quiet("local:drag-2", "Second Track"); val third = quiet("local:drag-3", "Third Track")
+        val first = quiet("local:drag-1", "First Track")
+        val second = quiet("local:drag-2", "Second Track")
+        val third = quiet("local:drag-3", "Third Track")
         compose.runOnIdle { model.play(listOf(first, second, third)) }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 3 }
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithText("Queue · 3").performClick()
-        // A row is dragged by its handle past the row below it, then past the next one.
-        // The finger moves a little more than the height of one row, measured in dp, so it passes one row on a small display as well as on a large one.
+        // A row is dragged by its handle past the row below it, then past the next one. The finger
+        // moves a little more than the height of one row, measured in dp, so it passes one row on a
+        // small display as well as on a large one.
         val step = with(compose.density) { 6.6.dp.toPx() }
-        fun dragFirstRowDown() = compose.onNodeWithContentDescription("Reorder First Track", useUnmergedTree = true).performTouchInput {
+        fun dragFirstRowDown() = compose.onNodeWithContentDescription(
+            "Reorder First Track",
+            useUnmergedTree = true
+        ).performTouchInput {
             down(center)
-            repeat(10) { moveBy(Offset(0f, step)); advanceEventTime(16) }
+            repeat(10) {
+                moveBy(Offset(0f, step))
+                advanceEventTime(16)
+            }
             up()
         }
         dragFirstRowDown()
-        compose.waitUntil(5_000) { model.state.value.playback.queue.map(Track::title) == listOf("Second Track", "First Track", "Third Track") }
+        compose.waitUntil(5_000) {
+            model.state.value.playback.queue.map(Track::title) ==
+                listOf("Second Track", "First Track", "Third Track")
+        }
         compose.waitForIdle()
         dragFirstRowDown()
-        compose.waitUntil(5_000) { model.state.value.playback.queue.map(Track::title) == listOf("Second Track", "Third Track", "First Track") }
+        compose.waitUntil(5_000) {
+            model.state.value.playback.queue.map(Track::title) ==
+                listOf("Second Track", "Third Track", "First Track")
+        }
     }
 
     @Test fun shuffleReordersTheQueueAndTurningItOffRestoresTheOrder() {
@@ -411,24 +634,48 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 12 }
         compose.runOnIdle { model.toggleShuffle() }
-        compose.waitUntil(5_000) { model.state.value.playback.shuffle && model.state.value.playback.queue.map(Track::id) != tracks.map(Track::id) }
+        compose.waitUntil(5_000) {
+            model.state.value.playback.shuffle &&
+                model.state.value.playback.queue.map(Track::id) != tracks.map(Track::id)
+        }
         val shuffled = model.state.value.playback.queue
         assertEquals("The current track stays first", tracks.first().id, shuffled.first().id)
-        assertEquals("No track is lost or doubled", tracks.map(Track::id).toSet(), shuffled.map(Track::id).toSet())
+        assertEquals(
+            "No track is lost or doubled",
+            tracks.map(Track::id).toSet(),
+            shuffled.map(Track::id).toSet()
+        )
         assertEquals(12, shuffled.size)
         // A track queued to play next plays next, also while shuffle is on.
-        compose.runOnIdle { model.queue(track.copy(id = "local:next-up", title = "Next Up"), next = true) }
+        compose.runOnIdle {
+            model.queue(track.copy(id = "local:next-up", title = "Next Up"), next = true)
+        }
         compose.waitUntil(5_000) { model.state.value.playback.queue.size == 13 }
-        assertEquals("Next Up", model.state.value.playback.queue[model.state.value.playback.index + 1].title)
+        assertEquals(
+            "Next Up",
+            model.state.value.playback.queue[model.state.value.playback.index + 1].title
+        )
         compose.runOnIdle { model.toggleShuffle() }
-        // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns off, and the other tracks come back in order.
+        // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns
+        // off, and the other tracks come back in order.
         val restored = listOf(tracks.first().id, "local:next-up") + tracks.drop(1).map(Track::id)
-        compose.waitUntil(5_000) { !model.state.value.playback.shuffle && model.state.value.playback.queue.map(Track::id) == restored }
+        compose.waitUntil(5_000) {
+            !model.state.value.playback.shuffle &&
+                model.state.value.playback.queue.map(Track::id) == restored
+        }
         assertEquals("Next Up", model.state.value.playback.queue[1].title)
     }
 
     @Test fun aSwipeOnTheMiniPlayerChangesTheTrackAndATapOnlyOpensIt() {
-        compose.runOnIdle { model.play(listOf(track, track.copy(id = "local:swipe-2", title = "Second Track"), track.copy(id = "local:swipe-3", title = "Third Track"))) }
+        compose.runOnIdle {
+            model.play(
+                listOf(
+                    track,
+                    track.copy(id = "local:swipe-2", title = "Second Track"),
+                    track.copy(id = "local:swipe-3", title = "Third Track")
+                )
+            )
+        }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 3 }
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithText("Queue · 3").assertIsDisplayed()
@@ -450,7 +697,9 @@ class LocalPlaybackTest {
     }
 
     @Test fun theVisualizerReadsTheSamplesThatTheOutputReceives() {
-        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= io.github.yyan115.opentune.ui.VISUALIZER_API)
+        org.junit.Assume.assumeTrue(
+            android.os.Build.VERSION.SDK_INT >= io.github.yyan115.opentune.ui.VISUALIZER_API
+        )
         compose.runOnIdle { model.settings { it.copy(visualizer = true) } }
         try {
             io.github.yyan115.opentune.playback.AudioSpectrum.clear()
@@ -458,14 +707,30 @@ class LocalPlaybackTest {
             compose.waitUntil(15_000) { model.state.value.playback.playing }
             val samples = FloatArray(io.github.yyan115.opentune.core.Spectrum.SIZE)
             val end = System.currentTimeMillis() + 10_000
-            while (System.currentTimeMillis() < end && !io.github.yyan115.opentune.playback.AudioSpectrum.latest(samples)) Thread.sleep(100)
-            assertTrue("The tap received no samples: ${io.github.yyan115.opentune.playback.AudioSpectrum}", io.github.yyan115.opentune.playback.AudioSpectrum.latest(samples))
-            assertTrue("The tap sees the music, not silence", samples.any { kotlin.math.abs(it) > 0.001f })
-            val bands = io.github.yyan115.opentune.core.Spectrum.bands(samples, io.github.yyan115.opentune.playback.AudioSpectrum.sampleRate)
+            while (System.currentTimeMillis() < end &&
+                !io.github.yyan115.opentune.playback.AudioSpectrum.latest(samples)
+            ) {
+                Thread.sleep(100)
+            }
+            assertTrue(
+                "The tap received no samples: ${io.github.yyan115.opentune.playback.AudioSpectrum}",
+                io.github.yyan115.opentune.playback.AudioSpectrum.latest(samples)
+            )
+            assertTrue(
+                "The tap sees the music, not silence",
+                samples.any { kotlin.math.abs(it) > 0.001f }
+            )
+            val bands = io.github.yyan115.opentune.core.Spectrum.bands(
+                samples,
+                io.github.yyan115.opentune.playback.AudioSpectrum.sampleRate
+            )
             assertTrue("Some band carries energy", bands.any { it > 0.05f })
         } finally {
             // The setting is kept on the device, so it must not stay on for the tests that follow.
-            compose.runOnIdle { model.settings { it.copy(visualizer = false) }; model.stopPlayback() }
+            compose.runOnIdle {
+                model.settings { it.copy(visualizer = false) }
+                model.stopPlayback()
+            }
         }
     }
 }

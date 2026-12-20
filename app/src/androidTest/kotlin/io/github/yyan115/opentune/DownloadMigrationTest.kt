@@ -12,26 +12,42 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadFiles
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.playback.AudioSources
+import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.junit.Rule
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
- * A download of an earlier version is a set of FLAC segments in the private cache. The test builds such a download from the FLAC file of the tests,
- * moves it into the download folder and checks the file, the library and the leftovers, and checks that a download that cannot move stays as it was.
+ * A download of an earlier version is a set of FLAC segments in the private cache. The test builds
+ * such a download from the FLAC file of the tests, moves it into the download folder and checks the
+ * file, the library and the leftovers, and checks that a download that cannot move stays as it was.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadMigrationTest {
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val directory get() = File(app.filesDir, "migration-test")
-    private val track = Track("2100001", "Migration Walk", "Test Artist", "Test Album", trackNumber = 3, localUri = "opentune-offline://${AudioSources.safeId("2100001")}", quality = "FLAC")
+    private val track = Track(
+        "2100001",
+        "Migration Walk",
+        "Test Artist",
+        "Test Album",
+        trackNumber = 3,
+        localUri = "opentune-offline://${AudioSources.safeId("2100001")}",
+        quality = "FLAC"
+    )
     private lateinit var frames: ByteArray
 
     @Before fun buildOldDownload() {
@@ -43,18 +59,34 @@ class DownloadMigrationTest {
         File(directory, "seg1.m4s").writeBytes(segments.first)
         File(directory, "seg2.m4s").writeBytes(segments.second)
         val manifest = segments.manifest("${Uri.fromFile(directory)}/")
-        val stream = StreamInfo(dashManifest = manifest, mimeType = MimeTypes.APPLICATION_MPD, codec = "flac", quality = "LOSSLESS", bitDepth = 24, sampleRate = 96000)
-        val item = MediaItem.Builder().setUri(app.sources.manifestUri(stream)).setMimeType(MimeTypes.APPLICATION_MPD).build()
-        DashDownloader.Factory(app.sources.downloadSource()).setExecutor { it.run() }.create(item).download(null)
+        val stream = StreamInfo(
+            dashManifest = manifest,
+            mimeType = MimeTypes.APPLICATION_MPD,
+            codec = "flac",
+            quality = "LOSSLESS",
+            bitDepth = 24,
+            sampleRate = 96000
+        )
+        val item = MediaItem.Builder().setUri(
+            app.sources.manifestUri(stream)
+        ).setMimeType(MimeTypes.APPLICATION_MPD).build()
+        DashDownloader.Factory(app.sources.downloadSource()).setExecutor {
+            it.run()
+        }.create(item).download(null)
         app.sources.saveOffline(track.id, stream)
         app.library.save(track)
-        // The player reads file addresses without the cache. A real download has web addresses, so the files go and only the cache stays.
+        // The player reads file addresses without the cache. A real download has web addresses, so
+        // the files go and only the cache stays.
         directory.listFiles()?.forEach { it.delete() }
     }
 
     @After fun cleanUp() {
-        app.library.get(track.id)?.localUri?.takeIf { !it.startsWith("opentune-offline:") }?.let { runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
-        runCatching { if (app.sources.offlineFile(track.id).exists()) app.sources.removeOffline(track.id) }
+        app.library.get(track.id)?.localUri?.takeIf {
+            !it.startsWith("opentune-offline:")
+        }?.let { runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
+        runCatching {
+            if (app.sources.offlineFile(track.id).exists()) app.sources.removeOffline(track.id)
+        }
         app.library.removeLocal(track.id)
         directory.deleteRecursively()
     }
@@ -64,27 +96,49 @@ class DownloadMigrationTest {
         assertEquals(listOf(track.id), migration.pending().map { it.id })
         migration.move(track)
         val moved = app.library.get(track.id)!!
-        assertFalse("The track points to the file", moved.localUri!!.startsWith("opentune-offline:"))
+        assertFalse(
+            "The track points to the file",
+            moved.localUri!!.startsWith("opentune-offline:")
+        )
         assertTrue(app.downloadFiles.readable(Uri.parse(moved.localUri)))
-        assertTrue(app.library.isDownloadFile(DownloadFiles.keyOf("Test Artist - Migration Walk.flac")))
+        assertTrue(
+            app.library.isDownloadFile(DownloadFiles.keyOf("Test Artist - Migration Walk.flac"))
+        )
         assertTrue("The segments are removed", !app.sources.offlineFile(track.id).exists())
         assertTrue(migration.pending().isEmpty())
-        val file = app.contentResolver.openInputStream(Uri.parse(moved.localUri))!!.use { it.readBytes() }
+        val file = app.contentResolver.openInputStream(Uri.parse(moved.localUri))!!.use {
+            it.readBytes()
+        }
         assertEquals("fLaC", file.copyOfRange(0, 4).toString(Charsets.US_ASCII))
         val head = file.copyOfRange(0, file.size - frames.size).toString(Charsets.ISO_8859_1)
         assertTrue("The title is tagged", head.contains("TITLE=Migration Walk"))
         assertTrue("The artist is tagged", head.contains("ARTIST=Test Artist"))
         assertTrue("The track number is tagged", head.contains("TRACKNUMBER=3"))
-        assertArrayEquals("The audio frames are the frames of the original", frames, file.copyOfRange(file.size - frames.size, file.size))
+        assertArrayEquals(
+            "The audio frames are the frames of the original",
+            frames,
+            file.copyOfRange(file.size - frames.size, file.size)
+        )
     }
 
     @Test fun aDownloadThatCannotMoveStaysAsItWas() = runBlocking {
-        app.sources.cache.keys.filter { it.contains("seg2") }.forEach(app.sources.cache::removeResource)
+        app.sources.cache.keys.filter {
+            it.contains("seg2")
+        }.forEach(app.sources.cache::removeResource)
         val migration = DownloadMigration(app)
-        try { migration.move(track); fail("The move of a damaged download succeeded") } catch (_: Exception) { }
-        assertEquals("The track still points to its segments", track.localUri, app.library.get(track.id)!!.localUri)
+        try {
+            migration.move(track)
+            fail("The move of a damaged download succeeded")
+        } catch (_: Exception) { }
+        assertEquals(
+            "The track still points to its segments",
+            track.localUri,
+            app.library.get(track.id)!!.localUri
+        )
         assertTrue("The segments stay", app.sources.offlineFile(track.id).exists())
-        assertFalse(app.library.isDownloadFile(DownloadFiles.keyOf("Test Artist - Migration Walk.flac")))
+        assertFalse(
+            app.library.isDownloadFile(DownloadFiles.keyOf("Test Artist - Migration Walk.flac"))
+        )
         assertEquals(listOf(track.id), migration.pending().map { it.id })
         assertEquals("No file is left in the folder", 0, migration.moveAll())
     }

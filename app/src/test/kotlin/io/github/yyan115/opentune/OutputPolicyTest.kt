@@ -7,11 +7,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Whether a phone may use the output for 24-bit songs. A phone that failed the check stays on 16-bit until its system changes. */
+/**
+ * Whether a phone may use the output for 24-bit songs. A phone that failed the check stays on
+ * 16-bit until its system changes.
+ */
 class OutputPolicyTest {
     private class Memory(var value: String? = null) : OutputPolicyState.Store {
         override fun read() = value
-        override fun write(value: String?) { this.value = value }
+        override fun write(value: String?) {
+            this.value = value
+        }
     }
 
     @Test fun aNewPhoneMayUseTheOutput() {
@@ -41,7 +46,8 @@ class OutputPolicyTest {
         val policy = OutputPolicyState(Memory(), "build-1")
         val heard = mutableListOf<String>()
         policy.onBlocked = { heard += it }
-        policy.block("size"); policy.block("size again")
+        policy.block("size")
+        policy.block("size again")
         assertEquals(listOf("size"), heard)
     }
 }

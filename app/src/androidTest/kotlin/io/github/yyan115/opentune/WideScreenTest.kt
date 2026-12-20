@@ -28,8 +28,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * On a wide screen, such as a tablet or an open foldable, the buttons of the first screens and the top of a playlist keep the width of a phone and
- * stand in the middle. On a phone they span the screen as before.
+ * On a wide screen, such as a tablet or an open foldable, the buttons of the first screens and the
+ * top of a playlist keep the width of a phone and stand in the middle. On a phone they span the
+ * screen as before.
  */
 // Fixes: Buttons spanning the whole screen on tablets
 @UnstableApi
@@ -38,20 +39,34 @@ class WideScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val size = mutableStateOf(DpSize(1280.dp, 800.dp))
 
-    /** The share of the width of the screen that the element [tag] takes, and whether it stands in the middle. Measured in pixels, see HomeContinueCardTest. */
+    /**
+     * The share of the width of the screen that the element [tag] takes, and whether it stands in
+     * the middle. Measured in pixels, see HomeContinueCardTest.
+     */
     private fun share(tag: String): Pair<Float, Boolean> {
         compose.waitForIdle()
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val bounds = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val centred = kotlin.math.abs((bounds.left - root.left) - (root.right - bounds.right)) < root.width * 0.02f
+        val bounds = compose.onNodeWithTag(
+            tag,
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot
+        val centred = kotlin.math.abs((bounds.left - root.left) - (root.right - bounds.right)) <
+            root.width * 0.02f
         return bounds.width / root.width to centred
     }
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
-        compose.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size.value)) { OpenTuneTheme("light") { content() } } }
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size.value)) {
+                OpenTuneTheme("light") { content() }
+            }
+        }
     }
 
-    /** A button of 600 dp on a screen of 1280 dp takes less than half of it, and one that spans a phone of 412 dp takes most of it. */
+    /**
+     * A button of 600 dp on a screen of 1280 dp takes less than half of it, and one that spans a
+     * phone of 412 dp takes most of it.
+     */
     private fun check(tag: String) {
         size.value = DpSize(1280.dp, 800.dp)
         val (wide, centred) = share(tag)
@@ -75,7 +90,11 @@ class WideScreenTest {
     @Test fun theTopOfAPlaylistKeepsTheWidthOfAPhone() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val songs = (1..3).map { Track("wide$it", "Song $it", "Artist") }
-        val state = AppState(settings = Settings(welcomeDone = true, offline = true), detail = Release("p1", "Playlist", "Owner", type = ReleaseType.PLAYLIST), detailTracks = songs)
+        val state = AppState(
+            settings = Settings(welcomeDone = true, offline = true),
+            detail = Release("p1", "Playlist", "Owner", type = ReleaseType.PLAYLIST),
+            detailTracks = songs
+        )
         show { DetailScreen(state, model, { _, _ -> }) }
         check("detail-header")
     }

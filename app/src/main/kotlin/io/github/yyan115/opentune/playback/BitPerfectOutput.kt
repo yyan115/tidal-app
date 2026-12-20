@@ -12,9 +12,18 @@ import io.github.yyan115.opentune.core.formatLabel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** An output that opened: its encoding and sample rate, the bit-perfect format it carries or null, and how long Android took to open it. */
+/**
+ * An output that opened: its encoding and sample rate, the bit-perfect format it carries or null,
+ * and how long Android took to open it.
+ */
 @UnstableApi
-data class OpenedOutput(val encoding: Int, val sampleRate: Int, val bitPerfect: DacFormat?, val output: AudioOutput, val tookMs: Long)
+data class OpenedOutput(
+    val encoding: Int,
+    val sampleRate: Int,
+    val bitPerfect: DacFormat?,
+    val output: AudioOutput,
+    val tookMs: Long
+)
 
 /** Android refused a bit-perfect format or did not keep it, so no output was opened. */
 class BitPerfectRefusedException(message: String) : Exception(message)
@@ -23,14 +32,18 @@ class BitPerfectRefusedException(message: String) : Exception(message)
 class BitPerfectUnavailableException(message: String) : Exception(message)
 
 /**
- * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format that the device offers, while the player hands
- * over float samples for a 24-bit song. So when [control] gets a format of the device, the output is opened in that format and every sample is
- * written into it exactly. While the setting is off or no USB device plays, the output is opened as the player asks for it.
+ * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format
+ * that the device offers, while the player hands over float samples for a 24-bit song. So when
+ * [control] gets a format of the device, the output is opened in that format and every sample is
+ * written into it exactly. While the setting is off or no USB device plays, the output is opened as
+ * the player asks for it.
  *
- * Android reopens the connection to the device when a bit-perfect format is asked for while an output of the app still plays on it. So the
- * outputs of earlier songs are released first, then the format is asked for and read back, and only then the output opens. When Android offers
- * no format for the song, refuses the format, or the output does not open in it, nothing plays: the song never goes through the mixer of Android
- * in place of a bit-perfect connection. [events] hears of it, and the player reports the failure.
+ * Android reopens the connection to the device when a bit-perfect format is asked for while an
+ * output of the app still plays on it. So the outputs of earlier songs are released first, then the
+ * format is asked for and read back, and only then the output opens. When Android offers no format
+ * for the song, refuses the format, or the output does not open in it, nothing plays: the song
+ * never goes through the mixer of Android in place of a bit-perfect connection. [events] hears of
+ * it, and the player reports the failure.
  */
 @UnstableApi
 class BitPerfectOutputProvider(
@@ -38,57 +51,118 @@ class BitPerfectOutputProvider(
     private val control: () -> BitPerfectControl?,
     private val opened: (OpenedOutput) -> Unit,
     private val events: Events = object : Events {},
-    private val releaseLimitMs: Long = 1_000,
+    private val releaseLimitMs: Long = 1_000
 ) : ForwardingAudioOutputProvider(provider) {
 
     /** What the provider reports beside the outputs that it opens. */
     interface Events {
-        /** The outputs of earlier songs were released [ms] after the wait began, or were still being released when it ended. */
+        /**
+         * The outputs of earlier songs were released [ms] after the wait began, or were still being
+         * released when it ended.
+         */
         fun releasesAwaited(ms: Long, released: Boolean) {}
+
         /** A bit-perfect connection to [dac] in [format] failed for [reason]. Nothing plays. */
         fun bitPerfectFailed(dac: Dac, format: DacFormat, reason: String, cause: Throwable?) {}
-        /** Android offers no bit-perfect format of [dac] for a song of [songBits] at [sampleRate]. Nothing plays. */
+
+        /**
+         * Android offers no bit-perfect format of [dac] for a song of [songBits] at [sampleRate].
+         * Nothing plays.
+         */
         fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {}
     }
 
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val songBits = when (config.encoding) { C.ENCODING_PCM_FLOAT -> 24; C.ENCODING_PCM_16BIT -> 16; else -> 0 }
-        val control = if (songBits > 0 && !config.isOffload && !config.isTunneling) control() else null
+        val songBits = when (config.encoding) {
+            C.ENCODING_PCM_FLOAT -> 24
+            C.ENCODING_PCM_16BIT -> 16
+            else -> 0
+        }
+        val control = if (songBits > 0 && !config.isOffload && !config.isTunneling) {
+            control()
+        } else {
+            null
+        }
         if (control != null && control.wanted()) awaitReleases()
-        return when (val request = control?.request(config.sampleRate, config.channelMask, songBits) ?: BitPerfectRequest.Off) {
+        return when (
+            val request = control?.request(config.sampleRate, config.channelMask, songBits)
+                ?: BitPerfectRequest.Off
+        ) {
             BitPerfectRequest.Off -> open(config, config.encoding, null)
+
             is BitPerfectRequest.Unavailable -> {
                 events.bitPerfectUnavailable(request.dac, request.songBits, request.sampleRate)
-                throw AudioOutputProvider.InitializationException(BitPerfectUnavailableException("No bit-perfect format for ${formatLabel(request.songBits, request.sampleRate)}"))
+                throw AudioOutputProvider.InitializationException(
+                    BitPerfectUnavailableException(
+                        "No bit-perfect format for ${formatLabel(
+                            request.songBits,
+                            request.sampleRate
+                        )}"
+                    )
+                )
             }
+
             is BitPerfectRequest.Refused -> {
                 events.bitPerfectFailed(request.dac, request.format, request.reason, null)
-                throw AudioOutputProvider.InitializationException(BitPerfectRefusedException(request.reason))
+                throw AudioOutputProvider.InitializationException(
+                    BitPerfectRefusedException(request.reason)
+                )
             }
+
             is BitPerfectRequest.Granted -> {
                 val target = encodingOf(request.format.bits) ?: C.ENCODING_PCM_16BIT
                 val channels = Integer.bitCount(config.channelMask)
-                val wanted = if (target == config.encoding) config else {
+                val wanted = if (target == config.encoding) {
+                    config
+                } else {
                     val frames = config.bufferSize / (channels * bytesOf(config.encoding))
-                    config.buildUpon().setEncoding(target).setBufferSize(frames * channels * bytesOf(target)).build()
+                    config.buildUpon().setEncoding(
+                        target
+                    ).setBufferSize(frames * channels * bytesOf(target)).build()
                 }
-                val output = try { open(wanted, target, request.format) } catch (error: AudioOutputProvider.InitializationException) {
-                    events.bitPerfectFailed(request.dac, request.format, "the output did not open", error)
+                val output = try {
+                    open(wanted, target, request.format)
+                } catch (error: AudioOutputProvider.InitializationException) {
+                    events.bitPerfectFailed(
+                        request.dac,
+                        request.format,
+                        "the output did not open",
+                        error
+                    )
                     throw error
                 }
-                if (target == config.encoding) output else ConvertingOutput(output, config.encoding, target, channels)
+                if (target == config.encoding) {
+                    output
+                } else {
+                    ConvertingOutput(output, config.encoding, target, channels)
+                }
             }
         }
     }
 
-    private fun open(config: AudioOutputProvider.OutputConfig, encoding: Int, bitPerfect: DacFormat?): AudioOutput {
+    private fun open(
+        config: AudioOutputProvider.OutputConfig,
+        encoding: Int,
+        bitPerfect: DacFormat?
+    ): AudioOutput {
         val started = System.nanoTime()
         val output = super.getAudioOutput(config)
-        opened(OpenedOutput(encoding, config.sampleRate, bitPerfect, output, (System.nanoTime() - started) / 1_000_000))
+        opened(
+            OpenedOutput(
+                encoding,
+                config.sampleRate,
+                bitPerfect,
+                output,
+                (System.nanoTime() - started) / 1_000_000
+            )
+        )
         return output
     }
 
-    /** Waits until the outputs of earlier songs are released, so that none of them plays while Android sets up the connection. */
+    /**
+     * Waits until the outputs of earlier songs are released, so that none of them plays while
+     * Android sets up the connection.
+     */
     private fun awaitReleases() {
         if (!hasPendingReleases()) return
         val started = System.nanoTime()
@@ -97,27 +171,47 @@ class BitPerfectOutputProvider(
         events.releasesAwaited(waited(), !hasPendingReleases())
     }
 
-    private fun encodingOf(bits: Int): Int? = when (bits) { 16 -> C.ENCODING_PCM_16BIT; 24 -> C.ENCODING_PCM_24BIT; 32 -> C.ENCODING_PCM_32BIT; else -> null }
+    private fun encodingOf(bits: Int): Int? = when (bits) {
+        16 -> C.ENCODING_PCM_16BIT
+        24 -> C.ENCODING_PCM_24BIT
+        32 -> C.ENCODING_PCM_32BIT
+        else -> null
+    }
 
     companion object {
         private const val RELEASE_POLL_MS = 5L
-        fun bytesOf(encoding: Int) = when (encoding) { C.ENCODING_PCM_16BIT -> 2; C.ENCODING_PCM_24BIT -> 3; else -> 4 }
+        fun bytesOf(encoding: Int) = when (encoding) {
+            C.ENCODING_PCM_16BIT -> 2
+            C.ENCODING_PCM_24BIT -> 3
+            else -> 4
+        }
     }
 }
 
 /**
- * An output that takes float or 16-bit samples and writes them to [output] as the wider whole numbers of [to]. The caller counts in its own
- * samples, so a buffer is advanced by the frames of it that the device took.
+ * An output that takes float or 16-bit samples and writes them to [output] as the wider whole
+ * numbers of [to]. The caller counts in its own samples, so a buffer is advanced by the frames of
+ * it that the device took.
  */
 @UnstableApi
-class ConvertingOutput(val device: AudioOutput, private val from: Int, private val to: Int, private val channels: Int) : ForwardingAudioOutput(device) {
+class ConvertingOutput(
+    val device: AudioOutput,
+    private val from: Int,
+    private val to: Int,
+    private val channels: Int
+) : ForwardingAudioOutput(device) {
     private var staged: ByteBuffer = ByteBuffer.allocateDirect(0)
+
     /** The frames of [staged] that the caller was already told about. */
     private var reported = 0
     private val sourceFrame = channels * BitPerfectOutputProvider.bytesOf(from)
     private val targetFrame = channels * BitPerfectOutputProvider.bytesOf(to)
 
-    override fun write(buffer: ByteBuffer, encodedAccessUnitCount: Int, presentationTimeUs: Long): Boolean {
+    override fun write(
+        buffer: ByteBuffer,
+        encodedAccessUnitCount: Int,
+        presentationTimeUs: Long
+    ): Boolean {
         if (!staged.hasRemaining()) stage(buffer)
         if (staged.hasRemaining()) {
             super.write(staged, encodedAccessUnitCount, presentationTimeUs)
@@ -131,18 +225,32 @@ class ConvertingOutput(val device: AudioOutput, private val from: Int, private v
     private fun stage(buffer: ByteBuffer) {
         val frames = buffer.remaining() / sourceFrame
         val size = frames * targetFrame
-        if (staged.capacity() < size) staged = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+        if (staged.capacity() < size) {
+            staged = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+        }
         staged.clear()
         val source = buffer.duplicate().order(buffer.order())
         val bits = if (to == C.ENCODING_PCM_24BIT) 24 else 32
-        if (from == C.ENCODING_PCM_FLOAT) PcmConversion.floatToInteger(source, staged, frames * channels, bits)
-        else PcmConversion.shortToInteger(source, staged, frames * channels, bits)
+        if (from == C.ENCODING_PCM_FLOAT) {
+            PcmConversion.floatToInteger(source, staged, frames * channels, bits)
+        } else {
+            PcmConversion.shortToInteger(source, staged, frames * channels, bits)
+        }
         staged.flip()
         reported = 0
     }
 
-    override fun flush() { empty(); super.flush() }
-    override fun stop() { empty(); super.stop() }
+    override fun flush() {
+        empty()
+        super.flush()
+    }
+    override fun stop() {
+        empty()
+        super.stop()
+    }
 
-    private fun empty() { staged.limit(0); reported = 0 }
+    private fun empty() {
+        staged.limit(0)
+        reported = 0
+    }
 }

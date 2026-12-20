@@ -10,21 +10,32 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
- * What the app did and why, as one timeline in a file of the app. Nothing sends it anywhere: it leaves the phone only when the listener saves or
- * shares it. Every line is cleaned of what could name the listener before it is written. A song is kept apart from the words of its line, so that
- * the listener decides whether its name is part of what they share. The newest [limit] bytes are kept.
+ * What the app did and why, as one timeline in a file of the app. Nothing sends it anywhere: it
+ * leaves the phone only when the listener saves or shares it. Every line is cleaned of what could
+ * name the listener before it is written. A song is kept apart from the words of its line, so that
+ * the listener decides whether its name is part of what they share. The newest [limit] bytes are
+ * kept.
  */
-class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024, private val now: () -> Long = System::currentTimeMillis) {
+class DebugLog(
+    private val file: File,
+    private val limit: Int = 2 * 1024 * 1024,
+    private val now: () -> Long = System::currentTimeMillis
+) {
     enum class Category { APP, PLAYER, QUEUE, CTRL, AUDIO, NET, TIDAL, DL, SET, ERROR }
 
-    /** A song of a line. [name] is empty for a file of the listener, whose name can be the name of the file. */
+    /**
+     * A song of a line. [name] is empty for a file of the listener, whose name can be the name of
+     * the file.
+     */
     data class Song(val id: String, val name: String)
 
     /** One line. [text] holds [SONG] where the song stands. */
     data class Entry(val category: Category, val at: Long, val text: String, val song: Song? = null)
 
     // One thread writes, so that a screen or the player never waits for the storage.
-    private val writer = Executors.newSingleThreadExecutor { Thread(it, "debug-log").apply { isDaemon = true } }
+    private val writer = Executors.newSingleThreadExecutor {
+        Thread(it, "debug-log").apply { isDaemon = true }
+    }
     private var size = -1L
     private var lost = 0
     private var lostCause = ""
@@ -35,26 +46,33 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     }
 
     /**
-     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that cannot be read gives null, and [fault] is
-     * written with [what], so that a cache that the app ignores still shows in the log.
+     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that
+     * cannot be read gives null, and [fault] is written with [what], so that a cache that the app
+     * ignores still shows in the log.
      */
-    inline fun <T> readOrNull(fault: Fault, what: String, read: () -> T): T? = try { read() } catch (error: Exception) {
+    inline fun <T> readOrNull(fault: Fault, what: String, read: () -> T): T? = try {
+        read()
+    } catch (error: Exception) {
         if (error is kotlin.coroutines.cancellation.CancellationException) throw error
         fault(fault, what, error)
         null
     }
 
     /**
-     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines that were lost are counted and the count goes in
-     * with the next line that can be written.
+     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines
+     * that were lost are counted and the count goes in with the next line that can be written.
      */
     private fun keep(entry: Entry) {
         try {
-            if (lost > 0) { write(entry(Category.APP, "$lost log lines lost: $lostCause", null)); lost = 0 }
+            if (lost > 0) {
+                write(entry(Category.APP, "$lost log lines lost: $lostCause", null))
+                lost = 0
+            }
             write(entry)
         } catch (error: java.io.IOException) {
             //noinspection SilentCatch: the log counts its lost lines and writes the count with its next line
-            lost++; lostCause = describe(error)
+            lost++
+            lostCause = describe(error)
         }
     }
 
@@ -65,12 +83,14 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
 
     /** Written before this returns, because the app ends after it. */
     fun crash(error: Throwable) {
-        try { writer.submit(Callable { keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }).get() }
-        catch (interrupted: InterruptedException) {
+        try {
+            writer.submit(
+                Callable { keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }
+            ).get()
+        } catch (interrupted: InterruptedException) {
             //noinspection SilentCatch: the app ends right after this, and the interrupt is passed on
             Thread.currentThread().interrupt()
-        }
-        catch (failed: java.util.concurrent.ExecutionException) {
+        } catch (failed: java.util.concurrent.ExecutionException) {
             //noinspection SilentCatch: the crash line itself failed to be written, and the app ends right after this
             android.util.Log.e("OpenTune", "crash not logged", failed)
         }
@@ -78,8 +98,12 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
 
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
 
-    private fun entry(category: Category, text: String, song: Song?): Entry =
-        Entry(category, now(), flat(LogCleaner.clean(flat(text))), song?.let { Song(flat(it.id), flat(it.name)) })
+    private fun entry(category: Category, text: String, song: Song?): Entry = Entry(
+        category,
+        now(),
+        flat(LogCleaner.clean(flat(text))),
+        song?.let { Song(flat(it.id), flat(it.name)) }
+    )
 
     private fun flat(text: String) = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
 
@@ -88,7 +112,13 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     private fun write(entry: Entry) {
         file.parentFile?.mkdirs()
         if (size < 0) size = if (file.exists()) file.length() else 0
-        val line = listOfNotNull(entry.category.name, entry.at.toString(), entry.text, entry.song?.id, entry.song?.name).joinToString("\t") + "\n"
+        val line = listOfNotNull(
+            entry.category.name,
+            entry.at.toString(),
+            entry.text,
+            entry.song?.id,
+            entry.song?.name
+        ).joinToString("\t") + "\n"
         file.appendText(line)
         size += line.toByteArray().size
         // The file is cut back in steps, not at every line.
@@ -97,7 +127,10 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
 
     private fun cut() {
         var room = limit
-        val kept = lines().takeLastWhile { room -= it.toByteArray().size + 1; room >= 0 }
+        val kept = lines().takeLastWhile {
+            room -= it.toByteArray().size + 1
+            room >= 0
+        }
         val next = File(file.path + ".new")
         next.writeText(kept.joinToString("") { it + "\n" })
         next.renameTo(file)
@@ -115,26 +148,39 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
     companion object {
         const val SONG = "{song}"
 
-        fun faultText(fault: Fault, detail: String?, cause: Throwable?): String =
-            listOfNotNull(fault.text, detail?.takeIf { it.isNotBlank() }, cause?.let(::describe)).joinToString(": ")
+        fun faultText(fault: Fault, detail: String?, cause: Throwable?): String = listOfNotNull(
+            fault.text,
+            detail?.takeIf { it.isNotBlank() },
+            cause?.let(::describe)
+        ).joinToString(": ")
 
-        fun song(track: Track) = Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
+        fun song(track: Track) =
+            Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
 
         /** The kinds of the error and of its causes, their messages, and where it arose. */
         fun describe(error: Throwable): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
-            // The status of an answer of a service is the fact that the message of the exception, which is written for the listener, leaves out.
+            // The status of an answer of a service is the fact that the message of the exception,
+            // which is written for the listener, leaves out.
             val causes = chain.joinToString(" > ") { cause ->
-                cause.javaClass.name + ((cause as? io.github.yyan115.opentune.core.ServiceException)?.let { " HTTP ${it.status}" } ?: "") + (cause.message?.let { " ($it)" } ?: "")
+                cause.javaClass.name + (
+                    (cause as? io.github.yyan115.opentune.core.ServiceException)?.let {
+                        " HTTP ${it.status}"
+                    }
+                        ?: ""
+                    ) + (cause.message?.let { " ($it)" } ?: "")
             }
-            val frames = chain.last().stackTrace.take(6).joinToString(" ") { "at ${it.className}.${it.methodName}:${it.lineNumber}" }
+            val frames = chain.last().stackTrace.take(6).joinToString(" ") {
+                "at ${it.className}.${it.methodName}:${it.lineNumber}"
+            }
             return "$causes $frames".replace('\n', ' ').trim()
         }
 
         /**
-         * The entries as the lines that are shown and shared: the time to the millisecond, the category and the words of each, and the date where
-         * it changes. A line about a song starts with the song. Songs are numbered in the order in which they appear, and named only when [names]
-         * is on. A line written by an older version holds the song where its words name it.
+         * The entries as the lines that are shown and shared: the time to the millisecond, the
+         * category and the words of each, and the date where it changes. A line about a song starts
+         * with the song. Songs are numbered in the order in which they appear, and named only when
+         * [names] is on. A line written by an older version holds the song where its words name it.
          */
         fun format(entries: List<Entry>, names: Boolean): List<String> {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)
@@ -145,7 +191,10 @@ class DebugLog(private val file: File, private val limit: Int = 2 * 1024 * 1024,
             for (entry in entries) {
                 val moment = Date(entry.at)
                 val date = day.format(moment)
-                if (date != shown) { shown = date; lines += date }
+                if (date != shown) {
+                    shown = date
+                    lines += date
+                }
                 val song = entry.song?.let { song ->
                     val number = "song #${numbers.getOrPut(song.id) { numbers.size + 1 }}"
                     when {

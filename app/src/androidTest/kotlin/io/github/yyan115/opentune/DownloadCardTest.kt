@@ -8,8 +8,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -31,38 +43,78 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The card of the downloads is the one entry to the queue in the list of what is on the device, in every state of the queue. */
+/**
+ * The card of the downloads is the one entry to the queue in the list of what is on the device, in
+ * every state of the queue.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadCardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val songs = listOf(Track("tidal:0", "A Long Song Title That Does Not Fit On One Line Of The Card", "Artist", "Album")) + (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
+    private val songs = listOf(
+        Track(
+            "tidal:0",
+            "A Long Song Title That Does Not Fit On One Line Of The Card",
+            "Artist",
+            "Album"
+        )
+    ) + (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
     private var opened = 0
 
-    /** A queue with the download that transfers at its head, then the downloads that wait, then the downloads that failed. */
-    private fun queue(transferring: Int, waiting: Int, failed: Int, percent: Int = 52): DownloadQueueState {
+    /**
+     * A queue with the download that transfers at its head, then the downloads that wait, then the
+     * downloads that failed.
+     */
+    private fun queue(
+        transferring: Int,
+        waiting: Int,
+        failed: Int,
+        percent: Int = 52
+    ): DownloadQueueState {
         val open = transferring + waiting
-        return DownloadQueueState(songs.take(open + failed).mapIndexed { index, song -> Download(song, failed = index >= open) }, if (transferring == 1) DownloadTransfer(songs[0].id, percent) else null)
+        return DownloadQueueState(
+            songs.take(open + failed).mapIndexed { index, song ->
+                Download(song, failed = index >= open)
+            },
+            if (transferring == 1) {
+                DownloadTransfer(songs[0].id, percent)
+            } else {
+                null
+            }
+        )
     }
 
-    private fun stateOf(downloads: DownloadQueueState, onWifiOnly: Boolean = true) = AppState(signedIn = true, settings = Settings(welcomeDone = true, downloadOnWifi = onWifiOnly),
-        downloads = downloads)
+    private fun stateOf(downloads: DownloadQueueState, onWifiOnly: Boolean = true) = AppState(
+        signedIn = true,
+        settings = Settings(welcomeDone = true, downloadOnWifi = onWifiOnly),
+        downloads = downloads
+    )
 
     private fun show(state: AppState, themeId: String = "dark", fontScale: Float = 1f) {
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                OpenTuneTheme(themeId) { DownloadCard(state.downloads, state.settings.downloadOnWifi) { opened++ } }
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale)
+            ) {
+                OpenTuneTheme(themeId) {
+                    DownloadCard(state.downloads, state.settings.downloadOnWifi) { opened++ }
+                }
             }
         }
     }
 
-    private val bars get() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+    private val bars get() = compose.onAllNodes(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        useUnmergedTree = true
+    )
 
     @Test fun theCardNamesTheTrackAndTheProgress() {
         show(stateOf(queue(1, 0, 0, percent = 42)))
         compose.onNodeWithText("Downloading · 42%").assertIsDisplayed()
         compose.onNodeWithText(songs[0].title).assertIsDisplayed()
-        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(.42f, 0f..1f)), useUnmergedTree = true).assertExists()
+        compose.onNode(
+            hasProgressBarRangeInfo(ProgressBarRangeInfo(.42f, 0f..1f)),
+            useUnmergedTree = true
+        ).assertExists()
     }
 
     @Test fun theCardCountsTheDownloadsThatWaitAndTheDownloadsThatFailed() {
@@ -80,7 +132,10 @@ class DownloadCardTest {
         show(stateOf(queue(0, 4, 0)))
         compose.onNodeWithText(songs[0].title).assertIsDisplayed()
         compose.onNodeWithText("Queued · Wi-Fi only · 3 waiting").assertIsDisplayed()
-        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0f, 0f..1f)), useUnmergedTree = true).assertExists()
+        compose.onNode(
+            hasProgressBarRangeInfo(ProgressBarRangeInfo(0f, 0f..1f)),
+            useUnmergedTree = true
+        ).assertExists()
     }
 
     @Test fun aDownloadThatWaitsOnAnyNetworkIsQueued() {
@@ -103,27 +158,60 @@ class DownloadCardTest {
 
     /** The words of the card for a queue of [queue]. */
     private fun words(transferring: Int, waiting: Int, failed: Int) = listOfNotNull(
-        if (transferring == 1) "Downloading · 52%" else if (waiting > 0) "Queued · Wi-Fi only" else null,
+        if (transferring == 1) {
+            "Downloading · 52%"
+        } else if (waiting > 0) {
+            "Queued · Wi-Fi only"
+        } else {
+            null
+        },
         (transferring + waiting - 1).takeIf { it > 0 }?.let { "$it waiting" },
-        failed.takeIf { it > 0 }?.let { "$it failed" },
+        failed.takeIf { it > 0 }?.let { "$it failed" }
     ).joinToString(" · ")
 
     @Test fun theListHasOneEntryToTheQueueInEveryMixOfDownloads() {
         val shown = mutableStateOf(stateOf(queue(0, 0, 0)))
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        compose.setContent { OpenTuneTheme("dark") { OnDeviceScreen(shown.value, model, {}, {}, {}, {}, onOpenQueue = { opened++ }, onMenu = {}) } }
-        for (transferring in 0..1) for (waiting in listOf(0, 1, 3)) for (failed in 0..2) {
-            val name = "$transferring transferring, $waiting waiting, $failed failed"
-            compose.runOnIdle { shown.value = stateOf(queue(transferring, waiting, failed)); opened = 0 }
-            compose.waitForIdle()
-            val empty = transferring + waiting + failed == 0
-            assertEquals("$name: the number of download cards", if (empty) 0 else 1, compose.onAllNodesWithTag("download-card").fetchSemanticsNodes().size)
-            if (!empty) compose.onNodeWithTag("download-card").assert(hasText(words(transferring, waiting, failed)))
-            // Every control of the list is pressed. The queue opens from one of them and from no other.
-            val controls = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-            compose.runOnUiThread { controls.forEach { it.config[SemanticsActions.OnClick].action?.invoke() } }
-            compose.waitForIdle()
-            assertEquals("$name: the number of controls that open the queue", if (empty) 0 else 1, opened)
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                OnDeviceScreen(shown.value, model, {
+                }, {}, {}, {}, onOpenQueue = { opened++ }, onMenu = {})
+            }
+        }
+        for (transferring in 0..1) {
+            for (waiting in listOf(0, 1, 3)) {
+                for (failed in 0..2) {
+                    val name = "$transferring transferring, $waiting waiting, $failed failed"
+                    compose.runOnIdle {
+                        shown.value = stateOf(queue(transferring, waiting, failed))
+                        opened = 0
+                    }
+                    compose.waitForIdle()
+                    val empty = transferring + waiting + failed == 0
+                    assertEquals(
+                        "$name: the number of download cards",
+                        if (empty) 0 else 1,
+                        compose.onAllNodesWithTag("download-card").fetchSemanticsNodes().size
+                    )
+                    if (!empty) {
+                        compose.onNodeWithTag(
+                            "download-card"
+                        ).assert(hasText(words(transferring, waiting, failed)))
+                    }
+                    // Every control of the list is pressed. The queue opens from one of them and
+                    // from no other.
+                    val controls = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                    compose.runOnUiThread {
+                        controls.forEach { it.config[SemanticsActions.OnClick].action?.invoke() }
+                    }
+                    compose.waitForIdle()
+                    assertEquals(
+                        "$name: the number of controls that open the queue",
+                        if (empty) 0 else 1,
+                        opened
+                    )
+                }
+            }
         }
     }
 
@@ -131,12 +219,13 @@ class DownloadCardTest {
         val theme = mutableStateOf(appThemes.first().id)
         val state = stateOf(queue(1, 12, 3, percent = 64))
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                OpenTuneTheme(theme.value) { DownloadCard(state.downloads, true) { } }
-            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, 2f)
+            ) { OpenTuneTheme(theme.value) { DownloadCard(state.downloads, true) { } } }
         }
         for (item in appThemes) {
-            theme.value = item.id; compose.waitForIdle()
+            theme.value = item.id
+            compose.waitForIdle()
             val problems = Readability.problems(compose)
             assertTrue("The card is hard to read in ${item.id}: $problems", problems.isEmpty())
         }
@@ -146,9 +235,13 @@ class DownloadCardTest {
     @Test fun theBarHasNoDotAtItsEnd() {
         show(stateOf(queue(1, 0, 0, percent = 40)))
         compose.waitForIdle()
-        val image = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(.4f, 0f..1f)), useUnmergedTree = true).captureToImage().asAndroidBitmap()
+        val image = compose.onNode(
+            hasProgressBarRangeInfo(ProgressBarRangeInfo(.4f, 0f..1f)),
+            useUnmergedTree = true
+        ).captureToImage().asAndroidBitmap()
         val y = image.height / 2
-        // The part of the track that is not filled has one colour from its middle to its end. A dot at the end would break it.
+        // The part of the track that is not filled has one colour from its middle to its end. A dot
+        // at the end would break it.
         val middle = image.getPixel((image.width * 0.7f).toInt(), y)
         val end = image.getPixel(image.width - 3, y)
         assertEquals("The end of the bar is the colour of the rest of the track", middle, end)

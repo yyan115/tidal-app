@@ -8,9 +8,16 @@ class QueueOrderTest {
     private fun queue(vararg items: String) = items.map { it.endsWith("*") }
 
     /** Adds [added] to the queue like the app does and returns the new order. */
-    private fun add(items: List<String>, current: Int, added: String, playNext: Boolean): List<String> {
+    private fun add(
+        items: List<String>,
+        current: Int,
+        added: String,
+        playNext: Boolean
+    ): List<String> {
         val flags = items.map { it.endsWith("*") }
-        return items.toMutableList().apply { add(QueueOrder.insertIndex(flags, current, playNext), "$added*") }
+        return items.toMutableList().apply {
+            add(QueueOrder.insertIndex(flags, current, playNext), "$added*")
+        }
     }
 
     @Test fun addedTracksPlayBeforeTheRestOfALongPlaylistAndInTheOrderOfAdding() {
@@ -18,7 +25,11 @@ class QueueOrderTest {
         items = add(items, 0, "X", playNext = false)
         items = add(items, 0, "Y", playNext = false)
         assertEquals(listOf("A", "X*", "Y*", "B", "C"), items.take(5))
-        assertEquals("The rest of the playlist keeps its order", ('B'..'Z').map { it.toString() }, items.drop(3))
+        assertEquals(
+            "The rest of the playlist keeps its order",
+            ('B'..'Z').map { it.toString() },
+            items.drop(3)
+        )
     }
 
     @Test fun playNextGoesAheadOfTheGroupAndEachPlayNextGoesAheadOfTheEarlierOne() {
@@ -35,13 +46,20 @@ class QueueOrderTest {
         // A has played. B plays now, and X and Y are still to come.
         val items = listOf("A", "B", "X*", "Y*", "C", "D")
         assertEquals(2, QueueOrder.leadingManual(items.map { it.endsWith("*") }, current = 1))
-        assertEquals(listOf("A", "B", "X*", "Y*", "Z*", "C", "D"), add(items, 1, "Z", playNext = false))
+        assertEquals(
+            listOf("A", "B", "X*", "Y*", "Z*", "C", "D"),
+            add(items, 1, "Z", playNext = false)
+        )
     }
 
     @Test fun aMarkedTrackAfterAnUnmarkedOneIsNotPartOfTheGroup() {
         val flags = queue("A", "B", "C", "X*", "D")
         assertEquals(0, QueueOrder.leadingManual(flags, 0))
-        assertEquals("Add to queue goes right after the current track", 1, QueueOrder.insertIndex(flags, 0, playNext = false))
+        assertEquals(
+            "Add to queue goes right after the current track",
+            1,
+            QueueOrder.insertIndex(flags, 0, playNext = false)
+        )
     }
 
     @Test fun theLastTrackAndAnEmptyQueueAreHandled() {

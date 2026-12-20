@@ -1,8 +1,13 @@
 package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,24 +29,42 @@ class MixPageTest {
         compose.setContent { OpenTuneTheme("dark") { PageCase(page, model) } }
     }
 
-    private fun scrollTo(song: Int) = compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song $song"))
+    private fun scrollTo(song: Int) =
+        compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song $song"))
 
     @Test fun aMixOfTwentySongsShowsAllTwentyAndLoadMoreWhileTidalHasMore() {
-        show(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(20, total = 50, dataPath = "pages/data/mix")))
-        scrollTo(6); compose.onNodeWithText("Page song 6").assertExists()
-        scrollTo(20); compose.onNodeWithText("Page song 20").assertExists()
+        show(
+            PageFixtures.page(
+                PageFixtures.mixHeader,
+                PageFixtures.list(20, total = 50, dataPath = "pages/data/mix")
+            )
+        )
+        scrollTo(6)
+        compose.onNodeWithText("Page song 6").assertExists()
+        scrollTo(20)
+        compose.onNodeWithText("Page song 20").assertExists()
         compose.onNodeWithTag("page-list").performScrollToNode(hasText("Load more"))
         compose.onNodeWithText("Load more").assertExists()
     }
 
     @Test fun aMixWhoseSongsAreAllShownHasNoLoadMore() {
-        show(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(20, total = 20, dataPath = "pages/data/mix")))
+        show(
+            PageFixtures.page(
+                PageFixtures.mixHeader,
+                PageFixtures.list(20, total = 20, dataPath = "pages/data/mix")
+            )
+        )
         scrollTo(20)
         compose.onAllNodesWithText("Load more").assertCountEquals(0)
     }
 
     @Test fun aMixWithoutAPlaceToAskForMoreHasNoLoadMore() {
-        show(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(20, total = 50, dataPath = null)))
+        show(
+            PageFixtures.page(
+                PageFixtures.mixHeader,
+                PageFixtures.list(20, total = 50, dataPath = null)
+            )
+        )
         scrollTo(20)
         compose.onAllNodesWithText("Load more").assertCountEquals(0)
     }
@@ -58,7 +81,12 @@ class MixPageTest {
     }
 
     @Test fun theTopSongsOfAnArtistStayAPreviewOfFiveWithViewAll() {
-        show(PageFixtures.page(PageFixtures.artistHeader, PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")))
+        show(
+            PageFixtures.page(
+                PageFixtures.artistHeader,
+                PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")
+            )
+        )
         compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song 5"))
         compose.onNodeWithText("Page song 5").assertExists()
         compose.onAllNodesWithText("Page song 6").assertCountEquals(0)

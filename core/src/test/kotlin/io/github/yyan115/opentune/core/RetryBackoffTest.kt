@@ -16,7 +16,8 @@ class RetryBackoffTest {
 
     @Test fun aResetStartsAgainWithTheShortestWait() {
         val backoff = RetryBackoff(listOf(1L, 2L, 3L))
-        assertEquals(1L, backoff.next()); assertEquals(2L, backoff.next())
+        assertEquals(1L, backoff.next())
+        assertEquals(2L, backoff.next())
         backoff.reset()
         assertEquals(1L, backoff.next())
     }

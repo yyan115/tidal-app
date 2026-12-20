@@ -7,7 +7,10 @@ import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.ServiceException
 import java.io.IOException
 
-/** The translated sentence for each [Problem]. The compiler rejects a new problem that has no sentence. */
+/**
+ * The translated sentence for each [Problem]. The compiler rejects a new problem that has no
+ * sentence.
+ */
 @StringRes
 internal fun Problem.textRes(): Int = when (this) {
     Problem.SIGN_IN_EXPIRED -> R.string.error_sign_in_expired
@@ -49,21 +52,38 @@ internal fun Problem.textRes(): Int = when (this) {
 /** A message for the user in the language of the device. */
 fun Context.problemText(error: Throwable): String = when (error) {
     is ServiceException -> when (error.problem) {
-        Problem.HTTP_OTHER, Problem.SCROBBLE_LISTEN_REJECTED, Problem.SCROBBLE_CHECK_FAILED -> getString(error.problem.textRes(), error.status)
+        Problem.HTTP_OTHER,
+        Problem.SCROBBLE_LISTEN_REJECTED,
+        Problem.SCROBBLE_CHECK_FAILED -> getString(error.problem.textRes(), error.status)
+
         else -> getString(error.problem.textRes())
     }
+
     is ProtectedStreamException -> getString(Problem.PROTECTED_STREAM.textRes())
+
     is IOException -> getString(R.string.error_connection)
+
     else -> getString(R.string.error_generic)
 }
 
-/** Download failures are kept in the work data as a code, so that they appear in the language of the moment. */
+/**
+ * Download failures are kept in the work data as a code, so that they appear in the language of the
+ * moment.
+ */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun downloadErrorCode(error: Throwable): String = when (error) {
     is ServiceException -> "problem:${error.problem.name}:${error.status}"
+
     is ProtectedStreamException -> "problem:${Problem.PROTECTED_STREAM.name}:0"
+
     is io.github.yyan115.opentune.data.DownloadFolderUnavailableException -> "folder"
-    is IOException -> if (io.github.yyan115.opentune.data.DownloadRetry.storageFailed(error)) "save" else "interrupted"
+
+    is IOException -> if (io.github.yyan115.opentune.data.DownloadRetry.storageFailed(error)) {
+        "save"
+    } else {
+        "interrupted"
+    }
+
     else -> "save"
 }
 
@@ -71,7 +91,11 @@ fun Context.downloadErrorText(code: String?): String {
     if (code != null && code.startsWith("problem:")) {
         val parts = code.removePrefix("problem:").split(":")
         val problem = Problem.entries.firstOrNull { it.name == parts[0] }
-        if (problem != null) return problemText(ServiceException(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts[0], problem))
+        if (problem != null) {
+            return problemText(
+                ServiceException(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts[0], problem)
+            )
+        }
     }
     return when (code) {
         "folder" -> getString(R.string.download_error_folder)

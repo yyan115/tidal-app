@@ -1,11 +1,28 @@
 package io.github.yyan115.opentune.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,28 +40,43 @@ import io.github.yyan115.opentune.downloadErrorText
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * What the screens know of the queue of downloads. [waiting] counts the downloads that have not finished, with the one that runs, and [failed] the
- * ones that failed. [head] holds the first rows of the queue. The page reads the other rows when they come near the screen, so that a queue of
+ * What the screens know of the queue of downloads. [waiting] counts the downloads that have not
+ * finished, with the one that runs, and [failed] the ones that failed. [head] holds the first rows
+ * of the queue. The page reads the other rows when they come near the screen, so that a queue of
  * thousands of songs is never read as a whole. [revision] changes with the stored queue.
  */
 data class DownloadQueueState(
-    val waiting: Int = 0, val failed: Int = 0, val first: Download? = null, val head: List<Download> = emptyList(),
-    val transfer: DownloadTransfer? = null, val revision: Long = 0,
+    val waiting: Int = 0,
+    val failed: Int = 0,
+    val first: Download? = null,
+    val head: List<Download> = emptyList(),
+    val transfer: DownloadTransfer? = null,
+    val revision: Long = 0
 ) {
     val size: Int get() = waiting + failed
 
     /** The queue of [downloads], for a caller that has all of them. */
     constructor(downloads: List<Download>, transfer: DownloadTransfer? = null) :
-        this(downloads.count { !it.failed }, downloads.count { it.failed }, downloads.firstOrNull { !it.failed }, downloads, transfer)
+        this(
+            downloads.count { !it.failed },
+            downloads.count { it.failed },
+            downloads.firstOrNull { !it.failed },
+            downloads,
+            transfer
+        )
 
-    fun transfers(download: Download): Boolean = !download.failed && transfer?.trackId == download.track.id
+    fun transfers(download: Download): Boolean =
+        !download.failed && transfer?.trackId == download.track.id
 
-    companion object { /** How many rows [head] holds. */ const val HEAD = 50 }
+    companion object {
+        /** How many rows [head] holds. */
+        const val HEAD = 50
+    }
 }
 
 /**
- * How far a download came: its progress while it runs, and while it waits for its next try the percentage that an earlier try reached, because
- * the next try goes on from there.
+ * How far a download came: its progress while it runs, and while it waits for its next try the
+ * percentage that an earlier try reached, because the next try goes on from there.
  */
 @UnstableApi
 @Composable
@@ -54,15 +86,24 @@ private fun DownloadQueueState.percent(download: Download): Int = when {
     else -> PartialDownload.progress(LocalContext.current, download.track.id)
 }
 
-/** The status of a download that waits, in the words that the card and the page of the queue share. While another one runs, it waits for its turn and not for Wi-Fi. */
+/**
+ * The status of a download that waits, in the words that the card and the page of the queue share.
+ * While another one runs, it waits for its turn and not for Wi-Fi.
+ */
 @Composable
-private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String =
-    stringResource(if (onWifiOnly && transfer == null) R.string.download_queued_wifi else R.string.download_queued)
+private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String = stringResource(
+    if (onWifiOnly && transfer == null) {
+        R.string.download_queued_wifi
+    } else {
+        R.string.download_queued
+    }
+)
 
 /**
- * The card of the downloads in the list of what is on the device, and the one entry to the queue from that list. It names the
- * download that transfers or is next in line with its status, then the number of downloads that wait behind it and the number
- * that failed. When only failed downloads are left, it names the queue. A tap opens the queue.
+ * The card of the downloads in the list of what is on the device, and the one entry to the queue
+ * from that list. It names the download that transfers or is next in line with its status, then the
+ * number of downloads that wait behind it and the number that failed. When only failed downloads
+ * are left, it names the queue. A tap opens the queue.
  */
 @UnstableApi
 @Composable
@@ -70,22 +111,57 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
     val first = queue.first
     val percent = first?.let { queue.percent(it) } ?: 0
     val status = listOfNotNull(
-        first?.let { if (queue.transfers(it)) stringResource(R.string.download_current_status, percent) else queue.waitingStatus(onWifiOnly) },
-        (queue.waiting - 1).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) },
-        queue.failed.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.downloads_failed, it, it) },
+        first?.let {
+            if (queue.transfers(it)) {
+                stringResource(R.string.download_current_status, percent)
+            } else {
+                queue.waitingStatus(onWifiOnly)
+            }
+        },
+        (queue.waiting - 1).takeIf {
+            it > 0
+        }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) },
+        queue.failed.takeIf {
+            it > 0
+        }?.let { pluralStringResource(R.plurals.downloads_failed, it, it) }
     ).joinToString(" · ")
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).testTag("download-card")) {
+    OutlinedCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(
+            horizontal = 24.dp,
+            vertical = 8.dp
+        ).testTag("download-card")
+    ) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                    TaggedTitle(first?.track?.title ?: stringResource(R.string.downloads_queue_title), first?.track?.explicit == true, first?.track?.ai == true, MaterialTheme.typography.titleSmall, maxLines = 1)
-                    Text(status, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TaggedTitle(
+                        first?.track?.title ?: stringResource(R.string.downloads_queue_title),
+                        first?.track?.explicit == true,
+                        first?.track?.ai == true,
+                        MaterialTheme.typography.titleSmall,
+                        maxLines = 1
+                    )
+                    Text(
+                        status,
+                        Modifier.padding(top = 3.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Icon(OpenTuneIcons.ChevronRight, null)
             }
-            // The bar belongs to a download. It shows while the download waits for its turn too, so the card keeps its height when the transfer starts.
-            if (first != null) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), drawStopIndicator = {})
+            // The bar belongs to a download. It shows while the download waits for its turn too, so
+            // the card keeps its height when the transfer starts.
+            if (first != null) {
+                LinearProgressIndicator(
+                    progress = { percent / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    drawStopIndicator = {
+                    }
+                )
+            }
         }
     }
 }
@@ -98,14 +174,23 @@ private class DownloadRows(val from: Int, val rows: List<Download>) {
 private const val ROW_STEP = 50
 private const val ROW_MARGIN = 100
 
-/** The rows near the screen. They are read again when the queue changes and when the list moves on, always the same number of them. */
+/**
+ * The rows near the screen. They are read again when the queue changes and when the list moves on,
+ * always the same number of them.
+ */
 @Composable
-private fun rememberDownloadRows(queue: DownloadQueueState, list: LazyListState, load: suspend (Int, Int) -> List<Download>): DownloadRows {
+private fun rememberDownloadRows(
+    queue: DownloadQueueState,
+    list: LazyListState,
+    load: suspend (Int, Int) -> List<Download>
+): DownloadRows {
     var loaded by remember { mutableStateOf(DownloadRows(0, queue.head)) }
     // A queue that fits into the first rows needs no other ones.
     if (queue.size <= queue.head.size) return DownloadRows(0, queue.head)
     LaunchedEffect(queue.revision) {
-        snapshotFlow { list.firstVisibleItemIndex / ROW_STEP }.distinctUntilChanged().collect { step ->
+        snapshotFlow {
+            list.firstVisibleItemIndex / ROW_STEP
+        }.distinctUntilChanged().collect { step ->
             val from = maxOf(step * ROW_STEP - ROW_MARGIN, 0)
             loaded = DownloadRows(from, load(from, ROW_STEP + 2 * ROW_MARGIN))
         }
@@ -121,14 +206,25 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
     val queue = state.downloads
     val list = rememberLazyListState()
     val rows = rememberDownloadRows(queue, list, vm::downloadRows)
-    LazyColumn(Modifier.fillMaxSize().testTag("download-queue"), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        if (queue.size == 0) item {
-            CenteredInFreeSpace(.6f) {
-                Text(stringResource(R.string.downloads_queue_empty), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LazyColumn(
+        Modifier.fillMaxSize().testTag("download-queue"),
+        state = list,
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        if (queue.size == 0) {
+            item {
+                CenteredInFreeSpace(.6f) {
+                    Text(
+                        stringResource(R.string.downloads_queue_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
         items(queue.size, key = { rows[it]?.track?.id ?: it }) { index ->
-            // A row that is not read yet keeps the place of a row, so that the list does not move when it arrives.
+            // A row that is not read yet keeps the place of a row, so that the list does not move
+            // when it arrives.
             val download = rows[index]
             val track = download?.track
             val transferring = download != null && queue.transfers(download)
@@ -137,21 +233,56 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(OpenTuneIcons.Download, null, tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                        TaggedTitle(track?.title.orEmpty(), track?.explicit == true, track?.ai == true, MaterialTheme.typography.titleSmall)
-                        Text(when {
-                            transferring -> stringResource(R.string.download_progress, percent)
-                            download?.failed == true -> context.downloadErrorText(download.error)
-                            else -> queue.waitingStatus(state.settings.downloadOnWifi)
-                        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TaggedTitle(
+                            track?.title.orEmpty(),
+                            track?.explicit == true,
+                            track?.ai == true,
+                            MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            when {
+                                transferring -> stringResource(R.string.download_progress, percent)
+
+                                download?.failed == true -> context.downloadErrorText(
+                                    download.error
+                                )
+
+                                else -> queue.waitingStatus(state.settings.downloadOnWifi)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    if (download?.failed == true) TextButton(onClick = { vm.download(download.track) }) { Text(stringResource(R.string.action_retry)) }
-                    else IconButton(onClick = { track?.let(vm::cancelDownload) }) { Icon(OpenTuneIcons.Close, stringResource(R.string.download_cancel)) }
+                    if (download?.failed == true) {
+                        TextButton(onClick = {
+                            vm.download(download.track)
+                        }) { Text(stringResource(R.string.action_retry)) }
+                    } else {
+                        IconButton(onClick = { track?.let(vm::cancelDownload) }) {
+                            Icon(OpenTuneIcons.Close, stringResource(R.string.download_cancel))
+                        }
+                    }
                 }
                 // A download that waits for its next try keeps the bar of how far it came.
-                if (transferring || percent > 0) LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), drawStopIndicator = {})
+                if (transferring || percent > 0) {
+                    LinearProgressIndicator(
+                        progress = { percent / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        drawStopIndicator = {
+                        }
+                    )
+                }
             }
         }
-        // Only a failed download stays in the list, so this is the only case where there is something to clear.
-        if (queue.failed > 0) item { TextButton(onClick = vm::clearDownloadHistory, modifier = Modifier.padding(horizontal = 16.dp)) { Text(stringResource(R.string.downloads_clear)) } }
+        // Only a failed download stays in the list, so this is the only case where there is
+        // something to clear.
+        if (queue.failed > 0) {
+            item {
+                TextButton(
+                    onClick = vm::clearDownloadHistory,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                ) { Text(stringResource(R.string.downloads_clear)) }
+            }
+        }
     }
 }

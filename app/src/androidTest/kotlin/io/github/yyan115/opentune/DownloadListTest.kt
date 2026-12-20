@@ -16,7 +16,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The stored queue of downloads keeps its order, holds each song once, and gives any part of itself without reading the rest. */
+/**
+ * The stored queue of downloads keeps its order, holds each song once, and gives any part of itself
+ * without reading the rest.
+ */
 @RunWith(AndroidJUnit4::class)
 class DownloadListTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -24,15 +27,31 @@ class DownloadListTest {
     private lateinit var store: LibraryStore
     private val list by lazy { DownloadList(store) }
 
-    @Before fun open() { context.deleteDatabase(name); store = LibraryStore(context, name) }
-    @After fun close() { store.close(); context.deleteDatabase(name) }
+    @Before fun open() {
+        context.deleteDatabase(name)
+        store = LibraryStore(context, name)
+    }
 
-    private fun song(index: Int) = Track("s$index", "Song $index", "Artist", "Album", durationMs = 200_000, explicit = index % 2 == 0, addedAt = 1_700_000_000_000L + index)
+    @After fun close() {
+        store.close()
+        context.deleteDatabase(name)
+    }
+
+    private fun song(index: Int) = Track(
+        "s$index",
+        "Song $index",
+        "Artist",
+        "Album",
+        durationMs = 200_000,
+        explicit = index % 2 == 0,
+        addedAt = 1_700_000_000_000L + index
+    )
     private fun songs(range: IntRange) = range.map { Download(song(it)) }
     private fun ids() = list.rows(0, 100_000).map { it.track.id }
 
     @Test fun theDownloadsKeepTheOrderInWhichTheyWereQueued() {
-        list.add(songs(1..700)); list.add(songs(701..703))
+        list.add(songs(1..700))
+        list.add(songs(701..703))
         assertEquals((1..703).map { "s$it" }, ids())
         assertEquals("s1", list.next()?.track?.id)
         assertEquals("The song comes back as it went in", song(1), list.next()?.track)
@@ -42,7 +61,11 @@ class DownloadListTest {
         assertEquals(3, list.add(songs(1..3)))
         val before = list.changes.value
         assertEquals("The same songs again", 0, list.add(songs(1..3)))
-        assertEquals("Nothing changed, so no screen reads the queue again", before, list.changes.value)
+        assertEquals(
+            "Nothing changed, so no screen reads the queue again",
+            before,
+            list.changes.value
+        )
         assertEquals(2, list.add(songs(2..5)))
         assertEquals(listOf("s1", "s2", "s3", "s4", "s5"), ids())
     }
@@ -51,7 +74,10 @@ class DownloadListTest {
         list.add(songs(1..3))
         list.fail("s1", "interrupted")
         assertEquals(listOf("s1", "s2", "s3"), ids())
-        assertEquals(Download(song(1), failed = true, error = "interrupted"), list.rows(0, 1).single())
+        assertEquals(
+            Download(song(1), failed = true, error = "interrupted"),
+            list.rows(0, 1).single()
+        )
         assertEquals("s2", list.next()?.track?.id)
         assertFalse(list.waits("s1"))
         assertEquals(2 to 1, list.waiting() to list.failed())
@@ -62,7 +88,8 @@ class DownloadListTest {
     }
 
     @Test fun removingTakesOutWhatWaitsAndLeavesWhatFailed() {
-        list.add(songs(1..4)); list.fail("s2", "save")
+        list.add(songs(1..4))
+        list.fail("s2", "save")
         assertTrue(list.remove("s3"))
         assertFalse("It is gone already", list.remove("s3"))
         assertFalse("A failed download is cleared and not cancelled", list.remove("s2"))
@@ -76,12 +103,17 @@ class DownloadListTest {
     @Test fun anyPartOfTheQueueIsReadByItsPlace() {
         list.add(songs(1..1_200))
         assertEquals((501..550).map { "s$it" }, list.rows(500, 50).map { it.track.id })
-        assertEquals("The end of the queue", (1_191..1_200).map { "s$it" }, list.rows(1_190, 50).map { it.track.id })
+        assertEquals(
+            "The end of the queue",
+            (1_191..1_200).map { "s$it" },
+            list.rows(1_190, 50).map { it.track.id }
+        )
         assertEquals(emptyList<Download>(), list.rows(1_200, 50))
     }
 
     @Test fun theQueueIsThereAfterTheAppWasClosed() {
-        list.add(songs(1..3)); list.fail("s3", "folder")
+        list.add(songs(1..3))
+        list.fail("s3", "folder")
         store.close()
         store = LibraryStore(context, name)
         val again = DownloadList(store)
@@ -94,10 +126,17 @@ class DownloadListTest {
         context.deleteDatabase(old)
         val file = context.getDatabasePath(old).also { it.parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
-            db.execSQL("CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL(
+                "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"
+            )
             db.version = 7
         }
         val upgraded = LibraryStore(context, old)
-        try { assertEquals(2, DownloadList(upgraded).add(songs(1..2))) } finally { upgraded.close(); context.deleteDatabase(old) }
+        try {
+            assertEquals(2, DownloadList(upgraded).add(songs(1..2)))
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(old)
+        }
     }
 }

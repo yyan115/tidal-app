@@ -13,8 +13,10 @@ import org.json.JSONObject
 import org.junit.Test
 
 /**
- * Answers of TIDAL that are nearly right. Whatever the service sends, each request of the client gives a result or a clean error, and it ends.
- * The answers start from real ones, see LiveShapesTest, and the test runs on the PC and on Android, which reads JSON with code of its own.
+ * Answers of TIDAL that are nearly right. Whatever the service sends, each request of the client
+ * gives a result or a clean error, and it ends. The answers start from real ones, see
+ * LiveShapesTest, and the test runs on the PC and on Android, which reads JSON with code of its
+ * own.
  */
 class BrokenAnswersTest {
     private val json = "application/json".toMediaType()
@@ -22,27 +24,44 @@ class BrokenAnswersTest {
     private var token = "{}"
     private var requests = 0
 
-    private val http = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
-        // A list that never ends is found by the number of its requests.
-        check(++requests <= MAX_REQUESTS) { "The client asked $requests times for one list" }
-        val body = if (chain.request().url.encodedPath.endsWith("/token")) token else answer
-        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody(json)).build()
-    }).build()
+    private val http = OkHttpClient.Builder().addInterceptor(
+        Interceptor { chain ->
+            // A list that never ends is found by the number of its requests.
+            check(++requests <= MAX_REQUESTS) { "The client asked $requests times for one list" }
+            val body = if (chain.request().url.encodedPath.endsWith("/token")) token else answer
+            Response.Builder().request(chain.request()).protocol(
+                Protocol.HTTP_1_1
+            ).code(200).message("OK").body(body.toResponseBody(json)).build()
+        }
+    ).build()
 
     private class Sessions(var session: Session?) : SessionStore {
         override fun read() = session
-        override fun write(session: Session) { this.session = session }
-        override fun clear() { session = null }
+        override fun write(session: Session) {
+            this.session = session
+        }
+        override fun clear() {
+            session = null
+        }
     }
 
-    private fun client(expiresAt: Long = Long.MAX_VALUE) =
-        TidalClient({ ClientIdentity("id", "secret") }, Sessions(Session("access", "refresh", expiresAt, "1", "US")), http)
+    private fun client(expiresAt: Long = Long.MAX_VALUE) = TidalClient({
+        ClientIdentity("id", "secret")
+    }, Sessions(Session("access", "refresh", expiresAt, "1", "US")), http)
 
-    private fun fixture(name: String): Any? = Broken.tree(JSONObject(checkNotNull(javaClass.getResource("/fixtures/$name")) { name }.readText()))
+    private fun fixture(name: String): Any? = Broken.tree(
+        JSONObject(checkNotNull(javaClass.getResource("/fixtures/$name")) { name }.readText())
+    )
 
-    private fun inside(tree: Any?, vararg path: Any): Any? = path.fold(tree) { value, step -> if (step is Int) (value as List<*>)[step] else (value as Map<*, *>)[step] }
+    private fun inside(tree: Any?, vararg path: Any): Any? = path.fold(tree) { value, step ->
+        if (step is Int) (value as List<*>)[step] else (value as Map<*, *>)[step]
+    }
 
-    private fun broken(times: Int, real: Any?, vararg reads: Pair<String, suspend (TidalClient) -> Unit>) = runBlocking<Unit> {
+    private fun broken(
+        times: Int,
+        real: Any?,
+        vararg reads: Pair<String, suspend (TidalClient) -> Unit>
+    ) = runBlocking<Unit> {
         checkAll(Generated.cases(times), Broken.answers(real)) { text ->
             answer = text
             for ((name, read) in reads) {
@@ -54,73 +73,215 @@ class BrokenAnswersTest {
 
     private val album = Release("1", "Album", "Artist")
 
-    @Test fun search() = broken(3_000, fixture("live/search.json"), "search" to { it.search("words") })
+    @Test fun search() = broken(
+        3_000,
+        fixture("live/search.json"),
+        "search" to { it.search("words") }
+    )
 
-    @Test fun savedTracks() = broken(3_000, fixture("live/favorites.json"), "all saved tracks" to { it.allFavorites() }, "probe" to { it.probeLibrary() }, "radio" to { it.trackRadio("1") })
+    @Test fun savedTracks() = broken(
+        3_000,
+        fixture("live/favorites.json"),
+        "all saved tracks" to { it.allFavorites() },
+        "probe" to { it.probeLibrary() },
+        "radio" to { it.trackRadio("1") }
+    )
 
-    @Test fun songsOfAlbumsMixesAndPlaylists() = broken(3_000, inside(fixture("live/search.json"), "tracks"),
-        "album" to { it.allTracks(album) }, "playlist" to { it.allTracks(album.copy(type = ReleaseType.PLAYLIST)) }, "mix" to { it.mixTracks("1") }, "top tracks" to { it.artistTopTracks("1") })
+    @Test fun songsOfAlbumsMixesAndPlaylists() = broken(
+        3_000,
+        inside(fixture("live/search.json"), "tracks"),
+        "album" to { it.allTracks(album) },
+        "playlist" to { it.allTracks(album.copy(type = ReleaseType.PLAYLIST)) },
+        "mix" to { it.mixTracks("1") },
+        "top tracks" to { it.artistTopTracks("1") }
+    )
 
-    @Test fun albumsAndArtists() = broken(3_000, inside(fixture("live/search.json"), "albums"),
-        "albums" to { it.allFavoriteAlbums() }, "playlists" to { it.allPlaylists() }, "albums of an artist" to { it.artistAlbums("1") }, "artists" to { it.followedArtists() })
+    @Test fun albumsAndArtists() = broken(
+        3_000,
+        inside(fixture("live/search.json"), "albums"),
+        "albums" to { it.allFavoriteAlbums() },
+        "playlists" to { it.allPlaylists() },
+        "albums of an artist" to {
+            it.artistAlbums("1")
+        },
+        "artists" to { it.followedArtists() }
+    )
 
-    @Test fun oneSongOrRelease() = broken(3_000, inside(fixture("live/search.json"), "tracks", "items", 0),
-        "track" to { it.track("1") }, "album" to { it.release(ReleaseType.ALBUM, "1") }, "artist" to { it.release(ReleaseType.ARTIST, "1") },
-        "playlist" to { it.release(ReleaseType.PLAYLIST, "1") }, "video" to { it.release(ReleaseType.VIDEO, "1") })
+    @Test fun oneSongOrRelease() = broken(
+        3_000,
+        inside(fixture("live/search.json"), "tracks", "items", 0),
+        "track" to { it.track("1") },
+        "album" to { it.release(ReleaseType.ALBUM, "1") },
+        "artist" to { it.release(ReleaseType.ARTIST, "1") },
+        "playlist" to { it.release(ReleaseType.PLAYLIST, "1") },
+        "video" to { it.release(ReleaseType.VIDEO, "1") }
+    )
 
     @Test fun pages() {
-        for (page in listOf("live/home.json", "live/album.json", "mix.json", "explore.json", "artist.json")) broken(1_000, fixture(page), page to { it.page("pages/any") })
+        for (page in listOf(
+            "live/home.json",
+            "live/album.json",
+            "mix.json",
+            "explore.json",
+            "artist.json"
+        )) {
+            broken(1_000, fixture(page), page to { it.page("pages/any") })
+        }
     }
 
-    @Test fun playlistFolders() = broken(3_000, mapOf("lastModifiedAt" to "2026-11-19T07:05:30.375+0000", "cursor" to "abc", "items" to listOf(
-        mapOf("trn" to "trn:folder:7", "itemType" to "FOLDER", "name" to "Evenings", "data" to mapOf("id" to "7", "name" to "Evenings", "totalNumberOfItems" to 3)),
-        mapOf("trn" to "trn:playlist:8", "itemType" to "PLAYLIST", "name" to "Walks", "data" to mapOf("uuid" to "8", "title" to "Walks", "creator" to mapOf("id" to 1, "name" to "Ana"), "squareImage" to "a-b")))),
-        "folder" to { it.playlistFolder() })
+    @Test fun playlistFolders() = broken(
+        3_000,
+        mapOf(
+            "lastModifiedAt" to "2026-11-19T07:05:30.375+0000",
+            "cursor" to "abc",
+            "items" to listOf(
+                mapOf(
+                    "trn" to "trn:folder:7",
+                    "itemType" to "FOLDER",
+                    "name" to "Evenings",
+                    "data" to mapOf("id" to "7", "name" to "Evenings", "totalNumberOfItems" to 3)
+                ),
+                mapOf(
+                    "trn" to "trn:playlist:8",
+                    "itemType" to "PLAYLIST",
+                    "name" to "Walks",
+                    "data" to
+                        mapOf(
+                            "uuid" to "8",
+                            "title" to "Walks",
+                            "creator" to mapOf("id" to 1, "name" to "Ana"),
+                            "squareImage" to "a-b"
+                        )
+                )
+            )
+        ),
+        "folder" to { it.playlistFolder() }
+    )
 
     @Test fun lyricsAndCredits() {
-        broken(3_000, mapOf("trackId" to 1, "lyricsProvider" to "Provider", "lyrics" to "One\nTwo", "subtitles" to "[00:12.34] One\n[01:02.5] Two\n[99:59:999][00:01] Three", "isRightToLeft" to false),
-            "lyrics" to { it.lyrics("1") })
-        broken(3_000, mapOf("items" to listOf(mapOf("type" to "Producer", "contributors" to listOf(mapOf("name" to "Ana", "id" to 5), mapOf("name" to "Ben"))))), "credits" to { it.credits("track", "1") })
+        broken(
+            3_000,
+            mapOf(
+                "trackId" to 1,
+                "lyricsProvider" to "Provider",
+                "lyrics" to "One\nTwo",
+                "subtitles" to "[00:12.34] One\n[01:02.5] Two\n[99:59:999][00:01] Three",
+                "isRightToLeft" to false
+            ),
+            "lyrics" to { it.lyrics("1") }
+        )
+        broken(
+            3_000,
+            mapOf(
+                "items" to
+                    listOf(
+                        mapOf(
+                            "type" to "Producer",
+                            "contributors" to
+                                listOf(mapOf("name" to "Ana", "id" to 5), mapOf("name" to "Ben"))
+                        )
+                    )
+            ),
+            "credits" to { it.credits("track", "1") }
+        )
     }
 
-    private fun base64(text: String) = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
+    private fun base64(text: String) =
+        java.util.Base64.getEncoder().encodeToString(text.toByteArray())
 
-    private fun playback(type: String, manifest: String) = mapOf("trackId" to 1, "assetPresentation" to "FULL", "audioMode" to "STEREO", "audioQuality" to "HI_RES_LOSSLESS",
-        "manifestMimeType" to type, "manifest" to base64(manifest), "albumReplayGain" to -9.1, "albumPeakAmplitude" to 0.98, "trackReplayGain" to -8.4, "trackPeakAmplitude" to 0.97,
-        "bitDepth" to 24, "sampleRate" to 96000)
+    private fun playback(type: String, manifest: String) = mapOf(
+        "trackId" to 1,
+        "assetPresentation" to "FULL", "audioMode" to "STEREO", "audioQuality" to "HI_RES_LOSSLESS",
+        "manifestMimeType" to type, "manifest" to base64(manifest), "albumReplayGain" to -9.1,
+        "albumPeakAmplitude" to 0.98, "trackReplayGain" to -8.4, "trackPeakAmplitude" to 0.97,
+        "bitDepth" to 24, "sampleRate" to 96000
+    )
 
-    private val direct = mapOf("mimeType" to "audio/flac", "codecs" to "flac", "encryptionType" to "NONE", "urls" to listOf("https://audio.example/1.flac"))
-    private val dash = """<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT3M0S"><Period id="0">""" +
-        """<AdaptationSet id="0" contentType="audio" mimeType="audio/mp4"><Representation id="0" codecs="flac" bandwidth="2500000" audioSamplingRate="96000">""" +
-        """<SegmentTemplate timescale="96000" initialization="https://audio.example/0.mp4" media="https://audio.example/1.mp4" startNumber="1"/></Representation></AdaptationSet></Period></MPD>"""
+    private val direct = mapOf(
+        "mimeType" to "audio/flac",
+        "codecs" to "flac",
+        "encryptionType" to "NONE",
+        "urls" to listOf("https://audio.example/1.flac")
+    )
+    private val dash =
+        """<?xml version="1.0" encoding="UTF-8"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" """ +
+            """type="static" mediaPresentationDuration="PT3M0S"><Period id="0">""" +
+            """<AdaptationSet id="0" contentType="audio" mimeType="audio/mp4">""" +
+            """<Representation id="0" codecs="flac" bandwidth="2500000" """ +
+            """audioSamplingRate="96000">""" +
+            """<SegmentTemplate timescale="96000" initialization="https://audio.example/0.mp4" """ +
+            """media="https://audio.example/1.mp4" startNumber="1"/>""" +
+            """</Representation></AdaptationSet></Period></MPD>"""
 
     @Test fun streams() {
-        val reads = arrayOf<Pair<String, suspend (TidalClient) -> Unit>>("stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) }, "video" to { it.videoUrl("1") })
+        val reads = arrayOf<Pair<String, suspend (TidalClient) -> Unit>>(
+            "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
+            "video" to { it.videoUrl("1") }
+        )
         broken(3_000, playback("application/vnd.tidal.bts", Broken.text(direct)), *reads)
         broken(3_000, playback("application/dash+xml", dash), *reads)
         // The manifest is a file inside the answer, so it gets its own changes.
         runBlocking {
-            checkAll(Generated.cases(3_000), Broken.answers(direct), Broken.texts(dash, Broken.text(direct))) { files, texts ->
-                for ((type, manifest) in listOf("application/vnd.tidal.bts" to files, "application/vnd.tidal.bts" to texts, "application/dash+xml" to texts)) {
-                    answer = Broken.text(playback(type, manifest)); requests = 0
-                    for ((name, read) in reads) Broken.readOrRefuse({ "$name, $type: $manifest" }) { read(client()) }
+            checkAll(
+                Generated.cases(3_000),
+                Broken.answers(direct),
+                Broken.texts(dash, Broken.text(direct))
+            ) { files, texts ->
+                for ((type, manifest) in listOf(
+                    "application/vnd.tidal.bts" to files,
+                    "application/vnd.tidal.bts" to texts,
+                    "application/dash+xml" to texts
+                )) {
+                    answer = Broken.text(playback(type, manifest))
+                    requests = 0
+                    for ((name, read) in reads) {
+                        Broken.readOrRefuse({ "$name, $type: $manifest" }) { read(client()) }
+                    }
                 }
             }
         }
     }
 
     @Test fun aRenewedSignIn() = runBlocking<Unit> {
-        checkAll(Generated.cases(3_000), Broken.answers(mapOf("access_token" to "new", "refresh_token" to "next", "token_type" to "Bearer", "expires_in" to 86400))) { text ->
-            token = text; answer = "{}"; requests = 0
+        checkAll(
+            Generated.cases(3_000),
+            Broken.answers(
+                mapOf(
+                    "access_token" to "new",
+                    "refresh_token" to "next",
+                    "token_type" to "Bearer",
+                    "expires_in" to 86400
+                )
+            )
+        ) { text ->
+            token = text
+            answer = "{}"
+            requests = 0
             Broken.readOrRefuse({ text }) { client(expiresAt = 0).probeLibrary() }
         }
     }
 
     @Test fun theListOfReleases() = runBlocking<Unit> {
-        checkAll(Generated.cases(3_000), Broken.answers(listOf(mapOf("tag_name" to "v0.8.4", "html_url" to "https://example.com/0.8.4", "draft" to false), mapOf("tag_name" to "v0.8.3", "html_url" to "https://example.com/0.8.3")))) { text ->
-            Broken.readOrRefuse({ text }) { UpdateCheck.newest(text)?.let { UpdateCheck.isNewer("0.8.4", it.version) } }
+        checkAll(
+            Generated.cases(3_000),
+            Broken.answers(
+                listOf(
+                    mapOf(
+                        "tag_name" to "v0.8.4",
+                        "html_url" to "https://example.com/0.8.4",
+                        "draft" to false
+                    ),
+                    mapOf("tag_name" to "v0.8.3", "html_url" to "https://example.com/0.8.3")
+                )
+            )
+        ) { text ->
+            Broken.readOrRefuse({
+                text
+            }) { UpdateCheck.newest(text)?.let { UpdateCheck.isNewer("0.8.4", it.version) } }
         }
     }
 
-    private companion object { const val MAX_REQUESTS = 1_000 }
+    private companion object {
+        const val MAX_REQUESTS = 1_000
+    }
 }

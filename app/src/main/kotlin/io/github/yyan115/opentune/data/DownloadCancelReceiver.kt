@@ -18,9 +18,15 @@ class DownloadCancelReceiver : BroadcastReceiver() {
         val pending = goAsync()
         thread(name = "download-cancel") {
             try {
-                app.debugLog.add(DebugLog.Category.DL, "download cancelled from the notification", DebugLog.Song(trackId, intent.getStringExtra(TRACK_NAME).orEmpty()))
+                app.debugLog.add(
+                    DebugLog.Category.DL,
+                    "download cancelled from the notification",
+                    DebugLog.Song(trackId, intent.getStringExtra(TRACK_NAME).orEmpty())
+                )
                 app.downloads.cancel(trackId)
-            } finally { pending.finish() }
+            } finally {
+                pending.finish()
+            }
         }
     }
 
@@ -29,9 +35,18 @@ class DownloadCancelReceiver : BroadcastReceiver() {
         private const val TRACK_NAME = "track_name"
         private const val REQUEST = 2
 
-        /** The notification shows one download at a time, so the intent of the one before is replaced. */
-        fun intent(context: Context, track: Track): PendingIntent = PendingIntent.getBroadcast(context, REQUEST,
-            Intent(context, DownloadCancelReceiver::class.java).putExtra(TRACK_ID, track.id).putExtra(TRACK_NAME, DebugLog.song(track).name),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        /**
+         * The notification shows one download at a time, so the intent of the one before is
+         * replaced.
+         */
+        fun intent(context: Context, track: Track): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            REQUEST,
+            Intent(
+                context,
+                DownloadCancelReceiver::class.java
+            ).putExtra(TRACK_ID, track.id).putExtra(TRACK_NAME, DebugLog.song(track).name),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
     }
 }

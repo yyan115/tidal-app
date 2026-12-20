@@ -5,7 +5,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -13,9 +16,18 @@ import org.junit.runner.RunWith
 class NativeSignInIntentTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private fun handled(address: String): Boolean {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
-        return context.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .any { it.activityInfo.packageName == context.packageName && it.activityInfo.name == MainActivity::class.java.name }
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(address)
+        ).addCategory(Intent.CATEGORY_BROWSABLE)
+        return context.packageManager.queryIntentActivities(
+            intent,
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
+            .any {
+                it.activityInfo.packageName == context.packageName &&
+                    it.activityInfo.name == MainActivity::class.java.name
+            }
     }
 
     @Test fun theBrowserCanReturnToOpenTuneThroughTheRegisteredCallback() {
@@ -27,7 +39,10 @@ class NativeSignInIntentTest {
 
     @Test fun launcherLabelAndApplicationClassUseTheBrand() {
         assertEquals("io.github.yyan115.opentune.debug", context.packageName)
-        assertEquals("OpenTune Debug", context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertEquals(
+            "OpenTune Debug",
+            context.applicationInfo.loadLabel(context.packageManager).toString()
+        )
         assertEquals(OpenTuneApp::class.java.name, context.applicationInfo.className)
         assertNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
     }

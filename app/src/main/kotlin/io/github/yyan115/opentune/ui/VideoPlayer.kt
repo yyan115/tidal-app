@@ -1,10 +1,5 @@
 package io.github.yyan115.opentune.ui
 
-import io.github.yyan115.opentune.problemText
-import io.github.yyan115.opentune.data.logFault
-import io.github.yyan115.opentune.data.logLine
-import io.github.yyan115.opentune.R
-import androidx.compose.ui.res.stringResource
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -14,9 +9,28 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +38,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,8 +54,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.formatDuration
+import io.github.yyan115.opentune.data.logFault
+import io.github.yyan115.opentune.data.logLine
+import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -52,19 +71,35 @@ private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
 
 /** Whether this activity can show a picture-in-picture window. */
 fun Activity.enterVideoPip() {
-    runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
-        .onFailure { logLine(io.github.yyan115.opentune.data.DebugLog.Category.PLAYER, "picture-in-picture refused: ${io.github.yyan115.opentune.data.DebugLog.describe(it)}") }
+    runCatching {
+        enterPictureInPictureMode(
+            PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+        )
+    }
+        .onFailure {
+            logLine(
+                io.github.yyan115.opentune.data.DebugLog.Category.PLAYER,
+                "picture-in-picture refused: ${io.github.yyan115.opentune.data.DebugLog.describe(
+                    it
+                )}"
+            )
+        }
 }
 
 /**
- * Pauses [player] when the activity stops being visible. The activity stays visible in picture-in-picture,
- * and it stops when the listener closes that window or turns the screen off, so that no sound plays without its picture.
+ * Pauses [player] when the activity stops being visible. The activity stays visible in
+ * picture-in-picture, and it stops when the listener closes that window or turns the screen off, so
+ * that no sound plays without its picture.
  */
 @Composable
 fun PauseWhileStopped(player: Player) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) player.pause() }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                player.pause()
+            }
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -91,62 +126,163 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
     val playLabel = stringResource(R.string.video_play)
     val player = remember(release.id) {
         ExoPlayer.Builder(context)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(
+                    C.USAGE_MEDIA
+                ).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
             .setHandleAudioBecomingNoisy(true).build()
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onPlayerError(failure: PlaybackException) { error = resources.getString(R.string.video_error_play) }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
+            override fun onPlayerError(failure: PlaybackException) {
+                error = resources.getString(R.string.video_error_play)
+            }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener); player.release() }
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
     }
     PauseWhileStopped(player)
     DisposableEffect(activity) {
-        val listener = Consumer<androidx.core.app.PictureInPictureModeChangedInfo> { inPip = it.isInPictureInPictureMode }
+        val listener = Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
+            inPip = it.isInPictureInPictureMode
+        }
         activity?.addOnPictureInPictureModeChangedListener(listener)
         onDispose { activity?.removeOnPictureInPictureModeChangedListener(listener) }
     }
     LaunchedEffect(release.id) {
-        if (offline) { error = resources.getString(R.string.video_error_offline); return@LaunchedEffect }
+        if (offline) {
+            error = resources.getString(R.string.video_error_offline)
+            return@LaunchedEffect
+        }
         try {
             val url = app.tidal.videoUrl(release.id)
-            // The player must be used on the main thread, whichever thread the network call resumed on.
+            // The player must be used on the main thread, whichever thread the network call resumed
+            // on.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
-                player.setMediaItem(MediaItem.fromUri(url)); player.prepare(); player.playWhenReady = true
+                player.setMediaItem(MediaItem.fromUri(url))
+                player.prepare()
+                player.playWhenReady = true
             }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            context.logFault(io.github.yyan115.opentune.data.Fault.LOAD_FAILED, "music video", failure)
-            error = if (failure is io.github.yyan115.opentune.core.ServiceException) context.problemText(failure) else resources.getString(R.string.video_error_load)
+            context.logFault(
+                io.github.yyan115.opentune.data.Fault.LOAD_FAILED,
+                "music video",
+                failure
+            )
+            error = if (failure is io.github.yyan115.opentune.core.ServiceException) {
+                context.problemText(failure)
+            } else {
+                resources.getString(R.string.video_error_load)
+            }
         }
     }
     LaunchedEffect(player) {
-        while (true) { position = player.currentPosition.coerceAtLeast(0); duration = player.duration.takeIf { it > 0 } ?: 0; delay(500) }
+        while (true) {
+            position = player.currentPosition.coerceAtLeast(0)
+            duration = player.duration.takeIf { it > 0 } ?: 0
+            delay(500)
+        }
     }
-    LaunchedEffect(controls, playing, inPip) { if (controls && playing && !inPip) { delay(3_500); controls = false } }
+    LaunchedEffect(controls, playing, inPip) {
+        if (controls && playing && !inPip) {
+            delay(3_500)
+            controls = false
+        }
+    }
     BackHandler(onBack = onClose)
 
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag("video-player").semantics { stateDescription = "position=$position playing=$playing" }.clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { controls = !controls }) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).testTag("video-player").semantics {
+            stateDescription = "position=$position playing=$playing"
+        }.clickable(
+            indication = null,
+            interactionSource = remember {
+                androidx.compose.foundation.interaction.MutableInteractionSource()
+            }
+        ) { controls = !controls }
+    ) {
         ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (!playing && error == null && position == 0L) Spinner(Modifier.align(Alignment.Center), color = Color.White)
-        error?.let { Text(it, Modifier.align(Alignment.Center).padding(32.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium) }
+        if (!playing && error == null && position == 0L) {
+            Spinner(Modifier.align(Alignment.Center), color = Color.White)
+        }
+        error?.let {
+            Text(
+                it,
+                Modifier.align(Alignment.Center).padding(32.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
         if (controls && !inPip) {
             Box(Modifier.fillMaxSize().background(Color(0x66000000)).safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(OpenTuneIcons.Close, stringResource(R.string.video_close), tint = Color.White) }
-                    Text(listOf(release.title, release.artist).filter(String::isNotBlank).joinToString(" · "), Modifier.weight(1f), color = Color.White,
-                        fontFamily = AppFonts.body, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if (activity != null) IconButton(onClick = { activity.enterVideoPip() }) { Icon(OpenTuneIcons.Fullscreen, stringResource(R.string.video_pip), tint = Color.White) }
+                Row(
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            OpenTuneIcons.Close,
+                            stringResource(R.string.video_close),
+                            tint = Color.White
+                        )
+                    }
+                    Text(
+                        listOf(
+                            release.title,
+                            release.artist
+                        ).filter(String::isNotBlank).joinToString(" · "),
+                        Modifier.weight(1f),
+                        color = Color.White,
+                        fontFamily = AppFonts.body,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    if (activity != null) {
+                        IconButton(onClick = { activity.enterVideoPip() }) {
+                            Icon(
+                                OpenTuneIcons.Fullscreen,
+                                stringResource(R.string.video_pip),
+                                tint = Color.White
+                            )
+                        }
+                    }
                 }
-                IconButton(onClick = { if (playing) player.pause() else player.play() }, modifier = Modifier.align(Alignment.Center).size(72.dp)
-                    .semantics { contentDescription = if (playing) pauseLabel else playLabel }) {
-                    Icon(if (playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow, null, Modifier.size(44.dp), tint = Color.White)
+                IconButton(
+                    onClick = { if (playing) player.pause() else player.play() },
+                    modifier = Modifier.align(Alignment.Center).size(72.dp)
+                        .semantics { contentDescription = if (playing) pauseLabel else playLabel }
+                ) {
+                    Icon(
+                        if (playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
+                        null,
+                        Modifier.size(44.dp),
+                        tint = Color.White
+                    )
                 }
-                Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Slider(position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()), { player.seekTo(it.toLong()); position = it.toLong() },
-                        valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = duration > 0)
+                Column(
+                    Modifier.fillMaxWidth().align(
+                        Alignment.BottomCenter
+                    ).padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Slider(
+                        position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
+                        {
+                            player.seekTo(it.toLong())
+                            position = it.toLong()
+                        },
+                        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
+                        enabled = duration > 0
+                    )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatDuration(position), color = Color.White, fontSize = 11.sp)
                         Text(formatDuration(duration), color = Color.White, fontSize = 11.sp)

@@ -6,13 +6,21 @@ import androidx.work.WorkManager
 import io.github.yyan115.opentune.data.Downloads
 import org.junit.rules.ExternalResource
 
-/** Starts a test with an empty queue of downloads and no job that works through it, and leaves both that way. */
+/**
+ * Starts a test with an empty queue of downloads and no job that works through it, and leaves both
+ * that way.
+ */
 @UnstableApi
 class EmptyDownloadQueue : ExternalResource() {
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
 
     override fun before() = clear()
-    override fun after() { app.downloads.waitScale = 1.0; clear() }
+    override fun after() {
+        app.downloads.waitScale = 1.0
+        clear()
+    }
 
     fun clear() {
         app.downloads.cancelAll()
@@ -20,6 +28,8 @@ class EmptyDownloadQueue : ExternalResource() {
         WorkManager.getInstance(app).cancelUniqueWork(Downloads.WORK).result.get()
         // A job that was stopped in the middle of a song ends on its own thread.
         val end = System.currentTimeMillis() + 10_000
-        while (app.downloads.transfer.value != null && System.currentTimeMillis() < end) Thread.sleep(20)
+        while (app.downloads.transfer.value != null && System.currentTimeMillis() < end) {
+            Thread.sleep(20)
+        }
     }
 }

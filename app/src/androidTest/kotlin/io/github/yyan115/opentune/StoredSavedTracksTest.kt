@@ -18,26 +18,50 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The saved tracks of an account are kept on the device, so that they show at the next start before TIDAL answers. Android stops an app that reads more
- * than two megabytes of a database in one go, and the list of some thousand saved tracks is longer.
+ * The saved tracks of an account are kept on the device, so that they show at the next start before
+ * TIDAL answers. Android stops an app that reads more than two megabytes of a database in one go,
+ * and the list of some thousand saved tracks is longer.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class StoredSavedTracksTest {
     @get:Rule val tidal = FakeTidal()
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
-    /** Titles of signs that take one to four bytes, so that the parts of a long list end in the middle of any of them. */
-    private val songs = List(10_000) { Track("55$it", "Ночь 夜 🌙 $it", "Artist $it", "Album", "7", artwork = "https://example.com/$it.jpg", durationMs = 200_000, addedAt = 5) }
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
+
+    /**
+     * Titles of signs that take one to four bytes, so that the parts of a long list end in the
+     * middle of any of them.
+     */
+    private val songs = List(10_000) {
+        Track(
+            "55$it",
+            "Ночь 夜 🌙 $it",
+            "Artist $it",
+            "Album",
+            "7",
+            artwork = "https://example.com/$it.jpg",
+            durationMs = 200_000,
+            addedAt = 5
+        )
+    }
 
     /** Another test of the fake account may have left its lists. */
-    @Before @After fun clear() { app.library.clearCache(tidal.userId) }
+    @Before @After
+    fun clear() {
+        app.library.clearCache(tidal.userId)
+    }
 
     @Test fun aListOfAnyLengthIsReadAsItWasWritten() {
         assertNull(app.library.cache(tidal.userId, "favorites"))
         for (count in listOf(0, 1, 500, 10_000)) {
             val text = JsonCodec.encodeTracks(songs.take(count))
             app.library.cache(tidal.userId, "favorites", text)
-            assertTrue("$count songs come back as they were written", text == app.library.cache(tidal.userId, "favorites"))
+            assertTrue(
+                "$count songs come back as they were written",
+                text == app.library.cache(tidal.userId, "favorites")
+            )
         }
         app.library.cache(tidal.userId, "empty", "")
         assertEquals("", app.library.cache(tidal.userId, "empty"))
@@ -52,7 +76,13 @@ class StoredSavedTracksTest {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             val end = System.currentTimeMillis() + 20_000
             var shown = 0
-            while (shown != songs.size && System.currentTimeMillis() < end) { screen.onActivity { shown = ViewModelProvider(it)[MainViewModel::class.java].state.value.favorites.size }; Thread.sleep(100) }
+            while (shown != songs.size && System.currentTimeMillis() < end) {
+                screen.onActivity {
+                    shown =
+                        ViewModelProvider(it)[MainViewModel::class.java].state.value.favorites.size
+                }
+                Thread.sleep(100)
+            }
             assertEquals(songs.size, shown)
         }
     }

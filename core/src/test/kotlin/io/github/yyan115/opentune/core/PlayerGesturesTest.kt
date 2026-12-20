@@ -14,8 +14,14 @@ class PlayerGesturesTest {
     }
 
     @Test fun aFastFlingGoesTheWayOfTheFingerFromAnywhere() {
-        assertTrue("A flick upward from a small drag opens the player", PlayerGestures.opens(0.1f, 0.8f))
-        assertFalse("A flick downward from a long drag closes it", PlayerGestures.opens(0.9f, -0.8f))
+        assertTrue(
+            "A flick upward from a small drag opens the player",
+            PlayerGestures.opens(0.1f, 0.8f)
+        )
+        assertFalse(
+            "A flick downward from a long drag closes it",
+            PlayerGestures.opens(0.9f, -0.8f)
+        )
     }
 
     @Test fun aSlowMovementBelowTheFlingSpeedDoesNotCountAsAFling() {
@@ -24,43 +30,92 @@ class PlayerGesturesTest {
     }
 
     @Test fun aLongSwipeToTheLeftPlaysTheNextTrackAndToTheRightThePreviousOne() {
-        assertEquals(Swipe.Next, PlayerGestures.swipe(-120f, 0f, 360f, hasNext = true, hasPrevious = true))
-        assertEquals(Swipe.Previous, PlayerGestures.swipe(120f, 0f, 360f, hasNext = true, hasPrevious = true))
+        assertEquals(
+            Swipe.Next,
+            PlayerGestures.swipe(-120f, 0f, 360f, hasNext = true, hasPrevious = true)
+        )
+        assertEquals(
+            Swipe.Previous,
+            PlayerGestures.swipe(120f, 0f, 360f, hasNext = true, hasPrevious = true)
+        )
     }
 
     @Test fun aShortSlowSwipeStays() {
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-60f, 0.2f, 360f, hasNext = true, hasPrevious = true))
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(60f, -0.2f, 360f, hasNext = true, hasPrevious = true))
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-60f, 0.2f, 360f, hasNext = true, hasPrevious = true)
+        )
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(60f, -0.2f, 360f, hasNext = true, hasPrevious = true)
+        )
     }
 
     @Test fun aFastFlickChangesTheTrackAfterAShortMove() {
-        assertEquals(Swipe.Next, PlayerGestures.swipe(-50f, -2.5f, 360f, hasNext = true, hasPrevious = true))
-        assertEquals(Swipe.Previous, PlayerGestures.swipe(50f, 2.5f, 360f, hasNext = true, hasPrevious = true))
+        assertEquals(
+            Swipe.Next,
+            PlayerGestures.swipe(-50f, -2.5f, 360f, hasNext = true, hasPrevious = true)
+        )
+        assertEquals(
+            Swipe.Previous,
+            PlayerGestures.swipe(50f, 2.5f, 360f, hasNext = true, hasPrevious = true)
+        )
     }
 
     @Test fun aFlickThatBarelyMovedIsATapAndNotASwipe() {
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-10f, -3f, 360f, hasNext = true, hasPrevious = true))
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-10f, -3f, 360f, hasNext = true, hasPrevious = true)
+        )
     }
 
     @Test fun aFlickBackAgainstTheMoveIsNotASwipe() {
-        // The finger moved left and then flicked right, so the move to the left alone is too short to count.
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-50f, 2.5f, 360f, hasNext = true, hasPrevious = true))
+        // The finger moved left and then flicked right, so the move to the left alone is too short
+        // to count.
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-50f, 2.5f, 360f, hasNext = true, hasPrevious = true)
+        )
     }
 
     @Test fun aSwipeTowardATrackThatDoesNotExistReachesTheEndOrTheStart() {
-        assertEquals(Swipe.End, PlayerGestures.swipe(-200f, -3f, 360f, hasNext = false, hasPrevious = true))
-        assertEquals(Swipe.Start, PlayerGestures.swipe(200f, 3f, 360f, hasNext = true, hasPrevious = false))
-        assertEquals(Swipe.End, PlayerGestures.swipe(-120f, 0f, 360f, hasNext = false, hasPrevious = false))
-        assertEquals(Swipe.Start, PlayerGestures.swipe(120f, 0f, 360f, hasNext = false, hasPrevious = false))
+        assertEquals(
+            Swipe.End,
+            PlayerGestures.swipe(-200f, -3f, 360f, hasNext = false, hasPrevious = true)
+        )
+        assertEquals(
+            Swipe.Start,
+            PlayerGestures.swipe(200f, 3f, 360f, hasNext = true, hasPrevious = false)
+        )
+        assertEquals(
+            Swipe.End,
+            PlayerGestures.swipe(-120f, 0f, 360f, hasNext = false, hasPrevious = false)
+        )
+        assertEquals(
+            Swipe.Start,
+            PlayerGestures.swipe(120f, 0f, 360f, hasNext = false, hasPrevious = false)
+        )
     }
 
     @Test fun aShortSwipeTowardATrackThatDoesNotExistStaysAndSaysNothing() {
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-30f, -0.2f, 360f, hasNext = false, hasPrevious = true))
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(30f, 0.2f, 360f, hasNext = true, hasPrevious = false))
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-10f, -3f, 360f, hasNext = false, hasPrevious = false))
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-30f, -0.2f, 360f, hasNext = false, hasPrevious = true)
+        )
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(30f, 0.2f, 360f, hasNext = true, hasPrevious = false)
+        )
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-10f, -3f, 360f, hasNext = false, hasPrevious = false)
+        )
     }
 
     @Test fun anUnknownWidthNeverChangesTheTrack() {
-        assertEquals(Swipe.Stay, PlayerGestures.swipe(-200f, -3f, 0f, hasNext = true, hasPrevious = true))
+        assertEquals(
+            Swipe.Stay,
+            PlayerGestures.swipe(-200f, -3f, 0f, hasNext = true, hasPrevious = true)
+        )
     }
 }

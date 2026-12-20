@@ -14,22 +14,34 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The player releases the track of Android under its output when a song changes, and the check for an output that stands still reads that
- * track every second. A read of a track that was just released gives it as released and does not stop the app.
+ * The player releases the track of Android under its output when a song changes, and the check for
+ * an output that stands still reads that track every second. A read of a track that was just
+ * released gives it as released and does not stop the app.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class OutputReadsTest {
     private fun track(): AudioTrack = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(48_000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
+        .setAudioAttributes(
+            AudioAttributes.Builder().setUsage(
+                AudioAttributes.USAGE_MEDIA
+            ).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        )
+        .setAudioFormat(
+            AudioFormat.Builder().setEncoding(
+                AudioFormat.ENCODING_PCM_16BIT
+            ).setSampleRate(48_000).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
+        )
         .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(48_000).build()
 
     @Test fun aTrackThatPlaysIsRead() {
         val track = track()
         try {
             assertEquals(0L, OutputReads.playedFrames(track))
-            assertTrue(OutputReads.report(track), OutputReads.report(track).startsWith("0 underruns"))
+            assertTrue(
+                OutputReads.report(track),
+                OutputReads.report(track).startsWith("0 underruns")
+            )
         } finally {
             track.release()
         }

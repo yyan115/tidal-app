@@ -1,7 +1,6 @@
-// The rules of this project that Android Lint checks in the code of the app on every build, beside the checks of Lint itself.
-plugins {
-    alias(libs.plugins.kotlin.jvm)
-}
+// The rules of this project that Android Lint checks in the code of the app on every build, beside
+// the checks of Lint itself.
+plugins { alias(libs.plugins.kotlin.jvm) }
 kotlin { jvmToolchain(21) }
 dependencies {
     compileOnly(libs.lint.api)

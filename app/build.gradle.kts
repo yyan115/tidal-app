@@ -8,14 +8,30 @@ require(versionParts.size == 3 && versionParts.all { it in 0..999 })
 
 /** Puts the texts of the licences into the assets of the app, under licenses/. */
 abstract class CopyNotices : DefaultTask() {
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val notices: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val notices:
+        ConfigurableFileCollection
+
     @get:OutputDirectory abstract val directory: DirectoryProperty
+
     @get:Inject abstract val files: FileSystemOperations
 
-    @TaskAction fun copy() { files.sync { from(notices); into(directory.dir("licenses")) } }
+    @TaskAction fun copy() {
+        files.sync {
+            from(notices)
+            into(directory.dir("licenses"))
+        }
+    }
 }
-val copyNotices = tasks.register<CopyNotices>("copyNotices") { notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt")) }
-androidComponents { onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory) } }
+val copyNotices = tasks.register<CopyNotices>("copyNotices") {
+    notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt"))
+}
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory)
+    }
+}
 
 android {
     namespace = "io.github.yyan115.opentune"
@@ -27,47 +43,60 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // A test that stops answering fails after four minutes with its stack, so that it does not hold the whole run until the time limit of the job.
+        // A test that stops answering fails after four minutes with its stack, so that it does not
+        // hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
-        testInstrumentationRunnerArguments["listener"] = "io.github.yyan115.opentune.DebugLogOnFailure"
+        testInstrumentationRunnerArguments["listener"] =
+            "io.github.yyan115.opentune.DebugLogOnFailure"
     }
     fun signingValue(name: String) = providers.environmentVariable("OPENTUNE_$name")
     val releaseKeyPath = signingValue("KEYSTORE").orNull
-    if (releaseKeyPath != null) signingConfigs.create("release") {
-        storeFile = file(releaseKeyPath)
-        storePassword = signingValue("STORE_PASSWORD").get()
-        keyAlias = signingValue("KEY_ALIAS").getOrElse("opentune")
-        keyPassword = signingValue("KEY_PASSWORD").get()
+    if (releaseKeyPath != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeyPath)
+            storePassword = signingValue("STORE_PASSWORD").get()
+            keyAlias = signingValue("KEY_ALIAS").getOrElse("opentune")
+            keyPassword = signingValue("KEY_PASSWORD").get()
+        }
     }
-    // A preview app is built like the release app, but it has its own application ID, name and signing key,
-    // so that it installs next to the real app and never touches its data.
+    // A preview app is built like the release app, but it has its own application ID, name and
+    // signing key, so that it installs next to the real app and never touches its data.
     val previewKeyPath = signingValue("PREVIEW_KEYSTORE").orNull
-    if (previewKeyPath != null) signingConfigs.create("preview") {
-        storeFile = file(previewKeyPath)
-        storePassword = signingValue("PREVIEW_STORE_PASSWORD").get()
-        keyAlias = signingValue("PREVIEW_KEY_ALIAS").getOrElse("preview")
-        keyPassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+    if (previewKeyPath != null) {
+        signingConfigs.create("preview") {
+            storeFile = file(previewKeyPath)
+            storePassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+            keyAlias = signingValue("PREVIEW_KEY_ALIAS").getOrElse("preview")
+            keyPassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+        }
     }
     buildTypes {
         release {
             if (releaseKeyPath != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         create("preview") {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
-            // A version with a suffix is never offered as an update, and About shows that this is a preview.
+            // A version with a suffix is never offered as an update, and About shows that this is a
+            // preview.
             versionNameSuffix = "-preview"
-            signingConfig = signingConfigs.getByName(if (previewKeyPath != null) "preview" else "debug")
+            signingConfig =
+                signingConfigs.getByName(if (previewKeyPath != null) "preview" else "debug")
             matchingFallbacks += "release"
         }
         debug {
             applicationIdSuffix = ".debug"
-            // Adds the en-XA and ar-XB test languages, which mark every string that comes from a resource.
+            // Adds the en-XA and ar-XB test languages, which mark every string that comes from a
+            // resource.
             isPseudoLocalesEnabled = true
-            // Coverage of the tests slows them down, so it is a switch: ./gradlew -Pcoverage :app:createDebugCoverageReport writes the report to app/build/reports/coverage.
+            // Coverage of the tests slows them down, so it is a switch: ./gradlew -Pcoverage
+            // :app:createDebugCoverageReport writes the report to app/build/reports/coverage.
             if (providers.gradleProperty("coverage").isPresent) {
                 enableAndroidTestCoverage = true
                 enableUnitTestCoverage = true
@@ -78,14 +107,22 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // Test helpers that the unit tests and the device tests both use live in one folder.
     sourceSets {
         getByName("test").kotlin.directories += "src/sharedTest/kotlin"
+        // The rule tests read the sources through the helper of the core module, which does not
+        // depend on the layout of the code.
+        getByName("test").kotlin.directories += "../core/src/sourceText/kotlin"
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
-        // The fake TIDAL of the tests builds its answers from real answers of the service, which the tests of the core module read as well.
+        // The fake TIDAL of the tests builds its answers from real answers of the service, which
+        // the tests of the core module read as well.
         getByName("androidTest").assets.directories += "../core/src/test/resources/fixtures"
-        // The tests with damaged answers and files of the core module run on Android too, which reads JSON and addresses with code of its own.
+        // The tests with damaged answers and files of the core module run on Android too, which
+        // reads JSON and addresses with code of its own.
         getByName("androidTest").kotlin.directories += "../core/src/brokenInput/kotlin"
         getByName("androidTest").resources.directories += "../core/src/test/resources"
     }
@@ -93,11 +130,15 @@ android {
     androidResources { generateLocaleConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { animationsDisabled = true }
-    lint { abortOnError = true; checkDependencies = true }
+    lint {
+        abortOnError = true
+        checkDependencies = true
+    }
 }
 kotlin { jvmToolchain(21) }
 dependencies {
-    // The rules of this project for the code, such as that no caught error goes unlogged. Lint checks them with its own.
+    // The rules of this project for the code, such as that no caught error goes unlogged. Lint
+    // checks them with its own.
     lintChecks(project(":lint-rules"))
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))

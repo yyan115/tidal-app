@@ -17,14 +17,20 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A change of the download folder is announced in Settings. It is never announced on the permissions page, however often the folder is changed there. */
+/**
+ * A change of the download folder is announced in Settings. It is never announced on the
+ * permissions page, however often the folder is changed there.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class FolderMessageTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private val tree: Uri get() = DocumentsContract.buildTreeDocumentUri("${app.packageName}.testdocuments", "root/folder-message")
+    private val tree: Uri get() = DocumentsContract.buildTreeDocumentUri(
+        "${app.packageName}.testdocuments",
+        "root/folder-message"
+    )
     private val directory get() = java.io.File(app.filesDir, "documents-test/folder-message")
 
     @Before fun useTheTestStorage() {
@@ -37,7 +43,9 @@ class FolderMessageTest {
         directory.deleteRecursively()
     }
 
-    private fun change(announce: Boolean) = runBlocking(Dispatchers.IO) { model.useDownloadFolder(tree, announce) }
+    private fun change(announce: Boolean) = runBlocking(Dispatchers.IO) {
+        model.useDownloadFolder(tree, announce)
+    }
 
     @Test fun aChangeInSettingsIsAnnounced() {
         compose.runOnIdle { model.notify("") }
@@ -48,14 +56,27 @@ class FolderMessageTest {
 
     @Test fun aChangeOnThePermissionsPageIsNeverAnnouncedHoweverOftenItHappens() {
         compose.runOnIdle { model.notify("") }
-        repeat(3) { change(announce = false); assertEquals("", model.state.value.message.orEmpty()) }
-        assertEquals("The folder is still saved", tree.toString(), app.settings.state.value.downloadFolder)
+        repeat(3) {
+            change(announce = false)
+            assertEquals("", model.state.value.message.orEmpty())
+        }
+        assertEquals(
+            "The folder is still saved",
+            tree.toString(),
+            app.settings.state.value.downloadFolder
+        )
     }
 
     @Test fun aFolderThatCannotBeUsedIsReportedOnBothScreens() {
-        val unusable = DocumentsContract.buildTreeDocumentUri("${app.packageName}.testdocuments", "root/does-not-exist")
+        val unusable = DocumentsContract.buildTreeDocumentUri(
+            "${app.packageName}.testdocuments",
+            "root/does-not-exist"
+        )
         compose.runOnIdle { model.notify("") }
         runBlocking(Dispatchers.IO) { model.useDownloadFolder(unusable, announce = false) }
-        assertEquals("This folder cannot be used for downloads. Choose another folder.", model.state.value.message)
+        assertEquals(
+            "This folder cannot be used for downloads. Choose another folder.",
+            model.state.value.message
+        )
     }
 }

@@ -1,15 +1,22 @@
 package io.github.yyan115.opentune.core
 
 import org.json.JSONObject
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PagesTest {
-    private fun fixture(name: String) = PageCodec.parse(JSONObject(javaClass.getResource("/fixtures/$name")!!.readText()))
+    private fun fixture(name: String) =
+        PageCodec.parse(JSONObject(javaClass.getResource("/fixtures/$name")!!.readText()))
 
     @Test fun homePageProducesCarouselsAndTrackLists() {
         val page = fixture("home.json")
-        assertEquals(listOf("CarouselModule", "TrackListModule", "CarouselModule"), page.modules.map { it::class.simpleName })
+        assertEquals(
+            listOf("CarouselModule", "TrackListModule", "CarouselModule"),
+            page.modules.map { it::class.simpleName }
+        )
         val playlists = page.modules[0] as CarouselModule
         assertEquals(CarouselLayout.PLAYLISTS, playlists.layout)
         assertTrue(playlists.items.all { it.type == ReleaseType.PLAYLIST })
@@ -29,14 +36,20 @@ class PagesTest {
         val links = fixture("explore.json").modules.filterIsInstance<LinksModule>()
         assertEquals(3, links.size)
         assertEquals(listOf(true, true, false), links.map { it.cloud })
-        assertEquals(listOf(PageLink("Rock", "pages/genre_rock"), PageLink("Jazz", "pages/genre_jazz")), links[0].links)
+        assertEquals(
+            listOf(PageLink("Rock", "pages/genre_rock"), PageLink("Jazz", "pages/genre_jazz")),
+            links[0].links
+        )
     }
 
     @Test fun artistPageHasHeaderBioWithoutMarkupAndSections() {
         val page = fixture("artist.json")
         val header = page.modules.filterIsInstance<ArtistHeader>().single()
         assertEquals("Example Artist", header.artist.title)
-        assertEquals("Example Artist is a singer.\n\nShe plays piano. Example Album came first.", header.bio)
+        assertEquals(
+            "Example Artist is a singer.\n\nShe plays piano. Example Album came first.",
+            header.bio
+        )
         assertEquals("mix100", header.radioId)
         assertTrue(header.artist.artwork!!.endsWith("/750x750.jpg"))
         val carousels = page.modules.filterIsInstance<CarouselModule>()
@@ -67,7 +80,8 @@ class PagesTest {
         assertEquals(14, tracks.total)
     }
 
-    // The shape of a credits module of an artist page as TIDAL answers it: a track with the roles that the artist had on it.
+    // The shape of a credits module of an artist page as TIDAL answers it: a track with the roles
+    // that the artist had on it.
     private val creditsPage = """{"rows":[{"modules":[{"id":"c1","type":"ITEM_LIST_WITH_ROLES","title":"Credits","showMore":{"apiPath":"pages/contributor?artistId=10249"},
         "pagedList":{"dataApiPath":"pages/data/c1?artistId=10249","limit":4,"offset":0,"totalNumberOfItems":1049,"items":[
         {"type":"track","item":{"id":112706881,"title":"Come Away With Me","duration":198,"artists":[{"id":10249,"name":"Norah Jones","type":"MAIN"}],"album":{"id":1,"title":"Come Away With Me"}},
@@ -77,7 +91,11 @@ class PagesTest {
 
     @Test fun aListOfCreditsIsNotPartOfAPage() {
         val modules = PageCodec.parse(JSONObject(creditsPage)).modules
-        assertEquals("The list of credits is left out and the other lists stay", listOf("Top Tracks"), modules.map { it.title })
+        assertEquals(
+            "The list of credits is left out and the other lists stay",
+            listOf("Top Tracks"),
+            modules.map { it.title }
+        )
     }
 
     @Test fun mixPageKeepsTrackDetailsNeededForPlayback() {
@@ -105,32 +123,77 @@ class PagesTest {
     }
 
     @Test fun trackSurvivesEncodingWithItsNewFields() {
-        val original = Track("1", "A", "B", artistId = "7", trackNumber = 4, replayGain = -3.25, peak = 0.9, tags = listOf("LOSSLESS"))
-        assertEquals(original.copy(addedAt = 0), JsonCodec.decodeTrack(JsonCodec.encodeTrack(original)).copy(addedAt = 0))
-        assertNull(JsonCodec.decodeTrack(JSONObject("""{"id":"1","title":"A","artist":"B"}""")).replayGain)
+        val original = Track(
+            "1",
+            "A",
+            "B",
+            artistId = "7",
+            trackNumber = 4,
+            replayGain = -3.25,
+            peak = 0.9,
+            tags = listOf("LOSSLESS")
+        )
+        assertEquals(
+            original.copy(addedAt = 0),
+            JsonCodec.decodeTrack(JsonCodec.encodeTrack(original)).copy(addedAt = 0)
+        )
+        assertNull(
+            JsonCodec.decodeTrack(JSONObject("""{"id":"1","title":"A","artist":"B"}""")).replayGain
+        )
     }
 
     @Test fun releaseSurvivesEncoding() {
-        val original = Release("1", "T", "A", "https://x/y.jpg", "2002", ReleaseType.MIX, "9", listOf("LOSSLESS"), "d", "7")
-        assertEquals(listOf(original), JsonCodec.decodeReleases(JsonCodec.encodeReleases(listOf(original))))
+        val original = Release(
+            "1", "T", "A", "https://x/y.jpg", "2002", ReleaseType.MIX, "9",
+            listOf("LOSSLESS"),
+            "d", "7"
+        )
+        assertEquals(
+            listOf(original),
+            JsonCodec.decodeReleases(JsonCodec.encodeReleases(listOf(original)))
+        )
     }
 
     @Test fun nullFieldsDoNotBecomeTheWordNull() {
-        val release = JsonCodec.release(JSONObject("""{"uuid":"p","title":"List","releaseDate":null,"creator":{"id":1,"name":null},"description":null,"shortSubtitle":null}"""), ReleaseType.PLAYLIST)
-        assertEquals("", release.artist); assertEquals("", release.subtitle); assertEquals("", release.description)
-        assertEquals("Untitled", JsonCodec.release(JSONObject("""{"id":3,"title":null,"name":null}"""), ReleaseType.ALBUM).title)
+        val release = JsonCodec.release(
+            JSONObject(
+                """{"uuid":"p","title":"List","releaseDate":null,"creator":{"id":1,"name":null},"description":null,"shortSubtitle":null}"""
+            ),
+            ReleaseType.PLAYLIST
+        )
+        assertEquals("", release.artist)
+        assertEquals("", release.subtitle)
+        assertEquals("", release.description)
+        assertEquals(
+            "Untitled",
+            JsonCodec.release(
+                JSONObject("""{"id":3,"title":null,"name":null}"""),
+                ReleaseType.ALBUM
+            ).title
+        )
     }
 
     @Test fun missingTitlesUseTheTextThatTheAppSupplies() {
         val before = Placeholders.untitled
         try {
             Placeholders.untitled = "Sans titre"
-            assertEquals("Sans titre", JsonCodec.release(JSONObject("""{"id":3,"title":null,"name":null}"""), ReleaseType.ALBUM).title)
-        } finally { Placeholders.untitled = before }
+            assertEquals(
+                "Sans titre",
+                JsonCodec.release(
+                    JSONObject("""{"id":3,"title":null,"name":null}"""),
+                    ReleaseType.ALBUM
+                ).title
+            )
+        } finally {
+            Placeholders.untitled = before
+        }
     }
 
     @Test fun markupIsRemovedFromText() {
-        assertEquals("One Two\n\nThree", PageCodec.plainText("""[wimpLink artistId="1"]One[/wimpLink] <b>Two</b><br>Three"""))
+        assertEquals(
+            "One Two\n\nThree",
+            PageCodec.plainText("""[wimpLink artistId="1"]One[/wimpLink] <b>Two</b><br>Three""")
+        )
         assertEquals("A\n\nB", PageCodec.plainText("A<br/>B"))
         assertEquals("A\n\nB", PageCodec.plainText("A<br/><br/>B"))
         assertEquals("", PageCodec.plainText(null))

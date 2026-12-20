@@ -8,20 +8,23 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.MediaSource
 
 /**
- * The audio renderer of the player. Media3 asks the decoder of the phone for float samples whenever the output takes them, for every song, so a
- * 16-bit song and a lossy song are decoded to float as well. Only a song of more than 16 bits has any use for float samples, and a decoder of
- * some phones returns them without saying so. This renderer asks for float samples only for such a song, and only on a phone that has not failed
- * the check of the output. Every other song is decoded the way that 0.7.0 decoded it.
+ * The audio renderer of the player. Media3 asks the decoder of the phone for float samples whenever
+ * the output takes them, for every song, so a 16-bit song and a lossy song are decoded to float as
+ * well. Only a song of more than 16 bits has any use for float samples, and a decoder of some
+ * phones returns them without saying so. This renderer asks for float samples only for such a song,
+ * and only on a phone that has not failed the check of the output. Every other song is decoded the
+ * way that 0.7.0 decoded it.
  *
- * The renderer also knows which song its output plays: the player hands over the next song before the current one ends, so the song that is
- * current in the queue is not always the one whose audio reaches the output. The debug log names the song of an output by [song].
+ * The renderer also knows which song its output plays: the player hands over the next song before
+ * the current one ends, so the song that is current in the queue is not always the one whose audio
+ * reaches the output. The debug log names the song of an output by [song].
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -32,17 +35,33 @@ class OpenTuneAudioRenderer(
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
     private val output: OutputSink,
-    private val policy: () -> OutputPolicyState = { OutputPolicy.state },
-) : MediaCodecAudioRenderer(context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, output) {
+    private val policy: () -> OutputPolicyState = { OutputPolicy.state }
+) : MediaCodecAudioRenderer(
+    context,
+    codecAdapterFactory,
+    mediaCodecSelector,
+    enableDecoderFallback,
+    eventHandler,
+    eventListener,
+    output
+) {
     private var requestedFloat = false
     private var sourceBits: Int? = null
     private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
 
-    /** The song whose audio the renderer hands to the output now. Written on the thread of the player. */
+    /**
+     * The song whose audio the renderer hands to the output now. Written on the thread of the
+     * player.
+     */
     @Volatile var song: MediaItem? = null
         private set
 
-    override fun onStreamChanged(formats: Array<out Format>, startPositionUs: Long, offsetUs: Long, mediaPeriodId: MediaSource.MediaPeriodId) {
+    override fun onStreamChanged(
+        formats: Array<out Format>,
+        startPositionUs: Long,
+        offsetUs: Long,
+        mediaPeriodId: MediaSource.MediaPeriodId
+    ) {
         songsByOffset[offsetUs] = songOf(mediaPeriodId)
         while (songsByOffset.size > SONGS_KEPT) songsByOffset.remove(songsByOffset.keys.first())
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
@@ -57,15 +76,31 @@ class OpenTuneAudioRenderer(
         val timeline = timeline
         val index = timeline.getIndexOfPeriod(id.periodUid)
         if (index == C.INDEX_UNSET) return null
-        return timeline.getWindow(timeline.getPeriod(index, Timeline.Period()).windowIndex, Timeline.Window()).mediaItem
+        return timeline.getWindow(
+            timeline.getPeriod(index, Timeline.Period()).windowIndex,
+            Timeline.Window()
+        ).mediaItem
     }
 
-    override fun getMediaFormat(format: Format, codecMimeType: String, codecMaxInputSize: Int, codecOperatingRate: Float): MediaFormat {
-        val mediaFormat = super.getMediaFormat(format, codecMimeType, codecMaxInputSize, codecOperatingRate)
-        sourceBits = SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
+    override fun getMediaFormat(
+        format: Format,
+        codecMimeType: String,
+        codecMaxInputSize: Int,
+        codecOperatingRate: Float
+    ): MediaFormat {
+        val mediaFormat = super.getMediaFormat(
+            format,
+            codecMimeType,
+            codecMaxInputSize,
+            codecOperatingRate
+        )
+        sourceBits =
+            SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
         val needed = (sourceBits ?: 0) > 16
         if (!(needed && policy().floatAllowed)) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
-        requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) && mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) == android.media.AudioFormat.ENCODING_PCM_FLOAT
+        requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+            mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) ==
+            android.media.AudioFormat.ENCODING_PCM_FLOAT
         return mediaFormat
     }
 

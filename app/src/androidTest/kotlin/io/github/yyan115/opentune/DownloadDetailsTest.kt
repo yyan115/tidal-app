@@ -1,7 +1,13 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,32 +26,68 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DownloadDetailsTest {
     @get:Rule val compose = createComposeRule()
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
-    private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac").use { it.readBytes() }
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
+    private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open(
+        "night-walk.flac"
+    ).use { it.readBytes() }
 
-    private fun textOf(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
+    private fun textOf(tag: String) = compose.onNodeWithTag(
+        tag
+    ).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 
     @Test fun aDownloadShowsItsFileAndItsPlace() {
         val bytes = audio
         app.settings.update { it.copy(downloadFolder = "") }
-        val stored = runBlocking { app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") { it.write(bytes) } }
+        val stored = runBlocking {
+            app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") {
+                it.write(bytes)
+            }
+        }
         try {
-            val track = Track("2300001", "Night Walk", "Artist", "Album", durationMs = 30_000, localUri = stored.uri.toString(), quality = "FLAC")
-            compose.setContent { OpenTuneTheme("dark") { SourceDetailsSheet("FLAC · 16-bit · 44.1 kHz", track, null) { } } }
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("source-location").fetchSemanticsNodes().isNotEmpty() }
+            val track = Track(
+                "2300001",
+                "Night Walk",
+                "Artist",
+                "Album",
+                durationMs = 30_000,
+                localUri = stored.uri.toString(),
+                quality = "FLAC"
+            )
+            compose.setContent {
+                OpenTuneTheme("dark") {
+                    SourceDetailsSheet("FLAC · 16-bit · 44.1 kHz", track, null) { }
+                }
+            }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("source-location").fetchSemanticsNodes().isNotEmpty()
+            }
             assertEquals("Internal storage › Music › OpenTune", textOf("source-location"))
             assertTrue(textOf("source-file").startsWith("OpenTune details test - Night Walk"))
             compose.onAllNodesWithTag("source-folder").assertCountEquals(0)
             assertEquals("Downloaded", textOf("source-origin"))
             compose.onNodeWithText("Audio details").assertIsDisplayed()
             compose.onAllNodesWithText("Done").assertCountEquals(0)
-            compose.onAllNodesWithText("Android and connected audio devices may output a different format").assertCountEquals(0)
+            compose.onAllNodesWithText(
+                "Android and connected audio devices may output a different format"
+            ).assertCountEquals(0)
             compose.onNodeWithTag("source-size").assertExists()
-        } finally { app.downloadFiles.delete(stored.uri) }
+        } finally {
+            app.downloadFiles.delete(stored.uri)
+        }
     }
 
     @Test fun aDownloadOfAnEarlierVersionHasNoPlaceToShow() {
-        val track = Track("2300002", "Old", "Artist", "Album", durationMs = 30_000, localUri = "opentune-offline://2300002", quality = "FLAC")
+        val track = Track(
+            "2300002",
+            "Old",
+            "Artist",
+            "Album",
+            durationMs = 30_000,
+            localUri = "opentune-offline://2300002",
+            quality = "FLAC"
+        )
         compose.setContent { OpenTuneTheme("dark") { SourceDetailsSheet("FLAC", track, null) { } } }
         compose.waitForIdle()
         compose.onAllNodesWithTag("source-location").assertCountEquals(0)

@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The way to the links of TIDAL while TIDAL's own app has them. The two things of Android that it needs are replaced: who has the links, and the pages that open. */
+/**
+ * The way to the links of TIDAL while TIDAL's own app has them. The two things of Android that it
+ * needs are replaced: who has the links, and the pages that open.
+ */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 31)
 class TidalLinksDialogTest {
@@ -28,7 +31,9 @@ class TidalLinksDialogTest {
     private var held = true
 
     private fun show() = compose.setContent {
-        OpenTuneTheme("light") { OptionalPermissions(openPage = { opened += it.data.toString() }, tidalHolds = { held }) }
+        OpenTuneTheme("light") {
+            OptionalPermissions(openPage = { opened += it.data.toString() }, tidalHolds = { held })
+        }
     }
 
     private fun text(id: Int) = compose.activity.getString(id)
@@ -46,7 +51,15 @@ class TidalLinksDialogTest {
     @Test fun theDialogNamesTheControlOfThisVersionOfAndroid() {
         show()
         compose.onNodeWithTag("setup-links").performClick()
-        compose.onNodeWithText(text(if (Build.VERSION.SDK_INT >= 36) R.string.links_owned_text_choice else R.string.links_owned_text_switch)).assertIsDisplayed()
+        compose.onNodeWithText(
+            text(
+                if (Build.VERSION.SDK_INT >= 36) {
+                    R.string.links_owned_text_choice
+                } else {
+                    R.string.links_owned_text_switch
+                }
+            )
+        ).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         compose.runOnIdle { assertEquals("Cancel opens no page", emptyList<String>(), opened) }
     }
@@ -59,7 +72,9 @@ class TidalLinksDialogTest {
         leaveAndComeBack()
         compose.runOnIdle { assertEquals(listOf(tidalPage, ownPage), opened) }
         leaveAndComeBack()
-        compose.runOnIdle { assertEquals("The page opens once", listOf(tidalPage, ownPage), opened) }
+        compose.runOnIdle {
+            assertEquals("The page opens once", listOf(tidalPage, ownPage), opened)
+        }
     }
 
     @Test fun whileTidalStillHasTheLinksNoOtherPageOpens() {

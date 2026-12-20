@@ -13,24 +13,65 @@ class DownloadFolderTest {
     }
 
     @Test fun aFolderOnTheMainStorageShowsItsPath() {
-        assertEquals("Music/Lossless", DownloadFolder.summary("content://com.android.externalstorage.documents/tree/primary%3AMusic%2FLossless", internal, card))
+        assertEquals(
+            "Music/Lossless",
+            DownloadFolder.summary(
+                "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FLossless",
+                internal,
+                card
+            )
+        )
     }
 
     @Test fun aFolderOnACardShowsTheCardAndTheFolder() {
-        assertEquals("Memory card · Audio/Downloads", DownloadFolder.summary("content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AAudio%2FDownloads", internal, card))
+        assertEquals(
+            "Memory card · Audio/Downloads",
+            DownloadFolder.summary(
+                "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3AAudio%2FDownloads",
+                internal,
+                card
+            )
+        )
     }
 
     @Test fun theTopOfAVolumeShowsTheNameOfTheVolume() {
-        assertEquals("Internal storage", DownloadFolder.summary("content://com.android.externalstorage.documents/tree/primary%3A", internal, card))
-        assertEquals("Memory card", DownloadFolder.summary("content://com.android.externalstorage.documents/tree/1A2B-3C4D%3A", internal, card))
+        assertEquals(
+            "Internal storage",
+            DownloadFolder.summary(
+                "content://com.android.externalstorage.documents/tree/primary%3A",
+                internal,
+                card
+            )
+        )
+        assertEquals(
+            "Memory card",
+            DownloadFolder.summary(
+                "content://com.android.externalstorage.documents/tree/1A2B-3C4D%3A",
+                internal,
+                card
+            )
+        )
     }
 
     @Test fun aFolderOfAnotherProviderShowsItsName() {
-        assertEquals("Chosen folder", DownloadFolder.summary("content://com.example.documents/tree/abc", internal, card, other = "Chosen folder"))
+        assertEquals(
+            "Chosen folder",
+            DownloadFolder.summary(
+                "content://com.example.documents/tree/abc",
+                internal,
+                card,
+                other = "Chosen folder"
+            )
+        )
     }
 
     @Test fun aFolderIsChosenWhenTheSettingHoldsAnAddress() {
         assertEquals(true, DownloadFolder.isDefault(""))
-        assertEquals(false, DownloadFolder.isDefault("content://com.android.externalstorage.documents/tree/primary%3AMusic"))
+        assertEquals(
+            false,
+            DownloadFolder.isDefault(
+                "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+            )
+        )
     }
 }

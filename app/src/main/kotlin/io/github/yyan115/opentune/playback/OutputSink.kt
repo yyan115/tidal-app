@@ -3,8 +3,8 @@ package io.github.yyan115.opentune.playback
 import android.media.AudioDeviceInfo
 import androidx.annotation.RequiresApi
 import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.AuxEffectInfo
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.Clock
@@ -20,17 +20,22 @@ import java.nio.ByteOrder
 /**
  * The audio output of the player. It holds two outputs and uses one of them for each stream.
  *
- * [integer] sends 16-bit samples, which every phone takes and which is all that a song of 16 bits or less needs. It is the output of 0.7.0.
- * [float] sends floating point samples, which keep the full depth of 24-bit audio. Only a song of more than 16 bits uses it, and only on a phone
- * that passed the check below. On a bit-perfect connection the output below it writes the samples as whole numbers of the device. The output is
- * chosen when a stream is configured, so a change applies from the next stream.
+ * [integer] sends 16-bit samples, which every phone takes and which is all that a song of 16 bits
+ * or less needs. It is the output of 0.7.0. [float] sends floating point samples, which keep the
+ * full depth of 24-bit audio. Only a song of more than 16 bits uses it, and only on a phone that
+ * passed the check below. On a bit-perfect connection the output below it writes the samples as
+ * whole numbers of the device. The output is chosen when a stream is configured, so a change
+ * applies from the next stream.
  *
- * A decoder that is asked for float samples may return them without saying so, and the player then reads every sample as two. The first buffers
- * of such a stream are therefore held back and checked by a [StreamGuard] before anything reaches the speaker. When they do not fit, nothing is
- * played, the phone is marked in [policy], and the player starts the song again without asking for float samples.
+ * A decoder that is asked for float samples may return them without saying so, and the player then
+ * reads every sample as two. The first buffers of such a stream are therefore held back and checked
+ * by a [StreamGuard] before anything reaches the speaker. When they do not fit, nothing is played,
+ * the phone is marked in [policy], and the player starts the song again without asking for float
+ * samples.
  *
- * Every buffer is copied before the output below gets it. The memory of a buffer belongs to the decoder, which takes it back when it is flushed, as after
- * a damaged frame. An output that still held the rest of such a buffer read memory that was gone, and the app crashed.
+ * Every buffer is copied before the output below gets it. The memory of a buffer belongs to the
+ * decoder, which takes it back when it is flushed, as after a damaged frame. An output that still
+ * held the rest of such a buffer read memory that was gone, and the app crashed.
  *
  * The output also lets the visualizer see the audio that arrives.
  */
@@ -39,20 +44,36 @@ class OutputSink(
     private val float: AudioSink,
     private val integer: AudioSink,
     private val policy: OutputPolicyState = OutputPolicy.state,
-    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
+    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> }
 ) : AudioSink {
     private val tap = SpectrumTap()
     private var current: AudioSink = integer
     private var playing = false
-    // The renderer says before it configures a stream whether it asked the decoder for float samples.
+
+    // The renderer says before it configures a stream whether it asked the decoder for float
+    // samples.
     @Volatile private var floatExpected = false
     private var guard: StreamGuard? = null
-    // Copies of buffers that wait for the verdict of the guard, or for the output to take them. The time jumps before a buffer with [jump].
-    private class Held(val data: ByteBuffer, val presentationUs: Long, val accessUnits: Int, val jump: Boolean) { var seen = false }
+
+    // Copies of buffers that wait for the verdict of the guard, or for the output to take them. The
+    // time jumps before a buffer with [jump].
+    private class Held(
+        val data: ByteBuffer,
+        val presentationUs: Long,
+        val accessUnits: Int,
+        val jump: Boolean
+    ) {
+        var seen = false
+    }
     private val held = ArrayDeque<Held>()
     private var jump = false
+
     // The next stream, while the output still has to take or to play the one before it.
-    private class Waiting(val config: AudioSink.AudioSinkConfig, val floatExpected: Boolean, val sourceBits: Int?)
+    private class Waiting(
+        val config: AudioSink.AudioSinkConfig,
+        val floatExpected: Boolean,
+        val sourceBits: Int?
+    )
     private var waiting: Waiting? = null
     private var verdict: StreamGuard.Verdict = StreamGuard.Verdict.Ok
     private var dropping = false
@@ -60,24 +81,40 @@ class OutputSink(
 
     @Volatile private var sourceBits: Int? = null
 
-    fun expectFloat(value: Boolean) { floatExpected = value }
+    fun expectFloat(value: Boolean) {
+        floatExpected = value
+    }
 
     /** The depth of the file or stream that the renderer reads next, when its format says it. */
-    fun expectSourceBits(bits: Int?) { sourceBits = bits }
+    fun expectSourceBits(bits: Int?) {
+        sourceBits = bits
+    }
 
-    private fun outputFor(stream: Waiting) = if (policy.floatAllowed && (stream.floatExpected || highResolution(stream.config.format.pcmEncoding))) float else integer
+    private fun outputFor(stream: Waiting) = if (policy.floatAllowed &&
+        (stream.floatExpected || highResolution(stream.config.format.pcmEncoding))
+    ) {
+        float
+    } else {
+        integer
+    }
 
     /**
-     * The player configures the next stream once it handed over the last buffer of the one before. A part of that buffer can still be held here, and the
-     * other output can still play. The next stream then waits for both, so that no song loses its end.
+     * The player configures the next stream once it handed over the last buffer of the one before.
+     * A part of that buffer can still be held here, and the other output can still play. The next
+     * stream then waits for both, so that no song loses its end.
      */
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val stream = Waiting(audioSinkConfig, floatExpected, sourceBits)
         waiting = stream
-        if (held.isEmpty() && (outputFor(stream) === current || !current.hasPendingData())) startWaiting()
+        if (held.isEmpty() && (outputFor(stream) === current || !current.hasPendingData())) {
+            startWaiting()
+        }
     }
 
-    /** Starts the stream that waits. False while the output has to take or to play what came before it. */
+    /**
+     * Starts the stream that waits. False while the output has to take or to play what came before
+     * it.
+     */
     private fun startWaiting(): Boolean {
         val stream = waiting ?: return true
         if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
@@ -95,7 +132,15 @@ class OutputSink(
         waiting = null
         val format = stream.config.format
         dropping = false
-        guard = if (stream.floatExpected && current === float) StreamGuard(frameBytes(format), format.sampleRate, format.pcmEncoding == C.ENCODING_PCM_FLOAT) else null
+        guard = if (stream.floatExpected && current === float) {
+            StreamGuard(
+                frameBytes(format),
+                format.sampleRate,
+                format.pcmEncoding == C.ENCODING_PCM_FLOAT
+            )
+        } else {
+            null
+        }
         verdict = if (guard == null) StreamGuard.Verdict.Ok else StreamGuard.Verdict.Pending
         tap.configure(format)
         configured(stream.sourceBits, format.pcmEncoding)
@@ -103,14 +148,32 @@ class OutputSink(
         return true
     }
 
-    /** [startWaiting] where the player expects no error of a configuration, but one of an output that does not open. */
-    private fun startWaitingWithData(): Boolean = try { startWaiting() } catch (error: AudioSink.ConfigurationException) {
-        throw AudioSink.InitializationException(error.message ?: "The output does not take the format.", 0, error.format, false, error)
+    /**
+     * [startWaiting] where the player expects no error of a configuration, but one of an output
+     * that does not open.
+     */
+    private fun startWaitingWithData(): Boolean = try {
+        startWaiting()
+    } catch (error: AudioSink.ConfigurationException) {
+        throw AudioSink.InitializationException(
+            error.message ?: "The output does not take the format.",
+            0,
+            error.format,
+            false,
+            error
+        )
     }
 
-    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+    override fun handleBuffer(
+        buffer: ByteBuffer,
+        presentationTimeUs: Long,
+        encodedAccessUnitCount: Int
+    ): Boolean {
         if (!startWaitingWithData()) return false
-        if (dropping) { buffer.position(buffer.limit()); return true }
+        if (dropping) {
+            buffer.position(buffer.limit())
+            return true
+        }
         val checking = guard
         if (checking != null && verdict == StreamGuard.Verdict.Pending) {
             val copy = hold(buffer, presentationTimeUs, encodedAccessUnitCount)
@@ -124,37 +187,61 @@ class OutputSink(
         return true
     }
 
-    /** Takes the whole buffer over as a copy, in the little-endian order that the output accepts. */
-    private fun hold(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): ByteBuffer {
+    /**
+     * Takes the whole buffer over as a copy, in the little-endian order that the output accepts.
+     */
+    private fun hold(
+        buffer: ByteBuffer,
+        presentationTimeUs: Long,
+        encodedAccessUnitCount: Int
+    ): ByteBuffer {
         val size = buffer.remaining()
-        val copy = (spare?.takeIf { it.capacity() >= size } ?: ByteBuffer.allocateDirect(size)).also { spare = null }
-        copy.clear(); copy.order(ByteOrder.LITTLE_ENDIAN); copy.put(buffer.duplicate()); copy.flip()
+        val copy = (
+            spare?.takeIf { it.capacity() >= size } ?: ByteBuffer.allocateDirect(size)
+            ).also { spare = null }
+        copy.clear()
+        copy.order(ByteOrder.LITTLE_ENDIAN)
+        copy.put(buffer.duplicate())
+        copy.flip()
         buffer.position(buffer.limit())
         held += Held(copy, presentationTimeUs, encodedAccessUnitCount, jump)
         jump = false
         return copy
     }
+
     // The memory of the copy that was played last, for the next one.
     private var spare: ByteBuffer? = null
 
     private fun decide(next: StreamGuard.Verdict) {
         verdict = next
         when (next) {
-            is StreamGuard.Verdict.Mismatch -> { held.clear(); dropping = true; policy.block(next.reason) }
+            is StreamGuard.Verdict.Mismatch -> {
+                held.clear()
+                dropping = true
+                policy.block(next.reason)
+            }
+
             StreamGuard.Verdict.Ok -> deliverHeld()
+
             StreamGuard.Verdict.Pending -> {}
         }
     }
 
-    /** Gives the held buffers to the output in order. False when the output cannot take one of them yet. */
+    /**
+     * Gives the held buffers to the output in order. False when the output cannot take one of them
+     * yet.
+     */
     private fun deliverHeld(): Boolean {
         while (held.isNotEmpty()) {
             val next = held.first()
             if (!next.seen) {
                 if (next.jump) current.handleDiscontinuity()
-                tap.accept(next.data); next.seen = true
+                tap.accept(next.data)
+                next.seen = true
             }
-            if (!current.handleBuffer(next.data, next.presentationUs, next.accessUnits)) return false
+            if (!current.handleBuffer(next.data, next.presentationUs, next.accessUnits)) {
+                return false
+            }
             held.removeFirst()
             spare = next.data
         }
@@ -167,27 +254,53 @@ class OutputSink(
         return FloatArray(minOf(view.remaining(), SAMPLES_TO_CHECK)).also { view.get(it) }
     }
 
-    override fun play() { playing = true; current.play() }
-    override fun pause() { playing = false; current.pause() }
+    override fun play() {
+        playing = true
+        current.play()
+    }
+    override fun pause() {
+        playing = false
+        current.pause()
+    }
     override fun flush() {
-        held.clear(); dropping = false; jump = false
-        // Nothing is left of the stream before the one that waits, so its guard has nothing to decide.
-        if (waiting != null) { guard = null; verdict = StreamGuard.Verdict.Ok }
-        // A seek moves the time of the buffers. What the guard saw before it cannot be compared with what comes after.
+        held.clear()
+        dropping = false
+        jump = false
+        // Nothing is left of the stream before the one that waits, so its guard has nothing to
+        // decide.
+        if (waiting != null) {
+            guard = null
+            verdict = StreamGuard.Verdict.Ok
+        }
+        // A seek moves the time of the buffers. What the guard saw before it cannot be compared
+        // with what comes after.
         guard?.discontinuity()
         outputs.forEach { it.flush() }
     }
-    override fun reset() { held.clear(); dropping = false; jump = false; waiting = null; guard = null; verdict = StreamGuard.Verdict.Ok; outputs.forEach { it.reset() } }
-    override fun release() { outputs.forEach { it.release() } }
+    override fun reset() {
+        held.clear()
+        dropping = false
+        jump = false
+        waiting = null
+        guard = null
+        verdict = StreamGuard.Verdict.Ok
+        outputs.forEach { it.reset() }
+    }
+    override fun release() {
+        outputs.forEach { it.release() }
+    }
 
-    // What the renderer asks before it configures a stream is answered by the output that the stream will use.
-    // A phone that failed the check says that it takes no float samples, so that the decoder is not asked for them.
+    // What the renderer asks before it configures a stream is answered by the output that the
+    // stream will use. A phone that failed the check says that it takes no float samples, so that
+    // the decoder is not asked for them.
     override fun supportsFormat(format: Format) = answerFor(format).supportsFormat(format)
     override fun getFormatSupport(format: Format) = answerFor(format).getFormatSupport(format)
-    override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport = answerFor(format).getFormatOffloadSupport(format)
+    override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport =
+        answerFor(format).getFormatOffloadSupport(format)
     private fun answerFor(format: Format) = if (policy.floatAllowed) float else integer
 
-    override fun getCurrentPositionUs(sourceEnded: Boolean) = current.getCurrentPositionUs(sourceEnded)
+    override fun getCurrentPositionUs(sourceEnded: Boolean) =
+        current.getCurrentPositionUs(sourceEnded)
     override fun handleDiscontinuity() {
         guard?.discontinuity()
         // The jump is before the next buffer. What is held comes before it.
@@ -197,11 +310,18 @@ class OutputSink(
         // A short stream ends before the guard decided. Without proof of a fault it plays.
         try {
             if (!startWaitingWithData()) return
-            if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
+            if (verdict == StreamGuard.Verdict.Pending) {
+                decide(guard?.end() ?: StreamGuard.Verdict.Ok)
+            }
             deliverHeld()
         } catch (error: AudioSink.InitializationException) {
-            // The player expects only a failed write at the end of a stream, and an output can open this late for a short one.
-            throw AudioSink.WriteException(error.audioTrackState, error.format, error.isRecoverable).apply { initCause(error) }
+            // The player expects only a failed write at the end of a stream, and an output can open
+            // this late for a short one.
+            throw AudioSink.WriteException(
+                error.audioTrackState,
+                error.format,
+                error.isRecoverable
+            ).apply { initCause(error) }
         }
         if (held.isEmpty()) current.playToEndOfStream()
     }
@@ -214,47 +334,71 @@ class OutputSink(
     override fun getAudioTrackBufferSizeUs() = current.audioTrackBufferSizeUs
 
     // Every setting goes to both outputs, so that either one is ready when a stream uses it.
-    override fun setListener(listener: AudioSink.Listener) { val reporting = OutputReport(listener); outputs.forEach { it.setListener(reporting) } }
+    override fun setListener(listener: AudioSink.Listener) {
+        val reporting = OutputReport(listener)
+        outputs.forEach { it.setListener(reporting) }
+    }
     override fun setPlayerId(playerId: PlayerId?) = outputs.forEach { it.setPlayerId(playerId) }
     override fun setClock(clock: Clock) = outputs.forEach { it.setClock(clock) }
-    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) = outputs.forEach { it.setPlaybackParameters(playbackParameters) }
-    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) = outputs.forEach { it.setSkipSilenceEnabled(skipSilenceEnabled) }
-    override fun setAudioAttributes(audioAttributes: AudioAttributes) = outputs.forEach { it.setAudioAttributes(audioAttributes) }
-    override fun setAudioSessionId(audioSessionId: Int) = outputs.forEach { it.setAudioSessionId(audioSessionId) }
-    override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) = outputs.forEach { it.setAuxEffectInfo(auxEffectInfo) }
-    override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) = outputs.forEach { it.setPreferredDevice(audioDeviceInfo) }
-    override fun setVirtualDeviceId(virtualDeviceId: Int) = outputs.forEach { it.setVirtualDeviceId(virtualDeviceId) }
-    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) = outputs.forEach { it.setOutputStreamOffsetUs(outputStreamOffsetUs) }
+    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) =
+        outputs.forEach { it.setPlaybackParameters(playbackParameters) }
+    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) =
+        outputs.forEach { it.setSkipSilenceEnabled(skipSilenceEnabled) }
+    override fun setAudioAttributes(audioAttributes: AudioAttributes) =
+        outputs.forEach { it.setAudioAttributes(audioAttributes) }
+    override fun setAudioSessionId(audioSessionId: Int) =
+        outputs.forEach { it.setAudioSessionId(audioSessionId) }
+    override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) =
+        outputs.forEach { it.setAuxEffectInfo(auxEffectInfo) }
+    override fun setPreferredDevice(audioDeviceInfo: AudioDeviceInfo?) =
+        outputs.forEach { it.setPreferredDevice(audioDeviceInfo) }
+    override fun setVirtualDeviceId(virtualDeviceId: Int) =
+        outputs.forEach { it.setVirtualDeviceId(virtualDeviceId) }
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) =
+        outputs.forEach { it.setOutputStreamOffsetUs(outputStreamOffsetUs) }
     override fun enableTunnelingV21() = outputs.forEach { it.enableTunnelingV21() }
     override fun disableTunneling() = outputs.forEach { it.disableTunneling() }
+
     @RequiresApi(29)
-    override fun setOffloadMode(offloadMode: Int) = outputs.forEach { it.setOffloadMode(offloadMode) }
+    override fun setOffloadMode(offloadMode: Int) =
+        outputs.forEach { it.setOffloadMode(offloadMode) }
+
     @RequiresApi(29)
-    override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) = outputs.forEach { it.setOffloadDelayPadding(delayInFrames, paddingInFrames) }
-    override fun setAudioOutputProvider(audioOutputProvider: AudioOutputProvider) = outputs.forEach { it.setAudioOutputProvider(audioOutputProvider) }
+    override fun setOffloadDelayPadding(delayInFrames: Int, paddingInFrames: Int) =
+        outputs.forEach { it.setOffloadDelayPadding(delayInFrames, paddingInFrames) }
+    override fun setAudioOutputProvider(audioOutputProvider: AudioOutputProvider) =
+        outputs.forEach { it.setAudioOutputProvider(audioOutputProvider) }
     override fun setVolume(volume: Float) = outputs.forEach { it.setVolume(volume) }
 
     private companion object {
         const val SAMPLES_TO_CHECK = 512
-        fun highResolution(encoding: Int) = encoding == C.ENCODING_PCM_24BIT || encoding == C.ENCODING_PCM_32BIT || encoding == C.ENCODING_PCM_FLOAT ||
-            encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN || encoding == C.ENCODING_PCM_32BIT_BIG_ENDIAN
+        fun highResolution(encoding: Int) =
+            encoding == C.ENCODING_PCM_24BIT || encoding == C.ENCODING_PCM_32BIT ||
+                encoding == C.ENCODING_PCM_FLOAT || encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN ||
+                encoding == C.ENCODING_PCM_32BIT_BIG_ENDIAN
         fun bytesPerSample(encoding: Int) = when (encoding) {
             C.ENCODING_PCM_8BIT -> 1
             C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 3
             C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 4
             else -> 2
         }
-        fun frameBytes(format: Format) = format.channelCount.coerceAtLeast(1) * bytesPerSample(format.pcmEncoding)
+        fun frameBytes(format: Format) =
+            format.channelCount.coerceAtLeast(1) * bytesPerSample(format.pcmEncoding)
     }
 }
 
-/** Passes every event of the output on to [next] and records the format of each output that opens. */
+/**
+ * Passes every event of the output on to [next] and records the format of each output that opens.
+ */
 @UnstableApi
 private class OutputReport(private val next: AudioSink.Listener) : AudioSink.Listener {
     override fun onPositionDiscontinuity() = next.onPositionDiscontinuity()
-    override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) = next.onPositionAdvancing(playoutStartSystemTimeMs)
-    override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) = next.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
-    override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) = next.onSkipSilenceEnabledChanged(skipSilenceEnabled)
+    override fun onPositionAdvancing(playoutStartSystemTimeMs: Long) =
+        next.onPositionAdvancing(playoutStartSystemTimeMs)
+    override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) =
+        next.onUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+    override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) =
+        next.onSkipSilenceEnabledChanged(skipSilenceEnabled)
     override fun onOffloadBufferEmptying() = next.onOffloadBufferEmptying()
     override fun onOffloadBufferFull() = next.onOffloadBufferFull()
     override fun onAudioSinkError(audioSinkError: Exception) = next.onAudioSinkError(audioSinkError)
@@ -263,7 +407,9 @@ private class OutputReport(private val next: AudioSink.Listener) : AudioSink.Lis
         OutputFormat.record(audioTrackConfig.encoding, audioTrackConfig.sampleRate)
         next.onAudioTrackInitialized(audioTrackConfig)
     }
-    override fun onAudioTrackReleased(audioTrackConfig: AudioSink.AudioTrackConfig) = next.onAudioTrackReleased(audioTrackConfig)
+    override fun onAudioTrackReleased(audioTrackConfig: AudioSink.AudioTrackConfig) =
+        next.onAudioTrackReleased(audioTrackConfig)
     override fun onSilenceSkipped() = next.onSilenceSkipped()
-    override fun onAudioSessionIdChanged(audioSessionId: Int) = next.onAudioSessionIdChanged(audioSessionId)
+    override fun onAudioSessionIdChanged(audioSessionId: Int) =
+        next.onAudioSessionIdChanged(audioSessionId)
 }

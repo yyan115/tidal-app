@@ -9,7 +9,7 @@ data class Lyrics(
     val lines: List<LyricLine>,
     val plain: String,
     val provider: String = "",
-    val rightToLeft: Boolean = false,
+    val rightToLeft: Boolean = false
 ) {
     val synced get() = lines.isNotEmpty()
     val isEmpty get() = lines.isEmpty() && plain.isBlank()
@@ -22,7 +22,12 @@ data class Lyrics(
         var found = -1
         while (low <= high) {
             val middle = (low + high) ushr 1
-            if (lines[middle].timeMs <= positionMs) { found = middle; low = middle + 1 } else high = middle - 1
+            if (lines[middle].timeMs <= positionMs) {
+                found = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
         }
         return found
     }
@@ -34,11 +39,18 @@ object LyricsParser {
     fun parse(json: JSONObject): Lyrics {
         val lines = parseLrc(json.optString("subtitles").takeIf { it != "null" }.orEmpty())
         val plain = json.optString("lyrics").takeIf { it != "null" }.orEmpty().trim()
-        return Lyrics(lines, plain.ifBlank { lines.joinToString("\n") { it.text } },
-            json.optString("lyricsProvider").takeIf { it != "null" }.orEmpty(), json.optBoolean("isRightToLeft"))
+        return Lyrics(
+            lines,
+            plain.ifBlank { lines.joinToString("\n") { it.text } },
+            json.optString("lyricsProvider").takeIf { it != "null" }.orEmpty(),
+            json.optBoolean("isRightToLeft")
+        )
     }
 
-    /** Parses LRC text. A line may carry several timestamps. Metadata tags such as [ar:Name] are ignored. */
+    /**
+     * Parses LRC text. A line may carry several timestamps. Metadata tags such as [ar:Name] are
+     * ignored.
+     */
     fun parseLrc(text: String): List<LyricLine> {
         val result = mutableListOf<LyricLine>()
         for (raw in text.lineSequence()) {
@@ -49,7 +61,12 @@ object LyricsParser {
                 val minutes = match.groupValues[1].toLong()
                 val seconds = match.groupValues[2].toLong()
                 val fraction = match.groupValues[3]
-                val millis = when (fraction.length) { 0 -> 0L; 1 -> fraction.toLong() * 100; 2 -> fraction.toLong() * 10; else -> fraction.take(3).toLong() }
+                val millis = when (fraction.length) {
+                    0 -> 0L
+                    1 -> fraction.toLong() * 100
+                    2 -> fraction.toLong() * 10
+                    else -> fraction.take(3).toLong()
+                }
                 result.add(LyricLine(minutes * 60_000 + seconds * 1000 + millis, content))
             }
         }
@@ -68,24 +85,46 @@ object CreditsParser {
             val people = entry.optJSONArray("contributors")?.let { list ->
                 (0 until list.length()).mapNotNull { position ->
                     list.optJSONObject(position)?.let { person ->
-                        person.optString("name").takeIf(String::isNotBlank)?.let { Contributor(it, person.opt("id")?.toString()?.takeIf { id -> id != "null" }.orEmpty()) }
+                        person.optString("name").takeIf(String::isNotBlank)?.let {
+                            Contributor(
+                                it,
+                                person.opt("id")?.toString()?.takeIf { id ->
+                                    id != "null"
+                                }.orEmpty()
+                            )
+                        }
                     }
                 }
             }.orEmpty()
-            entry.optString("type").takeIf { it.isNotBlank() && people.isNotEmpty() }?.let { Credit(it, people) }
+            entry.optString("type").takeIf {
+                it.isNotBlank() && people.isNotEmpty()
+            }?.let { Credit(it, people) }
         }
     }
 }
 
 object LyricsCodec {
     fun encode(lyrics: Lyrics): String = JSONObject().apply {
-        put("plain", lyrics.plain); put("provider", lyrics.provider); put("rtl", lyrics.rightToLeft)
-        put("lines", org.json.JSONArray().apply { lyrics.lines.forEach { put(org.json.JSONArray().put(it.timeMs).put(it.text)) } })
+        put("plain", lyrics.plain)
+        put("provider", lyrics.provider)
+        put("rtl", lyrics.rightToLeft)
+        put(
+            "lines",
+            org.json.JSONArray().apply {
+                lyrics.lines.forEach { put(org.json.JSONArray().put(it.timeMs).put(it.text)) }
+            }
+        )
     }.toString()
 
     fun decode(value: String): Lyrics = JSONObject(value).let { json ->
         val array = json.optJSONArray("lines")
-        val lines = if (array == null) emptyList() else (0 until array.length()).map { index -> array.getJSONArray(index).let { LyricLine(it.getLong(0), it.getString(1)) } }
+        val lines = if (array == null) {
+            emptyList()
+        } else {
+            (0 until array.length()).map { index ->
+                array.getJSONArray(index).let { LyricLine(it.getLong(0), it.getString(1)) }
+            }
+        }
         Lyrics(lines, json.optString("plain"), json.optString("provider"), json.optBoolean("rtl"))
     }
 }

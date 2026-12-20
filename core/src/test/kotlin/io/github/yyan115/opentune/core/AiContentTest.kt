@@ -12,13 +12,18 @@ class AiContentTest {
     private val machine = Track("2", "Machine song", "Artist", ai = true)
     private val album = Release("a1", "Human album", "Artist")
     private val machineAlbum = Release("a2", "Machine album", "Artist", ai = true)
-    private fun songs(marks: String) = marks.mapIndexed { index, mark -> Track("$index", "Song $index", "Artist", ai = mark == 'm') }
+    private fun songs(marks: String) = marks.mapIndexed { index, mark ->
+        Track("$index", "Song $index", "Artist", ai = mark == 'm')
+    }
 
     @Test fun nothingIsBlockedWhileAiContentIsAllowed() {
         assertFalse(AiContent.blocked(machine, allowed = true))
         assertFalse(AiContent.blocked(human, allowed = true))
         assertFalse(AiContent.blocked(machineAlbum, allowed = true))
-        assertEquals(listOf(human, machine), AiContent.playable(listOf(human, machine), allowed = true))
+        assertEquals(
+            listOf(human, machine),
+            AiContent.playable(listOf(human, machine), allowed = true)
+        )
     }
 
     @Test fun onlyWhatIsMarkedIsBlockedWhileAiContentIsNotAllowed() {
@@ -38,15 +43,27 @@ class AiContentTest {
         val list = songs("hmhm")
         assertEquals(1, AiContent.startIndex(list, 1, allowed = true))
         assertEquals(3, AiContent.startIndex(list, 3, allowed = true))
-        assertEquals("A position after the end is the last track", 3, AiContent.startIndex(list, 9, allowed = true))
-        assertEquals("A position before the start is the first track", 0, AiContent.startIndex(list, -2, allowed = true))
+        assertEquals(
+            "A position after the end is the last track",
+            3,
+            AiContent.startIndex(list, 9, allowed = true)
+        )
+        assertEquals(
+            "A position before the start is the first track",
+            0,
+            AiContent.startIndex(list, -2, allowed = true)
+        )
         assertNull(AiContent.startIndex(emptyList(), 0, allowed = true))
     }
 
     @Test fun aQueueStartsAtTheChosenTrackAmongThePlayableOnes() {
         val list = songs("hmhmh")
         assertEquals(0, AiContent.startIndex(list, 0, allowed = false))
-        assertEquals("The third track is the second one that may play", 1, AiContent.startIndex(list, 2, allowed = false))
+        assertEquals(
+            "The third track is the second one that may play",
+            1,
+            AiContent.startIndex(list, 2, allowed = false)
+        )
         assertEquals(2, AiContent.startIndex(list, 4, allowed = false))
     }
 
@@ -64,21 +81,52 @@ class AiContentTest {
     }
 
     @Test fun theMarkOfTidalIsReadForTracksAndAlbums() {
-        assertTrue(JsonCodec.track(JSONObject("""{"id":5,"title":"T","ai":true,"artists":[{"name":"A"}]}""")).ai)
-        assertFalse(JsonCodec.track(JSONObject("""{"id":5,"title":"T","ai":false,"artists":[{"name":"A"}]}""")).ai)
-        assertFalse("A track without the field is not marked", JsonCodec.track(JSONObject("""{"id":5,"title":"T","artists":[{"name":"A"}]}""")).ai)
-        assertTrue(JsonCodec.release(JSONObject("""{"id":7,"title":"Album","ai":true}"""), ReleaseType.ALBUM).ai)
+        assertTrue(
+            JsonCodec.track(
+                JSONObject("""{"id":5,"title":"T","ai":true,"artists":[{"name":"A"}]}""")
+            ).ai
+        )
+        assertFalse(
+            JsonCodec.track(
+                JSONObject("""{"id":5,"title":"T","ai":false,"artists":[{"name":"A"}]}""")
+            ).ai
+        )
+        assertFalse(
+            "A track without the field is not marked",
+            JsonCodec.track(JSONObject("""{"id":5,"title":"T","artists":[{"name":"A"}]}""")).ai
+        )
+        assertTrue(
+            JsonCodec.release(
+                JSONObject("""{"id":7,"title":"Album","ai":true}"""),
+                ReleaseType.ALBUM
+            ).ai
+        )
     }
 
     @Test fun onlyAlbumsAndTracksCarryTheMark() {
-        assertFalse(JsonCodec.release(JSONObject("""{"uuid":"p","title":"Playlist","ai":true}"""), ReleaseType.PLAYLIST).ai)
-        assertFalse(JsonCodec.release(JSONObject("""{"id":9,"name":"Artist","ai":true}"""), ReleaseType.ARTIST).ai)
+        assertFalse(
+            JsonCodec.release(
+                JSONObject("""{"uuid":"p","title":"Playlist","ai":true}"""),
+                ReleaseType.PLAYLIST
+            ).ai
+        )
+        assertFalse(
+            JsonCodec.release(
+                JSONObject("""{"id":9,"name":"Artist","ai":true}"""),
+                ReleaseType.ARTIST
+            ).ai
+        )
     }
 
     @Test fun theMarkSurvivesASavedCopy() {
         assertTrue(JsonCodec.decodeTrack(JsonCodec.encodeTrack(machine)).ai)
         assertFalse(JsonCodec.decodeTrack(JsonCodec.encodeTrack(human)).ai)
         assertTrue(JsonCodec.decodeRelease(JsonCodec.encodeRelease(machineAlbum)).ai)
-        assertFalse("A copy that was saved before the mark existed reads as not marked", JsonCodec.decodeTrack(JSONObject(JsonCodec.encodeTrack(human).toString()).apply { remove("ai") }).ai)
+        assertFalse(
+            "A copy that was saved before the mark existed reads as not marked",
+            JsonCodec.decodeTrack(
+                JSONObject(JsonCodec.encodeTrack(human).toString()).apply { remove("ai") }
+            ).ai
+        )
     }
 }

@@ -6,12 +6,17 @@ import org.junit.Test
 
 /** The mixes of TIDAL, in the shape that TIDAL sends them in a row of the For You page. */
 class MixRowTest {
-    private fun mix(id: String, title: String, subtitle: String) = """{"id":"$id","title":"$title","subTitle":"$subtitle","shortSubtitle":"Created by TIDAL",
+    private fun mix(id: String, title: String, subtitle: String) =
+        """{"id":"$id","title":"$title","subTitle":"$subtitle","shortSubtitle":"Created by TIDAL",
         "mixType":"DAILY_MIX","images":{"MEDIUM":{"url":"https://resources.tidal.com/images/$id/640x640.jpg"}}}"""
 
-    private val page = JSONObject("""{"title":"For you","rows":[{"modules":[{"id":"m","type":"MIX_LIST","title":"Custom mixes",
+    private val page = JSONObject(
+        """{"title":"For you","rows":[{"modules":[{"id":"m","type":"MIX_LIST","title":"Custom mixes",
         "pagedList":{"dataApiPath":"pages/data/mixes","limit":6,"offset":0,"totalNumberOfItems":8,"items":[
-        ${(1..6).joinToString(",") { mix("mix$it", "My Mix $it", "Artist $it, Artist ${it + 10} and more") }}]}}]}]}""")
+        ${(1..6).joinToString(",") {
+            mix("mix$it", "My Mix $it", "Artist $it, Artist ${it + 10} and more")
+        }}]}}]}]}"""
+    )
 
     @Test fun aMixShowsItsArtistsAndNotTheShortSubtitleThatEveryMixShares() {
         val row = PageCodec.parse(page).modules.single() as CarouselModule
@@ -27,7 +32,10 @@ class MixRowTest {
     }
 
     @Test fun aMixWithoutASubtitleKeepsTheShortOne() {
-        val release = JsonCodec.release(JSONObject("""{"id":"x","title":"Mix","shortSubtitle":"Created by TIDAL"}"""), ReleaseType.MIX)
+        val release = JsonCodec.release(
+            JSONObject("""{"id":"x","title":"Mix","shortSubtitle":"Created by TIDAL"}"""),
+            ReleaseType.MIX
+        )
         assertEquals("Created by TIDAL", release.subtitle)
     }
 }
