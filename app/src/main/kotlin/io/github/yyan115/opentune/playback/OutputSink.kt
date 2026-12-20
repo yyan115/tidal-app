@@ -125,6 +125,9 @@ class OutputSink(
                 current.playToEndOfStream()
                 if (current.hasPendingData()) return false
             }
+            // The output that is left keeps what it was told. It would start to sound by itself
+            // when a later stream comes back to it, so it is told to pause.
+            current.pause()
             current.flush()
             current = next
             if (playing) current.play()
@@ -258,9 +261,13 @@ class OutputSink(
         playing = true
         current.play()
     }
+
+    // An output keeps what it was last told, to play or to pause, also after a flush, and it starts
+    // to sound when audio reaches it while it was told to play. So both outputs are told to pause,
+    // also the one that no stream uses now.
     override fun pause() {
         playing = false
-        current.pause()
+        outputs.forEach { it.pause() }
     }
     override fun flush() {
         held.clear()
@@ -284,6 +291,8 @@ class OutputSink(
         waiting = null
         guard = null
         verdict = StreamGuard.Verdict.Ok
+        // An output that is reset was told to pause, and the player says so again before it plays.
+        playing = false
         outputs.forEach { it.reset() }
     }
     override fun release() {
