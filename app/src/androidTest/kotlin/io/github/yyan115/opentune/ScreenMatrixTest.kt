@@ -78,6 +78,7 @@ class ScreenMatrixTest(private val screen: String) {
         var renders = 0
         var saved = 0
         val started = System.currentTimeMillis()
+        val checksBefore = AccessibilityChecks.milliseconds
         class Shown(val case: ScreenCase, val row: List<Any>, val tick: Int)
         val shown = androidx.compose.runtime.mutableStateOf<Shown?>(null)
         compose.setContent {
@@ -120,7 +121,7 @@ class ScreenMatrixTest(private val screen: String) {
                 shown.value = Shown(case, row, renders)
                 compose.waitForIdle()
                 try {
-                    val layout = LayoutRules.problems(compose)
+                    val layout = LayoutRules.problems(compose, case.screen)
                     val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
                     val contrast = if (rowIndex % 6 == 0) {
                         Readability.problems(compose, keepProblems = name.takeIf { saved < 12 })
@@ -143,7 +144,10 @@ class ScreenMatrixTest(private val screen: String) {
         }
         android.util.Log.i(
             "ScreenMatrix",
-            "$renders renders in ${(System.currentTimeMillis() - started) / 1000} s, ${failures.size} problems"
+            "$renders renders in ${(System.currentTimeMillis() - started) / 1000} s, " +
+                "${(AccessibilityChecks.milliseconds - checksBefore) / 1000} s of them for " +
+                "the accessibility checks, " +
+                "${failures.size} problems"
         )
         // The message groups the problems by screen and by rule, with the first example of each, so
         // that a long list can be read.
