@@ -65,6 +65,7 @@ class DownloadRunTest {
 
     @After fun removeTheFiles() {
         tidal.slow = null
+        tidal.hold = null
         songs.forEach { song ->
             app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
         }
@@ -128,14 +129,16 @@ class DownloadRunTest {
     }
 
     @Test fun aCancelledSongLeavesNothingAndTheNextOneStarts() {
-        tidal.slow = "seg2" to 1_500
+        // The server holds the second segment until the cancel was handled. Android delivers the
+        // broadcast of the cancel when it can, and a song that finishes before that leaves the
+        // queue as well, so only a song that cannot finish shows that the cancel took it out.
+        tidal.hold = "seg2"
         app.downloads.add(songs.take(2))
         until("the first song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
         DownloadCancelReceiver.intent(app, songs[0]).send()
-        until("the first song is gone") {
-            !list.waits(songs[0].id) && app.downloads.transfer.value?.trackId != songs[0].id
-        }
-        tidal.slow = null
+        until("the first song left the queue") { !list.waits(songs[0].id) }
+        tidal.hold = null
+        until("the first song is gone") { app.downloads.transfer.value?.trackId != songs[0].id }
         until("the second song is saved") { saved(songs[1]) }
         assertFalse(saved(songs[0]))
         assertEquals(
@@ -144,6 +147,45 @@ class DownloadRunTest {
             PartialDownload.progress(app, songs[0].id)
         )
         assertFalse(app.sources.offlineFile(songs[0].id).exists())
+    }
+
+    // Fixes: Song saved after its download was cancelled at the last moment
+    @Test fun aSongThatLeftTheQueueByACancelIsNotSavedWhateverTheMomentOfTheCancel() {
+        // The save of the finished song waits for the lock of the library, which this test holds
+        // from the start of the transfer, so the cancel comes at the step after the file is
+        // complete.
+        val since = System.currentTimeMillis()
+        app.downloads.add(songs.take(1))
+        until("the transfer starts") {
+            app.debugLog.entries().any { it.at >= since && it.text.startsWith("download started") }
+        }
+        val left = synchronized(app.library) {
+            until("the finished song waits to be saved") {
+                Thread.getAllStackTraces().values.any { trace ->
+                    trace.any { it.className.endsWith("DownloadWorker") } &&
+                        trace.any {
+                            it.className.endsWith("LibraryStore") && it.methodName == "save"
+                        }
+                }
+            }
+            app.downloads.cancel(songs[0].id)
+            !list.waits(songs[0].id)
+        }
+        until("the run is over") { app.downloads.transfer.value == null }
+        if (left) {
+            assertFalse(
+                "The song left the queue by the cancel, so it is not saved",
+                saved(songs[0])
+            )
+            assertEquals(
+                "Nothing of the cancelled song is kept",
+                0,
+                PartialDownload.progress(app, songs[0].id)
+            )
+            assertFalse(app.sources.offlineFile(songs[0].id).exists())
+        } else {
+            assertTrue("The cancel was refused, so the song is saved", saved(songs[0]))
+        }
     }
 
     @Test fun cancelAllStopsTheSongThatRunsAndTheOnesThatWait() {
