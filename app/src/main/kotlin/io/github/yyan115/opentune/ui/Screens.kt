@@ -166,24 +166,12 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     ) {
         item { Spacer(Modifier.height(12.dp)) }
         item {
-            OutlinedTextField(
-                query, vm::search, Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                placeholder = {
-                    Text(stringResource(R.string.search_hint))
-                }, leadingIcon = { Icon(OpenTuneIcons.Search, null) },
-                trailingIcon = {
-                    if (query.isNotBlank()) {
-                        IconButton(onClick = {
-                            vm.search("")
-                        }) { Icon(OpenTuneIcons.Close, stringResource(R.string.search_clear)) }
-                    }
-                },
-                singleLine = true, shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                    vm.rememberSearch(query)
-                })
+            SearchField(
+                query,
+                vm::search,
+                stringResource(R.string.search_hint),
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                onSearch = { vm.rememberSearch(query) }
             )
         }
         if (query.isBlank()) {
@@ -727,27 +715,11 @@ fun LibraryScreen(
                         ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        SearchField(
                             text,
                             { text = it },
-                            Modifier.weight(1f),
-                            singleLine = true,
-                            placeholder = { Text(stringResource(R.string.library_filter)) },
-                            leadingIcon = {
-                                Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp))
-                            },
-                            shape = MaterialTheme.shapes.large,
-                            trailingIcon = {
-                                if (text.isNotEmpty()) {
-                                    IconButton(onClick = { text = "" }) {
-                                        Icon(
-                                            OpenTuneIcons.Close,
-                                            stringResource(R.string.library_filter_clear),
-                                            Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            stringResource(R.string.search_placeholder),
+                            Modifier.weight(1f)
                         )
                         if (filter != 2) {
                             Box {

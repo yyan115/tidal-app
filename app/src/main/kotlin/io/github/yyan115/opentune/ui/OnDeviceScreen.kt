@@ -290,27 +290,11 @@ fun OnDeviceScreen(
                         ),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
+                        SearchField(
                             text,
                             { text = it },
-                            Modifier.weight(1f),
-                            singleLine = true,
-                            placeholder = { Text(stringResource(R.string.library_filter)) },
-                            leadingIcon = {
-                                Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp))
-                            },
-                            shape = MaterialTheme.shapes.large,
-                            trailingIcon = {
-                                if (text.isNotEmpty()) {
-                                    IconButton(onClick = { text = "" }) {
-                                        Icon(
-                                            OpenTuneIcons.Close,
-                                            stringResource(R.string.library_filter_clear),
-                                            Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            stringResource(R.string.search_placeholder),
+                            Modifier.weight(1f)
                         )
                         Box {
                             IconButton(onClick = { sortMenu = true }) {
