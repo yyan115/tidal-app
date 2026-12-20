@@ -8,7 +8,8 @@
 #
 # The build runs in the Gradle daemon, which stays for the tests of the same job, so their Gradle start finds the build done and ready.
 # BUILD_LOG_FOLDER sets the folder of the output and the result, build-log when it is not set. BUILD_WAIT_SECONDS limits the wait, 1800 when it
-# is not set.
+# is not set. BUILD_FIRST is a command that runs in the background before Gradle, such as the fetch of the build cache that the build job of the run
+# hands over. Its output comes first in the output of the build, and when it fails the build still runs and builds what the cache does not hold.
 set -u
 folder="${BUILD_LOG_FOLDER:-build-log}"
 gradle="$(dirname "$0")/gradle_with_retry.sh"
@@ -26,7 +27,11 @@ case "${1:-}" in
     ;;
   run)
     shift
-    "$gradle" --daemon "$@" > "$folder/output.txt" 2>&1
+    : > "$folder/output.txt"
+    if [ -n "${BUILD_FIRST:-}" ]; then
+      bash -c "$BUILD_FIRST" >> "$folder/output.txt" 2>&1 || echo "The command before the build failed with $?." >> "$folder/output.txt"
+    fi
+    "$gradle" --daemon "$@" >> "$folder/output.txt" 2>&1
     # The result is written when the build ends, and only then, so that a build that is still running is never read as done.
     echo "$?" > "$folder/result.part"
     mv "$folder/result.part" "$folder/result"

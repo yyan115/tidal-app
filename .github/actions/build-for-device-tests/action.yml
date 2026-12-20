@@ -1,0 +1,40 @@
+name: Build for the device tests
+description: Builds the app and the test app once, and hands the Gradle build cache of that build to the device jobs of the run.
+# The job that runs this action sets up Java, Gradle and the libraries before it. The device jobs start at the same time. Each of them takes the cache with
+# scripts/build_cache_handoff.py while its emulator starts, and Gradle then takes every task of the app and the test app from the cache and builds none.
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/build-cache
+    - name: Install Android SDK packages
+      shell: bash
+      run: |
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+    - name: Build the app and the test app
+      shell: bash
+      run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
+    - name: Hand the build cache to the device jobs
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build-cache
+        path: ${{ runner.temp }}/build-cache/
+        # The entries of the cache are compressed already. A run that is started again replaces the cache of the earlier attempt, and a job that is
+        # started again alone takes the cache of the attempt that built.
+        compression-level: 0
+        overwrite: true
+        retention-days: 3
+        if-no-files-found: error
+    # A device job that waits for the cache stops waiting at this artifact and builds the app itself. The attempt is in its name, because the artifacts
+    # of an earlier attempt stay in the run.
+    - name: Write the notice that no build cache comes
+      if: failure()
+      shell: bash
+      run: echo "The build did not succeed in attempt $GITHUB_RUN_ATTEMPT." > "$RUNNER_TEMP/build-cache-failed.txt"
+    - name: Hand over the notice
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: build-cache-failed-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/build-cache-failed.txt
+        overwrite: true
+        retention-days: 1

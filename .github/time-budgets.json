@@ -1,6 +1,7 @@
 {
  "check_minutes": 10,
  "job_minutes": {
+  "Build for device tests": 5,
   "Release scripts": 2,
   "Build and lint": 9,
   "Preview app": 9,

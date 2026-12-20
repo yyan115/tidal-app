@@ -15,6 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  device-build:
+    name: Build for device tests
+    # Every device job needs the app and the test app, and each of them built both, which took about three minutes of each of 24 jobs and slowed the start
+    # of its emulator. This job builds both once and hands its Gradle build cache to the device jobs, which start at the same time and take the cache while their
+    # emulator starts. It is the first job, so that a runner is free for it before the device jobs fill the runners that are left.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-for-device-tests
+
   scripts:
     name: Release scripts
     runs-on: ubuntu-24.04
@@ -202,6 +224,10 @@ jobs:
     name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 6
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over its build cache.
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -224,8 +250,14 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
-      # The build does not need the emulator, so it runs while the emulator is installed and starts. The tests wait for it.
+      - uses: ./.github/actions/build-cache
+      # The build does not need the emulator, so it runs while the emulator is installed and starts. The tests wait for it. The build job of the run has
+      # built the app and the test app at the same time, so this job waits for its build cache first, and Gradle then takes every task from the cache.
+      # The wait uses no processor, so the emulator starts as fast as it can. A cache that does not come in time leaves the build to this job.
       - name: Start the build of the app and the test app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_FIRST: python3 scripts/build_cache_handoff.py
         run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Allow KVM access
         run: |
@@ -309,7 +341,7 @@ jobs:
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [scripts, build, preview, mutation, regression, device, device-result]
+    needs: [device-build, scripts, build, preview, mutation, regression, device, device-result]
     if: always() && github.workflow == 'Check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
