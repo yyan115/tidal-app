@@ -28,6 +28,11 @@ class DownloadFolderUnavailableException(cause: Throwable? = null) :
  */
 @UnstableApi
 class DownloadFiles(private val app: OpenTuneApp) {
+    private val cutFiles = CutFileRecord(File(app.filesDir, "cut-download-files.txt"))
+
+    // The names of the files that are written now, which are not cut files yet.
+    private val writing = mutableSetOf<String>()
+
     /**
      * A file that was written. [key] is the key of the same file as a folder scan would find it, so
      * that a scan can leave it out.
@@ -84,24 +89,96 @@ class DownloadFiles(private val app: OpenTuneApp) {
         } catch (error: IllegalArgumentException) {
             throw DownloadFolderUnavailableException(error)
         }
-        // The provider adds a number to a name that is taken, and its own key is read from the
-        // address that it returns.
-        val uri = try {
-            DocumentsContract.createDocument(resolver, parent, mime, name)
-        } catch (error: Exception) {
-            if (error !is SecurityException && error !is IllegalArgumentException &&
-                error !is java.io.FileNotFoundException && error !is UnsupportedOperationException
-            ) {
+        removeCutFiles()
+        // The file is written under a name of its own and gets the name of the song when it is
+        // whole, so that an app that is stopped meanwhile leaves no file that looks like a song.
+        // The name is recorded first, so that the next download finds what was left.
+        val entry = CutFileRecord.Entry(tree.toString(), CutFileRecord.temporaryName())
+        cutFiles.add(entry)
+        synchronized(writing) { writing.add(entry.name) }
+        try {
+            val temporary = createDocument(parent, TEMPORARY_MIME, entry.name)
+            if (temporary == null) {
+                cutFiles.remove(entry)
+                throw DownloadFolderUnavailableException()
+            }
+            if (!canRename(temporary)) {
+                // The provider keeps the name that a file is created with. Such a file is written
+                // under the name of the song.
+                deleteCutFile(temporary, entry)
+                return writeUnderFinalName(parent, name, mime, write)
+            }
+            var written = temporary
+            try {
+                (
+                    resolver.openOutputStream(temporary, "w")
+                        ?: throw IOException("The audio file could not be opened.")
+                    ).use { write(it) }
+                // The provider adds a number to a name that is taken, and its own key is read from
+                // the address that it returns.
+                written = DocumentsContract.renameDocument(resolver, temporary, name)
+                    ?: throw IOException("The audio file could not be named.")
+                // A name that stays on record finds no file at the next download, so the song is
+                // kept.
+                try {
+                    cutFiles.remove(entry)
+                } catch (error: IOException) {
+                    app.debugLog.fault(
+                        Fault.FILE_DELETE_FAILED,
+                        "record of a cut file in the picked folder",
+                        error
+                    )
+                }
+                return Stored(written, DocumentKey.of(written.toString()))
+            } catch (error: Exception) {
+                deleteCutFile(written, entry)
                 throw error
             }
-            app.debugLog.fault(
-                Fault.DOWNLOAD_FOLDER_UNUSABLE,
-                "file not created in the picked folder",
-                error
-            )
-            null
+        } finally {
+            synchronized(writing) { writing.remove(entry.name) }
         }
-        if (uri == null) throw DownloadFolderUnavailableException()
+    }
+
+    /** Creates a file in the picked folder, or gives null when the folder cannot be written to. */
+    private fun createDocument(parent: Uri, mime: String, name: String): Uri? = try {
+        DocumentsContract.createDocument(app.contentResolver, parent, mime, name)
+    } catch (error: Exception) {
+        if (error !is SecurityException && error !is IllegalArgumentException &&
+            error !is java.io.FileNotFoundException && error !is UnsupportedOperationException
+        ) {
+            throw error
+        }
+        app.debugLog.fault(
+            Fault.DOWNLOAD_FOLDER_UNUSABLE,
+            "file not created in the picked folder",
+            error
+        )
+        null
+    }
+
+    private fun canRename(document: Uri): Boolean = app.contentResolver.query(
+        document,
+        arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+        null,
+        null,
+        null
+    )?.use {
+        it.moveToFirst() &&
+            it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0
+    } ?: false
+
+    /**
+     * Writes a file of the picked folder under the name of the song at once. A provider that cannot
+     * rename a file leaves no other way.
+     */
+    private suspend fun writeUnderFinalName(
+        parent: Uri,
+        name: String,
+        mime: String,
+        write: suspend (OutputStream) -> Unit
+    ): Stored {
+        val resolver = app.contentResolver
+        val uri = createDocument(parent, mime, name) ?: throw DownloadFolderUnavailableException()
         try {
             (
                 resolver.openOutputStream(uri, "w")
@@ -117,6 +194,64 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 )
             }
             throw error
+        }
+    }
+
+    /** Removes a file that is not complete. Its name stays on record when that fails. */
+    private fun deleteCutFile(document: Uri, entry: CutFileRecord.Entry) {
+        runCatching {
+            DocumentsContract.deleteDocument(app.contentResolver, document)
+            cutFiles.remove(entry)
+        }.onFailure {
+            app.debugLog.fault(
+                Fault.FILE_DELETE_FAILED,
+                "unfinished file in the picked folder",
+                it
+            )
+        }
+    }
+
+    /**
+     * Removes the files that an interrupted download left in a picked folder. Only a file whose
+     * name is on record is removed, so a file of the listener is never touched.
+     */
+    private fun removeCutFiles() {
+        val busy = synchronized(writing) { writing.toSet() }
+        for (entry in cutFiles.entries().filter { it.name !in busy }) {
+            try {
+                val tree = Uri.parse(entry.folder)
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+                    tree,
+                    DocumentsContract.getTreeDocumentId(tree)
+                )
+                val found = app.contentResolver.query(
+                    children,
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                    ),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    generateSequence { if (cursor.moveToNext()) cursor else null }
+                        .filter { it.getString(1) == entry.name }.map { it.getString(0) }.toList()
+                } ?: throw IOException("The picked folder could not be read.")
+                found.forEach {
+                    DocumentsContract.deleteDocument(
+                        app.contentResolver,
+                        DocumentsContract.buildDocumentUriUsingTree(tree, it)
+                    )
+                }
+                cutFiles.remove(entry)
+            } catch (error: Exception) {
+                // The folder may be away for now, such as a memory card that was taken out.
+                app.debugLog.fault(
+                    Fault.FILE_DELETE_FAILED,
+                    "cut file in the picked folder",
+                    error
+                )
+            }
         }
     }
 
@@ -234,6 +369,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     companion object {
         const val FOLDER = "Music/OpenTune"
+
+        // A generic type, so that a provider adds no extension to the name of a file that is not
+        // complete.
+        private const val TEMPORARY_MIME = "application/octet-stream"
 
         /**
          * The key that a folder scan gives to a file of the download folder on the main storage.
