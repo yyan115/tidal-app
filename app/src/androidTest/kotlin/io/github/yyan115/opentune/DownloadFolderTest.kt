@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.data.DownloadFolderUnavailableException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -37,6 +40,19 @@ class DownloadFolderTest {
         authority,
         "root/download-test"
     )
+
+    // A stop of the whole app, which no handler of the download can answer.
+    private class Stopped : Error()
+
+    private fun namesInTheFolder() = app.contentResolver.query(
+        DocumentsContract.buildChildDocumentsUriUsingTree(tree, "root/download-test"),
+        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+        null,
+        null,
+        null
+    )!!.use { cursor ->
+        generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }.toSet()
+    }
 
     @Before fun useTheTestStorage() {
         directory.mkdirs()
@@ -103,6 +119,77 @@ class DownloadFolderTest {
             "A file of the failed write is left: $children",
             children.any { it.startsWith("OpenTune folder test - Failed") }
         )
+    }
+
+    // Fixes: Cut song file left in a picked folder after an interrupted download
+    @Test fun aFileHasTheNameOfTheSongOnlyWhenItIsWhole() = runBlocking {
+        val name = "OpenTune folder test - Held.flac"
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val download = async(Dispatchers.IO) {
+            app.downloadFiles.create(name, "audio/flac") {
+                it.write(1)
+                started.complete(Unit)
+                release.await()
+                it.write(2)
+            }
+        }
+        started.await()
+        val during = namesInTheFolder()
+        release.complete(Unit)
+        val stored = download.await()
+        try {
+            assertFalse("A cut file has the name of the song: $during", name in during)
+            assertEquals("The file is the only one in the folder", 1, during.size)
+            assertEquals(
+                "The finished file has the name of the song",
+                setOf(name),
+                namesInTheFolder()
+            )
+            assertArrayEquals(
+                byteArrayOf(1, 2),
+                app.contentResolver.openInputStream(stored.uri)!!.use { it.readBytes() }
+            )
+            assertEquals(DocumentKey.of(stored.uri.toString()), stored.key)
+        } finally {
+            app.downloadFiles.delete(stored.uri)
+        }
+    }
+
+    // Fixes: Cut song file left in a picked folder after an interrupted download
+    @Test fun aCutFileIsRemovedByTheNextDownloadAndNoFileOfTheListenerIsTouched() = runBlocking {
+        val own = java.io.File(directory, "Own song.flac").apply { writeBytes(byteArrayOf(9)) }
+        val alike = java.io.File(directory, ".opentune-not-ours.part").apply {
+            writeBytes(byteArrayOf(8))
+        }
+        val cut = "OpenTune folder test - Cut.flac"
+        try {
+            app.downloadFiles.create(cut, "audio/flac") {
+                it.write(1)
+                throw Stopped()
+            }
+            fail("The stop was swallowed")
+        } catch (_: Stopped) { }
+        val afterTheStop = namesInTheFolder()
+        assertFalse("A cut file has the name of a song: $afterTheStop", cut in afterTheStop)
+        val next = app.downloadFiles.create("OpenTune folder test - Next.flac", "audio/flac") {
+            it.write(2)
+        }
+        try {
+            assertEquals(
+                "Only the cut file was removed",
+                setOf(
+                    "Own song.flac",
+                    ".opentune-not-ours.part",
+                    "OpenTune folder test - Next.flac"
+                ),
+                namesInTheFolder()
+            )
+            assertArrayEquals(byteArrayOf(9), own.readBytes())
+            assertArrayEquals(byteArrayOf(8), alike.readBytes())
+        } finally {
+            app.downloadFiles.delete(next.uri)
+        }
     }
 
     @Test fun twoFilesWithTheSameNameBothStay() = runBlocking {

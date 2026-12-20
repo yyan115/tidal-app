@@ -43,7 +43,7 @@ class TestDocumentsProvider : DocumentsProvider() {
             Document.FLAG_SUPPORTS_DELETE
     } else {
         Document.FLAG_SUPPORTS_WRITE or
-            Document.FLAG_SUPPORTS_DELETE
+            Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
     }
 
     private fun MatrixCursor.add(file: File) {
@@ -92,15 +92,10 @@ class TestDocumentsProvider : DocumentsProvider() {
     ): ParcelFileDescriptor =
         ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.parseMode(mode))
 
-    override fun createDocument(
-        parentDocumentId: String,
-        mimeType: String,
-        displayName: String
-    ): String {
-        val parent = fileOf(parentDocumentId)
+    // A name that is taken gets a number, as on a device.
+    private fun freeFile(parent: File, displayName: String): File {
         var file = File(parent, displayName)
         var number = 1
-        // A name that is taken gets a number, as on a device.
         while (file.exists()) {
             file = File(
                 parent,
@@ -108,8 +103,25 @@ class TestDocumentsProvider : DocumentsProvider() {
                     displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
             )
         }
+        return file
+    }
+
+    override fun createDocument(
+        parentDocumentId: String,
+        mimeType: String,
+        displayName: String
+    ): String {
+        val file = freeFile(fileOf(parentDocumentId), displayName)
         if (mimeType == Document.MIME_TYPE_DIR) file.mkdirs() else file.createNewFile()
         return idOf(file)
+    }
+
+    // The new name makes a new document identifier, as on the storage of a device.
+    override fun renameDocument(documentId: String, displayName: String): String {
+        val before = fileOf(documentId)
+        val after = freeFile(before.parentFile!!, displayName)
+        if (!before.renameTo(after)) throw FileNotFoundException(documentId)
+        return idOf(after)
     }
 
     override fun deleteDocument(documentId: String) {
