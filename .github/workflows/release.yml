@@ -18,7 +18,11 @@ name: Release
 #   2. A run of this workflow on main with the same version. "dry_run" builds and tests without creating a release.
 #      The workflow runs the checks, verifies VERSION and the changelog entry, builds and signs the APK, checks its certificate,
 #      attests its provenance, installs the previous release on Android 10, 16 and 17 emulators, installs the new APK over it,
-#      starts both and fails when the app stops or logs a crash, and then creates a draft release with the APK and SHA256SUMS.
+#      starts both and fails when the app stops or logs a crash, and then creates a draft release. The draft has four files:
+#      opentune-X.Y.Z.apk, opentune-X.Y.Z-mapping.txt.gz (the R8 mapping of that APK, compressed because it is about 70 MB),
+#      opentune-X.Y.Z.apk.sigstore.json (its provenance attestation) and SHA256SUMS, which lists the other three. The workflow
+#      checks the APK against the provenance file when it writes the files. The job "Verify the release files" checks the files
+#      again in every run, a dry run included, and the draft is created only after that job.
 #      Versions below 1.0.0 are marked as prereleases. A draft is invisible to downloaders and to the update check in the app.
 #      A draft of the same version from an earlier run is replaced.
 #   3. Download the APK from the draft, install it over the current version on a phone, check sign-in, playback and a download,
@@ -35,7 +39,21 @@ name: Release
 #   scripts/smoke_upgrade.sh NEW.apk PREVIOUS.apk runs the upgrade check with an emulator or a device connected.
 #   For a local signed build set OPENTUNE_KEYSTORE, OPENTUNE_STORE_PASSWORD, OPENTUNE_KEY_PASSWORD and, when the alias differs,
 #   OPENTUNE_KEY_ALIAS in a private environment and run "./gradlew :app:assembleRelease". Keep these values out of shell history
-#   and out of committed Gradle properties.
+#   and out of committed Gradle properties. The mapping file of that build is app/build/outputs/mapping/release/mapping.txt.
+#
+# Checking a download
+#   To check the APK against the provenance file of the release page:
+#     gh attestation verify opentune-X.Y.Z.apk --bundle opentune-X.Y.Z.apk.sigstore.json --repo yyan115/tidal-app
+#
+# Reading a crash line
+#   A release build shortens class and method names, so a frame in a debug log reads "at n2.r0.a:168". Download
+#   opentune-X.Y.Z-mapping.txt.gz from the release page of the version that wrote the log and unpack it with
+#     gunzip opentune-X.Y.Z-mapping.txt.gz
+#   Put each frame of the log on its own line in the form "at n2.r0.a(SourceFile:168)", for example with
+#     sed -E 's/ at /\nat /g; s/(at [^ :]+):([0-9]+)/\1(SourceFile:\2)/g' frames.txt > stack.txt
+#   and translate it with the retrace tool of the Android SDK command line tools:
+#     "$ANDROID_HOME/cmdline-tools/latest/bin/retrace" opentune-X.Y.Z-mapping.txt stack.txt
+#   Use the mapping file of the same version as the app that wrote the log, because every build has its own names.
 #
 # Version numbers
 #   VERSION holds MAJOR.MINOR.PATCH. Gradle derives the Android version code as MAJOR x 1,000,000 + MINOR x 1,000 + PATCH,
@@ -124,6 +142,9 @@ jobs:
         run: |
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/opentune-$VERSION.apk"
+          # The mapping of this build turns the shortened names in a crash line back into real names. A later build has other names.
+          # It is compressed because it is about 70 MB. -n leaves out the name and the time, so the same mapping gives the same file.
+          gzip -n -9 -c app/build/outputs/mapping/release/mapping.txt > "dist/opentune-$VERSION-mapping.txt.gz"
           apksigner="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$apksigner" verify --verbose --print-certs "dist/opentune-$VERSION.apk" | tee "$RUNNER_TEMP/certs.txt"
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")
@@ -132,12 +153,26 @@ jobs:
             echo "The APK is signed with a different certificate than .github/signing-certificate.sha256." >&2
             exit 1
           fi
-          cd dist
-          sha256sum ./*.apk > SHA256SUMS
       - name: Attest build provenance
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.apk
+      - name: Add and verify the provenance file
+        # A downloader can check the APK against this file. A file that does not fit the APK stops the run here.
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s "$BUNDLE"
+          cp "$BUNDLE" "dist/opentune-$VERSION.apk.sigstore.json"
+          gh attestation verify "dist/opentune-$VERSION.apk" --bundle "dist/opentune-$VERSION.apk.sigstore.json" --repo "$GITHUB_REPOSITORY"
+      - name: Write SHA256SUMS
+        # It lists every file of the release except itself, so it is written after the last file is in dist.
+        run: |
+          cd dist
+          sha256sum ./* > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
@@ -202,9 +237,39 @@ jobs:
           path: upgrade-${{ matrix.api }}.png
           if-no-files-found: ignore
 
+  verify:
+    name: Verify the release files
+    # It runs in every run, a dry run included, so that the checks are tried before a real release. Only publish needs more than read access.
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      # gh attestation verify with --bundle needs no token and no attestations permission. The token is read-only.
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+      - name: Verify the files
+        # The files must still match the sums and the provenance file, and the sums must cover every file but themselves.
+        working-directory: release/dist
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          listed=$(sed 's/^[0-9a-f]\{64\}  \(\.\/\)\{0,1\}//' SHA256SUMS | LC_ALL=C sort)
+          present=$(ls | grep -vx SHA256SUMS | LC_ALL=C sort)
+          if [ "$listed" != "$present" ]; then
+            echo "SHA256SUMS does not list exactly the other files of the release." >&2
+            exit 1
+          fi
+          gh attestation verify "opentune-$VERSION.apk" --bundle "opentune-$VERSION.apk.sigstore.json" --repo "$GITHUB_REPOSITORY"
+
   publish:
     name: Create the draft release
-    needs: upgrade
+    needs: verify
     if: ${{ !inputs.dry_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
