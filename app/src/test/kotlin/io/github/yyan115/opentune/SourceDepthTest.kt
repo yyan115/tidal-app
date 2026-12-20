@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import io.github.yyan115.opentune.playback.SourceDepth
 import org.junit.Assert.assertEquals
@@ -115,6 +116,25 @@ class SourceDepthTest {
         assertFalse(
             SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_8BIT, emptyList())
         )
+    }
+
+    // Fixes: Audio details showing reduced for a 16-bit WAV file after a 24-bit song
+    @Test fun theDepthOfAStreamIsReadFromItsFormat() {
+        fun format(
+            mime: String,
+            encoding: Int = C.ENCODING_INVALID,
+            data: List<ByteArray> = emptyList()
+        ) = Format.Builder().setSampleMimeType(mime).setPcmEncoding(encoding)
+            .setInitializationData(data).build()
+        assertEquals(16, SourceDepth.bits(format(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT)))
+        assertEquals(24, SourceDepth.bits(format(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_24BIT)))
+        assertEquals(
+            24,
+            SourceDepth.bits(
+                format(MimeTypes.AUDIO_FLAC, data = listOf(withMarker(streamInfo(24))))
+            )
+        )
+        assertNull(SourceDepth.bits(format(MimeTypes.AUDIO_AAC)))
     }
 
     @Test fun anAlacFileIsReadFromItsCookie() {
