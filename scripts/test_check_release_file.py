@@ -297,9 +297,18 @@ class Record(unittest.TestCase):
             self.assertEqual([path.name for path in target.parent.iterdir()], [DIGEST + ".json"])
 
 
+# A stand-in for adb. Every call is written to calls.log. The properties of an emulator are 1, those of a phone are empty. An install fails, so that
+# a run that is allowed to start ends at the first change.
 ADB = """#!/usr/bin/env bash
-case "$1" in
+echo "$*" >> "$(dirname "$0")/calls.log"
+case "$*" in
   get-state) echo device ;;
+  "get-serialno") echo test-device ;;
+  "shell getprop ro.boot.qemu") echo "__BOOT__" ;;
+  "shell getprop ro.kernel.qemu") echo "__KERNEL__" ;;
+  "shell getprop "*) echo value ;;
+  uninstall*) echo Success ;;
+  install*) echo "Failure [INSTALL_FAILED_TEST]" ;;
   *) echo "unexpected adb call: $*" >&2; exit 1 ;;
 esac
 """
@@ -312,10 +321,12 @@ echo "Signer #1 certificate SHA-256 digest: __DIGEST__"
 class Command(unittest.TestCase):
     """The whole script with stand-ins for adb and apksigner. Only the first check needs no device screen."""
 
-    def run_main(self, fingerprint: str, login: str = "user@example.org\nsecret-password\n"):
+    def run_main(self, fingerprint: str, login: str = "user@example.org\nsecret-password\n", boot: str = "1", kernel: str = "", flags: tuple = ()):
+        """Runs the script. [boot] and [kernel] are the values of ro.boot.qemu and ro.kernel.qemu. Returns the exit code, the output, the error
+        output, whether the record folder exists and the calls that reached adb."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
-            for name, body in (("adb", ADB), ("apksigner", SIGNER.replace("__DIGEST__", DIGEST))):
+            for name, body in (("adb", ADB.replace("__BOOT__", boot).replace("__KERNEL__", kernel)), ("apksigner", SIGNER.replace("__DIGEST__", DIGEST))):
                 path = root / name
                 path.write_text(body)
                 path.chmod(path.stat().st_mode | stat.S_IEXEC)
@@ -328,17 +339,43 @@ class Command(unittest.TestCase):
             out, err = io.StringIO(), io.StringIO()
             with mock.patch.dict(os.environ, environment), mock.patch.object(check, "SECRETS", []):
                 with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    code = check.main(["--certificate-file", str(root / "fingerprint"), "--record-folder", str(root / "records"),
+                    code = check.main([*flags, "--certificate-file", str(root / "fingerprint"), "--record-folder", str(root / "records"),
                                        str(root / "new.apk"), str(root / "old.apk")])
-            return code, out.getvalue(), err.getvalue(), (root / "records").exists()
+            calls = (root / "calls.log").read_text().splitlines() if (root / "calls.log").exists() else []
+            return code, out.getvalue(), err.getvalue(), (root / "records").exists(), calls
 
     def test_wrong_certificate_fails_names_the_check_and_writes_no_record(self):
-        code, out, err, records = self.run_main(OTHER)
+        code, out, err, records, _ = self.run_main(OTHER)
         self.assertEqual(code, 1)
         self.assertIn("FAILED: the new file is signed with the release certificate", err)
         self.assertIn(OTHER, err)
         self.assertFalse(records)
         self.assertNotIn("secret-password", out + err)
+
+    def changes(self, calls):
+        return [call for call in calls if call.startswith(("install", "uninstall"))]
+
+    def test_device_that_is_not_an_emulator_is_refused_before_any_change(self):
+        code, out, err, records, calls = self.run_main(DIGEST, boot="", kernel="")
+        self.assertEqual(code, 2)
+        self.assertIn("not an emulator", err)
+        self.assertIn("--real-device", err)
+        self.assertEqual(self.changes(calls), [])
+        self.assertFalse(records)
+        self.assertNotIn("secret-password", out + err)
+
+    def test_flag_allows_a_device_that_is_not_an_emulator(self):
+        code, out, err, records, calls = self.run_main(DIGEST, boot="", kernel="", flags=("--real-device",))
+        self.assertEqual(code, 1)
+        self.assertIn("FAILED: the previous version signs in", err)
+        self.assertEqual(self.changes(calls)[0], "uninstall io.github.yyan115.opentune")
+
+    def test_emulator_runs_as_before_with_either_property(self):
+        for boot, kernel in (("1", ""), ("", "1")):
+            code, out, err, records, calls = self.run_main(DIGEST, boot=boot, kernel=kernel)
+            self.assertEqual(code, 1, err)
+            self.assertIn("FAILED: the previous version signs in", err)
+            self.assertEqual(self.changes(calls)[0], "uninstall io.github.yyan115.opentune")
 
     def test_missing_login_variable_stops_the_run(self):
         with mock.patch.dict(os.environ, {}, clear=False):

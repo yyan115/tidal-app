@@ -17,9 +17,14 @@ Playback is read from the media session of the device. The songs that the script
 On success the script writes a record in a file that is named after the SHA-256 of the new file. A later step can read it before the release is
 published. On a failure it prints the check that failed and the reason, and it writes no record.
 
-Usage: scripts/check_release_file.py [--certificate-file FILE] [--record-folder FOLDER] [--query TEXT] NEW_APK PREVIOUS_APK
-Needs adb, apksigner of the Android build tools (found in PATH or in the Android SDK) and one emulator or device. ANDROID_SERIAL selects it when
-more than one is connected. The exit code is 0 when all checks passed, 1 when a check failed, 2 when the run could not start, and 3 when the
+The first step removes the app and all its data from the device. For that reason the script runs on an emulator only. It reads the properties
+of the device, ro.boot.qemu and ro.kernel.qemu, and stops with exit code 2 before it changes anything when the device is not an emulator. The
+flag --real-device allows a phone or tablet. The app, its library, its settings, its sign-in and its list of downloads on that device are then
+removed first.
+
+Usage: scripts/check_release_file.py [--real-device] [--certificate-file FILE] [--record-folder FOLDER] [--query TEXT] NEW_APK PREVIOUS_APK
+Needs adb, apksigner of the Android build tools (found in PATH or in the Android SDK) and one emulator. ANDROID_SERIAL selects it when more than
+one device is connected. The exit code is 0 when all checks passed, 1 when a check failed, 2 when the run could not start, and 3 when the
 sign-in page of TIDAL asked for a captcha or a robot check.
 """
 import argparse
@@ -450,6 +455,10 @@ class Device:
         if state != "device":
             raise SetupError("no device is connected. Start an emulator, or set ANDROID_SERIAL when more than one device is connected.")
 
+    def is_emulator(self) -> bool:
+        """True when the device says that it is an emulator. The serial name does not decide, the properties of the system do."""
+        return any(self.shell(f"getprop {name}").strip() == "1" for name in ("ro.boot.qemu", "ro.kernel.qemu"))
+
     def describe(self) -> dict:
         def prop(name: str) -> str:
             return self.shell(f"getprop {name}").strip()
@@ -750,6 +759,11 @@ def run(args: argparse.Namespace, email: str, password: str) -> pathlib.Path:
 
     device = Device()
     device.require_device()
+    if not args.real_device and not device.is_emulator():
+        raise SetupError(
+            "the device is not an emulator, and this check first removes the app and all its data from the device. Nothing was changed. "
+            "Use an emulator, or add --real-device to remove the app and its data from this device."
+        )
     sha256 = sha256_of_file(new_apk)
     passed: list[str] = []
     created: list[str] = []
@@ -845,6 +859,11 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Checks a release file of OpenTune on a device before it is published.")
     parser.add_argument("new_apk", metavar="NEW_APK")
     parser.add_argument("previous_apk", metavar="PREVIOUS_APK")
+    parser.add_argument(
+        "--real-device",
+        action="store_true",
+        help="allow a device that is not an emulator. The app and all its data on that device (library, settings, sign-in, downloads) are removed first",
+    )
     parser.add_argument("--certificate-file", default=str(DEFAULT_CERTIFICATE), help="file with the expected SHA-256 of the signing certificate")
     parser.add_argument("--record-folder", default=str(DEFAULT_RECORDS), help="folder for the record of a successful check")
     parser.add_argument("--query", default=DEFAULT_QUERY, help="search text whose first tracks are played and downloaded")
