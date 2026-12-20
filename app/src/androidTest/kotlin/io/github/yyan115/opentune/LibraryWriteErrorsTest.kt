@@ -182,6 +182,7 @@ class LibraryWriteErrorsTest {
     @Test fun signingOutWithoutAWritableLibraryIsWrittenAndTheAccountStaysGone() {
         whileTheLibraryIsLocked {
             screen.runOnIdle { model.signOut() }
+            assertWritten(Fault.LIBRARY_WRITE_FAILED, "waiting downloads not removed", false)
             assertWritten(Fault.LIBRARY_WRITE_FAILED, "songs of the account not kept", false)
         }
         assertFalse(model.state.value.signedIn)

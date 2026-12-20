@@ -606,6 +606,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cancelLogin()
         syncJob?.cancel()
         detailJob?.cancel()
+        // Nothing downloads without the account. The song that runs stops, and the songs that wait
+        // leave the queue before the account is gone, so that none of them asks TIDAL for its
+        // address and fails. Files that are complete stay.
+        app.debugLog.add(
+            Category.DL,
+            "${ui.value.downloads.waiting} downloads cancelled by sign-out"
+        )
+        // A library that cannot be changed keeps its waiting downloads. The fault is written, and
+        // the sign-out goes on.
+        val running = try {
+            app.downloads.stopAll()
+        } catch (error: android.database.sqlite.SQLiteException) {
+            logged(error, Fault.LIBRARY_WRITE_FAILED, "waiting downloads not removed")
+            null
+        }
         app.tidal.signOut()
         cloudFavorites = emptyList()
         // The offline switch belongs to the account, so it cannot stay on once the account is gone.
@@ -618,6 +633,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         viewModelScope.launch {
+            // What the tries of the downloads that left the queue kept is removed.
+            libraryWrite(
+                Fault.LIBRARY_WRITE_FAILED,
+                "parts of cancelled downloads not removed",
+                tell = false
+            ) { app.downloads.dropKept(running) }
             // The saved songs of the account stay on the device together with the end of its
             // cache, or neither of them happens.
             libraryWrite(

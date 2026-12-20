@@ -21,6 +21,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Player freezing while the library is busy with a long write
 - Audio details showing reduced for a 16-bit WAV file after a 24-bit song
 - Cut song file left in a picked folder after an interrupted download
+- Downloads still waiting after sign-out
 
 ## [0.8.5] - 2026-12-20
 

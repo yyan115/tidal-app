@@ -173,14 +173,27 @@ class Downloads(private val app: OpenTuneApp) {
      * Cancels every download that waits or runs. Downloads that finished stay on the device, and a
      * failed one stays in the list until it is cleared.
      */
-    fun cancelAll() {
-        val running = synchronized(lock) {
+    fun cancelAll() = dropKept(stopAll())
+
+    /**
+     * The quick part of [cancelAll]: nothing waits any more, and the transfer that runs is told to
+     * stop, also when the list of the waiting downloads cannot be written. It gives the song that
+     * ran, if one did, and [dropKept] removes what the tries of the other songs kept.
+     */
+    fun stopAll(): String? = synchronized(lock) {
+        try {
             list.removeWaiting()
+        } finally {
             turn?.also {
                 it.cancel()
                 nudge.trySend(Unit)
-            }?.track?.id
+            }
         }
+        turn?.track?.id
+    }
+
+    /** Removes what the tries of the songs that left the queue kept, except for [running]. */
+    fun dropKept(running: String?) {
         PartialDownload.kept(app).filter { it != running && !list.waits(it) }.forEach(::drop)
     }
 
