@@ -160,6 +160,7 @@ dependencies {
     implementation(libs.media3.ui.compose)
     implementation(libs.media3.datasource)
     implementation(libs.work.runtime)
+    testImplementation(libs.json)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.test)

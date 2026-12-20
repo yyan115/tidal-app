@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
@@ -7,6 +10,8 @@ import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.RequestLog
 import io.github.yyan115.opentune.data.SettingsLog
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -243,6 +248,169 @@ class DebugLogTest {
                 "scrobbleServer changed"
             ),
             SettingsLog.changes(before, after)
+        )
+    }
+
+    private val marker = "ZEBRAMARK"
+    private val stored = JsonCodec.storeTrack(
+        Track("1", "$marker Song", "Anna Artist", album = "Album $marker", durationMs = 240_000)
+    )
+
+    /**
+     * Damaged copies of a stored song: cut off at every place, and with a bad character at every
+     * place.
+     */
+    private fun damaged(): List<String> {
+        val cut = (0 until stored.length).map { stored.substring(0, it) }
+        val broken = stored.indices.step(3).flatMap { at ->
+            listOf("#", "\\u12zz", "\"", "{", "]").map { stored.replaceRange(at, at + 1, it) }
+        }
+        val types = listOf(
+            marker,
+            "[\"$marker\"]",
+            "[$stored]",
+            "{\"id\":\"1\",\"title\":{\"x\":\"$marker\"},\"artist\":\"A\"}",
+            "{\"id\":\"1\",\"title\":\"$marker\",\"artist\":\"A\",\"tags\":[{\"x\":\"$marker\"}]}",
+            "{\"id\":\"1\",\"title\":\"$marker\"}",
+            "{\"id\":\"1\",\"title\":\"$marker\" \"artist\":\"A\"}",
+            "$stored$marker"
+        )
+        return cut + broken + types
+    }
+
+    /** The forms of the messages of org.json on Android, which quote the text. */
+    private fun androidMessages(text: String): List<String> {
+        val at = text.length / 2
+        return listOf(
+            "Value $text of type java.lang.String cannot be converted to JSONObject",
+            "Value ${text.take(
+                40
+            )} at 0 of type java.lang.String cannot be converted to JSONObject",
+            "Value [$text] at tags of type org.json.JSONArray cannot be converted to String",
+            "Unterminated object at character $at of $text",
+            "Unterminated string at character $at of $text",
+            "Unterminated array at character $at of $text",
+            "Expected ':' after title at character $at of $text",
+            "End of input at character $at of $text",
+            "Invalid escape sequence: 12zz at character $at of $text",
+            "Unterminated escape sequence at character $at of $text",
+            "Unterminated comment at character $at of $text"
+        )
+    }
+
+    /** The messages that the reader of this computer makes, which can be of another form. */
+    private fun readMessage(text: String): String? = try {
+        JsonCodec.decodeTrack(JSONObject(text))
+        null
+    } catch (error: JSONException) {
+        error.message
+    }
+
+    // The limit of the log keeps every line of a test in the file.
+    private fun bigLog() = log(limit = 200 * 1024 * 1024)
+
+    private fun written(log: DebugLog): String {
+        log.entries()
+        return file.readText()
+    }
+
+    // Fixes: Song title in the debug log for a damaged library entry
+    @Test fun noMessageOfAFailureToReadStoredDataReachesTheLog() {
+        val log = bigLog()
+        val texts = damaged()
+        assertTrue("Many damaged texts, not ${texts.size}", texts.size > 300)
+        var lines = 0
+        for (text in texts) {
+            val errors = androidMessages(text).map { JSONException(it) } +
+                listOfNotNull(readMessage(text)?.let { JSONException(it) }) +
+                // A form that no list of known messages holds, from any kind of exception.
+                IllegalStateException("unexpected input near '$text'") +
+                java.io.IOException("cannot read: $text") +
+                RuntimeException("wrapper", IllegalArgumentException("inner: $text"))
+            for (fault in listOf(
+                Fault.LIBRARY_UNREADABLE,
+                Fault.CACHE_UNREADABLE,
+                Fault.QUEUE_UNREADABLE
+            )) {
+                for (error in errors) {
+                    log.fault(fault, "stored song", error)
+                    lines++
+                }
+            }
+        }
+        val text = written(log)
+        assertEquals("A line for each failure", lines, text.trim().lines().size)
+        assertTrue("The title is in the log", marker !in text)
+        assertTrue("The kind of the failure stays", text.contains("org.json.JSONException"))
+        assertTrue(
+            "The place of the failure stays",
+            text.contains("at io.github.yyan115.opentune.DebugLogTest")
+        )
+    }
+
+    // Fixes: Song title in the debug log for a damaged library entry
+    @Test fun noMessageOfAFailureToReadTextReachesTheLogUnderAnyFault() {
+        val log = bigLog()
+        val texts = damaged().filterIndexed { index, _ -> index % 4 == 0 }
+        var lines = 0
+        for (text in texts) {
+            val reading = androidMessages(text).map { JSONException(it) } + listOf(
+                NumberFormatException("For input string: \"$text\""),
+                java.text.ParseException("Unparseable date: \"$text\"", 0),
+                org.xml.sax.SAXException("Unexpected token near $text"),
+                java.net.URISyntaxException(text, "Illegal character in path")
+            )
+            for (error in reading) {
+                // The answer of a server is read in the client, which passes the failure on as the
+                // cause.
+                val wrapped = ServiceException(
+                    502,
+                    "TIDAL returned an unreadable response.",
+                    Problem.UNREADABLE_RESPONSE,
+                    error
+                )
+                log.fault(Fault.PAGE_LOAD_FAILED, "pages/explore", wrapped)
+                log.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", error)
+                log.add(
+                    DebugLog.Category.APP,
+                    "folder name unreadable: ${DebugLog.describe(error)}"
+                )
+                lines += 3
+            }
+        }
+        val text = written(log)
+        assertEquals("A line for each failure", lines, text.trim().lines().size)
+        assertTrue("The title is in the log", marker !in text)
+        assertTrue("The status of the answer stays", text.contains("ServiceException HTTP 502"))
+        assertTrue("The message for the listener stays", text.contains("unreadable response."))
+    }
+
+    @Test fun theMessagesOfOtherFailuresStay() {
+        val log = bigLog()
+        log.fault(
+            Fault.PAGE_LOAD_FAILED,
+            null,
+            java.net.ConnectException("Failed to connect to api.tidal.com")
+        )
+        log.fault(
+            Fault.LIBRARY_WRITE_FAILED,
+            "favorite",
+            IllegalStateException("database is locked")
+        )
+        val text = written(log)
+        assertTrue(text, text.contains("ConnectException (Failed to connect to api.tidal.com)"))
+        assertTrue(text, text.contains("IllegalStateException (database is locked)"))
+    }
+
+    @Test fun aFailureOfStoredDataKeepsItsKindsAndItsPlace() {
+        val error = RuntimeException("outer $marker", IllegalStateException("inner $marker"))
+        val line = DebugLog.faultText(Fault.CACHE_UNREADABLE, "folders", error)
+        assertTrue(line, marker !in line)
+        assertTrue(
+            line,
+            line.startsWith(
+                "cached data unreadable: folders: java.lang.RuntimeException > java.lang.IllegalStateException at "
+            )
         )
     }
 }
