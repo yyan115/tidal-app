@@ -1,21 +1,27 @@
 package io.github.yyan115.opentune.ui
 
 /**
- * The screens of the app as a stack, and the name of each screen. The screen that is shown is the top of the stack. Everything that a
- * screen remembers, such as how far a list is scrolled, the tab that is chosen and the text that was typed, is kept while the screen is
- * on the stack, so it is still there when a screen above it closes. The root of the app keeps it with `SaveableStateProvider`.
+ * The screens of the app as a stack, and the name of each screen. The screen that is shown is the
+ * top of the stack. Everything that a screen remembers, such as how far a list is scrolled, the tab
+ * that is chosen and the text that was typed, is kept while the screen is on the stack, so it is
+ * still there when a screen above it closes. The root of the app keeps it with
+ * `SaveableStateProvider`.
  */
 object ScreenStack {
     fun settingsPage(page: SettingsPage) = "settings.${page.name}"
 
     fun detail(id: String) = "detail:$id"
 
-    /** A page that opened over the others. [depth] is its place on the stack, so the same page twice on the stack has two places. */
+    /**
+     * A page that opened over the others. [depth] is its place on the stack, so the same page twice
+     * on the stack has two places.
+     */
     fun page(depth: Int, key: String) = "page:$depth:$key"
 
     /**
-     * The screen that is shown. The order is the order of the choices in the root: the download queue, Settings with its page,
-     * the pages that opened over the others, a detail page, and last the main screen that is chosen with the navigation.
+     * The screen that is shown. The order is the order of the choices in the root: the download
+     * queue, Settings with its page, the pages that opened over the others, a detail page, and last
+     * the main screen that is chosen with the navigation.
      */
     fun top(
         destination: String,
@@ -32,7 +38,9 @@ object ScreenStack {
         else -> destination
     }
 
-    /** Every screen that is on the stack. The four main screens stay for the whole run of the app. */
+    /**
+     * Every screen that is on the stack. The four main screens stay for the whole run of the app.
+     */
     fun onStack(
         destination: String,
         settingsOpen: Boolean,

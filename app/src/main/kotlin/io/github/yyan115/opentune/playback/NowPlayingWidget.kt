@@ -13,7 +13,9 @@ import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.R
 import java.io.File
 
-/** What the home screen widget shows. The playback service writes it, and the widget only reads it. */
+/**
+ * What the home screen widget shows. The playback service writes it, and the widget only reads it.
+ */
 object WidgetState {
     private const val FILE = "widget"
     private fun preferences(context: Context) =

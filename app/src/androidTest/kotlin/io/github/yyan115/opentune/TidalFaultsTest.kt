@@ -21,8 +21,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Every fault of a request to TIDAL, caused by a fake TIDAL that refuses the request, and the line that the app writes for it. The line names what
- * failed, so that a report of a listener names the request that TIDAL refused.
+ * Every fault of a request to TIDAL, caused by a fake TIDAL that refuses the request, and the line
+ * that the app writes for it. The line names what failed, so that a report of a listener names the
+ * request that TIDAL refused.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -54,7 +55,8 @@ class TidalFaultsTest {
                 )
             }
         }
-        // The library loads by itself when the screen starts. That load ends before the test refuses anything.
+        // The library loads by itself when the screen starts. That load ends before the test
+        // refuses anything.
         screen.waitUntil(30_000) {
             tidal.log.any { it.contains("playlistsAndFavoritePlaylists") } &&
                 !model.state.value.syncing
@@ -72,7 +74,10 @@ class TidalFaultsTest {
         app.library.clearCache("shared")
     }
 
-    /** A song of TIDAL that was downloaded, so that it plays to its end from the device and the rest is asked of TIDAL. */
+    /**
+     * A song of TIDAL that was downloaded, so that it plays to its end from the device and the rest
+     * is asked of TIDAL.
+     */
     private fun downloaded(id: String, title: String): Track {
         val file = java.io.File(app.filesDir, "fault-$id.flac")
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open(

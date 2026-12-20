@@ -19,8 +19,10 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * The library of a listener with an account, against a fake TIDAL that the test changes: the first load, the look for changes that were made elsewhere, the
- * hearts of the listener and the way back from a failure. The coverage report of the tests showed that the view model ran none of this without a real account.
+ * The library of a listener with an account, against a fake TIDAL that the test changes: the first
+ * load, the look for changes that were made elsewhere, the hearts of the listener and the way back
+ * from a failure. The coverage report of the tests showed that the view model ran none of this
+ * without a real account.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -28,7 +30,8 @@ class LibrarySyncTest {
     private val fake = FakeTidal()
     private val screen = createAndroidComposeRule<MainActivity>()
 
-    // The fake takes the place of the client first, because the view model reads the client when the screen starts.
+    // The fake takes the place of the client first, because the view model reads the client when
+    // the screen starts.
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
 
     private val app
@@ -68,8 +71,10 @@ class LibrarySyncTest {
     }
 
     /**
-     * The view model loads the library by itself when the screen starts, and it does so against whatever the fake holds at that time. The test waits for that
-     * load to end, puts its library into the fake and loads again, so that the app has seen the library of the test when it takes its first look.
+     * The view model loads the library by itself when the screen starts, and it does so against
+     * whatever the fake holds at that time. The test waits for that load to end, puts its library
+     * into the fake and loads again, so that the app has seen the library of the test when it takes
+     * its first look.
      */
     private fun startWith(
         vararg tracks: Int,
@@ -90,7 +95,10 @@ class LibrarySyncTest {
         waitForTheFirstLoad(tracks.size)
     }
 
-    /** Waits until the fake has had no request for a while and the app does not load. A look asks first and loads after that, so the end of the look is quiet. */
+    /**
+     * Waits until the fake has had no request for a while and the app does not load. A look asks
+     * first and loads after that, so the end of the look is quiet.
+     */
     private fun quiet() {
         var seen = fake.log.size
         var since = System.currentTimeMillis()
@@ -183,7 +191,8 @@ class LibrarySyncTest {
         screen.runOnIdle { model.favorite(track) }
         screen.waitUntil(30_000) { fake.tracks.contains(555) }
         screen.waitUntil(30_000) { saved.any { it.id == "555" } }
-        // The app learns from the answer that its own change changed the list, so it does not take that for a change made elsewhere.
+        // The app learns from the answer that its own change changed the list, so it does not take
+        // that for a change made elsewhere.
         Thread.sleep(800)
         val mark = fake.log.size
         lookForChanges()

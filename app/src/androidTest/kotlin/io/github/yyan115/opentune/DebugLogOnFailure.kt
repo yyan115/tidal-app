@@ -8,13 +8,17 @@ import org.junit.runner.notification.Failure
 import org.junit.runner.notification.RunListener
 
 /**
- * Writes the debug log of the app to the log of the device when a device test fails, from the start of that test. The log of the device then shows
- * what the app decided while the test ran, beside what Android did, and the logcat that a run keeps for each test holds both.
+ * Writes the debug log of the app to the log of the device when a device test fails, from the start
+ * of that test. The log of the device then shows what the app decided while the test ran, beside
+ * what Android did, and the logcat that a run keeps for each test holds both.
  */
 class DebugLogOnFailure : RunListener() {
     @Volatile private var startedAt = 0L
 
-    /** Hands the arguments of the tests with generated cases over, which read them as they do on the PC. */
+    /**
+     * Hands the arguments of the tests with generated cases over, which read them as they do on the
+     * PC.
+     */
     override fun testRunStarted(description: Description) {
         val arguments = InstrumentationRegistry.getArguments()
         for (name in listOf("GENERATED_SEED", "GENERATED_FACTOR")) {

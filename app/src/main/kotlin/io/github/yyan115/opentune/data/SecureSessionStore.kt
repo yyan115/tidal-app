@@ -68,8 +68,9 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
     }
 
     /**
-     * Reads and decrypts a stored value. A value that is damaged, or that was encrypted with a key that no longer exists, can never be read,
-     * so it is removed. Any other failure, such as a keystore that is busy, can pass. The value then stays, and a later read tries again.
+     * Reads and decrypts a stored value. A value that is damaged, or that was encrypted with a key
+     * that no longer exists, can never be read, so it is removed. Any other failure, such as a
+     * keystore that is busy, can pass. The value then stays, and a later read tries again.
      */
     @Synchronized private fun load(name: String): Stored {
         val stored = preferences.getString(name, null) ?: return Stored.Missing
@@ -81,7 +82,8 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
             }
             Stored.Value(cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8))
         } catch (error: Exception) {
-            // A failure of the keystore or of the cipher names no secret, so its message goes into the log.
+            // A failure of the keystore or of the cipher names no secret, so its message goes into
+            // the log.
             appContext.logFault(
                 Fault.SESSION_UNREADABLE,
                 "$name, ${if (unreadableForGood(error)) "removed" else "read again later"}",
@@ -98,7 +100,8 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
     @Synchronized override fun read(): Session? {
         if (!sessionLoaded) {
             val stored = load("session")
-            // After a failure that can pass, the session is not known yet, so the next call reads it again.
+            // After a failure that can pass, the session is not known yet, so the next call reads
+            // it again.
             if (stored == Stored.Unavailable) return null
             cachedSession = (stored as? Stored.Value)?.text?.let { text ->
                 try {
@@ -111,7 +114,8 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
                         value.optString("country", "US")
                     )
                 } catch (error: Exception) {
-                    // The message of a JSON failure can quote the text, which holds the tokens, so only the kind of the failure is written.
+                    // The message of a JSON failure can quote the text, which holds the tokens, so
+                    // only the kind of the failure is written.
                     appContext.logFault(
                         Fault.SESSION_UNREADABLE,
                         "session fields: ${error.javaClass.simpleName}"
@@ -190,7 +194,10 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
     }
 
     companion object {
-        /** Whether a stored value can never be read: its text is damaged, or its key is gone or no longer valid. */
+        /**
+         * Whether a stored value can never be read: its text is damaged, or its key is gone or no
+         * longer valid.
+         */
         internal fun unreadableForGood(error: Exception): Boolean =
             error is IllegalArgumentException || error is AEADBadTagException ||
                 error is KeyPermanentlyInvalidatedException

@@ -97,7 +97,10 @@ data class PlaybackState(
     val noConnection: Boolean = false,
     val nextIndex: Int = -1,
     val source: String = "",
-    /** Whether the player has reported its queue since the app connected to it. Before that, an empty queue says nothing. */
+    /**
+     * Whether the player has reported its queue since the app connected to it. Before that, an
+     * empty queue says nothing.
+     */
     val known: Boolean = false
 ) {
     val track: Track? get() = queue.getOrNull(index)
@@ -152,7 +155,9 @@ data class AppState(
     val sleepAtTrackEnd: Boolean = false,
     /** Playlist folder listings by folder id. The top level is stored as "root". */
     val folders: Map<String, List<Release>> = emptyMap(),
-    /** A release that is newer than the installed version, shown in a dialog until it is dismissed. */
+    /**
+     * A release that is newer than the installed version, shown in a dialog until it is dismissed.
+     */
     val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
 )
 
@@ -181,15 +186,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val state = ui.asStateFlow()
     private val clock = MutableStateFlow(0L)
 
-    /** The playback position in milliseconds. It changes twice a second and has its own flow, so that only the views which show it redraw. */
+    /**
+     * The playback position in milliseconds. It changes twice a second and has its own flow, so
+     * that only the views which show it redraw.
+     */
     val position = clock.asStateFlow()
     private val query = MutableStateFlow("")
     private val searchRetry = MutableStateFlow(0L)
     private val preferences = application.getSharedPreferences("playback", Application.MODE_PRIVATE)
     private var controller: MediaController? = null
 
-    // Android cannot name the service of a broken install, and the token then fails at once. That failure takes the same way as a service that
-    // refuses the connection: the log names it and the screen says so, and the app keeps running.
+    // Android cannot name the service of a broken install, and the token then fails at once. That
+    // failure takes the same way as a service that refuses the connection: the log names it and the
+    // screen says so, and the app keeps running.
     private val controllerFuture:
         com.google.common.util.concurrent.ListenableFuture<MediaController> = try {
             MediaController.Builder(
@@ -223,7 +232,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var updateChecked = false
     private val themePreview = MutableStateFlow<String?>(null)
 
-    /** The theme that the picker shows while the listener swipes. It replaces the saved theme until the picker closes. */
+    /**
+     * The theme that the picker shows while the listener swipes. It replaces the saved theme until
+     * the picker closes.
+     */
     val previewTheme = themePreview.asStateFlow()
     fun previewTheme(id: String?) {
         themePreview.value = id
@@ -244,7 +256,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 controller = player
                 player.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
-                        // The queue is read again only when it changed. A change of position or of the play state leaves it as it is.
+                        // The queue is read again only when it changed. A change of position or of
+                        // the play state leaves it as it is.
                         updatePlayback(
                             rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                                 ui.value.playback.queue.size != player.mediaItemCount
@@ -267,7 +280,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 playback = it.playback.copy(
                                     noConnection = noConnection,
                                     error = when {
-                                        // A bit-perfect output that cannot play has its own message, which names the cause. The general line would blame the connection.
+                                        // A bit-perfect output that cannot play has its own
+                                        // message, which names the cause. The general line would
+                                        // blame the connection.
                                         app.outputStopped.value != null -> null
 
                                         unreadable -> app.getString(R.string.error_file_unreadable)
@@ -312,13 +327,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        // A scan stores a file after a file, and a queue of downloads a song after a song. The lists do not refresh after each one.
+        // A scan stores a file after a file, and a queue of downloads a song after a song. The
+        // lists do not refresh after each one.
         viewModelScope.launch { RefreshPace.follow(app.library.changes) { refreshLocal() } }
         viewModelScope.launch {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
         viewModelScope.launch(Dispatchers.IO) { app.folders.rescanStale() }
-        // A download whose file the listener removed is a stream again. Downloads that an earlier version kept as segments move into the download folder.
+        // A download whose file the listener removed is a stream again. Downloads that an earlier
+        // version kept as segments move into the download folder.
         viewModelScope.launch(Dispatchers.IO) {
             app.library.localTracks().filter {
                 it.isDownload && it.localUri?.startsWith("opentune-offline:") == false
@@ -357,7 +374,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            // The queue can change faster than it is read. Only the newest change is read then, and always the same few rows.
+            // The queue can change faster than it is read. Only the newest change is read then, and
+            // always the same few rows.
             combine(
                 app.downloads.list.changes,
                 ui.map { it.playback.track?.id }.distinctUntilChanged()
@@ -590,14 +608,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // What the service showed of each list when the library was loaded last. A probe that differs from it means that the library changed elsewhere.
+    // What the service showed of each list when the library was loaded last. A probe that differs
+    // from it means that the library changed elsewhere.
     private var libraryProbes: Map<LibraryList, ListProbe>? = null
     private var foregroundJob: Job? = null
 
-    // When the last load of the library failed. The app looks for changes again only after a wait, so that a service that answers with an error is not asked every minute.
+    // When the last load of the library failed. The app looks for changes again only after a wait,
+    // so that a service that answers with an error is not asked every minute.
     private var syncFailedAt: Long? = null
 
-    /** A change that the app made itself is not a change elsewhere. The probe of that list is taken again, so that the change does not start a load of the whole library. */
+    /**
+     * A change that the app made itself is not a change elsewhere. The probe of that list is taken
+     * again, so that the change does not start a load of the whole library.
+     */
     private fun rememberOwnChange(list: LibraryList) {
         if (libraryProbes == null) return
         viewModelScope.launch {
@@ -611,7 +634,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Asks the service for one item of each list, and loads the library again only when a list changed elsewhere, such as on the TIDAL website. */
+    /**
+     * Asks the service for one item of each list, and loads the library again only when a list
+     * changed elsewhere, such as on the TIDAL website.
+     */
     fun checkLibrary() {
         if (!collectionReady || !app.tidal.signedIn || ui.value.settings.offline ||
             ui.value.syncing
@@ -630,7 +656,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** While the app is on the screen it looks for changes of the library once a minute, and it looks at once when the app comes back. */
+    /**
+     * While the app is on the screen it looks for changes of the library once a minute, and it
+     * looks at once when the app comes back.
+     */
     fun foreground(active: Boolean) {
         foregroundJob?.cancel()
         if (!active) return
@@ -651,7 +680,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val account = app.tidal.accountId
                 favoriteSyncLock.withLock {
                     drainFavorites(account)
-                    // The probe is taken after the changes of the listener were sent and before the library is loaded, so that a change during the load shows at the next look.
+                    // The probe is taken after the changes of the listener were sent and before the
+                    // library is loaded, so that a change during the load shows at the next look.
                     before = try {
                         app.tidal.probeLibrary()
                     } catch (error: Exception) {
@@ -665,7 +695,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             "favorites",
                             JsonCodec.encodeTracks(cloudFavorites)
                         )
-                        // A track that was removed from the saved tracks in another app stops being shown as saved.
+                        // A track that was removed from the saved tracks in another app stops being
+                        // shown as saved.
                         val removed = SavedTracks.removedElsewhere(
                             app.library.favorites(),
                             cloudFavorites,
@@ -706,7 +737,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Opens what a link of TIDAL names. A song opens its album and plays.
 
-    /** Opens the item of a link. A link that is still loading gives way to the next one, so that a slow answer cannot open over a later link. */
+    /**
+     * Opens the item of a link. A link that is still loading gives way to the next one, so that a
+     * slow answer cannot open over a later link.
+     */
     fun openLink(link: TidalLink) {
         app.debugLog.add(Category.APP, "link opened: ${link.type.name.lowercase()}")
         linkJob?.cancel()
@@ -886,12 +920,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Plays [tracks] from [index]. While shuffle is on, the tracks after the first one play in random order.
-     * [shuffle] turns shuffle on or off first. Without it, shuffle stays as it is.
+     * Plays [tracks] from [index]. While shuffle is on, the tracks after the first one play in
+     * random order. [shuffle] turns shuffle on or off first. Without it, shuffle stays as it is.
      */
     fun play(list: List<Track>, index: Int = 0, source: String = "", shuffle: Boolean? = null) {
         if (list.isEmpty()) return
-        // While AI content is not allowed, a marked track is left out of the queue, and one that was chosen gives its place to the next track that may play.
+        // While AI content is not allowed, a marked track is left out of the queue, and one that
+        // was chosen gives its place to the next track that may play.
         val start = AiContent.startIndex(list, index, aiAllowed) ?: run {
             aiContentIsOff()
             return
@@ -921,7 +956,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             player.shuffleModeEnabled = shuffle
         }
         val shuffled = shuffle ?: player.shuffleModeEnabled
-        // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
+        // With shuffle on, the chosen track plays first and every other track is still to come, so
+        // that all of them take part.
         val queue = if (shuffled) {
             listOf(tracks[start]) + tracks.filterIndexed { position, _ -> position != start }
         } else {
@@ -934,8 +970,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Shuffles the new queue once the player holds it. The service resolves the tracks before it applies a new queue, so a command that is sent
-     * right after the queue would shuffle the previous queue, and the new one would play in its original order.
+     * Shuffles the new queue once the player holds it. The service resolves the tracks before it
+     * applies a new queue, so a command that is sent right after the queue would shuffle the
+     * previous queue, and the new one would play in its original order.
      */
     private fun reshuffleOnceApplied(player: Player, size: Int, firstId: String) {
         val listener = object : Player.Listener {
@@ -979,7 +1016,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Pauses playback after [minutes], or at the end of the current track. Zero minutes without the flag turns the timer off. */
+    /**
+     * Pauses playback after [minutes], or at the end of the current track. Zero minutes without the
+     * flag turns the timer off.
+     */
     fun setSleepTimer(minutes: Int, endOfTrack: Boolean = false) {
         controller?.sendCustomCommand(
             PlaybackCommands.SleepTimer,
@@ -1021,7 +1061,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             play(listOf(track))
             return
         }
-        // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after the tracks that were added before it.
+        // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after
+        // the tracks that were added before it.
         app.debugLog.add(
             Category.QUEUE,
             if (next) "queued to play next" else "added to queue",
@@ -1082,7 +1123,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cloudFavorites =
             if (previous) cloudFavorites.filterNot { it.id == track.id } else cloudFavorites
         refreshLocal()
-        // The download of saved tracks starts with the save. A track that was saved earlier, or in another app, is not downloaded.
+        // The download of saved tracks starts with the save. A track that was saved earlier, or in
+        // another app, is not downloaded.
         if (!previous && !track.isFile && ui.value.settings.downloadSaved &&
             DownloadRequests.hasRoom(app)
         ) {
@@ -1123,7 +1165,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 rejected = { id, favorite, answer ->
-                    // TIDAL refuses this change for good, so it leaves the waiting changes and the sync goes on. A track that could not be saved is not shown as saved.
+                    // TIDAL refuses this change for good, so it leaves the waiting changes and the
+                    // sync goes on. A track that could not be saved is not shown as saved.
                     withContext(Dispatchers.IO) {
                         app.debugLog.fault(
                             Fault.TIDAL_ACTION_FAILED,
@@ -1158,7 +1201,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Answers the first-launch screen. The listener either signed in or chose to use local music only. */
+    /**
+     * Answers the first-launch screen. The listener either signed in or chose to use local music
+     * only.
+     */
     fun finishWelcome() {
         settings { it.copy(welcomeDone = true) }
     }
@@ -1169,8 +1215,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Saves new downloads in the folder that the listener picked. Downloads that exist stay where they are, and the library keeps their addresses.
-     * A folder that cannot hold files is refused. [announce] is false on the permissions page, which is the first set-up and says nothing about a change.
+     * Saves new downloads in the folder that the listener picked. Downloads that exist stay where
+     * they are, and the library keeps their addresses. A folder that cannot hold files is refused.
+     * [announce] is false on the permissions page, which is the first set-up and says nothing about
+     * a change.
      */
     fun setDownloadFolder(tree: Uri, announce: Boolean = true) =
         viewModelScope.launch(Dispatchers.IO) {
@@ -1220,7 +1268,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     uri,
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
-                // A file that a download became comes back as the downloaded track, which has the id of the TIDAL song and not the id of a file.
+                // A file that a download became comes back as the downloaded track, which has the
+                // id of the TIDAL song and not the id of a file.
                 if (app.importer.import(uri, direct = true).isFile) imported++ else alreadyThere++
             } catch (error: Exception) {
                 logged(error, Fault.IMPORT_FAILED, "file added by hand")
@@ -1237,7 +1286,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun download(track: Track, quiet: Boolean = false) = viewModelScope.launch {
-        // A track that may not play is not downloaded either, whichever rule or button asked for it.
+        // A track that may not play is not downloaded either, whichever rule or button asked for
+        // it.
         if (AiContent.blocked(track, aiAllowed)) {
             if (!quiet) aiContentIsOff()
             return@launch
@@ -1260,7 +1310,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!quiet) notifyQueued()
     }
 
-    /** Downloads the songs of a whole page. They go into the queue in one step, however many they are. */
+    /**
+     * Downloads the songs of a whole page. They go into the queue in one step, however many they
+     * are.
+     */
     fun downloadAll(tracks: List<Track>) = viewModelScope.launch {
         if (tracks.size == 1) {
             download(tracks.single())
@@ -1302,7 +1355,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) { app.downloads.cancel(track.id) }
     }
 
-    /** Stops every download that waits or runs. Downloads that finished stay on the device, and a failed one stays in the list until it is cleared. */
+    /**
+     * Stops every download that waits or runs. Downloads that finished stay on the device, and a
+     * failed one stays in the list until it is cleared.
+     */
     fun cancelAllDownloads() {
         app.debugLog.add(Category.DL, "${ui.value.downloads.waiting} downloads cancelled by user")
         viewModelScope.launch(Dispatchers.IO) { app.downloads.cancelAll() }
@@ -1327,8 +1383,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (track.localUri?.startsWith("opentune-offline:") == true) {
                     app.sources.removeOffline(track.id)
                 }
-                // The file of a download lies in the download folder. A file that Android does not let the app
-                // remove stays, and the track leaves the library.
+                // The file of a download lies in the download folder. A file that Android does not
+                // let the app remove stays, and the track leaves the library.
                 else if (track.isDownload && track.localUri != null) {
                     app.downloadFiles.delete(Uri.parse(track.localUri))
                 }
@@ -1387,7 +1443,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.settings.update(transform)
     }
 
-    /** Loads lyrics for the current track. Results, including "no lyrics", are cached on the device. */
+    /**
+     * Loads lyrics for the current track. Results, including "no lyrics", are cached on the device.
+     */
     fun loadLyrics() {
         val track = ui.value.playback.track ?: return
         val current = ui.value
@@ -1495,7 +1553,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             app.sessions.setScrobbleToken(token)
         } catch (error: Exception) {
-            // The log cleans the value after the word for a sign-in value, so these lines name the step in other words.
+            // The log cleans the value after the word for a sign-in value, so these lines name the
+            // step in other words.
             app.debugLog.fault(Fault.SCROBBLE_FAILED, "login not saved", error)
             notify(app.getString(R.string.notify_token_not_saved))
             return
@@ -1647,7 +1706,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(credits = null) }
     }
 
-    /** When the queue ends, keeps playing music that resembles the last track, as TIDAL's own apps do. */
+    /**
+     * When the queue ends, keeps playing music that resembles the last track, as TIDAL's own apps
+     * do.
+     */
     private fun continueWithSimilarMusic(player: Player) {
         val state = ui.value
         val last = state.playback.queue.lastOrNull() ?: return
@@ -1687,13 +1749,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val aiAllowed get() = ui.value.settings.allowAiContent
 
-    /** The tracks that may play. Radio, mixes and the music that follows the queue take only these. */
+    /**
+     * The tracks that may play. Radio, mixes and the music that follows the queue take only these.
+     */
     private fun playable(tracks: List<Track>) = AiContent.playable(tracks, aiAllowed)
 
     /** Tells the listener why a track that TIDAL marks as AI-generated does not play. */
     fun aiContentIsOff() = notify(app.getString(R.string.notify_ai_off))
 
-    /** The ids of the tracks that played within the window of the avoid repeats setting. Empty when the setting is off. */
+    /**
+     * The ids of the tracks that played within the window of the avoid repeats setting. Empty when
+     * the setting is off.
+     */
     private suspend fun recentlyPlayed(): Set<String> {
         val minutes = ui.value.settings.avoidRepeatMinutes
         return if (minutes <= 0) {
@@ -1705,7 +1772,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The songs of [tracks] that were not played lately, and a line in the debug log that says how many that were. */
+    /**
+     * The songs of [tracks] that were not played lately, and a line in the debug log that says how
+     * many that were.
+     */
     private suspend fun fresh(tracks: List<Track>, source: String): List<Track> {
         val kept = RepeatPolicy.dropRecent(tracks, Track::id, recentlyPlayed())
         app.debugLog.add(
@@ -1751,7 +1821,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Plays [tracks] from the first one, or shuffled from a random one. Playing in order leaves shuffle as it is. */
+    /**
+     * Plays [tracks] from the first one, or shuffled from a random one. Playing in order leaves
+     * shuffle as it is.
+     */
     fun playTracks(list: List<Track>, shuffle: Boolean, source: String = "") {
         if (list.isEmpty()) return
         val tracks = playable(list)
@@ -1767,7 +1840,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** Loads the playlists and folders inside a folder. The last result stays on screen until a new one arrives. */
+    /**
+     * Loads the playlists and folders inside a folder. The last result stays on screen until a new
+     * one arrives.
+     */
     fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = viewModelScope.launch {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
@@ -1809,7 +1885,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshFolders()
     }
 
-    /** Deletes a folder after moving its playlists to the top level, because TIDAL hides the playlists of a deleted folder. */
+    /**
+     * Deletes a folder after moving its playlists to the top level, because TIDAL hides the
+     * playlists of a deleted folder.
+     */
     fun deleteFolder(folder: Release) = accountAction {
         val inside = app.tidal.playlistFolder(folder.id)
         if (inside.any { it.type == ReleaseType.FOLDER }) {
@@ -1857,7 +1936,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchPreferences.edit().remove("recent").apply()
     }
 
-    /** Saves the queue as a playlist on the account or on the device. A queue with a local file can only go to the device. */
+    /**
+     * Saves the queue as a playlist on the account or on the device. A queue with a local file can
+     * only go to the device.
+     */
     fun saveQueueAsPlaylist(title: String, home: PlaylistHome = PlaylistHome.Device) =
         viewModelScope.launch(Dispatchers.IO) {
             val queue = ui.value.playback.queue
@@ -1891,13 +1973,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-    // The tracks of the queue by their JSON text, so that a track is read once however often the player reports.
+    // The tracks of the queue by their JSON text, so that a track is read once however often the
+    // player reports.
     private val decodedTracks = HashMap<String, Track>()
 
     // A song of the player that cannot be read is written down once, not at every update.
     private val undecodable = HashSet<String>()
 
-    /** A queue item for [track], which the player reports back. The track is known, so a long queue is not read from its texts on the main thread. */
+    /**
+     * A queue item for [track], which the player reports back. The track is known, so a long queue
+     * is not read from its texts on the main thread.
+     */
     private fun queueItem(track: Track, manual: Boolean = false): MediaItem =
         app.sources.unresolved(track, manual).also { item ->
             item.songRecord?.let { decodedTracks[it] = track }
@@ -1930,8 +2016,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             decodedTracks.keys.retainAll(texts.toSet())
             tracks
         }
-        // The format comes from one place, the same as in the clock above. A controller does not receive the tag of an item, and the copy of a song
-        // in the queue often has no format, so reading either here blanked the format at every event of the player until the next tick.
+        // The format comes from one place, the same as in the clock above. A controller does not
+        // receive the tag of an item, and the copy of a song in the queue often has no format, so
+        // reading either here blanked the format at every event of the player until the next tick.
         val quality = qualityOf(queue.getOrNull(player.currentMediaItemIndex), ui.value.local)
         loadPlayerCovers(
             queue.getOrNull(player.currentMediaItemIndex),
@@ -1960,8 +2047,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var coversLoadedFor: Pair<String?, String?>? = null
 
     /**
-     * Loads the covers of the song that plays and of the next one into memory, at the address that the player uses. A song that changes while the
-     * phone is locked then shows its cover at once when the screen comes back, without the empty tile of a cover that loads.
+     * Loads the covers of the song that plays and of the next one into memory, at the address that
+     * the player uses. A song that changes while the phone is locked then shows its cover at once
+     * when the screen comes back, without the empty tile of a cover that loads.
      */
     private fun loadPlayerCovers(current: Track?, next: Track?) {
         val pair = current?.id to next?.id
@@ -1981,7 +2069,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The format of [track] as the player shows it: the stream that plays, then the record of the song, then the file on the device. */
+    /**
+     * The format of [track] as the player shows it: the stream that plays, then the record of the
+     * song, then the file on the device.
+     */
     private fun qualityOf(track: Track?, local: List<Track>): String = track?.let {
         PlaybackQuality.of(
             app.sources.quality(it.id),
@@ -2002,7 +2093,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val shuffle = preferences.getBoolean("shuffle", false)
         val repeat = preferences.getInt("repeat", Player.REPEAT_MODE_OFF)
         controller?.let {
-            // The saved queue is in the order it was shuffled to, so shuffle is set before the tracks and does not shuffle them again.
+            // The saved queue is in the order it was shuffled to, so shuffle is set before the
+            // tracks and does not shuffle them again.
             it.shuffleModeEnabled = shuffle
             val manual = QueueOrder.decode(preferences.getString("manual", null), tracks.size)
             it.setMediaItems(
@@ -2028,7 +2120,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
 
-    /** Searches TIDAL for tracks, for the sheet that adds songs to a playlist. A failed search finds nothing. */
+    /**
+     * Searches TIDAL for tracks, for the sheet that adds songs to a playlist. A failed search finds
+     * nothing.
+     */
     suspend fun searchTracks(text: String): List<Track> = try {
         app.tidal.search(text).tracks
     } catch (error: Exception) {
@@ -2038,7 +2133,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val playlistLock = kotlinx.coroutines.sync.Mutex()
 
-    /** Adds a track to a playlist of the account or to a playlist made on the device. A page of the playlist that is open shows the new track. */
+    /**
+     * Adds a track to a playlist of the account or to a playlist made on the device. A page of the
+     * playlist that is open shows the new track.
+     */
     fun addToPlaylist(playlist: Release, track: Track, quiet: Boolean = false) =
         viewModelScope.launch {
             if (!canEdit(playlist)) return@launch

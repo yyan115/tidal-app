@@ -20,8 +20,9 @@ object DownloadRequests {
         app.filesDir.usableSpace >= MIN_FREE_BYTES_FOR_AUTOMATIC_DOWNLOAD
 
     /**
-     * Downloads a track that just counted as played, when the listener turned that option on. A local file, a track that is on the device
-     * already and every case without an account or with offline mode on are left out.
+     * Downloads a track that just counted as played, when the listener turned that option on. A
+     * local file, a track that is on the device already and every case without an account or with
+     * offline mode on are left out.
      */
     fun afterPlay(app: OpenTuneApp, track: Track) {
         val settings = app.settings.state.value

@@ -59,7 +59,10 @@ private fun mono() = FontFamily(
     }.toTypedArray()
 )
 
-/** The typefaces of a theme. Large titles use [display] at [displayScale] of the size that the screens ask for. */
+/**
+ * The typefaces of a theme. Large titles use [display] at [displayScale] of the size that the
+ * screens ask for.
+ */
 class ThemeFonts(
     val body: FontFamily,
     val display: FontFamily,
@@ -85,7 +88,10 @@ val GroteskFonts by lazy { ThemeFonts(Grotesk, Grotesk, Mono, FontWeight.Bold, .
 
 val LocalThemeFonts = staticCompositionLocalOf { SansFonts }
 
-/** The typefaces of the active theme. Use these instead of naming a typeface, so that every theme looks as designed. */
+/**
+ * The typefaces of the active theme. Use these instead of naming a typeface, so that every theme
+ * looks as designed.
+ */
 object AppFonts {
     val body: FontFamily
         @Composable @ReadOnlyComposable
@@ -97,7 +103,10 @@ object AppFonts {
         @Composable @ReadOnlyComposable
         get() = LocalThemeFonts.current.mono
 
-    /** The style of a large title. [size] and [line] are the sizes that the serif design uses. The sans-serif themes scale them down. */
+    /**
+     * The style of a large title. [size] and [line] are the sizes that the serif design uses. The
+     * sans-serif themes scale them down.
+     */
     @Composable @ReadOnlyComposable
     fun title(size: Int, line: Int): TextStyle = LocalThemeFonts.current.let {
         TextStyle(
@@ -111,8 +120,8 @@ object AppFonts {
 }
 
 /**
- * One complete look: colours, corner radius and typefaces. [dark] says whether the colours are light on dark,
- * which the system bars and the window of the player follow.
+ * One complete look: colours, corner radius and typefaces. [dark] says whether the colours are
+ * light on dark, which the system bars and the window of the player follow.
  */
 class AppTheme(
     val id: String,
@@ -135,7 +144,8 @@ private fun c(hex: Long) = Color(hex or 0xFF000000)
 
 /**
  * Builds a scheme from a few colours. Surfaces rise from the background toward the text colour.
- * [tint] and [tintAmount] give the surfaces a hint of colour, and [outline] sets the colour of dividers and borders.
+ * [tint] and [tintAmount] give the surfaces a hint of colour, and [outline] sets the colour of
+ * dividers and borders.
  */
 private fun scheme(
     dark: Boolean,
@@ -162,7 +172,8 @@ private fun scheme(
         primaryContainer = lerp(bg, primary, .2f), onPrimaryContainer = primary,
         secondary = c(secondary),
         onSecondary = bg, secondaryContainer = tone(.12f), onSecondaryContainer = fg,
-        // A deleting action is red in every theme. The default of Material for a dark scheme is a pale pink that does not read as a warning.
+        // A deleting action is red in every theme. The default of Material for a dark scheme is a
+        // pale pink that does not read as a warning.
         error = if (dark) {
             c(0xFF6B63)
         } else {
@@ -343,15 +354,19 @@ val appThemes: List<AppTheme> = listOf(
 /** The id that follows the device: light by day and dark by night. */
 const val SYSTEM_THEME = "system"
 
-/** The theme for an id. The id [SYSTEM_THEME] picks Light or Dark according to [systemDark]. An unknown id gives Dark. */
+/**
+ * The theme for an id. The id [SYSTEM_THEME] picks Light or Dark according to [systemDark]. An
+ * unknown id gives Dark.
+ */
 fun themeFor(id: String, systemDark: Boolean): AppTheme = when (id) {
     SYSTEM_THEME -> appThemes.first { it.id == if (systemDark) "dark" else "light" }
     else -> appThemes.firstOrNull { it.id == id } ?: appThemes.first { it.id == "dark" }
 }
 
 /**
- * Settings and backups made before themes were named kept a mode ("dark", "light" or "system") and a palette ("gallery", "cobalt" and so on).
- * This gives the theme that looks closest. An id that is already a theme stays as it is.
+ * Settings and backups made before themes were named kept a mode ("dark", "light" or "system") and
+ * a palette ("gallery", "cobalt" and so on). This gives the theme that looks closest. An id that is
+ * already a theme stays as it is.
  */
 fun migrateTheme(theme: String, palette: String?): String {
     if (palette == null) {

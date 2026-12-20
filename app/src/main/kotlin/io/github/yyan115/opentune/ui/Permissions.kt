@@ -7,7 +7,10 @@ import android.os.Build
 
 /** The permissions that the app asks for. Which ones apply depends on the version of Android. */
 object Permissions {
-    /** Notifications show the playback controls and the progress of a download. Android 13 and later ask for them. */
+    /**
+     * Notifications show the playback controls and the progress of a download. Android 13 and later
+     * ask for them.
+     */
     fun notificationsApply() = Build.VERSION.SDK_INT >= 33
 
     fun granted(context: Context, permission: String) =

@@ -20,15 +20,17 @@ import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 
 /**
- * Home opens at its top. Its parts come one after another at a start of the app: the rows of the page of the listener and of the general page of
- * TIDAL, each from the cache or from TIDAL, and the card of the last track once the played tracks are read. Each part that comes above the rows
- * in view stays in view as the top of Home.
+ * Home opens at its top. Its parts come one after another at a start of the app: the rows of the
+ * page of the listener and of the general page of TIDAL, each from the cache or from TIDAL, and the
+ * card of the last track once the played tracks are read. Each part that comes above the rows in
+ * view stays in view as the top of Home.
  */
 // Fixes: Home opening below its top, past the Continue listening card or its first rows
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class HomeTopTest {
-    // More rows than one screen holds, as on Home of a listener, so that the list can be out of its top.
+    // More rows than one screen holds, as on Home of a listener, so that the list can be out of its
+    // top.
     private fun page(title: String, name: String) =
         """{"title":"$title","rows":[${(1..14).joinToString(",") { row ->
             """{"modules":[{"id":"$name$row","type":"MIX_LIST","title":"$name row $row","pagedList":{"limit":6,"offset":0,"totalNumberOfItems":2,"items":[
@@ -52,10 +54,12 @@ class HomeTopTest {
                 app.settings.update {
                     it.copy(welcomeDone = true, setupPending = false, offline = false)
                 }
-                // Nothing has played yet, so that the card comes only with the track that the test plays.
+                // Nothing has played yet, so that the card comes only with the track that the test
+                // plays.
                 app.library.clearHistory()
-                // The rows of an earlier start are in the cache, so Home shows them at once, as it does at every start after the first. The cache
-                // can hold the general page and not the page of the listener, whose rows then come above the general ones.
+                // The rows of an earlier start are in the cache, so Home shows them at once, as it
+                // does at every start after the first. The cache can hold the general page and not
+                // the page of the listener, whose rows then come above the general ones.
                 app.library.clearCache(tidal.userId)
                 if (description.methodName == "homeOpensAtTheFirstRowOfThePageOfTheListener") {
                     app.library.cache(tidal.userId, "page:${PageRoute.Home.key}", general)

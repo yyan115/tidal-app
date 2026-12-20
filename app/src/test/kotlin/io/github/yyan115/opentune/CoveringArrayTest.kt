@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The set of phone settings that the screen tests use covers every combination of any few settings, with far fewer runs than all combinations. */
+/**
+ * The set of phone settings that the screen tests use covers every combination of any few settings,
+ * with far fewer runs than all combinations.
+ */
 class CoveringArrayTest {
     private val settings = listOf(
         List(12) { "theme$it" },

@@ -27,8 +27,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Scans a real folder tree through a document provider: nested folders, a cover picture, files that are not audio, hidden folders,
- * a storage that goes away and a file that is deleted. The provider of the debug build serves a private folder.
+ * Scans a real folder tree through a document provider: nested folders, a cover picture, files that
+ * are not audio, hidden folders, a storage that goes away and a file that is deleted. The provider
+ * of the debug build serves a private folder.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -74,7 +75,10 @@ class FolderScanEndToEndTest {
 
     private fun request() = app.folders.rescan(app.library.folders().first { it.id == folder.id })
 
-    /** A scan shows as running from the request on. It stores what it found and then clears its state, or marks it as failed. */
+    /**
+     * A scan shows as running from the request on. It stores what it found and then clears its
+     * state, or marks it as failed.
+     */
     private fun waitForTheScan() {
         val end = System.currentTimeMillis() + 60_000
         while (System.currentTimeMillis() < end &&
@@ -134,7 +138,8 @@ class FolderScanEndToEndTest {
         val running = AtomicBoolean(false)
         val requested = AtomicBoolean(false)
         val answered = CountDownLatch(1)
-        // The watcher runs on the thread that changes the state, so its request is made at the moment the state says that the first scan ended.
+        // The watcher runs on the thread that changes the state, so its request is made at the
+        // moment the state says that the first scan ended.
         val watcher = CoroutineScope(Dispatchers.Unconfined).launch {
             app.folders.scans.collect { scans ->
                 if (scans[folder.id]?.running == true) {

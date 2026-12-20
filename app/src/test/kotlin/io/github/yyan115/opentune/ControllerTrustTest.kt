@@ -5,7 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Which controller that the media library calls untrusted is let in: an app with notification access that Android hides from this app. */
+/**
+ * Which controller that the media library calls untrusted is let in: an app with notification
+ * access that Android hides from this app.
+ */
 class ControllerTrustTest {
     private val watchApp = "nodomain.freeyourgadget.gadgetbridge"
     private val withNotificationAccess = setOf(watchApp, "com.example.launcher")

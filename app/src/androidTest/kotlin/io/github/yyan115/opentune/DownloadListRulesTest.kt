@@ -18,7 +18,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Whatever a listener and the downloads do to the stored queue, and in whatever order, it holds what a simple list would hold. */
+/**
+ * Whatever a listener and the downloads do to the stored queue, and in whatever order, it holds
+ * what a simple list would hold.
+ */
 @RunWith(AndroidJUnit4::class)
 class DownloadListRulesTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -43,7 +46,10 @@ class DownloadListRulesTest {
     private data object RemoveWaiting : Step
     private data object RemoveFailed : Step
 
-    /** Few songs, so that the same one comes often: queued twice, failed and tried again, cancelled while it waits. */
+    /**
+     * Few songs, so that the same one comes often: queued twice, failed and tried again, cancelled
+     * while it waits.
+     */
     private val steps: Arb<Step> = arbitrary { source ->
         val random = source.random
         when (random.nextInt(10)) {

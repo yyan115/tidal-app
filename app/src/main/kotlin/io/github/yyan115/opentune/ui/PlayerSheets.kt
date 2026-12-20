@@ -53,7 +53,9 @@ import io.github.yyan115.opentune.playback.EqualizerInfo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/** Minutes left on the sleep timer, refreshed every 20 seconds. Null when no timed sleep timer runs. */
+/**
+ * Minutes left on the sleep timer, refreshed every 20 seconds. Null when no timed sleep timer runs.
+ */
 @Composable
 fun rememberSleepMinutes(endsAt: Long): State<Int?> = produceState<Int?>(null, endsAt) {
     while (endsAt > 0) {
@@ -119,7 +121,10 @@ fun SleepTimerSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     }
 }
 
-/** The number of entries that the list of presets shows at a time. The last one shows in half, which tells that the list scrolls. */
+/**
+ * The number of entries that the list of presets shows at a time. The last one shows in half, which
+ * tells that the list scrolls.
+ */
 private const val VISIBLE_ENTRIES = 4.5f
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,7 +155,8 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 )
                 return@Column
             }
-            // The whole row is the switch, so that a screen reader reads its label with it and the finger has a large target.
+            // The whole row is the switch, so that a screen reader reads its label with it and the
+            // finger has a large target.
             Row(
                 Modifier.fillMaxWidth().padding(
                     top = 8.dp
@@ -177,8 +183,9 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                     ?: customName
             }
             var presetMenu by remember { mutableStateOf(false) }
-            // The height of an entry follows the text size. A hidden entry that takes no room in the sheet is measured before the menu opens,
-            // so that the menu has its height from its first frame and does not open above the field and then jump below it.
+            // The height of an entry follows the text size. A hidden entry that takes no room in
+            // the sheet is measured before the menu opens, so that the menu has its height from its
+            // first frame and does not open above the field and then jump below it.
             var entryHeight by remember { mutableIntStateOf(0) }
             Box(
                 Modifier.clearAndSetSemantics { }.layout { measurable, constraints ->
@@ -188,7 +195,9 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 }
             ) { DropdownMenuItem(text = { Text(" ") }, onClick = { }) }
             val density = LocalDensity.current
-            // The field is as inactive as the bands while the equalizer is off, and the list shows four and a half entries at a time, so that it opens below the field and the half entry shows that the list scrolls.
+            // The field is as inactive as the bands while the equalizer is off, and the list shows
+            // four and a half entries at a time, so that it opens below the field and the half
+            // entry shows that the list scrolls.
             ExposedDropdownMenuBox(presetMenu && settings.equalizer, {
                 presetMenu = it && settings.equalizer
             }, Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -209,7 +218,8 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 )
                 ExposedDropdownMenu(presetMenu && settings.equalizer, { presetMenu = false }) {
                     val scroll = rememberScrollState()
-                    // The menu scrolls inside its own height, so the list gets a height of its own only when the height of an entry is known.
+                    // The menu scrolls inside its own height, so the list gets a height of its own
+                    // only when the height of an entry is known.
                     val limit = if (entryHeight == 0) {
                         Modifier
                     } else {
@@ -257,7 +267,8 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
             val gains = listOf(info.minLevel, info.maxLevel, 0).map {
                 stringResource(R.string.unit_db, it / 100f)
             }
-            // The labels have the width of the widest one, whatever the size of the text, so that the sliders line up.
+            // The labels have the width of the widest one, whatever the size of the text, so that
+            // the sliders line up.
             val measurer = rememberTextMeasurer()
             val frequencyWidth = with(density) {
                 frequencies.maxOf { measurer.measure(it, label).size.width }.toDp()

@@ -17,7 +17,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The output of the player holds two outputs and picks one for each stream. Checked with outputs that only write down what they get. */
+/**
+ * The output of the player holds two outputs and picks one for each stream. Checked with outputs
+ * that only write down what they get.
+ */
 @UnstableApi
 class OutputSinkTest {
     private class Recorder : InvocationHandler {
@@ -28,7 +31,8 @@ class OutputSinkTest {
             calls += method.name
             if (method.name == "handleBuffer") {
                 val buffer = args!![0] as ByteBuffer
-                // The real output refuses a buffer that is not little-endian, with an IllegalArgumentException.
+                // The real output refuses a buffer that is not little-endian, with an
+                // IllegalArgumentException.
                 require(buffer.order() == java.nio.ByteOrder.LITTLE_ENDIAN) {
                     "The buffer is ${buffer.order()}"
                 }
@@ -78,7 +82,10 @@ class OutputSinkTest {
         f.sink.configure(AudioSink.AudioSinkConfig.Builder(format(encoding)).build())
     }
 
-    /** Valid float samples between -0.5 and 0.5, so that a buffer is what a decoder of float samples returns. */
+    /**
+     * Valid float samples between -0.5 and 0.5, so that a buffer is what a decoder of float samples
+     * returns.
+     */
     private fun buffer(bytes: Int, seed: Int): ByteBuffer {
         val data = ByteBuffer.allocate(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         for (i in 0 until bytes / 4) data.putFloat((((i * 31 + seed) % 200) - 100) / 200f)
@@ -134,7 +141,8 @@ class OutputSinkTest {
 
     @Test fun aLyingDecoderIsStoppedBeforeAnythingIsPlayed() {
         val f = Fixture()
-        // The decoder returns float samples, 8 bytes a frame, and says that they have 16 bits, 4 bytes a frame.
+        // The decoder returns float samples, 8 bytes a frame, and says that they have 16 bits, 4
+        // bytes a frame.
         configure(f, C.ENCODING_PCM_16BIT, expectFloat = true)
         for (i in 0 until 3) assertTrue(pushed(f, i, frames * 8))
         assertEquals(0, f.floatRecorder.buffers.size)
@@ -223,7 +231,8 @@ class OutputSinkTest {
             val high = encoding == C.ENCODING_PCM_FLOAT
             configure(f, encoding, expectFloat = high)
             val recorder = if (high) f.floatRecorder else f.integerRecorder
-            // The check of a stream of float samples holds its first buffers. They are through before the output is full.
+            // The check of a stream of float samples holds its first buffers. They are through
+            // before the output is full.
             val before = if (high) 3 else 0
             repeat(before) { pushed(f, it, frames * 8) }
             recorder.takeBuffers = false

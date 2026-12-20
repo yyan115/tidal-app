@@ -26,8 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Every screen in every state, on the settings of the phone that the covering array lists, under the layout rules and the contrast rule.
- * The settings are the theme, the size of the text, the size of the screen and the direction of the text.
+ * Every screen in every state, on the settings of the phone that the covering array lists, under
+ * the layout rules and the contrast rule. The settings are the theme, the size of the text, the
+ * size of the screen and the direction of the text.
  */
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
@@ -37,7 +38,10 @@ class ScreenMatrixTest(private val screen: String) {
     private class Size(val name: String, val width: Int, val height: Int)
 
     companion object {
-        /** One test for each screen of the registry, so that the report names the screen that breaks a rule. */
+        /**
+         * One test for each screen of the registry, so that the report names the screen that breaks
+         * a rule.
+         */
         @JvmStatic
         @org.junit.runners.Parameterized.Parameters(name = "{0}")
         fun screens(): List<String> = ScreenRegistry.rendered.sorted().filter { name ->
@@ -61,10 +65,12 @@ class ScreenMatrixTest(private val screen: String) {
 
     @Test fun everyScreenInEveryStateKeepsTheRulesOnEverySetting() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        // The three device jobs of the CI each run a third of the rows, and together they run all of them. A run by hand runs every row.
+        // The three device jobs of the CI each run a third of the rows, and together they run all
+        // of them. A run by hand runs every row.
         val stride = argument("matrixStride", 1)
         val offset = argument("matrixOffset", 0)
-        // A message of the system that rises over the top of the screen hides a text, and the check would then report a text that is fine.
+        // A message of the system that rises over the top of the screen hides a text, and the check
+        // would then report a text that is fine.
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
             "settings put global heads_up_notifications_enabled 0"
         ).close()
@@ -87,7 +93,8 @@ class ScreenMatrixTest(private val screen: String) {
                         LocalLayoutDirection provides direction
                     ) {
                         OpenTuneTheme(theme) {
-                            // The app paints its background itself, so the screen is shown on it as it is on a phone.
+                            // The app paints its background itself, so the screen is shown on it as
+                            // it is on a phone.
                             androidx.compose.material3.Surface(
                                 Modifier.size(
                                     size.width.dp,
@@ -120,7 +127,8 @@ class ScreenMatrixTest(private val screen: String) {
                     } else {
                         emptyList()
                     }
-                    // The first few screens that break a rule are kept as pictures, so that the report can be read against what was on the screen.
+                    // The first few screens that break a rule are kept as pictures, so that the
+                    // report can be read against what was on the screen.
                     if ((layout.isNotEmpty() || contrast.isNotEmpty()) && saved < 12) {
                         saved++
                         if (contrast.isEmpty()) Readability.problems(compose, keep = name)
@@ -137,7 +145,8 @@ class ScreenMatrixTest(private val screen: String) {
             "ScreenMatrix",
             "$renders renders in ${(System.currentTimeMillis() - started) / 1000} s, ${failures.size} problems"
         )
-        // The message groups the problems by screen and by rule, with the first example of each, so that a long list can be read.
+        // The message groups the problems by screen and by rule, with the first example of each, so
+        // that a long list can be read.
         fun kind(line: String) = line.substringAfter(": ").let { rest ->
             listOf(
                 "overlap",

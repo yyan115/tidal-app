@@ -14,9 +14,10 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Libraries are long. These tests load lists of many sizes through the real client from a fake service that answers page by page, as TIDAL does,
- * and check the count, the order, the number of requests and the offsets. Sizes around each multiple of the page size are where a loop that ends too
- * early or too late shows.
+ * Libraries are long. These tests load lists of many sizes through the real client from a fake
+ * service that answers page by page, as TIDAL does, and check the count, the order, the number of
+ * requests and the offsets. Sizes around each multiple of the page size are where a loop that ends
+ * too early or too late shows.
  */
 class TidalClientScaleTest {
     private class Memory(var value: Session?) : SessionStore {
@@ -61,8 +62,9 @@ class TidalClientScaleTest {
     ).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
 
     /**
-     * Serves [ids] page by page. [skipPerPage] items of each page are left out, as TIDAL leaves out items that are not available, and [withTotal] tells
-     * whether the answer names the size of the whole list.
+     * Serves [ids] page by page. [skipPerPage] items of each page are left out, as TIDAL leaves out
+     * items that are not available, and [withTotal] tells whether the answer names the size of the
+     * whole list.
      */
     private fun serve(
         path: String,
@@ -128,7 +130,8 @@ class TidalClientScaleTest {
     }
 
     @Test fun aServiceThatLeavesOutUnavailableItemsStillGivesTheWholeListAndEnds() {
-        // TIDAL answers with fewer items than the page size when it leaves some out. The size that it names counts all of them.
+        // TIDAL answers with fewer items than the page size when it leaves some out. The size that
+        // it names counts all of them.
         serve("favorites/tracks", { (1..250).toList() }, ::trackJson, skipPerPage = 5)
         val loaded = runBlocking { client.allFavorites() }
         assertEquals(
@@ -156,7 +159,8 @@ class TidalClientScaleTest {
     }
 
     @Test fun aTrackSavedElsewhereWhileTheListLoadsIsNotListedTwice() {
-        // A new track goes to the top while the second page is asked, so the list shifts by one and the last track of the first page comes again.
+        // A new track goes to the top while the second page is asked, so the list shifts by one and
+        // the last track of the first page comes again.
         var calls = 0
         serve("favorites/tracks", {
             if (++calls >= 2) {

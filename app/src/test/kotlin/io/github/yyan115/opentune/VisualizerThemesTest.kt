@@ -10,7 +10,10 @@ import io.github.yyan115.opentune.ui.appThemes
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The bars use the accent of the theme and the markers use its text colour, so that both can be seen in every theme. */
+/**
+ * The bars use the accent of the theme and the markers use its text colour, so that both can be
+ * seen in every theme.
+ */
 class VisualizerThemesTest {
     private fun contrast(a: Color, b: Color): Double {
         val high = maxOf(a.luminance(), b.luminance()).toDouble()
@@ -35,7 +38,8 @@ class VisualizerThemesTest {
                 scheme.background,
                 2.4
             )
-            // The cover shows behind the bars. A white cover and a black cover are the two extremes.
+            // The cover shows behind the bars. A white cover and a black cover are the two
+            // extremes.
             for ((name, cover) in listOf("white" to Color.White, "black" to Color.Black)) {
                 val behind = cover.copy(
                     alpha = VISUALIZER_COVER_ALPHA

@@ -10,7 +10,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The bit-perfect setting that the app asks of Android, checked against devices that only write down what is asked of them. */
+/**
+ * The bit-perfect setting that the app asks of Android, checked against devices that only write
+ * down what is asked of them.
+ */
 class BitPerfectControlTest {
     private val stereo = 12
     private val dac = Dac(7, "DAC")

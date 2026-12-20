@@ -58,8 +58,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * What a swipe on a track does. The first value is the track and the second is true for "Play next" and false for "Add to queue".
- * It is null where a swipe has no meaning, such as in the preview of a theme.
+ * What a swipe on a track does. The first value is the track and the second is true for "Play next"
+ * and false for "Add to queue". It is null where a swipe has no meaning, such as in the preview of
+ * a theme.
  */
 val LocalQueueTrack = staticCompositionLocalOf<((Track, Boolean) -> Unit)?> { null }
 
@@ -68,9 +69,10 @@ private enum class SwipeValue { Closed, Open, Full }
 private val ActionWidth = 88.dp
 
 /**
- * A row that slides to the right when it is swiped. A short swipe leaves it open and shows two buttons behind it, "Play next" and "Add to queue".
- * A long swipe plays the track next at once. The row returns by itself after an action, and a tap on an open row closes it.
- * [content] receives a function that wraps the tap of the row, so that the tap closes an open row and does nothing else.
+ * A row that slides to the right when it is swiped. A short swipe leaves it open and shows two
+ * buttons behind it, "Play next" and "Add to queue". A long swipe plays the track next at once. The
+ * row returns by itself after an action, and a tap on an open row closes it. [content] receives a
+ * function that wraps the tap of the row, so that the tap closes an open row and does nothing else.
  */
 @Composable
 fun SwipeToQueueBox(
@@ -124,7 +126,8 @@ fun SwipeToQueueBox(
                 )
             }
     ) {
-        // The buttons exist only while the row has moved, so that they are not part of a list that stands still.
+        // The buttons exist only while the row has moved, so that they are not part of a list that
+        // stands still.
         val moved by remember {
             derivedStateOf { state.offset.let { !it.isNaN() && abs(it) > 1f } }
         }

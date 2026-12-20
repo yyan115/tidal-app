@@ -17,7 +17,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Tracks that the listener adds by hand play first, in the order of adding, ahead of the rest of the album or playlist. */
+/**
+ * Tracks that the listener adds by hand play first, in the order of adding, ahead of the rest of
+ * the album or playlist.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ManualQueueTest {

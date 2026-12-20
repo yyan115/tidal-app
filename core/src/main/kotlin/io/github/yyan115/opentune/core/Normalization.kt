@@ -10,7 +10,8 @@ object Normalization {
 
     /**
      * Linear player volume for [mode]. Gains are in decibels. Loud tracks are turned down and quiet
-     * tracks stay as they are, because the player cannot raise the volume above its maximum without clipping.
+     * tracks stay as they are, because the player cannot raise the volume above its maximum without
+     * clipping.
      */
     fun volume(mode: String, trackGain: Double?, albumGain: Double?): Float {
         val gain = when (mode) {

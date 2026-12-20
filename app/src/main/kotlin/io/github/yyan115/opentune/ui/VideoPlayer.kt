@@ -87,8 +87,9 @@ fun Activity.enterVideoPip() {
 }
 
 /**
- * Pauses [player] when the activity stops being visible. The activity stays visible in picture-in-picture,
- * and it stops when the listener closes that window or turns the screen off, so that no sound plays without its picture.
+ * Pauses [player] when the activity stops being visible. The activity stays visible in
+ * picture-in-picture, and it stops when the listener closes that window or turns the screen off, so
+ * that no sound plays without its picture.
  */
 @Composable
 fun PauseWhileStopped(player: Player) {
@@ -163,7 +164,8 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
         }
         try {
             val url = app.tidal.videoUrl(release.id)
-            // The player must be used on the main thread, whichever thread the network call resumed on.
+            // The player must be used on the main thread, whichever thread the network call resumed
+            // on.
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                 player.setMediaItem(MediaItem.fromUri(url))
                 player.prepare()

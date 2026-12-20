@@ -9,8 +9,9 @@ import java.net.UnknownHostException
 /** What kind of failure stopped the player. */
 object PlaybackFailures {
     /**
-     * Whether the failure comes from a lost connection: the player could not reach the server at all.
-     * A server that answers with an error, a file that is gone and a file that cannot be read are other failures.
+     * Whether the failure comes from a lost connection: the player could not reach the server at
+     * all. A server that answers with an error, a file that is gone and a file that cannot be read
+     * are other failures.
      */
     fun isNoConnection(errorCode: Int, causes: List<Throwable>): Boolean {
         if (causes.any { it is FileNotFoundException }) return false

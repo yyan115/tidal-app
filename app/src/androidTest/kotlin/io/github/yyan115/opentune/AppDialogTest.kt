@@ -30,7 +30,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The dialog of the app shows its title, its text and its actions in every theme, and the actions work. */
+/**
+ * The dialog of the app shows its title, its text and its actions in every theme, and the actions
+ * work.
+ */
 @RunWith(AndroidJUnit4::class)
 class AppDialogTest {
     @get:Rule val compose = createComposeRule()

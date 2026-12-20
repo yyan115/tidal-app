@@ -50,7 +50,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** What the debug log page shows, which the actions beside its title take off the phone. Song names are left out until the listener includes them. */
+/**
+ * What the debug log page shows, which the actions beside its title take off the phone. Song names
+ * are left out until the listener includes them.
+ */
 @UnstableApi
 @Stable
 class DebugLogState {
@@ -120,7 +123,10 @@ fun DebugLogContent(state: DebugLogState) {
     }
 }
 
-/** Writes the debug log [text] into the file at [uri] that the listener picked. A file that cannot be written is written down in the log. */
+/**
+ * Writes the debug log [text] into the file at [uri] that the listener picked. A file that cannot
+ * be written is written down in the log.
+ */
 fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String) {
     runCatching {
         (

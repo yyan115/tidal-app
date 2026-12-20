@@ -281,7 +281,10 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
             else -> null
         }
 
-        /** Whether a command of a controller chooses what plays: play, a new queue, a song of the queue, the next or the previous song. */
+        /**
+         * Whether a command of a controller chooses what plays: play, a new queue, a song of the
+         * queue, the next or the previous song.
+         */
         fun choosesWhatPlays(command: Int): Boolean = command in setOf(
             Player.COMMAND_PLAY_PAUSE, Player.COMMAND_PREPARE,
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,

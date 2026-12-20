@@ -73,8 +73,9 @@ object StreamManifest {
             "application/dash+xml" -> {
                 val factory = DocumentBuilderFactory.newInstance().apply {
                     isNamespaceAware = true
-                    // A parser without one of these features still never reads a declaration: a manifest with one is refused above, and the
-                    // resolver below refuses every external entity.
+                    // A parser without one of these features still never reads a declaration: a
+                    // manifest with one is refused above, and the resolver below refuses every
+                    // external entity.
                     for ((feature, on) in listOf(
                         "http://apache.org/xml/features/disallow-doctype-decl" to true,
                         "http://xml.org/sax/features/external-general-entities" to false,
@@ -92,7 +93,8 @@ object StreamManifest {
                         throw org.xml.sax.SAXException("External XML entities are not supported.")
                     }
                 }
-                // The parser of Android answers some damaged texts with a RuntimeException in place of a SAXException.
+                // The parser of Android answers some damaged texts with a RuntimeException in place
+                // of a SAXException.
                 val document = try {
                     builder.parse(InputSource(StringReader(manifest)))
                 } catch (error: Exception) {

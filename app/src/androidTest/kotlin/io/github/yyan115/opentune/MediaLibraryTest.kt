@@ -77,8 +77,9 @@ class MediaLibraryTest {
         )
         app.library.save(track)
         app.library.played(track)
-        // From Android 15 on, Android refuses audio focus to an app that is not on the screen and has no service in the foreground yet, which is
-        // what this test is before it plays. The app is on the screen, as it is when the listener has opened it.
+        // From Android 15 on, Android refuses audio focus to an app that is not on the screen and
+        // has no service in the foreground yet, which is what this test is before it plays. The app
+        // is on the screen, as it is when the listener has opened it.
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             screen = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
         }
@@ -105,7 +106,8 @@ class MediaLibraryTest {
         )
         assertTrue(top.all { it.mediaMetadata.isBrowsable == true })
         val recent = onMain { browser.getChildren("recent", 0, 50, null) }.ok()
-        // A song of a list carries the list in its id, so that a car plays the rest of the list after it.
+        // A song of a list carries the list in its id, so that a car plays the rest of the list
+        // after it.
         val item = recent.first { songOf(it) == track.id }
         assertEquals(
             "recent",
@@ -140,7 +142,10 @@ class MediaLibraryTest {
         instrumentation.runOnMainSync { browser.pause() }
     }
 
-    /** The song of an entry of a list, or the id of an item that is not in a list, such as a search result. */
+    /**
+     * The song of an entry of a list, or the id of an item that is not in a list, such as a search
+     * result.
+     */
     private fun songOf(item: androidx.media3.common.MediaItem) =
         io.github.yyan115.opentune.playback.BrowseTree.entry(item.mediaId)?.second ?: item.mediaId
 

@@ -16,7 +16,10 @@ data class Track(
     val trackNumber: Int = 0,
     /** The disc of the album that holds the track, from 1, or 0 when not known. */
     val discNumber: Int = 0,
-    /** The artist of the whole album, which can differ from the artist of a track on a compilation. Empty when not known. */
+    /**
+     * The artist of the whole album, which can differ from the artist of a track on a compilation.
+     * Empty when not known.
+     */
     val albumArtist: String = "",
     val replayGain: Double? = null,
     val peak: Double? = null,
@@ -35,8 +38,9 @@ data class Track(
 }
 
 /**
- * The orders of songs on the device. An album is told apart by its name and its artist, so two albums of the same name stay apart, and its songs
- * follow the order of their discs and their numbers on the album.
+ * The orders of songs on the device. An album is told apart by its name and its artist, so two
+ * albums of the same name stay apart, and its songs follow the order of their discs and their
+ * numbers on the album.
  */
 object DeviceOrder {
     private fun Track.albumOwner() = albumArtist.ifBlank { artist }.lowercase()
@@ -48,7 +52,10 @@ object DeviceOrder {
     }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
 }
 
-/** Files and playlists made on the device have ids that start with this prefix. TIDAL ids are numbers or UUIDs. */
+/**
+ * Files and playlists made on the device have ids that start with this prefix. TIDAL ids are
+ * numbers or UUIDs.
+ */
 const val DEVICE_ID_PREFIX = "local:"
 fun isDeviceId(id: String) = id.startsWith(DEVICE_ID_PREFIX)
 
@@ -138,8 +145,8 @@ data class LocalPlaylist(
 )
 
 /**
- * Stable identifiers for the problems that the user can be told about. The app turns each one into a translated sentence,
- * so the English [ServiceException.message] is for logs and tests.
+ * Stable identifiers for the problems that the user can be told about. The app turns each one into
+ * a translated sentence, so the English [ServiceException.message] is for logs and tests.
  */
 enum class Problem {
     SIGN_IN_EXPIRED,
@@ -192,8 +199,9 @@ enum class Problem {
 }
 
 /**
- * Text that stands in for data that the service left out. The English defaults serve tests and logs,
- * and the app replaces them with translated text when it starts and when the device language changes.
+ * Text that stands in for data that the service left out. The English defaults serve tests and
+ * logs, and the app replaces them with translated text when it starts and when the device language
+ * changes.
  */
 object Placeholders {
     @Volatile var untitled = "Untitled"
@@ -201,7 +209,10 @@ object Placeholders {
     @Volatile var unknownArtist = "Unknown artist"
 }
 
-/** A request that a service answered with an error. [message] is written for the listener, and [cause] keeps what the service said. */
+/**
+ * A request that a service answered with an error. [message] is written for the listener, and
+ * [cause] keeps what the service said.
+ */
 class ServiceException(
     val status: Int,
     message: String,

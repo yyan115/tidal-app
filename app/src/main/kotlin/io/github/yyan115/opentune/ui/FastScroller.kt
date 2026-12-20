@@ -49,9 +49,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The scrollbar of a long list. It shows while the list scrolls and fades [HIDE_AFTER_MS] after the list stops, and only on a list that is at
- * least [MIN_SCREENS] screens long. Its thumb can be dragged, and while it is dragged a bubble beside it names where the list stands, as [label]
- * gives it for the key of the first row that can be read: the first letter of a title or a month. A screen reader finds it as a slider.
+ * The scrollbar of a long list. It shows while the list scrolls and fades [HIDE_AFTER_MS] after the
+ * list stops, and only on a list that is at least [MIN_SCREENS] screens long. Its thumb can be
+ * dragged, and while it is dragged a bubble beside it names where the list stands, as [label] gives
+ * it for the key of the first row that can be read: the first letter of a title or a month. A
+ * screen reader finds it as a slider.
  */
 @Composable
 fun FastScroller(
@@ -83,7 +85,8 @@ fun FastScroller(
         val track = with(density) { (maxHeight - THUMB_HEIGHT).toPx() }.coerceAtLeast(1f)
         val fraction = if (dragging) dragged else position.fraction
         val top = (fraction * track).roundToInt()
-        // A screen reader moves the list through this slider. It stands for the whole height and shows nothing.
+        // A screen reader moves the list through this slider. It stands for the whole height and
+        // shows nothing.
         Box(
             Modifier.fillMaxHeight().width(
                 1.dp
@@ -139,7 +142,8 @@ fun FastScroller(
         val text = if (dragging) position.firstKey?.let(label) else null
         if (text != null) {
             val bubble = with(density) { BUBBLE_SIZE.toPx() }
-            // The bubble is wider than the strip of the scrollbar, so it takes the width of its text and stands beside the strip.
+            // The bubble is wider than the strip of the scrollbar, so it takes the width of its
+            // text and stands beside the strip.
             Surface(
                 Modifier.align(
                     Alignment.TopEnd
@@ -173,7 +177,10 @@ fun FastScroller(
     }
 }
 
-/** Where a list stands, from the rows that show. The rows that do not show are taken to be as high as those that do. */
+/**
+ * Where a list stands, from the rows that show. The rows that do not show are taken to be as high
+ * as those that do.
+ */
 data class ListPosition(
     val long: Boolean,
     val fraction: Float,
@@ -184,7 +191,8 @@ data class ListPosition(
 ) {
     /** The row and the offset in it that put the list at [fraction] of its length. */
     fun target(fraction: Float): Pair<Int, Int> {
-        // The place is an estimate, because the rows differ in height. At the bottom the list stands at its end: a screen past the top of the last row.
+        // The place is an estimate, because the rows differ in height. At the bottom the list
+        // stands at its end: a screen past the top of the last row.
         if (fraction >= 1f && total > 0) return total - 1 to (shownRows * rowHeight).roundToInt()
         val row = fraction * (total - shownRows).coerceAtLeast(0f)
         val index = row.toInt().coerceIn(0, (total - 1).coerceAtLeast(0))
@@ -200,7 +208,8 @@ data class ListPosition(
             state.layoutInfo.visibleItemsInfo.map { it.size },
             state.firstVisibleItemIndex,
             state.firstVisibleItemScrollOffset,
-            // A row that is more than half above the list cannot be read, so the bubble names the one below it.
+            // A row that is more than half above the list cannot be read, so the bubble names the
+            // one below it.
             state.layoutInfo.run {
                 (
                     visibleItemsInfo.firstOrNull { it.offset + it.size / 2 >= viewportStartOffset }
@@ -209,7 +218,10 @@ data class ListPosition(
             }
         )
 
-        /** [sizes] are the heights of the rows that show, [first] the row at the top and [offset] how far it is scrolled out of view. */
+        /**
+         * [sizes] are the heights of the rows that show, [first] the row at the top and [offset]
+         * how far it is scrolled out of view.
+         */
         fun of(
             total: Int,
             viewport: Int,
@@ -234,13 +246,19 @@ data class ListPosition(
             )
         }
 
-        /** The letter under which [text] stands in a list sorted by it. A title that starts with a digit or a sign stands under #. */
+        /**
+         * The letter under which [text] stands in a list sorted by it. A title that starts with a
+         * digit or a sign stands under #.
+         */
         fun letter(text: String): String? {
             val first = text.trim().firstOrNull() ?: return null
             return if (first.isLetter()) first.uppercase(Locale.getDefault()) else "#"
         }
 
-        /** The month and year of [millis], as a list sorted by the time a song was added names its parts. */
+        /**
+         * The month and year of [millis], as a list sorted by the time a song was added names its
+         * parts.
+         */
         fun month(millis: Long): String? = if (millis <= 0) {
             null
         } else {
@@ -255,7 +273,10 @@ data class ListPosition(
     }
 }
 
-/** A list that is shorter than this many screens is scrolled through by hand, so it shows no scrollbar. */
+/**
+ * A list that is shorter than this many screens is scrolled through by hand, so it shows no
+ * scrollbar.
+ */
 const val MIN_SCREENS = 4
 private const val HIDE_AFTER_MS = 1_500L
 private const val FADE_IN_MS = 150

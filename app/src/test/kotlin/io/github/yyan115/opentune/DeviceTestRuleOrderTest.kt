@@ -6,11 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The rules of a device test prepare the app: a fake TIDAL has to be in place before the screen starts. JUnit runs rules of the same order in an order
- * that it does not promise, so a test of two such rules passes on one run and fails on the next. Every rule of a class has an order of its own.
+ * The rules of a device test prepare the app: a fake TIDAL has to be in place before the screen
+ * starts. JUnit runs rules of the same order in an order that it does not promise, so a test of two
+ * such rules passes on one run and fails on the next. Every rule of a class has an order of its
+ * own.
  */
 class DeviceTestRuleOrderTest {
-    // The rules are looked for in the text without whitespace, so that the order may stand on a line of its own.
+    // The rules are looked for in the text without whitespace, so that the order may stand on a
+    // line of its own.
     private val rule = Regex("""@get:Rule(?:\(order=(-?\d+)\))?""")
 
     @Test fun noTwoRulesOfADeviceTestShareAnOrder() {
@@ -30,7 +33,10 @@ class DeviceTestRuleOrderTest {
         assertTrue("These classes have rules that share an order: $shared", shared.isEmpty())
     }
 
-    /** A screen that ends under an open keyboard lets the keyboard take the Back key of the next test. */
+    /**
+     * A screen that ends under an open keyboard lets the keyboard take the Back key of the next
+     * test.
+     */
     @Test fun everyDeviceTestThatTypesClosesTheKeyboard() {
         val typing = File("src/androidTest/kotlin").walkTopDown().filter {
             it.extension == "kt" &&

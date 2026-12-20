@@ -126,12 +126,16 @@ fun PlayControl(
     }
 }
 
-/** The playback position in milliseconds. The activity provides the position of the player and a preview provides a fixed one. */
+/**
+ * The playback position in milliseconds. The activity provides the position of the player and a
+ * preview provides a fixed one.
+ */
 val LocalPlaybackPosition = staticCompositionLocalOf<StateFlow<Long>> { MutableStateFlow(0L) }
 
 /**
- * The mini player. A swipe to the left plays the next track and a swipe to the right plays the previous one.
- * A drag upward opens the full player, which follows the finger. Stopping playback is an action of the full player and of screen readers.
+ * The mini player. A swipe to the left plays the next track and a swipe to the right plays the
+ * previous one. A drag upward opens the full player, which follows the finger. Stopping playback is
+ * an action of the full player and of screen readers.
  */
 @Composable
 fun MiniPlayer(
@@ -224,7 +228,8 @@ fun MiniPlayer(
                             }
                         )
                     }
-                    // The button carries the name of its action while the spinner shows, the same as the large play button.
+                    // The button carries the name of its action while the spinner shows, the same
+                    // as the large play button.
                     val action = stringResource(
                         if (state.playing) R.string.player_pause else R.string.player_play
                     )
@@ -267,7 +272,8 @@ private suspend fun android.view.View.awaitDraw() =
         val observer = viewTreeObserver
         val listener = object : android.view.ViewTreeObserver.OnDrawListener {
             override fun onDraw() {
-                // A listener cannot be removed while it is called, and the drawing is done only after this call.
+                // A listener cannot be removed while it is called, and the drawing is done only
+                // after this call.
                 post {
                     if (observer.isAlive) {
                         observer.removeOnDrawListener(this)
@@ -333,7 +339,8 @@ fun NowPlayingScreen(
     ) {
         val view = LocalView.current
         val window = (view.parent as DialogWindowProvider).window
-        // Who opened the player can wait for its first picture. The player is a window of its own, which Android shows once it is drawn.
+        // Who opened the player can wait for its first picture. The player is a window of its own,
+        // which Android shows once it is drawn.
         LaunchedEffect(onDrawn != null) {
             onDrawn?.let { drawn ->
                 view.awaitDraw()
@@ -341,7 +348,8 @@ fun NowPlayingScreen(
             }
         }
         ClearNavigationBar()
-        // The player slides over the app by itself, so the window needs neither a dimmed background nor an animation of its own.
+        // The player slides over the app by itself, so the window needs neither a dimmed background
+        // nor an animation of its own.
         SideEffect {
             window.setDimAmount(0f)
             window.setWindowAnimations(0)
@@ -354,7 +362,8 @@ fun NowPlayingScreen(
                 isAppearanceLightNavigationBars = light
             }
         }
-        // The player slides over the screen as a whole. It follows a finger that drags it down, and it moves back when the finger lifts too early.
+        // The player slides over the screen as a whole. It follows a finger that drags it down, and
+        // it moves back when the finger lifts too early.
         Surface(
             Modifier.fillMaxSize().testTag("player-container").graphicsLayer {
                 translationY = size.height * (1f - sheet.progress)
@@ -369,7 +378,8 @@ fun NowPlayingScreen(
                 val width = maxWidth.wholeDp()
                 val height = maxHeight.wholeDp()
                 val landscape = width > height && width >= 480.dp && !large
-                // The controls stay at the bottom of the screen. Only a very short screen scrolls the whole page.
+                // The controls stay at the bottom of the screen. Only a very short screen scrolls
+                // the whole page.
                 val scrolling = height < 480.dp || (large && height < 700.dp)
                 val dense = height < 700.dp || large
                 val landscapeArtworkSize = minOf(maxHeight - 100.dp, maxWidth * .35f)
@@ -530,7 +540,8 @@ private fun PlayerHeading(
     onAlbum: (Track) -> Unit,
     onArtist: (Track) -> Unit
 ) {
-    // A TIDAL track links to its album and its artist, as in TIDAL's own apps. A file on the device has neither page.
+    // A TIDAL track links to its album and its artist, as in TIDAL's own apps. A file on the device
+    // has neither page.
     val album = track.albumId.isNotBlank() && !track.isFile
     val artist = track.artistId.isNotBlank() && !track.isFile
     TaggedTitle(
@@ -572,7 +583,10 @@ private fun PlayerHeading(
     )
 }
 
-/** The card of the next song in the full player. It is a preview: the button below has the count and is the only way to the queue. */
+/**
+ * The card of the next song in the full player. It is a preview: the button below has the count and
+ * is the only way to the queue.
+ */
 @Composable
 fun NextInQueue(next: Track) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -626,7 +640,8 @@ private fun GalleryControls(
     val timerDescription =
         stringResource(if (timerOn) R.string.player_timer_on else R.string.player_timer_set)
     val saved = state.favorites.any { it.id == track.id }
-    // A format that stays unknown is written down, so that a player that shows "SOURCE" for longer than a song needs to start names its song.
+    // A format that stays unknown is written down, so that a player that shows "SOURCE" for longer
+    // than a song needs to start names its song.
     val context = LocalContext.current
     LaunchedEffect(track.id, player.quality.isBlank()) {
         if (player.quality.isBlank()) {
@@ -781,12 +796,14 @@ private fun GalleryControls(
             )
         }
     }
-    // The next track sits above the actions, so that the actions stay the lowest element of the screen.
+    // The next track sits above the actions, so that the actions stay the lowest element of the
+    // screen.
     if (!compact) player.queue.getOrNull(player.nextIndex)?.let { NextInQueue(it) }
     val remaining by rememberSleepMinutes(state.sleepEndsAt)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    // Four equal columns with one-line captions, so a longer translation shortens a caption and never moves a button.
+    // Four equal columns with one-line captions, so a longer translation shortens a caption and
+    // never moves a button.
     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.Top) {
         PlayerAction(
             OpenTuneIcons.Lyrics,
@@ -822,7 +839,10 @@ private fun GalleryControls(
     }
 }
 
-/** The cover of the playing track. With the visualizer on, the cover dims and the bars of the music move over it. */
+/**
+ * The cover of the playing track. With the visualizer on, the cover dims and the bars of the music
+ * move over it.
+ */
 @Composable
 private fun PlayerArtwork(
     track: Track,
@@ -850,25 +870,35 @@ private fun PlayerArtwork(
     }
 }
 
-/** The number of frequency bands. Each one is drawn twice, so that the bars mirror around the middle of the cover. */
+/**
+ * The number of frequency bands. Each one is drawn twice, so that the bars mirror around the middle
+ * of the cover.
+ */
 private const val SPECTRUM_BANDS = 32
 
-/** How much of the cover shows behind the bars. The rest is the background of the theme, so that the bars stay readable. */
+/**
+ * How much of the cover shows behind the bars. The rest is the background of the theme, so that the
+ * bars stay readable.
+ */
 const val VISUALIZER_COVER_ALPHA = .4f
 
 /** How opaque the bars are at their tips. The centre line is fully opaque. */
 const val VISUALIZER_TIP_ALPHA = .6f
 
-/** How opaque the markers are. They use the text colour of the theme, which is dark on a light theme and light on a dark one. */
+/**
+ * How opaque the markers are. They use the text colour of the theme, which is dark on a light theme
+ * and light on a dark one.
+ */
 const val VISUALIZER_MARKER_ALPHA = .85f
 
 /** The analysis runs at most this often, which is the rate of a 60 Hz screen. */
 private const val SPECTRUM_FRAME_NANOS = 16_000_000L
 
 /**
- * Bars that grow up and down from the middle line and follow the levels of the music, up to sixty times a second.
- * The lowest pitches are in the middle and the highest at both edges. A marker above each bar shows its recent peak.
- * The bars sink when the music pauses, and then nothing redraws until it plays again.
+ * Bars that grow up and down from the middle line and follow the levels of the music, up to sixty
+ * times a second. The lowest pitches are in the middle and the highest at both edges. A marker
+ * above each bar shows its recent peak. The bars sink when the music pauses, and then nothing
+ * redraws until it plays again.
  */
 @Composable
 private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
@@ -959,7 +989,10 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
     }
 }
 
-/** The seek bar and the two times. It reads the position itself, so that only this part redraws while a track plays. */
+/**
+ * The seek bar and the two times. It reads the position itself, so that only this part redraws
+ * while a track plays.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
@@ -978,7 +1011,8 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
             seeking?.let { onSeek(it.toLong()) }
             seeking = null
         }, modifier = Modifier.fillMaxWidth().height(38.dp),
-        // The slider gives the thumb a box that is taller than the dot, and a dot with no alignment sits at the top of it, above the line.
+        // The slider gives the thumb a box that is taller than the dot, and a dot with no alignment
+        // sits at the top of it, above the line.
         thumb = {
             Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Box(

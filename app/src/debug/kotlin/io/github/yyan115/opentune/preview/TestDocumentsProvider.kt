@@ -11,10 +11,11 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * A folder tree for the tests of the folder scan and of the download folder. It serves the files in the folder `documents-test` of the private storage of the app,
- * and it lets a test create, write and delete files, as the storage of a device does.
- * A file named `.offline` in that folder makes the provider fail, as a memory card that was taken out does.
- * The debug build carries it. A release build does not.
+ * A folder tree for the tests of the folder scan and of the download folder. It serves the files in
+ * the folder `documents-test` of the private storage of the app, and it lets a test create, write
+ * and delete files, as the storage of a device does. A file named `.offline` in that folder makes
+ * the provider fail, as a memory card that was taken out does. The debug build carries it. A
+ * release build does not.
  */
 class TestDocumentsProvider : DocumentsProvider() {
     private val base get() = File(context!!.filesDir, "documents-test")

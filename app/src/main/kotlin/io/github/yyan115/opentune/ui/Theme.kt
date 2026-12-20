@@ -11,7 +11,10 @@ import androidx.compose.ui.text.font.FontWeight
 /** The theme that is active, for the parts of the interface that depend on whether it is dark. */
 val LocalAppTheme = staticCompositionLocalOf { appThemes.first { it.id == "dark" } }
 
-/** Applies the theme with the given id, or the one that matches the device when the id is [SYSTEM_THEME]. */
+/**
+ * Applies the theme with the given id, or the one that matches the device when the id is
+ * [SYSTEM_THEME].
+ */
 @Composable
 fun OpenTuneTheme(themeId: String, content: @Composable () -> Unit) {
     val theme = themeFor(themeId, isSystemInDarkTheme())
@@ -25,7 +28,10 @@ fun OpenTuneTheme(themeId: String, content: @Composable () -> Unit) {
     }
 }
 
-/** Material's type scale in the typefaces of a theme. Headlines use the display face and everything else uses the body face. */
+/**
+ * Material's type scale in the typefaces of a theme. Headlines use the display face and everything
+ * else uses the body face.
+ */
 fun themeTypography(fonts: ThemeFonts): Typography {
     val base = Typography()
     val display = fonts.display

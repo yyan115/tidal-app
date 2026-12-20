@@ -6,7 +6,10 @@ import androidx.work.WorkManager
 import io.github.yyan115.opentune.data.Downloads
 import org.junit.rules.ExternalResource
 
-/** Starts a test with an empty queue of downloads and no job that works through it, and leaves both that way. */
+/**
+ * Starts a test with an empty queue of downloads and no job that works through it, and leaves both
+ * that way.
+ */
 @UnstableApi
 class EmptyDownloadQueue : ExternalResource() {
     private val app

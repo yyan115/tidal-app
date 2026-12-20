@@ -146,7 +146,8 @@ object PageCodec {
 
             "MIXED_TYPES_LIST" -> carousel(CarouselLayout.MIXED, ReleaseType.ALBUM)
 
-            // A list of credits ("ITEM_LIST_WITH_ROLES") is not read. On the page of an artist it repeats the songs of the artist.
+            // A list of credits ("ITEM_LIST_WITH_ROLES") is not read. On the page of an artist it
+            // repeats the songs of the artist.
             "TRACK_LIST", "ALBUM_ITEMS" -> {
                 val tracks = tracks(paged)
                 if (tracks.isEmpty()) {
@@ -236,7 +237,10 @@ object PageCodec {
         }
     }
 
-    /** Parses the items of a paged list. [fallback] applies to items that do not name their own type. */
+    /**
+     * Parses the items of a paged list. [fallback] applies to items that do not name their own
+     * type.
+     */
     fun releases(paged: JSONObject?, layout: CarouselLayout, fallback: ReleaseType): List<Release> {
         val array = paged?.optJSONArray("items") ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->

@@ -16,7 +16,10 @@ data class TidalLink(val type: Type, val id: String) {
             Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
         private val mix = Regex("[0-9A-Za-z_-]{8,64}")
 
-        /** The page that [address] names, or null when it is not a link to a song, album, artist, playlist, mix or video of TIDAL. */
+        /**
+         * The page that [address] names, or null when it is not a link to a song, album, artist,
+         * playlist, mix or video of TIDAL.
+         */
         fun parse(address: String): TidalLink? {
             val uri = try {
                 URI(address.trim())

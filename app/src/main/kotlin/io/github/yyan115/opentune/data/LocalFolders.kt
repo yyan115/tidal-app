@@ -18,15 +18,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-/** The state of a folder scan. [found] counts the audio files seen so far. [failed] means that the folder could not be read. */
+/**
+ * The state of a folder scan. [found] counts the audio files seen so far. [failed] means that the
+ * folder could not be read.
+ */
 data class ScanState(val found: Int = 0, val running: Boolean = true, val failed: Boolean = false)
 
-/** Folders on the device that hold music. Each one is scanned when it is added and again when it is older than a day. */
+/**
+ * Folders on the device that hold music. Each one is scanned when it is added and again when it is
+ * older than a day.
+ */
 @androidx.media3.common.util.UnstableApi
 class LocalFolders(private val app: OpenTuneApp) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** The scan that runs for each folder. A scan enters and leaves this map together with its state in [scans], under the lock of the map. */
+    /**
+     * The scan that runs for each folder. A scan enters and leaves this map together with its state
+     * in [scans], under the lock of the map.
+     */
     private val jobs = HashMap<String, Job>()
     private val mutable = MutableStateFlow<Map<String, ScanState>>(emptyMap())
     val scans = mutable.asStateFlow()
@@ -65,8 +74,9 @@ class LocalFolders(private val app: OpenTuneApp) {
     }
 
     /**
-     * Scans a folder, unless a scan of it runs. A scan gives up its place in the same step that changes its state, so a request that follows the
-     * end of a scan is taken, and two requests at the same time start one scan.
+     * Scans a folder, unless a scan of it runs. A scan gives up its place in the same step that
+     * changes its state, so a request that follows the end of a scan is taken, and two requests at
+     * the same time start one scan.
      */
     fun rescan(folder: LocalFolder) {
         synchronized(jobs) {
@@ -91,7 +101,10 @@ class LocalFolders(private val app: OpenTuneApp) {
         }
     }
 
-    /** Shows how far a scan is. A scan whose folder was removed has lost its place, and it changes nothing. */
+    /**
+     * Shows how far a scan is. A scan whose folder was removed has lost its place, and it changes
+     * nothing.
+     */
     private fun progress(id: String, job: Job, found: Int) = synchronized(jobs) {
         if (jobs[id] === job) mutable.update { it + (id to ScanState(found = found)) }
     }
@@ -108,7 +121,10 @@ class LocalFolders(private val app: OpenTuneApp) {
         }
     }
 
-    /** Scans every folder that was not scanned during the last [maxAgeMs], and every folder when files were read by an older importer. */
+    /**
+     * Scans every folder that was not scanned during the last [maxAgeMs], and every folder when
+     * files were read by an older importer.
+     */
     fun rescanStale(maxAgeMs: Long = 24 * 3600_000L) {
         val now = System.currentTimeMillis()
         app.library.mergeFilesIntoDownloads()
@@ -117,7 +133,10 @@ class LocalFolders(private val app: OpenTuneApp) {
         if (outdated) scope.launch { refreshFiles() }
     }
 
-    /** Reads again the files that the listener added by hand and that an older importer read, which no scan reaches. */
+    /**
+     * Reads again the files that the listener added by hand and that an older importer read, which
+     * no scan reaches.
+     */
     suspend fun refreshFiles() {
         val inFolders = app.library.folderFileIds()
         for (track in app.library.outdatedFiles(LocalImporter.VERSION)) {
@@ -142,7 +161,8 @@ class LocalFolders(private val app: OpenTuneApp) {
             val entry = file.entry
             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
             val key = DocumentKey.of(uri.toString())
-            // A file that a download became is a track already, so a scan of the music folder does not add it a second time.
+            // A file that a download became is a track already, so a scan of the music folder does
+            // not add it a second time.
             if (app.library.isDownloadFile(key)) continue
             val known = app.library.sourceFor(key)
             val current = known != null && app.library.get(known.trackId) != null &&
@@ -179,7 +199,8 @@ class LocalFolders(private val app: OpenTuneApp) {
             }
             if (seen.size % 10 == 0) progress(folder.id, job, seen.size)
         }
-        // A folder that answers with nothing while it held music before is not trusted. The card may be missing, and the listener may not have emptied it.
+        // A folder that answers with nothing while it held music before is not trusted. The card
+        // may be missing, and the listener may not have emptied it.
         if (seen.isEmpty() && app.library.folderTrackIds(folder.id).isNotEmpty()) {
             throw java.io.IOException("The folder is empty. Its files were kept.")
         }

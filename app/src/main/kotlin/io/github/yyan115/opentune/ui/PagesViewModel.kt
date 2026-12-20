@@ -38,7 +38,9 @@ data class PageUi(
     val loadingMore: Set<String> = emptySet()
 )
 
-/** Loads and caches TIDAL pages. The cache shows the last response at once while a fresh one loads. */
+/**
+ * Loads and caches TIDAL pages. The cache shows the last response at once while a fresh one loads.
+ */
 @androidx.media3.common.util.UnstableApi
 class PagesViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as OpenTuneApp
@@ -122,8 +124,9 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A row of mixes holds every mix of the listener, as TIDAL's app shows them. TIDAL sends the first few of a row with their number, and the
-     * rest is asked for at once. A row whose rest cannot be loaded keeps what TIDAL sent, and the log says why.
+     * A row of mixes holds every mix of the listener, as TIDAL's app shows them. TIDAL sends the
+     * first few of a row with their number, and the rest is asked for at once. A row whose rest
+     * cannot be loaded keeps what TIDAL sent, and the log says why.
      */
     private suspend fun withEveryMix(page: PageData): PageData = page.copy(
         modules = page.modules.map { module ->

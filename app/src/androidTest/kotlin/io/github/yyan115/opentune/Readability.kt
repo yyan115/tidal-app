@@ -13,9 +13,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlin.math.pow
 
 /**
- * Finds text that is hard to read, whatever the reason: a colour that does not follow the theme, a text outside of a surface, or a text that
- * is hidden behind something. It looks at the picture of the screen, not at the code, so it also finds what nobody thought of.
- * The colour of the background of a text is the colour that most of its pixels have, and the colour of the text is the pixel that differs most.
+ * Finds text that is hard to read, whatever the reason: a colour that does not follow the theme, a
+ * text outside of a surface, or a text that is hidden behind something. It looks at the picture of
+ * the screen, not at the code, so it also finds what nobody thought of. The colour of the
+ * background of a text is the colour that most of its pixels have, and the colour of the text is
+ * the pixel that differs most.
  */
 object Readability {
     private fun luminance(color: Int): Double {
@@ -34,7 +36,10 @@ object Readability {
         return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
     }
 
-    /** A list that scrolls to an item places the items on its way outside its own area. They are not on the screen, whatever their position says. */
+    /**
+     * A list that scrolls to an item places the items on its way outside its own area. They are not
+     * on the screen, whatever their position says.
+     */
     internal fun insideItsParents(node: androidx.compose.ui.semantics.SemanticsNode): Boolean {
         val centre = node.boundsInRoot.center
         return generateSequence(node.parent) { it.parent }.all { parent ->
@@ -42,7 +47,10 @@ object Readability {
         }
     }
 
-    /** A control that is switched off is drawn dimmed on purpose, and accessibility rules leave it out. */
+    /**
+     * A control that is switched off is drawn dimmed on purpose, and accessibility rules leave it
+     * out.
+     */
     internal fun isDisabled(node: androidx.compose.ui.semantics.SemanticsNode): Boolean =
         generateSequence(node) {
             it.parent
@@ -58,9 +66,11 @@ object Readability {
             node.children.flatMap(::texts)
 
     /**
-     * The texts on the screen whose colour has less contrast than [minimum] with the colour behind them. It looks at a picture of the whole screen,
-     * so a dialog or a sheet, which is a window of its own, is looked at in the same way as the rest. A text is found by its place on the screen.
-     * [keep] names a file for the first picture, and [keepProblems] one for the last picture that was found to have a problem.
+     * The texts on the screen whose colour has less contrast than [minimum] with the colour behind
+     * them. It looks at a picture of the whole screen, so a dialog or a sheet, which is a window of
+     * its own, is looked at in the same way as the rest. A text is found by its place on the
+     * screen. [keep] names a file for the first picture, and [keepProblems] one for the last
+     * picture that was found to have a problem.
      */
     fun problems(
         compose: ComposeTestRule,
@@ -68,11 +78,13 @@ object Readability {
         keep: String? = null,
         keepProblems: String? = null
     ): List<String> {
-        // The picture and the tree of the screen are read one after the other, so a text that moves in between would be judged by the wrong pixels.
-        // Only what is wrong at the same place in two readings counts.
-        // A frame of an emulator can come out wrong, so what counts is what is wrong at the same place in three readings.
+        // The picture and the tree of the screen are read one after the other, so a text that moves
+        // in between would be judged by the wrong pixels. Only what is wrong at the same place in
+        // two readings counts. A frame of an emulator can come out wrong, so what counts is what is
+        // wrong at the same place in three readings.
         var found = problemsOnce(compose, minimum, keep)
-        // A message of Android or of another app, a toast, can lie over the screen for some seconds and hides the text under it. It is no part of the app.
+        // A message of Android or of another app, a toast, can lie over the screen for some seconds
+        // and hides the text under it. It is no part of the app.
         var toast = false
         repeat(2) {
             if (found.isEmpty()) return found
@@ -85,8 +97,9 @@ object Readability {
         // What is wrong then has to be wrong once no message is on the screen.
         val end = System.currentTimeMillis() + 15_000
         while (toastShows() && System.currentTimeMillis() < end) Thread.sleep(200)
-        // Android takes a toast off its list of windows a moment before the toast leaves the screen. What is wrong with the app itself stays wrong, so it is
-        // in every one of these readings, and a toast that is on its way out is not.
+        // Android takes a toast off its list of windows a moment before the toast leaves the
+        // screen. What is wrong with the app itself stays wrong, so it is in every one of these
+        // readings, and a toast that is on its way out is not.
         repeat(5) {
             val last = problemsOnce(compose, minimum, null, keepProblems).toSet()
             found = found.filter { it in last }
@@ -127,12 +140,14 @@ object Readability {
         if (keep != null) save(keep)
         val roots = compose.onAllNodes(isRoot(), useUnmergedTree = true)
         val nodes = roots.fetchSemanticsNodes().map { it }
-        // A window that is created later lies above the earlier ones. A dialog that fills the screen hides what is under it, so only it and the windows above it are looked at.
+        // A window that is created later lies above the earlier ones. A dialog that fills the
+        // screen hides what is under it, so only it and the windows above it are looked at.
         val top = nodes.indexOfLast { root ->
             hasDialog(root) && root.size.width >= bitmap.width * 0.95f &&
                 root.size.height >= bitmap.height * 0.95f
         }.coerceAtLeast(0)
-        // A picture of the screen is several megabytes, and a long run of tests would fill the memory of the test process if they stayed.
+        // A picture of the screen is several megabytes, and a long run of tests would fill the
+        // memory of the test process if they stayed.
         return try {
             (top until nodes.size).flatMap { index ->
                 texts(roots[index].fetchSemanticsNode()).mapNotNull { node ->
@@ -150,7 +165,8 @@ object Readability {
         bitmap: android.graphics.Bitmap,
         minimum: Double
     ): String? {
-        // A list keeps items that it measured for a scroll but did not place, and they are not on the screen.
+        // A list keeps items that it measured for a scroll but did not place, and they are not on
+        // the screen.
         if (!node.layoutInfo.isPlaced || node.config.contains(
                 SemanticsProperties.InvisibleToUser
             ) || isDisabled(node) || !insideItsParents(node)
@@ -162,7 +178,8 @@ object Readability {
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString {
             it.text
         }.orEmpty()
-        // The text is an argument and no part of the format, because a text with a percent sign, such as "64%", would be read as a format.
+        // The text is an argument and no part of the format, because a text with a percent sign,
+        // such as "64%", would be read as a format.
         return if (ratio < minimum && text.isNotBlank()) {
             "\"%s\" has contrast %.1f (text #%06X on #%06X) at %s %s shown %s"
                 .format(
@@ -179,7 +196,10 @@ object Readability {
         }
     }
 
-    /** The colour of the text of the node that [matcher] finds, as it is on the screen, and the colour behind it. */
+    /**
+     * The colour of the text of the node that [matcher] finds, as it is on the screen, and the
+     * colour behind it.
+     */
     fun coloursOfText(
         compose: ComposeTestRule,
         matcher: androidx.compose.ui.test.SemanticsMatcher
@@ -206,12 +226,16 @@ object Readability {
         kotlin.math.abs((first and 0xFF) - (second and 0xFF))
     )
 
-    /** The colour of the text and the colour behind it, or null when too little of the text is on the screen to look at. */
+    /**
+     * The colour of the text and the colour behind it, or null when too little of the text is on
+     * the screen to look at.
+     */
     private fun coloursOf(
         node: androidx.compose.ui.semantics.SemanticsNode,
         bitmap: android.graphics.Bitmap
     ): Pair<Int, Int>? {
-        // The bounds in the window are cut to what shows. A text that something covers or that a list cuts off has no picture to look at.
+        // The bounds in the window are cut to what shows. A text that something covers or that a
+        // list cuts off has no picture to look at.
         val shown = node.boundsInRoot
         if (shown.width < node.size.width * 0.9f || shown.height < node.size.height * 0.9f) {
             return null
@@ -223,8 +247,10 @@ object Readability {
             origin.x + node.size.width,
             origin.y + node.size.height
         )
-        // The status bar belongs to the system and is drawn over the app. Its icons, which are white in a dark theme, are no part of a text under it.
-        // The rows of the matrix start at the top of the screen, so a text there reaches under the bar, and only what lies below it is looked at.
+        // The status bar belongs to the system and is drawn over the app. Its icons, which are
+        // white in a dark theme, are no part of a text under it. The rows of the matrix start at
+        // the top of the screen, so a text there reaches under the bar, and only what lies below it
+        // is looked at.
         val statusBar = Resources.getSystem().getDimensionPixelSize(
             Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android")
         )
@@ -232,15 +258,17 @@ object Readability {
     }
 
     /**
-     * The colour of the text and the colour behind it inside [bounds] of the picture, below the first [statusBar] pixel rows, or null when too little of
-     * the text is on the screen to look at. The colour of the text is the colour that is farthest from the background.
+     * The colour of the text and the colour behind it inside [bounds] of the picture, below the
+     * first [statusBar] pixel rows, or null when too little of the text is on the screen to look
+     * at. The colour of the text is the colour that is farthest from the background.
      */
     internal fun coloursIn(
         bitmap: android.graphics.Bitmap,
         bounds: androidx.compose.ui.geometry.Rect,
         statusBar: Int
     ): Pair<Int, Int>? {
-        // A text that a list has composed ahead, outside the screen, or that the screen cuts off, has no picture to look at.
+        // A text that a list has composed ahead, outside the screen, or that the screen cuts off,
+        // has no picture to look at.
         val visibleWidth = minOf(bounds.right, bitmap.width.toFloat()) - maxOf(bounds.left, 0f)
         val visibleHeight = minOf(bounds.bottom, bitmap.height.toFloat()) - maxOf(bounds.top, 0f)
         if (visibleWidth < bounds.width * 0.9f || visibleHeight < bounds.height * 0.9f) return null

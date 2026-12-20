@@ -131,8 +131,9 @@ private suspend fun BringIntoViewRequester.broughtIntoView(): Boolean = try {
 }
 
 /**
- * The fields of a custom time window: days, hours and minutes. A valid time applies at once, and an invalid one leaves the window as it was.
- * The fields stand side by side, and one under the other when the text is large.
+ * The fields of a custom time window: days, hours and minutes. A valid time applies at once, and an
+ * invalid one leaves the window as it was. The fields stand side by side, and one under the other
+ * when the text is large.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -158,17 +159,19 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
         else -> R.string.repeats_error_large
     }
     val valid = error == null
-    // The entry scrolls into view when it appears, because on a small screen it starts below the options. It does so again while the keyboard
-    // opens and when the line of the error has its place, so that the keyboard covers neither the fields nor that line.
+    // The entry scrolls into view when it appears, because on a small screen it starts below the
+    // options. It does so again while the keyboard opens and when the line of the error has its
+    // place, so that the keyboard covers neither the fields nor that line.
     val requester = remember { BringIntoViewRequester() }
     val density = LocalDensity.current
     val keyboard = WindowInsets.ime
     var height by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         snapshotFlow { keyboard.getBottom(density) to height }.collectLatest {
-            // The page takes its new height in the frame after the change, and until then the entry counts as in view. The field with the focus
-            // scrolls for itself as well, and of two scrolls the later one cancels the other. So the scroll waits for the layout, and one that was
-            // cancelled starts again.
+            // The page takes its new height in the frame after the change, and until then the entry
+            // counts as in view. The field with the focus scrolls for itself as well, and of two
+            // scrolls the later one cancels the other. So the scroll waits for the layout, and one
+            // that was cancelled starts again.
             repeat(SCROLL_TRIES) {
                 withFrameNanos { }
                 withFrameNanos { }
@@ -240,15 +243,16 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
 }
 
 /**
- * The time window of the avoid-repeats setting and the tracks that the window excludes now.
- * Each excluded track shows when it played and how long it stays excluded, and can be included at once.
+ * The time window of the avoid-repeats setting and the tracks that the window excludes now. Each
+ * excluded track shows when it played and how long it stays excluded, and can be included at once.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
 fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     val minutes = state.settings.avoidRepeatMinutes
-    // A window that is not one of the presets opens in the custom entry, and a preset opens as itself.
+    // A window that is not one of the presets opens in the custom entry, and a preset opens as
+    // itself.
     var custom by rememberSaveable {
         mutableStateOf(minutes > 0 && minutes !in RepeatWindow.presets)
     }
@@ -264,7 +268,8 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     }
     val dateFormat =
         remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    // The list ends above the keyboard. The page already stands above the navigation bar, which the height of the keyboard includes.
+    // The list ends above the keyboard. The page already stands above the navigation bar, which the
+    // height of the keyboard includes.
     androidx.compose.foundation.lazy.LazyColumn(
         Modifier.fillMaxSize().consumeWindowInsets(
             WindowInsets.navigationBars
@@ -427,7 +432,8 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
 fun StatisticsPage(vm: MainViewModel) {
     var days by rememberSaveable { mutableIntStateOf(30) }
     var stats by remember { mutableStateOf<ListeningStats?>(null) }
-    // The numbers of the earlier period stay on the screen while the next period loads, so a change of period does not flash.
+    // The numbers of the earlier period stay on the screen while the next period loads, so a change
+    // of period does not flash.
     LaunchedEffect(days) { stats = vm.listeningStats(days) }
     val ranges = listOf(
         7 to pluralStringResource(R.plurals.stats_days, 7, 7),
@@ -436,7 +442,8 @@ fun StatisticsPage(vm: MainViewModel) {
         0 to stringResource(R.string.stats_all)
     )
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        // A period is one choice of several, so the control is a single-choice segmented button, which fills the selected segment.
+        // A period is one choice of several, so the control is a single-choice segmented button,
+        // which fills the selected segment.
         SingleChoiceSegmentedButtonRow(
             Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("stats-range")
         ) {
@@ -453,7 +460,8 @@ fun StatisticsPage(vm: MainViewModel) {
                     ),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
-                    // A label wraps to a second line before it is cut, because "30 …" does not say which period it is on a small screen with large text.
+                    // A label wraps to a second line before it is cut, because "30 …" does not say
+                    // which period it is on a small screen with large text.
                     Text(
                         label,
                         maxLines = 2,
@@ -481,7 +489,10 @@ fun StatisticsPage(vm: MainViewModel) {
     }
 }
 
-/** The summary of a period, and a list of every track or of every artist, as the listener picks. Only the rows that show are drawn, so a long list stays smooth. */
+/**
+ * The summary of a period, and a list of every track or of every artist, as the listener picks.
+ * Only the rows that show are drawn, so a long list stays smooth.
+ */
 @Composable
 fun StatisticsLists(stats: ListeningStats) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -536,7 +547,10 @@ fun StatisticsLists(stats: ListeningStats) {
     }
 }
 
-/** A row of the statistics: the place, the name with its artist, and the number of plays in a column of its own, so that a long name is cut before it. */
+/**
+ * A row of the statistics: the place, the name with its artist, and the number of plays in a column
+ * of its own, so that a long name is cut before it.
+ */
 @Composable
 private fun StatisticsRow(
     place: Int,

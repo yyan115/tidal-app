@@ -5,8 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * An item of a list that is given exactly a part of the height of the list squeezes its content when the screen is small or the text is large.
- * The content of an empty list goes through CenteredInFreeSpace, which gives it that part of the height as a minimum and lets it grow.
+ * An item of a list that is given exactly a part of the height of the list squeezes its content
+ * when the screen is small or the text is large. The content of an empty list goes through
+ * CenteredInFreeSpace, which gives it that part of the height as a minimum and lets it grow.
  */
 class ListItemRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->

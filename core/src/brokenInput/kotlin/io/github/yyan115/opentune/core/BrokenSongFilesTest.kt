@@ -6,7 +6,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Song files whose first bytes are damaged. The reader of a header gives the format, nothing, or a clean error, and it always ends. */
+/**
+ * Song files whose first bytes are damaged. The reader of a header gives the format, nothing, or a
+ * clean error, and it always ends.
+ */
 class BrokenSongFilesTest {
     private fun bytes(write: ByteArrayOutputStream.() -> Unit) =
         ByteArrayOutputStream().apply(write).toByteArray()

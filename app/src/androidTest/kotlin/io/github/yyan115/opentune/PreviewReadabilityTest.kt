@@ -12,7 +12,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Every text of the screens that the preview shows with sample data can be read, in every theme. */
+/**
+ * Every text of the screens that the preview shows with sample data can be read, in every theme.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PreviewReadabilityTest {
@@ -29,7 +31,8 @@ class PreviewReadabilityTest {
                     .putExtra("page", page).putExtra("theme", theme.id).putExtra("lyrics", lyrics)
             )
             try {
-                // A picture that is taken before the page shows has no text at the places of the texts, so it is read again and never passes.
+                // A picture that is taken before the page shows has no text at the places of the
+                // texts, so it is read again and never passes.
                 val problems = Readability.problems(compose)
                 assertTrue(
                     "The $page page${if (lyrics) " with lyrics" else ""} is hard to read in " +
@@ -56,7 +59,10 @@ class PreviewReadabilityTest {
 
     @Test fun appearance() = check("appearance")
 
-    /** A phone with three buttons gives the app less room, and the sample screens of the theme page must still show their texts in full. */
+    /**
+     * A phone with three buttons gives the app less room, and the sample screens of the theme page
+     * must still show their texts in full.
+     */
     @Test fun appearanceOnAPhoneWithThreeButtons() {
         val before = BottomStrip.useThreeButtons()
         try {

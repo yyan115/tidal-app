@@ -15,13 +15,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Keeps the fake TIDAL honest. The tests of the library run against a fake service whose answers are copies of real answers (the fixtures of the core module).
- * They cannot tell when TIDAL changes its answers. This test asks the real service the same questions as the capture of those fixtures and compares the
- * structure of the answer with the fixture: the name and the kind of every field, and not its value. A field that the fixture has and the real answer lacks, or
- * a field that changed its kind, fails the test, and the message names it. A field that the real answer has and the fixture lacks is only listed.
+ * Keeps the fake TIDAL honest. The tests of the library run against a fake service whose answers
+ * are copies of real answers (the fixtures of the core module). They cannot tell when TIDAL changes
+ * its answers. This test asks the real service the same questions as the capture of those fixtures
+ * and compares the structure of the answer with the fixture: the name and the kind of every field,
+ * and not its value. A field that the fixture has and the real answer lacks, or a field that
+ * changed its kind, fails the test, and the message names it. A field that the real answer has and
+ * the fixture lacks is only listed.
  *
- * It needs an account, so it runs by hand before a release: `-e liveAccount true` with the debug app signed in, or the session pushed as for the other live tests.
- * `-e captureFixtures true` also saves the raw answers, and `scripts/refresh_fixtures.sh` turns them into new fixtures after a failure.
+ * It needs an account, so it runs by hand before a release: `-e liveAccount true` with the debug
+ * app signed in, or the session pushed as for the other live tests. `-e captureFixtures true` also
+ * saves the raw answers, and `scripts/refresh_fixtures.sh` turns them into new fixtures after a
+ * failure.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -58,7 +63,10 @@ class LiveContractTest {
         ).bufferedReader().use { it.readText() }
     )
 
-    /** The differences that break the fake: what the fixture has and the live answer lacks, and a field that changed kind. */
+    /**
+     * The differences that break the fake: what the fixture has and the live answer lacks, and a
+     * field that changed kind.
+     */
     private fun differences(name: String, live: JSONObject): Pair<List<String>, List<String>> {
         if (capture) File(folder, name).writeText(live.toString(1))
         return ContractShapes.compare(name, fixture(name), live)

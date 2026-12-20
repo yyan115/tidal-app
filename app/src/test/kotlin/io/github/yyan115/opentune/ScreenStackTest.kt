@@ -7,7 +7,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The screen that is shown, and the screens that are kept below it, for every combination of the state of the navigation. */
+/**
+ * The screen that is shown, and the screens that are kept below it, for every combination of the
+ * state of the navigation.
+ */
 class ScreenStackTest {
     private val destinations = listOf("home", "search", "library", "device")
     private val settingsPages = listOf<SettingsPage?>(null) + SettingsPage.entries

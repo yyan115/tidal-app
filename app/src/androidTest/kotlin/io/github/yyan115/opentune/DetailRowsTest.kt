@@ -21,8 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The rows of an album number its tracks in their order on the album. The songs of a playlist or a mix come from many albums, so each row shows
- * its number and then the cover of its song.
+ * The rows of an album number its tracks in their order on the album. The songs of a playlist or a
+ * mix come from many albums, so each row shows its number and then the cover of its song.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

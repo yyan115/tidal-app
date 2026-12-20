@@ -5,7 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The gestures at the exact values where they change their answer. A rule that is wrong by one step at its limit would still pass a test far from it. */
+/**
+ * The gestures at the exact values where they change their answer. A rule that is wrong by one step
+ * at its limit would still pass a test far from it.
+ */
 class GestureBoundariesTest {
     @Test fun theSheetOpensAtTheFlingSpeedAndAtHalfWay() {
         assertTrue(PlayerGestures.opens(0f, PlayerGestures.SHEET_FLING))

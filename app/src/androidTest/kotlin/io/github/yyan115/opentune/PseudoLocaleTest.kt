@@ -49,11 +49,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Runs the app in the en-XA pseudo-language, which wraps every string from a resource in square brackets and accents its letters.
- * Text that is still readable as plain English on a screen was written in code and cannot be translated.
- * Names of tracks and playlists, audio formats and the address of the source code come from data, so the test lists them as known.
- * One test walks the app as a listener without an account. The other walks the screens of a signed-in listener, which a debug-only
- * preview activity draws with sample music.
+ * Runs the app in the en-XA pseudo-language, which wraps every string from a resource in square
+ * brackets and accents its letters. Text that is still readable as plain English on a screen was
+ * written in code and cannot be translated. Names of tracks and playlists, audio formats and the
+ * address of the source code come from data, so the test lists them as known. One test walks the
+ * app as a listener without an account. The other walks the screens of a signed-in listener, which
+ * a debug-only preview activity draws with sample music.
  */
 @UnstableApi
 @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
@@ -99,7 +100,8 @@ class PseudoLocaleTest {
             localUri = Uri.fromFile(file).toString(),
             quality = "FLAC · 24-bit · 96 kHz"
         )
-        // Other tests leave titles in the library. They are data, so start from a library that holds only this test's data.
+        // Other tests leave titles in the library. They are data, so start from a library that
+        // holds only this test's data.
         app.library.localTracks().forEach { app.library.removeLocal(it.id) }
         app.library.playlists().forEach { app.library.deletePlaylist(it.id) }
         app.library.folders().forEach { app.library.removeFolder(it.id) }
@@ -162,7 +164,8 @@ class PseudoLocaleTest {
         }
         sweep("Welcome")
         compose.onNodeWithTag("welcome-local").performClick()
-        // The permissions page follows the first sign-in and not the choice of local music, so it is opened by hand here.
+        // The permissions page follows the first sign-in and not the choice of local music, so it
+        // is opened by hand here.
         app.settings.update { it.copy(setupPending = true) }
         await("the permissions page") {
             compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isNotEmpty()
@@ -245,7 +248,8 @@ class PseudoLocaleTest {
                 compose.onAllNodes(hasText(s(row)) and hasClickAction()).onFirst().performClick()
             }
         }
-        // The pages that open from the list. The avoid-repeats page also shows its list of excluded tracks.
+        // The pages that open from the list. The avoid-repeats page also shows its list of excluded
+        // tracks.
         for ((row, name) in listOf(
             R.string.settings_repeats to "Avoid repeats page",
             R.string.stats_title to "Statistics page",
@@ -260,7 +264,8 @@ class PseudoLocaleTest {
             await("the $name") {
                 compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isEmpty()
             }
-            // The licence list and the licence texts come from the notices files and stay in English, so they are only checked for opening.
+            // The licence list and the licence texts come from the notices files and stay in
+            // English, so they are only checked for opening.
             if (row != R.string.settings_licenses) sweep(name)
             if (row == R.string.settings_licenses) {
                 compose.onAllNodes(
@@ -379,14 +384,16 @@ class PseudoLocaleTest {
     }
 
     /**
-     * Waits until [condition] holds. The system recreates activities while a test runs, and for a moment no screen exists, so a failed check counts as not yet.
-     * A timeout reports what is on the screen and saves a screenshot, which a bare timeout does not show.
+     * Waits until [condition] holds. The system recreates activities while a test runs, and for a
+     * moment no screen exists, so a failed check counts as not yet. A timeout reports what is on
+     * the screen and saves a screenshot, which a bare timeout does not show.
      */
     private fun await(what: String, timeoutMillis: Long = 15_000, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMillis
         var lastFailure: Throwable? = null
         while (System.currentTimeMillis() < end) {
-            // The test clock advances only while the test synchronises, so a wait that only sleeps never shows work that finishes in the background.
+            // The test clock advances only while the test synchronises, so a wait that only sleeps
+            // never shows work that finishes in the background.
             if (runCatching {
                     compose.waitForIdle()
                     condition()
@@ -423,14 +430,19 @@ class PseudoLocaleTest {
     private fun windows() =
         compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().size
 
-    /** Opens a dialog, sheet or screen that has a window of its own, checks it and closes it again. */
+    /**
+     * Opens a dialog, sheet or screen that has a window of its own, checks it and closes it again.
+     */
     private fun inWindow(name: String, check: () -> Unit = { sweep(name) }, open: () -> Unit) {
         val base = openWindow(name, open)
         check()
         closeWindow(base)
     }
 
-    /** Runs [open] and waits for the new window. Returns the number of windows from before, which [closeWindow] restores. */
+    /**
+     * Runs [open] and waits for the new window. Returns the number of windows from before, which
+     * [closeWindow] restores.
+     */
     private fun openWindow(name: String, open: () -> Unit): Int {
         val base = windows()
         open()
@@ -439,8 +451,9 @@ class PseudoLocaleTest {
     }
 
     /**
-     * Closes windows with the back key until [base] windows remain. Back only reaches a window that has the focus,
-     * which a slow device gives late, so the key is sent again until the window is gone.
+     * Closes windows with the back key until [base] windows remain. Back only reaches a window that
+     * has the focus, which a slow device gives late, so the key is sent again until the window is
+     * gone.
      */
     private fun closeWindow(base: Int) {
         repeat(5) {
@@ -456,7 +469,10 @@ class PseudoLocaleTest {
         throw AssertionError("The window did not close")
     }
 
-    /** Collects the texts and descriptions that a screen shows and reports the ones that no resource wrapped. */
+    /**
+     * Collects the texts and descriptions that a screen shows and reports the ones that no resource
+     * wrapped.
+     */
     private fun sweep(screen: String) {
         compose.waitForIdle()
         val systemText = systemTexts()

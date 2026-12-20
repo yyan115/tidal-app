@@ -6,15 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A song that sits in the queue is a copy from the time it was queued. A download that finishes later is in the saved record and not in the copy,
- * so a screen that reads the copy shows an old state. Screens read the saved record through `playingTrack` and `current`.
+ * A song that sits in the queue is a copy from the time it was queued. A download that finishes
+ * later is in the saved record and not in the copy, so a screen that reads the copy shows an old
+ * state. Screens read the saved record through `playingTrack` and `current`.
  */
 class StaleCopyRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
         f.extension == "kt" && f.name !in setOf("MainViewModel.kt", "CurrentTrack.kt")
     }.orEmpty()
 
-    // A use of the copy that the rule allows is its id and a test for null, wherever the line breaks.
+    // A use of the copy that the rule allows is its id and a test for null, wherever the line
+    // breaks.
     private val copy = Regex("""playback\.track\b(?!\s*\?\s*\.\s*id|\s*(?:!=|==)\s*null)""")
     private val bypass =
         Regex("""val\s+player\s*=\s*state\.playback\s*;?\s*val\s+track\s*=\s*player\.track""")

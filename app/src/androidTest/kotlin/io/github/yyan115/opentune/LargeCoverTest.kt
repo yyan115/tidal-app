@@ -27,7 +27,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The full player asks for the larger copy of a cover. A cover without that copy shows the standard copy and does not ask for the large one again. */
+/**
+ * The full player asks for the larger copy of a cover. A cover without that copy shows the standard
+ * copy and does not ask for the large one again.
+ */
 @RunWith(AndroidJUnit4::class)
 class LargeCoverTest {
     @get:Rule val compose = createComposeRule()
@@ -67,7 +70,8 @@ class LargeCoverTest {
 
     private fun showAndWait(): List<String> {
         compose.setContent { Artwork(standard, null, Modifier.size(100.dp), large = true) }
-        // The loads run on other threads, so the test waits in real time, and each round lets the retry schedule of the picture move on.
+        // The loads run on other threads, so the test waits in real time, and each round lets the
+        // retry schedule of the picture move on.
         repeat(40) {
             compose.waitForIdle()
             Thread.sleep(250)
@@ -88,8 +92,9 @@ class LargeCoverTest {
         serveCovers(largeExists = false)
         val calls = showAndWait()
         assertEquals("The large copy is requested once", 1, calls.count { it == large })
-        // A slow device may load the standard copy a second time when the picture that shows the failure is replaced. A copy that is requested again and again
-        // would be requested more often than that within the ten seconds of the test, so two is the limit.
+        // A slow device may load the standard copy a second time when the picture that shows the
+        // failure is replaced. A copy that is requested again and again would be requested more
+        // often than that within the ten seconds of the test, so two is the limit.
         val standardRequests = calls.count { it == standard }
         org.junit.Assert.assertTrue(
             "The standard copy is requested once or twice, and it was requested $standardRequests times",

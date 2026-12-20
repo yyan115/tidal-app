@@ -19,8 +19,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A car app such as Android Auto is another app that browses the library through the media browser of Android and asks the player to play, by a
- * track that was picked or by a spoken name. A service of the test package does the same here.
+ * A car app such as Android Auto is another app that browses the library through the media browser
+ * of Android and asks the player to play, by a track that was picked or by a spoken name. A service
+ * of the test package does the same here.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

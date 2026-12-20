@@ -6,7 +6,10 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The time a track was saved on TIDAL, which names the parts of the saved tracks in the order of that time. */
+/**
+ * The time a track was saved on TIDAL, which names the parts of the saved tracks in the order of
+ * that time.
+ */
 class SavedTimeTest {
     @Test fun aTimeOfTidalIsReadWithItsOffset() {
         assertEquals(

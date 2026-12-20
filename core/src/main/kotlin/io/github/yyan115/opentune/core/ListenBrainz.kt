@@ -83,7 +83,10 @@ class ListenBrainzClient(
         )
     }
 
-    /** Submits several listens at once. Throws [ServiceException] for a rejection and [IOException] when the server cannot be reached. */
+    /**
+     * Submits several listens at once. Throws [ServiceException] for a rejection and [IOException]
+     * when the server cannot be reached.
+     */
     fun submit(listens: List<JSONObject>) {
         if (listens.isEmpty()) return
         post(

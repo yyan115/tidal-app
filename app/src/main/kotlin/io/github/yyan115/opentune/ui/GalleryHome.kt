@@ -65,7 +65,8 @@ fun ListenScreen(
     fun available(track: Track) = track.onDevice || state.local.any { it.id == track.id }
     val recent = if (state.settings.offline) state.recent.filter(::available) else state.recent
     val current = state.playingTrack?.takeIf { !state.settings.offline || available(it) }
-    // The card continues with the last track that may play. A track that TIDAL marks as AI-generated is passed over while AI content is not allowed.
+    // The card continues with the last track that may play. A track that TIDAL marks as
+    // AI-generated is passed over while AI content is not allowed.
     val aiAllowed = LocalAiGate.current.allowed
     val hero = current
         ?: recent.firstOrNull { !io.github.yyan115.opentune.core.AiContent.blocked(it, aiAllowed) }
@@ -90,9 +91,11 @@ fun ListenScreen(
     val forYou = entries[PageRoute.ForYou.key]?.takeIf { online }
     val home = entries[PageRoute.Home.key]?.takeIf { online }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    // The parts of Home come one after another: the rows of the two pages of TIDAL, each from the cache or from TIDAL, and the card of the last
-    // track once the played tracks are read. A list keeps the row in view where it is when a row comes above it, so Home opened below its top.
-    // A list that stands at its top stays at its top when rows come above. One that the listener has scrolled stays where it is.
+    // The parts of Home come one after another: the rows of the two pages of TIDAL, each from the
+    // cache or from TIDAL, and the card of the last track once the played tracks are read. A list
+    // keeps the row in view where it is when a row comes above it, so Home opened below its top. A
+    // list that stands at its top stays at its top when rows come above. One that the listener has
+    // scrolled stays where it is.
     val atTop by remember(list) {
         derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
     }
@@ -141,8 +144,10 @@ fun ListenScreen(
                             vm.play(heroTracks, heroIndex)
                         }
                     }
-                    // A phone held upright shows the cover across the screen. A wider space, such as a tablet, an open foldable, a phone on its side or
-                    // a window beside another app, shows the cover beside the title, so that the cover does not fill the screen and Home shows more.
+                    // A phone held upright shows the cover across the screen. A wider space, such
+                    // as a tablet, an open foldable, a phone on its side or a window beside another
+                    // app, shows the cover beside the title, so that the cover does not fill the
+                    // screen and Home shows more.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val space = maxWidth.wholeDp()
                         if (space >= MEDIUM_WIDTH) {
@@ -151,7 +156,8 @@ fun ListenScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(24.dp)
                             ) {
-                                // The cover takes at most a third of the height of the screen, so a phone on its side keeps room below it.
+                                // The cover takes at most a third of the height of the screen, so a
+                                // phone on its side keeps room below it.
                                 val coverWidth = minOf(
                                     space * 0.4f,
                                     360.dp,
@@ -209,8 +215,8 @@ fun ListenScreen(
                         }
                     }
                 }
-                // "Nothing played yet" is for a listener without any played track. One whose last tracks may
-                // not play has the list of them below.
+                // "Nothing played yet" is for a listener without any played track. One whose last
+                // tracks may not play has the list of them below.
                 else if (!(state.signedIn && !state.settings.offline) && recent.isEmpty()) {
                     item {
                         EmptyState(
@@ -410,5 +416,8 @@ private fun ListeningTitle(
     }
 }
 
-/** The width from which Material counts a window as medium, such as a small tablet or an open foldable. */
+/**
+ * The width from which Material counts a window as medium, such as a small tablet or an open
+ * foldable.
+ */
 private val MEDIUM_WIDTH = 600.dp

@@ -17,7 +17,10 @@ data class EqualizerInfo(
         internal fun cleanName(raw: String): String =
             raw.trim { it == '\u0000' || it.isWhitespace() }
 
-        /** Reads the equalizer of the device. A device without one, or one that refuses, goes to [failed] and gives null. */
+        /**
+         * Reads the equalizer of the device. A device without one, or one that refuses, goes to
+         * [failed] and gives null.
+         */
         //noinspection SilentRunCatching: the caller writes the failure to the log through failed
         fun read(failed: (Throwable) -> Unit): EqualizerInfo? = runCatching {
             val effect = Equalizer(0, 0)

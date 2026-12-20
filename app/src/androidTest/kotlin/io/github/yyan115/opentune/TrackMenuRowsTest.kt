@@ -31,8 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The menu of a track has exactly the rows that suit the kind of track: a file on the device, a download, or a song of TIDAL.
- * A file has no page at TIDAL, a download is on the device already, and a song that is only at TIDAL can be downloaded.
+ * The menu of a track has exactly the rows that suit the kind of track: a file on the device, a
+ * download, or a song of TIDAL. A file has no page at TIDAL, a download is on the device already,
+ * and a song that is only at TIDAL can be downloaded.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -84,8 +85,9 @@ class TrackMenuRowsTest {
     }
 
     private fun openMenuOf(title: String) {
-        // The list shows only the rows on the screen, and on a small screen with the rows that other tests left behind the track is below the screen.
-        // The scroll goes to the track whether the row exists yet or not, and it repeats until the library holds the track.
+        // The list shows only the rows on the screen, and on a small screen with the rows that
+        // other tests left behind the track is below the screen. The scroll goes to the track
+        // whether the row exists yet or not, and it repeats until the library holds the track.
         try {
             compose.waitUntil(10_000) {
                 runCatching {
@@ -229,7 +231,8 @@ class TrackMenuRowsTest {
         app.library.save(track)
         saved += track.id
         openMenuOf("Menu Download")
-        // Nobody is signed in, so the rows that need an account are not there. A download keeps the pages of its album and its artist.
+        // Nobody is signed in, so the rows that need an account are not there. A download keeps the
+        // pages of its album and its artist.
         rows(
             present = listOf(
                 R.string.track_save, R.string.track_play_next, R.string.track_add_queue,

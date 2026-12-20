@@ -22,9 +22,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * What reaches the audio output for each kind of file. A song of 16 bits or less, and every lossy song, must reach it as 16-bit samples, the way that
- * 0.7.0 sent them. Only a song of more than 16 bits may use float samples. A player that asked every decoder for float samples, as 0.8.0 did, fails the
- * rows of this table, and the loud and fast sound that some phones made of it can no longer reach a release unnoticed.
+ * What reaches the audio output for each kind of file. A song of 16 bits or less, and every lossy
+ * song, must reach it as 16-bit samples, the way that 0.7.0 sent them. Only a song of more than 16
+ * bits may use float samples. A player that asked every decoder for float samples, as 0.8.0 did,
+ * fails the rows of this table, and the loud and fast sound that some phones made of it can no
+ * longer reach a release unnoticed.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -39,7 +41,10 @@ class OutputFormatTableTest {
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
-    /** A test recording, the decoder that it needs, the rate that the output must have and whether it holds more than 16 bits. */
+    /**
+     * A test recording, the decoder that it needs, the rate that the output must have and whether
+     * it holds more than 16 bits.
+     */
     private class Row(
         val asset: String,
         val mime: String?,
@@ -110,7 +115,8 @@ class OutputFormatTableTest {
     private fun play(track: Track) {
         val opened = OutputFormat.opened
         compose.runOnIdle { model.play(listOf(track), 0, "", shuffle = false) }
-        // A song of more than 16 bits waits for the check of the guard first, so the song must be heard before the output is read.
+        // A song of more than 16 bits waits for the check of the guard first, so the song must be
+        // heard before the output is read.
         compose.waitUntil(20_000) {
             model.state.value.playback.playing && OutputFormat.opened > opened &&
                 model.position.value > 200

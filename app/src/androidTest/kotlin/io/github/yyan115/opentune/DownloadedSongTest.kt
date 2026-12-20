@@ -34,7 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A song that is in the queue when its download finishes. Every screen shows it as downloaded, from every way in, and the player plays the file.
+ * A song that is in the queue when its download finishes. Every screen shows it as downloaded, from
+ * every way in, and the player plays the file.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -67,7 +68,8 @@ class DownloadedSongTest {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
             }
         }
-        // Nobody is signed in, so the stream cannot start, but the song stands in the queue as a copy without a file.
+        // Nobody is signed in, so the stream cannot start, but the song stands in the queue as a
+        // copy without a file.
         compose.runOnIdle { model.play(listOf(streamed)) }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 1 }
         compose.waitUntil(10_000) {
@@ -80,7 +82,10 @@ class DownloadedSongTest {
         app.library.removeLocal(streamed.id)
     }
 
-    /** The Download row of the menu. The button of the player behind the menu has a description, and the row has none. */
+    /**
+     * The Download row of the menu. The button of the player behind the menu has a description, and
+     * the row has none.
+     */
     private val downloadRow = hasText("Download") and hasClickAction() and
         SemanticsMatcher.keyNotDefined(
             androidx.compose.ui.semantics.SemanticsProperties.ContentDescription

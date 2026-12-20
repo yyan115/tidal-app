@@ -96,7 +96,8 @@ fun OpenTuneRoot(
     link: io.github.yyan115.opentune.core.TidalLink? = null,
     onLinkTaken: () -> Unit = {}
 ) {
-    // The position changes twice a second. Only the mini player reads it, so the rest of the screen does not recompose.
+    // The position changes twice a second. Only the mini player reads it, so the rest of the screen
+    // does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -109,14 +110,16 @@ fun OpenTuneRoot(
     var cancelAllDownloads by rememberSaveable { mutableStateOf(false) }
     var nowPlaying by rememberSaveable { mutableStateOf(initialPlayer) }
     val sheetScope = rememberCoroutineScope()
-    // While the app is on the screen it looks for changes that were made elsewhere, such as on the TIDAL website, and it looks at once when it comes back.
+    // While the app is on the screen it looks for changes that were made elsewhere, such as on the
+    // TIDAL website, and it looks at once when it comes back.
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
         vm.foreground(true)
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
         vm.foreground(false)
     }
-    // How far the full player is open. A drag of the small player or of the full player moves it, and so do the buttons that open and close it.
+    // How far the full player is open. A drag of the small player or of the full player moves it,
+    // and so do the buttons that open and close it.
     val sheet = remember { PlayerSheet(nowPlaying, sheetScope) }
     val windowHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
     SideEffect { sheet.height = windowHeight.toFloat() }
@@ -141,7 +144,8 @@ fun OpenTuneRoot(
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val largeText = LocalDensity.current.fontScale > 1.3f
     val rail = landscape && !largeText
-    // Without an account the app offers the music on the device, which has its own filter, so there is one place and no navigation.
+    // Without an account the app offers the music on the device, which has its own filter, so there
+    // is one place and no navigation.
     val destinations = if (state.signedIn) {
         listOf(Destination.Home, Destination.Search, Destination.Library, Destination.Device)
     } else {
@@ -154,8 +158,9 @@ fun OpenTuneRoot(
     val settingsPageOpen = SettingsPage.entries.firstOrNull { it.name == settingsPage }
     // Each visit of the debug log starts anew, with song names left out.
     val debugLog = remember(settingsPageOpen == SettingsPage.DebugLog) { DebugLogState() }
-    // Everything that a screen remembers is kept while the screen is on the stack of screens, so it is still there when Settings, the player
-    // or another page closes over it. A screen that was closed is forgotten, and it starts again from the top the next time.
+    // Everything that a screen remembers is kept while the screen is on the stack of screens, so it
+    // is still there when Settings, the player or another page closes over it. A screen that was
+    // closed is forgotten, and it starts again from the top the next time.
     val saveable = rememberSaveableStateHolder()
     val kept = remember { mutableSetOf<String>() }
     val pageKeys = state.routes.map { it.key }
@@ -203,7 +208,8 @@ fun OpenTuneRoot(
         }
     val permissions =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
-    // A download needs the permissions that apply to this version of Android. They are asked for when they are missing.
+    // A download needs the permissions that apply to this version of Android. They are asked for
+    // when they are missing.
     val askPermissions = {
         val missing = Permissions.missing(context)
         if (missing.isNotEmpty()) permissions.launch(missing)
@@ -221,7 +227,8 @@ fun OpenTuneRoot(
         trackMenu = it
         playlistPosition = null
     }
-    // A page opens over everything else, so the player, the settings and the lists behind it make way.
+    // A page opens over everything else, so the player, the settings and the lists behind it make
+    // way.
     val openRelease: (Release) -> Unit = { release ->
         closeSettings()
         nowPlaying = false
@@ -234,7 +241,8 @@ fun OpenTuneRoot(
             vm.messageShown()
         }
     }
-    // A tap on the notification of a download opens the queue from wherever the app was. Back leads to the list of what is on the device.
+    // A tap on the notification of a download opens the queue from wherever the app was. Back leads
+    // to the list of what is on the device.
     LaunchedEffect(showDownloadQueue) {
         if (showDownloadQueue) {
             nowPlaying = false
@@ -246,9 +254,10 @@ fun OpenTuneRoot(
             onDownloadQueueShown()
         }
     }
-    // A tap on the player notification opens the full player over wherever the app was, while a song is loaded, playing or paused. The queue may
-    // still be on its way from the player when the app starts, so the request is decided once the player has reported it: with nothing loaded the
-    // app stays as it was, and the request ends.
+    // A tap on the player notification opens the full player over wherever the app was, while a
+    // song is loaded, playing or paused. The queue may still be on its way from the player when the
+    // app starts, so the request is decided once the player has reported it: with nothing loaded
+    // the app stays as it was, and the request ends.
     LaunchedEffect(showPlayer, state.playback.known) {
         if (!showPlayer || !state.playback.known) return@LaunchedEffect
         if (state.playback.track != null) {
@@ -257,7 +266,8 @@ fun OpenTuneRoot(
             detailsTrack = null
             closeSettings()
             downloadQueue = false
-            // The player is what the tap asked for, so it is there at once and does not slide over the screen that was open before.
+            // The player is what the tap asked for, so it is there at once and does not slide over
+            // the screen that was open before.
             sheet.openAtOnce()
             nowPlaying = true
         } else {
@@ -265,12 +275,14 @@ fun OpenTuneRoot(
         }
     }
     LaunchedEffect(state.signedIn) { if (state.signedIn) vm.finishWelcome() }
-    // The handle under the cursor of a text field and the keyboard are windows of their own, so they would stay on top of a video or of the full
-    // player. They belong to the focus of the field, which ends when something opens over it.
+    // The handle under the cursor of a text field and the keyboard are windows of their own, so
+    // they would stay on top of a video or of the full player. They belong to the focus of the
+    // field, which ends when something opens over it.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val covered = state.video != null || nowPlaying
     LaunchedEffect(covered) { if (covered) focus.clearFocus() }
-    // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first screens, so that it opens after a sign-in there.
+    // A link of TIDAL opens over whatever the app showed. On a first launch it waits for the first
+    // screens, so that it opens after a sign-in there.
     val firstScreens = welcome || state.settings.setupPending
     LaunchedEffect(link, firstScreens) {
         if (link != null && !firstScreens) {
@@ -297,7 +309,8 @@ fun OpenTuneRoot(
         }
     }
 
-    // The permissions page follows the first screen when there is anything to ask. It stays until the listener continues.
+    // The permissions page follows the first screen when there is anything to ask. It stays until
+    // the listener continues.
     val setupPending = state.settings.setupPending
     val setup = setupPending
     if (welcome) {
@@ -319,9 +332,11 @@ fun OpenTuneRoot(
             )
         ) {
             if (rail && navigation) OpenTuneRail(destinations, destination, select)
-            // The header is part of this column and not of the scaffold, so that it is measured before the screen, in the same pass. In the content of the
-            // scaffold it was measured after the screen, so a screen that opened was measured while the header still had the height of the screen it replaced.
-            // The surface gives the header the colours of the theme, as the scaffold does for its own content.
+            // The header is part of this column and not of the scaffold, so that it is measured
+            // before the screen, in the same pass. In the content of the scaffold it was measured
+            // after the screen, so a screen that opened was measured while the header still had the
+            // height of the screen it replaced. The surface gives the header the colours of the
+            // theme, as the scaffold does for its own content.
             Surface(Modifier.weight(1f), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize()) {
                     val title = if (downloadQueue) {
@@ -341,7 +356,8 @@ fun OpenTuneRoot(
                         } ?: stringResource(destination.title)
                     }
                     Column(Modifier.statusBarsPadding()) {
-                        // A page that opens over a tab has a back button. The button and the distance of the row from the edge follow this one value.
+                        // A page that opens over a tab has a back button. The button and the
+                        // distance of the row from the edge follow this one value.
                         val backButton = settings || inDetail || downloadQueue
                         Row(
                             Modifier.fillMaxWidth().padding(
@@ -462,8 +478,10 @@ fun OpenTuneRoot(
                                 }
                             }
                         }
-                        // The title line of a page that opens from another page has the height of a button, whether or not a button stands on it. So the title of
-                        // every such page sits at the same place. The space that surrounds the text of a main page lies inside that height here.
+                        // The title line of a page that opens from another page has the height of a
+                        // button, whether or not a button stands on it. So the title of every such
+                        // page sits at the same place. The space that surrounds the text of a main
+                        // page lies inside that height here.
                         val subPage = settingsPageOpen != null || downloadQueue
                         val titleActions = settingsPageOpen == SettingsPage.Statistics ||
                             settingsPageOpen == SettingsPage.DebugLog || downloadQueue
@@ -521,7 +539,8 @@ fun OpenTuneRoot(
                                 if (settingsPageOpen == SettingsPage.DebugLog) {
                                     DebugLogActions(debugLog)
                                 }
-                                // The button is on the page whether or not a download waits, so that it does not appear when the list loads.
+                                // The button is on the page whether or not a download waits, so
+                                // that it does not appear when the list loads.
                                 if (downloadQueue) {
                                     TextButton(
                                         onClick = { cancelAllDownloads = true },
@@ -707,7 +726,8 @@ fun OpenTuneRoot(
         }
     }
 
-    // The sign-in finishes in the browser, so a spinner covers the screen while the app exchanges the answer.
+    // The sign-in finishes in the browser, so a spinner covers the screen while the app exchanges
+    // the answer.
     if (state.signingIn) SigningIn()
     if ((nowPlaying || playerShown) && state.playback.track != null) {
         NowPlayingScreen(
@@ -734,7 +754,8 @@ fun OpenTuneRoot(
     }
     if (queue) QueueSheet(state, vm) { queue = false }
     trackMenu?.let { listed ->
-        // The song of a list or of the queue is a copy, so the menu reads the saved record to know whether the song is on the device.
+        // The song of a list or of the queue is a copy, so the menu reads the saved record to know
+        // whether the song is on the device.
         val track = state.current(listed)
         AppSheet(onDismissRequest = {
             trackMenu = null
@@ -768,7 +789,8 @@ fun OpenTuneRoot(
                 }
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
                 val saved = state.favorites.any { it.id == track.id }
-                // A track that may not play has no action that would play or download it. Saving, playlists, its pages, its credits and sharing stay.
+                // A track that may not play has no action that would play or download it. Saving,
+                // playlists, its pages, its credits and sharing stay.
                 val blocked = io.github.yyan115.opentune.core.AiContent.blocked(
                     track,
                     state.settings.allowAiContent
@@ -941,7 +963,8 @@ fun OpenTuneRoot(
                         }
                     )
                 }
-                // A file that came with a folder returns at the next scan, so it leaves with its folder. A download or a file that was added by hand can be removed.
+                // A file that came with a folder returns at the next scan, so it leaves with its
+                // folder. A download or a file that was added by hand can be removed.
                 if (stored != null && (!stored.isFile || stored.id !in state.folderFiles)) {
                     SettingRow(
                         OpenTuneIcons.RemoveCircleOutline,
@@ -958,7 +981,8 @@ fun OpenTuneRoot(
                         }
                     )
                 }
-                // The menu of the full player can stop playback, and the action sits last in the menu, because a swipe on the small player now changes the track.
+                // The menu of the full player can stop playback, and the action sits last in the
+                // menu, because a swipe on the small player now changes the track.
                 if (nowPlaying && track.id == state.playback.track?.id) {
                     SettingRow(
                         OpenTuneIcons.Close,
@@ -1052,7 +1076,8 @@ fun OpenTuneRoot(
             }
         )
     }
-    // Settings that were restored or kept from before can have bit-perfect output together with what it excludes. The listener decides which stays.
+    // Settings that were restored or kept from before can have bit-perfect output together with
+    // what it excludes. The listener decides which stays.
     if (!welcome && !setup && state.settings.usesBitPerfect() &&
         state.settings.changingAudio().isNotEmpty()
     ) {

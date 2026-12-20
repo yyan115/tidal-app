@@ -56,7 +56,8 @@ class SetupScreenTest {
 
     @Test fun theOptionalPermissionsAreThoseThatThisAndroidHas() {
         show()
-        // The links of TIDAL can be given to an app from Android 12, and notifications are asked for from Android 13.
+        // The links of TIDAL can be given to an app from Android 12, and notifications are asked
+        // for from Android 13.
         compose.onAllNodesWithText("Optional").assertCountEquals(
             if (Build.VERSION.SDK_INT >= 31) {
                 1

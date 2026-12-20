@@ -1,8 +1,9 @@
 package io.github.yyan115.opentune.data
 
 /**
- * Every fault that the app writes into the debug log. A fault has one fixed text, and the line that reports it adds what is known about the case,
- * so that the log alone names the cause. Each fault has a test that causes it and reads its line, see `FaultCoverageRulesTest`.
+ * Every fault that the app writes into the debug log. A fault has one fixed text, and the line that
+ * reports it adds what is known about the case, so that the log alone names the cause. Each fault
+ * has a test that causes it and reads its line, see `FaultCoverageRulesTest`.
  */
 enum class Fault(val text: String) {
     // Audio output

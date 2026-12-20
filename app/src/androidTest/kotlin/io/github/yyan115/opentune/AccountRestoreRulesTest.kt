@@ -4,7 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What is undone in the live account: what a test added is removed, what it removed is added again, and what was there stays. */
+/**
+ * What is undone in the live account: what a test added is removed, what it removed is added again,
+ * and what was there stays.
+ */
 class AccountRestoreRulesTest {
     @Test fun whatATestAddedIsRemovedAndWhatItRemovedComesBack() {
         val changes = AccountRestore.changes(

@@ -30,8 +30,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Each kind of line of the debug log comes from a real event: the test plays music, uses the controls, changes settings and the network, and reads
- * what the app wrote. What another app or the hardware does is caused by scripts/check_outside_events.sh.
+ * Each kind of line of the debug log comes from a real event: the test plays music, uses the
+ * controls, changes settings and the network, and reads what the app wrote. What another app or the
+ * hardware does is caused by scripts/check_outside_events.sh.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -84,7 +85,10 @@ class DebugLogEventsTest {
         started = System.currentTimeMillis()
     }
 
-    /** The player keeps shuffle and repeat from one queue to the next, and for the tests that come after this one. */
+    /**
+     * The player keeps shuffle and repeat from one queue to the next, and for the tests that come
+     * after this one.
+     */
     private fun shuffleAndRepeatOff() {
         if (model.state.value.playback.shuffle) {
             compose.runOnIdle { model.toggleShuffle() }
@@ -145,7 +149,8 @@ class DebugLogEventsTest {
         compose.runOnIdle { model.togglePlay() }
         written(Category.PLAYER, "^pause: user request$")
         written(Category.PLAYER, "^sound stops at ")
-        // The player says why it plays only when that changes, so the reason is looked for after a pause.
+        // The player says why it plays only when that changes, so the reason is looked for after a
+        // pause.
         compose.runOnIdle { model.togglePlay() }
         written(Category.PLAYER, "^play: user request$")
         compose.waitUntil(10_000) { model.state.value.playback.playing }
@@ -224,8 +229,9 @@ class DebugLogEventsTest {
     }
 
     /**
-     * Sets battery saving and waits for the line of the log. Android puts battery saving back at once while the phone is still thought to charge, so
-     * the phone is waited for to be unplugged, and the setting is made again when the change was lost.
+     * Sets battery saving and waits for the line of the log. Android puts battery saving back at
+     * once while the phone is still thought to charge, so the phone is waited for to be unplugged,
+     * and the setting is made again when the change was lost.
      */
     private fun batterySaver(on: Boolean) {
         val word = if (on) "on" else "off"
@@ -260,7 +266,8 @@ class DebugLogEventsTest {
             shell("settings put global low_power 0")
             shell("dumpsys battery reset")
         }
-        // The emulator has Wi-Fi and mobile data. Android uses the Wi-Fi when it found the internet through it, and mobile data when it did not.
+        // The emulator has Wi-Fi and mobile data. Android uses the Wi-Fi when it found the internet
+        // through it, and mobile data when it did not.
         val found = networkKind()
             ?: throw AssertionError("The phone has no network that reaches the internet")
         val wifi = wifiName()
@@ -284,7 +291,10 @@ class DebugLogEventsTest {
         )
     }
 
-    /** The kind of the network that Android uses, in the words of the log. Null without a network that Android found to reach the internet. */
+    /**
+     * The kind of the network that Android uses, in the words of the log. Null without a network
+     * that Android found to reach the internet.
+     */
     private fun networkKind(): String? {
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         val capabilities =
@@ -298,7 +308,10 @@ class DebugLogEventsTest {
         }
     }
 
-    /** The name of the Wi-Fi network of an emulator that the phone is connected to. Null on a phone, and before Android 11, which cannot tell. */
+    /**
+     * The name of the Wi-Fi network of an emulator that the phone is connected to. Null on a phone,
+     * and before Android 11, which cannot tell.
+     */
     private fun wifiName(): String? = Regex(
         "Wifi is connected to \"([^\"]+)\""
     ).find(String(shell("cmd wifi status")))?.groupValues?.get(1)?.takeIf {
@@ -316,10 +329,11 @@ class DebugLogEventsTest {
     }
 
     /**
-     * Puts back the kind of network that Android used and waits for it, so that the tests after this one have it. Android does not always join
-     * a Wi-Fi network again when Wi-Fi is switched on. The network tests of Android join their network themselves for that reason, and so does
-     * this test with the network of the emulator. A network that stays away fails this test, where the tests after it would fail for a reason
-     * that is not theirs.
+     * Puts back the kind of network that Android used and waits for it, so that the tests after
+     * this one have it. Android does not always join a Wi-Fi network again when Wi-Fi is switched
+     * on. The network tests of Android join their network themselves for that reason, and so does
+     * this test with the network of the emulator. A network that stays away fails this test, where
+     * the tests after it would fail for a reason that is not theirs.
      */
     private fun restoreNetwork(kind: String, wifi: String?) {
         shell("svc wifi enable")
@@ -342,7 +356,8 @@ class DebugLogEventsTest {
         server.enqueue(MockResponse().setResponseCode(404))
         server.start()
         try {
-            // The client of the app writes a failed request with its host alone. A client that counts the server as TIDAL writes the path as well.
+            // The client of the app writes a failed request with its host alone. A client that
+            // counts the server as TIDAL writes the path as well.
             val tidal = OkHttpClient.Builder().addInterceptor(
                 RequestLog({ app.debugLog }, service = { true })
             ).retryOnConnectionFailure(false).build()
@@ -369,7 +384,10 @@ class DebugLogEventsTest {
     }
 
     private companion object {
-        /** The Wi-Fi networks that emulators offer. They have no password, so the test can join them by name. */
+        /**
+         * The Wi-Fi networks that emulators offer. They have no password, so the test can join them
+         * by name.
+         */
         val EMULATOR_WIFI = setOf("AndroidWifi", "VirtWifi")
     }
 }

@@ -169,7 +169,8 @@ class PagesLiveTest {
         settle()
         LiveAccount.screenshot("artist-page")
 
-        // This track has timed lyrics. Norah Jones' track above has none, which is covered by the unit tests.
+        // This track has timed lyrics. Norah Jones' track above has none, which is covered by the
+        // unit tests.
         val lyricTrack = Track("571481561", "Feather", "Nujabes")
         compose.runOnIdle {
             model.closeAll()

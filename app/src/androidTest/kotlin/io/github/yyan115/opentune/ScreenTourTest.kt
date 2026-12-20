@@ -42,8 +42,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Walks the screens that a listener without an account sees and saves a picture of each one, in the folder of the test output.
- * It is a tool for reviewing the interface and runs only with the instrumentation argument `screenTour` set to `true`.
+ * Walks the screens that a listener without an account sees and saves a picture of each one, in the
+ * folder of the test output. It is a tool for reviewing the interface and runs only with the
+ * instrumentation argument `screenTour` set to `true`.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -70,7 +71,10 @@ class ScreenTourTest {
         save(name)
     }
 
-    /** A picture of a screen that never rests, such as the visualizer, which cannot wait for the screen to be idle. */
+    /**
+     * A picture of a screen that never rests, such as the visualizer, which cannot wait for the
+     * screen to be idle.
+     */
     private fun movingPicture(name: String) {
         Thread.sleep(80)
         save(name)
@@ -311,8 +315,9 @@ class ScreenTourTest {
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithTag("player-artist").fetchSemanticsNodes().isNotEmpty()
             }
-            // The visualizer redraws at every frame, so the screen is never idle after this. It is turned on last,
-            // and the frames are stepped by hand, because a test only draws a frame when its clock moves.
+            // The visualizer redraws at every frame, so the screen is never idle after this. It is
+            // turned on last, and the frames are stepped by hand, because a test only draws a frame
+            // when its clock moves.
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 model.settings { it.copy(visualizer = true) }
             }
@@ -362,7 +367,8 @@ class ScreenTourTest {
             }
             compose.onNodeWithTag("device-list").performScrollToNode(hasText("Glass Rooms"))
             picture("70-track-rows")
-            // The buttons behind a row have a fixed width, so the swipe has a fixed length. A share of the width of a tablet would be a long swipe.
+            // The buttons behind a row have a fixed width, so the swipe has a fixed length. A share
+            // of the width of a tablet would be a long swipe.
             val text = compose.onNode(hasText("Glass Rooms")).fetchSemanticsNode().boundsInRoot
             val length = with(compose.density) { 126.dp.toPx() }
             compose.onRoot().performTouchInput {
@@ -413,7 +419,8 @@ class ScreenTourTest {
             val height = compose.onAllNodes(
                 isRoot()
             ).fetchSemanticsNodes().first().boundsInRoot.height
-            // The finger stays down on the small player after the first move, so that the picture shows the player half way up.
+            // The finger stays down on the small player after the first move, so that the picture
+            // shows the player half way up.
             compose.onNodeWithTag("mini-player").performTouchInput {
                 down(center)
                 moveTo(androidx.compose.ui.geometry.Offset(center.x, center.y - height * .55f))

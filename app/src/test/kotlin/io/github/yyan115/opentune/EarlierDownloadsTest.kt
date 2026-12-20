@@ -6,7 +6,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The jobs of version 0.8.4 carry their song and their place in the queue as tags. The words of the tags are the ones that version wrote. */
+/**
+ * The jobs of version 0.8.4 carry their song and their place in the queue as tags. The words of the
+ * tags are the ones that version wrote.
+ */
 @UnstableApi
 class EarlierDownloadsTest {
     private val tags = setOf(

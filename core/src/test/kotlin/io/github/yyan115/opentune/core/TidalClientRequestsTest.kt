@@ -13,9 +13,10 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * What the client sends to the service for each action of the listener: the method, the address, the form and the headers.
- * A request that is a little wrong, such as the name of a field or the order of a list, fails with an answer that the service refuses, and a test with a
- * made-up answer cannot see it. These tests read the request itself.
+ * What the client sends to the service for each action of the listener: the method, the address,
+ * the form and the headers. A request that is a little wrong, such as the name of a field or the
+ * order of a list, fails with an answer that the service refuses, and a test with a made-up answer
+ * cannot see it. These tests read the request itself.
  */
 class TidalClientRequestsTest {
     private class Memory(var value: Session?) : SessionStore {

@@ -32,7 +32,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The Settings list of a listener with an account has the switch "Allow AI content" in the TIDAL section. It is on until the listener turns it off. */
+/**
+ * The Settings list of a listener with an account has the switch "Allow AI content" in the TIDAL
+ * section. It is on until the listener turns it off.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AllowAiContentSettingTest {
@@ -68,7 +71,8 @@ class AllowAiContentSettingTest {
             listOf("Allow AI content"),
             row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.map { it.text }
         )
-        // The switch is part of the TIDAL section, so it comes after the section title and before the Appearance section.
+        // The switch is part of the TIDAL section, so it comes after the section title and before
+        // the Appearance section.
         val tidal = compose.onNodeWithText("TIDAL").fetchSemanticsNode().boundsInRoot.top
         val top = row.fetchSemanticsNode().boundsInRoot.top
         val appearance = compose.onAllNodesWithText(

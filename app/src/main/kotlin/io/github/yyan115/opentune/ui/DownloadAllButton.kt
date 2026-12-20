@@ -19,8 +19,9 @@ import io.github.yyan115.opentune.data.BulkDownload
 import kotlinx.coroutines.launch
 
 /**
- * The button of a page that downloads all its songs. It is on the page from the first frame and disabled while there is nothing to download.
- * [tracks] lists the songs of the page. The songs that are already on the device are left out, and so are the songs that may not play. A download of
+ * The button of a page that downloads all its songs. It is on the page from the first frame and
+ * disabled while there is nothing to download. [tracks] lists the songs of the page. The songs that
+ * are already on the device are left out, and so are the songs that may not play. A download of
  * more than [BulkDownload.CONFIRM_ABOVE] songs asks first and names how many there are.
  */
 @Composable
@@ -45,7 +46,8 @@ fun DownloadAllButton(
         }
         Unit
     }
-    // On the title of a list the button is a small icon beside the other actions of the title. On a page with a cover it is a button of the row of actions.
+    // On the title of a list the button is a small icon beside the other actions of the title. On a
+    // page with a cover it is a button of the row of actions.
     if (onTitle) {
         TitleAction(
             OpenTuneIcons.Download,

@@ -18,7 +18,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A picture that sits inside several files is stored once, and it stays only as long as a track uses it. */
+/**
+ * A picture that sits inside several files is stored once, and it stays only as long as a track
+ * uses it.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalCoverTest {

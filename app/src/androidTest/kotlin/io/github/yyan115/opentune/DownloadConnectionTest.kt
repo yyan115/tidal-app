@@ -27,7 +27,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A download whose connection breaks off runs again, and counts as failed only when it broke off at every try. The service is a fake one on the device. */
+/**
+ * A download whose connection breaks off runs again, and counts as failed only when it broke off at
+ * every try. The service is a fake one on the device.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadConnectionTest {

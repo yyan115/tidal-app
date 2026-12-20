@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Opt-in check with a real account: playlist covers that fail while the device is offline load by themselves when the network returns. */
+/**
+ * Opt-in check with a real account: playlist covers that fail while the device is offline load by
+ * themselves when the network returns.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LibraryArtworkLiveTest {
@@ -36,7 +39,10 @@ class LibraryArtworkLiveTest {
         }
     }
 
-    /** Lets the screen run for the given time. A plain sleep would stop the clock that drives the screen in a test. */
+    /**
+     * Lets the screen run for the given time. A plain sleep would stop the clock that drives the
+     * screen in a test.
+     */
     private fun pump(milliseconds: Long) {
         val end = System.currentTimeMillis() + milliseconds
         while (System.currentTimeMillis() < end) {

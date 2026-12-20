@@ -6,8 +6,9 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Writes the requests of the app into the debug log. A request to the service of TIDAL is written with its path, the answer and the time that it
- * took. Any other request, such as one for a cover or for audio, is written only when it fails, and with its host alone. Parameters are never
+ * Writes the requests of the app into the debug log. A request to the service of TIDAL is written
+ * with its path, the answer and the time that it took. Any other request, such as one for a cover
+ * or for audio, is written only when it fails, and with its host alone. Parameters are never
  * written: they hold the country of the account and what the listener searched.
  */
 class RequestLog(
@@ -33,7 +34,8 @@ class RequestLog(
             }
             return response
         } catch (error: IOException) {
-            // A request that the app gave up, such as one for a screen that was left, is not a failure.
+            // A request that the app gave up, such as one for a screen that was left, is not a
+            // failure.
             if (!chain.call().isCanceled()) {
                 log().add(
                     if (known) DebugLog.Category.TIDAL else DebugLog.Category.NET,
@@ -57,7 +59,10 @@ class RequestLog(
         private val identifier =
             Regex("[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|trn:.*|(?=.*[0-9])[A-Za-z0-9_-]{16,}")
 
-        /** The path of a request with every identifier replaced, such as /v1/users/{id}/favorites/tracks. */
+        /**
+         * The path of a request with every identifier replaced, such as
+         * /v1/users/{id}/favorites/tracks.
+         */
         fun shape(url: HttpUrl): String = url.pathSegments.joinToString("/", prefix = "/") {
             if (identifier.matches(it)) "{id}" else it
         }

@@ -12,7 +12,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A video pauses when its activity stops being visible, which is how a closed picture-in-picture window arrives. */
+/**
+ * A video pauses when its activity stops being visible, which is how a closed picture-in-picture
+ * window arrives.
+ */
 @RunWith(AndroidJUnit4::class)
 class VideoLifecycleTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()

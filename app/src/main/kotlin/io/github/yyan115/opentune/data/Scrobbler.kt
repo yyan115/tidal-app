@@ -79,8 +79,9 @@ class Scrobbler(private val app: OpenTuneApp) {
     }
 
     /**
-     * Sends the queued listens. A batch that the server refuses for good is dropped, and a server that cannot take them at the moment keeps the
-     * queue for later. A failure is written down and never reaches the caller.
+     * Sends the queued listens. A batch that the server refuses for good is dropped, and a server
+     * that cannot take them at the moment keeps the queue for later. A failure is written down and
+     * never reaches the caller.
      */
     suspend fun flush() {
         if (!enabled) return
@@ -111,7 +112,10 @@ class Scrobbler(private val app: OpenTuneApp) {
         }
     }
 
-    /** Checks a server address and token that have not been saved yet. Returns the user name, or null for a rejected token. */
+    /**
+     * Checks a server address and token that have not been saved yet. Returns the user name, or
+     * null for a rejected token.
+     */
     suspend fun check(server: String, token: String): String? = withContext(Dispatchers.IO) {
         ListenBrainzClient(app.http, { server }, { token }).validate()
     }

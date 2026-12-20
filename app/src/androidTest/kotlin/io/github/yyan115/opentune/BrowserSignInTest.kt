@@ -20,7 +20,10 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
-/** The sign-in through the browser, from the address that the app opens to the library on the screen, against the fake TIDAL, which can also refuse. */
+/**
+ * The sign-in through the browser, from the address that the app opens to the library on the
+ * screen, against the fake TIDAL, which can also refuse.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BrowserSignInTest {

@@ -6,8 +6,9 @@ import androidx.work.WorkManager
 import io.github.yyan115.opentune.OpenTuneApp
 
 /**
- * The queue of version 0.8.4 and earlier, which kept every download as a job of its own. The jobs carry the song and their place in the queue as
- * tags. They move into the [DownloadList] once, after an update, in their order.
+ * The queue of version 0.8.4 and earlier, which kept every download as a job of its own. The jobs
+ * carry the song and their place in the queue as tags. They move into the [DownloadList] once,
+ * after an update, in their order.
  */
 @UnstableApi
 class EarlierDownloads(private val app: OpenTuneApp) {
@@ -29,7 +30,8 @@ class EarlierDownloads(private val app: OpenTuneApp) {
                 }
             }
         )
-        // A job whose song is not in the library still holds it. It moves the song by itself when Android runs it.
+        // A job whose song is not in the library still holds it. It moves the song by itself when
+        // Android runs it.
         val (known, unknown) = songs.partition { it.second != null }
         if (unknown.none { !it.first.state.isFinished }) {
             manager.cancelAllWorkByTag(TAG).result.get()

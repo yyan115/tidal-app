@@ -9,7 +9,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Addresses that other apps hand to this one. An address that is no link of TIDAL is refused, and no address stops the app. */
+/**
+ * Addresses that other apps hand to this one. An address that is no link of TIDAL is refused, and
+ * no address stops the app.
+ */
 class BrokenAddressesTest {
     private val links = arrayOf(
         "https://tidal.com/browse/track/77646169",
@@ -30,7 +33,8 @@ class BrokenAddressesTest {
             } catch (error: Throwable) {
                 throw AssertionError("${error.javaClass.name} for $address", error)
             }
-            // What is read is a link again when it is written in the plain form, so the number holds nothing but the number.
+            // What is read is a link again when it is written in the plain form, so the number
+            // holds nothing but the number.
             if (link != null) {
                 assertEquals(
                     link,

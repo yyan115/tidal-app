@@ -8,8 +8,9 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Which downloads that broke off are run again, and how often. A lost connection and a service that is busy or down pass by.
- * The tries are counted while the app runs, so a download has its full number of tries again after the app was closed.
+ * Which downloads that broke off are run again, and how often. A lost connection and a service that
+ * is busy or down pass by. The tries are counted while the app runs, so a download has its full
+ * number of tries again after the app was closed.
  */
 @UnstableApi
 object DownloadRetry {
@@ -25,7 +26,8 @@ object DownloadRetry {
     fun passes(error: Throwable): Boolean = when (error) {
         is DownloadFolderUnavailableException, is FileNotFoundException -> false
 
-        // An error of the storage of the device stays: the next try would fetch the song again and stop at the same place.
+        // An error of the storage of the device stays: the next try would fetch the song again and
+        // stop at the same place.
         is IOException -> !storageFailed(error)
 
         is ServiceException -> error.status == 408 || error.status == 429 || error.status >= 500
@@ -33,7 +35,10 @@ object DownloadRetry {
         else -> false
     }
 
-    /** Whether the device could not keep the file: no room, a read-only volume or a file that cannot be opened. */
+    /**
+     * Whether the device could not keep the file: no room, a read-only volume or a file that cannot
+     * be opened.
+     */
     fun storageFailed(error: Throwable): Boolean = generateSequence(error) { it.cause }
         .any {
             it is Cache.CacheException || it is FileNotFoundException ||
@@ -42,7 +47,10 @@ object DownloadRetry {
 
     private val STORAGE_ERRORS = listOf("ENOSPC", "EDQUOT", "EROFS")
 
-    /** Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next try, or null when it has none left. */
+    /**
+     * Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next
+     * try, or null when it has none left.
+     */
     fun waitForAnother(trackId: String): Long? = failures.merge(trackId, 1, Int::plus)!!.takeIf {
         it < TRIES
     }?.let { it * WAIT_SECONDS * 1_000 }

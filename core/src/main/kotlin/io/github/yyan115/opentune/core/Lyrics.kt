@@ -47,7 +47,10 @@ object LyricsParser {
         )
     }
 
-    /** Parses LRC text. A line may carry several timestamps. Metadata tags such as [ar:Name] are ignored. */
+    /**
+     * Parses LRC text. A line may carry several timestamps. Metadata tags such as [ar:Name] are
+     * ignored.
+     */
     fun parseLrc(text: String): List<LyricLine> {
         val result = mutableListOf<LyricLine>()
         for (raw in text.lineSequence()) {

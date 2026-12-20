@@ -31,8 +31,9 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * What a listener with an account does with the library, against the fake TIDAL: radio, mixes and top tracks with and without AI content,
- * the queue saved as a playlist on the account, and playlist folders. The view model ran none of this in the tests before the fake existed.
+ * What a listener with an account does with the library, against the fake TIDAL: radio, mixes and
+ * top tracks with and without AI content, the queue saved as a playlist on the account, and
+ * playlist folders. The view model ran none of this in the tests before the fake existed.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -67,15 +68,18 @@ class LibraryActionsTest {
                 )
             }
         }
-        // The player plays a song from the copy that the library holds. An earlier test can leave a copy of these songs without their file, so
-        // the library gets them with their file before each test.
+        // The player plays a song from the copy that the library holds. An earlier test can leave a
+        // copy of these songs without their file, so the library gets them with their file before
+        // each test.
         mixed.forEach(app.library::save)
-        // The view model loads the library by itself when the screen starts, and the tests start after that load.
+        // The view model loads the library by itself when the screen starts, and the tests start
+        // after that load.
         screen.waitUntil(30_000) {
             fake.log.any { it.contains("playlistsAndFavoritePlaylists") } &&
                 !model.state.value.syncing
         }
-        // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the shuffled order.
+        // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the
+        // shuffled order.
         screen.waitUntil(15_000) {
             if (model.state.value.playback.shuffle) {
                 screen.runOnIdle { model.toggleShuffle() }
@@ -135,9 +139,10 @@ class LibraryActionsTest {
         }
     }
 
-    // Songs 502, 504 and 506 are marked as AI-generated.
-    // They play from a file, as downloaded songs do, so the player stays on the song that a test waits for. A song whose stream cannot load would
-    // be skipped, and the song that plays would then depend on how many songs failed before it.
+    // Songs 502, 504 and 506 are marked as AI-generated. They play from a file, as downloaded songs
+    // do, so the player stays on the song that a test waits for. A song whose stream cannot load
+    // would be skipped, and the song that plays would then depend on how many songs failed before
+    // it.
     private val mixed by lazy {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val file = java.io.File(instrumentation.targetContext.filesDir, "library-actions.flac")
@@ -229,14 +234,17 @@ class LibraryActionsTest {
         }
         screen.onNode(hasText("Tracks") and hasClickAction()).assertIsDisplayed()
         screen.onAllNodes(hasText("Saved tracks") and hasClickAction()).assertCountEquals(0)
-        // The player names the list for a tap on a song and for Shuffle. Another list plays first each time, so the name has to change.
+        // The player names the list for a tap on a song and for Shuffle. Another list plays first
+        // each time, so the name has to change.
         val source = { model.state.value.playback.source }
-        // The song that plays is also in the small player, so the row of the list is the one that is not in it.
+        // The song that plays is also in the small player, so the row of the list is the one that
+        // is not in it.
         val row = hasText("Song 701") and !hasAnyAncestor(hasTestTag("mini-player"))
         for (start in listOf<() -> Unit>({
             screen.onNode(row).performClick()
         }, { screen.onNodeWithTag("shuffle-all").performClick() })) {
-            // The song 701 plays first, so that the small player shows the title that the row of the list has too.
+            // The song 701 plays first, so that the small player shows the title that the row of
+            // the list has too.
             screen.runOnIdle {
                 model.play(model.state.value.favorites.sortedBy(Track::id), 0, "Another list")
             }
@@ -251,8 +259,9 @@ class LibraryActionsTest {
     }
 
     @Test fun aQueueOfOnlyMarkedSongsEmptiesWhenAiContentIsTurnedOff() {
-        // Every song of the queue goes, the one that plays included. The removal of one song makes the player tell its listeners at once, and the
-        // listener that keeps marked songs out of the queue must not start a second removal inside the first.
+        // Every song of the queue goes, the one that plays included. The removal of one song makes
+        // the player tell its listeners at once, and the listener that keeps marked songs out of
+        // the queue must not start a second removal inside the first.
         val marked = mixed.filter(Track::ai)
         screen.runOnIdle { model.play(marked, 1) }
         screen.waitUntil(30_000) { queue == marked.map(Track::id) }
@@ -338,7 +347,8 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { model.state.value.playback.queue.size == 3 }
         val before = fake.log.size
         screen.runOnIdle { model.saveQueueAsPlaylist("On the phone", PlaylistHome.Device) }
-        // The playlist is made first and takes its songs one after the other, so the wait is for the last of them.
+        // The playlist is made first and takes its songs one after the other, so the wait is for
+        // the last of them.
         screen.waitUntil(30_000) {
             app.library.playlists().firstOrNull { it.title == "On the phone" }?.trackIds?.size == 3
         }

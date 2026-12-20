@@ -26,8 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A download of an earlier version is a set of FLAC segments in the private cache. The test builds such a download from the FLAC file of the tests,
- * moves it into the download folder and checks the file, the library and the leftovers, and checks that a download that cannot move stays as it was.
+ * A download of an earlier version is a set of FLAC segments in the private cache. The test builds
+ * such a download from the FLAC file of the tests, moves it into the download folder and checks the
+ * file, the library and the leftovers, and checks that a download that cannot move stays as it was.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -74,7 +75,8 @@ class DownloadMigrationTest {
         }.create(item).download(null)
         app.sources.saveOffline(track.id, stream)
         app.library.save(track)
-        // The player reads file addresses without the cache. A real download has web addresses, so the files go and only the cache stays.
+        // The player reads file addresses without the cache. A real download has web addresses, so
+        // the files go and only the cache stays.
         directory.listFiles()?.forEach { it.delete() }
     }
 

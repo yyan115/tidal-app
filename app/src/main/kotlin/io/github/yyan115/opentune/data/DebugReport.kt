@@ -24,7 +24,10 @@ import io.github.yyan115.opentune.playback.PlaybackPath
 import io.github.yyan115.opentune.ui.AppLinks
 import java.util.Locale
 
-/** The text of the debug log that the listener reads, saves and shares. Its words are fixed English, for whoever looks into a fault. */
+/**
+ * The text of the debug log that the listener reads, saves and shares. Its words are fixed English,
+ * for whoever looks into a fault.
+ */
 @UnstableApi
 object DebugReport {
     const val TITLE = "OpenTune debug log"
@@ -57,7 +60,10 @@ object DebugReport {
         }.map { "${device(it.type, it.productName)}: ${formatsOf(audio, it.id)}" }
     }
 
-    /** Battery use, background limits, battery saver and Data Saver: what decides whether downloads and playback may run in the background. */
+    /**
+     * Battery use, background limits, battery saver and Data Saver: what decides whether downloads
+     * and playback may run in the background.
+     */
     private fun power(context: Context): String {
         val power = context.getSystemService(PowerManager::class.java)
         val activity = context.getSystemService(ActivityManager::class.java)
@@ -109,8 +115,9 @@ object DebugReport {
     ).joinToString(", ")
 
     /**
-     * Every format of the USB device [id], as Android lists them for the mixer and for bit-perfect output, and the rates and depths that the device
-     * itself reports. The two differ when Android leaves out a format that the device has.
+     * Every format of the USB device [id], as Android lists them for the mixer and for bit-perfect
+     * output, and the rates and depths that the device itself reports. The two differ when Android
+     * leaves out a format that the device has.
      */
     fun formatsOf(audio: AudioManager, id: Int): String {
         val info = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
@@ -230,8 +237,9 @@ object DebugReport {
     }
 
     /**
-     * An output as the log names it, or null for one that music never plays on. A USB device has the name that its maker gave it. A Bluetooth
-     * device has a name that its owner can change, often to their own, so it is never named.
+     * An output as the log names it, or null for one that music never plays on. A USB device has
+     * the name that its maker gave it. A Bluetooth device has a name that its owner can change,
+     * often to their own, so it is never named.
      */
     fun device(type: Int, name: CharSequence?): String? = when (PlaybackPath.kind(type)) {
         OutputDevice.SPEAKER -> "phone speaker"
@@ -242,8 +250,9 @@ object DebugReport {
     }
 
     /**
-     * Writes into the log why Android ended the app since the last start, with the words of Android. Android 11 and later keep that. For a frozen
-     * app or a crash in native code, Android also keeps what each thread was doing, and the log holds the part of the main thread.
+     * Writes into the log why Android ended the app since the last start, with the words of
+     * Android. Android 11 and later keep that. For a frozen app or a crash in native code, Android
+     * also keeps what each thread was doing, and the log holds the part of the main thread.
      */
     fun recordExits(app: OpenTuneApp) {
         if (Build.VERSION.SDK_INT < 30) return
@@ -271,7 +280,10 @@ object DebugReport {
         store.edit().putLong("exit", exits.maxOf { it.timestamp }).apply()
     }
 
-    /** What Android tells of an earlier run of the app. [trace] reads the trace that Android keeps for a frozen app or a native crash. */
+    /**
+     * What Android tells of an earlier run of the app. [trace] reads the trace that Android keeps
+     * for a frozen app or a native crash.
+     */
     class EarlierExit(
         val reason: Int,
         val timestamp: Long,
@@ -282,8 +294,9 @@ object DebugReport {
     )
 
     /**
-     * The fault of an earlier run, or null for a run that ended without one, and what the line says of it: the reason where it is no fault, the
-     * time, the words of Android, the signal of a native crash, the importance and the main thread of the trace.
+     * The fault of an earlier run, or null for a run that ended without one, and what the line says
+     * of it: the reason where it is no fault, the time, the words of Android, the signal of a
+     * native crash, the importance and the main thread of the trace.
      */
     fun exitLine(
         exit: EarlierExit,
@@ -314,7 +327,10 @@ object DebugReport {
         return fault to details
     }
 
-    /** The trace of [exit], which Android 11 keeps for no exit and Android 12 and later keep for a frozen app and a native crash. */
+    /**
+     * The trace of [exit], which Android 11 keeps for no exit and Android 12 and later keep for a
+     * frozen app and a native crash.
+     */
     private fun traceOf(exit: ApplicationExitInfo): String? {
         if (Build.VERSION.SDK_INT < 31) return null
         return try {

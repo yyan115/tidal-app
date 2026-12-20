@@ -9,12 +9,19 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Which songs hold more than 16 bits, read from what the player knows about a source before it decodes it. */
+/**
+ * Which songs hold more than 16 bits, read from what the player knows about a source before it
+ * decodes it.
+ */
 class SourceDepthTest {
-    /** The STREAMINFO block of a FLAC file, 34 bytes, with the sample rate, the channels and the bits of a sample in the places that FLAC defines. */
+    /**
+     * The STREAMINFO block of a FLAC file, 34 bytes, with the sample rate, the channels and the
+     * bits of a sample in the places that FLAC defines.
+     */
     private fun streamInfo(bits: Int, rate: Int = 96_000, channels: Int = 2): ByteArray {
         val info = ByteArray(34)
-        // 20 bits sample rate, 3 bits channels - 1, 5 bits bits per sample - 1, then 36 bits for the number of samples.
+        // 20 bits sample rate, 3 bits channels - 1, 5 bits bits per sample - 1, then 36 bits for
+        // the number of samples.
         val packed = (rate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or
             ((bits - 1).toLong() shl 36) or
             1_000_000L
@@ -22,7 +29,10 @@ class SourceDepthTest {
         return info
     }
 
-    /** The marker, the header of the block and the block, as the FLAC reader and the MP4 reader of Media3 hand them over. */
+    /**
+     * The marker, the header of the block and the block, as the FLAC reader and the MP4 reader of
+     * Media3 hand them over.
+     */
     private fun withMarker(info: ByteArray) =
         byteArrayOf(0x66, 0x4C, 0x61, 0x43, 0x00, 0x00, 0x00, 0x22) + info
 
@@ -39,7 +49,8 @@ class SourceDepthTest {
     }
 
     @Test fun theSampleRateOfAFlacStreamInMp4ComesFromStreamInfoWhereTheContainerSaysZero() {
-        // TIDAL sends 24-bit songs as FLAC in MP4, whose rate field holds at most 65,535, so 96 kHz arrives as 0.
+        // TIDAL sends 24-bit songs as FLAC in MP4, whose rate field holds at most 65,535, so 96 kHz
+        // arrives as 0.
         assertEquals(
             96_000,
             SourceDepth.sampleRate(

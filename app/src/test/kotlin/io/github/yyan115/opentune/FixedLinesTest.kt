@@ -5,9 +5,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Every fault that the next release lists as fixed has a test that fails while the fault is there. The test carries the line of the changelog in a
- * comment, `// Fixes: <line>`, so that the line and its proof cannot drift apart. The check of a pull request runs these tests of the unit tests
- * on the code of main, where they must fail, see `scripts/regression_proof.sh`.
+ * Every fault that the next release lists as fixed has a test that fails while the fault is there.
+ * The test carries the line of the changelog in a comment, `// Fixes: <line>`, so that the line and
+ * its proof cannot drift apart. The check of a pull request runs these tests of the unit tests on
+ * the code of main, where they must fail, see `scripts/regression_proof.sh`.
  */
 class FixedLinesTest {
     private val unreleased = File(
@@ -43,7 +44,8 @@ class FixedLinesTest {
     }
 
     @Test fun everyMarkerNamesALineOfTheChangelog() {
-        // A marker that names no line of the changelog was left behind by an edit of the line, and the proof no longer counts.
+        // A marker that names no line of the changelog was left behind by an edit of the line, and
+        // the proof no longer counts.
         val all = File("../CHANGELOG.md").readLines().filter {
             it.startsWith("- ")
         }.map { it.removePrefix("- ").trim() }.toSet()

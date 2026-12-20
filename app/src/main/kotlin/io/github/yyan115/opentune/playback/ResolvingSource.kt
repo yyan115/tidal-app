@@ -55,8 +55,9 @@ class ResolvingSource(
                             "This track is no longer in the library.",
                             Problem.TRACK_MISSING
                         )
-                    // The listener's marks on the queue item, such as a track added by hand, stay on the item that the player holds once it is resolved.
-                    // So does its record of the song, so that the queue reads the same before and after.
+                    // The listener's marks on the queue item, such as a track added by hand, stay
+                    // on the item that the player holds once it is resolved. So does its record of
+                    // the song, so that the queue reads the same before and after.
                     val resolved = app.sources.resolve(track).buildUpon().apply {
                         original.mediaMetadata.extras?.let { extras ->
                             setMediaMetadata(

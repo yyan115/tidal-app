@@ -20,8 +20,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Songs that follow each other without a pause reach the output whole and in order, whatever their kind. The outputs here are as strict as the real one:
- * they take a buffer in parts, accept no other buffer before they have all of it, and lose what they have not played when they are flushed.
+ * Songs that follow each other without a pause reach the output whole and in order, whatever their
+ * kind. The outputs here are as strict as the real one: they take a buffer in parts, accept no
+ * other buffer before they have all of it, and lose what they have not played when they are
+ * flushed.
  */
 @UnstableApi
 class OutputSinkStreamsTest {
@@ -147,7 +149,10 @@ class OutputSinkStreamsTest {
 
     private var timeUs = 0L
 
-    /** Hands over a buffer as the player does: again and again until the output took it, while both outputs play. */
+    /**
+     * Hands over a buffer as the player does: again and again until the output took it, while both
+     * outputs play.
+     */
     private fun feed(f: Fixture, kind: Kind, data: ByteArray) {
         val buffer = ByteBuffer.wrap(data.copyOf()).order(ByteOrder.LITTLE_ENDIAN)
         var tries = 0

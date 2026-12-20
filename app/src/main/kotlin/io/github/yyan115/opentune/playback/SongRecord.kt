@@ -6,9 +6,10 @@ import androidx.media3.common.MediaItem
 private const val RECORD = "track"
 
 /**
- * The full record of a song as JSON text, which its queue item carries. It is in the request metadata, which stays inside the app. The extras of the
- * media metadata go to Android and to the apps that read the media controls, the whole queue at every change, so a queue of thousands of songs with
- * their records in the extras held up the screen.
+ * The full record of a song as JSON text, which its queue item carries. It is in the request
+ * metadata, which stays inside the app. The extras of the media metadata go to Android and to the
+ * apps that read the media controls, the whole queue at every change, so a queue of thousands of
+ * songs with their records in the extras held up the screen.
  */
 val MediaItem.songRecord: String? get() = requestMetadata.extras?.getString(RECORD)
 

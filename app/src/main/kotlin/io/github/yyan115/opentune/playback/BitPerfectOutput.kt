@@ -12,7 +12,10 @@ import io.github.yyan115.opentune.core.formatLabel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** An output that opened: its encoding and sample rate, the bit-perfect format it carries or null, and how long Android took to open it. */
+/**
+ * An output that opened: its encoding and sample rate, the bit-perfect format it carries or null,
+ * and how long Android took to open it.
+ */
 @UnstableApi
 data class OpenedOutput(
     val encoding: Int,
@@ -29,14 +32,18 @@ class BitPerfectRefusedException(message: String) : Exception(message)
 class BitPerfectUnavailableException(message: String) : Exception(message)
 
 /**
- * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format that the device offers, while the player hands
- * over float samples for a 24-bit song. So when [control] gets a format of the device, the output is opened in that format and every sample is
- * written into it exactly. While the setting is off or no USB device plays, the output is opened as the player asks for it.
+ * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format
+ * that the device offers, while the player hands over float samples for a 24-bit song. So when
+ * [control] gets a format of the device, the output is opened in that format and every sample is
+ * written into it exactly. While the setting is off or no USB device plays, the output is opened as
+ * the player asks for it.
  *
- * Android reopens the connection to the device when a bit-perfect format is asked for while an output of the app still plays on it. So the
- * outputs of earlier songs are released first, then the format is asked for and read back, and only then the output opens. When Android offers
- * no format for the song, refuses the format, or the output does not open in it, nothing plays: the song never goes through the mixer of Android
- * in place of a bit-perfect connection. [events] hears of it, and the player reports the failure.
+ * Android reopens the connection to the device when a bit-perfect format is asked for while an
+ * output of the app still plays on it. So the outputs of earlier songs are released first, then the
+ * format is asked for and read back, and only then the output opens. When Android offers no format
+ * for the song, refuses the format, or the output does not open in it, nothing plays: the song
+ * never goes through the mixer of Android in place of a bit-perfect connection. [events] hears of
+ * it, and the player reports the failure.
  */
 @UnstableApi
 class BitPerfectOutputProvider(
@@ -49,13 +56,19 @@ class BitPerfectOutputProvider(
 
     /** What the provider reports beside the outputs that it opens. */
     interface Events {
-        /** The outputs of earlier songs were released [ms] after the wait began, or were still being released when it ended. */
+        /**
+         * The outputs of earlier songs were released [ms] after the wait began, or were still being
+         * released when it ended.
+         */
         fun releasesAwaited(ms: Long, released: Boolean) {}
 
         /** A bit-perfect connection to [dac] in [format] failed for [reason]. Nothing plays. */
         fun bitPerfectFailed(dac: Dac, format: DacFormat, reason: String, cause: Throwable?) {}
 
-        /** Android offers no bit-perfect format of [dac] for a song of [songBits] at [sampleRate]. Nothing plays. */
+        /**
+         * Android offers no bit-perfect format of [dac] for a song of [songBits] at [sampleRate].
+         * Nothing plays.
+         */
         fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {}
     }
 
@@ -146,7 +159,10 @@ class BitPerfectOutputProvider(
         return output
     }
 
-    /** Waits until the outputs of earlier songs are released, so that none of them plays while Android sets up the connection. */
+    /**
+     * Waits until the outputs of earlier songs are released, so that none of them plays while
+     * Android sets up the connection.
+     */
     private fun awaitReleases() {
         if (!hasPendingReleases()) return
         val started = System.nanoTime()
@@ -173,8 +189,9 @@ class BitPerfectOutputProvider(
 }
 
 /**
- * An output that takes float or 16-bit samples and writes them to [output] as the wider whole numbers of [to]. The caller counts in its own
- * samples, so a buffer is advanced by the frames of it that the device took.
+ * An output that takes float or 16-bit samples and writes them to [output] as the wider whole
+ * numbers of [to]. The caller counts in its own samples, so a buffer is advanced by the frames of
+ * it that the device took.
  */
 @UnstableApi
 class ConvertingOutput(

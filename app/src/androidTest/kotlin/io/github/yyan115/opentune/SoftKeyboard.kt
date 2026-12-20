@@ -3,8 +3,9 @@ package io.github.yyan115.opentune
 import org.junit.rules.ExternalResource
 
 /**
- * Shows the keyboard on the screen for the length of a test, and puts back what was set before.
- * An emulator has a hardware keyboard, and Android then leaves the keyboard off the screen unless this setting is on.
+ * Shows the keyboard on the screen for the length of a test, and puts back what was set before. An
+ * emulator has a hardware keyboard, and Android then leaves the keyboard off the screen unless this
+ * setting is on.
  */
 class SoftKeyboard : ExternalResource() {
     private var before = ""

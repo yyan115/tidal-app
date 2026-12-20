@@ -35,7 +35,10 @@ class DownloadCancelReceiver : BroadcastReceiver() {
         private const val TRACK_NAME = "track_name"
         private const val REQUEST = 2
 
-        /** The notification shows one download at a time, so the intent of the one before is replaced. */
+        /**
+         * The notification shows one download at a time, so the intent of the one before is
+         * replaced.
+         */
         fun intent(context: Context, track: Track): PendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST,

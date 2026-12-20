@@ -5,7 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The audio details read the label of a stream into a codec, a bit depth, a rate and a bitrate. A song of lower quality shows its real format. */
+/**
+ * The audio details read the label of a stream into a codec, a bit depth, a rate and a bitrate. A
+ * song of lower quality shows its real format.
+ */
 class SourceReadoutTest {
     @Test fun aLosslessLabelIsReadInFull() {
         val readout = SourceReadout.from("FLAC · 24-bit · 96.0 kHz")

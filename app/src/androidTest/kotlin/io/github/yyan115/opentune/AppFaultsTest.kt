@@ -35,8 +35,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Every fault of the app outside TIDAL and the player, caused the way it happens on a phone: a file or a folder that Android does not give, a
- * storage that is busy, stored data that cannot be read, a screen that stops. Each test reads the line that the app wrote for its fault.
+ * Every fault of the app outside TIDAL and the player, caused the way it happens on a phone: a file
+ * or a folder that Android does not give, a storage that is busy, stored data that cannot be read,
+ * a screen that stops. Each test reads the line that the app wrote for its fault.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -53,7 +54,10 @@ class AppFaultsTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private var since = 0L
 
-    /** An address that no app of the phone answers, as a file or a folder that was removed or that belongs to an app that is gone. */
+    /**
+     * An address that no app of the phone answers, as a file or a folder that was removed or that
+     * belongs to an app that is gone.
+     */
     private val nowhere = Uri.parse("content://io.github.yyan115.opentune.nowhere/item")
     private val ungrantedFolder = Uri.parse(
         "content://com.android.externalstorage.documents/tree/primary%3AOpenTuneNoGrant"
@@ -88,7 +92,8 @@ class AppFaultsTest {
     @Test fun anUpdateCheckWithoutAnAnswerIsWritten() {
         screen.runOnIdle { model.settings { it.copy(offline = true) } }
         assertNull(runBlocking { app.updates.newer("0.0.1") })
-        // The app looks for an update on its own when it starts, and offline mode breaks that off with another reason. The line of this check names the mode.
+        // The app looks for an update on its own when it starts, and offline mode breaks that off
+        // with another reason. The line of this check names the mode.
         val line = detailOf(
             Fault.UPDATE_CHECK_FAILED,
             app.faultLine(Fault.UPDATE_CHECK_FAILED, since) { it.contains("Offline mode") }
@@ -205,7 +210,8 @@ class AppFaultsTest {
             SQLiteDatabase.OPEN_READWRITE
         )
         try {
-            // The other connection holds the database for writing, as a second process or a stuck write would. A save waits for it and then fails.
+            // The other connection holds the database for writing, as a second process or a stuck
+            // write would. A save waits for it and then fails.
             other.beginTransaction()
             other.execSQL("CREATE TABLE IF NOT EXISTS fault_probe (x INTEGER)")
             screen.runOnIdle { model.favorite(Track("880001", "Locked Song", "Locked Artist")) }

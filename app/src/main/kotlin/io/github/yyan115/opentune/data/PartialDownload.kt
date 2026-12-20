@@ -9,9 +9,11 @@ import java.io.File
 import org.json.JSONObject
 
 /**
- * What an interrupted download keeps for its next try, so that it goes on where it stopped: the part of the file that arrived for a song that TIDAL
- * sends as one file, or the segments and the stream description for a song that TIDAL sends in segments. It also keeps the percentage, so that the
- * queue shows it while the download waits for its next try. A cancelled or failed download leaves nothing behind.
+ * What an interrupted download keeps for its next try, so that it goes on where it stopped: the
+ * part of the file that arrived for a song that TIDAL sends as one file, or the segments and the
+ * stream description for a song that TIDAL sends in segments. It also keeps the percentage, so that
+ * the queue shows it while the download waits for its next try. A cancelled or failed download
+ * leaves nothing behind.
  */
 @UnstableApi
 class PartialDownload(private val app: OpenTuneApp, private val trackId: String) {
@@ -40,7 +42,10 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
         partInfo.delete()
     }
 
-    /** Whether the segments of an earlier try for [requested] quality are kept, with the description of their stream. */
+    /**
+     * Whether the segments of an earlier try for [requested] quality are kept, with the description
+     * of their stream.
+     */
     fun hasSegments(requested: String): Boolean = app.sources.offlineFile(trackId).exists() &&
         app.sources.requestedQuality(trackId) == requested
 

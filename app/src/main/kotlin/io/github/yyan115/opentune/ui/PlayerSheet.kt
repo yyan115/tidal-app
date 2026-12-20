@@ -12,8 +12,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * How far the full player is open, from 0 when it is closed to 1 when it fills the screen.
- * A finger moves it, either by dragging the small player up or by dragging the full player down. It settles when the finger lifts.
+ * How far the full player is open, from 0 when it is closed to 1 when it fills the screen. A finger
+ * moves it, either by dragging the small player up or by dragging the full player down. It settles
+ * when the finger lifts.
  */
 @Stable
 class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
@@ -40,7 +41,10 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
         }
     }
 
-    /** The finger lifted at [velocity] pixels per second, positive downward. Returns whether the player ends up open. */
+    /**
+     * The finger lifted at [velocity] pixels per second, positive downward. Returns whether the
+     * player ends up open.
+     */
     fun released(velocity: Float): Boolean {
         val perHeight = if (height > 0f) -velocity / height else 0f
         val open = PlayerGestures.opens(progress, perHeight)
@@ -48,7 +52,10 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
         return open
     }
 
-    /** Moves the player to open or closed, so that a button or the Back key opens and closes it with the same motion. */
+    /**
+     * Moves the player to open or closed, so that a button or the Back key opens and closes it with
+     * the same motion.
+     */
     fun moveTo(open: Boolean) = moveTo(if (open) 1f else 0f, 0f)
 
     /** Opens the player without a motion, for an app that opens with it. */

@@ -13,8 +13,10 @@ import org.json.JSONObject
 import org.junit.Test
 
 /**
- * Answers of TIDAL that are nearly right. Whatever the service sends, each request of the client gives a result or a clean error, and it ends.
- * The answers start from real ones, see LiveShapesTest, and the test runs on the PC and on Android, which reads JSON with code of its own.
+ * Answers of TIDAL that are nearly right. Whatever the service sends, each request of the client
+ * gives a result or a clean error, and it ends. The answers start from real ones, see
+ * LiveShapesTest, and the test runs on the PC and on Android, which reads JSON with code of its
+ * own.
  */
 class BrokenAnswersTest {
     private val json = "application/json".toMediaType()

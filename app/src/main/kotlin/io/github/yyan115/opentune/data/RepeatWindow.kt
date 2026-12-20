@@ -1,6 +1,9 @@
 package io.github.yyan115.opentune.data
 
-/** The time window of the avoid-repeats setting, counted in minutes. A custom window is entered as days, hours and minutes. */
+/**
+ * The time window of the avoid-repeats setting, counted in minutes. A custom window is entered as
+ * days, hours and minutes.
+ */
 object RepeatWindow {
     const val MAX_DAYS = 365
     const val MAX_MINUTES = MAX_DAYS * 24 * 60
@@ -11,7 +14,10 @@ object RepeatWindow {
     /** A window as days, hours and minutes. */
     data class Parts(val days: Int, val hours: Int, val minutes: Int)
 
-    /** The window of [days], [hours] and [minutes] in minutes, or null when it is not from 1 minute to 365 days. */
+    /**
+     * The window of [days], [hours] and [minutes] in minutes, or null when it is not from 1 minute
+     * to 365 days.
+     */
     fun minutes(days: Int, hours: Int, minutes: Int): Int? {
         if (days < 0 || hours < 0 || minutes < 0) return null
         val total = days.toLong() * 1440 + hours.toLong() * 60 + minutes.toLong()

@@ -3,11 +3,14 @@ package io.github.yyan115.opentune.playback
 import kotlin.math.abs
 
 /**
- * Checks that the buffers of a decoder hold as many bytes as the time that they cover. A decoder that was asked for samples of a larger size can
- * return them without saying so, and the player then reads each of them as two samples. The buffers hold twice as many bytes as the player believes,
- * and the sound comes out loud, distorted and fast. Nothing is played before the guard has seen enough, so the fault is never heard.
+ * Checks that the buffers of a decoder hold as many bytes as the time that they cover. A decoder
+ * that was asked for samples of a larger size can return them without saying so, and the player
+ * then reads each of them as two samples. The buffers hold twice as many bytes as the player
+ * believes, and the sound comes out loud, distorted and fast. Nothing is played before the guard
+ * has seen enough, so the fault is never heard.
  *
- * [frameBytes] is the size of one frame as the player believes it to be, [sampleRate] the frames in a second.
+ * [frameBytes] is the size of one frame as the player believes it to be, [sampleRate] the frames in
+ * a second.
  */
 class StreamGuard(
     private val frameBytes: Int,
@@ -36,7 +39,10 @@ class StreamGuard(
         lastBytes = -1
     }
 
-    /** Adds a buffer of [bytes] that starts at [presentationUs]. [floatSamples] are the first samples of the buffer when it holds float samples. */
+    /**
+     * Adds a buffer of [bytes] that starts at [presentationUs]. [floatSamples] are the first
+     * samples of the buffer when it holds float samples.
+     */
     fun add(bytes: Int, presentationUs: Long, floatSamples: FloatArray? = null): Verdict {
         if (verdict !is Verdict.Pending) return verdict
         if (isFloat && floatSamples != null &&
@@ -56,7 +62,8 @@ class StreamGuard(
         }
         lastBytes = bytes
         lastUs = presentationUs
-        // Two steps that agree pass. Two that disagree, and more of them than agree, fail. One odd step, as after a seek, decides nothing.
+        // Two steps that agree pass. Two that disagree, and more of them than agree, fail. One odd
+        // step, as after a seek, decides nothing.
         if (bad >= 2 && bad > good) {
             verdict = Verdict.Mismatch(
                 "The buffers hold ${"%.1f".format(lastRatio)} times the bytes that the time covers."
@@ -67,7 +74,10 @@ class StreamGuard(
         return verdict
     }
 
-    /** The stream ends before the guard has decided. Only proof of a fault blocks a phone, a short stream without such proof passes. */
+    /**
+     * The stream ends before the guard has decided. Only proof of a fault blocks a phone, a short
+     * stream without such proof passes.
+     */
     fun end(): Verdict {
         if (verdict is Verdict.Pending) verdict = Verdict.Ok
         return verdict

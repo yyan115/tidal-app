@@ -30,7 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yyan115.opentune.R
 
-/** The first screen after installation. TIDAL is the main way to use the app. Local music is available without an account. */
+/**
+ * The first screen after installation. TIDAL is the main way to use the app. Local music is
+ * available without an account.
+ */
 @Composable
 fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
     Surface(
@@ -88,7 +91,10 @@ fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
     }
 }
 
-/** Lines of small text that each stay on one line. They share one font size, from 12 sp down to 8 sp, so that the longest line fits the width. */
+/**
+ * Lines of small text that each stay on one line. They share one font size, from 12 sp down to 8
+ * sp, so that the longest line fits the width.
+ */
 @Composable
 private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()

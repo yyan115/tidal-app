@@ -30,8 +30,9 @@ import org.jetbrains.uast.UYieldExpression
 import org.jetbrains.uast.visitor.AbstractUastVisitor
 
 /**
- * A failure that the app catches is written to the debug log or passed on, so that a report of the listener names its cause. A catch that keeps
- * the failure to itself is allowed only with a reason, as `//noinspection SilentCatch: <reason>`. Errors go into the log through the list of faults.
+ * A failure that the app catches is written to the debug log or passed on, so that a report of the
+ * listener names its cause. A catch that keeps the failure to itself is allowed only with a reason,
+ * as `//noinspection SilentCatch: <reason>`. Errors go into the log through the list of faults.
  */
 class FailureRules :
     Detector(),
@@ -73,13 +74,14 @@ class FailureRules :
         }
 
     /**
-     * A `runCatching` is handled when its chain throws the failure again, or logs or throws it in `onFailure`, `getOrElse`, `recover` or in the
-     * failure branch of `fold`.
+     * A `runCatching` is handled when its chain throws the failure again, or logs or throws it in
+     * `onFailure`, `getOrElse`, `recover` or in the failure branch of `fold`.
      */
     private fun checkRunCatching(context: JavaContext, call: UCallExpression) {
         var element: UElement = call
         while (true) {
-            // Parentheses around a part of the chain are steps of the tree of their own, and are passed over.
+            // Parentheses around a part of the chain are steps of the tree of their own, and are
+            // passed over.
             val parent = org.jetbrains.uast.skipParenthesizedExprUp(
                 element.uastParent
             ) as? UQualifiedReferenceExpression
@@ -88,7 +90,8 @@ class FailureRules :
                 if (it is UParenthesizedExpression) it.expression else it
             } as? UCallExpression
                 ?: break
-            // The call stands behind the name of its package, as in kotlin.runCatching { }. Its chain goes on after that.
+            // The call stands behind the name of its package, as in kotlin.runCatching { }. Its
+            // chain goes on after that.
             if (selector.sourcePsi == call.sourcePsi) {
                 element = parent
                 continue
@@ -116,14 +119,16 @@ class FailureRules :
     }
 
     /**
-     * A catch that throws a new exception in place of the one it caught passes the caught one on as the cause, so that the log keeps what failed
-     * underneath, such as the answer of a server behind a message for the listener.
+     * A catch that throws a new exception in place of the one it caught passes the caught one on as
+     * the cause, so that the log keeps what failed underneath, such as the answer of a server
+     * behind a message for the listener.
      */
     private fun checkCauses(context: JavaContext, node: UCatchClause) {
         val caught = node.parameters.firstOrNull()?.name?.takeIf { it.isNotBlank() && it != "_" }
         node.body.accept(object : AbstractUastVisitor() {
             override fun visitThrowExpression(node: UThrowExpression): Boolean {
-                // A class named with its package, such as test.Unreadable(…), is a call behind a qualified name.
+                // A class named with its package, such as test.Unreadable(…), is a call behind a
+                // qualified name.
                 val thrown = node.thrownExpression.let {
                     if (it is UParenthesizedExpression) it.expression else it
                 }
@@ -163,7 +168,10 @@ class FailureRules :
         }
     }
 
-    /** A catch may also give its reason as the first line of its body, where a catch that follows `}` on the same line has room for it. */
+    /**
+     * A catch may also give its reason as the first line of its body, where a catch that follows
+     * `}` on the same line has room for it.
+     */
     private fun reasonInside(node: UCatchClause): Boolean = Regex(
         """^\{\s*//noinspection ${SILENT_CATCH.id}:"""
     ).containsMatchIn(node.body.sourcePsi?.text.orEmpty())
@@ -173,8 +181,9 @@ class FailureRules :
         call.methodName ?: call.methodIdentifier?.name
 
     /**
-     * Whether [call] is a call of the debug log. The call is resolved where Lint can resolve it. A log that is made lazily can leave its type
-     * unknown to Lint, so a call of `add`, `fault` or `crash` on a receiver named `debugLog` counts as well.
+     * Whether [call] is a call of the debug log. The call is resolved where Lint can resolve it. A
+     * log that is made lazily can leave its type unknown to Lint, so a call of `add`, `fault` or
+     * `crash` on a receiver named `debugLog` counts as well.
      */
     private fun inDebugLog(call: UCallExpression): Boolean {
         if (call.resolve()?.containingClass?.qualifiedName == DEBUG_LOG ||
@@ -192,9 +201,10 @@ class FailureRules :
         inDebugLog(call) || call.resolve()?.hasAnnotation(WRITES_LOG) == true
 
     /**
-     * Whether [element] throws, or writes to the debug log, directly or through a function marked as one that writes it, on every path. A throw or
-     * a log line under a condition counts only when each branch of the condition has one, so `if (error is CancellationException) throw error`
-     * alone leaves every other failure silent.
+     * Whether [element] throws, or writes to the debug log, directly or through a function marked
+     * as one that writes it, on every path. A throw or a log line under a condition counts only
+     * when each branch of the condition has one, so
+     * `if (error is CancellationException) throw error` alone leaves every other failure silent.
      */
     private fun handles(element: UElement?): Boolean = when (element) {
         null -> false

@@ -30,7 +30,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The theme picker pages through every theme, shows each one as a preview of the real interface, and applies the chosen one to the app. */
+/**
+ * The theme picker pages through every theme, shows each one as a preview of the real interface,
+ * and applies the chosen one to the app.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AppearancePageTest {
@@ -67,11 +70,13 @@ class AppearancePageTest {
             compose.onAllNodesWithTag("theme-pager").fetchSemanticsNodes().isNotEmpty()
         }
         screenshot("appearance-system")
-        // The pager opens on the current theme, the first of the list, Light. The system choice comes before it and the rest follow the list.
+        // The pager opens on the current theme, the first of the list, Light. The system choice
+        // comes before it and the rest follow the list.
         val names = appThemes.map { compose.activity.getString(it.nameRes) }
         compose.onAllNodesWithText(names[0]).onFirst().assertExists()
         for (index in 1..appThemes.lastIndex) {
-            // A preview has a fixed width, so the swipe has a fixed length. Half the width of a tablet would pass more than one preview.
+            // A preview has a fixed width, so the swipe has a fixed length. Half the width of a
+            // tablet would pass more than one preview.
             val length = with(compose.density) { 120.dp.toPx() }
             compose.onNodeWithTag("theme-pager").performTouchInput {
                 swipe(

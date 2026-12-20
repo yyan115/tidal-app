@@ -27,14 +27,18 @@ import androidx.compose.ui.unit.sp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Contributor
 
-/** The share of the height of the screen that the sheet takes, whether it shows the spinner, a message or the credits. */
+/**
+ * The share of the height of the screen that the sheet takes, whether it shows the spinner, a
+ * message or the credits.
+ */
 private const val SHEET_SHARE = 0.6f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreditsSheet(credits: CreditsUi, onClose: () -> Unit, onPerson: (Contributor) -> Unit) {
     AppSheet(onDismissRequest = onClose) {
-        // The sheet has the same height in every state, so that it does not shrink when the spinner gives way to a short message.
+        // The sheet has the same height in every state, so that it does not shrink when the spinner
+        // gives way to a short message.
         Column(
             Modifier.fillMaxHeight(
                 SHEET_SHARE

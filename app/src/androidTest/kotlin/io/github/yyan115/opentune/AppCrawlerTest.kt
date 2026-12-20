@@ -32,10 +32,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The real app, started with a few songs, followed by pressing the controls on every screen that can be reached and on the screens that open from them.
- * Each screen that is found is held to the layout rules, to the colour of the strip behind the three buttons and to the contrast rule, so a screen
- * that nobody listed in the catalog is checked too. A control that would delete, sign out or leave the app is not pressed. It runs only with the
- * instrumentation argument `crawl` set to `true`, and it keeps to a time limit, because it explores by pressing and a phone is slow.
+ * The real app, started with a few songs, followed by pressing the controls on every screen that
+ * can be reached and on the screens that open from them. Each screen that is found is held to the
+ * layout rules, to the colour of the strip behind the three buttons and to the contrast rule, so a
+ * screen that nobody listed in the catalog is checked too. A control that would delete, sign out or
+ * leave the app is not pressed. It runs only with the instrumentation argument `crawl` set to
+ * `true`, and it keeps to a time limit, because it explores by pressing and a phone is slow.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -78,8 +80,9 @@ class AppCrawlerTest {
 
     @After fun clean() {
         if (!::tracks.isInitialized) return
-        // The navigation mode of the device goes back first and in every case, because the tests that run after this one depend on it. The crawler
-        // can leave the app, and then there is no screen to stop the playback from.
+        // The navigation mode of the device goes back first and in every case, because the tests
+        // that run after this one depend on it. The crawler can leave the app, and then there is no
+        // screen to stop the playback from.
         try {
             runCatching { compose.runOnIdle { model.stopPlayback() } }
             val library = (
@@ -92,7 +95,10 @@ class AppCrawlerTest {
         }
     }
 
-    /** Controls whose names say that they delete, sign out, change the storage, leave the app or take a long time are left alone. */
+    /**
+     * Controls whose names say that they delete, sign out, change the storage, leave the app or
+     * take a long time are left alone.
+     */
     private val leftAlone = listOf(
         "clear", "stop", "remove", "delete", "sign", "connect", "cancel all", "reset", "erase",
         "add files", "add folder", "choose", "change", "share", "export", "import", "backup",
@@ -108,7 +114,10 @@ class AppCrawlerTest {
 
     private fun roots() = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
 
-    /** A short description of the screen: how many windows there are, which tags are in them and the first texts from the top. */
+    /**
+     * A short description of the screen: how many windows there are, which tags are in them and the
+     * first texts from the top.
+     */
     private fun signature(): String {
         val tags = linkedSetOf<String>()
         val texts = mutableListOf<Pair<Float, String>>()
@@ -133,8 +142,9 @@ class AppCrawlerTest {
     }
 
     /**
-     * The description of the screen once it has stopped changing. A list that loads adds its controls a moment after the screen appears, and a
-     * description that is read before that names a screen that the crawler never meets again.
+     * The description of the screen once it has stopped changing. A list that loads adds its
+     * controls a moment after the screen appears, and a description that is read before that names
+     * a screen that the crawler never meets again.
      */
     private fun settledSignature(): String {
         var last = signature()
@@ -148,7 +158,9 @@ class AppCrawlerTest {
         return last
     }
 
-    /** The controls that can be pressed on this screen, from the top, with the names that mark them. */
+    /**
+     * The controls that can be pressed on this screen, from the top, with the names that mark them.
+     */
     private fun candidates(): List<String> {
         val found = LinkedHashMap<String, Float>()
         fun walk(node: SemanticsNode) {
@@ -212,7 +224,8 @@ class AppCrawlerTest {
         val limit = System.currentTimeMillis() + 170_000
         val seen = linkedSetOf<String>()
         val problems = mutableListOf<String>()
-        // The first screen is the one that the Back key must not be pressed on, so it is read when its list has loaded.
+        // The first screen is the one that the Back key must not be pressed on, so it is read when
+        // its list has loaded.
         val rootSignature = settledSignature()
         fun inspect(path: String) {
             val signatureNow = signature()
@@ -223,7 +236,8 @@ class AppCrawlerTest {
             } finally {
                 bitmap.recycle()
             }
-            // A sheet or a pop-up dims the screen behind it, so the contrast of the screen is read only when it has no window above it. The catalog reads the windows themselves.
+            // A sheet or a pop-up dims the screen behind it, so the contrast of the screen is read
+            // only when it has no window above it. The catalog reads the windows themselves.
             if (roots().size == 1) {
                 Readability.problems(compose).forEach { problems += "$path: $it" }
             }
@@ -239,8 +253,9 @@ class AppCrawlerTest {
                 if (!press(name)) continue
                 if (signature() != here) {
                     explore(depth + 1, "$path > $name")
-                    // Back out of what opened, and stop with this screen if the way back does not lead to it.
-                    // The Back key on the first screen would close the app, so it is not pressed there.
+                    // Back out of what opened, and stop with this screen if the way back does not
+                    // lead to it. The Back key on the first screen would close the app, so it is
+                    // not pressed there.
                     repeat(3) {
                         val now = signature()
                         if (now != here && now != rootSignature) {
@@ -251,7 +266,8 @@ class AppCrawlerTest {
                 }
             }
         }
-        // The screen that the app starts on is explored first, and what it offers leads to the others, including the menu that switches between the main screens.
+        // The screen that the app starts on is explored first, and what it offers leads to the
+        // others, including the menu that switches between the main screens.
         try {
             explore(0, "start")
         } catch (gone: IllegalStateException) {

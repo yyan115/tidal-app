@@ -19,7 +19,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The signs of a stored answer that are read in one go. A sign takes up to four bytes, and Android reads two megabytes at most. */
+/**
+ * The signs of a stored answer that are read in one go. A sign takes up to four bytes, and Android
+ * reads two megabytes at most.
+ */
 private const val CACHE_PART = 400_000
 
 class LibraryStore(context: Context, databaseName: String = "library.db") :
@@ -52,7 +55,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createCollectionTables(db)
         if (oldVersion < 3) {
-            // Version 1 databases just received the new cache table above, which already has the column.
+            // Version 1 databases just received the new cache table above, which already has the
+            // column.
             if (oldVersion == 2) {
                 db.execSQL("ALTER TABLE cloud_cache ADD COLUMN updated INTEGER NOT NULL DEFAULT 0")
             }
@@ -61,7 +65,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         if (oldVersion < 4) createFolderTables(db)
         if (oldVersion < 5) {
             createSourceTables(db)
-            // Files that exist already were found by a scan or added by hand. The next scan reads them again, because their version is zero.
+            // Files that exist already were found by a scan or added by hand. The next scan reads
+            // them again, because their version is zero.
             db.rawQuery(
                 "SELECT id, payload FROM tracks WHERE id LIKE 'local:%'",
                 null
@@ -103,12 +108,18 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     // A file on the device is known by the document it came from. [version] says how it was read,
     // [direct] says that the listener added it by hand.
 
-    /** The audio files that downloads became, by the key of the file. A folder scan leaves these files out, because their tracks are known. */
+    /**
+     * The audio files that downloads became, by the key of the file. A folder scan leaves these
+     * files out, because their tracks are known.
+     */
     private fun createDownloadFileTables(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE download_files (key TEXT PRIMARY KEY, track_id TEXT NOT NULL)")
     }
 
-    /** The queue of downloads, see [DownloadList]. The indexes hold what is asked for at every change, so that it costs the same however long the queue is. */
+    /**
+     * The queue of downloads, see [DownloadList]. The indexes hold what is asked for at every
+     * change, so that it costs the same however long the queue is.
+     */
     private fun createDownloadQueueTables(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE download_queue (track_id TEXT PRIMARY KEY, position INTEGER NOT NULL, payload TEXT NOT NULL, failed INTEGER NOT NULL DEFAULT 0, error TEXT)"
@@ -141,8 +152,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     ).use { if (it.moveToFirst()) it.getString(0) else null }
 
     /**
-     * Joins a track of a file with the download that the file became. Version 0.8.1 and earlier listed such a file twice, once as a download and once as a file
-     * that was added by hand or found in a folder. The place of the file in playlists passes to the download, and the file track goes. Returns how many it joined.
+     * Joins a track of a file with the download that the file became. Version 0.8.1 and earlier
+     * listed such a file twice, once as a download and once as a file that was added by hand or
+     * found in a folder. The place of the file in playlists passes to the download, and the file
+     * track goes. Returns how many it joined.
      */
     @Synchronized fun mergeFilesIntoDownloads(): Int {
         val pairs = readableDatabase.rawQuery(
@@ -170,7 +183,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         writableDatabase.delete("download_files", "track_id=?", arrayOf(trackId))
     }
 
-    /** A track that the listener allowed again stays out of the avoid-repeats window until it plays once more. */
+    /**
+     * A track that the listener allowed again stays out of the avoid-repeats window until it plays
+     * once more.
+     */
     private fun createRepeatTables(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE repeat_releases (track_id TEXT PRIMARY KEY, released_at INTEGER NOT NULL)"
@@ -213,8 +229,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
-     * The stored answer of the account, or null. Android stops an app that reads a row of more than two megabytes in one go, and the list of some
-     * thousand saved tracks is longer than that, so a long answer is read by parts.
+     * The stored answer of the account, or null. Android stops an app that reads a row of more than
+     * two megabytes in one go, and the list of some thousand saved tracks is longer than that, so a
+     * long answer is read by parts.
      */
     @Synchronized fun cache(account: String, kind: String): String? {
         fun <T> row(column: String, read: (Cursor) -> T): T? = readableDatabase.rawQuery(
@@ -245,7 +262,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         )
     }
 
-    /** Keeps only the [keep] most recently written cache entries whose kind starts with [prefix]. */
+    /**
+     * Keeps only the [keep] most recently written cache entries whose kind starts with [prefix].
+     */
     @Synchronized fun pruneCache(prefix: String, keep: Int) {
         writableDatabase.execSQL(
             "DELETE FROM cloud_cache WHERE kind LIKE ? AND rowid NOT IN (SELECT rowid FROM cloud_cache WHERE kind LIKE ? ORDER BY updated DESC LIMIT ?)",
@@ -319,7 +338,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         revision.value++
     }
 
-    /** Stores many tracks in one step, keeping the copies that are already stored. Used for browse lists. */
+    /**
+     * Stores many tracks in one step, keeping the copies that are already stored. Used for browse
+     * lists.
+     */
     @Synchronized fun saveAll(tracks: List<Track>) {
         val db = writableDatabase
         db.beginTransaction()
@@ -343,7 +365,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     private val unreadable = HashSet<String>()
 
-    /** The song of an entry, or null when the entry cannot be read. It is written once, and the rest of the library stays in use. */
+    /**
+     * The song of an entry, or null when the entry cannot be read. It is written once, and the rest
+     * of the library stays in use.
+     */
     private fun track(row: Cursor): Track? {
         val text = row.getString(0)
         return try {
@@ -419,7 +444,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         revision.value++
     }
 
-    /** Records that a track was listened to for [listenedMs]. These rows feed the local listening statistics. */
+    /**
+     * Records that a track was listened to for [listenedMs]. These rows feed the local listening
+     * statistics.
+     */
     @Synchronized
     fun recordPlay(track: Track, listenedMs: Long, at: Long = System.currentTimeMillis()) {
         save(track)
@@ -514,14 +542,18 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
-     * The ids of the tracks that played since [sinceMs], in epoch milliseconds, without the tracks that the listener allowed again
-     * after their last play. These are the tracks that the avoid-repeats window excludes.
+     * The ids of the tracks that played since [sinceMs], in epoch milliseconds, without the tracks
+     * that the listener allowed again after their last play. These are the tracks that the
+     * avoid-repeats window excludes.
      */
     @Synchronized fun playedSince(sinceMs: Long): Set<String> = excludedSince(
         sinceMs
     ).map { it.first }.toSet()
 
-    /** The tracks that the avoid-repeats window excludes, each with the time of its last play, the latest play first. */
+    /**
+     * The tracks that the avoid-repeats window excludes, each with the time of its last play, the
+     * latest play first.
+     */
     @Synchronized
     fun excludedSince(sinceMs: Long): List<Pair<String, Long>> = readableDatabase.rawQuery(
         "SELECT p.track_id, MAX(p.played_at) FROM plays p " +
@@ -585,7 +617,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         ids.forEach { writableDatabase.delete("pending_scrobbles", "id=?", arrayOf(it.toString())) }
     }
 
-    /** Deletes a picture of the artwork folder when no track uses it. A track may point at a picture outside that folder, and that picture stays. */
+    /**
+     * Deletes a picture of the artwork folder when no track uses it. A track may point at a picture
+     * outside that folder, and that picture stays.
+     */
     private fun removeCoverIfUnused(address: String?) {
         val file = address?.let { Uri.parse(it).path }?.let(::File) ?: return
         if (file.parentFile != artworkDirectory) return
@@ -770,7 +805,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         return folders().first { it.id == id }
     }
 
-    /** Removes a folder and the files that no other folder holds and that the listener did not add by hand. */
+    /**
+     * Removes a folder and the files that no other folder holds and that the listener did not add
+     * by hand.
+     */
     @Synchronized fun removeFolder(id: String) {
         val orphans = folderTrackIds(id) - otherFolderTrackIds(id) - directTrackIds()
         orphans.forEach(::removeLocal)
@@ -813,8 +851,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
-     * Stores the result of a scan. With [complete] set, files that the folder held before and no longer holds are removed from the library.
-     * An incomplete scan, one that could not read every folder, only adds files.
+     * Stores the result of a scan. With [complete] set, files that the folder held before and no
+     * longer holds are removed from the library. An incomplete scan, one that could not read every
+     * folder, only adds files.
      */
     @Synchronized fun recordScan(
         id: String,
@@ -859,7 +898,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         revision.value++
     }
 
-    // The documents that files came from. A file that was found twice, by hand and by a scan, is still one track.
+    // The documents that files came from. A file that was found twice, by hand and by a scan, is
+    // still one track.
 
     @Synchronized fun sourceFor(key: String): LocalSource? = readableDatabase.rawQuery(
         "SELECT track_id, modified, size, version, direct FROM local_sources WHERE key=?",
@@ -912,7 +952,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun isDirect(trackId: String): Boolean = trackId in directTrackIds()
 }
 
-/** How a file entered the library. [modified] and [size] come from the document provider and tell whether the file changed. */
+/**
+ * How a file entered the library. [modified] and [size] come from the document provider and tell
+ * whether the file changed.
+ */
 data class LocalSource(
     val key: String,
     val trackId: String,

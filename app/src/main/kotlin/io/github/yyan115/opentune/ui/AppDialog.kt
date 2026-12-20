@@ -28,9 +28,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /**
- * The dialog of the app. It takes its colours, corner shape and title typeface from the theme, so each theme has its own dialog.
- * The parameters follow the dialog of Material, so a dialog changes over without changes to its content.
- * The main action is [DialogConfirm] and the other actions are [DialogDismiss]. The actions sit on the right.
+ * The dialog of the app. It takes its colours, corner shape and title typeface from the theme, so
+ * each theme has its own dialog. The parameters follow the dialog of Material, so a dialog changes
+ * over without changes to its content. The main action is [DialogConfirm] and the other actions are
+ * [DialogDismiss]. The actions sit on the right.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -50,7 +51,8 @@ fun AppDialog(
             tonalElevation = 0.dp
         ) {
             Column(Modifier.padding(24.dp)) {
-                // The title has the size of the headline of the theme, which is the size that Material gives to the title of a dialog.
+                // The title has the size of the headline of the theme, which is the size that
+                // Material gives to the title of a dialog.
                 if (title != null) {
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurface
@@ -60,7 +62,8 @@ fun AppDialog(
                         }
                     }
                 }
-                // The text slot scrolls when it is taller than the screen, as for the settings of the scrobbling dialog.
+                // The text slot scrolls when it is taller than the screen, as for the settings of
+                // the scrobbling dialog.
                 if (text != null) {
                     Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
                         CompositionLocalProvider(
@@ -68,7 +71,8 @@ fun AppDialog(
                         ) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() } }
                     }
                 }
-                // With two actions the second one is drawn with an outline, so that the two read as a choice. A single action is a plain button.
+                // With two actions the second one is drawn with an outline, so that the two read as
+                // a choice. A single action is a plain button.
                 if (confirmButton != null || dismissButton != null) {
                     CompositionLocalProvider(
                         LocalDialogChoice provides (confirmButton != null && dismissButton != null)
@@ -89,8 +93,8 @@ fun AppDialog(
 }
 
 /**
- * The main action of a dialog, as a filled button. A [destructive] action, such as a deletion, uses the error colour of the theme,
- * and its label names the action, for example "Delete".
+ * The main action of a dialog, as a filled button. A [destructive] action, such as a deletion, uses
+ * the error colour of the theme, and its label names the action, for example "Delete".
  */
 @Composable
 fun DialogConfirm(
@@ -121,7 +125,10 @@ fun DialogConfirm(
 /** Whether the dialog offers a choice between two actions. */
 private val LocalDialogChoice = compositionLocalOf { false }
 
-/** An action of a dialog that is not the main one, such as Cancel. Next to a main action it has an outline, and on its own it is a plain text button. */
+/**
+ * An action of a dialog that is not the main one, such as Cancel. Next to a main action it has an
+ * outline, and on its own it is a plain text button.
+ */
 @Composable
 fun DialogDismiss(
     onClick: () -> Unit,

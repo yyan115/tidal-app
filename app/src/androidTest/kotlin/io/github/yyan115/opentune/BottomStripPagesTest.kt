@@ -15,7 +15,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** With the three-button navigation, the strip behind the buttons has the colour of the page above it, on every page and in every theme. */
+/**
+ * With the three-button navigation, the strip behind the buttons has the colour of the page above
+ * it, on every page and in every theme.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BottomStripPagesTest {
@@ -52,7 +55,8 @@ class BottomStripPagesTest {
                     ?: 0
             }
             val density = context.resources.displayMetrics.density
-            // The three buttons need a bar of 48 dp. A smaller inset means that the phone shows no such bar and the test would prove nothing.
+            // The three buttons need a bar of 48 dp. A smaller inset means that the phone shows no
+            // such bar and the test would prove nothing.
             org.junit.Assume.assumeTrue(
                 "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
                 height >= 40 * density
@@ -66,7 +70,10 @@ class BottomStripPagesTest {
         }
     }
 
-    /** A page in every theme, with the phone at night or by day. Each has its own test, so that the parts of the checks share them. */
+    /**
+     * A page in every theme, with the phone at night or by day. Each has its own test, so that the
+     * parts of the checks share them.
+     */
     private fun everyTheme(page: String, night: String) {
         val failures = mutableListOf<String>()
         BottomStrip.shell("cmd uimode night $night")

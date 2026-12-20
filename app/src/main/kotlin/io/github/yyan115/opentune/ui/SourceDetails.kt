@@ -41,7 +41,10 @@ import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The parts of a source format such as "FLAC · 24-bit · 96.0 kHz · 2304 kbps". Numbers have no units, so they can be formatted for any language. */
+/**
+ * The parts of a source format such as "FLAC · 24-bit · 96.0 kHz · 2304 kbps". Numbers have no
+ * units, so they can be formatted for any language.
+ */
 data class SourceReadout(
     val codec: String,
     val bits: String?,
@@ -76,7 +79,10 @@ data class SourceReadout(
     stringResource(R.string.unit_kbps, it)
 }
 
-/** The place of a file that the media store keeps, such as a download in the default folder. Only the main storage holds those. */
+/**
+ * The place of a file that the media store keeps, such as a download in the default folder. Only
+ * the main storage holds those.
+ */
 private fun mediaStoreLocation(
     context: android.content.Context,
     uri: Uri
@@ -102,7 +108,10 @@ private fun mediaStoreLocation(
     context.logLine(DebugLog.Category.APP, "file place unreadable: ${DebugLog.describe(it)}")
 }.getOrNull()
 
-/** What can be told about the file of a track: where it lies, how large it is and which folder holds it. */
+/**
+ * What can be told about the file of a track: where it lies, how large it is and which folder holds
+ * it.
+ */
 private class FileFacts(
     val location: String?,
     val fileName: String?,
@@ -130,7 +139,8 @@ fun SourceDetailsSheet(
     val source = SourceReadout.from(label)
     val notReported = stringResource(R.string.source_not_reported)
     val context = LocalContext.current
-    // A file that was added and a download both lie in a folder of the device. A download of an earlier version is kept in the private storage of the app and has no place to show.
+    // A file that was added and a download both lie in a folder of the device. A download of an
+    // earlier version is kept in the private storage of the app and has no place to show.
     val stored = track?.takeIf {
         it.onDevice && it.localUri?.startsWith("opentune-offline:") != true
     }
@@ -177,7 +187,8 @@ fun SourceDetailsSheet(
                 rememberScrollState()
             ).padding(horizontal = 24.dp).padding(bottom = 28.dp)
         ) {
-            // The sheet closes by a drag down, by Back and by a tap outside, as the credits do, so it has no button for it.
+            // The sheet closes by a drag down, by Back and by a tap outside, as the credits do, so
+            // it has no button for it.
             Text(
                 stringResource(R.string.source_title),
                 Modifier.fillMaxWidth(),
@@ -222,7 +233,8 @@ fun SourceDetailsSheet(
                         source.rateText() ?: notReported
                     )
                 )
-                // A phone that failed the check of the 24-bit output plays such a song at 16-bit, and the sheet says why.
+                // A phone that failed the check of the 24-bit output plays such a song at 16-bit,
+                // and the sheet says why.
                 val blocked = source.bits?.toIntOrNull()?.takeIf {
                     it > 16 && !OutputPolicy.state.floatAllowed
                 }?.let { stringResource(R.string.source_output_blocked, it) }
@@ -316,7 +328,10 @@ fun SourceDetailsSheet(
     }
 }
 
-/** The path of the audio of [track] while it is the song that plays, or null. It changes with the song and with the device. */
+/**
+ * The path of the audio of [track] while it is the song that plays, or null. It changes with the
+ * song and with the device.
+ */
 @androidx.media3.common.util.UnstableApi
 @Composable
 fun playingPath(track: Track?, vm: MainViewModel?): PlaybackPath? {
@@ -325,7 +340,10 @@ fun playingPath(track: Track?, vm: MainViewModel?): PlaybackPath? {
     return current?.takeIf { track != null && track.id == playing }
 }
 
-/** The steps of the audio of the song that plays: what the decoder returns, what the app hands to Android, what Android does and where it goes. */
+/**
+ * The steps of the audio of the song that plays: what the decoder returns, what the app hands to
+ * Android, what Android does and where it goes.
+ */
 @Composable
 fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, String>> =
     buildList {

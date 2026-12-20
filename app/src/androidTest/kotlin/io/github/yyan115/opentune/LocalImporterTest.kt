@@ -21,7 +21,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Reads a real FLAC file into the library and checks what the library knows about it afterwards. */
+/**
+ * Reads a real FLAC file into the library and checks what the library knows about it afterwards.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalImporterTest {
@@ -97,7 +99,8 @@ class LocalImporterTest {
             localUri = "opentune-download:90211"
         )
         app.library.save(downloaded)
-        // The state that version 0.8.1 left: the download and the file are both in the library, and the file is a known download file.
+        // The state that version 0.8.1 left: the download and the file are both in the library, and
+        // the file is a known download file.
         app.library.recordDownloadFile(key, downloaded.id)
         try {
             assertEquals(1, app.library.mergeFilesIntoDownloads())

@@ -11,8 +11,8 @@ import org.junit.runner.Request
 import org.junit.runner.RunWith
 
 /**
- * The parts of the device tests together run every test once. A test that runs in no part would never be checked, and the checks of a pull
- * request would still pass.
+ * The parts of the device tests together run every test once. A test that runs in no part would
+ * never be checked, and the checks of a pull request would still pass.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceTestPartsTest {

@@ -102,7 +102,8 @@ fun PageScreen(
     PullToRefreshBox(isRefreshing = entry.loading && page != null, onRefresh = {
         pages.load(route, force = true)
     }, modifier = Modifier.fillMaxSize()) {
-        // A mix or a radio is one long list of songs, like a playlist, so its scrollbar names the place of a song in the same way.
+        // A mix or a radio is one long list of songs, like a playlist, so its scrollbar names the
+        // place of a song in the same way.
         if (page?.showsEverySong() == true) {
             FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::placeOfSong)
         }
@@ -156,7 +157,9 @@ fun PageScreen(
     }
 }
 
-/** Adds the rows of a page. [viewAll] lists every item of the single module instead of a preview. */
+/**
+ * Adds the rows of a page. [viewAll] lists every item of the single module instead of a preview.
+ */
 @UnstableApi
 fun LazyListScope.pageContent(
     page: PageData,
@@ -249,12 +252,18 @@ private fun LazyListScope.carousel(
 /** The start of the key of a row that shows a song. Its place in the list follows. */
 private const val SONG_ROW = "song:"
 
-/** The place of the song in its list that the row with [key] shows, or null when the row shows something else. */
+/**
+ * The place of the song in its list that the row with [key] shows, or null when the row shows
+ * something else.
+ */
 private fun placeOfSong(key: Any): String? = (key as? String)?.takeIf {
     it.startsWith(SONG_ROW)
 }?.removePrefix(SONG_ROW)?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" }
 
-/** The songs of a list. [places] gives each row its number in the list, and [covers] the cover of its song. */
+/**
+ * The songs of a list. [places] gives each row its number in the list, and [covers] the cover of
+ * its song.
+ */
 @UnstableApi
 private fun LazyListScope.trackList(
     module: TrackListModule,
@@ -725,10 +734,12 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
 private const val PREVIEW_TRACKS = 5
 
 /**
- * The resource of the name that the app uses for a section of an artist page, or null when TIDAL's own name stays. TIDAL names the sections of its pages,
- * and two of its names on an artist page are replaced by the names that the app and other music apps use. Other pages keep TIDAL's names, because a
- * featured list of an editorial page is not a list of albums by one artist. [pageTitles] are the names of all sections of the page, so that a page that
- * has a section named Albums already does not get a second one.
+ * The resource of the name that the app uses for a section of an artist page, or null when TIDAL's
+ * own name stays. TIDAL names the sections of its pages, and two of its names on an artist page are
+ * replaced by the names that the app and other music apps use. Other pages keep TIDAL's names,
+ * because a featured list of an editorial page is not a list of albums by one artist. [pageTitles]
+ * are the names of all sections of the page, so that a page that has a section named Albums already
+ * does not get a second one.
  */
 fun sectionTitleRes(title: String, routeKey: String, pageTitles: List<String>): Int? {
     if (!routeKey.startsWith("pages/artist")) return null

@@ -7,8 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The system draws a bar of its own behind the three buttons, and a veil over it where the app lets it. The activity, every sheet and every pop-up
- * clear that veil, so that the strip has the colour of the screen on every version of Android.
+ * The system draws a bar of its own behind the three buttons, and a veil over it where the app lets
+ * it. The activity, every sheet and every pop-up clear that veil, so that the strip has the colour
+ * of the screen on every version of Android.
  */
 class SystemBarsRulesTest {
     private val ui = File("src/main/kotlin/io/github/yyan115/opentune")

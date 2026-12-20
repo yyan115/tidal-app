@@ -6,11 +6,12 @@ import org.json.JSONObject
 /** Sends the listens that wait for the scrobbling server, a batch at a time. */
 object ListenUpload {
     /**
-     * [next] gives the next waiting listens as pairs of an id and a payload, [submit] sends them and [sent] removes them from the queue.
-     * A batch that the server refuses for good is removed, so that it cannot block the listens after it.
-     * The upload ends when nothing waits, or when the server cannot take listens at the moment:
-     * it cannot be reached, it does not accept the token, or it limits the rate. The listens then wait for the next upload.
-     * Each failure goes to [failed] with the number of listens that it removed, which is 0 for listens that wait.
+     * [next] gives the next waiting listens as pairs of an id and a payload, [submit] sends them
+     * and [sent] removes them from the queue. A batch that the server refuses for good is removed,
+     * so that it cannot block the listens after it. The upload ends when nothing waits, or when the
+     * server cannot take listens at the moment: it cannot be reached, it does not accept the token,
+     * or it limits the rate. The listens then wait for the next upload. Each failure goes to
+     * [failed] with the number of listens that it removed, which is 0 for listens that wait.
      */
     fun flush(
         next: () -> List<Pair<Long, String>>,

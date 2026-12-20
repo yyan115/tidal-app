@@ -1,11 +1,15 @@
 package io.github.yyan115.opentune.core
 
 /**
- * Rule tests read the Kotlin sources as text. The formatter decides where a line breaks, so a rule must not depend on that: these functions
- * give the text without whitespace, the code without its comments, and the calls that a source holds, each as one piece of text.
+ * Rule tests read the Kotlin sources as text. The formatter decides where a line breaks, so a rule
+ * must not depend on that: these functions give the text without whitespace, the code without its
+ * comments, and the calls that a source holds, each as one piece of text.
  */
 object SourceText {
-    /** [text] without any whitespace, and without the comma before a closing bracket, so that two layouts of the same code give the same text. */
+    /**
+     * [text] without any whitespace, and without the comma before a closing bracket, so that two
+     * layouts of the same code give the same text.
+     */
     fun squeeze(text: String): String = text.filterNot(Char::isWhitespace).replace(",)", ")")
 
     /** Whether [text] holds [needle], whatever the line breaks and the spaces. */
@@ -14,7 +18,10 @@ object SourceText {
     /** The line of the character at [index] of [text], counted from 1. */
     fun lineAt(text: String, index: Int): Int = text.take(index).count { it == '\n' } + 1
 
-    /** [text] without its comments. The line breaks stay, so that a line number is still the line of the source. */
+    /**
+     * [text] without its comments. The line breaks stay, so that a line number is still the line of
+     * the source.
+     */
     fun code(text: String): String {
         val out = StringBuilder()
         var i = 0
@@ -48,15 +55,18 @@ object SourceText {
         return out.toString()
     }
 
-    /** A call or a declaration in a source: the line where it starts and its text, from its name to the bracket that closes it. */
+    /**
+     * A call or a declaration in a source: the line where it starts and its text, from its name to
+     * the bracket that closes it.
+     */
     class Found(val line: Int, val text: String) {
         val squeezed: String get() = squeeze(text)
         override fun toString() = "$line: ${text.lines().first().trim()}"
     }
 
     /**
-     * Every call of [name], a regular expression for the name that is not part of a longer name, in [code] (see [code]).
-     * With [withBlock] the lambda after the brackets belongs to the call.
+     * Every call of [name], a regular expression for the name that is not part of a longer name, in
+     * [code] (see [code]). With [withBlock] the lambda after the brackets belongs to the call.
      */
     fun find(code: String, name: String, withBlock: Boolean = false): List<Found> =
         Regex("(?<![A-Za-z0-9_])(?:$name)\\s*\\(").findAll(code).map { match ->
@@ -92,7 +102,10 @@ object SourceText {
         return code.length - 1
     }
 
-    /** The end of the string or character literal that starts at [start], or -1 when none starts there. */
+    /**
+     * The end of the string or character literal that starts at [start], or -1 when none starts
+     * there.
+     */
     private fun literalEnd(text: String, start: Int): Int {
         if (text.startsWith("\"\"\"", start)) {
             var i = start + 3

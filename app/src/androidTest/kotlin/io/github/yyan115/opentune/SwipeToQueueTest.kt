@@ -84,8 +84,9 @@ class SwipeToQueueTest {
     }
 
     /**
-     * Swipes the row of [title] to the right by [distance], or over the whole width of the screen when no distance is given.
-     * The buttons behind a row have a fixed width, so a share of the width of a tablet would be a long swipe.
+     * Swipes the row of [title] to the right by [distance], or over the whole width of the screen
+     * when no distance is given. The buttons behind a row have a fixed width, so a share of the
+     * width of a tablet would be a long swipe.
      */
     private fun swipeRow(title: String, distance: Dp? = null) {
         compose.onNodeWithTag("device-list").performScrollToNode(hasText(title))

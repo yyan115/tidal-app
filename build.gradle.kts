@@ -6,8 +6,9 @@ plugins {
     alias(libs.plugins.spotless)
 }
 
-// The format of the Kotlin code is checked with ktlint. "./gradlew spotlessApply" formats the files, and "./gradlew spotlessCheck" fails for a file that is not formatted.
-// The rules are in .editorconfig.
+// The format of the Kotlin code is checked with ktlint. "./gradlew spotlessApply" formats the
+// files, and "./gradlew spotlessCheck" fails for a file that is not formatted. The rules are in
+// .editorconfig.
 spotless {
     kotlin {
         target("app/src/**/*.kt", "core/src/**/*.kt", "lint-rules/src/**/*.kt")

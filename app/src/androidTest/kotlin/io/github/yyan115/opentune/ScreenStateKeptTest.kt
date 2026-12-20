@@ -28,8 +28,9 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
 /**
- * A screen keeps everything it remembers, such as how far a list is scrolled, while it is on the stack of screens.
- * It keeps it when Settings, a page of Settings or another page opens over it, and it starts again from the top when it was closed.
+ * A screen keeps everything it remembers, such as how far a list is scrolled, while it is on the
+ * stack of screens. It keeps it when Settings, a page of Settings or another page opens over it,
+ * and it starts again from the top when it was closed.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -63,7 +64,10 @@ class ScreenStateKeptTest {
         tag
     ).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
-    /** Where a row is on the screen. The same place before and after means that the list is scrolled to the same point. */
+    /**
+     * Where a row is on the screen. The same place before and after means that the list is scrolled
+     * to the same point.
+     */
     private fun topOf(text: String): Float =
         compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
 
@@ -106,7 +110,8 @@ class ScreenStateKeptTest {
     @Test fun theLicenceListAndSettingsKeepTheirPlaceWhileADocumentIsOpen() {
         openSettings()
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Licenses"))
-        // The end of the list is the hardest place to keep, because a list that is shorter than the screen by a little puts itself back at the end.
+        // The end of the list is the hardest place to keep, because a list that is shorter than the
+        // screen by a little puts itself back at the end.
         compose.onNodeWithTag("settings-list").performTouchInput { swipeUp() }
         compose.waitForIdle()
         val settingsBefore = topOf("Licenses")

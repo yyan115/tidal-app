@@ -12,7 +12,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The pickers for backups and for the download folder start at the top of the storage, and not in the folder that the app picked last. */
+/**
+ * The pickers for backups and for the download folder start at the top of the storage, and not in
+ * the folder that the app picked last.
+ */
 @RunWith(AndroidJUnit4::class)
 class StoragePickersTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext

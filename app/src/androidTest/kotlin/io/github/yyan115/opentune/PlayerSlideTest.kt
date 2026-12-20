@@ -29,7 +29,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The full player slides over the screen as a whole. It follows a finger up and down, and a tap or the Back key moves it the same way. */
+/**
+ * The full player slides over the screen as a whole. It follows a finger up and down, and a tap or
+ * the Back key moves it the same way.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlayerSlideTest {
@@ -77,7 +80,10 @@ class PlayerSlideTest {
         it.boundsInRoot.height
     }
 
-    /** Where the cover lies on the screen. The cover is inside the player, so it shows how far the player has slid. */
+    /**
+     * Where the cover lies on the screen. The cover is inside the player, so it shows how far the
+     * player has slid.
+     */
     private fun coverTop() =
         compose.onNodeWithTag("player-cover").fetchSemanticsNode().boundsInRoot.top
     private fun coverHeight() =
@@ -85,7 +91,8 @@ class PlayerSlideTest {
 
     @Test fun theFullPlayerFollowsTheFingerAsAWholeAndOpensWhenTheFingerLetsGo() {
         val screen = screenHeight()
-        // The finger goes up by a fifth of the screen twice. The player follows, and the cover keeps its size because the player is not stretched.
+        // The finger goes up by a fifth of the screen twice. The player follows, and the cover
+        // keeps its size because the player is not stretched.
         compose.onNodeWithTag("mini-player").performTouchInput {
             down(center)
             moveBy(Offset(0f, -screen * .2f))

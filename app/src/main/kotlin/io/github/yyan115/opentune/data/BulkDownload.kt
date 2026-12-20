@@ -7,7 +7,10 @@ object BulkDownload {
 
     fun needsConfirmation(count: Int) = count > CONFIRM_ABOVE
 
-    /** The tracks of [tracks] that a download of the whole list fetches: those that are not on the device and that may play. */
+    /**
+     * The tracks of [tracks] that a download of the whole list fetches: those that are not on the
+     * device and that may play.
+     */
     fun pending(
         tracks: List<io.github.yyan115.opentune.core.Track>,
         aiAllowed: Boolean

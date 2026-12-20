@@ -18,8 +18,9 @@ import io.github.yyan115.opentune.core.Normalization
 import io.github.yyan115.opentune.data.Settings
 
 /**
- * A bit-perfect connection sends the audio of a song to the device as it is, so nothing that changes the audio can be on with it: the equalizer
- * and volume normalization. Turning bit-perfect output on turns them off after a warning, and while it is on they are shown as not available.
+ * A bit-perfect connection sends the audio of a song to the device as it is, so nothing that
+ * changes the audio can be on with it: the equalizer and volume normalization. Turning bit-perfect
+ * output on turns them off after a warning, and while it is on they are shown as not available.
  */
 enum class ChangesAudio(@StringRes val explanation: Int) {
     EQUALIZER(R.string.bitperfect_off_equalizer),

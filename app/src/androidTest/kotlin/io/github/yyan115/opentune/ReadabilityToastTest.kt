@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The check of the texts passes over a message of Android that lies on the screen, which hid a text in a run of the night and failed a sound screen. */
+/**
+ * The check of the texts passes over a message of Android that lies on the screen, which hid a text
+ * in a run of the night and failed a sound screen.
+ */
 @RunWith(AndroidJUnit4::class)
 class ReadabilityToastTest {
     @get:Rule val compose = createComposeRule()
@@ -28,7 +31,8 @@ class ReadabilityToastTest {
         compose.setContent {
             OpenTuneTheme("ocean") {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    // Small texts over the whole screen, so that some of them lie under the toast wherever the version of Android puts it.
+                    // Small texts over the whole screen, so that some of them lie under the toast
+                    // wherever the version of Android puts it.
                     Column {
                         repeat(40) { row ->
                             Row(Modifier.weight(1f)) {

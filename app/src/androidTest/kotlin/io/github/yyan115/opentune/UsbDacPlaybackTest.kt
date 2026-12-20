@@ -30,8 +30,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The calls of Android 14 that the test makes. They stand apart from the test class, so that the class loads on older versions of Android, where
- * the test is skipped.
+ * The calls of Android 14 that the test makes. They stand apart from the test class, so that the
+ * class loads on older versions of Android, where the test is skipped.
  */
 @androidx.annotation.RequiresApi(34)
 private object MixerProbe {
@@ -50,9 +50,11 @@ private object MixerProbe {
 }
 
 /**
- * Plays through a real USB DAC. Runs only where the run names how its DAC answers a bit-perfect request, with `-e usbDac plays` or
- * `-e usbDac refuses`. The emulator of `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz. Its sound system, like that
- * of a phone without full bit-perfect support, refuses the bit-perfect output, or opens it and then fails to take the audio.
+ * Plays through a real USB DAC. Runs only where the run names how its DAC answers a bit-perfect
+ * request, with `-e usbDac plays` or `-e usbDac refuses`. The emulator of
+ * `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz. Its sound system,
+ * like that of a phone without full bit-perfect support, refuses the bit-perfect output, or opens
+ * it and then fails to take the audio.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -168,7 +170,10 @@ class UsbDacPlaybackTest {
         }
     }
 
-    /** The sample rate of the bit-perfect setting that Android holds for the DAC, or null when it holds none. */
+    /**
+     * The sample rate of the bit-perfect setting that Android holds for the DAC, or null when it
+     * holds none.
+     */
     private fun preferredRate(): Int? = dac()?.let { MixerProbe.preferredRate(audio, media, it) }
 
     private fun playsFor(ms: Long, within: Long = 20_000) {
@@ -273,9 +278,11 @@ class UsbDacPlaybackTest {
         }
         playsFor(2_000)
         val since = now()
-        // The setting closes the output that plays through the mixer and opens a bit-perfect one for the same song.
+        // The setting closes the output that plays through the mixer and opens a bit-perfect one
+        // for the same song.
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
-        // Android closes a clashing output while the app asks, so its line is written before the app hears the answer.
+        // Android closes a clashing output while the app asks, so its line is written before the
+        // app hears the answer.
         compose.waitUntil(30_000) {
             logged("bit-perfect confirmed by Android") + logged(Fault.BIT_PERFECT_REFUSED.text) >= 1
         }

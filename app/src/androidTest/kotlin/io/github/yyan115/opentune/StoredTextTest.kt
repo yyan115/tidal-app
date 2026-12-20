@@ -13,8 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A text can end in half a sign, such as half an emoji, when a service or a tag cuts it at a number of characters. The database joins that half with the
- * sign after it, which damaged the stored song, and the app stopped each time that it read its library.
+ * A text can end in half a sign, such as half an emoji, when a service or a tag cuts it at a number
+ * of characters. The database joins that half with the sign after it, which damaged the stored
+ * song, and the app stopped each time that it read its library.
  */
 @RunWith(AndroidJUnit4::class)
 class StoredTextTest {

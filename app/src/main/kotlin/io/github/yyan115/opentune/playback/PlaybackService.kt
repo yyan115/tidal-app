@@ -72,7 +72,10 @@ import org.json.JSONObject
 object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
-    /** Shuffles the tracks after the current one, as when shuffle is turned on. Sent after a new queue was set while shuffle is on. */
+    /**
+     * Shuffles the tracks after the current one, as when shuffle is turned on. Sent after a new
+     * queue was set while shuffle is on.
+     */
     val Reshuffle = SessionCommand("opentune.reshuffle", Bundle.EMPTY)
     const val ARG_MINUTES = "minutes"
     const val ARG_END_OF_TRACK = "endOfTrack"
@@ -124,24 +127,36 @@ class PlaybackService : MediaLibraryService() {
     /** The output that opened last, read when it stands still. */
     @Volatile private var lastOutput: OpenedOutput? = null
 
-    /** A bit-perfect connection that failed for the output that the player asked for, until the player reports the failure. */
+    /**
+     * A bit-perfect connection that failed for the output that the player asked for, until the
+     * player reports the failure.
+     */
     @Volatile private var bitPerfectFailure: BitPerfectFailure? = null
 
-    /** [label] is the format of the song, such as "24-bit 96 kHz". [offered] is false when Android has no bit-perfect format for it, which no other try changes. */
+    /**
+     * [label] is the format of the song, such as "24-bit 96 kHz". [offered] is false when Android
+     * has no bit-perfect format for it, which no other try changes.
+     */
     private data class BitPerfectFailure(
         val dac: Dac,
         val label: String,
         val offered: Boolean = true
     )
 
-    /** Frames that Android had played, by second, while the player played: what the log shows when the output stands still. */
+    /**
+     * Frames that Android had played, by second, while the player played: what the log shows when
+     * the output stands still.
+     */
     private val playedFrames = ArrayDeque<Long>()
 
     /** The song whose audio reaches the output now, for the lines of the log about the output. */
     private fun streamSong(): DebugLog.Song? =
         (audioRenderer?.song ?: player.currentMediaItem)?.let(::loggedSong)
 
-    /** The queue as it was before shuffle turned on, so that turning it off puts the tracks back in order. */
+    /**
+     * The queue as it was before shuffle turned on, so that turning it off puts the tracks back in
+     * order.
+     */
     private var orderBeforeShuffle: List<MediaItem> = emptyList()
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val deviceCallback = object : AudioDeviceCallback() {
@@ -155,13 +170,15 @@ class PlaybackService : MediaLibraryService() {
     private var retryJob: Job? = null
     private val backoff = RetryBackoff()
 
-    // The tracks in a row that could not play and were skipped. A queue in which nothing plays, for example after the account signed out, does not run through.
+    // The tracks in a row that could not play and were skipped. A queue in which nothing plays, for
+    // example after the account signed out, does not run through.
     private var skipped = 0
     private val playbackPreferences by lazy { getSharedPreferences("playback", MODE_PRIVATE) }
     private var saveJob: Job? = null
     private var queueHeld = false
 
-    // Each write of the queue has a number, and a write that a later one has overtaken is dropped, so that an older queue never replaces a newer one.
+    // Each write of the queue has a number, and a write that a later one has overtaken is dropped,
+    // so that an older queue never replaces a newer one.
     private val writeLock = Any()
     private var snapshotsTaken = 0L
     private var snapshotsWritten = 0L
@@ -193,14 +210,16 @@ class PlaybackService : MediaLibraryService() {
                 this
             ).setNotificationIdProvider {
                 val number = notificationNumber.current
-                // A queue that is emptied and filled again in one step gets a new number while the notification before it still shows.
+                // A queue that is emptied and filled again in one step gets a new number while the
+                // notification before it still shows.
                 if (number != shown) {
                     getSystemService(android.app.NotificationManager::class.java).cancel(shown)
                 }
                 number.also { shown = it }
             }.build()
         )
-        // A phone that failed the check of the 24-bit output stays on 16-bit until its system build changes. The song that failed starts again at once.
+        // A phone that failed the check of the 24-bit output stays on 16-bit until its system build
+        // changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(
             PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
             Build.FINGERPRINT
@@ -210,7 +229,8 @@ class PlaybackService : MediaLibraryService() {
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
         }
-        // The output keeps the depth of 24-bit audio and lets the visualizer see the audio. The audio itself does not change.
+        // The output keeps the depth of 24-bit audio and lets the visualizer see the audio. The
+        // audio itself does not change.
         val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             override fun buildAudioSink(
                 context: android.content.Context,
@@ -238,7 +258,8 @@ class PlaybackService : MediaLibraryService() {
                 return OutputSink(output(true), output(false), configured = ::streamConfigured)
             }
 
-            // The renderer of the phone's decoder asks for float samples for every song. Ours asks only for the songs that need them.
+            // The renderer of the phone's decoder asks for float samples for every song. Ours asks
+            // only for the songs that need them.
             override fun buildAudioRenderers(
                 context: android.content.Context,
                 extensionRendererMode: Int,
@@ -288,8 +309,9 @@ class PlaybackService : MediaLibraryService() {
                 true
             )
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
-        // Shuffle reorders the queue itself, so that the queue shows what plays next and "play next" and reordering do what they say.
-        // The player's own shuffle order stays the natural order.
+        // Shuffle reorders the queue itself, so that the queue shows what plays next and "play
+        // next" and reordering do what they say. The player's own shuffle order stays the natural
+        // order.
         player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addListener(object : Player.Listener {
@@ -297,7 +319,8 @@ class PlaybackService : MediaLibraryService() {
                 if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder()
             }
 
-            // A queue can come from the app, from a car, from a headset or from the last session. Whatever its origin, it holds no track that the listener does not allow.
+            // A queue can come from the app, from a car, from a headset or from the last session.
+            // Whatever its origin, it holds no track that the listener does not allow.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) keepAiOutOfTheQueue()
                 // An empty player has no notification, so the next one is a new one.
@@ -343,8 +366,9 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
             override fun onEvents(player: Player, events: Player.Events) {
-                // An empty queue is written once, when the listener empties a queue, so that the next start does not bring it back.
-                // A service that starts with an empty queue leaves the saved one for the screen to restore.
+                // An empty queue is written once, when the listener empties a queue, so that the
+                // next start does not bring it back. A service that starts with an empty queue
+                // leaves the saved one for the screen to restore.
                 if (player.mediaItemCount > 0) {
                     queueHeld = true
                     saveQueueSoon()
@@ -378,7 +402,8 @@ class PlaybackService : MediaLibraryService() {
                 if (transient) scheduleRetry() else skipUnplayable()
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                // Effects of the phone and of other apps attach to the session, so its number shows which of them reach this audio.
+                // Effects of the phone and of other apps attach to the session, so its number shows
+                // which of them reach this audio.
                 app.debugLog.add(Category.AUDIO, "audio session $audioSessionId")
                 applyEqualizer()
             }
@@ -389,7 +414,8 @@ class PlaybackService : MediaLibraryService() {
                 ) {
                     clearSleepTimer()
                 }
-                // The listener asked to play, so a failure after this starts with the shortest wait.
+                // The listener asked to play, so a failure after this starts with the shortest
+                // wait.
                 if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                     backoff.reset()
                 }
@@ -402,7 +428,8 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        // Android keeps the setting of an earlier run of the app, which is removed before anything plays.
+        // Android keeps the setting of an earlier run of the app, which is removed before anything
+        // plays.
         bitPerfect?.release()
         bitPerfectWas = bitPerfectOn()
         scope.launch {
@@ -421,7 +448,8 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch { app.scrobbler.flush() }
-        // The position moves without an event, so it is written about every ten seconds while the player plays.
+        // The position moves without an event, so it is written about every ten seconds while the
+        // player plays.
         scope.launch {
             while (true) {
                 delay(10_000)
@@ -442,14 +470,16 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
 
-        // The player notification, the lock screen and the media controls of Android open the full player of the song.
+        // The player notification, the lock screen and the media controls of Android open the full
+        // player of the song.
         val activity = PendingIntent.getActivity(
             this,
             0,
             Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_PLAYER),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        // A session id is unique in the app, so the session of a service that Android dropped without ending it would stop this one from starting.
+        // A session id is unique in the app, so the session of a service that Android dropped
+        // without ending it would stop this one from starting.
         openSession?.let { leftover ->
             app.debugLog.add(Category.APP, "session of an earlier player service released")
             leftover.player.release()
@@ -510,8 +540,9 @@ class PlaybackService : MediaLibraryService() {
                     PlaybackLog.command(playerCommand)?.let {
                         app.debugLog.add(Category.CTRL, "$it from ${who(session, controller)}")
                     }
-                    // The limit of songs that fail in a row stops a queue that cannot play. A song that the listener then chooses starts the count again,
-                    // so that its queue skips a song that cannot play, as any queue does.
+                    // The limit of songs that fail in a row stops a queue that cannot play. A song
+                    // that the listener then chooses starts the count again, so that its queue
+                    // skips a song that cannot play, as any queue does.
                     if (PlaybackLog.choosesWhatPlays(playerCommand)) skipped = 0
                     return SessionResult.RESULT_SUCCESS
                 }
@@ -653,8 +684,9 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 /**
-                 * A car or another controller that picks one song of a list plays the whole list from that song, as the phone does. Any other request,
-                 * such as a spoken one, goes through [onAddMediaItems].
+                 * A car or another controller that picks one song of a list plays the whole list
+                 * from that song, as the phone does. Any other request, such as a spoken one, goes
+                 * through [onAddMediaItems].
                  */
                 override fun onSetMediaItems(
                     mediaSession: MediaSession,
@@ -720,7 +752,8 @@ class PlaybackService : MediaLibraryService() {
                         val expanded = withContext(Dispatchers.IO) {
                             mediaItems.flatMap { item ->
                                 val query = item.requestMetadata.searchQuery
-                                // A spoken request such as "play Nujabes" arrives as a search query.
+                                // A spoken request such as "play Nujabes" arrives as a search
+                                // query.
                                 if ((query != null && item.mediaId.isBlank()) || (
                                         query != null && item.localConfiguration == null &&
                                             tree.item(item.mediaId) == null
@@ -758,8 +791,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Puts the tracks after the current one in random order. The tracks before it and the current one stay where they are,
-     * and so do the tracks that the listener added by hand, which play first in the order of adding.
+     * Puts the tracks after the current one in random order. The tracks before it and the current
+     * one stay where they are, and so do the tracks that the listener added by hand, which play
+     * first in the order of adding.
      */
     private fun shuffleUpcoming() {
         val count = player.mediaItemCount
@@ -795,9 +829,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Puts the queue back in the order it had before shuffle turned on. The current track keeps playing.
-     * A track that was added after shuffle turned on follows the tracks that were there before,
-     * except for the tracks that the listener added by hand, which keep their place right after the current track.
+     * Puts the queue back in the order it had before shuffle turned on. The current track keeps
+     * playing. A track that was added after shuffle turned on follows the tracks that were there
+     * before, except for the tracks that the listener added by hand, which keep their place right
+     * after the current track.
      */
     private fun restoreOrder() {
         val original = orderBeforeShuffle
@@ -824,8 +859,10 @@ class PlaybackService : MediaLibraryService() {
         }.sortedBy { it.third }
         val at = ranked.indexOfFirst { it.first == current }
         if (at < 0) return
-        // The media session hears of both changes after the second one, and it reads the place of the current track then. The part before the current
-        // track goes first, so that the queue of each change is long enough to hold that place. The other way round, the session stopped the app.
+        // The media session hears of both changes after the second one, and it reads the place of
+        // the current track then. The part before the current track goes first, so that the queue
+        // of each change is long enough to hold that place. The other way round, the session
+        // stopped the app.
         player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
         player.replaceMediaItems(
             at + 1,
@@ -880,8 +917,10 @@ class PlaybackService : MediaLibraryService() {
     private var removingAiItems = false
 
     /**
-     * While the listener does not allow AI content, takes the tracks that TIDAL marks as AI-generated out of the queue. The player tells its listeners
-     * of every removal at once, and this is one of them, so a call that arrives while the removal runs does nothing: the removal that runs takes them all.
+     * While the listener does not allow AI content, takes the tracks that TIDAL marks as
+     * AI-generated out of the queue. The player tells its listeners of every removal at once, and
+     * this is one of them, so a call that arrives while the removal runs does nothing: the removal
+     * that runs takes them all.
      */
     private fun keepAiOutOfTheQueue() {
         if (removingAiItems || app.settings.state.value.allowAiContent) return
@@ -901,7 +940,10 @@ class PlaybackService : MediaLibraryService() {
     private fun loggedSong(item: MediaItem): DebugLog.Song =
         trackOf(item)?.let(DebugLog::song) ?: DebugLog.Song(item.mediaId, "(no details)")
 
-    /** Whether a controller that the media library calls untrusted is a hidden app with notification access, such as the app of a watch. */
+    /**
+     * Whether a controller that the media library calls untrusted is a hidden app with notification
+     * access, such as the app of a watch.
+     */
     private fun hasNotificationAccess(controller: MediaSession.ControllerInfo): Boolean =
         isHiddenAppWithNotificationAccess(
             name = controller.packageName,
@@ -925,8 +967,8 @@ class PlaybackService : MediaLibraryService() {
         }
 
     /**
-     * The output stopped a stream that the decoder would have played as noise. Nothing was played. The song starts again where it was, and this
-     * time the decoder is not asked for float samples.
+     * The output stopped a stream that the decoder would have played as noise. Nothing was played.
+     * The song starts again where it was, and this time the decoder is not asked for float samples.
      */
     private fun restartAfterBlockedOutput(reason: String) {
         android.util.Log.w("OpenTune", "24-bit output stopped: $reason")
@@ -938,7 +980,10 @@ class PlaybackService : MediaLibraryService() {
         restartOutput()
     }
 
-    /** Closes the audio output and opens a new one, and the song goes on where it was. A player that stopped on an error starts again as well. */
+    /**
+     * Closes the audio output and opens a new one, and the song goes on where it was. A player that
+     * stopped on an error starts again as well.
+     */
     private fun restartOutput() {
         if (player.playbackState == Player.STATE_IDLE && player.playerError == null) return
         val index = player.currentMediaItemIndex
@@ -952,9 +997,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A bit-perfect connection failed: Android has no format for the song, refused the format, the output did not open in it, or it opened and then
-     * stopped taking the audio. The output opens again once for a song, unless Android has no format for it. When that fails as well, playback pauses
-     * and the app says so. The song never plays through the mixer of Android in place of the connection.
+     * A bit-perfect connection failed: Android has no format for the song, refused the format, the
+     * output did not open in it, or it opened and then stopped taking the audio. The output opens
+     * again once for a song, unless Android has no format for it. When that fails as well, playback
+     * pauses and the app says so. The song never plays through the mixer of Android in place of the
+     * connection.
      */
     private fun bitPerfectFailed(
         failure: BitPerfectFailure,
@@ -992,7 +1039,10 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Pauses and says why. The device is left as it was before the app asked for anything, so that other apps can use it. */
+    /**
+     * Pauses and says why. The device is left as it was before the app asked for anything, so that
+     * other apps can use it.
+     */
     private fun stopFor(stop: OutputStop) {
         bitPerfect?.release()
         player.pause()
@@ -1000,8 +1050,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * A bit-perfect output that Android opened and that then fails to take the audio, as an output does when the USB DAC stops responding. Such a
-     * failure is one of the bit-perfect connection and not of the song, so the song is not skipped as one that cannot play. Null for any other error.
+     * A bit-perfect output that Android opened and that then fails to take the audio, as an output
+     * does when the USB DAC stops responding. Such a failure is one of the bit-perfect connection
+     * and not of the song, so the song is not skipped as one that cannot play. Null for any other
+     * error.
      */
     private fun bitPerfectOutputFailed(error: PlaybackException): BitPerfectFailure? {
         if (error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED &&
@@ -1014,7 +1066,10 @@ class PlaybackService : MediaLibraryService() {
         return BitPerfectFailure(Dac(dac.id, dac.productName.toString()), format.label())
     }
 
-    /** What the provider of the outputs reports beside the outputs: the wait for earlier outputs and a bit-perfect connection that failed. */
+    /**
+     * What the provider of the outputs reports beside the outputs: the wait for earlier outputs and
+     * a bit-perfect connection that failed.
+     */
     private val outputEvents = object : BitPerfectOutputProvider.Events {
         override fun releasesAwaited(ms: Long, released: Boolean) = app.debugLog.add(
             Category.AUDIO,
@@ -1060,7 +1115,8 @@ class PlaybackService : MediaLibraryService() {
         if (on == bitPerfectWas) return
         bitPerfectWas = on
         if (!on) bitPerfect?.release()
-        // The setting changes only what goes to a USB DAC. Without one the output stays open, so the music does not stop.
+        // The setting changes only what goes to a USB DAC. Without one the output stays open, so
+        // the music does not stop.
         val dac = connectedDac()
         app.debugLog.add(
             Category.AUDIO,
@@ -1089,7 +1145,8 @@ class PlaybackService : MediaLibraryService() {
             it != OutputDevice.OTHER
         }.distinct()
         if (PlaybackPath.state.value != null) describeDevice()
-        // A bit-perfect connection is set up when an output opens, so a USB device that comes or goes needs a new output.
+        // A bit-perfect connection is set up when an output opens, so a USB device that comes or
+        // goes needs a new output.
         if (OutputDevice.USB in kinds && bitPerfectOn()) {
             app.debugLog.add(Category.AUDIO, "output reopens for the USB device")
             restartOutput()
@@ -1175,7 +1232,10 @@ class PlaybackService : MediaLibraryService() {
         else -> null
     }
 
-    /** What Android says about the output that opened last: the frames it played in the last seconds, its dry runs and its device. */
+    /**
+     * What Android says about the output that opened last: the frames it played in the last
+     * seconds, its dry runs and its device.
+     */
     private fun outputReport(): String {
         val track = lastOutput?.output?.audioTrack() ?: return "no output details"
         val frames = synchronized(playedFrames) {
@@ -1199,12 +1259,16 @@ class PlaybackService : MediaLibraryService() {
         else -> null
     }
 
-    /** An output that stands still while the player plays is opened again once for a song. If it stops again, playback pauses and the app says so. */
+    /**
+     * An output that stands still while the player plays is opened again once for a song. If it
+     * stops again, playback pauses and the app says so.
+     */
     private fun checkStalledOutput() {
         val playing = player.playWhenReady && player.playbackState == Player.STATE_READY &&
             player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         val now = SystemClock.elapsedRealtime()
-        // The position of the player, and not the one that the output reports, which wanders while the output stands still.
+        // The position of the player, and not the one that the output reports, which wanders while
+        // the output stands still.
         stall.moved(player.currentPosition * 1_000, now)
         if (playing) {
             lastOutput?.output?.audioTrack()?.let(OutputReads::playedFrames)?.let { frames ->
@@ -1276,7 +1340,10 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** The items of a list for a car or a watch. A list that cannot be read is written down and shown empty. */
+    /**
+     * The items of a list for a car or a watch. A list that cannot be read is written down and
+     * shown empty.
+     */
     private suspend fun carList(
         what: String,
         read: suspend () -> List<MediaItem>
@@ -1365,7 +1432,10 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { app.scrobbler.playingNow(track) }
     }
 
-    /** Stores the finished listen once it is long enough to count: 30 seconds, and half the track or four minutes. */
+    /**
+     * Stores the finished listen once it is long enough to count: 30 seconds, and half the track or
+     * four minutes.
+     */
     private fun finishListening() {
         val track = listenedTrack ?: return
         if (playingSince != 0L) {
@@ -1446,8 +1516,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Lossless tracks run at several megabits per second, and the default limit of 12.5 MB holds only 11 to 20 seconds of them.
-     * The player keeps up to 90 seconds or 64 MB ahead and starts a track after one second of audio.
+     * Lossless tracks run at several megabits per second, and the default limit of 12.5 MB holds
+     * only 11 to 20 seconds of them. The player keeps up to 90 seconds or 64 MB ahead and starts a
+     * track after one second of audio.
      */
     private fun streamingLoadControl() = DefaultLoadControl.Builder()
         .setBufferDurationsMs(40_000, 90_000, 1_000, 3_000)
@@ -1456,8 +1527,9 @@ class PlaybackService : MediaLibraryService() {
         .build()
 
     /**
-     * A lost connection or an overloaded server passes by, and an expired stream address is replaced when the player prepares again.
-     * Other failures, such as a track that no longer exists, do not pass.
+     * A lost connection or an overloaded server passes by, and an expired stream address is
+     * replaced when the player prepares again. Other failures, such as a track that no longer
+     * exists, do not pass.
      */
     private fun isTransient(error: PlaybackException): Boolean {
         val chain = generateSequence<Throwable>(error) { it.cause }.toList()
@@ -1477,24 +1549,31 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val MAX_SKIPPED = 5
 
-        /** Kept while the process lives, so that a service that starts again does not give out the number of the notification before it. */
+        /**
+         * Kept while the process lives, so that a service that starts again does not give out the
+         * number of the notification before it.
+         */
         private val notificationNumber = NotificationNumber()
 
         /**
-         * The session of the service that runs. Android can drop the service without ending it, such as when its component is turned off, and
-         * its session then stays registered in the app.
+         * The session of the service that runs. Android can drop the service without ending it,
+         * such as when its component is turned off, and its session then stays registered in the
+         * app.
          */
         @Volatile internal var openSession: MediaLibrarySession? = null
             private set
 
-        /** How often the service prepared the player again after a failure, for tests and reports. */
+        /**
+         * How often the service prepared the player again after a failure, for tests and reports.
+         */
         @Volatile var retries = 0
             private set
     }
 
     /**
-     * The queue and the place in it are written here and not by the screen, so that they are kept when the app is swiped away,
-     * and also when the service plays without the app, as in a car. A change is written a moment after it, so that a burst of changes is one write.
+     * The queue and the place in it are written here and not by the screen, so that they are kept
+     * when the app is swiped away, and also when the service plays without the app, as in a car. A
+     * change is written a moment after it, so that a burst of changes is one write.
      */
     private fun saveQueueSoon() {
         saveJob?.cancel()
@@ -1530,12 +1609,16 @@ class PlaybackService : MediaLibraryService() {
                 if (wait) editor.commit() else editor.apply()
             }
         }
-        // The texts of the tracks are written as they are, off the main thread, so that a queue of thousands of tracks does not stall the player.
-        // An empty queue is written at once, because the service may stop a moment after the queue was emptied.
+        // The texts of the tracks are written as they are, off the main thread, so that a queue of
+        // thousands of tracks does not stall the player. An empty queue is written at once, because
+        // the service may stop a moment after the queue was emptied.
         if (wait || items.isEmpty()) write() else scope.launch(Dispatchers.Default) { write() }
     }
 
-    /** A track that cannot play, such as one that was removed, is skipped, so that the queue goes on with the next track. */
+    /**
+     * A track that cannot play, such as one that was removed, is skipped, so that the queue goes on
+     * with the next track.
+     */
     private fun skipUnplayable() {
         if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) {
             app.debugLog.add(
@@ -1556,8 +1639,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Prepares the player again after a wait. Each failure in a row waits longer, and after the last wait the service stops trying.
-     * The waits start again when playback resumes, the track changes, the connection returns or the listener presses play.
+     * Prepares the player again after a wait. Each failure in a row waits longer, and after the
+     * last wait the service stops trying. The waits start again when playback resumes, the track
+     * changes, the connection returns or the listener presses play.
      */
     private fun scheduleRetry() {
         retryJob?.cancel()

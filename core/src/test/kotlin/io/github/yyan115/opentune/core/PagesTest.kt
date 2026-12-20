@@ -80,7 +80,8 @@ class PagesTest {
         assertEquals(14, tracks.total)
     }
 
-    // The shape of a credits module of an artist page as TIDAL answers it: a track with the roles that the artist had on it.
+    // The shape of a credits module of an artist page as TIDAL answers it: a track with the roles
+    // that the artist had on it.
     private val creditsPage = """{"rows":[{"modules":[{"id":"c1","type":"ITEM_LIST_WITH_ROLES","title":"Credits","showMore":{"apiPath":"pages/contributor?artistId=10249"},
         "pagedList":{"dataApiPath":"pages/data/c1?artistId=10249","limit":4,"offset":0,"totalNumberOfItems":1049,"items":[
         {"type":"track","item":{"id":112706881,"title":"Come Away With Me","duration":198,"artists":[{"id":10249,"name":"Norah Jones","type":"MAIN"}],"album":{"id":1,"title":"Come Away With Me"}},

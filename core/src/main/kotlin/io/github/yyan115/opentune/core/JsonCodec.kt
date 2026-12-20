@@ -4,8 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The text with each half of a sign, such as the first half of an emoji that a service cut, replaced by the sign for an unreadable one. The database of
- * Android joins such a half with the sign after it. In a stored entry that is the closing quote, and the entry can then not be read any more.
+ * The text with each half of a sign, such as the first half of an emoji that a service cut,
+ * replaced by the sign for an unreadable one. The database of Android joins such a half with the
+ * sign after it. In a stored entry that is the closing quote, and the entry can then not be read
+ * any more.
  */
 fun String.wellFormed(): String {
     if (none(Char::isSurrogate)) return this
@@ -93,7 +95,10 @@ object JsonCodec {
         null
     }
 
-    /** A string field, or an empty string when the field is missing or JSON null (which org.json would turn into the text "null"). */
+    /**
+     * A string field, or an empty string when the field is missing or JSON null (which org.json
+     * would turn into the text "null").
+     */
     private fun text(value: JSONObject?, name: String): String = if (value == null ||
         value.isNull(name)
     ) {
@@ -147,7 +152,8 @@ object JsonCodec {
             )
         }
         val subtitle = when (type) {
-            // The short subtitle of a mix is "Created by TIDAL" for every mix. The subtitle names its artists, as TIDAL's app shows them.
+            // The short subtitle of a mix is "Created by TIDAL" for every mix. The subtitle names
+            // its artists, as TIDAL's app shows them.
             ReleaseType.MIX -> text(value, "subTitle").ifBlank { text(value, "shortSubtitle") }
 
             ReleaseType.VIDEO -> formatDuration(value.optLong("duration") * 1000)
@@ -174,7 +180,9 @@ object JsonCodec {
         )
     }
 
-    /** Entries of a playlist folder listing: folders and playlists, in the order TIDAL sent them. */
+    /**
+     * Entries of a playlist folder listing: folders and playlists, in the order TIDAL sent them.
+     */
     fun folderEntries(value: JSONObject): List<Release> {
         val array = value.optJSONArray("items") ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
@@ -198,7 +206,10 @@ object JsonCodec {
 
     fun items(value: JSONObject): List<JSONObject> = entries(value).map { it.second }
 
-    /** The entries of a list with their items. An entry such as a saved track holds its item and facts about it, such as when it was saved. */
+    /**
+     * The entries of a list with their items. An entry such as a saved track holds its item and
+     * facts about it, such as when it was saved.
+     */
     fun entries(value: JSONObject): List<Pair<JSONObject, JSONObject>> {
         val array = value.optJSONArray("items") ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
@@ -206,7 +217,10 @@ object JsonCodec {
         }
     }
 
-    /** A time of TIDAL, such as 2026-11-19T07:05:30.375+0000, in milliseconds. A time that cannot be read is 0, which is no time. */
+    /**
+     * A time of TIDAL, such as 2026-11-19T07:05:30.375+0000, in milliseconds. A time that cannot be
+     * read is 0, which is no time.
+     */
     fun time(text: String): Long {
         if (text.isBlank()) return 0
         val normalized = text.replace(Regex("""([+-]\d{2})(\d{2})$"""), "$1:$2")

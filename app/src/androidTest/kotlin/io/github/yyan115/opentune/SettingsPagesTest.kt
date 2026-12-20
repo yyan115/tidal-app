@@ -66,8 +66,9 @@ class SettingsPagesTest {
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText(text))
 
     /**
-     * Scrolls so that the row of [text] is at the top of the list. A lazy list does not scroll to a row that is already on the screen,
-     * even when only part of it shows, and the rows below it may then be off the screen. So the list moves on by the distance that is left.
+     * Scrolls so that the row of [text] is at the top of the list. A lazy list does not scroll to a
+     * row that is already on the screen, even when only part of it shows, and the rows below it may
+     * then be off the screen. So the list moves on by the distance that is left.
      */
     private fun bringToTop(text: String) {
         scrollTo(text)
@@ -93,7 +94,8 @@ class SettingsPagesTest {
     }
 
     @Test fun everyPageThatOpensFromSettingsHasItsTitleAtTheSamePlaceAndIsNamedAfterItsRow() {
-        // Listening statistics has a button on the line of its title, and the other pages have none. The title sits at the same place on all of them.
+        // Listening statistics has a button on the line of its title, and the other pages have
+        // none. The title sits at the same place on all of them.
         val places = linkedMapOf<String, androidx.compose.ui.geometry.Rect>()
         for (row in listOf("Theme", "Listening statistics", "Avoid repeats", "Licenses")) {
             scrollTo(row)
@@ -149,7 +151,8 @@ class SettingsPagesTest {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()
         compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
-        // The fields are on the screen at once, also on a small one where they start below the options.
+        // The fields are on the screen at once, also on a small one where they start below the
+        // options.
         listOf("repeats-days", "repeats-hours", "repeats-minutes").forEach {
             field(it).assertIsDisplayed()
         }
@@ -160,7 +163,8 @@ class SettingsPagesTest {
         compose.waitUntil(5_000) { minutes == (2 * 24 + 6) * 60 }
         field("repeats-minutes").performTextReplacement("90")
         compose.waitUntil(5_000) { minutes == (2 * 24 + 6) * 60 + 90 }
-        // The fields go to zero one after the other. The last step would give a window of zero, so the window stays at the step before it.
+        // The fields go to zero one after the other. The last step would give a window of zero, so
+        // the window stays at the step before it.
         field("repeats-minutes").performTextReplacement("0")
         field("repeats-hours").performTextReplacement("0")
         compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
@@ -185,7 +189,10 @@ class SettingsPagesTest {
         compose.waitUntil(5_000) { minutes == 5 }
     }
 
-    /** Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few frames. */
+    /**
+     * Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few
+     * frames.
+     */
     private fun waitShown(text: String) = compose.waitUntil(5_000) {
         runCatching { compose.onNodeWithText(text).assertIsDisplayed() }.isSuccess
     }

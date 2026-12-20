@@ -18,7 +18,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** New downloads go to the folder that the listener picked, and the downloads that exist stay where they are and keep working. */
+/**
+ * New downloads go to the folder that the listener picked, and the downloads that exist stay where
+ * they are and keep working.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadFolderTest {

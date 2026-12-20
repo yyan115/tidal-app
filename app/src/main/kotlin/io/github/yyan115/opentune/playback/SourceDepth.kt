@@ -5,12 +5,16 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 
 /**
- * How many bits a sample of a source holds, read from what the player knows before it decodes anything. Only a source of more than 16 bits needs
- * more than a 16-bit output, so only such a source may ask the decoder for samples of a larger size.
+ * How many bits a sample of a source holds, read from what the player knows before it decodes
+ * anything. Only a source of more than 16 bits needs more than a 16-bit output, so only such a
+ * source may ask the decoder for samples of a larger size.
  */
 @UnstableApi
 object SourceDepth {
-    /** The bits of a sample, or null when the format does not say. [initializationData] is what the reader of the file hands to the decoder. */
+    /**
+     * The bits of a sample, or null when the format does not say. [initializationData] is what the
+     * reader of the file hands to the decoder.
+     */
     fun bits(mimeType: String?, pcmEncoding: Int, initializationData: List<ByteArray>): Int? =
         when (mimeType) {
             MimeTypes.AUDIO_RAW -> rawBits(pcmEncoding)
@@ -20,8 +24,9 @@ object SourceDepth {
         }
 
     /**
-     * The sample rate of a source. A FLAC stream inside MP4, as TIDAL sends 24-bit songs, has a rate field in its container that holds at most
-     * 65,535, so a rate such as 96 kHz is written there as 0. The STREAMINFO block of FLAC always holds the real rate, and it is read first.
+     * The sample rate of a source. A FLAC stream inside MP4, as TIDAL sends 24-bit songs, has a
+     * rate field in its container that holds at most 65,535, so a rate such as 96 kHz is written
+     * there as 0. The STREAMINFO block of FLAC always holds the real rate, and it is read first.
      */
     fun sampleRate(
         mimeType: String?,
@@ -47,7 +52,11 @@ object SourceDepth {
         else -> null
     }
 
-    /** The STREAMINFO block of FLAC: 20 bits sample rate, 3 bits channels, 5 bits bits per sample, each of them one less than its value. It may follow the marker "fLaC" and a header of 4 bytes. */
+    /**
+     * The STREAMINFO block of FLAC: 20 bits sample rate, 3 bits channels, 5 bits bits per sample,
+     * each of them one less than its value. It may follow the marker "fLaC" and a header of 4
+     * bytes.
+     */
     private fun flacBits(data: ByteArray): Int? {
         val start = when {
             data.size >= 42 && data[0] == 0x66.toByte() && data[1] == 0x4C.toByte() &&

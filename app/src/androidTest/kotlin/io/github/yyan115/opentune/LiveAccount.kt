@@ -19,7 +19,10 @@ object LiveAccount {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
-    /** Signs the app in with the session pushed to `files/live-test-session.json`, and restores the previous state afterwards. */
+    /**
+     * Signs the app in with the session pushed to `files/live-test-session.json`, and restores the
+     * previous state afterwards.
+     */
     fun rule() = TestRule { base: Statement, _: Description ->
         object : Statement() {
             override fun evaluate() {
@@ -53,7 +56,8 @@ object LiveAccount {
                 val previous = app.sessions.read()
                 app.tidal.signOut()
                 app.sessions.write(requireNotNull(supplied))
-                // The account belongs to a person, so a test puts it back as it found it, also when it fails, and also after a crash, from the journal.
+                // The account belongs to a person, so a test puts it back as it found it, also when
+                // it fails, and also after a crash, from the journal.
                 val restore = AccountRestore(app)
                 restore.recoverAfterACrash()
                 restore.remember()
@@ -61,7 +65,8 @@ object LiveAccount {
                     base.evaluate()
                 } finally {
                     restore.restore()
-                    // `-e keepSession true` leaves the account signed in for manual checks on a development device.
+                    // `-e keepSession true` leaves the account signed in for manual checks on a
+                    // development device.
                     if (InstrumentationRegistry.getArguments().getString("keepSession") != "true") {
                         app.tidal.signOut()
                         previous?.let(app.sessions::write)
@@ -84,7 +89,10 @@ object LiveAccount {
     }
 }
 
-/** What a test of the live account may change, kept so that it can be undone. Only what the test added or removed is undone, and what was there before stays. */
+/**
+ * What a test of the live account may change, kept so that it can be undone. Only what the test
+ * added or removed is undone, and what was there before stays.
+ */
 class AccountRestore(private val app: OpenTuneApp) {
     private val journal = File(app.filesDir, "live-account-journal.json")
 
@@ -124,7 +132,10 @@ class AccountRestore(private val app: OpenTuneApp) {
         }.getOrNull()
     }
 
-    /** A test that crashed left its journal behind, and the account is put back before the next test starts. */
+    /**
+     * A test that crashed left its journal behind, and the account is put back before the next test
+     * starts.
+     */
     fun recoverAfterACrash() {
         if (journal.isFile) restore()
     }
@@ -171,7 +182,8 @@ class AccountRestore(private val app: OpenTuneApp) {
                     }
                 }
             }
-            // A playlist that the test made is deleted. A playlist that was there stays, and one that a test deleted cannot come back.
+            // A playlist that the test made is deleted. A playlist that was there stays, and one
+            // that a test deleted cannot come back.
             changes("playlists").let { c ->
                 c.remove.forEach { id ->
                     runCatching { app.tidal.deletePlaylist(id) }.onFailure {

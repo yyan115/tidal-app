@@ -18,8 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The buttons of a watch reach the player. A companion app such as Gadgetbridge is another app with notification access that takes the first active
- * media session and calls play, pause, next and previous on it. A service of the test package does the same here.
+ * The buttons of a watch reach the player. A companion app such as Gadgetbridge is another app with
+ * notification access that takes the first active media session and calls play, pause, next and
+ * previous on it. A service of the test package does the same here.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -87,7 +88,10 @@ class WatchControlTest {
         }
     }
 
-    /** Waits until the watch shows this state. A song that still loads shows neither, and a person presses the button after that. */
+    /**
+     * Waits until the watch shows this state. A song that still loads shows neither, and a person
+     * presses the button after that.
+     */
     private fun shows(state: String, after: String) = await("$state $after") {
         press("state") == state
     }
@@ -116,7 +120,10 @@ class WatchControlTest {
 
     // Fixes: Screen freezing with thousands of songs in the play queue
 
-    /** Android copies every entry at every change of the queue, so an entry holds what a watch or a car shows and not the record of the song. */
+    /**
+     * Android copies every entry at every change of the queue, so an entry holds what a watch or a
+     * car shows and not the record of the song.
+     */
     @Test fun theQueueThatOtherAppsReadHasTheTitlesAndNoSongRecords() {
         await("the queue reaches the companion app") {
             press("queue").orEmpty().startsWith("Watch Song 1;Watch Song 2;Watch Song 3;|")
@@ -134,7 +141,8 @@ class WatchControlTest {
         try {
             allButtons()
         }
-        // The app comes back the way the launcher brings it back, so that the rule of the test can close it.
+        // The app comes back the way the launcher brings it back, so that the rule of the test can
+        // close it.
         finally {
             shell(
                 "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/${MainActivity::class.java.name}"

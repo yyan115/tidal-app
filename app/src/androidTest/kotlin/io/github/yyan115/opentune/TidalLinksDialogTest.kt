@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The way to the links of TIDAL while TIDAL's own app has them. The two things of Android that it needs are replaced: who has the links, and the pages that open. */
+/**
+ * The way to the links of TIDAL while TIDAL's own app has them. The two things of Android that it
+ * needs are replaced: who has the links, and the pages that open.
+ */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 31)
 class TidalLinksDialogTest {

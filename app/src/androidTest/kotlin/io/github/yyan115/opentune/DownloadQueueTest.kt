@@ -41,7 +41,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The download queue has its own page, which shows a queue of any length, and a failed download can be tried again or cleared. */
+/**
+ * The download queue has its own page, which shows a queue of any length, and a failed download can
+ * be tried again or cleared.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadQueueTest {
@@ -57,7 +60,8 @@ class DownloadQueueTest {
     private val track = Track("2200001", "Queued Song", "Queue Artist")
 
     @Before fun queueADownloadThatWaits() {
-        // Nothing runs in offline mode, so the download stays in the queue for as long as a test looks at it.
+        // Nothing runs in offline mode, so the download stays in the queue for as long as a test
+        // looks at it.
         compose.runOnIdle {
             model.settings {
                 it.copy(theme = "dark", welcomeDone = true, offline = true, downloadOnWifi = true)
@@ -72,12 +76,14 @@ class DownloadQueueTest {
     }
 
     private fun openTheQueue() {
-        // The queue opens from the card of the downloads, the one entry to it in the list of what is on the device.
+        // The queue opens from the card of the downloads, the one entry to it in the list of what
+        // is on the device.
         val entry = hasTestTag("download-card")
         compose.waitUntil(10_000) { compose.onAllNodes(entry).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("device-list").performScrollToNode(entry)
         compose.onAllNodes(entry).onFirst().performClick()
-        // The page slides in, and on a slow device the first frames after the tap show it outside the screen.
+        // The page slides in, and on a slow device the first frames after the tap show it outside
+        // the screen.
         compose.waitUntil(10_000) {
             runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess
         }
@@ -92,7 +98,8 @@ class DownloadQueueTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }
-        // The system may open an activity for a tap on a notification. A test that sends the same intent has to ask for that.
+        // The system may open an activity for a tap on a notification. A test that sends the same
+        // intent has to ask for that.
         val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
             android.app.ActivityOptions.makeBasic()
                 .setPendingIntentBackgroundActivityStartMode(
@@ -142,7 +149,10 @@ class DownloadQueueTest {
         }
     }
 
-    /** The place of the back button and of the name of the app in the top bar of the page that shows. */
+    /**
+     * The place of the back button and of the name of the app in the top bar of the page that
+     * shows.
+     */
     private fun topBar() =
         compose.onNodeWithContentDescription("Back").fetchSemanticsNode().boundsInRoot to
             compose.onAllNodesWithText("OpenTune").onFirst().fetchSemanticsNode().boundsInRoot
@@ -239,7 +249,10 @@ class DownloadQueueTest {
         compose.onAllNodesWithText("Clear failed downloads").assertCountEquals(0)
     }
 
-    /** The rows of the page are read as they come near the screen, so the far end of a long queue has to arrive as well. */
+    /**
+     * The rows of the page are read as they come near the screen, so the far end of a long queue
+     * has to arrive as well.
+     */
     @Test fun aLongQueueShowsEveryPartOfItself() {
         app.downloads.list.add(
             (1..2_000).map { Download(Track("22100$it", "Long $it", "Queue Artist")) }
@@ -258,7 +271,8 @@ class DownloadQueueTest {
                 compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
             }
         }
-        // The row that was scrolled to belongs to its song: its button cancels that song and no other.
+        // The row that was scrolled to belongs to its song: its button cancels that song and no
+        // other.
         val row = compose.onNodeWithText("Long 1300").fetchSemanticsNode().boundsInRoot
         val buttons = compose.onAllNodesWithContentDescription("Cancel download")
         buttons[

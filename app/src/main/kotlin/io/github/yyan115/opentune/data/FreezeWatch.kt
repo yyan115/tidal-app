@@ -4,11 +4,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Watches the main thread while a screen of the app shows. The main thread draws the screen and takes the taps, so a main thread that does not
- * answer within [limitMs] is a frozen screen. A freeze is written once, with the place where the main thread stands, and its end with its length.
+ * Watches the main thread while a screen of the app shows. The main thread draws the screen and
+ * takes the taps, so a main thread that does not answer within [limitMs] is a frozen screen. A
+ * freeze is written once, with the place where the main thread stands, and its end with its length.
  *
- * [post] runs a task on the main thread, [mainStack] reads the stack of the main thread, [fault] writes the freeze and [line] its end. [clock]
- * counts milliseconds while the device is awake, so the sleep of the device is no freeze.
+ * [post] runs a task on the main thread, [mainStack] reads the stack of the main thread, [fault]
+ * writes the freeze and [line] its end. [clock] counts milliseconds while the device is awake, so
+ * the sleep of the device is no freeze.
  */
 class FreezeWatch(
     private val post: (Runnable) -> Unit,
@@ -35,8 +37,9 @@ class FreezeWatch(
     }
 
     /**
-     * Asks the main thread for an answer every [pollMs] and keeps the time of its last answer. A freeze lasts from the last answer before it to
-     * the first answer after it, so its length is known to within [pollMs].
+     * Asks the main thread for an answer every [pollMs] and keeps the time of its last answer. A
+     * freeze lasts from the last answer before it to the first answer after it, so its length is
+     * known to within [pollMs].
      */
     private fun watch() {
         val answered = AtomicLong(clock())
@@ -70,11 +73,17 @@ class FreezeWatch(
     }
 
     companion object {
-        /** A screen that takes no tap for this long is frozen to the listener. Android itself reports an app that does not respond after 5 s. */
+        /**
+         * A screen that takes no tap for this long is frozen to the listener. Android itself
+         * reports an app that does not respond after 5 s.
+         */
         const val LIMIT_MS = 2_000L
         private const val FRAMES = 8
 
-        /** The top frames of the stack, as class, method and line. Classes and methods name code and nothing of the listener. */
+        /**
+         * The top frames of the stack, as class, method and line. Classes and methods name code and
+         * nothing of the listener.
+         */
         fun place(stack: Array<StackTraceElement>): String =
             stack.take(FRAMES).joinToString(" < ") {
                 "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"

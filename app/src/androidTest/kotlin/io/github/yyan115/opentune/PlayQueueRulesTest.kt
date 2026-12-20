@@ -26,8 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Whatever a listener does to the play queue, and in whatever order, the right songs stay: none is lost, none is doubled, the song that plays stays the
- * same until it is skipped or removed, and shuffle moves only what comes later. The steps are the ones of the app, on the player of the app.
+ * Whatever a listener does to the play queue, and in whatever order, the right songs stay: none is
+ * lost, none is doubled, the song that plays stays the same until it is skipped or removed, and
+ * shuffle moves only what comes later. The steps are the ones of the app, on the player of the app.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -56,7 +57,9 @@ class PlayQueueRulesTest {
     private sealed interface Step
     private data class Queue(val song: Int, val next: Boolean) : Step
 
-    /** The numbers are places in hundredths of the queue, so that a step fits a queue of any length. */
+    /**
+     * The numbers are places in hundredths of the queue, so that a step fits a queue of any length.
+     */
     private data class Remove(val at: Int) : Step
     private data class Move(val from: Int, val to: Int) : Step
     private data class Jump(val to: Int) : Step
@@ -75,7 +78,10 @@ class PlayQueueRulesTest {
 
     private fun song(index: Int) = Track("q$index", "Queue $index", "Artist")
 
-    /** What the queue holds: the songs in order, the place of the one that plays, and the marks of the ones added by hand. */
+    /**
+     * What the queue holds: the songs in order, the place of the one that plays, and the marks of
+     * the ones added by hand.
+     */
     private data class State(val songs: List<String>, val current: Int, val manual: List<Boolean>) {
         val playing get() = songs.getOrNull(current)
     }
@@ -87,8 +93,9 @@ class PlayQueueRulesTest {
     )
 
     /**
-     * The state once the player has answered. The controller shows a change at once, and the player in the service follows, such as with the new order
-     * of a shuffled queue. Both hold the same queue when the change is done.
+     * The state once the player has answered. The controller shows a change at once, and the player
+     * in the service follows, such as with the new order of a shuffled queue. Both hold the same
+     * queue when the change is done.
      */
     private fun state(): State {
         val end = System.currentTimeMillis() + 10_000

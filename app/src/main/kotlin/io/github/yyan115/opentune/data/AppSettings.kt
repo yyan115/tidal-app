@@ -22,11 +22,20 @@ data class Settings(
     /** Whether the Custom entry is the chosen preset. Moving a band chooses it. */
     val equalizerUsesCustom: Boolean = false,
     val bitPerfect: Boolean = false,
-    /** Whether music that TIDAL marks as AI-generated may play. While it is off, such a track is greyed out and no queue takes it. */
+    /**
+     * Whether music that TIDAL marks as AI-generated may play. While it is off, such a track is
+     * greyed out and no queue takes it.
+     */
     val allowAiContent: Boolean = true,
-    /** Downloads a track when it is saved with the heart button. At most one of [downloadSaved] and [downloadPlayed] is on. */
+    /**
+     * Downloads a track when it is saved with the heart button. At most one of [downloadSaved] and
+     * [downloadPlayed] is on.
+     */
     val downloadSaved: Boolean = false,
-    /** Downloads each track that counts as played. At most one of [downloadSaved] and [downloadPlayed] is on. */
+    /**
+     * Downloads each track that counts as played. At most one of [downloadSaved] and
+     * [downloadPlayed] is on.
+     */
     val downloadPlayed: Boolean = false,
     val scrobble: Boolean = false,
     val scrobbleServer: String = "https://api.listenbrainz.org",
@@ -34,26 +43,41 @@ data class Settings(
     val welcomeDone: Boolean = false,
     /** Keeps playing similar music from TIDAL when the queue ends. */
     val autoplay: Boolean = true,
-    /** Tracks played within this many minutes come last in shuffle and are left out of radio and autoplay. Zero turns it off. */
+    /**
+     * Tracks played within this many minutes come last in shuffle and are left out of radio and
+     * autoplay. Zero turns it off.
+     */
     val avoidRepeatMinutes: Int = 0,
     /** Shows the spectrum of the music over the artwork in the player. */
     val visualizer: Boolean = false,
     /** Looks for a newer release when the app opens. */
     val checkUpdates: Boolean = true,
-    /** The permissions page has to be shown, because the listener signed in for the first time and the page was not shown. */
+    /**
+     * The permissions page has to be shown, because the listener signed in for the first time and
+     * the page was not shown.
+     */
     val setupPending: Boolean = false,
     /** The permissions page was shown once, so it does not come again at the next sign-in. */
     val setupShown: Boolean = false,
-    /** The address of the folder that the listener picked for downloads. Empty for the default folder. See [io.github.yyan115.opentune.data.DownloadFolder]. */
+    /**
+     * The address of the folder that the listener picked for downloads. Empty for the default
+     * folder. See [io.github.yyan115.opentune.data.DownloadFolder].
+     */
     val downloadFolder: String = ""
 ) {
-    /** Turns the download of saved tracks on or off. Turning it on turns the download of played tracks off. */
+    /**
+     * Turns the download of saved tracks on or off. Turning it on turns the download of played
+     * tracks off.
+     */
     fun withDownloadSaved(on: Boolean) = copy(
         downloadSaved = on,
         downloadPlayed = downloadPlayed && !on
     )
 
-    /** Turns the download of played tracks on or off. Turning it on turns the download of saved tracks off. */
+    /**
+     * Turns the download of played tracks on or off. Turning it on turns the download of saved
+     * tracks off.
+     */
     fun withDownloadPlayed(on: Boolean) = copy(
         downloadPlayed = on,
         downloadSaved = downloadSaved && !on
@@ -140,7 +164,9 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
         SettingsLog.changes(previous.stored(), stored).takeIf { it.isNotEmpty() }?.let(changed)
     }
 
-    /** Every setting under the name that it is stored by. A setting that is not here is not kept. */
+    /**
+     * Every setting under the name that it is stored by. A setting that is not here is not kept.
+     */
     private fun Settings.stored(): Map<String, Any> = linkedMapOf(
         "quality" to quality.name, "mobileQuality" to mobileQuality.name,
         "downloadOnWifi" to downloadOnWifi, "offline" to offline, "theme" to theme,
@@ -158,7 +184,10 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
     )
 }
 
-/** Settings that arrive from storage or a backup may have both automatic downloads on. The download of saved tracks stays. */
+/**
+ * Settings that arrive from storage or a backup may have both automatic downloads on. The download
+ * of saved tracks stays.
+ */
 private fun Settings.exclusive() = if (downloadSaved && downloadPlayed) {
     copy(downloadPlayed = false)
 } else {

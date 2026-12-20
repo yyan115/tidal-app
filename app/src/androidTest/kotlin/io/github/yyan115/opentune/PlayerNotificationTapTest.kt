@@ -27,8 +27,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A tap on the player notification, on the lock screen or on the media controls of Android opens the full player while a song is loaded, playing
- * or paused. With nothing loaded the app opens where it was.
+ * A tap on the player notification, on the lock screen or on the media controls of Android opens
+ * the full player while a song is loaded, playing or paused. With nothing loaded the app opens
+ * where it was.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -58,12 +59,18 @@ class PlayerNotificationTapTest {
         ).also(app.library::save)
     }
 
-    /** Whether the full player is open: its title stands on the screen. The player stays composed below the screen while it is closed. */
+    /**
+     * Whether the full player is open: its title stands on the screen. The player stays composed
+     * below the screen while it is closed.
+     */
     private fun playerShown() = runCatching {
         compose.onNode(hasTestTag("player-title"), useUnmergedTree = true).assertIsDisplayed()
     }.isSuccess
 
-    /** Sends the intent that the media session gives to the notification and the other media controls of Android. */
+    /**
+     * Sends the intent that the media session gives to the notification and the other media
+     * controls of Android.
+     */
     private fun tapTheSession() = send(sessionActivity())
 
     private fun send(tap: android.app.PendingIntent) {
@@ -95,8 +102,9 @@ class PlayerNotificationTapTest {
     }
 
     /**
-     * What the listener sees at each drawing of the main window of the app: whether the window of the full player is there and fills the screen. The
-     * places are read from the semantics of the windows at the moment of the drawing, on the thread that draws.
+     * What the listener sees at each drawing of the main window of the app: whether the window of
+     * the full player is there and fills the screen. The places are read from the semantics of the
+     * windows at the moment of the drawing, on the thread that draws.
      */
     private class Frames {
         val covered = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
@@ -151,7 +159,8 @@ class PlayerNotificationTapTest {
     @Test fun everyFrameAfterTheTapShowsTheFullPlayer() {
         play()
         val frames = Frames()
-        // The frames count from the moment at which the app gets the tap, so the tap goes to the activity itself.
+        // The frames count from the moment at which the app gets the tap, so the tap goes to the
+        // activity itself.
         compose.runOnUiThread {
             frames.start(compose.activity)
             instrumentation.callActivityOnNewIntent(
@@ -207,7 +216,8 @@ class PlayerNotificationTapTest {
         application.registerActivityLifecycleCallbacks(watcher)
         try {
             send(tap)
-            // The rule of the test drives the frames of every screen of the app, so the wait is one of the rule.
+            // The rule of the test drives the frames of every screen of the app, so the wait is one
+            // of the rule.
             compose.waitUntil(20_000) { frames.covered.size >= 2 }
             instrumentation.runOnMainSync { frames.stop() }
             assertTrue("The app was drawn", frames.covered.isNotEmpty())

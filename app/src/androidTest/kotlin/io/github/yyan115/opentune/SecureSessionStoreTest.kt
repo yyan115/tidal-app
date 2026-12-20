@@ -16,7 +16,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The saved session survives a keystore that fails for a moment, and a value that can never be read is removed. */
+/**
+ * The saved session survives a keystore that fails for a moment, and a value that can never be read
+ * is removed.
+ */
 @RunWith(AndroidJUnit4::class)
 class SecureSessionStoreTest {
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
@@ -28,7 +31,8 @@ class SecureSessionStoreTest {
     private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private var saved: String? = null
 
-    // The store of the app keeps its session under the same name, so the test puts it back afterwards.
+    // The store of the app keeps its session under the same name, so the test puts it back
+    // afterwards.
     @Before fun keepTheSessionOfTheApp() {
         saved = preferences.getString("session", null)
     }

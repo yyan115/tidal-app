@@ -27,7 +27,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** An audio output that stops while a song plays, as a hung USB device does, from the real player to the message on the screen. */
+/**
+ * An audio output that stops while a song plays, as a hung USB device does, from the real player to
+ * the message on the screen.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class StoppedOutputTest {
@@ -40,8 +43,8 @@ class StoppedOutputTest {
     private val stopped = AtomicBoolean(false)
 
     /**
-     * Behaves as the output of an emulator whose audio hardware was stopped: it takes a little more audio and then none, and the position that it
-     * reports wanders by a fraction of a second.
+     * Behaves as the output of an emulator whose audio hardware was stopped: it takes a little more
+     * audio and then none, and the position that it reports wanders by a fraction of a second.
      */
     private inner class StuckOutput(output: AudioOutput) : ForwardingAudioOutput(output) {
         private var taken = 0

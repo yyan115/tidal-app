@@ -609,8 +609,9 @@ fun LibraryScreen(
             compareBy({ artist(it).lowercase() }, { title(it).lowercase() })
         )
     }
-    // A pull down refreshes the library, as it does on Home. The same sync runs when the app starts and when the network returns.
-    // The refresh is also an action of the list for screen readers and switch access, which cannot pull.
+    // A pull down refreshes the library, as it does on Home. The same sync runs when the app starts
+    // and when the network returns. The refresh is also an action of the list for screen readers
+    // and switch access, which cannot pull.
     val refresh = {
         if (online) {
             vm.sync()
@@ -619,8 +620,9 @@ fun LibraryScreen(
     }
     val refreshLabel = stringResource(R.string.library_refresh)
     val list = rememberLazyListState()
-    // The bubble of the scrollbar names the part of the list by what the list is sorted by: the letter of a title or an artist, or the month a
-    // song was saved. A list in the order of TIDAL, such as albums, has no such parts.
+    // The bubble of the scrollbar names the part of the list by what the list is sorted by: the
+    // letter of a title or an artist, or the month a song was saved. A list in the order of TIDAL,
+    // such as albums, has no such parts.
     val savedById = remember(state.favorites) { state.favorites.associateBy(Track::id) }
     val albumsById = remember(state.albums) { state.albums.associateBy(Release::id) }
     val titlesByKey =
@@ -688,7 +690,8 @@ fun LibraryScreen(
             state.error?.let { item { ErrorCard(it, vm::sync) } }
             if (filter in 0..2) {
                 item(key = "tools") {
-                    // The sort button stands in the column of the settings button above it and of the menu buttons of the rows below it.
+                    // The sort button stands in the column of the settings button above it and of
+                    // the menu buttons of the rows below it.
                     Row(
                         Modifier.fillMaxWidth().padding(
                             start = 24.dp,
@@ -766,7 +769,8 @@ fun LibraryScreen(
                     val tracks = all.filter {
                         matches(it.title, it.artist, it.album)
                     }.ordered({ it.title }, { it.artist })
-                    // Download fetches the songs of the list that are not on the device, so a search narrows it. A download of more than ten songs asks first.
+                    // Download fetches the songs of the list that are not on the device, so a
+                    // search narrows it. A download of more than ten songs asks first.
                     item(key = "saved-actions") {
                         TrackListTitle(tracks.size, onShuffle = {
                             vm.playTracks(tracks, shuffle = true, source = savedTracks)
@@ -881,7 +885,8 @@ fun LibraryScreen(
                     val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
                     val listing = state.folders[folderId]
                         ?: if (openFolder == null) state.playlists else emptyList()
-                    // Playlists made on the device sit among the playlists of the account, in one list. They carry the Local mark.
+                    // Playlists made on the device sit among the playlists of the account, in one
+                    // list. They carry the Local mark.
                     val listed = (
                         listing + if (openFolder == null) {
                             state.localPlaylists.map(::deviceRelease)
@@ -1029,7 +1034,8 @@ fun DetailScreen(
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
     val list = rememberLazyListState()
-    // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the place of a song in it.
+    // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the
+    // place of a song in it.
     Box(Modifier.fillMaxSize()) {
         FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f)) { key ->
             key.toString().takeIf {
@@ -1042,8 +1048,9 @@ fun DetailScreen(
             state = list,
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            // The top of the page keeps the width of a phone on a wide screen, so that its title stays under the cover and its buttons do not
-            // span the screen. The songs below use the whole width.
+            // The top of the page keeps the width of a phone on a wide screen, so that its title
+            // stays under the cover and its buttons do not span the screen. The songs below use the
+            // whole width.
             item {
                 Column(
                     Modifier.fillMaxWidth().wrapContentWidth().widthIn(
@@ -1142,7 +1149,8 @@ fun DetailScreen(
                 item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
             }
             state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
-            // Every row has its place in the list. The songs of a playlist or a mix come from many albums, so each shows its cover as well.
+            // Every row has its place in the list. The songs of a playlist or a mix come from many
+            // albums, so each shows its cover as well.
             val covers = release.type != ReleaseType.ALBUM
             itemsIndexed(state.detailTracks, key = { index, track ->
                 "$index:${track.id}"
@@ -1173,7 +1181,10 @@ fun DetailScreen(
     }
 }
 
-/** Opens the TIDAL sign-in in the browser. The answer returns to the app through its address, and a failure shows as a message. */
+/**
+ * Opens the TIDAL sign-in in the browser. The answer returns to the app through its address, and a
+ * failure shows as a message.
+ */
 @UnstableApi
 fun startLogin(context: android.content.Context, vm: MainViewModel) {
     try {
@@ -1191,7 +1202,9 @@ fun startLogin(context: android.content.Context, vm: MainViewModel) {
     }
 }
 
-/** The first Android version on which the visualizer was checked to receive the audio of the player. */
+/**
+ * The first Android version on which the visualizer was checked to receive the audio of the player.
+ */
 const val VISUALIZER_API = 30
 
 @UnstableApi
@@ -1253,7 +1266,8 @@ fun SettingsScreen(
                 }
             )
         }
-        // These settings change how TIDAL is streamed and downloaded, so they appear once an account is connected.
+        // These settings change how TIDAL is streamed and downloaded, so they appear once an
+        // account is connected.
         if (state.signedIn) {
             item { SectionTitle(stringResource(R.string.settings_tidal)) }
             item {
@@ -1336,7 +1350,8 @@ fun SettingsScreen(
                     }
                 )
             }
-            // A plain row, like the Theme row. A tap asks first, so that nobody changes where downloads go by accident.
+            // A plain row, like the Theme row. A tap asks first, so that nobody changes where
+            // downloads go by accident.
             item {
                 SettingRow(
                     OpenTuneIcons.Folder,

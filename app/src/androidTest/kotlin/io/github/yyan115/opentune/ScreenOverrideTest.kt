@@ -7,10 +7,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 
-/** A test that changes the screen leaves the screen of the run behind, not the screen that the device was built with. */
+/**
+ * A test that changes the screen leaves the screen of the run behind, not the screen that the
+ * device was built with.
+ */
 @RunWith(AndroidJUnit4::class)
 class ScreenOverrideTest {
-    /** Runs [body] with the screen that a run would set, and puts back what the device had before this test. */
+    /**
+     * Runs [body] with the screen that a run would set, and puts back what the device had before
+     * this test.
+     */
     private fun withTheScreenOfARun(size: String?, density: String?, body: () -> Unit) {
         val real = ScreenOverride.read()
         try {

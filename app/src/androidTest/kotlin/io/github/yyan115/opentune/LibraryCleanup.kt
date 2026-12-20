@@ -5,8 +5,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
 
 /**
- * Takes out of the library what a test put into it, so that the next test finds the library as this one found it.
- * The device tests share one app, and a song that stays behind shows twice in a list of a later test.
+ * Takes out of the library what a test put into it, so that the next test finds the library as this
+ * one found it. The device tests share one app, and a song that stays behind shows twice in a list
+ * of a later test.
  */
 @UnstableApi
 class LibraryCleanup : ExternalResource() {

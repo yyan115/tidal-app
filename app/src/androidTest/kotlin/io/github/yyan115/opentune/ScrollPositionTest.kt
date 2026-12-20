@@ -20,8 +20,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A list keeps its place when the listener opens an item and comes back. Without an account the listener sees one list, On device,
- * and the lists of Home, Search and Library are held in the same way.
+ * A list keeps its place when the listener opens an item and comes back. Without an account the
+ * listener sees one list, On device, and the lists of Home, Search and Library are held in the same
+ * way.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

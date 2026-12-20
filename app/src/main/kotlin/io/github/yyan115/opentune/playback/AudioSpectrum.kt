@@ -21,7 +21,10 @@ object AudioSpectrum {
     @Volatile var sampleRate = 44_100
         private set
 
-    /** The tap does nothing while this is off, so that the visualizer costs nothing when nobody looks at it. */
+    /**
+     * The tap does nothing while this is off, so that the visualizer costs nothing when nobody
+     * looks at it.
+     */
     @Volatile var enabled = false
 
     internal fun write(sample: Float, rate: Int) {
@@ -31,7 +34,10 @@ object AudioSpectrum {
         written = index + 1
     }
 
-    /** Copies the latest [Spectrum.SIZE] samples into [into]. Returns false when fewer samples have arrived. */
+    /**
+     * Copies the latest [Spectrum.SIZE] samples into [into]. Returns false when fewer samples have
+     * arrived.
+     */
     fun latest(into: FloatArray): Boolean {
         val end = written
         if (end < Spectrum.SIZE) return false
@@ -44,7 +50,10 @@ object AudioSpectrum {
         written = 0
     }
 
-    /** The format that the tap was last configured for, for reports of a visualizer that stays empty. */
+    /**
+     * The format that the tap was last configured for, for reports of a visualizer that stays
+     * empty.
+     */
     @Volatile var configuration = "never configured"
         internal set
 
@@ -57,8 +66,9 @@ object AudioSpectrum {
 }
 
 /**
- * Lets [AudioSpectrum] see the audio on its way to the output. The samples of all channels are averaged,
- * and a rate above 48 kHz is brought down by whole steps, so that the analysis covers the same span of time at every rate.
+ * Lets [AudioSpectrum] see the audio on its way to the output. The samples of all channels are
+ * averaged, and a rate above 48 kHz is brought down by whole steps, so that the analysis covers the
+ * same span of time at every rate.
  */
 @UnstableApi
 class SpectrumTap {
@@ -69,7 +79,10 @@ class SpectrumTap {
     private var sum = 0f
     private var count = 0
 
-    /** Sets the format of the audio that follows. A format that the tap cannot read, such as compressed audio sent on to a receiver, turns it off. */
+    /**
+     * Sets the format of the audio that follows. A format that the tap cannot read, such as
+     * compressed audio sent on to a receiver, turns it off.
+     */
     fun configure(format: Format) {
         val readable =
             format.sampleMimeType == MimeTypes.AUDIO_RAW && format.pcmEncoding in SUPPORTED &&

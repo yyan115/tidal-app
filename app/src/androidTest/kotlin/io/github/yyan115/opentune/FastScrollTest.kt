@@ -34,8 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The scrollbar of a long list: none on a short list, shown while the list scrolls and gone 1.5 s after, a thumb that moves the list with a bubble
- * that names where it stands, and a slider for a screen reader.
+ * The scrollbar of a long list: none on a short list, shown while the list scrolls and gone 1.5 s
+ * after, a thumb that moves the list with a bubble that names where it stands, and a slider for a
+ * screen reader.
  */
 @RunWith(AndroidJUnit4::class)
 class FastScrollTest {
@@ -93,7 +94,8 @@ class FastScrollTest {
         list(500)
         compose.onNodeWithTag("list").performTouchInput { swipeUp() }
         compose.waitUntil(3_000) { thumbShown() }
-        // The swipe moves the list further on a taller screen, so the list goes back to its top and the thumb starts there on every screen.
+        // The swipe moves the list further on a taller screen, so the list goes back to its top and
+        // the thumb starts there on every screen.
         compose.runOnIdle { kotlinx.coroutines.runBlocking { state.scrollToItem(0) } }
         compose.waitUntil(3_000) { thumbShown() && state.firstVisibleItemIndex == 0 }
         val height = compose.onNodeWithTag("fast-scroll").fetchSemanticsNode().size.height.toFloat()
@@ -120,11 +122,13 @@ class FastScrollTest {
             listOf("Part ${middle / 100}"),
             texts
         )
-        // The name can be read: its line has room in the bubble, and the bubble lies on the screen beside the thumb, not under it.
+        // The name can be read: its line has room in the bubble, and the bubble lies on the screen
+        // beside the thumb, not under it.
         val name = compose.onNode(hasText("Part ${middle / 100}"), useUnmergedTree = true)
         val layouts = mutableListOf<TextLayoutResult>()
         name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        // The flag of an overflow of the width is set whenever the width is not limited, so the width is compared with what the text needs.
+        // The flag of an overflow of the width is set whenever the width is not limited, so the
+        // width is compared with what the text needs.
         val layout = layouts.single()
         val needed = kotlin.math.ceil(layout.multiParagraph.maxIntrinsicWidth).toInt()
         assertTrue(

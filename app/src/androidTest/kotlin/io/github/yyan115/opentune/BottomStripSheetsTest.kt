@@ -27,7 +27,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** With the three-button navigation, the strip behind the buttons has no band of another colour behind a sheet or a pop-up either. */
+/**
+ * With the three-button navigation, the strip behind the buttons has no band of another colour
+ * behind a sheet or a pop-up either.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BottomStripSheetsTest {
@@ -94,7 +97,10 @@ class BottomStripSheetsTest {
         }
     }
 
-    /** Back, once the window that was in front has gone, so that it reaches the sheet. A sheet can leave nothing outside it to tap. */
+    /**
+     * Back, once the window that was in front has gone, so that it reaches the sheet. A sheet can
+     * leave nothing outside it to tap.
+     */
     private fun back() {
         compose.waitForIdle()
         Thread.sleep(700)

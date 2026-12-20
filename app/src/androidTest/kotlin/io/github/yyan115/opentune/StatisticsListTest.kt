@@ -31,7 +31,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The listening statistics show every track and every artist, in two lists, and a long name never reaches the number of plays. */
+/**
+ * The listening statistics show every track and every artist, in two lists, and a long name never
+ * reaches the number of plays.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class StatisticsListTest {

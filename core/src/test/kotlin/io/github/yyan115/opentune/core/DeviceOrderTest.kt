@@ -3,7 +3,10 @@ package io.github.yyan115.opentune.core
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The Album and Artist sorts of the songs on the device: discs in order, songs in their order on the disc, albums of the same name apart. */
+/**
+ * The Album and Artist sorts of the songs on the device: discs in order, songs in their order on
+ * the disc, albums of the same name apart.
+ */
 class DeviceOrderTest {
     private fun song(
         title: String,

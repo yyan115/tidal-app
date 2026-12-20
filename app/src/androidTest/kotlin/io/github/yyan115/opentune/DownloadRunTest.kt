@@ -29,9 +29,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * One job of Android works through the queue, one song at a time and in order, and it follows the listener: a cancelled song makes room for the next
- * one, offline mode and the switch for mobile data count from the next song on, and a song that is added at any moment is downloaded. The jobs run
- * in the real WorkManager, and the service is a fake one on the device.
+ * One job of Android works through the queue, one song at a time and in order, and it follows the
+ * listener: a cancelled song makes room for the next one, offline mode and the switch for mobile
+ * data count from the next song on, and a song that is added at any moment is downloaded. The jobs
+ * run in the real WorkManager, and the service is a fake one on the device.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -115,7 +116,8 @@ class DownloadRunTest {
     }
 
     @Test fun aSongThatIsAddedAtAnyMomentIsDownloaded() {
-        // The songs come one by one, some while the job runs and some in the moment in which it ends.
+        // The songs come one by one, some while the job runs and some in the moment in which it
+        // ends.
         songs.forEachIndexed { index, song ->
             app.downloads.add(listOf(song))
             Thread.sleep(index * 60L)
@@ -193,7 +195,8 @@ class DownloadRunTest {
 
     @Test fun theDownloadsThatWaitInAnEarlierVersionMoveIntoTheQueueInTheirOrder() {
         app.settings.update { it.copy(offline = true) }
-        // The jobs of version 0.8.4: one for each song, with the song in its data and its place as a tag. They wait for an idle device, which a device in a test is not.
+        // The jobs of version 0.8.4: one for each song, with the song in its data and its place as
+        // a tag. They wait for an idle device, which a device in a test is not.
         val waiting = Constraints.Builder().setRequiresDeviceIdle(true).build()
         fun job(song: Track, order: Long, constraints: Constraints) =
             OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(

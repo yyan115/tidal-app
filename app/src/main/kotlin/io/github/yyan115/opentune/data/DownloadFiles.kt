@@ -14,20 +14,30 @@ import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** The folder that the listener picked for downloads cannot be written to. It may have been removed, or the access to it may have been withdrawn. */
+/**
+ * The folder that the listener picked for downloads cannot be written to. It may have been removed,
+ * or the access to it may have been withdrawn.
+ */
 class DownloadFolderUnavailableException(cause: Throwable? = null) :
     IOException("The download folder is not available.", cause)
 
 /**
- * Keeps a finished download as one audio file in the Music/OpenTune folder, where every file manager and music player sees it.
- * Android lets an app add its own audio files to the music folder without a permission.
+ * Keeps a finished download as one audio file in the Music/OpenTune folder, where every file
+ * manager and music player sees it. Android lets an app add its own audio files to the music folder
+ * without a permission.
  */
 @UnstableApi
 class DownloadFiles(private val app: OpenTuneApp) {
-    /** A file that was written. [key] is the key of the same file as a folder scan would find it, so that a scan can leave it out. */
+    /**
+     * A file that was written. [key] is the key of the same file as a folder scan would find it, so
+     * that a scan can leave it out.
+     */
     data class Stored(val uri: Uri, val key: String)
 
-    /** Creates the file, lets [write] fill it and returns where it lies. A failure removes the part that was written. */
+    /**
+     * Creates the file, lets [write] fill it and returns where it lies. A failure removes the part
+     * that was written.
+     */
     suspend fun create(name: String, mime: String, write: suspend (OutputStream) -> Unit): Stored =
         withContext(Dispatchers.IO) {
             val folder = app.settings.state.value.downloadFolder
@@ -74,7 +84,8 @@ class DownloadFiles(private val app: OpenTuneApp) {
         } catch (error: IllegalArgumentException) {
             throw DownloadFolderUnavailableException(error)
         }
-        // The provider adds a number to a name that is taken, and its own key is read from the address that it returns.
+        // The provider adds a number to a name that is taken, and its own key is read from the
+        // address that it returns.
         val uri = try {
             DocumentsContract.createDocument(resolver, parent, mime, name)
         } catch (error: Exception) {
@@ -137,7 +148,8 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 null,
                 null
             )
-            // The system adds a number to a name that is taken, so the name that was kept is read back.
+            // The system adds a number to a name that is taken, so the name that was kept is read
+            // back.
             val kept = resolver.query(
                 uri,
                 arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
@@ -159,7 +171,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
         }
     }
 
-    /** Removes the file. Returns false when Android does not let the app remove it, as with a file of an earlier install. */
+    /**
+     * Removes the file. Returns false when Android does not let the app remove it, as with a file
+     * of an earlier install.
+     */
     fun delete(uri: Uri): Boolean = withDownloadFile(uri, missing = true) {
         if (uri.scheme == "file") {
             File(uri.path.orEmpty()).let { !it.exists() || (ours(it) && it.delete()) }
@@ -170,7 +185,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
         }
     }
 
-    /** Only the download folder and the private folder of earlier versions hold files that the app may remove. */
+    /**
+     * Only the download folder and the private folder of earlier versions hold files that the app
+     * may remove.
+     */
     private fun ours(file: File): Boolean {
         val path = file.canonicalPath
         return listOf(
@@ -182,7 +200,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
         ).any { path.startsWith(it.canonicalPath + "/") }
     }
 
-    /** Whether the file can be read now. A file that the listener removed, or that a new install cannot open, cannot. */
+    /**
+     * Whether the file can be read now. A file that the listener removed, or that a new install
+     * cannot open, cannot.
+     */
     fun readable(uri: Uri): Boolean = withDownloadFile(uri, missing = false) {
         if (uri.scheme == "file") {
             File(uri.path.orEmpty()).canRead()
@@ -192,8 +213,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
     }
 
     /**
-     * Runs [action] on a download file. A file that Android does not let the app touch gives false, and a file that is gone gives [missing]. Both are
-     * written down, as a download that is gone or locked is what a listener reports.
+     * Runs [action] on a download file. A file that Android does not let the app touch gives false,
+     * and a file that is gone gives [missing]. Both are written down, as a download that is gone or
+     * locked is what a listener reports.
      */
     private fun withDownloadFile(uri: Uri, missing: Boolean, action: () -> Boolean): Boolean = try {
         action()
@@ -213,7 +235,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
     companion object {
         const val FOLDER = "Music/OpenTune"
 
-        /** The key that a folder scan gives to a file of the download folder on the main storage. */
+        /**
+         * The key that a folder scan gives to a file of the download folder on the main storage.
+         */
         fun keyOf(fileName: String) =
             "com.android.externalstorage.documents|primary:$FOLDER/$fileName"
     }

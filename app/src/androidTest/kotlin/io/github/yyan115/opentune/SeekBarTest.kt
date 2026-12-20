@@ -26,14 +26,19 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The dot of the seek bar sits on the middle of its line, wherever the dot is, in every theme and at every size of the screen and of the text. */
+/**
+ * The dot of the seek bar sits on the middle of its line, wherever the dot is, in every theme and
+ * at every size of the screen and of the text.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SeekBarTest {
     @get:Rule val compose = createComposeRule()
     private val position = MutableStateFlow(0L)
 
-    /** The dot and the line are placed on whole pixels, so their middles can differ by one pixel. */
+    /**
+     * The dot and the line are placed on whole pixels, so their middles can differ by one pixel.
+     */
     private val pixelTolerance = 1f
 
     private fun show(themeId: String = "dark") {

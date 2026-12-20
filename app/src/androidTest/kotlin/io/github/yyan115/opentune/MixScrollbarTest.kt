@@ -23,7 +23,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A mix or an artist radio that opens from Home is a long list of songs like a playlist, so it has the same scrollbar and the same rows. */
+/**
+ * A mix or an artist radio that opens from Home is a long list of songs like a playlist, so it has
+ * the same scrollbar and the same rows.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class MixScrollbarTest {
@@ -85,8 +88,9 @@ class MixScrollbarTest {
             .config[SemanticsProperties.Text]
             .single().text.toInt()
         assertTrue("The bubble names a song in the middle of the list: $place", place in 25..60)
-        // The bubble names the first row that can be read: its middle lies below the top of the list, and less than the height of a row below it. The
-        // list keeps rows that it does not show, so only rows on the screen are looked at.
+        // The bubble names the first row that can be read: its middle lies below the top of the
+        // list, and less than the height of a row below it. The list keeps rows that it does not
+        // show, so only rows on the screen are looked at.
         val top = compose.onNodeWithTag("page-list").fetchSemanticsNode().boundsInRoot.top
         fun middle(number: Int) = compose.onAllNodes(
             hasText("%02d".format(number)),

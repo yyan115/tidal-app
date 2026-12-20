@@ -25,7 +25,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The credits sheet has the same height while it loads, when it has nothing to show, when it fails and when it lists credits. */
+/**
+ * The credits sheet has the same height while it loads, when it has nothing to show, when it fails
+ * and when it lists credits.
+ */
 @RunWith(AndroidJUnit4::class)
 class CreditsSheetTest {
     @get:Rule val compose = createComposeRule()

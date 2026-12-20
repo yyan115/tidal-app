@@ -43,7 +43,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The queue sheet has the same height for a short queue, a long queue and an empty one, and its status text is not drawn like an action. */
+/**
+ * The queue sheet has the same height for a short queue, a long queue and an empty one, and its
+ * status text is not drawn like an action.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class QueueSheetTest {
@@ -104,7 +107,8 @@ class QueueSheetTest {
     }
 
     private fun closeQueue() {
-        // Back, because the sheet can reach to the top of the screen, which leaves nothing outside it to tap.
+        // Back, because the sheet can reach to the top of the screen, which leaves nothing outside
+        // it to tap.
         InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
             android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
         )
@@ -119,7 +123,10 @@ class QueueSheetTest {
         it.boundsInRoot.height
     }
 
-    /** The height between the status bar and the navigation bar, which three buttons make taller than a gesture handle does. */
+    /**
+     * The height between the status bar and the navigation bar, which three buttons make taller
+     * than a gesture handle does.
+     */
     private fun usableHeight(): Float {
         val bars = ViewCompat.getRootWindowInsets(
             compose.activity.window.decorView
@@ -198,7 +205,8 @@ class QueueSheetTest {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
         }
         openQueue(30)
-        // The list starts at the song that plays, far below the first one, and the buttons are still there.
+        // The list starts at the song that plays, far below the first one, and the buttons are
+        // still there.
         compose.onNodeWithText("Clear").assertIsDisplayed()
         compose.onNodeWithText("Save as playlist").assertIsDisplayed()
         compose.onNodeWithTag("queue-list").performScrollToNode(hasText("Sheet Song 30"))
@@ -242,7 +250,8 @@ class QueueSheetTest {
             ignoreCase = true
         ).assertCountEquals(0)
         compose.onAllNodesWithText("Up next", ignoreCase = true).assertCountEquals(0)
-        // What the listener added still plays before the rest of the list, so it comes first in the list.
+        // What the listener added still plays before the rest of the list, so it comes first in the
+        // list.
         val order = model.state.value.playback.queue.map { it.title }
         assertEquals(
             listOf("Sheet Song 1", "Sheet Song 11", "Sheet Song 12", "Sheet Song 2"),
@@ -278,7 +287,8 @@ class QueueSheetTest {
             moveBy(androidx.compose.ui.geometry.Offset(width * 0.25f, 0f))
         }
         compose.waitForIdle()
-        // Every row has a cross behind it, so the one that belongs to this row is the one at the height of the row.
+        // Every row has a cross behind it, so the one that belongs to this row is the one at the
+        // height of the row.
         val toTheRight = compose.onAllNodesWithTag(
             "queue-remove-icon",
             useUnmergedTree = true

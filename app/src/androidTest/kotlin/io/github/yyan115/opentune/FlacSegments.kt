@@ -3,7 +3,10 @@ package io.github.yyan115.opentune
 import androidx.test.platform.app.InstrumentationRegistry
 import java.nio.ByteBuffer
 
-/** The FLAC file of the tests, cut into the files of a DASH stream: an initialisation file and two segments. */
+/**
+ * The FLAC file of the tests, cut into the files of a DASH stream: an initialisation file and two
+ * segments.
+ */
 class FlacSegments(asset: String = "night-walk.flac") {
     /** The audio frames of the FLAC file, without its metadata. */
     val frames: ByteArray
@@ -15,7 +18,8 @@ class FlacSegments(asset: String = "night-walk.flac") {
         val flac = InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use {
             it.readBytes()
         }
-        // "fLaC", then metadata blocks that end with one that carries the last-block flag, then the frames.
+        // "fLaC", then metadata blocks that end with one that carries the last-block flag, then the
+        // frames.
         var position = 4
         var last = false
         while (!last) {

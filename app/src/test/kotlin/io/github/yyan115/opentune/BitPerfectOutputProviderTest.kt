@@ -18,9 +18,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 /**
- * The order in which an output on a bit-perfect connection opens: Android reopens the connection to a DAC when the app asks for a format while one
- * of its outputs still plays there, and an output that opens during that reopen can stand still. So the outputs of earlier songs are released
- * first, then the format is asked for and read back, then the output opens. A refusal never turns into playback through the mixer of Android.
+ * The order in which an output on a bit-perfect connection opens: Android reopens the connection to
+ * a DAC when the app asks for a format while one of its outputs still plays there, and an output
+ * that opens during that reopen can stand still. So the outputs of earlier songs are released
+ * first, then the format is asked for and read back, then the output opens. A refusal never turns
+ * into playback through the mixer of Android.
  */
 @UnstableApi
 class BitPerfectOutputProviderTest {
@@ -28,7 +30,9 @@ class BitPerfectOutputProviderTest {
     private val dac = Dac(3, "DAC")
     private val events = mutableListOf<String>()
 
-    /** Until this moment of [System.nanoTime] an output of an earlier song is still being released. */
+    /**
+     * Until this moment of [System.nanoTime] an output of an earlier song is still being released.
+     */
     @Volatile private var releasingUntil = 0L
     private fun releasing() = System.nanoTime() < releasingUntil
     private var opens = 0

@@ -45,8 +45,8 @@ private val FontPages = mapOf(
 )
 
 /**
- * Reads the components from the table of `THIRD_PARTY_NOTICES.txt`: the component, a link to its project and its licence.
- * OpenTune comes first, with its own licence.
+ * Reads the components from the table of `THIRD_PARTY_NOTICES.txt`: the component, a link to its
+ * project and its licence. OpenTune comes first, with its own licence.
  */
 fun licenceEntries(notices: String, appName: String): List<LicenceEntry> {
     val link = Regex("\\[([^]]+)]\\(([^)]+)\\)")
@@ -77,7 +77,9 @@ fun licenceEntries(notices: String, appName: String): List<LicenceEntry> {
 fun licenceAsset(context: Context, file: String): String =
     context.assets.open("licenses/$file").bufferedReader().use { it.readText() }
 
-/** The components that OpenTune ships, each with its licence. A row opens the text of the licence. */
+/**
+ * The components that OpenTune ships, each with its licence. A row opens the text of the licence.
+ */
 @Composable
 fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
     val context = LocalContext.current

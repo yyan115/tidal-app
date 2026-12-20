@@ -47,7 +47,10 @@ class TidalClient(
     val signedIn get() = sessions.read() != null
     val accountId get() = sessions.read()?.userId.orEmpty()
 
-    /** Called after a request of this client changed a list of the library, so that the app can tell its own changes from changes made elsewhere. */
+    /**
+     * Called after a request of this client changed a list of the library, so that the app can tell
+     * its own changes from changes made elsewhere.
+     */
     @Volatile var onLibraryWritten: ((LibraryList) -> Unit)? = null
 
     fun beginPkce(): PkceLogin {
@@ -202,13 +205,17 @@ class TidalClient(
         )
     }
 
-    /** One page of a list, with the number of items in the whole list, or -1 when the service does not give it. */
+    /**
+     * One page of a list, with the number of items in the whole list, or -1 when the service does
+     * not give it.
+     */
     private class Page<T>(val items: List<T>, val total: Int)
 
     private fun <T> page(value: JSONObject, read: (JSONObject) -> T) =
         Page(JsonCodec.items(value).map(read), value.optInt("totalNumberOfItems", -1))
 
-    // A saved track keeps the time it was saved, which names the parts of the list in the order of that time.
+    // A saved track keeps the time it was saved, which names the parts of the list in the order of
+    // that time.
     private suspend fun favoritesPage(offset: Int): Page<Track> {
         val value = request(
             "users/${userId()}/favorites/tracks",
@@ -270,10 +277,11 @@ class TidalClient(
     suspend fun allTracks(release: Release): List<Track> = allPages { tracksPage(release, it) }
 
     /**
-     * One item of each list of the library, to see whether the library changed elsewhere. Each answer is a few hundred bytes, and the lists are not loaded.
-     * The first playlist carries the time of its last change, so that a rename or an edit of that playlist in another app counts too. A change of another
-     * playlist shows when the number of playlists changes, or when the listener refreshes the library by hand.
-     * [lists] limits the probe to some lists.
+     * One item of each list of the library, to see whether the library changed elsewhere. Each
+     * answer is a few hundred bytes, and the lists are not loaded. The first playlist carries the
+     * time of its last change, so that a rename or an edit of that playlist in another app counts
+     * too. A change of another playlist shows when the number of playlists changes, or when the
+     * listener refreshes the library by hand. [lists] limits the probe to some lists.
      */
     suspend fun probeLibrary(
         lists: Set<LibraryList> = LibraryList.entries.toSet()
@@ -320,11 +328,14 @@ class TidalClient(
     suspend fun allPlaylists(): List<Release> = allPages(50, Release::id, ::playlistsPage)
 
     /**
-     * Reads a list page after page. A page can hold fewer items than were asked for, because the service leaves out items that are not available.
-     * The end of the list is therefore told by the count that the service gives. Without a count, a page that is not full is the last one.
-     * An item that is added to the list while it loads moves every later item down by one, so the last item of a page comes again on the next page.
-     * [key] names an item, and an item that came before is left out, because a list on the screen is keyed by it and a repeat would stop the app.
-     * A playlist may hold the same track twice, so the lists of tracks of a release are loaded without a key.
+     * Reads a list page after page. A page can hold fewer items than were asked for, because the
+     * service leaves out items that are not available. The end of the list is therefore told by the
+     * count that the service gives. Without a count, a page that is not full is the last one. An
+     * item that is added to the list while it loads moves every later item down by one, so the last
+     * item of a page comes again on the next page. [key] names an item, and an item that came
+     * before is left out, because a list on the screen is keyed by it and a repeat would stop the
+     * app. A playlist may hold the same track twice, so the lists of tracks of a release are loaded
+     * without a key.
      */
     private suspend fun <T> allPages(
         pageSize: Int = 100,
@@ -346,7 +357,8 @@ class TidalClient(
             } else {
                 next.items.size < pageSize
             }
-            // A wrong count would ask for pages without end, so a long row of pages with nothing new ends the list as well, and so does a length that no list of TIDAL has.
+            // A wrong count would ask for pages without end, so a long row of pages with nothing
+            // new ends the list as well, and so does a length that no list of TIDAL has.
             if (last || empty == MAX_EMPTY_PAGES || offset / pageSize >= MAX_PAGES - 1) {
                 return result
             }
@@ -371,13 +383,15 @@ class TidalClient(
                 )
             )
         )
-        // Lossy audio in answer to a lossless request means a wrong sign-in, when the song offers lossless. A song that is not offered in lossless
-        // quality, such as an uploaded one, has only lossy audio to play, and that is what it gets.
+        // Lossy audio in answer to a lossless request means a wrong sign-in, when the song offers
+        // lossless. A song that is not offered in lossless quality, such as an uploaded one, has
+        // only lossy audio to play, and that is what it gets.
         if (quality in setOf(AudioQuality.LOSSLESS, AudioQuality.HI_RES_LOSSLESS) &&
             !stream.codec.equals("flac", ignoreCase = true) &&
             !stream.codec.equals("alac", ignoreCase = true)
         ) {
-            // When the answer about the song cannot be read, the song counts as offered, and the failure of that answer goes with the message.
+            // When the answer about the song cannot be read, the song counts as offered, and the
+            // failure of that answer goes with the message.
             val offered = try {
                 offersLossless(id)
             } catch (error: kotlinx.coroutines.CancellationException) {
@@ -398,8 +412,9 @@ class TidalClient(
     )
 
     /**
-     * Whether TIDAL offers the song in lossless quality, by the best quality that it names and by its quality tags. An answer that says nothing
-     * about quality counts as offered, so that a lossy answer is never played without a reason that can be shown.
+     * Whether TIDAL offers the song in lossless quality, by the best quality that it names and by
+     * its quality tags. An answer that says nothing about quality counts as offered, so that a
+     * lossy answer is never played without a reason that can be shown.
      */
     private suspend fun offersLossless(id: String): Boolean {
         val song = request("tracks/$id")
@@ -436,7 +451,10 @@ class TidalClient(
     suspend fun addToPlaylist(playlistId: String, trackId: String) =
         addToPlaylist(playlistId, listOf(trackId))
 
-    /** Adds tracks to the end of a playlist. A track that the playlist holds already is skipped, and so is a track that is no longer available. */
+    /**
+     * Adds tracks to the end of a playlist. A track that the playlist holds already is skipped, and
+     * so is a track that is no longer available.
+     */
     suspend fun addToPlaylist(playlistId: String, trackIds: List<String>) {
         require(trackIds.none(::isDeviceId)) {
             "Local files cannot be uploaded to TIDAL playlists."
@@ -483,7 +501,10 @@ class TidalClient(
         request("playlists/$playlistId/items/$index", method = "DELETE", match = etag)
     }
 
-    /** Moves the track at [from] to position [to]. The track is checked first so a playlist that changed elsewhere is not edited by mistake. */
+    /**
+     * Moves the track at [from] to position [to]. The track is checked first so a playlist that
+     * changed elsewhere is not edited by mistake.
+     */
     suspend fun moveInPlaylist(playlistId: String, from: Int, to: Int, expectedTrackId: String) {
         request("playlists/$playlistId")
         val etag = etags["playlists/$playlistId"]
@@ -585,7 +606,10 @@ class TidalClient(
         request("playlists/$id", method = "DELETE")
     }
 
-    /** Saves or removes a playlist that someone else made, such as an editorial playlist. Playlists of the listener need no saving. */
+    /**
+     * Saves or removes a playlist that someone else made, such as an editorial playlist. Playlists
+     * of the listener need no saving.
+     */
     suspend fun setPlaylistFavorite(id: String, favorite: Boolean) {
         if (favorite) {
             request(
@@ -778,7 +802,8 @@ class TidalClient(
                 )
             }
         } catch (error: OAuthException) {
-            // TIDAL refused the app and not the session. The listener stays signed in, so that a new version can restore access.
+            // TIDAL refused the app and not the session. The listener stays signed in, so that a
+            // new version can restore access.
             if (error.code in setOf("invalid_client", "unauthorized_client")) {
                 throw ServiceException(
                     401,
@@ -846,7 +871,8 @@ class TidalClient(
             if (generation.get() != requestGeneration) {
                 throw kotlinx.coroutines.CancellationException("Account changed")
             }
-            // A track that was removed answers with 401 and a sub status that says so. A new sign-in does not bring it back.
+            // A track that was removed answers with 401 and a sub status that says so. A new
+            // sign-in does not bring it back.
             if (result.first == 401 && unavailableAsset(result.second)) {
                 throw ServiceException(
                     404,
@@ -898,7 +924,8 @@ class TidalClient(
             val json = try {
                 JSONObject(response.body.string())
             } catch (error: Exception) {
-                // The message of a JSON failure can quote the answer, which can hold sign-in values, so the cause names only the kind of the failure.
+                // The message of a JSON failure can quote the answer, which can hold sign-in
+                // values, so the cause names only the kind of the failure.
                 throw ServiceException(
                     response.code,
                     "TIDAL rejected this sign-in request. Start a new sign-in and try again.",
@@ -932,7 +959,10 @@ class TidalClient(
         country = previous?.country ?: "US"
     )
 
-    /** The sub statuses 4004 and 4005 of TIDAL mean that the asset of a track is missing or not ready. */
+    /**
+     * The sub statuses 4004 and 4005 of TIDAL mean that the asset of a track is missing or not
+     * ready.
+     */
     //noinspection SilentRunCatching: an answer that is no JSON has no sub status, and the 401 that holds it is passed on as it is
     private fun unavailableAsset(body: String): Boolean = runCatching {
         JSONObject(body).optInt("subStatus") in

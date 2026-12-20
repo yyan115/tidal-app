@@ -10,8 +10,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Asks GitHub for the releases of the app and reports the newest one when it is later than the installed version. A check that gets no usable
- * answer goes to [failed] with what is known of it.
+ * Asks GitHub for the releases of the app and reports the newest one when it is later than the
+ * installed version. A check that gets no usable answer goes to [failed] with what is known of it.
  */
 class UpdateChecker(
     private val http: OkHttpClient,

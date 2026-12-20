@@ -26,8 +26,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The list of presets shows four entries and part of the fifth, so that the listener sees that the list scrolls.
- * This holds on a small and on a large screen and at every size of the text, because the height of the list follows the height of an entry.
+ * The list of presets shows four entries and part of the fifth, so that the listener sees that the
+ * list scrolls. This holds on a small and on a large screen and at every size of the text, because
+ * the height of the list follows the height of an entry.
  */
 @RunWith(AndroidJUnit4::class)
 class EqualizerSheetTest {
@@ -48,16 +49,19 @@ class EqualizerSheetTest {
         }
         compose.onNode(hasText("Custom") and hasClickAction()).performClick()
         compose.waitForIdle()
-        // The first entry is "Flat", and the presets of the device follow it. The text of an entry is in the middle of its row, so an entry that
-        // is cut off by a few pixels shows no text at all. The fifth entry has to show a good part of its text, and not all of it.
-        // The texts of the entries in the menu, top to bottom. The bounds of a text that is clipped are the part that shows, and are empty when nothing shows.
+        // The first entry is "Flat", and the presets of the device follow it. The text of an entry
+        // is in the middle of its row, so an entry that is cut off by a few pixels shows no text at
+        // all. The fifth entry has to show a good part of its text, and not all of it. The texts of
+        // the entries in the menu, top to bottom. The bounds of a text that is clipped are the part
+        // that shows, and are empty when nothing shows.
         val menu = compose.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
         fun texts(node: SemanticsNode): List<SemanticsNode> =
             (if (node.config.contains(SemanticsProperties.Text)) listOf(node) else emptyList()) +
                 node.children.flatMap(::texts)
         val boxes = texts(menu).map { it.boundsInRoot }
-        // The window of the menu is as high as the room that the screen leaves for it. When that is less than four and a half entries and the space around them,
-        // the screen cuts the menu and says nothing about the height of the list.
+        // The window of the menu is as high as the room that the screen leaves for it. When that is
+        // less than four and a half entries and the space around them, the screen cuts the menu and
+        // says nothing about the height of the list.
         val pitch = boxes[1].top - boxes[0].top
         assumeTrue(
             "The screen leaves room for four and a half entries",
@@ -74,7 +78,10 @@ class EqualizerSheetTest {
         )
     }
 
-    /** The labels of the bands show whole in one line, and the sliders start and end at the same place in every row. */
+    /**
+     * The labels of the bands show whole in one line, and the sliders start and end at the same
+     * place in every row.
+     */
     private fun checkLabels(density: Float, fontScale: Float) {
         assumeTrue("This device has no equalizer", EqualizerInfo.read {} != null)
         compose.setContent {
@@ -118,7 +125,10 @@ class EqualizerSheetTest {
 
     @Test fun labelsFitWithTheLargestTextOnASmallScreen() = checkLabels(1.5f, 2f)
 
-    /** The menu opens below the field in its first frames and stays there. It does not open above the field and then move. */
+    /**
+     * The menu opens below the field in its first frames and stays there. It does not open above
+     * the field and then move.
+     */
     @Test fun theMenuOpensBelowTheFieldAtOnceTheFirstTime() {
         assumeTrue(
             "This device has no equalizer with enough presets",

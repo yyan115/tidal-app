@@ -34,8 +34,9 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
- * A song for which Android has no bit-perfect format of the USB DAC, from the real player to the message on the screen. The DAC is one of the test,
- * which offers 48 and 96 kHz and no 44.1 kHz, as the one of a listener on an Oppo phone does.
+ * A song for which Android has no bit-perfect format of the USB DAC, from the real player to the
+ * message on the screen. The DAC is one of the test, which offers 48 and 96 kHz and no 44.1 kHz, as
+ * the one of a listener on an Oppo phone does.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -49,14 +50,18 @@ class BitPerfectUnavailableTest {
         override fun offered(dac: Dac) =
             listOf(DacFormat(48_000, 16, 12), DacFormat(96_000, 24, 12))
 
-        // The test plays no song that this device takes, because an emulator has no such output to open.
+        // The test plays no song that this device takes, because an emulator has no such output to
+        // open.
         override fun prefer(dac: Dac, format: DacFormat) = false
         override fun preferred(dac: Dac): DacFormat? = null
         override fun clear(dac: Dac) = Unit
     }
     private val dac = FakeDac()
 
-    /** The service reads what Android offers when it starts, so the device is there before the screen connects to it. */
+    /**
+     * The service reads what Android offers when it starts, so the device is there before the
+     * screen connects to it.
+     */
     @get:Rule(order = -2)
     val device = object : ExternalResource() {
         private val app

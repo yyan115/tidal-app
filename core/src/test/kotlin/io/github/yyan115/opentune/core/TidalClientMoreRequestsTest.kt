@@ -12,7 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** The requests of the functions that the other request tests do not reach: pages, more items of a module, radio, followed artists, artist albums and video. */
+/**
+ * The requests of the functions that the other request tests do not reach: pages, more items of a
+ * module, radio, followed artists, artist albums and video.
+ */
 class TidalClientMoreRequestsTest {
     private class Memory(var value: Session?) : SessionStore {
         override fun read() = value
@@ -93,7 +96,8 @@ class TidalClientMoreRequestsTest {
 
     @Test fun followedArtistsAreLoadedByPageAndNeverListedTwice() = runBlocking {
         val first = items(*(1..100).map(::artist).toTypedArray())
-        // The second page repeats the artist that moved down when another artist was followed in the meantime.
+        // The second page repeats the artist that moved down when another artist was followed in
+        // the meantime.
         server.enqueue(
             MockResponse().setBody(JSONObject(first).put("totalNumberOfItems", 102).toString())
         )

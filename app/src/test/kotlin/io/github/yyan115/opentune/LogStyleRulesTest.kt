@@ -7,15 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The lines of the debug log read like the log of an app: short, factual and in one style, a subject and then the details after a colon. A line
- * about a song names the song first, so its words never hold the song. These rules read every line that the code writes.
+ * The lines of the debug log read like the log of an app: short, factual and in one style, a
+ * subject and then the details after a colon. A line about a song names the song first, so its
+ * words never hold the song. These rules read every line that the code writes.
  */
 class LogStyleRulesTest {
     private val sources = File("src/main/kotlin").walkTopDown().filter {
         it.extension == "kt"
     }.toList()
 
-    /** Calls that write a line: the words of the line are the first text in the call. The call may be broken over lines. */
+    /**
+     * Calls that write a line: the words of the line are the first text in the call. The call may
+     * be broken over lines.
+     */
     private val call = Regex(
         """(?:debugLog\??\s*\.\s*add|log\s*\.\s*add|log\(\)\s*\.\s*add|\bnote|\badd)\s*\(\s*""" +
             """(?:[A-Za-z.]*Category\.\w+,\s*|PLAYER,\s*|QUEUE,\s*|AUDIO,\s*|track,\s*)?""" +

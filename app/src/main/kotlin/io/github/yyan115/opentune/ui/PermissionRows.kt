@@ -45,10 +45,12 @@ import io.github.yyan115.opentune.data.openOrLog
 fun hasOptionalPermissions() = Permissions.notificationsApply() || AppLinks.applies()
 
 /**
- * The permissions that the listener may allow: notifications from Android 13 and the links of TIDAL from Android 12. An app cannot turn a
- * permission off by itself, so the button of an allowed one opens the page of Android where the listener does.
+ * The permissions that the listener may allow: notifications from Android 13 and the links of TIDAL
+ * from Android 12. An app cannot turn a permission off by itself, so the button of an allowed one
+ * opens the page of Android where the listener does.
  *
- * [openPage] opens a page of Android and [tidalHolds] tells whether TIDAL's app has the links. The tests replace both.
+ * [openPage] opens a page of Android and [tidalHolds] tells whether TIDAL's app has the links. The
+ * tests replace both.
  */
 @Composable
 fun OptionalPermissions(
@@ -69,7 +71,8 @@ fun OptionalPermissions(
     // The listener changes these on pages of Android, so they are read again on the way back.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         refresh++
-        // Back from the page of TIDAL. Android lets this app have the links only after TIDAL gave them up, and then its own page follows.
+        // Back from the page of TIDAL. Android lets this app have the links only after TIDAL gave
+        // them up, and then its own page follows.
         if (sentToTidal && Build.VERSION.SDK_INT >= 31) {
             sentToTidal = false
             if (!tidalHolds(context) && !AppLinks.allowed(context)) {
@@ -87,7 +90,8 @@ fun OptionalPermissions(
     val request =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             refresh++
-            // After two refusals Android shows no question any more, and only its own page allows the permission.
+            // After two refusals Android shows no question any more, and only its own page allows
+            // the permission.
             if (!granted && Build.VERSION.SDK_INT >= 33 &&
                 context.activity()?.shouldShowRequestPermissionRationale(
                     Manifest.permission.POST_NOTIFICATIONS
@@ -179,7 +183,10 @@ private fun PermissionButton(allowed: Boolean, tag: String, onClick: () -> Unit)
     }
 }
 
-/** A row of a permission. The action sits at the end of the row, and under the text when the text is large, so that the title keeps its width. */
+/**
+ * A row of a permission. The action sits at the end of the row, and under the text when the text is
+ * large, so that the title keeps its width.
+ */
 @Composable
 fun PermissionRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,

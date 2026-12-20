@@ -50,7 +50,10 @@ class LogCleanerTest {
         )
     }
 
-    /** The forms in which the storage of Android names a file by its place on a volume, and a value that a JSON reader quotes. */
+    /**
+     * The forms in which the storage of Android names a file by its place on a volume, and a value
+     * that a JSON reader quotes.
+     */
     @Test fun theNamesInMessagesOfTheStorageAndOfJsonAreRemoved() {
         val lines = listOf(
             "java.io.FileNotFoundException (Missing file for primary:Music/Secret Folder/The Artist - The Title.flac at /storage/emulated/0/Music/Secret Folder/The Artist - The Title.flac)",

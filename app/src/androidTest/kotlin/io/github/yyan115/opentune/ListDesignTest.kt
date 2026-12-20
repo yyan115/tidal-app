@@ -57,8 +57,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Where the small controls of a list stand. The sort button, the actions on the title of a list and the menu buttons of its rows form one column.
- * The AI tag stands after the title, in a row and in the full player, and nothing else of a marked song moves.
+ * Where the small controls of a list stand. The sort button, the actions on the title of a list and
+ * the menu buttons of its rows form one column. The AI tag stands after the title, in a row and in
+ * the full player, and nothing else of a marked song moves.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -192,7 +193,9 @@ class ListDesignTest {
     private fun firstCharacter(title: SemanticsNode) =
         layoutOf(title).getBoundingBox(0).translate(title.boundsInRoot.topLeft)
 
-    /** The tag [name] stands on the first line of the title [text], directly before its first word. */
+    /**
+     * The tag [name] stands on the first line of the title [text], directly before its first word.
+     */
     private fun assertTheTagStandsBefore(text: String, name: String = "ai-tag") {
         val title = words(text)
         val tag = tag(name)

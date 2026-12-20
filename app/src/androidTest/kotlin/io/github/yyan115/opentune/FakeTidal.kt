@@ -18,11 +18,13 @@ import org.junit.runner.Description
 import org.junit.runners.model.Statement
 
 /**
- * A fake TIDAL on the device, with a library that the test can change. The app talks to it through the real client, so the view model of the app runs its
- * real code: the first load, the look for changes, the hearts and the way back from a failure. The tests of a library with a real account cannot run in the
- * CI, and this is the part of the app that they were the only ones to run.
+ * A fake TIDAL on the device, with a library that the test can change. The app talks to it through
+ * the real client, so the view model of the app runs its real code: the first load, the look for
+ * changes, the hearts and the way back from a failure. The tests of a library with a real account
+ * cannot run in the CI, and this is the part of the app that they were the only ones to run.
  *
- * It keeps saved tracks, albums, followed artists and playlists as lists of numbers, newest first, and it answers the lists page by page as TIDAL does.
+ * It keeps saved tracks, albums, followed artists and playlists as lists of numbers, newest first,
+ * and it answers the lists page by page as TIDAL does.
  */
 class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     private val server = MockWebServer()
@@ -31,12 +33,18 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val artists = CopyOnWriteArrayList<Int>()
     val playlists = CopyOnWriteArrayList<String>()
 
-    /** Every request that arrived, as `METHOD path?query`. [logs] says which ones a test of many requests keeps. */
+    /**
+     * Every request that arrived, as `METHOD path?query`. [logs] says which ones a test of many
+     * requests keeps.
+     */
     val log = CopyOnWriteArrayList<String>()
 
     @Volatile var logs: (path: String) -> Boolean = { true }
 
-    /** The bodies of the requests that carry a form, in the order of arrival, as `path` to form text. */
+    /**
+     * The bodies of the requests that carry a form, in the order of arrival, as `path` to form
+     * text.
+     */
     val forms = CopyOnWriteArrayList<Pair<String, String>>()
 
     // The answers for radio, mixes and top tracks, and the tracks among them that TIDAL marks as
@@ -47,14 +55,22 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     val radio = CopyOnWriteArrayList<Int>()
     val marked = CopyOnWriteArrayList<Int>()
 
-    /** Playlist folders: the folder ids with their names, and the folder that holds each playlist. A playlist without an entry is at the top level. */
+    /**
+     * Playlist folders: the folder ids with their names, and the folder that holds each playlist. A
+     * playlist without an entry is at the top level.
+     */
     val folders = java.util.concurrent.ConcurrentHashMap<String, String>()
     val folderOf = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** What the next token request answers: null for a good answer, or the OAuth error code such as invalid_grant. */
+    /**
+     * What the next token request answers: null for a good answer, or the OAuth error code such as
+     * invalid_grant.
+     */
     @Volatile var tokenError: String? = null
 
-    /** A status for the next requests of a path, such as 503. A path that holds the text is refused. */
+    /**
+     * A status for the next requests of a path, such as 503. A path that holds the text is refused.
+     */
     @Volatile var refuse: Pair<String, Int>? = null
 
     /** How long a request of a path that holds the text waits for its answer, in milliseconds. */
@@ -63,21 +79,32 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     /** The requests that wait for their answer now. */
     val waiting = java.util.concurrent.atomic.AtomicInteger()
 
-    /** The DASH manifest that answers the request for the stream of a track, and the files of the stream, which are served under [audioAddress]. */
+    /**
+     * The DASH manifest that answers the request for the stream of a track, and the files of the
+     * stream, which are served under [audioAddress].
+     */
     @Volatile var manifest: String? = null
     val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
-    /** The files of the stream whose answers break off in the middle, with the number of answers that break off. */
+    /**
+     * The files of the stream whose answers break off in the middle, with the number of answers
+     * that break off.
+     */
     val breaks = java.util.concurrent.ConcurrentHashMap<String, Int>()
     val audioAddress get() = server.url("/audio/").toString()
 
-    /** The answers for pages, such as pages/for_you, and for the rows of pages, by path and offset. A path without an answer is not found. */
+    /**
+     * The answers for pages, such as pages/for_you, and for the rows of pages, by path and offset.
+     * A path without an answer is not found.
+     */
     @Volatile var pages: (path: String, offset: Int) -> String? = { _, _ -> null }
 
     val userId = "9"
 
-    // Every item is a copy of an item of a real answer of the service, with its own id and title. So the app reads the fields that TIDAL really sends,
-    // and a field that the app needs but the fake lacks cannot hide. The real answers are in the fixtures of the core module, and LiveContractTest keeps them true.
+    // Every item is a copy of an item of a real answer of the service, with its own id and title.
+    // So the app reads the fields that TIDAL really sends, and a field that the app needs but the
+    // fake lacks cannot hide. The real answers are in the fixtures of the core module, and
+    // LiveContractTest keeps them true.
     private object Real {
         private fun asset(name: String) = JSONObject(
             InstrumentationRegistry.getInstrumentation().context.assets.open(
@@ -145,7 +172,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val url = request.requestUrl!!
             val path = url.encodedPath.removePrefix("/v1/").removePrefix("/v2/")
-            // The server keeps every request until somebody takes it. A test of thousands of songs would fill the memory of the app with them.
+            // The server keeps every request until somebody takes it. A test of thousands of songs
+            // would fill the memory of the app with them.
             server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (logs(path)) log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
             slow?.let { (part, wait) ->
@@ -388,18 +416,27 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         if (id !in list) list.add(0, id)
     }
 
-    /** The requests that the library asked for since [mark] of the log, without the answers of one item that look for changes. */
+    /**
+     * The requests that the library asked for since [mark] of the log, without the answers of one
+     * item that look for changes.
+     */
     fun since(mark: Int) = log.drop(mark)
 
     private val probe = Regex("[?&]limit=1(&|$)")
 
-    /** The requests among [requests] that load a list of the library page by page. A look for changes asks for one item and is not one of them. */
+    /**
+     * The requests among [requests] that load a list of the library page by page. A look for
+     * changes asks for one item and is not one of them.
+     */
     fun fullLoads(requests: List<String>) = requests.filter {
         it.startsWith("GET users/$userId/") && !probe.containsMatchIn(it) &&
             it.contains("/favorites/")
     }
 
-    /** Puts the fake in place for the app while the test runs and puts the client of the app back after it. */
+    /**
+     * Puts the fake in place for the app while the test runs and puts the client of the app back
+     * after it.
+     */
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
             val app = InstrumentationRegistry.getInstrumentation()

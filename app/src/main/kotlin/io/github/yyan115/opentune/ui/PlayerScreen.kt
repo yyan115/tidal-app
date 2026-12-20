@@ -70,7 +70,10 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.formatDuration
 import kotlinx.coroutines.launch
 
-/** A row of the queue. The id is the identity of the row while it is dragged, because a track can stand in the queue more than once. */
+/**
+ * A row of the queue. The id is the identity of the row while it is dragged, because a track can
+ * stand in the queue more than once.
+ */
 private class QueueEntry(val uid: Long, val track: Track)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +92,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // The sheet shows its own copy while a row is dragged. The player gets one move when the row is dropped.
+    // The sheet shows its own copy while a row is dragged. The player gets one move when the row is
+    // dropped.
     LaunchedEffect(queue, dragged) {
         if (dragged == null && entries.map { it.track.id } != queue.map { it.id }) {
             entries.clear()
@@ -102,7 +106,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         dragOffset += delta
         val items = listState.layoutInfo.visibleItemsInfo
         val item = items.firstOrNull { it.key == uid } ?: return
-        // A move changes the layout one frame later. Until the rows stand where the list says, their positions would give a wrong target.
+        // A move changes the layout one frame later. Until the rows stand where the list says,
+        // their positions would give a wrong target.
         val shown = items.map { it.key }.filterIsInstance<Long>()
         if (shown != entries.map { it.uid }.filter { it in shown }) return
         val centre = item.offset + dragOffset + item.size / 2f
@@ -123,7 +128,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         dragOffset += item.offset - target.offset
     }
 
-    // A row moves when a row above it leaves, so the place of a row is looked up at the moment it is removed.
+    // A row moves when a row above it leaves, so the place of a row is looked up at the moment it
+    // is removed.
     fun removeRow(uid: Long) {
         val at = entries.indexOfFirst { it.uid == uid }
         if (at >= 0) {
@@ -139,10 +145,12 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         dragStart = -1
         dragOffset = 0f
     }
-    // The sheet opens full, and a drag down closes it. A sheet that opens at part of the screen read a drag as a move to a position it did not have.
+    // The sheet opens full, and a drag down closes it. A sheet that opens at part of the screen
+    // read a drag as a move to a position it did not have.
     AppSheet(onDismissRequest = onClose) {
-        // The sheet always has its full height, so that it does not grow and shrink with the queue, and an empty queue has the same sheet as a long one.
-        // The title and the tools stay where they are, and only the songs scroll.
+        // The sheet always has its full height, so that it does not grow and shrink with the queue,
+        // and an empty queue has the same sheet as a long one. The title and the tools stay where
+        // they are, and only the songs scroll.
         Column(
             Modifier.fillMaxWidth().fillMaxHeight().navigationBarsPadding().testTag("queue-sheet")
         ) {
@@ -170,7 +178,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                             Modifier.padding(end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // A status is drawn in the colour of secondary text, because the colour of an action tells the listener that it can be pressed.
+                            // A status is drawn in the colour of secondary text, because the colour
+                            // of an action tells the listener that it can be pressed.
                             Icon(
                                 OpenTuneIcons.Shuffle,
                                 null,
@@ -227,7 +236,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                     translationY = dragOffset
                                 }
                             },
-                            // The cross sits on the side that the row uncovers, whichever way the row moves.
+                            // The cross sits on the side that the row uncovers, whichever way the
+                            // row moves.
                             backgroundContent = {
                                 Box(
                                     Modifier.fillMaxSize().background(

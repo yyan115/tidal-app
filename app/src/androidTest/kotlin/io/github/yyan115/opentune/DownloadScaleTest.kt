@@ -21,12 +21,15 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 /**
- * The same download of a whole page at the size of an album and at the size of a library of ten thousand songs. Every song goes through the real
- * queue, the real job and the screen of the queue, from a fake service on the device into the download folder. The queue may cost the same memory for
- * each song whatever its length: a design that reads the whole queue at every change costs more for each song the longer the queue is.
+ * The same download of a whole page at the size of an album and at the size of a library of ten
+ * thousand songs. Every song goes through the real queue, the real job and the screen of the queue,
+ * from a fake service on the device into the download folder. The queue may cost the same memory
+ * for each song whatever its length: a design that reads the whole queue at every change costs more
+ * for each song the longer the queue is.
  *
- * Every check queues all the sizes and downloads the first songs. The runner argument `scaleSongs` names the sizes of which every song is downloaded,
- * such as `500,1000`. The nightly run names all of them, and the largest one takes most of an hour.
+ * Every check queues all the sizes and downloads the first songs. The runner argument `scaleSongs`
+ * names the sizes of which every song is downloaded, such as `500,1000`. The nightly run names all
+ * of them, and the largest one takes most of an hour.
  */
 @UnstableApi
 @RunWith(Parameterized::class)
@@ -39,7 +42,10 @@ class DownloadScaleTest(private val size: Int) {
         /** What the app may keep in memory for the queue, on top of what it holds before. */
         private const val MAX_GROWTH_MB = 24
 
-        /** What the app may allocate in kilobytes for a song that it downloads, with the fake service of the test, and for a song that it queues. */
+        /**
+         * What the app may allocate in kilobytes for a song that it downloads, with the fake
+         * service of the test, and for a song that it queues.
+         */
         private const val MAX_TRANSFER_KB = 8_192
         private const val MAX_QUEUED_KB = 32
     }
@@ -97,7 +103,10 @@ class DownloadScaleTest(private val size: Int) {
     }
     private fun allocated() = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
 
-    /** Opens the page of the queue, downloads the list and follows it until [until] songs were asked for. Then [check] runs while the screen is open. */
+    /**
+     * Opens the page of the queue, downloads the list and follows it until [until] songs were asked
+     * for. Then [check] runs while the screen is open.
+     */
     private fun download(until: Int, check: () -> Unit) {
         val intent = Intent(app, MainActivity::class.java).setAction(
             Intent.ACTION_MAIN

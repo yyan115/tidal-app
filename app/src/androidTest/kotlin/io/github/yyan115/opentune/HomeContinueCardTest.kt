@@ -31,8 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The card "Continue listening" of Home shows the last track that may play. While the listener does not allow AI content, a track that TIDAL marks
- * as AI-generated is passed over, and a listener whose last tracks are all marked has no card and still sees the list of what they played.
+ * The card "Continue listening" of Home shows the last track that may play. While the listener does
+ * not allow AI content, a track that TIDAL marks as AI-generated is passed over, and a listener
+ * whose last tracks are all marked has no card and still sees the list of what they played.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -95,8 +96,9 @@ class HomeContinueCardTest {
     }
 
     /**
-     * The cover of the card at a screen of [width] by [height] dp, as shares of the width and the height of the screen. The override reaches a
-     * size by changing the density, so the cover is measured against the screen in pixels, not converted to dp.
+     * The cover of the card at a screen of [width] by [height] dp, as shares of the width and the
+     * height of the screen. The override reaches a size by changing the density, so the cover is
+     * measured against the screen in pixels, not converted to dp.
      */
     private fun cover(width: Int, height: Int): Pair<Float, Float> {
         compose.runOnIdle { screen.value = androidx.compose.ui.unit.DpSize(width.dp, height.dp) }
@@ -146,7 +148,8 @@ class HomeContinueCardTest {
     @Test fun theCardPassesOverAMarkedTrackWhileAiContentIsNotAllowed() {
         show(played(marked = setOf(1)), aiAllowed = false)
         compose.onNodeWithText(card).assertExists()
-        // The second track is on the card, and the marked one is the first row of the list of what was played, greyed out.
+        // The second track is on the card, and the marked one is the first row of the list of what
+        // was played, greyed out.
         compose.onAllNodesWithText("Home song 2").assertCountEquals(1)
         compose.onNodeWithText("Recently played").assertExists()
         compose.onAllNodesWithText("Home song 1").onFirst().assertExists()

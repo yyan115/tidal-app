@@ -11,8 +11,9 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Used by scripts/check_outside_events.sh, which causes what no test inside the app can: commands of another app, headphones and the network.
- * "seed" puts the audio files of the folder outside-songs into the library and passes the first screens.
+ * Used by scripts/check_outside_events.sh, which causes what no test inside the app can: commands
+ * of another app, headphones and the network. "seed" puts the audio files of the folder
+ * outside-songs into the library and passes the first screens.
  */
 @UnstableApi
 class OutsideCheckReceiver : BroadcastReceiver() {

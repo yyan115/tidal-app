@@ -18,12 +18,16 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Reads audio files from the device into the library. A file is known by its document, so it is never stored twice. */
+/**
+ * Reads audio files from the device into the library. A file is known by its document, so it is
+ * never stored twice.
+ */
 class LocalImporter(private val context: Context, private val library: LibraryStore) {
     /**
-     * Adds a file, or reads it again when it changed. [modified] and [size] come from the document provider.
-     * [cover] is a picture in the folder of the file. It stands in for artwork that the file does not carry.
-     * A file that the listener [direct]ly added stays in the library when the folder that holds it is removed.
+     * Adds a file, or reads it again when it changed. [modified] and [size] come from the document
+     * provider. [cover] is a picture in the folder of the file. It stands in for artwork that the
+     * file does not carry. A file that the listener [direct]ly added stays in the library when the
+     * folder that holds it is removed.
      */
     suspend fun import(
         uri: Uri,
@@ -33,8 +37,9 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         direct: Boolean = false
     ): Track = withContext(Dispatchers.IO) {
         val key = DocumentKey.of(uri.toString())
-        // A file that a download became is a track already. Every route, a folder scan and a file that the listener adds by hand, returns that track
-        // and adds nothing, so the same song is never listed twice.
+        // A file that a download became is a track already. Every route, a folder scan and a file
+        // that the listener adds by hand, returns that track and adds nothing, so the same song is
+        // never listed twice.
         library.downloadTrackIdFor(key)?.let { id ->
             library.get(id)?.let { return@withContext it }
         }
@@ -109,7 +114,10 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         }
     }
 
-    /** The codec, the bit depth, the sample rate and the bit rate of a file. A value that the file does not tell stays empty. */
+    /**
+     * The codec, the bit depth, the sample rate and the bit rate of a file. A value that the file
+     * does not tell stays empty.
+     */
     private fun readFormat(
         uri: Uri,
         retriever: MediaMetadataRetriever,
@@ -190,7 +198,10 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
     }.getOrNull()
         ?: ByteArray(0)
 
-    /** Stores a picture that sits inside a file. The name comes from the picture, so the files of one album share one copy. */
+    /**
+     * Stores a picture that sits inside a file. The name comes from the picture, so the files of
+     * one album share one copy.
+     */
     private fun storeEmbeddedCover(bytes: ByteArray): String {
         val name = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
             "%02x".format(it)
@@ -202,7 +213,10 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         return Uri.fromFile(file).toString()
     }
 
-    /** Copies a cover picture next to the artwork of other files. Files of one folder share one copy. */
+    /**
+     * Copies a cover picture next to the artwork of other files. Files of one folder share one
+     * copy.
+     */
     private fun copyCover(cover: Uri): String? = runCatching {
         val directory = File(context.filesDir, "artwork").apply { mkdirs() }
         val name = MessageDigest.getInstance(
@@ -223,7 +237,10 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
     }.getOrNull()
 
     companion object {
-        /** Raise this when the importer reads more from a file, so that the next scan reads every file again. 2 reads the disc and the album artist. */
+        /**
+         * Raise this when the importer reads more from a file, so that the next scan reads every
+         * file again. 2 reads the disc and the album artist.
+         */
         const val VERSION = 2
         private const val MAX_COVER_BYTES = 8 * 1024 * 1024
         private val LOSSLESS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WavPack")

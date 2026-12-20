@@ -17,7 +17,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A change of the download folder is announced in Settings. It is never announced on the permissions page, however often the folder is changed there. */
+/**
+ * A change of the download folder is announced in Settings. It is never announced on the
+ * permissions page, however often the folder is changed there.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class FolderMessageTest {

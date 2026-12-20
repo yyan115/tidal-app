@@ -66,14 +66,20 @@ import io.github.yyan115.opentune.ui.WelcomeScreen
 import io.github.yyan115.opentune.ui.licenceAsset
 import io.github.yyan115.opentune.ui.licenceEntries
 
-/** One screen in one state. [screen] is the name of the composable, and [state] says which state of it this is. */
+/**
+ * One screen in one state. [screen] is the name of the composable, and [state] says which state of
+ * it this is.
+ */
 class ScreenCase(
     val screen: String,
     val state: String,
     val content: @Composable (MainViewModel) -> Unit
 )
 
-/** The songs and lists that the screens show. Names are long on purpose, so that a line that is too long for a small screen shows. */
+/**
+ * The songs and lists that the screens show. Names are long on purpose, so that a line that is too
+ * long for a small screen shows.
+ */
 object Fixtures {
     fun track(i: Int, onDevice: Boolean = false, file: Boolean = false) = Track(
         if (file) "local:fx-$i" else "fx$i",
@@ -191,7 +197,8 @@ object ScreenCatalog {
                 content = { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) }
             )
         )
-        // Every second song and album carries the mark of TIDAL for AI-generated music: with the tag alone, and greyed out while AI content is not allowed.
+        // Every second song and album carries the mark of TIDAL for AI-generated music: with the
+        // tag alone, and greyed out while AI content is not allowed.
         val marked = signed.copy(
             favorites = songs.mapIndexed { index, song ->
                 song.copy(ai = index % 2 == 0, explicit = index % 4 == 0)
@@ -338,7 +345,8 @@ object ScreenCatalog {
                 }
             )
         }
-        // A phone that failed the check of the 24-bit output says so in the sheet, and the line must fit on every screen.
+        // A phone that failed the check of the 24-bit output says so in the sheet, and the line
+        // must fit on every screen.
         add(
             ScreenCase("SourceDetailsSheet", "24-bit not supported") { vm ->
                 val before = androidx.compose.runtime.remember { OutputPolicy.state }
@@ -448,7 +456,8 @@ object ScreenCatalog {
                 )
             }
         )
-        // The rows of a page of TIDAL: a mix with every state of its list, and the preview of an artist.
+        // The rows of a page of TIDAL: a mix with every state of its list, and the preview of an
+        // artist.
         add(
             ScreenCase("PageScreen", "mix with more songs to load") { vm ->
                 PageCase(
@@ -487,7 +496,8 @@ object ScreenCatalog {
             }
         )
         add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
-        // The log is read before the page is drawn, as the clock of a test can go on, after work in the background, on that background thread.
+        // The log is read before the page is drawn, as the clock of a test can go on, after work in
+        // the background, on that background thread.
         add(
             ScreenCase("DebugLogPage", "of this device") {
                 val app = LocalContext.current.applicationContext as OpenTuneApp
@@ -562,7 +572,8 @@ object ScreenCatalog {
                 AvoidRepeatsPage(AppState(settings = Settings(welcomeDone = true)), vm)
             }
         )
-        // The page sits under the top bar of the app. The case gives it the space of the status bar, so that the clock of the emulator does not draw over its first row.
+        // The page sits under the top bar of the app. The case gives it the space of the status
+        // bar, so that the clock of the emulator does not draw over its first row.
         add(
             ScreenCase("StatisticsPage", "default") { vm ->
                 androidx.compose.foundation.layout.Box(

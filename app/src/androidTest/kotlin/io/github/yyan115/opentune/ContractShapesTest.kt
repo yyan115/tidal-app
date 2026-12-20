@@ -7,7 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The comparison that LiveContractTest uses, with answers made up here, so that it runs everywhere. */
+/**
+ * The comparison that LiveContractTest uses, with answers made up here, so that it runs everywhere.
+ */
 @RunWith(AndroidJUnit4::class)
 class ContractShapesTest {
     private fun compare(expected: String, actual: String) =

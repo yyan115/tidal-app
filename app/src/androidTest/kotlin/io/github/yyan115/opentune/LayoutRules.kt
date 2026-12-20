@@ -10,8 +10,9 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.text.TextLayoutResult
 
 /**
- * Rules that every screen keeps in every state and on every phone setting. They read what is on the screen and know nothing of which screen it is,
- * so a screen that is added later is held to them as well.
+ * Rules that every screen keeps in every state and on every phone setting. They read what is on the
+ * screen and know nothing of which screen it is, so a screen that is added later is held to them as
+ * well.
  */
 object LayoutRules {
     private fun placed(node: SemanticsNode) =
@@ -35,8 +36,9 @@ object LayoutRules {
     }
 
     /**
-     * How much two texts cover each other. A tag stands before the first word of a title, so it lies within the box of the title, in the indent of its
-     * first line. It is held against the words of the other text instead of against its box.
+     * How much two texts cover each other. A tag stands before the first word of a title, so it
+     * lies within the box of the title, in the indent of its first line. It is held against the
+     * words of the other text instead of against its box.
      */
     private fun covered(a: SemanticsNode, b: SemanticsNode): Float {
         val tag = listOf(a, b).firstOrNull {
@@ -57,7 +59,8 @@ object LayoutRules {
         val results = ArrayList<TextLayoutResult>()
         node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.firstOrNull() ?: return listOf(node.boundsInRoot)
-        // The ends of a line are those of its first and its last character, as the left edge of an indented line is not that of its words.
+        // The ends of a line are those of its first and its last character, as the left edge of an
+        // indented line is not that of its words.
         return (0 until layout.lineCount).map { line ->
             val start = layout.getLineStart(line)
             val end = (layout.getLineEnd(line, visibleEnd = true) - 1).coerceAtLeast(start)
@@ -72,12 +75,16 @@ object LayoutRules {
         }
     }
 
-    /** What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen, controls on top of each other and controls with no name. */
+    /**
+     * What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen,
+     * controls on top of each other and controls with no name.
+     */
     fun problems(compose: ComposeTestRule): List<String> {
         compose.waitForIdle()
         val found = mutableListOf<String>()
         val unmerged = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
-        // A screen that is shown in a box smaller than the window is judged by its box, and a sheet or a pop-up by its own window.
+        // A screen that is shown in a box smaller than the window is judged by its box, and a sheet
+        // or a pop-up by its own window.
         val box = compose.onAllNodes(
             androidx.compose.ui.test.hasTestTag("matrix-screen"),
             useUnmergedTree = true
@@ -101,7 +108,8 @@ object LayoutRules {
                 }
             }
             val screen = if (rootIndex == 0 && box != null) box else root.boundsInRoot
-            // A text that is cut by the edge of the screen has its centre inside or outside of it, so only whether it touches the screen counts.
+            // A text that is cut by the edge of the screen has its centre inside or outside of it,
+            // so only whether it touches the screen counts.
             for (text in Readability.texts(root).filter {
                 it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty && textOf(it).isNotBlank() &&
                     !scrollsSideways(it)
@@ -115,7 +123,8 @@ object LayoutRules {
                 }
             }
         }
-        // The controls are read in the merged tree, where a button holds the text and the description of what is in it.
+        // The controls are read in the merged tree, where a button holds the text and the
+        // description of what is in it.
         for (root in compose.onAllNodes(isRoot()).fetchSemanticsNodes()) {
             val controls = mutableListOf<SemanticsNode>()
             fun walk(node: SemanticsNode) {
@@ -134,12 +143,14 @@ object LayoutRules {
                     found += "a control with no name at ${control.boundsInRoot}"
                 }
             }
-            // Two controls that lie on each other are hard to hit, and the finger cannot tell which one it chose.
+            // Two controls that lie on each other are hard to hit, and the finger cannot tell which
+            // one it chose.
             for (i in controls.indices) {
                 for (j in i + 1 until controls.size) {
                     val a = controls[i]
                     val b = controls[j]
-                    // The handle of a sheet is made by the library, which puts its description and the action that closes the sheet on the same place.
+                    // The handle of a sheet is made by the library, which puts its description and
+                    // the action that closes the sheet on the same place.
                     if (describe(a) in libraryControls || describe(b) in libraryControls) continue
                     val ancestor = generateSequence(a.parent) { it.parent }.any { it.id == b.id } ||
                         generateSequence(b.parent) { it.parent }.any { it.id == a.id }

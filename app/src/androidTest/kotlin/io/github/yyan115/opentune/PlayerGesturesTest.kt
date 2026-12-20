@@ -41,7 +41,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The full player follows a finger that drags the small player up or itself down, and a swipe on the cover changes the track. */
+/**
+ * The full player follows a finger that drags the small player up or itself down, and a swipe on
+ * the cover changes the track.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlayerGesturesTest {
@@ -90,9 +93,11 @@ class PlayerGesturesTest {
         compose.onAllNodesWithContentDescription("Close player").fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * A drag of the finger from the middle of the node of [tag] by [distance] pixels, which is negative upward. With [rests], the finger stays where
-     * it is for a moment before it lifts, as it does when a listener lets go slowly. The speed of a drag is then none at the lift, whatever the
-     * timing of the injected events was. A slow emulator that stalls delivers the last events of a slow drag in a burst, which is a fast flick.
+     * A drag of the finger from the middle of the node of [tag] by [distance] pixels, which is
+     * negative upward. With [rests], the finger stays where it is for a moment before it lifts, as
+     * it does when a listener lets go slowly. The speed of a drag is then none at the lift,
+     * whatever the timing of the injected events was. A slow emulator that stalls delivers the last
+     * events of a slow drag in a burst, which is a fast flick.
      */
     private fun dragVertically(tag: String, distance: Float, millis: Long, rests: Boolean = false) {
         compose.onNodeWithTag(tag).performTouchInput {
@@ -276,7 +281,8 @@ class PlayerGesturesTest {
     @Test fun theQueueHasOneWayInAndOneIconInTheFullPlayer() {
         compose.onNodeWithTag("mini-player").performClick()
         compose.waitUntil(5_000) { playerIsOpen() }
-        // The bottom button has the count and is the only way in. The card shows the next song and is only a preview.
+        // The bottom button has the count and is the only way in. The card shows the next song and
+        // is only a preview.
         compose.onNode(hasText("Queue · 3") and hasClickAction()).assertExists()
         // A small screen leaves the card out, and where it shows it only says what plays next.
         compose.onNode(hasText("NEXT IN QUEUE") and hasClickAction()).assertDoesNotExist()

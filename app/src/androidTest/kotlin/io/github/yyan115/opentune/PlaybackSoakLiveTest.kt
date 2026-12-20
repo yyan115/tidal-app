@@ -21,7 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Opt-in playback check with a real account: a long Max-quality track must start quickly, keep a deep buffer and never stall. */
+/**
+ * Opt-in playback check with a real account: a long Max-quality track must start quickly, keep a
+ * deep buffer and never stall.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackSoakLiveTest {
@@ -36,7 +39,10 @@ class PlaybackSoakLiveTest {
     val compose = createAndroidComposeRule<MainActivity>()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
-    /** Stops the player and empties its queue, so that a test never measures music that an earlier test left playing. */
+    /**
+     * Stops the player and empties its queue, so that a test never measures music that an earlier
+     * test left playing.
+     */
     private fun silence() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val controller = onMain {
@@ -194,7 +200,10 @@ class PlaybackSoakLiveTest {
         shell("svc data $action")
     }
 
-    /** A short outage passes unheard inside the buffer. After a long one the player resumes by itself once the network returns. */
+    /**
+     * A short outage passes unheard inside the buffer. After a long one the player resumes by
+     * itself once the network returns.
+     */
     @Test fun playbackSurvivesAShortOutageAndResumesByItselfAfterALongOne() {
         compose.runOnIdle {
             model.settings {
@@ -250,7 +259,8 @@ class PlaybackSoakLiveTest {
                 "Music stopped during a 20 second outage. Before $before, after $after",
                 !interrupted && after.position - before.position >= 15_000
             )
-            // A long outage drains the buffer. The player must pick the music up again without help once the network is back.
+            // A long outage drains the buffer. The player must pick the music up again without help
+            // once the network is back.
             until("a full buffer again", 60_000) { it.playing && it.ahead >= 45_000 }
             val full = snapshot()
             network(false)

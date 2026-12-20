@@ -43,7 +43,8 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // A test that stops answering fails after four minutes with its stack, so that it does not hold the whole run until the time limit of the job.
+        // A test that stops answering fails after four minutes with its stack, so that it does not
+        // hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
         testInstrumentationRunnerArguments["listener"] =
             "io.github.yyan115.opentune.DebugLogOnFailure"
@@ -58,8 +59,8 @@ android {
             keyPassword = signingValue("KEY_PASSWORD").get()
         }
     }
-    // A preview app is built like the release app, but it has its own application ID, name and signing key,
-    // so that it installs next to the real app and never touches its data.
+    // A preview app is built like the release app, but it has its own application ID, name and
+    // signing key, so that it installs next to the real app and never touches its data.
     val previewKeyPath = signingValue("PREVIEW_KEYSTORE").orNull
     if (previewKeyPath != null) {
         signingConfigs.create("preview") {
@@ -82,7 +83,8 @@ android {
         create("preview") {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
-            // A version with a suffix is never offered as an update, and About shows that this is a preview.
+            // A version with a suffix is never offered as an update, and About shows that this is a
+            // preview.
             versionNameSuffix = "-preview"
             signingConfig =
                 signingConfigs.getByName(if (previewKeyPath != null) "preview" else "debug")
@@ -90,9 +92,11 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            // Adds the en-XA and ar-XB test languages, which mark every string that comes from a resource.
+            // Adds the en-XA and ar-XB test languages, which mark every string that comes from a
+            // resource.
             isPseudoLocalesEnabled = true
-            // Coverage of the tests slows them down, so it is a switch: ./gradlew -Pcoverage :app:createDebugCoverageReport writes the report to app/build/reports/coverage.
+            // Coverage of the tests slows them down, so it is a switch: ./gradlew -Pcoverage
+            // :app:createDebugCoverageReport writes the report to app/build/reports/coverage.
             if (providers.gradleProperty("coverage").isPresent) {
                 enableAndroidTestCoverage = true
                 enableUnitTestCoverage = true
@@ -110,12 +114,15 @@ android {
     // Test helpers that the unit tests and the device tests both use live in one folder.
     sourceSets {
         getByName("test").kotlin.directories += "src/sharedTest/kotlin"
-        // The rule tests read the sources through the helper of the core module, which does not depend on the layout of the code.
+        // The rule tests read the sources through the helper of the core module, which does not
+        // depend on the layout of the code.
         getByName("test").kotlin.directories += "../core/src/sourceText/kotlin"
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
-        // The fake TIDAL of the tests builds its answers from real answers of the service, which the tests of the core module read as well.
+        // The fake TIDAL of the tests builds its answers from real answers of the service, which
+        // the tests of the core module read as well.
         getByName("androidTest").assets.directories += "../core/src/test/resources/fixtures"
-        // The tests with damaged answers and files of the core module run on Android too, which reads JSON and addresses with code of its own.
+        // The tests with damaged answers and files of the core module run on Android too, which
+        // reads JSON and addresses with code of its own.
         getByName("androidTest").kotlin.directories += "../core/src/brokenInput/kotlin"
         getByName("androidTest").resources.directories += "../core/src/test/resources"
     }
@@ -130,7 +137,8 @@ android {
 }
 kotlin { jvmToolchain(21) }
 dependencies {
-    // The rules of this project for the code, such as that no caught error goes unlogged. Lint checks them with its own.
+    // The rules of this project for the code, such as that no caught error goes unlogged. Lint
+    // checks them with its own.
     lintChecks(project(":lint-rules"))
     implementation(project(":core"))
     implementation(platform(libs.compose.bom))

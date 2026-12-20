@@ -18,8 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Moves downloads that an earlier version kept as segments in the private storage of the app into the download folder, one tagged file for each track.
- * The segments stay until the file is written and can be read, so a track that fails to move keeps playing as before.
+ * Moves downloads that an earlier version kept as segments in the private storage of the app into
+ * the download folder, one tagged file for each track. The segments stay until the file is written
+ * and can be read, so a track that fails to move keeps playing as before.
  */
 @UnstableApi
 class DownloadMigration(private val app: OpenTuneApp) {
@@ -28,7 +29,9 @@ class DownloadMigration(private val app: OpenTuneApp) {
         it.localUri?.startsWith("opentune-offline:") == true
     }
 
-    /** Moves one download. A failure leaves the download, its segments and the library as they were. */
+    /**
+     * Moves one download. A failure leaves the download, its segments and the library as they were.
+     */
     suspend fun move(track: Track) {
         val stream = app.sources.readOffline(track.id)
         val spec = app.exporter.spec(track, stream)
@@ -54,7 +57,10 @@ class DownloadMigration(private val app: OpenTuneApp) {
         }
     }
 
-    /** Moves every pending download and returns how many moved. [onProgress] gets the number of the download in work and the total. */
+    /**
+     * Moves every pending download and returns how many moved. [onProgress] gets the number of the
+     * download in work and the total.
+     */
     suspend fun moveAll(onProgress: suspend (Int, Int) -> Unit = { _, _ -> }): Int {
         val pending = pending()
         var moved = 0

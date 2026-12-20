@@ -3,8 +3,9 @@ package io.github.yyan115.opentune.playback
 import android.content.SharedPreferences
 
 /**
- * Whether this phone may use the output for 24-bit songs. A phone that fails the check of [StreamGuard] stays on 16-bit until its system build changes,
- * because the same decoder would fail again.
+ * Whether this phone may use the output for 24-bit songs. A phone that fails the check of
+ * [StreamGuard] stays on 16-bit until its system build changes, because the same decoder would fail
+ * again.
  */
 class OutputPolicyState(private val store: Store = Store.None, private val build: String = "") {
     interface Store {
@@ -47,7 +48,9 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     }
 }
 
-/** The policy of the running app. The app replaces it, at start, with one that remembers its result. */
+/**
+ * The policy of the running app. The app replaces it, at start, with one that remembers its result.
+ */
 object OutputPolicy {
     @Volatile var state = OutputPolicyState()
 }

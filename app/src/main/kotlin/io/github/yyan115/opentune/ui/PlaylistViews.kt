@@ -46,7 +46,10 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import kotlinx.coroutines.delay
 
-/** The playlists of the listener as one list: playlists of the account, which carry no mark, and playlists made on the device, which carry the Local mark. */
+/**
+ * The playlists of the listener as one list: playlists of the account, which carry no mark, and
+ * playlists made on the device, which carry the Local mark.
+ */
 @UnstableApi
 fun playlistReleases(state: AppState, vm: MainViewModel): List<Release> =
     (state.playlists.filter(vm::canEdit) + state.localPlaylists.map(::deviceRelease)).sortedBy {
@@ -184,7 +187,10 @@ fun NewPlaylistDialog(
     )
 }
 
-/** Lists the playlists that a track can join. A file on the device can join playlists made on the device only. */
+/**
+ * Lists the playlists that a track can join. A file on the device can join playlists made on the
+ * device only.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
@@ -236,8 +242,9 @@ fun AddToPlaylistSheet(
 }
 
 /**
- * Adds tracks to a playlist without leaving it. The sheet searches TIDAL and the files on the device, and lists the saved tracks
- * while the search is empty. A track that the playlist holds shows a check.
+ * Adds tracks to a playlist without leaving it. The sheet searches TIDAL and the files on the
+ * device, and lists the saved tracks while the search is empty. A track that the playlist holds
+ * shows a check.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi

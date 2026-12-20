@@ -4,9 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The structure of a JSON answer: for every path the kinds of value that sit there. The values themselves are not part of it. Two answers have the same
- * structure when every field of the first is in the second and has a kind that the second has too. Null fits every kind, because a field that is empty
- * in one answer is often filled in another.
+ * The structure of a JSON answer: for every path the kinds of value that sit there. The values
+ * themselves are not part of it. Two answers have the same structure when every field of the first
+ * is in the second and has a kind that the second has too. Null fits every kind, because a field
+ * that is empty in one answer is often filled in another.
  */
 object ContractShapes {
     fun kinds(value: JSONObject): Map<String, Set<String>> =
@@ -32,7 +33,10 @@ object ContractShapes {
         }
     }
 
-    /** The fields that break a fake built from [expected] when the service answers [actual], and the fields that are new in [actual]. */
+    /**
+     * The fields that break a fake built from [expected] when the service answers [actual], and the
+     * fields that are new in [actual].
+     */
     fun compare(
         name: String,
         expected: JSONObject,

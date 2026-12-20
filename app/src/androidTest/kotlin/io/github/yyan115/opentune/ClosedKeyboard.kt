@@ -9,9 +9,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
 
 /**
- * Closes the keyboard after a test that types, while the screen of the test is still open. So it runs inside the rule of the screen.
- * The keyboard takes the Back key while it shows. When the screen ends before the keyboard closes, Android 16 leaves that in place for the windows
- * that open next in the same process, and the first Back key of the next test closes a keyboard that is not there.
+ * Closes the keyboard after a test that types, while the screen of the test is still open. So it
+ * runs inside the rule of the screen. The keyboard takes the Back key while it shows. When the
+ * screen ends before the keyboard closes, Android 16 leaves that in place for the windows that open
+ * next in the same process, and the first Back key of the next test closes a keyboard that is not
+ * there.
  */
 class ClosedKeyboard : ExternalResource() {
     override fun after() {
@@ -36,7 +38,8 @@ class ClosedKeyboard : ExternalResource() {
                 }
             }
             val now = System.currentTimeMillis()
-            // A keyboard that was asked for a moment ago is not shown yet, so it counts as closed once it stays away.
+            // A keyboard that was asked for a moment ago is not shown yet, so it counts as closed
+            // once it stays away.
             if (open) {
                 closedSince = 0
             } else if (closedSince == 0L) {

@@ -10,15 +10,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 
-/** A download of the queue. A [failed] one ended without a file and stays until it is cleared or tried again. [error] is the code of its reason. */
+/**
+ * A download of the queue. A [failed] one ended without a file and stays until it is cleared or
+ * tried again. [error] is the code of its reason.
+ */
 data class Download(val track: Track, val failed: Boolean = false, val error: String? = null)
 
 /** The download that runs now and how far it came. */
 data class DownloadTransfer(val trackId: String, val percent: Int)
 
 /**
- * The stored queue of downloads: the ones that wait, in the order in which they were queued, and the ones that failed. A download that is finished
- * or cancelled leaves it. No call reads the whole queue, so that a queue of thousands of songs costs as little memory as a short one.
+ * The stored queue of downloads: the ones that wait, in the order in which they were queued, and
+ * the ones that failed. A download that is finished or cancelled leaves it. No call reads the whole
+ * queue, so that a queue of thousands of songs costs as little memory as a short one.
  */
 class DownloadList(private val library: LibraryStore) {
     private val revision = MutableStateFlow(0L)
@@ -29,8 +33,8 @@ class DownloadList(private val library: LibraryStore) {
     private fun changed() = revision.update { it + 1 }
 
     /**
-     * Puts [downloads] at the end of the queue and returns how many it took. A song that waits already keeps its place, and a song whose download
-     * failed waits again at the end.
+     * Puts [downloads] at the end of the queue and returns how many it took. A song that waits
+     * already keeps its place, and a song whose download failed waits again at the end.
      */
     fun add(downloads: List<Download>): Int = downloads.chunked(CHUNK).sumOf { chunk ->
         // A long list goes in by parts, so that the rest of the app can write in between.

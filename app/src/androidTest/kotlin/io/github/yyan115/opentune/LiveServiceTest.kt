@@ -195,7 +195,8 @@ class LiveServiceTest {
                     manager.activeNetwork
                 )?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             }
-            // Reconnection also starts library sync. It must not hide the failed search or its retry action.
+            // Reconnection also starts library sync. It must not hide the failed search or its
+            // retry action.
             compose.onNodeWithTag("nav-search").performClick()
             compose.onNodeWithText("Retry").performClick()
             compose.waitUntil(30_000) { model.state.value.search.tracks.isNotEmpty() }

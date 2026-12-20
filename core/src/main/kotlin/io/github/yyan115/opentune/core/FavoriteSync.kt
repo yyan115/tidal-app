@@ -4,9 +4,10 @@ package io.github.yyan115.opentune.core
 object FavoriteSync {
     /**
      * Sends each of [changes], a track id with whether the track is saved, while [active] holds.
-     * [sent] runs after the service accepted a change, and [rejected] after it refused one for good, with the answer of the service.
-     * A refused change does not stop the changes after it. Any other failure, such as a lost connection,
-     * ends the upload with that failure, and the changes that are left wait for the next upload.
+     * [sent] runs after the service accepted a change, and [rejected] after it refused one for
+     * good, with the answer of the service. A refused change does not stop the changes after it.
+     * Any other failure, such as a lost connection, ends the upload with that failure, and the
+     * changes that are left wait for the next upload.
      */
     suspend fun upload(
         changes: Map<String, Boolean>,

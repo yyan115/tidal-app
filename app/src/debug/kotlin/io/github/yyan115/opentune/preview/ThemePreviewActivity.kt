@@ -38,7 +38,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @UnstableApi
 class ThemePreviewActivity : ComponentActivity() {
     companion object {
-        /** The names and lines of the sample music. Tests know them as data, not as interface text. */
+        /**
+         * The names and lines of the sample music. Tests know them as data, not as interface text.
+         */
         val SAMPLE_TEXT = setOf(
             "Night Walk", "Glass Rooms", "Slow Tide", "Paper Sun", "Harbour Lights",
             "Maren Vale", "Oskar Lind", "Maren Vale, Oskar Lind", "Late Hours",
@@ -164,7 +166,8 @@ class ThemePreviewActivity : ComponentActivity() {
             lyricsStatus = if (lyrics) LyricsStatus.Ready else LyricsStatus.Idle,
             lyricsTrackId = tracks[0].id
         )
-        // The bar at the side of a wide screen has no surface of its own and lies on the window, which has the colour of the theme in the app too.
+        // The bar at the side of a wide screen has no surface of its own and lies on the window,
+        // which has the colour of the theme in the app too.
         window.setBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(
                 themeFor(themeId, false).scheme.background.toArgb()

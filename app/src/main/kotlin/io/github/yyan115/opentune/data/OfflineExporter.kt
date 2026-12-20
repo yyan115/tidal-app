@@ -23,7 +23,10 @@ import kotlinx.coroutines.withContext
 
 data class ExportSpec(val fileName: String, val mimeType: String)
 
-/** Unpacks the segments of a download into one audio file, without transcoding. FLAC samples become a native FLAC file with tags. */
+/**
+ * Unpacks the segments of a download into one audio file, without transcoding. FLAC samples become
+ * a native FLAC file with tags.
+ */
 @UnstableApi
 class OfflineExporter(private val app: OpenTuneApp) {
     private companion object {
@@ -39,7 +42,10 @@ class OfflineExporter(private val app: OpenTuneApp) {
         )
     }
 
-    /** The cover of the track, for the tags of a FLAC file. A cover that cannot be fetched leaves the file without one. */
+    /**
+     * The cover of the track, for the tags of a FLAC file. A cover that cannot be fetched leaves
+     * the file without one.
+     */
     fun cover(track: Track): FlacMp4.Picture? = runCatching {
         val url = track.artwork?.takeIf { it.startsWith("https://") } ?: return null
         app.http.newBuilder().callTimeout(
@@ -65,7 +71,10 @@ class OfflineExporter(private val app: OpenTuneApp) {
         )
     }.getOrNull()
 
-    /** "Artist - Title" with the extension. Characters that a file system does not allow become underscores. */
+    /**
+     * "Artist - Title" with the extension. Characters that a file system does not allow become
+     * underscores.
+     */
     fun fileName(track: Track, extension: String): String {
         val name = "${track.artist} - ${track.title}".replace(
             Regex("[\\p{Cntrl}/\\\\:*?\"<>|]"),
@@ -74,7 +83,10 @@ class OfflineExporter(private val app: OpenTuneApp) {
         return "${name.ifBlank { app.getString(R.string.export_default_name) }}.$extension"
     }
 
-    /** Writes the audio of the download of [track] to [output], with the tags of the track and [cover] when the audio is FLAC. */
+    /**
+     * Writes the audio of the download of [track] to [output], with the tags of the track and
+     * [cover] when the audio is FLAC.
+     */
     suspend fun writeDash(
         track: Track,
         output: OutputStream,

@@ -37,20 +37,28 @@ sealed interface BitPerfectRequest {
     /** The setting is off, or no USB device plays: the output is opened as usual. */
     data object Off : BitPerfectRequest
 
-    /** Android offers no format of the device that holds a song of [songBits] at [sampleRate] unchanged. The song does not play. */
+    /**
+     * Android offers no format of the device that holds a song of [songBits] at [sampleRate]
+     * unchanged. The song does not play.
+     */
     data class Unavailable(val dac: Dac, val songBits: Int, val sampleRate: Int) : BitPerfectRequest
 
     /** Android holds [format] for [dac], and the output opens in it. */
     data class Granted(val dac: Dac, val format: DacFormat) : BitPerfectRequest
 
-    /** Android refused [format] for [dac], or did not keep it. The song does not play until the output is opened again. */
+    /**
+     * Android refused [format] for [dac], or did not keep it. The song does not play until the
+     * output is opened again.
+     */
     data class Refused(val dac: Dac, val format: DacFormat, val reason: String) : BitPerfectRequest
 }
 
 /**
- * The bit-perfect setting that the app asks of Android. Android keeps such a setting after the app is gone, until the app removes it, the device is
- * unplugged or the phone restarts. So it is removed when playback starts and ends, also one that an earlier run of the app left. Every request and
- * every answer of Android is written down through [note], and a call to Android that fails is written down with its error.
+ * The bit-perfect setting that the app asks of Android. Android keeps such a setting after the app
+ * is gone, until the app removes it, the device is unplugged or the phone restarts. So it is
+ * removed when playback starts and ends, also one that an earlier run of the app left. Every
+ * request and every answer of Android is written down through [note], and a call to Android that
+ * fails is written down with its error.
  */
 class BitPerfectControl(
     private val port: MixerPort,
@@ -68,13 +76,18 @@ class BitPerfectControl(
         fallback
     }
 
-    /** Whether an output that opens now asks for a bit-perfect connection: the setting is on and a USB device plays. */
+    /**
+     * Whether an output that opens now asks for a bit-perfect connection: the setting is on and a
+     * USB device plays.
+     */
     fun wanted(): Boolean =
         enabled() && ask("name the playing device", null) { port.playing() } != null
 
     /**
-     * Called before an output opens. Asks for the format that carries a song of [songBits] at [sampleRate] in the channels of [channelMask]
-     * unchanged, and reads back what Android holds. Leaves nothing asked when the setting is off, no device plays or the device has no such format.
+     * Called before an output opens. Asks for the format that carries a song of [songBits] at
+     * [sampleRate] in the channels of [channelMask] unchanged, and reads back what Android holds.
+     * Leaves nothing asked when the setting is off, no device plays or the device has no such
+     * format.
      */
     @Synchronized fun request(sampleRate: Int, channelMask: Int, songBits: Int): BitPerfectRequest {
         val on = enabled()
@@ -163,7 +176,10 @@ class AndroidMixerPort(
         }
     }
 
-    /** A format that Android lists for a device: its depth or encoding, its channels, its rate and whether it is bit-perfect. */
+    /**
+     * A format that Android lists for a device: its depth or encoding, its channels, its rate and
+     * whether it is bit-perfect.
+     */
     data class Listed(
         val depth: String,
         val channels: Int,

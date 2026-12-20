@@ -18,7 +18,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The small player says No connection when the connection is the reason that playback stopped, and Playback stopped for any other reason. */
+/**
+ * The small player says No connection when the connection is the reason that playback stopped, and
+ * Playback stopped for any other reason.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class NoConnectionTest {

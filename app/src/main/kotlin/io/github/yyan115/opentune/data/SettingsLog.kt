@@ -1,8 +1,9 @@
 package io.github.yyan115.opentune.data
 
 /**
- * The words for what changed between two sets of stored settings, one line for each. Every setting that is stored takes part, so a new one needs
- * nothing here. The value of a text is shown only for the texts that are choices of the app. Any other text, such as an address of a server or a
+ * The words for what changed between two sets of stored settings, one line for each. Every setting
+ * that is stored takes part, so a new one needs nothing here. The value of a text is shown only for
+ * the texts that are choices of the app. Any other text, such as an address of a server or a
  * folder, can name the listener and is only said to have changed.
  */
 object SettingsLog {

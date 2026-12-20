@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** An arrow after an action means that it opens a page. "View all" opens one, and "Clear" and "New playlist" do not. */
+/**
+ * An arrow after an action means that it opens a page. "View all" opens one, and "Clear" and "New
+ * playlist" do not.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SectionActionsTest {
@@ -44,7 +47,8 @@ class SectionActionsTest {
 
     @Test fun viewAllKeepsItsArrow() {
         open("home")
-        // On a wide screen the cover of the first card fills the screen, and the sections with "View all" start below it.
+        // On a wide screen the cover of the first card fills the screen, and the sections with
+        // "View all" start below it.
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty()
         }

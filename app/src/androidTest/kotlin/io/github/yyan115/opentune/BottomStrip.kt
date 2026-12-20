@@ -5,11 +5,15 @@ import android.graphics.Color
 import androidx.test.platform.app.InstrumentationRegistry
 
 /**
- * The strip of the screen behind the three buttons of the system. It has the colour of the screen above it and no band of another colour, whatever
- * the screen is. A band shows where the system draws a veil over the strip, or where a window does not reach the bottom edge.
+ * The strip of the screen behind the three buttons of the system. It has the colour of the screen
+ * above it and no band of another colour, whatever the screen is. A band shows where the system
+ * draws a veil over the strip, or where a window does not reach the bottom edge.
  */
 object BottomStrip {
-    /** Switches the phone to the three-button navigation, which draws a bar of its own, and returns what was set before. */
+    /**
+     * Switches the phone to the three-button navigation, which draws a bar of its own, and returns
+     * what was set before.
+     */
     fun useThreeButtons(): String {
         val before = shell("cmd overlay list android").lines().firstOrNull {
             it.startsWith("[x]") && it.contains("navbar")
@@ -32,7 +36,10 @@ object BottomStrip {
         }
     }
 
-    /** The colour that most pixels of the rows from [from] to [to] have. The icons of the buttons are few, so they do not decide. */
+    /**
+     * The colour that most pixels of the rows from [from] to [to] have. The icons of the buttons
+     * are few, so they do not decide.
+     */
     fun dominant(bitmap: Bitmap, from: Int, to: Int): Int {
         val counts = HashMap<Int, IntArray>()
         val width = bitmap.width

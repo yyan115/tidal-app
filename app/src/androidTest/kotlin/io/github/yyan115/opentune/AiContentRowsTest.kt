@@ -32,8 +32,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A song or an album that TIDAL marks as AI-generated carries a tag. While the listener does not allow AI content, it is greyed out and not
- * available: a tap tells why and plays or opens nothing, and a swipe does not queue the song.
+ * A song or an album that TIDAL marks as AI-generated carries a tag. While the listener does not
+ * allow AI content, it is greyed out and not available: a tap tells why and plays or opens nothing,
+ * and a swipe does not queue the song.
  */
 @RunWith(AndroidJUnit4::class)
 class AiContentRowsTest {

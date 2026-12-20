@@ -15,7 +15,10 @@ class ListenUploadTest {
         }
     }
 
-    /** The failures that the upload reported, as the status or kind with the number of listens that each removed. */
+    /**
+     * The failures that the upload reported, as the status or kind with the number of listens that
+     * each removed.
+     */
     private val failures = mutableListOf<Pair<String, Int>>()
 
     private fun flush(queue: Queue, answer: (Int) -> Exception?) = ListenUpload.flush(queue::next, {

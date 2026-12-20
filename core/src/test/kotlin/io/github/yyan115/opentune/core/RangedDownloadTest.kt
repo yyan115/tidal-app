@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** A file that TIDAL sends whole goes on where an interrupted try stopped, and starts over when the server or the part does not fit. */
+/**
+ * A file that TIDAL sends whole goes on where an interrupted try stopped, and starts over when the
+ * server or the part does not fit.
+ */
 class RangedDownloadTest {
     @get:Rule val folder = TemporaryFolder()
     private val server = MockWebServer()

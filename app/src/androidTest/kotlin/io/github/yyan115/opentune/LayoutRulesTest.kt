@@ -28,14 +28,18 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The rules are tested on screens that break them, because a rule that finds nothing would also pass on a screen that is fine. */
+/**
+ * The rules are tested on screens that break them, because a rule that finds nothing would also
+ * pass on a screen that is fine.
+ */
 @RunWith(AndroidJUnit4::class)
 class LayoutRulesTest {
     @get:Rule val compose = createComposeRule()
     private var density = 1f
 
     private fun problems(content: @androidx.compose.runtime.Composable () -> Unit): List<String> {
-        // The theme gives the sample texts a size. Compose reports the places of the letters of a text without a size on another scale.
+        // The theme gives the sample texts a size. Compose reports the places of the letters of a
+        // text without a size on another scale.
         compose.setContent {
             density = LocalDensity.current.density
             MaterialTheme { content() }
@@ -97,7 +101,8 @@ class LayoutRulesTest {
     }
 
     @Test fun textBeyondTheEdgeOfTheScreenIsFound() {
-        // The text starts a short way before the right edge of the screen, whatever the width of the screen is.
+        // The text starts a short way before the right edge of the screen, whatever the width of
+        // the screen is.
         val found = problems {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 Text(

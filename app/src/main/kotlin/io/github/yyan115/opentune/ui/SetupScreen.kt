@@ -30,8 +30,8 @@ import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.DownloadFolder
 
 /**
- * The page that follows the first sign-in. It lists the folder for downloads, which is required, and the optional permissions that this
- * version of Android has. Each one can be left as it is.
+ * The page that follows the first sign-in. It lists the folder for downloads, which is required,
+ * and the optional permissions that this version of Android has. Each one can be left as it is.
  */
 @Composable
 fun SetupScreen(folder: String, onFolderPicked: (Uri) -> Unit, onContinue: () -> Unit) {
@@ -40,7 +40,8 @@ fun SetupScreen(folder: String, onFolderPicked: (Uri) -> Unit, onContinue: () ->
             uri?.let(onFolderPicked)
         }
     Surface(Modifier.fillMaxSize().testTag("setup"), color = MaterialTheme.colorScheme.background) {
-        // A wide screen, such as a tablet, keeps the page in a column of the width of a phone, so that its button does not span the screen.
+        // A wide screen, such as a tablet, keeps the page in a column of the width of a phone, so
+        // that its button does not span the screen.
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier.widthIn(

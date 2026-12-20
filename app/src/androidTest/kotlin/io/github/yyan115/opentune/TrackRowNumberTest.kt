@@ -19,7 +19,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The number of a track in a numbered list is on one line, whatever its length and the size of the text. */
+/**
+ * The number of a track in a numbered list is on one line, whatever its length and the size of the
+ * text.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class TrackRowNumberTest {

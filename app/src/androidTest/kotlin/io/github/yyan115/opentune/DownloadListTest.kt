@@ -16,7 +16,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The stored queue of downloads keeps its order, holds each song once, and gives any part of itself without reading the rest. */
+/**
+ * The stored queue of downloads keeps its order, holds each song once, and gives any part of itself
+ * without reading the rest.
+ */
 @RunWith(AndroidJUnit4::class)
 class DownloadListTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext

@@ -10,9 +10,11 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
 /**
- * What the app did and why, as one timeline in a file of the app. Nothing sends it anywhere: it leaves the phone only when the listener saves or
- * shares it. Every line is cleaned of what could name the listener before it is written. A song is kept apart from the words of its line, so that
- * the listener decides whether its name is part of what they share. The newest [limit] bytes are kept.
+ * What the app did and why, as one timeline in a file of the app. Nothing sends it anywhere: it
+ * leaves the phone only when the listener saves or shares it. Every line is cleaned of what could
+ * name the listener before it is written. A song is kept apart from the words of its line, so that
+ * the listener decides whether its name is part of what they share. The newest [limit] bytes are
+ * kept.
  */
 class DebugLog(
     private val file: File,
@@ -21,7 +23,10 @@ class DebugLog(
 ) {
     enum class Category { APP, PLAYER, QUEUE, CTRL, AUDIO, NET, TIDAL, DL, SET, ERROR }
 
-    /** A song of a line. [name] is empty for a file of the listener, whose name can be the name of the file. */
+    /**
+     * A song of a line. [name] is empty for a file of the listener, whose name can be the name of
+     * the file.
+     */
     data class Song(val id: String, val name: String)
 
     /** One line. [text] holds [SONG] where the song stands. */
@@ -41,8 +46,9 @@ class DebugLog(
     }
 
     /**
-     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that cannot be read gives null, and [fault] is
-     * written with [what], so that a cache that the app ignores still shows in the log.
+     * Stored data that the app reads back with [read], such as a cache or a saved queue. Data that
+     * cannot be read gives null, and [fault] is written with [what], so that a cache that the app
+     * ignores still shows in the log.
      */
     inline fun <T> readOrNull(fault: Fault, what: String, read: () -> T): T? = try {
         read()
@@ -53,8 +59,8 @@ class DebugLog(
     }
 
     /**
-     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines that were lost are counted and the count goes in
-     * with the next line that can be written.
+     * Writes [entry]. A line that the storage refuses cannot go into this same log, so the lines
+     * that were lost are counted and the count goes in with the next line that can be written.
      */
     private fun keep(entry: Entry) {
         try {
@@ -154,7 +160,8 @@ class DebugLog(
         /** The kinds of the error and of its causes, their messages, and where it arose. */
         fun describe(error: Throwable): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
-            // The status of an answer of a service is the fact that the message of the exception, which is written for the listener, leaves out.
+            // The status of an answer of a service is the fact that the message of the exception,
+            // which is written for the listener, leaves out.
             val causes = chain.joinToString(" > ") { cause ->
                 cause.javaClass.name + (
                     (cause as? io.github.yyan115.opentune.core.ServiceException)?.let {
@@ -170,9 +177,10 @@ class DebugLog(
         }
 
         /**
-         * The entries as the lines that are shown and shared: the time to the millisecond, the category and the words of each, and the date where
-         * it changes. A line about a song starts with the song. Songs are numbered in the order in which they appear, and named only when [names]
-         * is on. A line written by an older version holds the song where its words name it.
+         * The entries as the lines that are shown and shared: the time to the millisecond, the
+         * category and the words of each, and the date where it changes. A line about a song starts
+         * with the song. Songs are numbered in the order in which they appear, and named only when
+         * [names] is on. A line written by an older version holds the song where its words name it.
          */
         fun format(entries: List<Entry>, names: Boolean): List<String> {
             val day = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT)

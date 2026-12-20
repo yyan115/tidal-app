@@ -21,7 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A finished download is one audio file in the Music/OpenTune folder. A file that is gone makes the track a stream again. */
+/**
+ * A finished download is one audio file in the Music/OpenTune folder. A file that is gone makes the
+ * track a stream again.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadFilesTest {

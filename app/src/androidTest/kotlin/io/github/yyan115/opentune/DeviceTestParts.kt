@@ -7,13 +7,16 @@ import org.junit.runner.Description
 import org.junit.runner.manipulation.Filter
 
 /**
- * Selects the tests of one part of the device tests. The checks of a pull request run each Android version in parts of about the same time.
+ * Selects the tests of one part of the device tests. The checks of a pull request run each Android
+ * version in parts of about the same time.
  *
- * The file device-test-parts.json, written by scripts/split_device_tests.py from the times of an earlier run, gives the part of each test that
- * it names. A test that it does not name, such as a new test, goes to a part by a checksum of its name. So each test belongs to exactly one part,
- * and the parts together run every test.
+ * The file device-test-parts.json, written by scripts/split_device_tests.py from the times of an
+ * earlier run, gives the part of each test that it names. A test that it does not name, such as a
+ * new test, goes to a part by a checksum of its name. So each test belongs to exactly one part, and
+ * the parts together run every test.
  *
- * The runner arguments testPart (1 to testParts), testParts and testVersion, such as 36 or 37.0, select the part. Without them every test runs.
+ * The runner arguments testPart (1 to testParts), testParts and testVersion, such as 36 or 37.0,
+ * select the part. Without them every test runs.
  */
 class DeviceTestParts internal constructor(
     private val part: Int?,
@@ -52,7 +55,10 @@ class DeviceTestParts internal constructor(
     companion object {
         const val FILE = "device-test-parts.json"
 
-        /** The name of a test as the result files give it: the class, then the method with the parameter of a parameterized class. */
+        /**
+         * The name of a test as the result files give it: the class, then the method with the
+         * parameter of a parameterized class.
+         */
         fun nameOf(description: Description) = "${description.className}#${description.methodName}"
 
         /** The part of a test, numbered from 1. */
@@ -60,7 +66,10 @@ class DeviceTestParts internal constructor(
             known[name]?.takeIf { it in 1..parts }
                 ?: (CRC32().apply { update(name.toByteArray()) }.value % parts).toInt() + 1
 
-        /** The parts that the file gives for one Android version. A file made for another number of parts gives none, and each test is then placed by its checksum. */
+        /**
+         * The parts that the file gives for one Android version. A file made for another number of
+         * parts gives none, and each test is then placed by its checksum.
+         */
         private fun read(version: String?, parts: Int?): Map<String, Int> {
             if (version == null || parts == null) return emptyMap()
             val json = InstrumentationRegistry.getInstrumentation().context.assets.open(

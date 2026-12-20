@@ -34,7 +34,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The player's bottom row must sit directly above the system navigation area, whatever the screen and navigation style, also when a next track is queued. */
+/**
+ * The player's bottom row must sit directly above the system navigation area, whatever the screen
+ * and navigation style, also when a next track is queued.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlayerLayoutTest {
@@ -78,13 +81,17 @@ class PlayerLayoutTest {
         }
         compose.runOnIdle { model.play(listOf(track, next)) }
         compose.waitUntil(30_000) { model.state.value.playback.track != null }
-        // The song lasts thirty seconds, and on a slow device the test lasts longer. A paused song keeps its title on the screen.
+        // The song lasts thirty seconds, and on a slow device the test lasts longer. A paused song
+        // keeps its title on the screen.
         compose.waitUntil(30_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.togglePlay() }
         compose.waitUntil(10_000) { !model.state.value.playback.playing }
     }
 
-    /** Screens from a small phone to a tall phone with a large display size, including the cover display of a Pixel Fold. */
+    /**
+     * Screens from a small phone to a tall phone with a large display size, including the cover
+     * display of a Pixel Fold.
+     */
     private val screens = listOf(
         Screen(1080, 2092, 420, "pixel-fold-cover"),
         Screen(1080, 2092, 480, "pixel-fold-cover-large"),
@@ -98,8 +105,9 @@ class PlayerLayoutTest {
     private data class Screen(val width: Int, val height: Int, val density: Int, val name: String)
 
     /**
-     * Sets the display to [screen]. A display accepts at most twice its physical size on some system versions,
-     * so a larger screen is set with fewer pixels and the same size in dp, which gives the same layout.
+     * Sets the display to [screen]. A display accepts at most twice its physical size on some
+     * system versions, so a larger screen is set with fewer pixels and the same size in dp, which
+     * gives the same layout.
      */
     private fun applyDisplay(screen: Screen): Screen {
         shell("wm size ${screen.width}x${screen.height}")
@@ -119,7 +127,10 @@ class PlayerLayoutTest {
         return applied
     }
 
-    /** The size that the display runs with now: the override when one is set, otherwise the physical size. */
+    /**
+     * The size that the display runs with now: the override when one is set, otherwise the physical
+     * size.
+     */
     private fun displaySize(): Pair<Int, Int> {
         val line = shellOutput("wm size").lines().lastOrNull { it.contains("size:") }
             ?: throw AssertionError("The display size is unknown")
@@ -128,8 +139,10 @@ class PlayerLayoutTest {
     }
 
     /**
-     * On Android 10 of the CI this test stopped once, while it waited for the app to be idle, and the test report held no sign of what the app did.
-     * When the test is still running after two and a half minutes, this thread writes the stack of the main thread and of all other threads to the log.
+     * On Android 10 of the CI this test stopped once, while it waited for the app to be idle, and
+     * the test report held no sign of what the app did. When the test is still running after two
+     * and a half minutes, this thread writes the stack of the main thread and of all other threads
+     * to the log.
      */
     private var watchdog: Thread? = null
 
@@ -137,7 +150,8 @@ class PlayerLayoutTest {
         watchdog = Thread {
             try {
                 Thread.sleep(150_000)
-                // The log cuts a line of more than about four thousand characters, so the stack of each thread is written on its own, in parts.
+                // The log cuts a line of more than about four thousand characters, so the stack of
+                // each thread is written on its own, in parts.
                 for ((thread, stack) in Thread.getAllStackTraces()) {
                     if (thread.name != "main" && !thread.name.startsWith("Time-limited") &&
                         !thread.name.contains("Compose") && !thread.name.startsWith("androidx")
@@ -160,7 +174,10 @@ class PlayerLayoutTest {
         }
     }
 
-    /** The screen that was set before the test, which a run of the device tests can set for the whole run. */
+    /**
+     * The screen that was set before the test, which a run of the device tests can set for the
+     * whole run.
+     */
     private var screenBefore: ScreenOverride? = null
 
     @Before fun rememberTheScreen() {
@@ -176,14 +193,17 @@ class PlayerLayoutTest {
         val failures = mutableListOf<String>()
         for (requested in screens) {
             val screen = applyDisplay(requested)
-            // The system recreates the activity after a display change, and for a moment no screen exists.
-            // A tap on the mini player during that moment is lost, so the tap repeats until the player shows.
+            // The system recreates the activity after a display change, and for a moment no screen
+            // exists. A tap on the mini player during that moment is lost, so the tap repeats until
+            // the player shows.
             val queue = compose.onNodeWithText(
                 compose.activity.getString(R.string.player_queue_count, 2)
             )
             try {
-                // The system recreates the activity once for the size and once for the density. The test does not synchronise with the screen while that happens,
-                // because on a slow device the synchronisation can wait for a screen that no longer exists. Only the activity is read.
+                // The system recreates the activity once for the size and once for the density. The
+                // test does not synchronise with the screen while that happens, because on a slow
+                // device the synchronisation can wait for a screen that no longer exists. Only the
+                // activity is read.
                 pollUntil("the app to use the new display", synchronise = false) {
                     resumedActivityUses(screen)
                 }
@@ -219,7 +239,8 @@ class PlayerLayoutTest {
                     failure
                 )
             }
-            // The window of the player receives the system insets a moment after it opens, so the layout is measured until it has settled.
+            // The window of the player receives the system insets a moment after it opens, so the
+            // layout is measured until it has settled.
             var layout = measure(queue)
             val settleEnd = System.currentTimeMillis() + 10_000
             while (!layout.fits && System.currentTimeMillis() < settleEnd) {
@@ -262,7 +283,8 @@ class PlayerLayoutTest {
 
     private fun measure(queue: SemanticsNodeInteraction): Layout {
         compose.waitForIdle()
-        // Some system versions leave the navigation bar out of the height that the resources report, so the whole display is measured.
+        // Some system versions leave the navigation bar out of the height that the resources
+        // report, so the whole display is measured.
         val metrics = android.util.DisplayMetrics().also {
             @Suppress("DEPRECATION")
             compose.activity.windowManager.defaultDisplay.getRealMetrics(it)
@@ -272,11 +294,13 @@ class PlayerLayoutTest {
         )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
             ?: 0
         val bottom = queue.fetchSemanticsNode().boundsInWindow.bottom
-        // The title also appears on the screens behind the player, and all of them lie below the player's own title.
+        // The title also appears on the screens behind the player, and all of them lie below the
+        // player's own title.
         val heading = compose.onAllNodesWithText("Layout Check").fetchSemanticsNodes().minByOrNull {
             it.boundsInWindow.top
         }?.boundsInWindow
-        // The tracks are short, so the music can have ended by now. The button then says Play and not Pause, and it sits in the same place.
+        // The tracks are short, so the music can have ended by now. The button then says Play and
+        // not Pause, and it sits in the same place.
         val transportTop = compose.onAllNodes(
             hasContentDescription(compose.activity.getString(R.string.player_pause)) or
                 hasContentDescription(compose.activity.getString(R.string.player_play))
@@ -299,7 +323,8 @@ class PlayerLayoutTest {
     ) {
         val end = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < end) {
-            // The test clock advances only while the test synchronises, so a wait that only sleeps never shows work that finishes in the background.
+            // The test clock advances only while the test synchronises, so a wait that only sleeps
+            // never shows work that finishes in the background.
             if (runCatching {
                     if (synchronise) compose.waitForIdle()
                     condition()
@@ -312,7 +337,10 @@ class PlayerLayoutTest {
         throw AssertionError("Timed out waiting for $what")
     }
 
-    /** The size and density that the resumed activity runs with, or null while the system recreates it. */
+    /**
+     * The size and density that the resumed activity runs with, or null while the system recreates
+     * it.
+     */
     private fun activityDisplay(): String? {
         var result: String? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
@@ -351,7 +379,8 @@ class PlayerLayoutTest {
             output?.let(::File)
                 ?: File(compose.activity.getExternalFilesDir(null), "screenshots")
             ).apply { mkdirs() }
-        // Some system versions return no screenshot while a window changes, so the view hierarchy is the fallback.
+        // Some system versions return no screenshot while a window changes, so the view hierarchy
+        // is the fallback.
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             ?: runCatching { compose.onRoot().captureToImage().asAndroidBitmap() }.getOrNull()
             ?: return

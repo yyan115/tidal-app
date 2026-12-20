@@ -11,7 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemesTest {
-    /** The contrast ratio of two colours as WCAG defines it. Body text needs 4.5 and large text or icons need 3. */
+    /**
+     * The contrast ratio of two colours as WCAG defines it. Body text needs 4.5 and large text or
+     * icons need 3.
+     */
     private fun contrast(a: Color, b: Color): Double {
         val high = maxOf(a.luminance(), b.luminance()).toDouble()
         val low = minOf(a.luminance(), b.luminance()).toDouble()

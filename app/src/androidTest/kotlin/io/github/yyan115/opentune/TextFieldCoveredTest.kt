@@ -28,8 +28,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The handle under the cursor of a text field is a window of its own, which Android draws over everything. It belongs to the field, so it is gone
- * while a video or the full player covers the field.
+ * The handle under the cursor of a text field is a window of its own, which Android draws over
+ * everything. It belongs to the field, so it is gone while a video or the full player covers the
+ * field.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

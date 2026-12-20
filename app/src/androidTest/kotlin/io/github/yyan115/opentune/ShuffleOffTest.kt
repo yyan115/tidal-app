@@ -16,7 +16,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Shuffle goes off while a song plays that stood late in the album. The order of the album comes back around it. */
+/**
+ * Shuffle goes off while a song plays that stood late in the album. The order of the album comes
+ * back around it.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ShuffleOffTest {
@@ -70,14 +73,16 @@ class ShuffleOffTest {
                 )
             }
             await("the album") { songs() == album }
-            // The service shuffles the songs after it has the setting, and the new order comes back a moment later. A shuffle that changes nothing is tried again.
+            // The service shuffles the songs after it has the setting, and the new order comes back
+            // a moment later. A shuffle that changes nothing is tried again.
             while (songs() == album) {
                 main { player.shuffleModeEnabled = false }
                 main { player.shuffleModeEnabled = true }
                 val end = System.currentTimeMillis() + 2_000
                 while (songs() == album && System.currentTimeMillis() < end) Thread.sleep(20)
             }
-            // The listener is at the second song of the shuffled queue, whichever song of the album that is.
+            // The listener is at the second song of the shuffled queue, whichever song of the album
+            // that is.
             main { player.moveMediaItem(songsNow().indexOf(song), 1) }
             await("$song in the second place") { songs()[1] == song }
             main { player.seekToDefaultPosition(1) }

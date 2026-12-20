@@ -7,8 +7,9 @@ import android.provider.DocumentsContract
 import androidx.activity.result.contract.ActivityResultContracts
 
 /**
- * Where the system pickers for backups and for the download folder start: the top of the internal storage, which lists every folder,
- * such as Alarms, DCIM, Download and Music. Without it the picker opens in the folder that the app picked last, which is the music folder.
+ * Where the system pickers for backups and for the download folder start: the top of the internal
+ * storage, which lists every folder, such as Alarms, DCIM, Download and Music. Without it the
+ * picker opens in the folder that the app picked last, which is the music folder.
  */
 object StorageRoot {
     private const val AUTHORITY = "com.android.externalstorage.documents"

@@ -40,8 +40,9 @@ import io.github.yyan115.opentune.downloadErrorText
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * What the screens know of the queue of downloads. [waiting] counts the downloads that have not finished, with the one that runs, and [failed] the
- * ones that failed. [head] holds the first rows of the queue. The page reads the other rows when they come near the screen, so that a queue of
+ * What the screens know of the queue of downloads. [waiting] counts the downloads that have not
+ * finished, with the one that runs, and [failed] the ones that failed. [head] holds the first rows
+ * of the queue. The page reads the other rows when they come near the screen, so that a queue of
  * thousands of songs is never read as a whole. [revision] changes with the stored queue.
  */
 data class DownloadQueueState(
@@ -74,8 +75,8 @@ data class DownloadQueueState(
 }
 
 /**
- * How far a download came: its progress while it runs, and while it waits for its next try the percentage that an earlier try reached, because
- * the next try goes on from there.
+ * How far a download came: its progress while it runs, and while it waits for its next try the
+ * percentage that an earlier try reached, because the next try goes on from there.
  */
 @UnstableApi
 @Composable
@@ -85,7 +86,10 @@ private fun DownloadQueueState.percent(download: Download): Int = when {
     else -> PartialDownload.progress(LocalContext.current, download.track.id)
 }
 
-/** The status of a download that waits, in the words that the card and the page of the queue share. While another one runs, it waits for its turn and not for Wi-Fi. */
+/**
+ * The status of a download that waits, in the words that the card and the page of the queue share.
+ * While another one runs, it waits for its turn and not for Wi-Fi.
+ */
 @Composable
 private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String = stringResource(
     if (onWifiOnly && transfer == null) {
@@ -96,9 +100,10 @@ private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String = stri
 )
 
 /**
- * The card of the downloads in the list of what is on the device, and the one entry to the queue from that list. It names the
- * download that transfers or is next in line with its status, then the number of downloads that wait behind it and the number
- * that failed. When only failed downloads are left, it names the queue. A tap opens the queue.
+ * The card of the downloads in the list of what is on the device, and the one entry to the queue
+ * from that list. It names the download that transfers or is next in line with its status, then the
+ * number of downloads that wait behind it and the number that failed. When only failed downloads
+ * are left, it names the queue. A tap opens the queue.
  */
 @UnstableApi
 @Composable
@@ -147,7 +152,8 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
                 }
                 Icon(OpenTuneIcons.ChevronRight, null)
             }
-            // The bar belongs to a download. It shows while the download waits for its turn too, so the card keeps its height when the transfer starts.
+            // The bar belongs to a download. It shows while the download waits for its turn too, so
+            // the card keeps its height when the transfer starts.
             if (first != null) {
                 LinearProgressIndicator(
                     progress = { percent / 100f },
@@ -168,7 +174,10 @@ private class DownloadRows(val from: Int, val rows: List<Download>) {
 private const val ROW_STEP = 50
 private const val ROW_MARGIN = 100
 
-/** The rows near the screen. They are read again when the queue changes and when the list moves on, always the same number of them. */
+/**
+ * The rows near the screen. They are read again when the queue changes and when the list moves on,
+ * always the same number of them.
+ */
 @Composable
 private fun rememberDownloadRows(
     queue: DownloadQueueState,
@@ -214,7 +223,8 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
             }
         }
         items(queue.size, key = { rows[it]?.track?.id ?: it }) { index ->
-            // A row that is not read yet keeps the place of a row, so that the list does not move when it arrives.
+            // A row that is not read yet keeps the place of a row, so that the list does not move
+            // when it arrives.
             val download = rows[index]
             val track = download?.track
             val transferring = download != null && queue.transfers(download)
@@ -264,7 +274,8 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                 }
             }
         }
-        // Only a failed download stays in the list, so this is the only case where there is something to clear.
+        // Only a failed download stays in the list, so this is the only case where there is
+        // something to clear.
         if (queue.failed > 0) {
             item {
                 TextButton(

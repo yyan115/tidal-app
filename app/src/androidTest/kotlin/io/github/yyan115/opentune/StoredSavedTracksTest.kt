@@ -18,8 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The saved tracks of an account are kept on the device, so that they show at the next start before TIDAL answers. Android stops an app that reads more
- * than two megabytes of a database in one go, and the list of some thousand saved tracks is longer.
+ * The saved tracks of an account are kept on the device, so that they show at the next start before
+ * TIDAL answers. Android stops an app that reads more than two megabytes of a database in one go,
+ * and the list of some thousand saved tracks is longer.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -29,7 +30,10 @@ class StoredSavedTracksTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
-    /** Titles of signs that take one to four bytes, so that the parts of a long list end in the middle of any of them. */
+    /**
+     * Titles of signs that take one to four bytes, so that the parts of a long list end in the
+     * middle of any of them.
+     */
     private val songs = List(10_000) {
         Track(
             "55$it",

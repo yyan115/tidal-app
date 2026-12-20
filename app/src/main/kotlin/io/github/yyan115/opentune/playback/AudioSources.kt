@@ -39,7 +39,10 @@ class AudioSources(private val app: OpenTuneApp) {
     /** Called on any thread when the gain of a track becomes known. */
     @Volatile var onGains: ((String) -> Unit)? = null
 
-    /** ReplayGain values in decibels and linear peak amplitudes, as returned by TIDAL for a track and its album. */
+    /**
+     * ReplayGain values in decibels and linear peak amplitudes, as returned by TIDAL for a track
+     * and its album.
+     */
     data class Gains(
         val track: Double?,
         val trackPeak: Double?,
@@ -61,7 +64,10 @@ class AudioSources(private val app: OpenTuneApp) {
         )
     }
 
-    /** A silent connection fails after twelve seconds, so the player retries before its buffer runs dry. */
+    /**
+     * A silent connection fails after twelve seconds, so the player retries before its buffer runs
+     * dry.
+     */
     private val streamingHttp by lazy {
         app.http.newBuilder().connectTimeout(
             8,
@@ -110,7 +116,8 @@ class AudioSources(private val app: OpenTuneApp) {
                 note(DebugLog.Category.AUDIO, "source: download")
                 return item(saved, readOffline(saved.id))
             }
-            // The file of a download is in a folder that the listener can reach. When it is gone, the track is a stream again.
+            // The file of a download is in a folder that the listener can reach. When it is gone,
+            // the track is a stream again.
             if (!saved.isDownload || app.downloadFiles.readable(Uri.parse(local))) {
                 note(
                     DebugLog.Category.AUDIO,
@@ -162,7 +169,10 @@ class AudioSources(private val app: OpenTuneApp) {
         qualities.remove(id)
     }
 
-    /** A queue item for [track]. [manual] marks a track that the listener added by hand, so that it plays ahead of the rest of the queue. */
+    /**
+     * A queue item for [track]. [manual] marks a track that the listener added by hand, so that it
+     * plays ahead of the rest of the queue.
+     */
     fun unresolved(track: Track, manual: Boolean = false): MediaItem =
         metadata(track, manual).setUri("opentune://track/${Uri.encode(track.id)}").build()
 
@@ -194,7 +204,10 @@ class AudioSources(private val app: OpenTuneApp) {
         mkdirs()
     }.resolve(safeId(id) + ".json")
 
-    /** Saves the description of the stream of a download. [requested] is the quality that the listener asked for, so that a later try can go on. */
+    /**
+     * Saves the description of the stream of a download. [requested] is the quality that the
+     * listener asked for, so that a later try can go on.
+     */
     fun saveOffline(id: String, stream: StreamInfo, requested: String? = null) {
         val file = offlineFile(id)
         val temp = File(file.path + ".tmp")
@@ -217,7 +230,10 @@ class AudioSources(private val app: OpenTuneApp) {
         check(temp.renameTo(file)) { "The download record could not be saved." }
     }
 
-    /** The quality that the listener asked for when the download of [id] began, or null. A download without a record of its stream has none. */
+    /**
+     * The quality that the listener asked for when the download of [id] began, or null. A download
+     * without a record of its stream has none.
+     */
     fun requestedQuality(id: String): String? =
         offlineFile(id).takeIf { it.exists() }?.let { file ->
             app.debugLog.readOrNull(

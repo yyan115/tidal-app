@@ -4,7 +4,10 @@ import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** A format that a USB DAC takes unchanged: whole numbers of [bits] at [sampleRate], in the channels of [channelMask]. */
+/**
+ * A format that a USB DAC takes unchanged: whole numbers of [bits] at [sampleRate], in the channels
+ * of [channelMask].
+ */
 data class DacFormat(val sampleRate: Int, val bits: Int, val channelMask: Int)
 
 /** A sample rate in kilohertz as it is written, such as 44.1 or 96. */
@@ -20,8 +23,9 @@ fun DacFormat.label(): String = formatLabel(bits, sampleRate)
 /** Which format of a DAC carries a song without a change. */
 object DacChoice {
     /**
-     * The format to ask for, or null when the DAC offers none that holds every one of the [songBits] of a song at its own sample rate and in its
-     * own channels. A wider format holds a narrower song exactly, and the narrowest one that does is taken.
+     * The format to ask for, or null when the DAC offers none that holds every one of the
+     * [songBits] of a song at its own sample rate and in its own channels. A wider format holds a
+     * narrower song exactly, and the narrowest one that does is taken.
      */
     fun choose(
         offered: List<DacFormat>,
@@ -34,11 +38,15 @@ object DacChoice {
 }
 
 /**
- * Writes samples as whole numbers of a larger size without losing a bit. A float sample holds a 24-bit sample exactly, and a 16-bit sample moves
- * into the top of a wider number. Samples are read and written in the byte order of the buffers.
+ * Writes samples as whole numbers of a larger size without losing a bit. A float sample holds a
+ * 24-bit sample exactly, and a 16-bit sample moves into the top of a wider number. Samples are read
+ * and written in the byte order of the buffers.
  */
 object PcmConversion {
-    /** Reads [samples] float samples of [source] and writes them to [target] as whole numbers of [bits], which is 24 (three bytes) or 32. */
+    /**
+     * Reads [samples] float samples of [source] and writes them to [target] as whole numbers of
+     * [bits], which is 24 (three bytes) or 32.
+     */
     fun floatToInteger(source: ByteBuffer, target: ByteBuffer, samples: Int, bits: Int) {
         repeat(samples) {
             val sample = source.float
@@ -58,7 +66,10 @@ object PcmConversion {
         }
     }
 
-    /** Reads [samples] 16-bit samples of [source] and writes them to [target] as whole numbers of [bits], which is 24 (three bytes) or 32. */
+    /**
+     * Reads [samples] 16-bit samples of [source] and writes them to [target] as whole numbers of
+     * [bits], which is 24 (three bytes) or 32.
+     */
     fun shortToInteger(source: ByteBuffer, target: ByteBuffer, samples: Int, bits: Int) {
         repeat(samples) {
             val sample = source.short.toInt()
@@ -80,8 +91,9 @@ object PcmConversion {
 }
 
 /**
- * Notices a player that says it plays while its position stays. Only a step of [stepUs] or more from the last position that counted, forward or
- * back, is progress: an output that has stopped can report positions that wander by a fraction of a second.
+ * Notices a player that says it plays while its position stays. Only a step of [stepUs] or more
+ * from the last position that counted, forward or back, is progress: an output that has stopped can
+ * report positions that wander by a fraction of a second.
  */
 class StallDetector(private val limitMs: Long = 5_000, private val stepUs: Long = 1_000_000) {
     private var position: Long? = null
@@ -95,7 +107,10 @@ class StallDetector(private val limitMs: Long = 5_000, private val stepUs: Long 
         }
     }
 
-    /** Whether the output has stood still too long. While the player does not play, nothing is expected to move and the wait starts over. */
+    /**
+     * Whether the output has stood still too long. While the player does not play, nothing is
+     * expected to move and the wait starts over.
+     */
     @Synchronized fun stalled(playing: Boolean, now: Long): Boolean {
         if (!playing) {
             movedAt = now
@@ -110,7 +125,10 @@ class StallDetector(private val limitMs: Long = 5_000, private val stepUs: Long 
     }
 }
 
-/** What to do about an output that stopped. A song gets one new output. When that one stops as well, playback stops and the listener is told. */
+/**
+ * What to do about an output that stopped. A song gets one new output. When that one stops as well,
+ * playback stops and the listener is told.
+ */
 class StallPolicy {
     enum class Action { RESTART, GIVE_UP }
     private var restarted: String? = null

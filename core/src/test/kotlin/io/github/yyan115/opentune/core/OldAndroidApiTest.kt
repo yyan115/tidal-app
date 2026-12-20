@@ -4,7 +4,10 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The app runs on Android 10 and later, and some Java methods exist only on newer versions. The tests of the library run on a newer Java, so they would not notice. */
+/**
+ * The app runs on Android 10 and later, and some Java methods exist only on newer versions. The
+ * tests of the library run on a newer Java, so they would not notice.
+ */
 class OldAndroidApiTest {
     private val sources get() = File("src/main").walkTopDown().filter {
         it.extension == "kt"

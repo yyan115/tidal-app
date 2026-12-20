@@ -15,13 +15,16 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 
 /**
- * The audio renderer of the player. Media3 asks the decoder of the phone for float samples whenever the output takes them, for every song, so a
- * 16-bit song and a lossy song are decoded to float as well. Only a song of more than 16 bits has any use for float samples, and a decoder of
- * some phones returns them without saying so. This renderer asks for float samples only for such a song, and only on a phone that has not failed
- * the check of the output. Every other song is decoded the way that 0.7.0 decoded it.
+ * The audio renderer of the player. Media3 asks the decoder of the phone for float samples whenever
+ * the output takes them, for every song, so a 16-bit song and a lossy song are decoded to float as
+ * well. Only a song of more than 16 bits has any use for float samples, and a decoder of some
+ * phones returns them without saying so. This renderer asks for float samples only for such a song,
+ * and only on a phone that has not failed the check of the output. Every other song is decoded the
+ * way that 0.7.0 decoded it.
  *
- * The renderer also knows which song its output plays: the player hands over the next song before the current one ends, so the song that is
- * current in the queue is not always the one whose audio reaches the output. The debug log names the song of an output by [song].
+ * The renderer also knows which song its output plays: the player hands over the next song before
+ * the current one ends, so the song that is current in the queue is not always the one whose audio
+ * reaches the output. The debug log names the song of an output by [song].
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -46,7 +49,10 @@ class OpenTuneAudioRenderer(
     private var sourceBits: Int? = null
     private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
 
-    /** The song whose audio the renderer hands to the output now. Written on the thread of the player. */
+    /**
+     * The song whose audio the renderer hands to the output now. Written on the thread of the
+     * player.
+     */
     @Volatile var song: MediaItem? = null
         private set
 

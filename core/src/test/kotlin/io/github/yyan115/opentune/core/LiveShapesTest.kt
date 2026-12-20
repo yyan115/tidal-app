@@ -7,9 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The parser against answers of the real service, with the text made up and the shape kept (see scripts/sanitize_fixture.py). A fixture written by hand shows
- * what its author expected. These show what the service sent: the kinds of module, the fields of a track and the mark for AI-generated
- * music. The answers were taken on 2026-11-26.
+ * The parser against answers of the real service, with the text made up and the shape kept (see
+ * scripts/sanitize_fixture.py). A fixture written by hand shows what its author expected. These
+ * show what the service sent: the kinds of module, the fields of a track and the mark for
+ * AI-generated music. The answers were taken on 2026-11-26.
  */
 class LiveShapesTest {
     private fun raw(name: String) =

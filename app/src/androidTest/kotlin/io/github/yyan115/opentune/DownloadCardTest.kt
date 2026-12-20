@@ -43,7 +43,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The card of the downloads is the one entry to the queue in the list of what is on the device, in every state of the queue. */
+/**
+ * The card of the downloads is the one entry to the queue in the list of what is on the device, in
+ * every state of the queue.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadCardTest {
@@ -58,7 +61,10 @@ class DownloadCardTest {
     ) + (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
     private var opened = 0
 
-    /** A queue with the download that transfers at its head, then the downloads that wait, then the downloads that failed. */
+    /**
+     * A queue with the download that transfers at its head, then the downloads that wait, then the
+     * downloads that failed.
+     */
     private fun queue(
         transferring: Int,
         waiting: Int,
@@ -192,7 +198,8 @@ class DownloadCardTest {
                             "download-card"
                         ).assert(hasText(words(transferring, waiting, failed)))
                     }
-                    // Every control of the list is pressed. The queue opens from one of them and from no other.
+                    // Every control of the list is pressed. The queue opens from one of them and
+                    // from no other.
                     val controls = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
                     compose.runOnUiThread {
                         controls.forEach { it.config[SemanticsActions.OnClick].action?.invoke() }
@@ -233,7 +240,8 @@ class DownloadCardTest {
             useUnmergedTree = true
         ).captureToImage().asAndroidBitmap()
         val y = image.height / 2
-        // The part of the track that is not filled has one colour from its middle to its end. A dot at the end would break it.
+        // The part of the track that is not filled has one colour from its middle to its end. A dot
+        // at the end would break it.
         val middle = image.getPixel((image.width * 0.7f).toInt(), y)
         val end = image.getPixel(image.width - 3, y)
         assertEquals("The end of the bar is the colour of the rest of the track", middle, end)

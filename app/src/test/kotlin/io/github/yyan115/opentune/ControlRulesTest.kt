@@ -7,15 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Rules for controls. Each of them was broken more than once before it became a rule, and each fails the build now: a sheet with a second way to
- * close it, an action that looks different from one list to the next, and a page whose title is not the name of the row that opens it.
+ * Rules for controls. Each of them was broken more than once before it became a rule, and each
+ * fails the build now: a sheet with a second way to close it, an action that looks different from
+ * one list to the next, and a page whose title is not the name of the row that opens it.
  */
 class ControlRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { file ->
         file.extension == "kt"
     }.orEmpty().sortedBy { it.name }
 
-    /** The content of every sheet: the text from the brace that opens the content of an `AppSheet` call to the brace that closes it, with its file. */
+    /**
+     * The content of every sheet: the text from the brace that opens the content of an `AppSheet`
+     * call to the brace that closes it, with its file.
+     */
     private fun sheets(): List<Pair<String, String>> = sources.flatMap { file ->
         val text = file.readText()
         Regex("""\bAppSheet\(""").findAll(text).filter {
@@ -44,7 +48,8 @@ class ControlRulesTest {
     }
 
     @Test fun aSheetHasNoButtonThatClosesIt() {
-        // A sheet closes by a slide down, a tap outside it or Back. A button that closes it is a second way to do the same thing.
+        // A sheet closes by a slide down, a tap outside it or Back. A button that closes it is a
+        // second way to do the same thing.
         val wrong = sheets().flatMap { (file, content) ->
             val code = SourceText.code(content)
             val closeIcons = SourceText.find(code, "IconButton", withBlock = true).filter {
@@ -72,14 +77,17 @@ class ControlRulesTest {
     }
 
     @Test fun theActionsOfAListOfTracksHaveTwoLooksAndEachHasOnePlace() {
-        // A page with a cover, such as an album or a playlist, has the row of Play, Shuffle and Download buttons. A list inside a tab, such as the
-        // saved tracks, has its title with small icons. Both come from one component each, so an action looks the same wherever that kind of list is.
+        // A page with a cover, such as an album or a playlist, has the row of Play, Shuffle and
+        // Download buttons. A list inside a tab, such as the saved tracks, has its title with small
+        // icons. Both come from one component each, so an action looks the same wherever that kind
+        // of list is.
         assertEquals(
             "Only the row of actions has the Play button of a list",
             listOf("Components.kt"),
             filesWith("R.string.action_play")
         )
-        // A Shuffle icon with a name is a control. The icon of a row of Settings and an icon without a name only decorate.
+        // A Shuffle icon with a name is a control. The icon of a row of Settings and an icon
+        // without a name only decorate.
         val shuffleControls = sources.filter { file ->
             val code = SourceText.squeeze(SourceText.code(file.readText()))
             Regex("""OpenTuneIcons\.Shuffle""").findAll(code).any {
@@ -104,7 +112,8 @@ class ControlRulesTest {
     }
 
     @Test fun theCountOfAListOfTracksIsNeverAPlainSectionTitle() {
-        // A count of tracks with a word as its action beside an icon was two kinds of control for sibling actions. The title with icons replaces it.
+        // A count of tracks with a word as its action beside an icon was two kinds of control for
+        // sibling actions. The title with icons replaces it.
         val wrong = filesWith("SectionTitle(pluralStringResource(R.plurals.track_count")
         assertTrue(
             "These lists show their count with a plain section title: $wrong",
@@ -113,18 +122,21 @@ class ControlRulesTest {
     }
 
     @Test fun downloadOfAListIsOneButton() {
-        // A download icon that has a name is a control. An icon without a name only decorates a row.
+        // A download icon that has a name is a control. An icon without a name only decorates a
+        // row.
         assertEquals(
             "Only the Download button of a list is a control with the download icon",
             listOf("DownloadAllButton.kt"),
             filesWith("OpenTuneIcons.Download, stringResource(R.string.album_download_all)")
         )
-        // The small form of the button belongs to the title of a list, and only the lists of the Library ask for it.
+        // The small form of the button belongs to the title of a list, and only the lists of the
+        // Library ask for it.
         assertEquals(listOf("Screens.kt"), filesWith("onTitle = true"))
     }
 
     @Test fun aSectionTitleHasOneAction() {
-        // A title with a word as its action and a second control after it mixes two kinds of control for sibling actions.
+        // A title with a word as its action and a second control after it mixes two kinds of
+        // control for sibling actions.
         val components = File("src/main/kotlin/io/github/yyan115/opentune/ui/Components.kt")
         val declaration = SourceText.find(
             SourceText.code(components.readText()),
@@ -153,7 +165,8 @@ class ControlRulesTest {
         val opened = Regex("""onOpenPage\(SettingsPage\.(\w+)\)""").findAll(text).toList()
         assertTrue("The rows that open a page are found: ${opened.size}", opened.size >= 4)
         val wrong = opened.mapNotNull { call ->
-            // The row is the call of SettingRow that ends with this page: the text from the last "item {" before the call.
+            // The row is the call of SettingRow that ends with this page: the text from the last
+            // "item {" before the call.
             val row = text.substring(text.lastIndexOf("item{", call.range.first), call.range.last)
             val page = call.groupValues[1]
             if (row.contains("stringResource(R.string.${titles[page]})")) {

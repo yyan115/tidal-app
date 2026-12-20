@@ -5,7 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The catalog renders the screens that the registry lists, and each of them in more than one state where it has more than one. */
+/**
+ * The catalog renders the screens that the registry lists, and each of them in more than one state
+ * where it has more than one.
+ */
 @UnstableApi
 class ScreenCatalogTest {
     @Test fun theCatalogHoldsEveryScreenOfTheRegistryAndNothingElse() {

@@ -22,7 +22,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The settings of downloads name the folder and the notifications, so that both can be changed after the first sign-in. */
+/**
+ * The settings of downloads name the folder and the notifications, so that both can be changed
+ * after the first sign-in.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SettingsRowsTest {

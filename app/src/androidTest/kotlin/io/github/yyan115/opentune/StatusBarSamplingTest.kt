@@ -10,8 +10,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The colour check on the picture that an Android 12L emulator of the nightly run gave: the active button "30 days" of the statistics page, with
- * dark text on light blue, in a dark theme. The first rows of the page lie under the status bar, and its white icons hang down onto the button.
+ * The colour check on the picture that an Android 12L emulator of the nightly run gave: the active
+ * button "30 days" of the statistics page, with dark text on light blue, in a dark theme. The first
+ * rows of the page lie under the status bar, and its white icons hang down onto the button.
  */
 @RunWith(AndroidJUnit4::class)
 class StatusBarSamplingTest {
@@ -19,7 +20,10 @@ class StatusBarSamplingTest {
     private val blue = Color.rgb(0x8A, 0xB4, 0xFF)
     private val navy = Color.rgb(0x0A, 0x1A, 0x3A)
 
-    /** The button at 251..410 by 36..232, its text below the status bar, and the icons of the status bar down to row 48. */
+    /**
+     * The button at 251..410 by 36..232, its text below the status bar, and the icons of the status
+     * bar down to row 48.
+     */
     private fun picture(): Bitmap =
         Bitmap.createBitmap(1080, 400, Bitmap.Config.ARGB_8888).also { bitmap ->
             bitmap.eraseColor(page)
@@ -32,7 +36,8 @@ class StatusBarSamplingTest {
 
     @Test fun theIconsOfTheStatusBarAreNotTheColourOfTheText() {
         val bitmap = picture()
-        // The way that the check looked before: the whole box, in which the icons are the colour that is farthest from the blue.
+        // The way that the check looked before: the whole box, in which the icons are the colour
+        // that is farthest from the blue.
         val before = Readability.coloursIn(bitmap, button, statusBar = 0)!!
         assertEquals(
             "The icons were taken for the text",

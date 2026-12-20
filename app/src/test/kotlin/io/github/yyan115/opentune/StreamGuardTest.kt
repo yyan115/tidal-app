@@ -7,8 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The guard checks that the buffers of a decoder hold as many bytes as the time that they cover. A decoder that was asked for float samples and
- * returns them without saying so makes the player read every sample as two, and the buffers hold twice as many bytes as the player believes.
+ * The guard checks that the buffers of a decoder hold as many bytes as the time that they cover. A
+ * decoder that was asked for float samples and returns them without saying so makes the player read
+ * every sample as two, and the buffers hold twice as many bytes as the player believes.
  */
 class StreamGuardTest {
     private val rate = 96_000

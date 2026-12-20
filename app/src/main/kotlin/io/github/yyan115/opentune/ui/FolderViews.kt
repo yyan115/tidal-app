@@ -99,7 +99,10 @@ fun FolderRow(folder: Release, onOpen: () -> Unit, onRename: () -> Unit, onDelet
     }
 }
 
-/** A TIDAL playlist in the library, with an option to move it into a folder when it belongs to the listener. */
+/**
+ * A TIDAL playlist in the library, with an option to move it into a folder when it belongs to the
+ * listener.
+ */
 @Composable
 fun PlaylistRow(playlist: Release, canMove: Boolean, onMove: () -> Unit, onOpen: () -> Unit) {
     Row(

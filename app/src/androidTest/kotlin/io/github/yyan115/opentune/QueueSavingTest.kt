@@ -18,7 +18,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The playback service saves the queue and the place in it, so that they are kept when the app is swiped away. */
+/**
+ * The playback service saves the queue and the place in it, so that they are kept when the app is
+ * swiped away.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class QueueSavingTest {
@@ -85,7 +88,8 @@ class QueueSavingTest {
         compose.runOnIdle { model.play(tracks(2, uri())) }
         compose.waitUntil(15_000) { savedTitles().size == 2 }
         compose.runOnIdle { model.stopPlayback() }
-        // The empty queue is written at once and not after the pause that follows other changes, because the service may stop a moment after it.
+        // The empty queue is written at once and not after the pause that follows other changes,
+        // because the service may stop a moment after it.
         compose.waitUntil(900) { savedTitles().isEmpty() }
     }
 

@@ -7,7 +7,10 @@ import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.ServiceException
 import java.io.IOException
 
-/** The translated sentence for each [Problem]. The compiler rejects a new problem that has no sentence. */
+/**
+ * The translated sentence for each [Problem]. The compiler rejects a new problem that has no
+ * sentence.
+ */
 @StringRes
 internal fun Problem.textRes(): Int = when (this) {
     Problem.SIGN_IN_EXPIRED -> R.string.error_sign_in_expired
@@ -63,7 +66,10 @@ fun Context.problemText(error: Throwable): String = when (error) {
     else -> getString(R.string.error_generic)
 }
 
-/** Download failures are kept in the work data as a code, so that they appear in the language of the moment. */
+/**
+ * Download failures are kept in the work data as a code, so that they appear in the language of the
+ * moment.
+ */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 fun downloadErrorCode(error: Throwable): String = when (error) {
     is ServiceException -> "problem:${error.problem.name}:${error.status}"

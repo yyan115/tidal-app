@@ -26,8 +26,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * What a swipe on the cover or on the small player can do: play the next or the previous track, when there is one.
- * A swipe toward a track that does not exist calls [onEnd] after the last track and [onStart] before the first one.
+ * What a swipe on the cover or on the small player can do: play the next or the previous track,
+ * when there is one. A swipe toward a track that does not exist calls [onEnd] after the last track
+ * and [onStart] before the first one.
  */
 @Immutable
 data class ChangeTrack(
@@ -40,9 +41,10 @@ data class ChangeTrack(
 )
 
 /**
- * Lets a swipe to the left play the next track and a swipe to the right play the previous one. The content follows the finger.
- * After a change the content of the new track slides in from the side that the swipe came from, once [trackKey] shows the new track.
- * A swipe toward a track that does not exist resists and returns.
+ * Lets a swipe to the left play the next track and a swipe to the right play the previous one. The
+ * content follows the finger. After a change the content of the new track slides in from the side
+ * that the swipe came from, once [trackKey] shows the new track. A swipe toward a track that does
+ * not exist resists and returns.
  */
 @Composable
 fun SwipeToChangeTrack(
@@ -54,7 +56,8 @@ fun SwipeToChangeTrack(
     val scope = rememberCoroutineScope()
     val offset = remember { Animatable(0f) }
     var width by remember { mutableIntStateOf(1) }
-    // The side that the new track comes from, as -1 or 1. It is 0 while no change is waiting for the new track.
+    // The side that the new track comes from, as -1 or 1. It is 0 while no change is waiting for
+    // the new track.
     var entering by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(trackKey) {
         if (entering != 0f) {
@@ -121,7 +124,8 @@ fun SwipeToChangeTrack(
                                 spring(dampingRatio = 1f, stiffness = 500f)
                             )
                         }
-                        // The track normally changes within a moment. If it does not, the content comes back.
+                        // The track normally changes within a moment. If it does not, the content
+                        // comes back.
                         var waited = 0
                         while (entering != 0f && waited < 800) {
                             delay(16)

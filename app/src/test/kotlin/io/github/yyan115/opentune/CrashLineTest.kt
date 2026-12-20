@@ -9,9 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A crash ends the app, so the handler of the app writes its line through [DebugLog.crash] before Android ends the process, and that line is
- * on the storage when crash returns. A device test cannot survive the crash of its own app, so this test throws in a thread and hands the
- * error to the log as the handler does.
+ * A crash ends the app, so the handler of the app writes its line through [DebugLog.crash] before
+ * Android ends the process, and that line is on the storage when crash returns. A device test
+ * cannot survive the crash of its own app, so this test throws in a thread and hands the error to
+ * the log as the handler does.
  */
 class CrashLineTest {
     @Test fun aCrashIsOnTheStorageWithItsCauseBeforeTheAppEnds() {

@@ -82,7 +82,10 @@ object FlacMp4 {
         }.toByteArray()
     }
 
-    /** The front cover as a FLAC picture block. The size of the picture is not known to the header, so the fields for it stay zero. */
+    /**
+     * The front cover as a FLAC picture block. The size of the picture is not known to the header,
+     * so the fields for it stay zero.
+     */
     private fun pictureBlock(picture: Picture): ByteArray {
         if (picture.data.size !in 1..8 * 1024 * 1024 || picture.mime.length !in 1..64 ||
             !picture.mime.all { it.code in 32..126 }

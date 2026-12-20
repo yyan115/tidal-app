@@ -24,7 +24,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Sleep timer, volume normalization, equalizer and output information, using an original test recording. */
+/**
+ * Sleep timer, volume normalization, equalizer and output information, using an original test
+ * recording.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackFeaturesTest {

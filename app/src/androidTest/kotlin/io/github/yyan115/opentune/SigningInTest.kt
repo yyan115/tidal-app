@@ -22,7 +22,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** While the sign-in finishes, a spinner with its caption covers the screen and takes every touch. */
+/**
+ * While the sign-in finishes, a spinner with its caption covers the screen and takes every touch.
+ */
 @RunWith(AndroidJUnit4::class)
 class SigningInTest {
     @get:Rule val compose = createComposeRule()

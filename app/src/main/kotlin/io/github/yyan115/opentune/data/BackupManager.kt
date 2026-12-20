@@ -13,8 +13,9 @@ import org.json.JSONObject
 class BackupException(val problem: Problem, message: String) : IllegalArgumentException(message)
 
 /**
- * Saves and restores what lives only on the device: settings, device playlists and listening history.
- * TIDAL data stays in the account, and account tokens, downloads and imported files are never included.
+ * Saves and restores what lives only on the device: settings, device playlists and listening
+ * history. TIDAL data stays in the account, and account tokens, downloads and imported files are
+ * never included.
  */
 @UnstableApi
 class BackupManager(private val app: OpenTuneApp) {
@@ -54,7 +55,8 @@ class BackupManager(private val app: OpenTuneApp) {
                 "playlists",
                 JSONArray().apply {
                     app.library.playlists().forEach { playlist ->
-                        // Imported files cannot be restored on another install, so only TIDAL tracks are kept.
+                        // Imported files cannot be restored on another install, so only TIDAL
+                        // tracks are kept.
                         val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
                         put(
                             JSONObject().put(
@@ -81,7 +83,10 @@ class BackupManager(private val app: OpenTuneApp) {
         }
     }
 
-    /** Merges a backup into this install. Existing playlists with the same name receive only the tracks they lack. */
+    /**
+     * Merges a backup into this install. Existing playlists with the same name receive only the
+     * tracks they lack.
+     */
     fun restore(json: JSONObject): Summary {
         if (json.optString("format") != "opentune-backup") {
             throw BackupException(Problem.BACKUP_INVALID, "This file is not an OpenTune backup.")
@@ -166,7 +171,8 @@ class BackupManager(private val app: OpenTuneApp) {
             downloadPlayed = values.optBoolean("downloadPlayed", current.downloadPlayed),
             scrobble = values.optBoolean("scrobble", current.scrobble),
             scrobbleServer = values.optString("scrobbleServer", current.scrobbleServer),
-            // A backup of an earlier version has none of the settings below, and the present values stay.
+            // A backup of an earlier version has none of the settings below, and the present values
+            // stay.
             equalizerCustom = values.optJSONArray("equalizerCustom")?.let { array ->
                 (0 until array.length()).map(array::getInt)
             }

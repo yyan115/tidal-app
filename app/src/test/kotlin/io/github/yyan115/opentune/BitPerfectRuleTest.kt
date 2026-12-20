@@ -17,8 +17,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The rule of bit-perfect output, over every format of a song and hundreds of generated devices: while the setting is on and a USB DAC plays, a song
- * goes out in a format that holds it unchanged, or nothing goes out and the failure is reported. No case ends at the mixer of Android.
+ * The rule of bit-perfect output, over every format of a song and hundreds of generated devices:
+ * while the setting is on and a USB DAC plays, a song goes out in a format that holds it unchanged,
+ * or nothing goes out and the failure is reported. No case ends at the mixer of Android.
  */
 @UnstableApi
 class BitPerfectRuleTest {
@@ -29,7 +30,10 @@ class BitPerfectRuleTest {
     private val masks = listOf(4, 12)
     private val dac = Dac(3, "DAC")
 
-    /** How a device answers a request: as it should, with a refusal, by forgetting what it agreed to, or with an output that does not open. */
+    /**
+     * How a device answers a request: as it should, with a refusal, by forgetting what it agreed
+     * to, or with an output that does not open.
+     */
     private enum class Answer { KEEPS, REFUSES, FORGETS, DOES_NOT_OPEN }
 
     private data class Song(val rate: Int, val bits: Int, val mask: Int) {
@@ -71,7 +75,9 @@ class BitPerfectRuleTest {
         }
     } as AudioOutput
 
-    /** Plays [song] on [device] and says what is wrong with the result, or null when the rule holds. */
+    /**
+     * Plays [song] on [device] and says what is wrong with the result, or null when the rule holds.
+     */
     private fun broken(song: Song, device: Device): String? {
         val tried = mutableListOf<Int>()
         val opened = mutableListOf<OpenedOutput>()
@@ -154,7 +160,8 @@ class BitPerfectRuleTest {
         val every = rates.flatMap { rate ->
             listOf(16, 24, 32).flatMap { bits -> masks.map { DacFormat(rate, bits, it) } }
         }
-        // A device without any format, the one of the reporter, which lacks 44.1 kHz, and generated ones with a few formats up to all of them.
+        // A device without any format, the one of the reporter, which lacks 44.1 kHz, and generated
+        // ones with a few formats up to all of them.
         val named = listOf(
             emptyList(),
             every.filter { it.sampleRate >= 48_000 && it.channelMask == 12 },

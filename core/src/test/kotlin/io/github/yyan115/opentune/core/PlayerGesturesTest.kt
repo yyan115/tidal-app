@@ -70,7 +70,8 @@ class PlayerGesturesTest {
     }
 
     @Test fun aFlickBackAgainstTheMoveIsNotASwipe() {
-        // The finger moved left and then flicked right, so the move to the left alone is too short to count.
+        // The finger moved left and then flicked right, so the move to the left alone is too short
+        // to count.
         assertEquals(
             Swipe.Stay,
             PlayerGestures.swipe(-50f, 2.5f, 360f, hasNext = true, hasPrevious = true)

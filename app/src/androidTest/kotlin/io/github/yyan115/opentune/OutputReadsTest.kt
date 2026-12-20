@@ -14,8 +14,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The player releases the track of Android under its output when a song changes, and the check for an output that stands still reads that
- * track every second. A read of a track that was just released gives it as released and does not stop the app.
+ * The player releases the track of Android under its output when a song changes, and the check for
+ * an output that stands still reads that track every second. A read of a track that was just
+ * released gives it as released and does not stop the app.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

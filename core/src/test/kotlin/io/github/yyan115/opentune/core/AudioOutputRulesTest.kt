@@ -13,7 +13,10 @@ class AudioOutputRulesTest {
     private val mono = 4
     private val rates = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000)
 
-    /** What DACs offer: every set of depths, at every run of rates from the lowest up to a highest one. */
+    /**
+     * What DACs offer: every set of depths, at every run of rates from the lowest up to a highest
+     * one.
+     */
     private val dacs: List<List<DacFormat>> = listOf(
         listOf(16),
         listOf(24),
@@ -60,7 +63,8 @@ class AudioOutputRulesTest {
                 }
             }
         }
-        // Seven sets of depths, each at 36 runs of rates, hold a song of 16 bits. All but the set of 16 bits alone hold a song of 24 bits.
+        // Seven sets of depths, each at 36 runs of rates, hold a song of 16 bits. All but the set
+        // of 16 bits alone hold a song of 24 bits.
         assertEquals(7 * 36 + 6 * 36, chosen)
     }
 
@@ -147,7 +151,9 @@ class AudioOutputRulesTest {
         assertTrue(detector.stalled(true, 25_000))
     }
 
-    /** The positions that an emulator reported, one a second, after its audio hardware was stopped. */
+    /**
+     * The positions that an emulator reported, one a second, after its audio hardware was stopped.
+     */
     @Test fun aStoppedOutputWhosePositionWandersIsNoticed() {
         val detector = StallDetector(5_000)
         detector.reset(0)

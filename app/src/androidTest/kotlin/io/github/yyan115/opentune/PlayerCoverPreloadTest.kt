@@ -18,8 +18,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The covers of the song that plays and of the next song are in memory before the player draws them. A song that changes while the phone is
- * locked then shows its cover at once when the screen comes back.
+ * The covers of the song that plays and of the next song are in memory before the player draws
+ * them. A song that changes while the phone is locked then shows its cover at once when the screen
+ * comes back.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

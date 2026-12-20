@@ -3,10 +3,12 @@ package io.github.yyan115.opentune
 import java.util.Random
 
 /**
- * A short list of combinations of settings in which every combination of any [strength] settings occurs at least once.
- * All combinations of n settings with several values each are too many to run. Studies of software failures find that most failures need
- * only one or two settings to be set in a certain way and the worst studied needed four, so a set of this kind finds nearly all of them
- * with a small number of runs. The method is greedy and the random numbers are seeded, so the same settings always give the same list.
+ * A short list of combinations of settings in which every combination of any [strength] settings
+ * occurs at least once. All combinations of n settings with several values each are too many to
+ * run. Studies of software failures find that most failures need only one or two settings to be set
+ * in a certain way and the worst studied needed four, so a set of this kind finds nearly all of
+ * them with a small number of runs. The method is greedy and the random numbers are seeded, so the
+ * same settings always give the same list.
  */
 object CoveringArray {
     fun <T> generate(settings: List<List<T>>, strength: Int, seed: Long = 7): List<List<T>> {
@@ -55,7 +57,8 @@ object CoveringArray {
             walk(0, emptyList())
         }
         while (missing.isNotEmpty()) {
-            // Start from a combination that is missing, fill the other settings with the value that adds most, and keep the best of several tries.
+            // Start from a combination that is missing, fill the other settings with the value that
+            // adds most, and keep the best of several tries.
             var best: IntArray? = null
             var bestGain = -1
             repeat(24) {

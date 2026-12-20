@@ -21,7 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Files that the listener picks and that are damaged: a backup and a song. The app takes what it can read and refuses the rest, and it never stops. */
+/**
+ * Files that the listener picks and that are damaged: a backup and a song. The app takes what it
+ * can read and refuses the rest, and it never stops.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BrokenFilesTest {
@@ -88,7 +91,8 @@ class BrokenFilesTest {
                     val before = held()
                     try {
                         BackupManager(app).restore(JSONObject(text))
-                        // A backup that was taken leaves settings that the app can work with and write again.
+                        // A backup that was taken leaves settings that the app can work with and
+                        // write again.
                         themeFor(app.settings.state.value.theme, false)
                         JSONObject(BackupManager(app).toJson().toString())
                     } catch (refused: Exception) {

@@ -26,7 +26,10 @@ class StringsRulesTest {
         assertEquals("Download folder changed.", text("notify_download_folder_changed"))
     }
 
-    /** The permissions page is the first set-up, so its folder change must not be announced. The caller says so. */
+    /**
+     * The permissions page is the first set-up, so its folder change must not be announced. The
+     * caller says so.
+     */
     @Test fun thePermissionsPageAsksForNoMessageWhenItChangesTheFolder() {
         val root = SourceText.code(
             File("src/main/kotlin/io/github/yyan115/opentune/ui/Root.kt").readText()

@@ -24,8 +24,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Every fault of the player, caused in the real player with songs on the device: an output that fails, a file that is gone or damaged, an
- * output check that finds noise, a cover that cannot be read and an equalizer that another app holds.
+ * Every fault of the player, caused in the real player with songs on the device: an output that
+ * fails, a file that is gone or damaged, an output check that finds noise, a cover that cannot be
+ * read and an equalizer that another app holds.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -91,7 +92,8 @@ class PlaybackFaultsTest {
                         encodedAccessUnitCount: Int,
                         presentationTimeUs: Long
                     ): Boolean {
-                        // The code of a device that is gone, as Android gives it when a USB device is pulled out while it plays.
+                        // The code of a device that is gone, as Android gives it when a USB device
+                        // is pulled out while it plays.
                         if (failing.get()) throw AudioOutput.WriteException(-32, false)
                         return super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
                     }
@@ -111,7 +113,8 @@ class PlaybackFaultsTest {
         val track = song("night-walk.flac", "damaged")
         val file = File(Uri.parse(track.localUri).path!!)
         val bytes = file.readBytes()
-        // The frames after the first second are noise of the same length. The headers of the file stay, so the decoder gets the noise.
+        // The frames after the first second are noise of the same length. The headers of the file
+        // stay, so the decoder gets the noise.
         val random = java.util.Random(7)
         for (index in 200_000 until bytes.size) bytes[index] = random.nextInt(256).toByte()
         file.writeBytes(bytes)
@@ -123,7 +126,8 @@ class PlaybackFaultsTest {
     @Test fun anOutputCheckThatFindsNoiseIsWrittenAndTheSongStartsAgainIn16Bit() {
         play(song("usb-dac-24-48.flac", "float-noise"))
         screen.waitUntil(20_000) { model.state.value.playback.playing }
-        // The check of the output calls this when the 24-bit output of a phone gives noise, see OutputSinkTest. The service starts the song again.
+        // The check of the output calls this when the 24-bit output of a phone gives noise, see
+        // OutputSinkTest. The service starts the song again.
         OutputPolicy.state.block("noise in the first frames")
         val line = line(Fault.OUTPUT_FLOAT_REJECTED)
         assertTrue(line, line == "noise in the first frames, restarting with 16-bit decoding")
@@ -153,7 +157,8 @@ class PlaybackFaultsTest {
                 pattern.matches(it.text)
             }.text.let { pattern.find(it)!!.groupValues[1].toInt() }
         }
-        // An equalizer of another app with a higher priority holds the effect of the session, so the one of this app has no control of it.
+        // An equalizer of another app with a higher priority holds the effect of the session, so
+        // the one of this app has no control of it.
         val other = Equalizer(Int.MAX_VALUE, session).apply { enabled = true }
         try {
             screen.runOnIdle { model.settings { it.copy(equalizer = true) } }

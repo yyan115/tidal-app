@@ -226,7 +226,8 @@ class LibraryStoreTest {
                 val folder = store.addFolder("content://tree/music", "Music")
                 store.recordScan(folder.id, setOf("local:a", "local:b"))
                 store.save(file("c"))
-                // A scan that could not read every folder finds only a and c. The files of the unreadable folder are not gone.
+                // A scan that could not read every folder finds only a and c. The files of the
+                // unreadable folder are not gone.
                 store.recordScan(folder.id, setOf("local:a", "local:c"), complete = false)
                 assertEquals(
                     setOf("local:a", "local:b", "local:c"),

@@ -17,8 +17,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The format line of the player names the format of the song that plays from the moment it is known. An event of the player, such as a pause,
- * a change of repeat or the screen coming back after the phone was locked, never blanks it, which would show "SOURCE" for a moment.
+ * The format line of the player names the format of the song that plays from the moment it is
+ * known. An event of the player, such as a pause, a change of repeat or the screen coming back
+ * after the phone was locked, never blanks it, which would show "SOURCE" for a moment.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -39,7 +40,8 @@ class PlayerFormatTest {
         tidal.audio["init.mp4"] = segments.initialization
         tidal.audio["seg1.m4s"] = segments.first
         tidal.audio["seg2.m4s"] = segments.second
-        // A song of TIDAL whose record has no format: only the stream that plays knows it, as for every song that is not downloaded.
+        // A song of TIDAL whose record has no format: only the stream that plays knows it, as for
+        // every song that is not downloaded.
         val song = Track("2200401", "Format Walk", "Format Artist", durationMs = 2_000)
         compose.runOnIdle {
             model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }
@@ -52,7 +54,8 @@ class PlayerFormatTest {
         }
         try {
             repeat(3) {
-                // Each change comes back from the player as an event, and the screen state is rebuilt from it.
+                // Each change comes back from the player as an event, and the screen state is
+                // rebuilt from it.
                 val repeat = model.state.value.playback.repeat
                 compose.runOnIdle { model.toggleRepeat() }
                 compose.waitUntil(5_000) { model.state.value.playback.repeat != repeat }

@@ -7,12 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The list of faults is the list of what can go wrong, and every entry of it is in use and has a test. A fault that the code never writes is a
- * dead entry, and a fault that no test causes is a promise that nothing checks. A test that names a fault causes it in the code of the app and
- * reads its line in the log.
+ * The list of faults is the list of what can go wrong, and every entry of it is in use and has a
+ * test. A fault that the code never writes is a dead entry, and a fault that no test causes is a
+ * promise that nothing checks. A test that names a fault causes it in the code of the app and reads
+ * its line in the log.
  */
 class FaultCoverageRulesTest {
-    // The tests of the log itself write faults to check the shape of a line. They cause no fault of the app, so they do not count here.
+    // The tests of the log itself write faults to check the shape of a line. They cause no fault of
+    // the app, so they do not count here.
     private val ofTheLog =
         setOf("FaultCoverageRulesTest.kt", "DebugLogTest.kt", "LogStyleRulesTest.kt")
     private fun sources(folder: String) = File(folder).walkTopDown()
@@ -43,7 +45,8 @@ class FaultCoverageRulesTest {
     }
 
     @Test fun aFaultTestDoesNotWriteTheLineItReads() {
-        // A test that writes the fault itself proves nothing about the app, so a test outside those of the log may read faults but never write one.
+        // A test that writes the fault itself proves nothing about the app, so a test outside those
+        // of the log may read faults but never write one.
         val writes = listOf("src/test", "src/androidTest").flatMap { root ->
             File(root).walkTopDown().filter {
                 it.extension == "kt" && it.name !in ofTheLog

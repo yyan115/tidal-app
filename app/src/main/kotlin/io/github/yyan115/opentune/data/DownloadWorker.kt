@@ -31,8 +31,9 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /**
- * The job that works through the queue of downloads, one song at a time, see [Downloads]. It ends when nothing waits. Android stops it when the
- * network of its rule goes away or its time is up, and starts it again. The song that ran then goes on where it stopped.
+ * The job that works through the queue of downloads, one song at a time, see [Downloads]. It ends
+ * when nothing waits. Android stops it when the network of its rule goes away or its time is up,
+ * and starts it again. The song that ran then goes on where it stopped.
  */
 @UnstableApi
 class DownloadWorker(context: Context, parameters: WorkerParameters) :
@@ -43,7 +44,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private var inForeground = false
 
     companion object {
-        /** The share of the progress bar that the arrival of the segments takes. The rest is the writing of the file. */
+        /**
+         * The share of the progress bar that the arrival of the segments takes. The rest is the
+         * writing of the file.
+         */
         private const val SEGMENT_SHARE = 85
 
         private const val OPEN_QUEUE_REQUEST = 1
@@ -52,12 +56,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         /** Answers that say that the addresses of a stream ran out. */
         private val EXPIRED = setOf(401, 403, 404, 410)
 
-        // A job that replaces another may start while Android still stops the other one. It waits until that one has ended.
+        // A job that replaces another may start while Android still stops the other one. It waits
+        // until that one has ended.
         private val runs = Mutex()
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        // Version 0.8.4 and earlier queued one job per song. Such a job moves its song into the list.
+        // Version 0.8.4 and earlier queued one job per song. Such a job moves its song into the
+        // list.
         inputData.getString(EarlierDownloads.TRACK)?.let { encoded ->
             app.downloads.takeOver(JsonCodec.decodeTrack(JSONObject(encoded)))
             return@withContext Result.success()
@@ -91,7 +97,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
         val partial = PartialDownload(app, track.id)
         lastProgress = -1
-        // The notification of this song starts with enterForeground, so the progress before that has none to update.
+        // The notification of this song starts with enterForeground, so the progress before that
+        // has none to update.
         inForeground = false
         progress(turn, PartialDownload.progress(app, track.id))
         var stored: DownloadFiles.Stored? = null
@@ -100,7 +107,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             enterForeground(track)
             val wanted = app.settings.state.value.quality
             if (partial.hasSegments(wanted.name)) {
-                // The segments of an earlier try are kept with the description of their stream, so that the download goes on with them.
+                // The segments of an earlier try are kept with the description of their stream, so
+                // that the download goes on with them.
                 val earlier = app.sources.readOffline(track.id)
                 note(
                     track,
@@ -112,7 +120,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                     error: androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
                 ) {
                     if (error.responseCode !in EXPIRED) throw error
-                    // The addresses of the earlier try ran out. The download starts again with new ones.
+                    // The addresses of the earlier try ran out. The download starts again with new
+                    // ones.
                     note(
                         track,
                         "download restarted: earlier addresses expired, HTTP ${error.responseCode}"
@@ -160,7 +169,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 "download saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s"
             )
         } catch (error: Exception) {
-            // A file in the download folder is only kept once it is whole. What arrived from TIDAL is kept for the next try.
+            // A file in the download folder is only kept once it is whole. What arrived from TIDAL
+            // is kept for the next try.
             stored?.let {
                 runCatching { app.downloadFiles.delete(it.uri) }.onFailure { failed ->
                     app.debugLog.fault(
@@ -191,7 +201,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 note(track, "download paused at $lastProgress%: offline mode on")
                 return
             }
-            // A lost connection is not the end of a download. The song keeps its place and runs again after a wait. Android stops the job when the network is gone.
+            // A lost connection is not the end of a download. The song keeps its place and runs
+            // again after a wait. Android stops the job when the network is gone.
             val wait = if (DownloadRetry.passes(error)) {
                 DownloadRetry.waitForAnother(track.id)
             } else {
@@ -224,7 +235,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
     }
 
-    /** Asks TIDAL for the stream of [track]. A stream in segments is described on the device at once, so that an interrupted try can go on with it. */
+    /**
+     * Asks TIDAL for the stream of [track]. A stream in segments is described on the device at
+     * once, so that an interrupted try can go on with it.
+     */
     private suspend fun freshStream(
         track: Track,
         wanted: io.github.yyan115.opentune.core.AudioQuality,
@@ -242,12 +256,16 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         return stream
     }
 
-    /** Fetches the segments of a stream into the store of the app. Segments that an earlier try fetched are not fetched again. */
+    /**
+     * Fetches the segments of a stream into the store of the app. Segments that an earlier try
+     * fetched are not fetched again.
+     */
     private fun downloadSegments(
         turn: Downloads.Turn,
         stream: io.github.yyan115.opentune.core.StreamInfo
     ) {
-        // The segments arrive first, which is most of the work. Then they become one tagged audio file in the download folder.
+        // The segments arrive first, which is most of the work. Then they become one tagged audio
+        // file in the download folder.
         val item = MediaItem.Builder().setUri(
             app.sources.manifestUri(stream)
         ).setMimeType(MimeTypes.APPLICATION_MPD).build()
@@ -269,8 +287,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     }
 
     /**
-     * Fetches a song that TIDAL sends as one file and keeps it in the download folder. A part that an earlier try fetched for the same quality is
-     * kept, and the rest is asked for with a range. A server that answers with the whole file, or a part that does not fit the file, starts over.
+     * Fetches a song that TIDAL sends as one file and keeps it in the download folder. A part that
+     * an earlier try fetched for the same quality is kept, and the rest is asked for with a range.
+     * A server that answers with the whole file, or a part that does not fit the file, starts over.
      */
     private suspend fun downloadFile(
         turn: Downloads.Turn,
@@ -305,8 +324,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     }
 
     /**
-     * Shows the download as the notification of a foreground service. Android 12 and later refuse that for work that starts
-     * while the app is in the background, such as a download that waited for Wi-Fi. The download then runs without a notification.
+     * Shows the download as the notification of a foreground service. Android 12 and later refuse
+     * that for work that starts while the app is in the background, such as a download that waited
+     * for Wi-Fi. The download then runs without a notification.
      */
     private suspend fun enterForeground(track: Track) {
         inForeground = try {
@@ -328,9 +348,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         if (percent > lastProgress) {
             lastProgress = percent
             turn.progress(percent)
-            // The percentage outlives the try, so that the queue shows it while the download waits for the next one.
+            // The percentage outlives the try, so that the queue shows it while the download waits
+            // for the next one.
             if (percent < 100) PartialDownload.keepProgress(app, turn.track.id, percent)
-            // The notification follows the download. Android drops updates that come too fast, so it changes about once a second.
+            // The notification follows the download. Android drops updates that come too fast, so
+            // it changes about once a second.
             val now = android.os.SystemClock.elapsedRealtime()
             if (inForeground && (percent == 100 || now - lastNotified >= 900)) {
                 lastNotified = now
@@ -339,8 +361,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
     }
 
-    // The intent looks like the one of the launcher, so it reaches the app that is open and leaves it what it was started as. The request code
-    // sets it apart from the ones that open the app from the player, which lead to the app and not to the queue.
+    // The intent looks like the one of the launcher, so it reaches the app that is open and leaves
+    // it what it was started as. The request code sets it apart from the ones that open the app
+    // from the player, which lead to the app and not to the queue.
     private fun openQueue(): PendingIntent = PendingIntent.getActivity(
         applicationContext,
         OPEN_QUEUE_REQUEST,

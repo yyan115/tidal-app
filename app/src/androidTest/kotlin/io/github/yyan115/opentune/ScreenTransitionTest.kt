@@ -31,8 +31,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A screen that loads data keeps its controls where they are while the data arrives. A control does not appear, vanish or move in the part of the screen
- * above the list, so a page does not flash while it loads. Each sequence shows a screen in one state and then in the next, in the same composition.
+ * A screen that loads data keeps its controls where they are while the data arrives. A control does
+ * not appear, vanish or move in the part of the screen above the list, so a page does not flash
+ * while it loads. Each sequence shows a screen in one state and then in the next, in the same
+ * composition.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -177,7 +179,8 @@ class ScreenTransitionTest {
     private fun check(sequence: Sequence<*>): List<String> {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val typed = sequence as Sequence<Any?>
-        // One composition shows every sequence. A change of the value keeps the screen where it is, and a change of the sequence builds a new screen.
+        // One composition shows every sequence. A change of the value keeps the screen where it is,
+        // and a change of the sequence builds a new screen.
         if (!contentSet) {
             contentSet = true
             compose.setContent {
@@ -202,8 +205,9 @@ class ScreenTransitionTest {
             compose.runOnIdle { shown.value = Shown(typed, step.second) }
             val after = controls()
 
-            // The controls that are named as stable must be on the screen in both states, and the part above the lowest of them must be the same.
-            // A name that is given in part, such as the start of the hint of a field, finds the control that begins with it.
+            // The controls that are named as stable must be on the screen in both states, and the
+            // part above the lowest of them must be the same. A name that is given in part, such as
+            // the start of the hint of a field, finds the control that begins with it.
             fun find(map: Map<String, Rect>, name: String) =
                 map[name] ?: map.entries.firstOrNull { it.key.startsWith(name) }?.value
             val zoneBottom = typed.stable.mapNotNull {
@@ -230,8 +234,9 @@ class ScreenTransitionTest {
                 }
             }
             if (zoneBottom != null) {
-                // A title that counts something, such as "30 tracks", changes its number when the data arrives and stays where it is. That is no
-                // flash, so two names that differ only in their digits are the same title, and the title must not move.
+                // A title that counts something, such as "30 tracks", changes its number when the
+                // data arrives and stays where it is. That is no flash, so two names that differ
+                // only in their digits are the same title, and the title must not move.
                 fun plain(name: String) = name.replace(Regex("""\d+"""), "#")
                 val beforePlain = before.entries.associate { plain(it.key) to it.value }
                 val afterPlain = after.entries.associate {
@@ -277,7 +282,8 @@ class ScreenTransitionTest {
     }
 
     @Test fun theCheckFindsAControlThatAppearsWhenTheDataArrives() {
-        // The old page showed Download only after the songs were there. This page does it on purpose, to prove that the check sees it.
+        // The old page showed Download only after the songs were there. This page does it on
+        // purpose, to prove that the check sees it.
         val flashing = Sequence(
             "a page that flashes",
             listOf("loading" to false, "loaded" to true),

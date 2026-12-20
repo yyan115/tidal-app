@@ -32,8 +32,9 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 /**
- * The lists of songs at the size of an album and at the size of a library of ten thousand songs: the saved tracks, a playlist and the play queue. The same
- * steps run at every size. Each step ends within its time, the screen never freezes, and the list takes no more memory than its songs need.
+ * The lists of songs at the size of an album and at the size of a library of ten thousand songs:
+ * the saved tracks, a playlist and the play queue. The same steps run at every size. Each step ends
+ * within its time, the screen never freezes, and the list takes no more memory than its songs need.
  */
 @UnstableApi
 @RunWith(Parameterized::class)
@@ -44,7 +45,10 @@ class LongListsTest(private val size: Int) {
         fun sizes() = listOf(8, 500, 1_000, 5_000, 10_000)
         private const val TAG = "LongListsTest"
 
-        /** The time of a step that the listener waits for, and of loading a list, which asks the service for a hundred songs at a time. */
+        /**
+         * The time of a step that the listener waits for, and of loading a list, which asks the
+         * service for a hundred songs at a time.
+         */
         private const val MAX_STEP_MS = 5_000L
         private const val MAX_LOAD_MS_PER_PAGE = 600L
 
@@ -79,7 +83,8 @@ class LongListsTest(private val size: Int) {
     }
 
     @Before fun begin() {
-        // Every check runs the small sizes, and the run of the night all of them, see scripts/run_device_tests.sh.
+        // Every check runs the small sizes, and the run of the night all of them, see
+        // scripts/run_device_tests.sh.
         val sizes = InstrumentationRegistry.getArguments().getString("listSizes")?.split(",")?.map {
             it.trim().toInt()
         }
@@ -94,7 +99,10 @@ class LongListsTest(private val size: Int) {
         most = before
     }
 
-    /** Runs [act], waits for [done] and writes how long it took. A step that takes longer than [limit] fails the test. */
+    /**
+     * Runs [act], waits for [done] and writes how long it took. A step that takes longer than
+     * [limit] fails the test.
+     */
     private fun step(
         name: String,
         limit: Long = MAX_STEP_MS,
@@ -126,7 +134,9 @@ class LongListsTest(private val size: Int) {
 
     private fun pages() = (size + 99) / 100
 
-    /** Goes to the last song with the scrollbar, as a listener does. A list of a few songs has none. */
+    /**
+     * Goes to the last song with the scrollbar, as a listener does. A list of a few songs has none.
+     */
     private fun scrollToTheEnd(list: String) {
         if (size < 100) {
             compose.onNodeWithTag(list).performScrollToNode(hasText("Song $size"))
@@ -143,7 +153,8 @@ class LongListsTest(private val size: Int) {
     // Fixes: Last song hidden with the scrollbar at the end of a long list
     @Test fun savedTracks() {
         tidal.tracks.addAll(1..size)
-        // The app looks for changes by itself when it opens, and a call that comes while it does is passed over.
+        // The app looks for changes by itself when it opens, and a call that comes while it does is
+        // passed over.
         step("load the saved tracks", 2_000 + pages() * MAX_LOAD_MS_PER_PAGE, {}) {
             (
                 model.state.value.favorites.count { it.title.startsWith("Song ") } == size
@@ -198,7 +209,10 @@ class LongListsTest(private val size: Int) {
 
     private fun ids() = model.state.value.playback.queue.map { it.id }
 
-    /** A silent song of the usual length. The player loads the songs after a short one at once, and the queue goes to Android again for each of them. */
+    /**
+     * A silent song of the usual length. The player loads the songs after a short one at once, and
+     * the queue goes to Android again for each of them.
+     */
     private fun silentSong(): File = File(app.filesDir, "long-list.wav").apply {
         val rate = 8_000
         val data = rate * 2 * SONG_SECONDS

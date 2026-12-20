@@ -53,13 +53,17 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
 import kotlinx.coroutines.launch
 
-/** The preview is drawn at this size and scaled to the room that the sheet has, so that no theme needs scrolling. */
+/**
+ * The preview is drawn at this size and scaled to the room that the sheet has, so that no theme
+ * needs scrolling.
+ */
 private val PreviewWidth = 300.dp
 private val PreviewHeight = 500.dp
 
 /**
- * Lets the listener browse the themes. Each card is a small copy of the real interface in that theme, drawn with the real components.
- * A theme applies to the whole app when the listener taps its button, and the page itself changes with it. The back arrow of the top bar leaves the page.
+ * Lets the listener browse the themes. Each card is a small copy of the real interface in that
+ * theme, drawn with the real components. A theme applies to the whole app when the listener taps
+ * its button, and the page itself changes with it. The back arrow of the top bar leaves the page.
  */
 @Composable
 fun AppearancePage(
@@ -73,7 +77,8 @@ fun AppearancePage(
         rememberPagerState(initialPage = ids.indexOf(settings.theme).coerceAtLeast(0)) { ids.size }
     val shown = ids[pager.currentPage]
     val inUse = settings.theme == shown
-    // The whole app shows the theme that the listener swipes to. It stays only after Use, and closing the picker brings back the saved theme.
+    // The whole app shows the theme that the listener swipes to. It stays only after Use, and
+    // closing the picker brings back the saved theme.
     LaunchedEffect(shown, settings.theme) { onPreview(shown.takeIf { it != settings.theme }) }
     DisposableEffect(Unit) { onDispose { onPreview(null) } }
     run {
@@ -149,7 +154,9 @@ private val SampleTracks = listOf(
     Track("preview:slow-tide", "Slow Tide", "Maren Vale", "Salt and Glass", durationMs = 175_000)
 )
 
-/** A picture of the interface in one theme. It uses the real components and does not react to taps. */
+/**
+ * A picture of the interface in one theme. It uses the real components and does not react to taps.
+ */
 @Composable
 private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
     val theme = themeFor(id, systemDark)
@@ -166,8 +173,9 @@ private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
                 if (selected) scheme.primary else scheme.outlineVariant
             )
         ) {
-            // The sample is a picture inside a card and not a screen, so the bars of the system take no room in it. Without this, its navigation
-            // bar keeps room for the buttons of the system and its labels are cut off on a phone with three buttons.
+            // The sample is a picture inside a card and not a screen, so the bars of the system
+            // take no room in it. Without this, its navigation bar keeps room for the buttons of
+            // the system and its labels are cut off on a phone with three buttons.
             Box(Modifier.consumeWindowInsets(WindowInsets.systemBars)) {
                 Column(Modifier.fillMaxSize().padding(top = 18.dp)) {
                     Text(

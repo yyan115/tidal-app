@@ -25,20 +25,27 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
-/** On a small screen the keyboard takes the lower half of the page of Avoid repeats. The fields of a custom time and the line of the error stay above it. */
+/**
+ * On a small screen the keyboard takes the lower half of the page of Avoid repeats. The fields of a
+ * custom time and the line of the error stay above it.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AvoidRepeatsKeyboardTest {
     private val compose = createAndroidComposeRule<MainActivity>()
 
-    // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at the bottom of the page.
+    // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at
+    // the bottom of the page.
     @get:Rule val rules: RuleChain = RuleChain.outerRule(
         SmallScreen("720x1280", "320")
     ).around(SoftKeyboard()).around(compose).around(ClosedKeyboard())
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val fields = listOf("repeats-days", "repeats-hours", "repeats-minutes")
 
-    /** Where the keyboard starts, in the window of the app, or null while no keyboard is on the screen. */
+    /**
+     * Where the keyboard starts, in the window of the app, or null while no keyboard is on the
+     * screen.
+     */
     private fun keyboardTop(): Int? {
         var top: Int? = null
         compose.runOnUiThread {
@@ -51,7 +58,10 @@ class AvoidRepeatsKeyboardTest {
         return top
     }
 
-    /** Waits until the keyboard is on the screen and has stopped moving, and returns where it starts. */
+    /**
+     * Waits until the keyboard is on the screen and has stopped moving, and returns where it
+     * starts.
+     */
     private fun settledKeyboardTop(): Int {
         var last: Int? = null
         compose.waitUntil(20_000) {
@@ -70,7 +80,8 @@ class AvoidRepeatsKeyboardTest {
 
     // Fixes: Keyboard covering the custom time of Avoid repeats on a small screen
     @Test fun theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError() {
-        // Two days is none of the preset windows, so the page opens with the fields of a custom time.
+        // Two days is none of the preset windows, so the page opens with the fields of a custom
+        // time.
         compose.runOnIdle {
             model.settings {
                 it.copy(

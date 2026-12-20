@@ -7,8 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Rules of the source that keep every screen from losing what it remembers, and from showing a frame in the wrong place.
- * They read the source, so a screen that is added later is held to them as well.
+ * Rules of the source that keep every screen from losing what it remembers, and from showing a
+ * frame in the wrong place. They read the source, so a screen that is added later is held to them
+ * as well.
  */
 class ScreenRulesTest {
     private val ui = File("src/main/kotlin/io/github/yyan115/opentune/ui")
@@ -34,7 +35,10 @@ class ScreenRulesTest {
         )
     }
 
-    /** A state made with the constructor is not saved, so a screen that leaves would forget where the list was. */
+    /**
+     * A state made with the constructor is not saved, so a screen that leaves would forget where
+     * the list was.
+     */
     @Test fun everyListAndScrollStateIsOneThatIsSaved() {
         val constructors = Regex(
             """(?<![A-Za-z])(LazyListState|LazyGridState|ScrollState|PagerState|LazyStaggeredGridState)\("""
@@ -50,7 +54,10 @@ class ScreenRulesTest {
         )
     }
 
-    /** One place keeps what the screens remember, and it is keyed by the stack of screens that the tests of ScreenStack cover. */
+    /**
+     * One place keeps what the screens remember, and it is keyed by the stack of screens that the
+     * tests of ScreenStack cover.
+     */
     @Test fun theRootKeepsEveryScreenWithTheStack() {
         val root = File(ui, "Root.kt").readText()
         assertEquals(
@@ -70,8 +77,10 @@ class ScreenRulesTest {
     }
 
     /**
-     * The content of a scaffold is made while the scaffold is measured, so a header in its top bar is measured after the screen that depends on
-     * its height. A screen that opened was then measured with the height of the header before it, and a list that came back was put in the wrong place.
+     * The content of a scaffold is made while the scaffold is measured, so a header in its top bar
+     * is measured after the screen that depends on its height. A screen that opened was then
+     * measured with the height of the header before it, and a list that came back was put in the
+     * wrong place.
      */
     @Test fun noHeaderSitsInTheTopBarOfAScaffold() {
         val found = sources.flatMap { file ->
@@ -83,11 +92,13 @@ class ScreenRulesTest {
     }
 
     /**
-     * The width of a text follows its characters and its size, so a text never has a fixed width or a fixed height. A number in a column of numbers uses a width that grows.
-     * Icons, spacers and buttons can have a fixed size, because their content does not change with the text size.
+     * The width of a text follows its characters and its size, so a text never has a fixed width or
+     * a fixed height. A number in a column of numbers uses a width that grows. Icons, spacers and
+     * buttons can have a fixed size, because their content does not change with the text size.
      */
     @Test fun noTextHasAFixedWidthOrHeight() {
-        // The width or height must stand in the call of the Text. A spacer next to a text is not the text.
+        // The width or height must stand in the call of the Text. A spacer next to a text is not
+        // the text.
         val fixed = Regex("""\.(width|height)\(\d+(\.\d+)?\.dp\)""")
         val offenders = sources.flatMap { file ->
             SourceText.find(SourceText.code(file.readText()), "Text").filter {
@@ -102,8 +113,9 @@ class ScreenRulesTest {
     }
 
     /**
-     * A colour that does not come from the theme cannot follow the theme, so only a drawing over a picture or a video may have one: the picture does not change with the theme.
-     * Each of those places is listed here, so that a new one is a decision and not an accident.
+     * A colour that does not come from the theme cannot follow the theme, so only a drawing over a
+     * picture or a video may have one: the picture does not change with the theme. Each of those
+     * places is listed here, so that a new one is a decision and not an accident.
      */
     @Test fun fixedColoursAreOnlyOverPicturesAndVideo() {
         val fixed =

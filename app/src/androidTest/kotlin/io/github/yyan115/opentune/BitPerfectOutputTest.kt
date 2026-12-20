@@ -27,8 +27,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Android takes the outputs that a bit-perfect connection needs: whole numbers of 24 and 32 bits at high sample rates, written from float and from
- * 16-bit samples. The device that asks for them is a made up one, and the audio goes to the output of this phone.
+ * Android takes the outputs that a bit-perfect connection needs: whole numbers of 24 and 32 bits at
+ * high sample rates, written from float and from 16-bit samples. The device that asks for them is a
+ * made up one, and the audio goes to the output of this phone.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

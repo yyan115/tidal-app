@@ -19,8 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A page of a mix is its list of songs, so every song shows and "Load more" appears while TIDAL has more. A preview of five songs belongs to a list
- * inside a page of many sections, such as the top songs of an artist, which has a title row with "View all".
+ * A page of a mix is its list of songs, so every song shows and "Load more" appears while TIDAL has
+ * more. A preview of five songs belongs to a list inside a page of many sections, such as the top
+ * songs of an artist, which has a title row with "View all".
  */
 class PageRulesTest {
     private fun songs(count: Int) = (1..count).map { Track("t$it", "Song $it", "Artist") }

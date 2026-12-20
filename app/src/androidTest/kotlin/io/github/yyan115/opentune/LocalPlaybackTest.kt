@@ -91,7 +91,8 @@ class LocalPlaybackTest {
         )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
-        // The player keeps the shuffle setting between tests, so every test starts with shuffle off.
+        // The player keeps the shuffle setting between tests, so every test starts with shuffle
+        // off.
         compose.runOnIdle {
             model.play(listOf(track), 0, "", shuffle = false)
             model.stopPlayback()
@@ -168,7 +169,9 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
-    /** Android 8 has no FLAC decoder in its media codecs, so the player has no output to open there. */
+    /**
+     * Android 8 has no FLAC decoder in its media codecs, so the player has no output to open there.
+     */
     private fun assumeFlacCanBeDecoded() {
         val decodes = android.media.MediaCodecList(
             android.media.MediaCodecList.REGULAR_CODECS
@@ -179,7 +182,10 @@ class LocalPlaybackTest {
         org.junit.Assume.assumeTrue("This system has no FLAC decoder", decodes)
     }
 
-    /** Plays the 24-bit test file and returns the encoding of the output that the player opens for it. */
+    /**
+     * Plays the 24-bit test file and returns the encoding of the output that the player opens for
+     * it.
+     */
     private fun outputEncodingOfTheTestFile(): Int {
         assumeFlacCanBeDecoded()
         val opened = io.github.yyan115.opentune.playback.OutputFormat.opened
@@ -210,7 +216,8 @@ class LocalPlaybackTest {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         try {
-            // No USB device is connected here, so the song plays the usual way, with every one of its bits.
+            // No USB device is connected here, so the song plays the usual way, with every one of
+            // its bits.
             assertTrue(
                 outputEncodingOfTheTestFile() in
                     setOf(
@@ -273,7 +280,8 @@ class LocalPlaybackTest {
         compose.waitUntil(30_000) {
             model.state.value.playback.index == 5 && model.state.value.playback.error != null
         }
-        // The listener then chooses a new queue, whose first song cannot play either. It is skipped, as in any queue.
+        // The listener then chooses a new queue, whose first song cannot play either. It is
+        // skipped, as in any queue.
         val gone = track.copy(
             id = "local:gone-new",
             title = "Gone New",
@@ -356,7 +364,8 @@ class LocalPlaybackTest {
         ).performScrollToNode(hasContentDescription("Options for Night Walk"))
         compose.onNodeWithContentDescription("Options for Night Walk").performClick()
         compose.onNodeWithText("Add to playlist").performScrollTo().performClick()
-        // The playlist section behind the dialog has the same action, and the dialog's own button comes last.
+        // The playlist section behind the dialog has the same action, and the dialog's own button
+        // comes last.
         compose.onAllNodesWithText("New playlist").onLast().performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
@@ -402,7 +411,8 @@ class LocalPlaybackTest {
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Theme"))
         compose.onNodeWithText("Theme").performClick()
-        // The page opens on the current theme. A swipe moves to the next one, and its button applies it to the whole app.
+        // The page opens on the current theme. A swipe moves to the next one, and its button
+        // applies it to the whole app.
         compose.onNodeWithTag("theme-pager").performTouchInput { swipeLeft() }
         // The app shows the swiped theme at once, and the saved theme stays until Use.
         compose.waitUntil(5_000) { model.previewTheme.value != null }
@@ -568,8 +578,10 @@ class LocalPlaybackTest {
     }
 
     /**
-     * A track for the tests that look at the rows of the queue and not at the sound. The player buffers every track of a queue, and five tracks of the test file
-     * hold about ten megabytes, which is more than the memory that some emulators give an app. This file holds a fraction of a second.
+     * A track for the tests that look at the rows of the queue and not at the sound. The player
+     * buffers every track of a queue, and five tracks of the test file hold about ten megabytes,
+     * which is more than the memory that some emulators give an app. This file holds a fraction of
+     * a second.
      */
     private fun quiet(id: String, title: String): Track {
         val file = File(app.filesDir, "quiet-test.flac")
@@ -589,8 +601,9 @@ class LocalPlaybackTest {
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 3 }
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithText("Queue · 3").performClick()
-        // A row is dragged by its handle past the row below it, then past the next one.
-        // The finger moves a little more than the height of one row, measured in dp, so it passes one row on a small display as well as on a large one.
+        // A row is dragged by its handle past the row below it, then past the next one. The finger
+        // moves a little more than the height of one row, measured in dp, so it passes one row on a
+        // small display as well as on a large one.
         val step = with(compose.density) { 6.6.dp.toPx() }
         fun dragFirstRowDown() = compose.onNodeWithContentDescription(
             "Reorder First Track",
@@ -643,7 +656,8 @@ class LocalPlaybackTest {
             model.state.value.playback.queue[model.state.value.playback.index + 1].title
         )
         compose.runOnIdle { model.toggleShuffle() }
-        // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns off, and the other tracks come back in order.
+        // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns
+        // off, and the other tracks come back in order.
         val restored = listOf(tracks.first().id, "local:next-up") + tracks.drop(1).map(Track::id)
         compose.waitUntil(5_000) {
             !model.state.value.playback.shuffle &&

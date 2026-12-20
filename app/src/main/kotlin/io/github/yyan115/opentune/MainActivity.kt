@@ -47,8 +47,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_DOWNLOAD_QUEUE = "download_queue"
 
         /**
-         * A tap on the player notification opens the full player with this action while a song is loaded. It is not the action of the launcher: Android
-         * shows a stored picture of the screen that was left until an app that comes back that way has drawn itself.
+         * A tap on the player notification opens the full player with this action while a song is
+         * loaded. It is not the action of the launcher: Android shows a stored picture of the
+         * screen that was left until an app that comes back that way has drawn itself.
          */
         const val ACTION_PLAYER = "io.github.yyan115.opentune.action.PLAYER"
         private const val PLAYER_WAIT_MS = 2_000L
@@ -56,7 +57,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // An activity that Android builds again, or that is opened from the list of recent apps, does not repeat the tap that opened it first.
+        // An activity that Android builds again, or that is opened from the list of recent apps,
+        // does not repeat the tap that opened it first.
         if (savedInstanceState != null ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         ) {
@@ -71,7 +73,8 @@ class MainActivity : ComponentActivity() {
         // An activity that Android builds again was not opened again.
         if (savedInstanceState == null) logOpening(intent)
         acceptIntent(intent)
-        // The system bars are transparent and the system draws no veil behind the three buttons, so that the screen shows through them on every version of Android.
+        // The system bars are transparent and the system draws no veil behind the three buttons, so
+        // that the screen shows through them on every version of Android.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
@@ -105,7 +108,8 @@ class MainActivity : ComponentActivity() {
             val themeId = preview ?: state.settings.theme
             val appTheme = themeFor(themeId, isSystemInDarkTheme())
             val dark = appTheme.dark
-            // What the screen does not cover has the colour of the theme and not a fixed colour, in a light theme as well as in a dark one.
+            // What the screen does not cover has the colour of the theme and not a fixed colour, in
+            // a light theme as well as in a dark one.
             LaunchedEffect(appTheme.id) {
                 window.setBackgroundDrawable(
                     android.graphics.drawable.ColorDrawable(appTheme.scheme.background.toArgb())
@@ -166,7 +170,10 @@ class MainActivity : ComponentActivity() {
         acceptIntent(intent)
     }
 
-    /** Writes into the debug log what opened the app. The address of a link and the words of a request are not written. */
+    /**
+     * Writes into the debug log what opened the app. The address of a link and the words of a
+     * request are not written.
+     */
     private fun logOpening(incoming: Intent) {
         val link = incoming.dataString?.let(TidalLink::parse)
         (application as OpenTuneApp).debugLog.add(
@@ -204,7 +211,8 @@ class MainActivity : ComponentActivity() {
         }
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.dataString?.takeIf(SignInCallback::supported)?.let { incomingCallback = it }
-            // A link of TIDAL is taken once. The activity keeps the intent that it had, as nothing needs the link again.
+            // A link of TIDAL is taken once. The activity keeps the intent that it had, as nothing
+            // needs the link again.
             incoming.dataString?.let(TidalLink::parse)?.let {
                 incomingLink = it
                 incoming.data = null
@@ -230,8 +238,9 @@ class MainActivity : ComponentActivity() {
     private var drawnAgainBy = 0L
 
     /**
-     * Holds the drawing while a tap on the player notification waits for the player, so that the app opens with the full player and shows no other
-     * screen first. The player answers within a few frames. One that does not answer in [PLAYER_WAIT_MS] leaves the app where it was.
+     * Holds the drawing while a tap on the player notification waits for the player, so that the
+     * app opens with the full player and shows no other screen first. The player answers within a
+     * few frames. One that does not answer in [PLAYER_WAIT_MS] leaves the app where it was.
      */
     private fun holdDrawingForThePlayer() {
         findViewById<android.view.View>(

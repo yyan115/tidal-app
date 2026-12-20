@@ -25,8 +25,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Android tells notifications apart by their number. The media controls of Android 13 and 14 can handle the removal of a player notification seconds
- * late, and a new one with the same number was then dismissed in its place, which stopped the new song.
+ * Android tells notifications apart by their number. The media controls of Android 13 and 14 can
+ * handle the removal of a player notification seconds late, and a new one with the same number was
+ * then dismissed in its place, which stopped the new song.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)

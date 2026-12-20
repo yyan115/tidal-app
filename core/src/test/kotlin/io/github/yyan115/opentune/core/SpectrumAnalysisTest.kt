@@ -14,7 +14,9 @@ class SpectrumAnalysisTest {
         (amplitude * sin(2 * PI * hz * it / rate)).toFloat()
     }
 
-    /** Noise whose power falls by 3 dB per octave, which is how music is spread over the pitches. */
+    /**
+     * Noise whose power falls by 3 dB per octave, which is how music is spread over the pitches.
+     */
     private fun pinkNoise(random: Random, size: Int, rms: Double): FloatArray {
         val feed = doubleArrayOf(0.049922035, -0.095993537, 0.050612699, -0.004408786)
         val back = doubleArrayOf(-2.494956002, 2.017265875, -0.522189400)

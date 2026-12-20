@@ -5,7 +5,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A screen that is added to the app has to be rendered by the catalog, or named in the registry with what checks it instead. */
+/**
+ * A screen that is added to the app has to be rendered by the catalog, or named in the registry
+ * with what checks it instead.
+ */
 class ScreenRegistryRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
         f.extension == "kt"

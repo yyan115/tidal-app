@@ -10,16 +10,23 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * How many cases the generated tests make, and from which number the cases follow. A check of a pull request makes the same cases each time, so that it
- * does not fail over something that the change did not cause. The run of the night makes others, and more of them. A failed test names its number.
+ * How many cases the generated tests make, and from which number the cases follow. A check of a
+ * pull request makes the same cases each time, so that it does not fail over something that the
+ * change did not cause. The run of the night makes others, and more of them. A failed test names
+ * its number.
  */
 object Generated {
-    /** A value of the run: a variable of the shell on the PC, or an argument of the test run on Android, which DebugLogOnFailure hands over. */
+    /**
+     * A value of the run: a variable of the shell on the PC, or an argument of the test run on
+     * Android, which DebugLogOnFailure hands over.
+     */
     private fun setting(name: String) = System.getProperty(name) ?: System.getenv(name)
     private val seed = setting("GENERATED_SEED")?.toLongOrNull() ?: 20261219L
     private val factor = setting("GENERATED_FACTOR")?.toIntOrNull() ?: 1
 
-    /** An emulator is much slower than the PC, and the cases of the PC need no second run in full. */
+    /**
+     * An emulator is much slower than the PC, and the cases of the PC need no second run in full.
+     */
     private val android = System.getProperty("java.vm.name") == "Dalvik"
 
     /** The setting of a test with [times] cases on the PC and a tenth of them on Android. */
@@ -33,8 +40,9 @@ object Generated {
 }
 
 /**
- * Makes answers, addresses and files that are nearly right. An input of random signs is refused at its first sign, so the cases start from a real one and
- * change a few places: a value of another kind, a missing field, a number out of range, a text that ends early.
+ * Makes answers, addresses and files that are nearly right. An input of random signs is refused at
+ * its first sign, so the cases start from a real one and change a few places: a value of another
+ * kind, a missing field, a number out of range, a text that ends early.
  */
 object Broken {
     private val texts = listOf(
@@ -100,7 +108,10 @@ object Broken {
         else -> 0
     }
 
-    /** [tree] with the value at [place] changed. The values are counted from the outside in, and the outermost one has the place 0. */
+    /**
+     * [tree] with the value at [place] changed. The values are counted from the outside in, and the
+     * outermost one has the place 0.
+     */
     private fun change(tree: Any?, place: Int, random: Random): Any? {
         if (place == 0) return value(random)
         var left = place - 1
@@ -174,7 +185,10 @@ object Broken {
         text
     }
 
-    /** Files that differ from [file] in a few bytes, end early, or hold a length that is far too large. */
+    /**
+     * Files that differ from [file] in a few bytes, end early, or hold a length that is far too
+     * large.
+     */
     fun files(file: ByteArray): Arb<ByteArray> = arbitrary { source ->
         val random = source.random
         var bytes = file.copyOf()
@@ -200,12 +214,18 @@ object Broken {
         bytes
     }
 
-    /** Whether the app shows [error] as what it is: no connection, an answer that cannot be used, or a file that cannot be read. */
+    /**
+     * Whether the app shows [error] as what it is: no connection, an answer that cannot be used, or
+     * a file that cannot be read.
+     */
     fun isClean(error: Throwable): Boolean =
         error is IOException || error is ServiceException || error is ProtectedStreamException ||
             error is JSONException
 
-    /** Runs [read]. It gives a result or a clean error. Anything else, such as a crash of the parser, fails with the start of [input]. */
+    /**
+     * Runs [read]. It gives a result or a clean error. Anything else, such as a crash of the
+     * parser, fails with the start of [input].
+     */
     inline fun readOrRefuse(input: () -> String, read: () -> Unit) {
         try {
             read()

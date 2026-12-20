@@ -22,8 +22,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A screen that cannot reach the player service writes that. Android refuses the service when it is turned off, as a broken install would.
- * Android drops the running service without ending it when it is turned off, so the service must start again once it is turned on.
+ * A screen that cannot reach the player service writes that. Android refuses the service when it is
+ * turned off, as a broken install would. Android drops the running service without ending it when
+ * it is turned off, so the service must start again once it is turned on.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -40,7 +41,10 @@ class PlayerUnreachableTest {
         instrumentation.runOnMainSync { controller.release() }
     }
 
-    /** Plays a song through the player service, so that it runs started and in the foreground, as it does while music plays. */
+    /**
+     * Plays a song through the player service, so that it runs started and in the foreground, as it
+     * does while music plays.
+     */
     private fun play(): MediaController {
         val file = File(app.filesDir, "unreachable.flac")
         instrumentation.context.assets.open("night-walk.flac").use { input ->
@@ -58,7 +62,8 @@ class PlayerUnreachableTest {
             app,
             SessionToken(app, service)
         ).buildAsync().get(20, TimeUnit.SECONDS)
-        // Android 15 lets an app start to play only while its screen is open. The song goes on when the screen closes.
+        // Android 15 lets an app start to play only while its screen is open. The song goes on when
+        // the screen closes.
         return ActivityScenario.launch(MainActivity::class.java).use {
             instrumentation.runOnMainSync {
                 controller.setMediaItem(MediaItem.Builder().setMediaId(song.id).build())

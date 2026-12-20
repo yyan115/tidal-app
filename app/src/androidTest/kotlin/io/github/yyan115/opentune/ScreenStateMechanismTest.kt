@@ -36,8 +36,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The way the root of the app keeps a screen while another screen is shown over it, tried on plain lists, so that the result does not
- * depend on any screen of the app: how far a list is scrolled, a tab that was chosen, and a text that was typed.
+ * The way the root of the app keeps a screen while another screen is shown over it, tried on plain
+ * lists, so that the result does not depend on any screen of the app: how far a list is scrolled, a
+ * tab that was chosen, and a text that was typed.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenStateMechanismTest {
@@ -62,7 +63,10 @@ class ScreenStateMechanismTest {
     private fun topOf(text: String) =
         compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
 
-    /** Shows the screen named by [key] with the holder of the app, and forgets the screens that are not [onStack]. */
+    /**
+     * Shows the screen named by [key] with the holder of the app, and forgets the screens that are
+     * not [onStack].
+     */
     @Composable
     private fun Stack(key: String, onStack: Set<String>, screen: @Composable (String) -> Unit) {
         val holder = rememberSaveableStateHolder()

@@ -13,7 +13,8 @@ import io.github.yyan115.opentune.core.Track
 
 /**
  * The library that cars and Bluetooth devices can browse: recent plays, saved tracks, albums,
- * playlists and downloads. Lists come from the device cache first, so browsing works without a connection.
+ * playlists and downloads. Lists come from the device cache first, so browsing works without a
+ * connection.
  */
 @UnstableApi
 class BrowseTree(private val app: OpenTuneApp) {
@@ -40,8 +41,9 @@ class BrowseTree(private val app: OpenTuneApp) {
     }
 
     /**
-     * The items of a folder. A song of a list carries the list in its id, so that a song picked in a car plays with the rest of its list, as on
-     * the phone. [queue] gives the songs of the list for the player.
+     * The items of a folder. A song of a list carries the list in its id, so that a song picked in
+     * a car plays with the rest of its list, as on the phone. [queue] gives the songs of the list
+     * for the player.
      */
     suspend fun children(parentId: String): List<MediaItem> = when {
         parentId == ROOT -> TOP.map { folder(it, topTitle(it)) }
@@ -63,7 +65,10 @@ class BrowseTree(private val app: OpenTuneApp) {
         else -> songsOf(parentId).map { listed(parentId, it) }
     }
 
-    /** The songs of the list [parentId] for the player, with the song [trackId] as the one to start with, or null when it is not in the list. */
+    /**
+     * The songs of the list [parentId] for the player, with the song [trackId] as the one to start
+     * with, or null when it is not in the list.
+     */
     suspend fun queue(parentId: String, trackId: String): Pair<List<MediaItem>, Int>? {
         val songs = songsOf(parentId)
         val start = songs.indexOfFirst { it.mediaId == trackId }
@@ -163,7 +168,10 @@ class BrowseTree(private val app: OpenTuneApp) {
         return tracks((local + remote).distinctBy(Track::id).take(MAX_SEARCH_RESULTS))
     }
 
-    /** Replaces a bare request from a controller by the full queue item. An entry of a list stands for its song. */
+    /**
+     * Replaces a bare request from a controller by the full queue item. An entry of a list stands
+     * for its song.
+     */
     fun resolve(item: MediaItem): MediaItem {
         if (item.localConfiguration != null) return item
         val id = entry(item.mediaId)?.second ?: item.mediaId
@@ -230,7 +238,8 @@ class BrowseTree(private val app: OpenTuneApp) {
         fun entry(id: String): Pair<String, String>? {
             if (!id.startsWith(ENTRY)) return null
             val rest = id.removePrefix(ENTRY)
-            // A list id never holds the separator, and the id of a file may, so the first one splits.
+            // A list id never holds the separator, and the id of a file may, so the first one
+            // splits.
             val at = rest.indexOf(SEPARATOR)
             return if (at <= 0 || at == rest.length - 1) {
                 null

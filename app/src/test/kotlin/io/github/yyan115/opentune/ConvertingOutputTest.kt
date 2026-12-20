@@ -14,7 +14,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The output that writes wider whole numbers: the device may take a buffer in pieces of any size, and not one sample may be lost or repeated. */
+/**
+ * The output that writes wider whole numbers: the device may take a buffer in pieces of any size,
+ * and not one sample may be lost or repeated.
+ */
 @UnstableApi
 class ConvertingOutputTest {
     /** An output that takes at most [piece] bytes of a buffer at a time and keeps them. */

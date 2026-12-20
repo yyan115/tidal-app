@@ -96,25 +96,33 @@ import kotlinx.coroutines.delay
 
 val LocalOfflineMode = staticCompositionLocalOf { false }
 
-/** Changes whenever the device regains a network, so that pictures that failed to load are requested again. */
+/**
+ * Changes whenever the device regains a network, so that pictures that failed to load are requested
+ * again.
+ */
 val LocalNetworkEpoch = staticCompositionLocalOf { 0 }
 
 private val ArtworkRetryDelays = listOf(2_000L, 5_000L, 12_000L)
 
-/** The widest that a page of one column, such as the first screens or the top of a playlist, grows on a wide screen. A phone is narrower. */
+/**
+ * The widest that a page of one column, such as the first screens or the top of a playlist, grows
+ * on a wide screen. A phone is narrower.
+ */
 val MAX_CONTENT_WIDTH = 600.dp
 
 /**
- * A size of the layout in whole dp, as Android gives the size of a screen. A size in pixels turned into dp can fall a fraction short, such as
- * 599.99 dp on a screen 600 dp wide, and a breakpoint at 600 dp would then take the screen for a narrower one.
+ * A size of the layout in whole dp, as Android gives the size of a screen. A size in pixels turned
+ * into dp can fall a fraction short, such as 599.99 dp on a screen 600 dp wide, and a breakpoint at
+ * 600 dp would then take the screen for a narrower one.
  */
 fun Dp.wholeDp(): Dp = value.roundToInt().dp
 
 /**
- * A cover picture. A load that fails is requested again after two, five and twelve seconds.
- * When the device regains a network, the schedule starts again at once, because a request made while it was away fails.
- * A [large] picture asks for the larger copy of a TIDAL cover. If that copy cannot be loaded, the standard copy takes its place at once
- * and the larger copy is not requested again for that cover.
+ * A cover picture. A load that fails is requested again after two, five and twelve seconds. When
+ * the device regains a network, the schedule starts again at once, because a request made while it
+ * was away fails. A [large] picture asks for the larger copy of a TIDAL cover. If that copy cannot
+ * be loaded, the standard copy takes its place at once and the larger copy is not requested again
+ * for that cover.
  */
 @Composable
 fun Artwork(
@@ -133,8 +141,9 @@ fun Artwork(
     var failures by remember(uri) { mutableIntStateOf(0) }
     var largeFailed by remember(uri) { mutableStateOf(false) }
     val address = if (large && !offline && !largeFailed) ArtworkSize.large(uri) else uri
-    // The picture that is in memory for the address stands in while a load runs, so a cover drawn again at another size, as after a fold or a turn
-    // of the phone, keeps its picture and never shows the empty tile.
+    // The picture that is in memory for the address stands in while a load runs, so a cover drawn
+    // again at another size, as after a fold or a turn of the phone, keeps its picture and never
+    // shows the empty tile.
     val request = remember(address, offline, context, attempt) {
         ImageRequest.Builder(
             context
@@ -143,7 +152,8 @@ fun Artwork(
                 true
             ).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
             .listener(onError = { r, result ->
-                // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
+                // A cover may have no larger copy. The standard copy is then requested at once, and
+                // the failure does not start the retry schedule.
                 if (address != uri && r.data == address) {
                     largeFailed = true
                     attempt++
@@ -166,7 +176,8 @@ fun Artwork(
                 }
             }, onSuccess = { _, result ->
                 failures = 0
-                // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
+                // The cover of the player says where its picture came from and how long it took, so
+                // that a cover that showed the empty tile names why.
                 logAs?.let { song ->
                     context.logLine(
                         DebugLog.Category.PLAYER,
@@ -192,7 +203,8 @@ fun Artwork(
             attempt++
         }
     }
-    // The cover has its description whether or not a picture was loaded, so that a control that is made of a cover has a name.
+    // The cover has its description whether or not a picture was loaded, so that a control that is
+    // made of a cover has a name.
     Box(
         modifier.clip(
             MaterialTheme.shapes.small
@@ -220,7 +232,8 @@ fun Artwork(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f)
             )
         }
-        // A new key makes a new image painter, which loads again. A changed request alone does not always restart a load.
+        // A new key makes a new image painter, which loads again. A changed request alone does not
+        // always restart a load.
         if (uri != null) {
             key(attempt) {
                 AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -229,7 +242,10 @@ fun Artwork(
     }
 }
 
-/** A plain tile, or a tile whose colours follow [seed], so that the files of one album share a colour when they carry no picture. */
+/**
+ * A plain tile, or a tile whose colours follow [seed], so that the files of one album share a
+ * colour when they carry no picture.
+ */
 @Composable
 private fun placeholderBrush(seed: String?): Brush {
     val base = MaterialTheme.colorScheme.surfaceVariant
@@ -249,7 +265,10 @@ private fun placeholderBrush(seed: String?): Brush {
     )
 }
 
-/** The cover of a track. A file without a picture gets a coloured tile with a note, which tells it from a TIDAL track whose cover is still loading. */
+/**
+ * The cover of a track. A file without a picture gets a coloured tile with a note, which tells it
+ * from a TIDAL track whose cover is still loading.
+ */
 @Composable
 fun TrackArtwork(
     track: Track,
@@ -292,17 +311,25 @@ private fun Tag(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Marks a file that the listener added from the device. A TIDAL track carries no mark, because TIDAL is what the app is for. */
+/**
+ * Marks a file that the listener added from the device. A TIDAL track carries no mark, because
+ * TIDAL is what the app is for.
+ */
 @Composable
 fun LocalBadge(modifier: Modifier = Modifier) =
     Tag(stringResource(R.string.label_local).uppercase(), modifier)
 
-/** Marks a track or an album that TIDAL marks as AI-generated. The tag shows whether or not the listener allows AI content. */
+/**
+ * Marks a track or an album that TIDAL marks as AI-generated. The tag shows whether or not the
+ * listener allows AI content.
+ */
 @Composable
 fun AiBadge(modifier: Modifier = Modifier) =
     Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
 
-/** Marks a track or an album that TIDAL marks as explicit. A screen reader says the word in full. */
+/**
+ * Marks a track or an album that TIDAL marks as explicit. A screen reader says the word in full.
+ */
 @Composable
 fun ExplicitBadge(modifier: Modifier = Modifier) {
     val spoken = stringResource(R.string.label_explicit)
@@ -313,8 +340,9 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
 }
 
 /**
- * The title of a track or a release, with the tags of TIDAL before its first word: E for explicit and AI for AI-generated. A title of several lines
- * starts after the tags and continues under them. A title without a tag is a plain text, laid out as any title.
+ * The title of a track or a release, with the tags of TIDAL before its first word: E for explicit
+ * and AI for AI-generated. A title of several lines starts after the tags and continues under them.
+ * A title without a tag is a plain text, laid out as any title.
  */
 @Composable
 fun TaggedTitle(
@@ -341,7 +369,8 @@ fun TaggedTitle(
         )
         return
     }
-    // The lines of the title are measured here as well, so the tags are placed by them in the same pass and nothing moves afterwards.
+    // The lines of the title are measured here as well, so the tags are placed by them in the same
+    // pass and nothing moves afterwards.
     val measurer = rememberTextMeasurer()
     val measured = style.copy(fontWeight = fontWeight ?: style.fontWeight)
     SubcomposeLayout(modifier) { constraints ->
@@ -354,11 +383,13 @@ fun TaggedTitle(
         val room = marks.width + TagGap.roundToPx()
         val limit = constraints.maxWidth
         val firstWord = measurer.measure(text.trim().substringBefore(' '), measured).size.width
-        // A first word that has no room beside the tags would be broken in two, so the tags then take a line of their own.
+        // A first word that has no room beside the tags would be broken in two, so the tags then
+        // take a line of their own.
         val above = maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit &&
             firstWord <= limit
-        // One line stands beside the tags. More lines indent only the first one. In a layout from the right to the left, Android does not keep the
-        // indent on the side of the tags for words of the other direction, so the whole title stands beside them there.
+        // One line stands beside the tags. More lines indent only the first one. In a layout from
+        // the right to the left, Android does not keep the indent on the side of the tags for words
+        // of the other direction, so the whole title stands beside them there.
         val beside = !above && (maxLines == 1 || layoutDirection == LayoutDirection.Rtl)
         val indented = !beside && !above
         val shown = if (indented) {
@@ -398,7 +429,8 @@ fun TaggedTitle(
             maxLines = lines,
             constraints = titleConstraints
         )
-        // In text that is read from the right to the left, the tags stand at its right end, which is where it starts.
+        // In text that is read from the right to the left, the tags stand at its right end, which
+        // is where it starts.
         val leftward = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
         val block = if (beside) room + title.width else maxOf(title.width, marks.width)
         val width = maxOf(constraints.minWidth, block)
@@ -428,19 +460,23 @@ fun TaggedTitle(
 }
 
 /**
- * Whether the listener allows AI content, and what tells them why a marked track does not play. The app provides it once, so every list of tracks
- * and of releases follows the same rule.
+ * Whether the listener allows AI content, and what tells them why a marked track does not play. The
+ * app provides it once, so every list of tracks and of releases follows the same rule.
  */
 class AiGate(val allowed: Boolean = true, val onBlocked: () -> Unit = {})
 
 val LocalAiGate = compositionLocalOf { AiGate() }
 
-/** The opacity of a track or a release that may not play. Material gives this value to the content of a disabled control. */
+/**
+ * The opacity of a track or a release that may not play. Material gives this value to the content
+ * of a disabled control.
+ */
 const val BLOCKED_ALPHA = 0.38f
 
 /**
- * Marks a track or a release that may not play as not available, for a screen reader and for the tests, and gives the reason as its state.
- * What is not available is drawn dimmed on purpose, as a disabled control is.
+ * Marks a track or a release that may not play as not available, for a screen reader and for the
+ * tests, and gives the reason as its state. What is not available is drawn dimmed on purpose, as a
+ * disabled control is.
  */
 fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier = if (blocked) {
     testTag("ai-blocked").semantics {
@@ -455,8 +491,9 @@ fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier = if (bl
 class ReleaseAccess(val onClick: () -> Unit, val blocked: Boolean, val reason: String)
 
 /**
- * The access to [release]: a tap opens it with [onClick]. While the listener does not allow AI content, a release that TIDAL marks as AI-generated
- * does not open, and a tap tells why, as it does for a track.
+ * The access to [release]: a tap opens it with [onClick]. While the listener does not allow AI
+ * content, a release that TIDAL marks as AI-generated does not open, and a tap tells why, as it
+ * does for a track.
  */
 @Composable
 fun accessTo(release: Release, onClick: () -> Unit): ReleaseAccess {
@@ -469,7 +506,9 @@ fun accessTo(release: Release, onClick: () -> Unit): ReleaseAccess {
     )
 }
 
-/** Makes a card or a row of a release respond to a tap, and greys it out when it is not available. */
+/**
+ * Makes a card or a row of a release respond to a tap, and greys it out when it is not available.
+ */
 fun Modifier.opens(access: ReleaseAccess): Modifier = clickable(
     onClick = access.onClick
 ).notAvailableIf(
@@ -477,7 +516,10 @@ fun Modifier.opens(access: ReleaseAccess): Modifier = clickable(
     access.reason
 ).then(if (access.blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier)
 
-/** The title of a section, with an action on its right. [arrow] is true when the action opens a page, and false when it does something where it stands. */
+/**
+ * The title of a section, with an action on its right. [arrow] is true when the action opens a
+ * page, and false when it does something where it stands.
+ */
 @Composable
 fun SectionTitle(
     title: String,
@@ -507,8 +549,9 @@ fun SectionTitle(
 }
 
 /**
- * Puts [content] in the middle of the free space of a list. The space is at least [fraction] of the height of the list and grows when the content is taller.
- * A box of exactly that height would squeeze the content on a small screen or with large text.
+ * Puts [content] in the middle of the free space of a list. The space is at least [fraction] of the
+ * height of the list and grows when the content is taller. A box of exactly that height would
+ * squeeze the content on a small screen or with large text.
  */
 @Composable
 fun LazyItemScope.CenteredInFreeSpace(fraction: Float, content: @Composable () -> Unit) {
@@ -589,9 +632,10 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
 }
 
 /**
- * A track in a list. [index] gives the row its place in the list as a number, and [cover] shows the cover of the song: a row of an album has the number, a
- * row of a playlist or a mix has the number and the cover, and any other row has the cover. Swiping the row to the right queues the track, unless
- * [swipeToQueue] is false or the app gives no queue action.
+ * A track in a list. [index] gives the row its place in the list as a number, and [cover] shows the
+ * cover of the song: a row of an album has the number, a row of a playlist or a mix has the number
+ * and the cover, and any other row has the cover. Swiping the row to the right queues the track,
+ * unless [swipeToQueue] is false or the app gives no queue action.
  */
 @Composable
 fun TrackRow(
@@ -603,7 +647,8 @@ fun TrackRow(
     cover: Boolean = index == null,
     swipeToQueue: Boolean = true
 ) {
-    // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its menu stays, because saving and sharing still work.
+    // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its
+    // menu stays, because saving and sharing still work.
     val gate = LocalAiGate.current
     if (AiContent.blocked(track, gate.allowed)) {
         TrackRowContent(track, false, gate.onBlocked, onMenu, index, cover, blocked = true)
@@ -699,8 +744,9 @@ private fun TrackRowContent(
 }
 
 /**
- * The actions above a list of tracks: Play, Shuffle and what [trailing] adds, such as Download. Every list of tracks has this one row, so an action has
- * the same place and the same look on an album, a playlist, a mix, an artist, the saved tracks and the tracks of the device.
+ * The actions above a list of tracks: Play, Shuffle and what [trailing] adds, such as Download.
+ * Every list of tracks has this one row, so an action has the same place and the same look on an
+ * album, a playlist, a mix, an artist, the saved tracks and the tracks of the device.
  */
 @Composable
 fun TrackListActions(
@@ -735,8 +781,9 @@ fun TrackListActions(
 }
 
 /**
- * The title of a list of tracks inside a tab, such as the saved tracks: how many tracks it holds, with its actions as small icons on the right.
- * The last icon stands above the menu buttons of the rows. The actions are on the title from the first frame, and one that has nothing to do is
+ * The title of a list of tracks inside a tab, such as the saved tracks: how many tracks it holds,
+ * with its actions as small icons on the right. The last icon stands above the menu buttons of the
+ * rows. The actions are on the title from the first frame, and one that has nothing to do is
  * dimmed, so nothing appears or moves when the list arrives.
  */
 @Composable
@@ -765,7 +812,10 @@ fun TrackListTitle(
     }
 }
 
-/** An action on the title of a list, as an icon of the size of the menu button of a row and in the colour of an action. */
+/**
+ * An action on the title of a list, as an icon of the size of the menu button of a row and in the
+ * colour of an action.
+ */
 @Composable
 fun TitleAction(
     icon: ImageVector,
@@ -812,8 +862,9 @@ fun ReleaseCard(release: Release, onClick: () -> Unit) {
 }
 
 /**
- * A row of Settings. When [unavailable] says why a setting cannot be used, the row is greyed and shows that reason at full strength under the
- * title. A tap still reaches [onClick], which offers what would make the setting usable.
+ * A row of Settings. When [unavailable] says why a setting cannot be used, the row is greyed and
+ * shows that reason at full strength under the title. A tap still reaches [onClick], which offers
+ * what would make the setting usable.
  */
 @Composable
 fun SettingRow(
@@ -978,7 +1029,10 @@ fun TuneOutlinedButton(
 
 // A spinner in the centre of the screen that covers it while the sign-in finishes.
 
-/** The one spinner of the app. It has a name for a screen reader, so a button that shows only a spinner while it works still has one. */
+/**
+ * The one spinner of the app. It has a name for a screen reader, so a button that shows only a
+ * spinner while it works still has one.
+ */
 @Composable
 fun Spinner(
     modifier: Modifier = Modifier,
@@ -991,7 +1045,8 @@ fun Spinner(
 
 @Composable
 fun SigningIn() {
-    // The surface gives the text the colour of the theme. Without it the text takes the default colour, which is black.
+    // The surface gives the text the colour of the theme. Without it the text takes the default
+    // colour, which is black.
     Surface(
         Modifier.fillMaxSize().testTag("signing-in")
             // The cover takes every touch, so nothing below it changes while the sign-in runs.

@@ -13,8 +13,9 @@ import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.logLine
 
 /**
- * Whether Android opens links of TIDAL in this app. The domain is TIDAL's, so Android never gives its links to another app by itself: the listener
- * adds them under "Open by default". Android 12 and later have that page. Earlier versions ask which app to use when a link is opened.
+ * Whether Android opens links of TIDAL in this app. The domain is TIDAL's, so Android never gives
+ * its links to another app by itself: the listener adds them under "Open by default". Android 12
+ * and later have that page. Earlier versions ask which app to use when a link is opened.
  */
 object AppLinks {
     const val TIDAL_APP = "com.aspiro.tidal"

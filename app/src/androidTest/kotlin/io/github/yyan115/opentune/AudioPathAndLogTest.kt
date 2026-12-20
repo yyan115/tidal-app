@@ -37,7 +37,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The audio details of the song that plays show the path of its audio, and the debug log says what happened without naming a song. */
+/**
+ * The audio details of the song that plays show the path of its audio, and the debug log says what
+ * happened without naming a song.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AudioPathAndLogTest {
@@ -147,8 +150,9 @@ class AudioPathAndLogTest {
     }
 
     /**
-     * The log as the page holds it once it has read it. It is read before the page is drawn, because the clock of a test can go on, after work in
-     * the background, on that background thread, and a list cannot be drawn there.
+     * The log as the page holds it once it has read it. It is read before the page is drawn,
+     * because the clock of a test can go on, after work in the background, on that background
+     * thread, and a list cannot be drawn there.
      */
     private fun loaded() = DebugLogState().also {
         it.header = DebugReport.header(app)

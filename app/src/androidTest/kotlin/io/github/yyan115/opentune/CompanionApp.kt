@@ -25,7 +25,10 @@ class CompanionApp {
             }
         }
 
-    /** Gives notification access and waits for Android to record it, which the player reads when another app connects. */
+    /**
+     * Gives notification access and waits for Android to record it, which the player reads when
+     * another app connects.
+     */
     fun allow() {
         shell("cmd notification allow_listener $component")
         val end = System.currentTimeMillis() + 20_000
@@ -41,9 +44,11 @@ class CompanionApp {
     }
 
     /**
-     * Gives notification access and waits until the answer of the stand-in to "who" is [ready]. Android records the access at once and binds the
-     * stand-in a moment later. A stand-in that an earlier test let go can stay unbound after its access is given again, and Android binds it when
-     * the access is taken and given once more. So that is done after 10 s without an answer, up to three times.
+     * Gives notification access and waits until the answer of the stand-in to "who" is [ready].
+     * Android records the access at once and binds the stand-in a moment later. A stand-in that an
+     * earlier test let go can stay unbound after its access is given again, and Android binds it
+     * when the access is taken and given once more. So that is done after 10 s without an answer,
+     * up to three times.
      */
     fun connect(ready: (String?) -> Boolean = { it != null }) {
         repeat(3) { attempt ->

@@ -58,7 +58,8 @@ private enum class DeviceSort(@androidx.annotation.StringRes val label: Int) {
 
 /**
  * Everything that is stored on the device: downloaded tracks, audio files that the listener added,
- * and the folders that OpenTune keeps scanning. Without an account the playlists made on the device are listed here too.
+ * and the folders that OpenTune keeps scanning. Without an account the playlists made on the device
+ * are listed here too.
  */
 @UnstableApi
 @Composable
@@ -278,7 +279,8 @@ fun OnDeviceScreen(
                     }
                 }
                 item(key = "tools") {
-                    // The sort button stands in the column of the settings button above it and of the menu buttons of the rows below it.
+                    // The sort button stands in the column of the settings button above it and of
+                    // the menu buttons of the rows below it.
                     Row(
                         Modifier.fillMaxWidth().padding(
                             start = 24.dp,

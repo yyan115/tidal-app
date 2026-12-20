@@ -29,7 +29,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Bit-perfect output and the settings that change the audio are never on together, and the screen says what the audio path does. */
+/**
+ * Bit-perfect output and the settings that change the audio are never on together, and the screen
+ * says what the audio path does.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BitPerfectSettingsTest {

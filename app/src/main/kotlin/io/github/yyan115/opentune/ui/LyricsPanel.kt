@@ -48,7 +48,10 @@ import io.github.yyan115.opentune.core.Lyrics
 /** How long automatic scrolling waits after the listener drags the lyrics. */
 private const val MANUAL_SCROLL_PAUSE_MS = 4_000L
 
-/** Lyrics that follow the song. Lines with timing highlight and scroll as the track plays, and a tap on a line seeks to it. */
+/**
+ * Lyrics that follow the song. Lines with timing highlight and scroll as the track plays, and a tap
+ * on a line seeks to it.
+ */
 @UnstableApi
 @Composable
 fun LyricsPanel(state: AppState, vm: MainViewModel, modifier: Modifier = Modifier) {

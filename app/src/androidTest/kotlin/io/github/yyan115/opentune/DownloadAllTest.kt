@@ -28,7 +28,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The Download button of a page is there from the first frame, and a download of more than ten songs asks first and says how many. */
+/**
+ * The Download button of a page is there from the first frame, and a download of more than ten
+ * songs asks first and says how many.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadAllTest {

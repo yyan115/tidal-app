@@ -24,7 +24,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A download does not depend on its notification, and one song transfers at a time, also when Android starts a job while another one still ends. */
+/**
+ * A download does not depend on its notification, and one song transfers at a time, also when
+ * Android starts a job while another one still ends.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadWorkerTest {
@@ -42,7 +45,8 @@ class DownloadWorkerTest {
         assumeTrue("This test needs a device without an account", !app.tidal.signedIn)
         app.settings.update { it.copy(offline = false) }
         app.downloads.list.add(listOf(Download(track)))
-        // Android 12 and later refuse the foreground service of work that starts while the app is in the background.
+        // Android 12 and later refuse the foreground service of work that starts while the app is
+        // in the background.
         val worker = TestListenableWorkerBuilder<DownloadWorker>(app)
             .setForegroundUpdater { _, _, _ ->
                 Futures.immediateFailedFuture(
@@ -52,7 +56,8 @@ class DownloadWorkerTest {
             .build()
         val result = runBlocking { worker.doWork() }
         assertTrue("The job ends when nothing waits", result is ListenableWorker.Result.Success)
-        // Nobody is signed in, so the download ends at the request for the stream, which comes after the notification.
+        // Nobody is signed in, so the download ends at the request for the stream, which comes
+        // after the notification.
         assertEquals(
             listOf(Download(track, failed = true, error = "problem:SIGN_IN_REQUIRED:401")),
             app.downloads.list.rows(0, 10)
@@ -67,7 +72,8 @@ class DownloadWorkerTest {
         val peak = AtomicInteger()
         val timer = Executors.newSingleThreadScheduledExecutor()
 
-        // A download shows its notification when it starts. The notification takes a moment here, so that two downloads would overlap.
+        // A download shows its notification when it starts. The notification takes a moment here,
+        // so that two downloads would overlap.
         fun worker() = TestListenableWorkerBuilder<DownloadWorker>(app)
             .setForegroundUpdater { _, _, _ ->
                 val now = inside.incrementAndGet()

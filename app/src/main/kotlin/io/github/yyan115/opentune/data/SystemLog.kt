@@ -18,8 +18,9 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 
 /**
- * Writes what Android does to the app into the debug log: the network, the screen of the app, battery saving, idle and low memory. While a screen
- * of the app shows, a frozen screen is written too.
+ * Writes what Android does to the app into the debug log: the network, the screen of the app,
+ * battery saving, idle and low memory. While a screen of the app shows, a frozen screen is written
+ * too.
  */
 @UnstableApi
 class SystemLog(private val app: OpenTuneApp) {

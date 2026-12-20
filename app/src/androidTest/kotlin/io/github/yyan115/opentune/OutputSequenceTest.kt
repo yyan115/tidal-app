@@ -22,9 +22,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The output after songs of different kinds follow each other. A listener goes forward, goes back and jumps around in one queue, and the output of every
- * song must be right, whatever played before it. A reporter of loud and fast sound found that a song played fine the first time and was garbled after other songs
- * had played, so a test that plays each kind of file once, on a fresh player, cannot show that kind of fault.
+ * The output after songs of different kinds follow each other. A listener goes forward, goes back
+ * and jumps around in one queue, and the output of every song must be right, whatever played before
+ * it. A reporter of loud and fast sound found that a song played fine the first time and was
+ * garbled after other songs had played, so a test that plays each kind of file once, on a fresh
+ * player, cannot show that kind of fault.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -115,10 +117,12 @@ class OutputSequenceTest {
     private var lastIndex = -1
 
     /**
-     * Gives the command of a step and waits until the song of [index] plays and its output is open, and checks the output against the kind of file.
-     * The position that the screen shows lags behind a change of song, so right after the change it can still tell that the old song plays. The output that
-     * is read then is the output of the old song. The player opens an output when it starts a song, so a change to another song waits for a new output.
-     * A song that starts again, such as a jump to the song that plays, opens none.
+     * Gives the command of a step and waits until the song of [index] plays and its output is open,
+     * and checks the output against the kind of file. The position that the screen shows lags
+     * behind a change of song, so right after the change it can still tell that the old song plays.
+     * The output that is read then is the output of the old song. The player opens an output when
+     * it starts a song, so a change to another song waits for a new output. A song that starts
+     * again, such as a jump to the song that plays, opens none.
      */
     private fun heard(index: Int, step: String, command: () -> Unit) {
         val opened = OutputFormat.opened
@@ -156,11 +160,13 @@ class OutputSequenceTest {
     }
 
     @Test fun everySongIsRightAfterEveryOtherKindOfSong() {
-        // The short songs last one and a half seconds, and the screen reads the position twice a second. Each song repeats until the test has seen it play.
+        // The short songs last one and a half seconds, and the screen reads the position twice a
+        // second. Each song repeats until the test has seen it play.
         repeatMode(Player.REPEAT_MODE_ONE)
         heard(0, "start") { model.play(queue.map { it.second }, 0, "", shuffle = false) }
         for (index in 1..queue.lastIndex) heard(index, "forward to $index") { model.next() }
-        // Back through the whole queue. A press of Previous within three seconds goes to the song before.
+        // Back through the whole queue. A press of Previous within three seconds goes to the song
+        // before.
         for (index in queue.lastIndex - 1 downTo 0) {
             heard(index, "back to $index") { model.previous() }
         }
@@ -176,7 +182,10 @@ class OutputSequenceTest {
 
     // Fixes: End of a song cut off when the next one has a different bit depth
 
-    /** A song of 16 bits and one of 24 bits use different outputs. The one that plays has to finish before the other takes over, and nobody presses a button. */
+    /**
+     * A song of 16 bits and one of 24 bits use different outputs. The one that plays has to finish
+     * before the other takes over, and nobody presses a button.
+     */
     @Test fun songsOfDifferentDepthsRunIntoEachOtherAndKeepTheirEnds() {
         fun named(asset: String) = queue.first { it.first.asset == asset }.second
         val songs = List(3) { listOf(named("table-wav16.wav"), named("table-wav24.wav")) }.flatten()

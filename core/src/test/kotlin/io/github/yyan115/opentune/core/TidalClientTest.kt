@@ -241,7 +241,10 @@ class TidalClientTest {
         }
     }
 
-    /** What TIDAL says about one song: the best quality that it offers and its quality tags. Either field may be missing. */
+    /**
+     * What TIDAL says about one song: the best quality that it offers and its quality tags. Either
+     * field may be missing.
+     */
     private fun trackResponse(audioQuality: String?, tags: List<String>?): String {
         val quality = audioQuality?.let { """"audioQuality":"$it",""" }.orEmpty()
         val metadata = tags?.let {

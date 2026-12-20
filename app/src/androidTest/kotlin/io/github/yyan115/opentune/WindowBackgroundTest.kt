@@ -13,7 +13,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** What the screen does not cover has the colour of the theme in every theme, and the system draws no veil of its own behind the three buttons. */
+/**
+ * What the screen does not cover has the colour of the theme in every theme, and the system draws
+ * no veil of its own behind the three buttons.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class WindowBackgroundTest {

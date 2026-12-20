@@ -6,7 +6,10 @@ import io.github.yyan115.opentune.ui.appThemes
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The dialog sits on a raised surface, and its main action is a filled button in the accent or, for a deletion, the error colour. */
+/**
+ * The dialog sits on a raised surface, and its main action is a filled button in the accent or, for
+ * a deletion, the error colour.
+ */
 class DialogColoursTest {
     private fun contrast(a: Color, b: Color): Double {
         val high = maxOf(a.luminance(), b.luminance()).toDouble()

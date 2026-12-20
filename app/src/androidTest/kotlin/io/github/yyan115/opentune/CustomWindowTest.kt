@@ -24,7 +24,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The fields of a custom time window sit side by side, and one under the other when the text is large. Their digits are never cut off. */
+/**
+ * The fields of a custom time window sit side by side, and one under the other when the text is
+ * large. Their digits are never cut off.
+ */
 @RunWith(AndroidJUnit4::class)
 class CustomWindowTest {
     @get:Rule val compose = createComposeRule()

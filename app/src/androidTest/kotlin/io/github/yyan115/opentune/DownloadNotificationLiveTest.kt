@@ -14,7 +14,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Opt-in check against a real account: the notification of a download of a long track shows how far it got. */
+/**
+ * Opt-in check against a real account: the notification of a download of a long track shows how far
+ * it got.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadNotificationLiveTest {

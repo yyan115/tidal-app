@@ -17,8 +17,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The mixes of a listener, as TIDAL sends them: a row of the For You page holds the first six, with the number of all of them, and the rest is
- * asked for at once. Each mix shows its artists, as TIDAL's app shows them, and not "Created by TIDAL", which every mix has.
+ * The mixes of a listener, as TIDAL sends them: a row of the For You page holds the first six, with
+ * the number of all of them, and the rest is asked for at once. Each mix shows its artists, as
+ * TIDAL's app shows them, and not "Created by TIDAL", which every mix has.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -59,7 +60,10 @@ class MixesRowTest {
             transform = ::mix
         )}]}}]}]}"""
 
-    /** The row of the Home screen itself, as the listener sees it: it is moved to each mix, and its card shows with its name and its artists. */
+    /**
+     * The row of the Home screen itself, as the listener sees it: it is moved to each mix, and its
+     * card shows with its name and its artists.
+     */
     @Test fun theRowOnHomeShowsEachOfTheEightMixes() = everyCardShows(8)
 
     @Test fun theRowOnHomeShowsEveryMixWhateverTheirNumber() {
@@ -71,7 +75,8 @@ class MixesRowTest {
         screen.runOnIdle {
             model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }
         }
-        // Home loads the page by itself when it opens, and a load that runs is not started again. The page with this number of mixes is asked for after it.
+        // Home loads the page by itself when it opens, and a load that runs is not started again.
+        // The page with this number of mixes is asked for after it.
         screen.waitUntil(20_000) { pages.state.value[PageRoute.ForYou.key]?.loading == false }
         screen.runOnIdle { pages.load(PageRoute.ForYou, force = true) }
         screen.waitUntil(20_000) {
@@ -86,7 +91,8 @@ class MixesRowTest {
                 androidx.compose.ui.test.hasText("My Mix", substring = true)
             )
         screen.waitUntil(10_000) { screen.onAllNodes(home).fetchSemanticsNodes().isNotEmpty() }
-        // The page arrives in the view model first, and the list of the screen gets its rows with the next frames.
+        // The page arrives in the view model first, and the list of the screen gets its rows with
+        // the next frames.
         screen.waitUntil(10_000) {
             screen.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() ||
                 runCatching { screen.onNode(home).performScrollToNode(row) }.isSuccess

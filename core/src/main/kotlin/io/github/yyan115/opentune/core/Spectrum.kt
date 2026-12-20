@@ -12,14 +12,23 @@ import kotlin.math.sqrt
 
 /** Turns a short piece of audio into the levels of a few frequency bands, for a visualizer. */
 object Spectrum {
-    /** The number of samples that one analysis reads. It must be a power of two. At 48 kHz this is 85 ms of audio. */
+    /**
+     * The number of samples that one analysis reads. It must be a power of two. At 48 kHz this is
+     * 85 ms of audio.
+     */
     const val SIZE = 4096
 
-    /** The level of a band is 0 at this many decibels below a full scale tone, and 1 at [CEILING_DB]. */
+    /**
+     * The level of a band is 0 at this many decibels below a full scale tone, and 1 at
+     * [CEILING_DB].
+     */
     internal const val FLOOR_DB = -70f
     internal const val CEILING_DB = -10f
 
-    /** Music loses about 3 dB per octave toward the treble, so the treble is raised by this much per octave from [TILT_REFERENCE_HZ]. */
+    /**
+     * Music loses about 3 dB per octave toward the treble, so the treble is raised by this much per
+     * octave from [TILT_REFERENCE_HZ].
+     */
     internal const val TILT_DB_PER_OCTAVE = 3f
     internal const val TILT_REFERENCE_HZ = 500f
 
@@ -28,9 +37,10 @@ object Spectrum {
     private val sines = FloatArray(SIZE / 2) { -sin(2 * PI * it / SIZE).toFloat() }
 
     /**
-     * The level of each of [count] bands between [lowHz] and [highHz], spaced like musical pitch, from 0 for silence to 1 for a loud signal.
-     * [samples] holds [SIZE] samples of one channel and [sampleRate] is their rate. This allocates its working space on every call.
-     * A screen that calls it many times a second uses a [SpectrumAnalyzer].
+     * The level of each of [count] bands between [lowHz] and [highHz], spaced like musical pitch,
+     * from 0 for silence to 1 for a loud signal. [samples] holds [SIZE] samples of one channel and
+     * [sampleRate] is their rate. This allocates its working space on every call. A screen that
+     * calls it many times a second uses a [SpectrumAnalyzer].
      */
     fun bands(
         samples: FloatArray,
@@ -81,10 +91,11 @@ object Spectrum {
 }
 
 /**
- * The analysis of [Spectrum] with working space that it keeps between calls, so that a screen can run it at every frame without making garbage.
- * A band takes the mean power of all the frequencies in it. A band that is narrower than the spacing of the analysis, which holds for the lowest bands,
- * reads the power between its two nearest frequencies, so that neighbouring bass bands show different levels.
- * One instance serves one thread.
+ * The analysis of [Spectrum] with working space that it keeps between calls, so that a screen can
+ * run it at every frame without making garbage. A band takes the mean power of all the frequencies
+ * in it. A band that is narrower than the spacing of the analysis, which holds for the lowest
+ * bands, reads the power between its two nearest frequencies, so that neighbouring bass bands show
+ * different levels. One instance serves one thread.
  */
 class SpectrumAnalyzer {
     private val re = FloatArray(Spectrum.SIZE)
@@ -107,7 +118,8 @@ class SpectrumAnalyzer {
             im[i] = 0f
         }
         Spectrum.fft(re, im)
-        // A full scale sine gives an amplitude of SIZE / 4 with this window, and that is the power of 1.
+        // A full scale sine gives an amplitude of SIZE / 4 with this window, and that is the power
+        // of 1.
         val reference = (Spectrum.SIZE / 4f) * (Spectrum.SIZE / 4f)
         for (bin in power.indices) power[bin] = (re[bin] * re[bin] + im[bin] * im[bin]) / reference
         val last = Spectrum.SIZE / 2 - 1f
@@ -143,8 +155,8 @@ class SpectrumAnalyzer {
 }
 
 /**
- * The bars of a visualizer and the markers on them. A bar rises at once and sinks slowly.
- * A marker stays at the highest level of its bar for a moment, then sinks, and never lies below the bar.
+ * The bars of a visualizer and the markers on them. A bar rises at once and sinks slowly. A marker
+ * stays at the highest level of its bar for a moment, then sinks, and never lies below the bar.
  */
 class SpectrumSmoother(val count: Int = 32) {
     /** The height of each bar, from 0 to 1. */
