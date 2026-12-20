@@ -11,7 +11,8 @@ JOBS = FOLDER / "check_job_times.py"
 
 BUDGETS = {
     "check_minutes": 10,
-    "job_minutes": {"Build and lint": 9, "Android * device tests, part * of 4": 9, "Android * device tests": 2},
+    "job_minutes": {"Build and lint": 9, "Build for device tests": 5, "Android * device tests, part * of 4": 9, "Android * device tests": 2},
+    "waits_for": {"Android * device tests, part * of 4": "Build for device tests"},
     "test_seconds": 40,
     "tests": {"a.Long#slow": {"seconds": 120, "reason": "test"}, "a.Matrix#rows": {"seconds": 60, "reason": "test"}},
 }
@@ -92,6 +93,46 @@ class Times(unittest.TestCase):
                                 job("Android 36 device tests", "29:10", "29:20", created="29:05")])
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("The check took 9.2 min without its waits for runners, and 29.3 min from its start to its end", done.stdout)
+
+    def test_the_wait_for_the_runner_of_the_build_job_is_not_counted(self):
+        # The device job got its runner at once and the build job after 6 min, so the device job waited for the build until then.
+        done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"),
+                                job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| **Android 29 device tests, part 4 of 4** | 5.5 min | 9 min |", done.stdout)
+        self.assertIn("not counted | 330 s |", done.stdout)
+        self.assertIn("The check took 5.5 min without its waits for runners", done.stdout)
+
+    def test_a_slow_job_fails_when_the_build_job_had_its_runner(self):
+        done = self.check_jobs([job("Build for device tests", "00:10", "03:00", created="00:00"),
+                                job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
+
+    def test_only_the_time_before_the_build_job_got_its_runner_is_taken_off(self):
+        done = self.check_jobs([job("Build for device tests", "02:30", "05:00", created="00:00"),
+                                job("Android 29 device tests, part 4 of 4", "00:30", "12:00", created="00:00")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
+
+    def test_a_job_that_takes_no_build_keeps_its_whole_time(self):
+        done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"), job("Build and lint", "00:30", "10:00", created="00:00")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
+
+    def test_the_wait_is_not_taken_off_in_a_run_of_only_the_failed_jobs(self):
+        # GitHub lists the build job of the first attempt with a new creation, so the time that it waited is not known.
+        done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="40:00"),
+                                job("Android 29 device tests, part 4 of 4", "40:05", "51:00", created="40:01")])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 10.9 min, over its budget of 9 min", done.stdout)
+
+    def test_the_jobs_that_wait_for_a_build_have_budgets_in_the_repository(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
+        self.assertTrue(budgets["waits_for"])
+        for pattern, source in budgets["waits_for"].items():
+            self.assertIn(pattern, budgets["job_minutes"])
+            self.assertIn(source, budgets["job_minutes"])
 
     def test_a_run_of_only_the_failed_jobs_is_not_measured_as_a_whole(self):
         # GitHub lists the jobs of the first attempt again, with their old times and a new creation.

@@ -9,6 +9,11 @@ creates a job when the jobs that it needs have ended, so the whole check is the 
 without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
 creation. Such a run has no time of the whole check, so only the budget of each job counts.
 
+A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. While the build
+job still waits for its runner, the device job waits with it, and that part of its time is a wait for a runner too. waits_for in the budgets
+names such jobs, by the pattern of their name, and the job that they take from. The time of such a job before the other job got its runner is
+not counted.
+
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. Without it the jobs of this attempt of the run are
 read from GitHub with the gh tool, through GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT. The job that runs this script is left out by
@@ -33,7 +38,11 @@ def seconds(start: str | None, end: str | None) -> float | None:
     return (parse(end) - parse(start)).total_seconds()
 
 
-def work_time(jobs: list[dict]) -> float:
+def moment(text: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def work_time(jobs: list[dict], waits: dict[int, float] | None = None) -> float:
     """The seconds of the longest chain of jobs without their waits for runners. A job created after the first ones waited for the jobs that
     ended before its creation, so it starts in the chain when the last of them ends there."""
     parse = lambda text: datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))  # noqa: E731
@@ -43,7 +52,7 @@ def work_time(jobs: list[dict]) -> float:
     for job in sorted(jobs, key=lambda job: created[id(job)]):
         before = [ends[id(other)] for other in jobs if id(other) in ends and parse(other["completed_at"]) <= created[id(job)]]
         start = max(before) if before else (created[id(job)] - first).total_seconds()
-        ends[id(job)] = start + seconds(job["started_at"], job["completed_at"])
+        ends[id(job)] = start + seconds(job["started_at"], job["completed_at"]) - (waits or {}).get(id(job), 0.0)
     return max(ends.values())
 
 
@@ -52,6 +61,21 @@ def carried_over(job: dict) -> bool:
     waited = seconds(job.get("created_at"), job.get("started_at"))
     # The two times can be a second or two apart in the wrong order for a job that got its runner at once.
     return waited is not None and waited < -60
+
+
+def wait_for_the_runner_of_another_job(job: dict, jobs: list[dict], budgets: dict) -> float:
+    """The seconds that the job ran while the job that it takes its build from still waited for a runner. GitHub gives no creation time for a
+    job of an earlier attempt, so nothing is taken off in a run of only the failed jobs."""
+    for pattern, source in (budgets.get("waits_for") or {}).items():
+        if not fnmatch.fnmatchcase(own_name(job["name"]), pattern) or carried_over(job):
+            continue
+        for other in jobs:
+            if own_name(other["name"]) != source or carried_over(other):
+                continue
+            start = max(moment(job["started_at"]), moment(other.get("created_at") or other["started_at"]))
+            end = min(moment(job["completed_at"]), moment(other["started_at"]))
+            return max(0.0, (end - start).total_seconds())
+    return 0.0
 
 
 def own_name(name: str) -> str:
@@ -88,10 +112,13 @@ def main(arguments: list[str]) -> int:
         print("No job of this run has ended, so the times cannot be checked.", file=sys.stderr)
         return 1
     lines = ["| Job or step | Time | Budget |", "| --- | ---: | ---: |"]
-    for job in sorted(ran, key=lambda job: -seconds(job["started_at"], job["completed_at"])):
-        took = seconds(job["started_at"], job["completed_at"])
+    waits = {id(job): wait_for_the_runner_of_another_job(job, ran, budgets) for job in ran}
+    for job in sorted(ran, key=lambda job: waits[id(job)] - seconds(job["started_at"], job["completed_at"])):
+        took = seconds(job["started_at"], job["completed_at"]) - waits[id(job)]
         limit = budget_of(job["name"], budgets)
         lines.append(f"| **{job['name']}** | {took / 60:.1f} min | {f'{limit:.0f} min' if limit is not None else 'none'} |")
+        if waits[id(job)] >= 1:
+            lines.append(f"| &nbsp;&nbsp;Wait for the runner of the job that builds for it, not counted | {waits[id(job)]:.0f} s | |")
         for step in job.get("steps") or []:
             step_took = seconds(step.get("started_at"), step.get("completed_at"))
             if step_took is not None and step_took >= 1:
@@ -101,7 +128,7 @@ def main(arguments: list[str]) -> int:
         elif took > limit * 60:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
-    whole = work_time(ran)
+    whole = work_time(ran, waits)
     partial = any(carried_over(job) for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
