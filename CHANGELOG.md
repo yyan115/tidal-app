@@ -17,6 +17,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Scrobbling server taken from a backup without a check
 - Crash when restoring from a very large file
 - Play count of the last song lost when playback stops
+- Crash when a car or headset picks a song and its list cannot be read
 
 ## [0.8.5] - 2026-12-20
 

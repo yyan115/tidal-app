@@ -88,6 +88,7 @@ class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var session: MediaLibrarySession? = null
     private val tree by lazy { BrowseTree(app) }
+    private val requests by lazy { SessionRequests(app.debugLog, scope) }
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
     private var equalizer: Equalizer? = null
@@ -614,12 +615,13 @@ class PlaybackService : MediaLibraryService() {
                     session: MediaLibrarySession,
                     browser: MediaSession.ControllerInfo,
                     mediaId: String
-                ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
-                    tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
-                        ?: LibraryResult.ofError(
-                            androidx.media3.session.SessionError.ERROR_BAD_VALUE
-                        )
-                )
+                ): ListenableFuture<LibraryResult<MediaItem>> =
+                    requests.now("item for ${who(session, browser)}") {
+                        tree.item(mediaId)?.let { LibraryResult.ofItem(it, null) }
+                            ?: LibraryResult.ofError(
+                                androidx.media3.session.SessionError.ERROR_BAD_VALUE
+                            )
+                    }
 
                 override fun onGetChildren(
                     session: MediaLibrarySession,
@@ -628,24 +630,19 @@ class PlaybackService : MediaLibraryService() {
                     page: Int,
                     pageSize: Int,
                     params: LibraryParams?
-                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-                    val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
-                    scope.launch {
+                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+                    requests.later("list for ${who(session, browser)}") {
                         val items = carList("list ${parentId.substringBefore(':')}") {
                             tree.children(parentId)
                         }
                         val from = (page * pageSize).coerceAtMost(items.size)
-                        result.set(
-                            LibraryResult.ofItemList(
-                                ImmutableList.copyOf(
-                                    items.subList(from, (from + pageSize).coerceAtMost(items.size))
-                                ),
-                                params
-                            )
+                        LibraryResult.ofItemList(
+                            ImmutableList.copyOf(
+                                items.subList(from, (from + pageSize).coerceAtMost(items.size))
+                            ),
+                            params
                         )
                     }
-                    return result
-                }
 
                 override fun onSearch(
                     session: MediaLibrarySession,
@@ -653,7 +650,7 @@ class PlaybackService : MediaLibraryService() {
                     query: String,
                     params: LibraryParams?
                 ): ListenableFuture<LibraryResult<Void>> {
-                    scope.launch {
+                    requests.later("search for ${who(session, browser)}") {
                         session.notifySearchResultChanged(
                             browser,
                             query,
@@ -671,22 +668,17 @@ class PlaybackService : MediaLibraryService() {
                     page: Int,
                     pageSize: Int,
                     params: LibraryParams?
-                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-                    val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
-                    scope.launch {
+                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+                    requests.later("search results for ${who(session, browser)}") {
                         val items = carList("search results") { tree.search(query) }
                         val from = (page * pageSize).coerceAtMost(items.size)
-                        result.set(
-                            LibraryResult.ofItemList(
-                                ImmutableList.copyOf(
-                                    items.subList(from, (from + pageSize).coerceAtMost(items.size))
-                                ),
-                                params
-                            )
+                        LibraryResult.ofItemList(
+                            ImmutableList.copyOf(
+                                items.subList(from, (from + pageSize).coerceAtMost(items.size))
+                            ),
+                            params
                         )
                     }
-                    return result
-                }
 
                 /**
                  * A car or another controller that picks one song of a list plays the whole list
@@ -708,8 +700,7 @@ class PlaybackService : MediaLibraryService() {
                             startIndex,
                             startPositionMs
                         )
-                    val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
-                    scope.launch {
+                    return requests.later("song picked by ${who(mediaSession, controller)}") {
                         val list =
                             withContext(Dispatchers.IO) { tree.queue(picked.first, picked.second) }
                         if (list == null) {
@@ -720,12 +711,10 @@ class PlaybackService : MediaLibraryService() {
                                     controller
                                 )}: not in its list any more, playing it alone"
                             )
-                            result.set(
-                                MediaSession.MediaItemsWithStartPosition(
-                                    listOf(tree.resolve(mediaItems.single())),
-                                    0,
-                                    startPositionMs
-                                )
+                            MediaSession.MediaItemsWithStartPosition(
+                                listOf(tree.resolve(mediaItems.single())),
+                                0,
+                                startPositionMs
                             )
                         } else {
                             app.debugLog.add(
@@ -735,25 +724,21 @@ class PlaybackService : MediaLibraryService() {
                                     controller
                                 )}: playing its list of ${list.first.size} from #${list.second + 1}"
                             )
-                            result.set(
-                                MediaSession.MediaItemsWithStartPosition(
-                                    list.first,
-                                    list.second,
-                                    startPositionMs
-                                )
+                            MediaSession.MediaItemsWithStartPosition(
+                                list.first,
+                                list.second,
+                                startPositionMs
                             )
                         }
                     }
-                    return result
                 }
 
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>
-                ): ListenableFuture<MutableList<MediaItem>> {
-                    val result = SettableFuture.create<MutableList<MediaItem>>()
-                    scope.launch {
+                ): ListenableFuture<MutableList<MediaItem>> =
+                    requests.later("music requested by ${who(mediaSession, controller)}") {
                         val expanded = withContext(Dispatchers.IO) {
                             mediaItems.flatMap { item ->
                                 val query = item.requestMetadata.searchQuery
@@ -787,10 +772,8 @@ class PlaybackService : MediaLibraryService() {
                                 )}: ${expanded.size} songs"
                             )
                         }
-                        result.set(expanded.toMutableList())
+                        expanded.toMutableList()
                     }
-                    return result
-                }
             }
         ).setSessionActivity(activity).build().also { openSession = it }
     }
