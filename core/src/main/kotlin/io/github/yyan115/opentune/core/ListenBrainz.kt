@@ -164,16 +164,11 @@ class ListenBrainzClient(
             Problem.SCROBBLE_TOKEN_MISSING
         )
 
-    private fun url(path: String) = (server().trim().trimEnd('/') + "/" + path).let {
-        try {
-            it.toHttpUrl()
-        } catch (error: IllegalArgumentException) {
-            throw ServiceException(
+    private fun url(path: String) =
+        ScrobbleServer.address(server())?.let { "$it/$path".toHttpUrl() }
+            ?: throw ServiceException(
                 400,
                 "The server address is not valid.",
-                Problem.SCROBBLE_ADDRESS_INVALID,
-                error
+                Problem.SCROBBLE_ADDRESS_INVALID
             )
-        }
-    }
 }

@@ -251,6 +251,56 @@ class BackupTest {
         assertEquals(null, missing.quality)
     }
 
+    private fun scrobblingOf(server: String?, enabled: Boolean) =
+        JSONObject().put("format", "opentune-backup").put("version", 1).put(
+            "settings",
+            JSONObject().apply {
+                server?.let { put("scrobbleServer", it) }
+                put("scrobble", enabled)
+            }
+        ).toString()
+
+    // Fixes: Scrobbling server taken from a backup without a check
+    @Test fun aRestoreNeverTakesTheTokenToAnotherServer() {
+        val before = app.settings.state.value
+        val token = app.sessions.scrobbleToken()
+        val first = "https://first.example"
+        try {
+            app.sessions.setScrobbleToken("token-of-the-first-server")
+            app.settings.update { it.copy(scrobbleServer = first, scrobble = true) }
+
+            // Another way to write the same server changes nothing.
+            BackupManager(app).restore(scrobblingOf("https://First.example/", true))
+            assertEquals("token-of-the-first-server", app.sessions.scrobbleToken())
+            assertTrue(app.settings.state.value.scrobble)
+
+            // A text that is no server address is not taken.
+            for (text in listOf("not a server", "ftp://other.example", "null")) {
+                BackupManager(app).restore(scrobblingOf(text, true))
+                assertEquals(
+                    text,
+                    first,
+                    app.settings.state.value.scrobbleServer.trimEnd('/').lowercase()
+                )
+                assertEquals("token-of-the-first-server", app.sessions.scrobbleToken())
+            }
+
+            // Another server takes the token away, and scrobbling is off until a new token.
+            BackupManager(app).restore(scrobblingOf("https://second.example", true))
+            assertEquals("https://second.example", app.settings.state.value.scrobbleServer)
+            assertEquals(null, app.sessions.scrobbleToken())
+            assertFalse(app.settings.state.value.scrobble)
+
+            // Without a token there is nothing to take away, and the backup is followed.
+            BackupManager(app).restore(scrobblingOf("https://third.example", true))
+            assertEquals("https://third.example", app.settings.state.value.scrobbleServer)
+            assertTrue(app.settings.state.value.scrobble)
+        } finally {
+            app.sessions.setScrobbleToken(token.orEmpty())
+            app.settings.update { before }
+        }
+    }
+
     @Test fun theSettingsOfPlaybackAndTheEqualizerSurviveABackupAndRestore() {
         val before = app.settings.state.value
         try {
