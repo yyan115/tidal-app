@@ -84,7 +84,8 @@ public class CompanionService extends NotificationListenerService {
 
         /**
          * What a car does: connect to the media browser, read the folders and play. "car-pick" plays the recently played track with the given title,
-         * and "car-say" asks for the text the way a voice request does. The answer holds the folders and what happened.
+         * "car-say" asks for the text the way a voice request does, and "car-play" presses play and picks nothing. The answer holds the folders and
+         * what happened.
          */
         private static void visit(Context context, String command, String text, String app, BroadcastReceiver.PendingResult answer) {
             if (car != null) car.disconnect();
@@ -92,6 +93,11 @@ public class CompanionService extends NotificationListenerService {
                 @Override
                 public void onConnected() {
                     MediaController.TransportControls controls = new MediaController(context.getApplicationContext(), car.getSessionToken()).getTransportControls();
+                    if ("car-play".equals(command)) {
+                        controls.play();
+                        finish(answer, "asked");
+                        return;
+                    }
                     if ("car-say".equals(command)) {
                         controls.playFromSearch(text, null);
                         finish(answer, "asked");

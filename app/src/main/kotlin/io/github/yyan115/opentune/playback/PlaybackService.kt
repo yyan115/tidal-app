@@ -42,7 +42,6 @@ import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
-import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Normalization
 import io.github.yyan115.opentune.core.QueueSnapshot
 import io.github.yyan115.opentune.core.RepeatPolicy
@@ -66,7 +65,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 /** Custom commands that the app sends to the playback service. */
 object PlaybackCommands {
@@ -77,6 +75,15 @@ object PlaybackCommands {
      * queue was set while shuffle is on.
      */
     val Reshuffle = SessionCommand("opentune.reshuffle", Bundle.EMPTY)
+
+    /**
+     * Brings back the saved queue when the player is empty. Sent when the screen connects to the
+     * player.
+     */
+    val Restore = SessionCommand("opentune.restore", Bundle.EMPTY)
+
+    /** The answer to [Restore]: whether the saved queue came back. */
+    const val RESULT_RESTORED = "restored"
     const val ARG_MINUTES = "minutes"
     const val ARG_END_OF_TRACK = "endOfTrack"
     const val EXTRA_ENDS_AT = "sleepEndsAt"
@@ -89,6 +96,7 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }
+    private lateinit var resumption: QueueResumption
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
     private var equalizer: Equalizer? = null
@@ -320,6 +328,8 @@ class PlaybackService : MediaLibraryService() {
         // order.
         player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
+        player.addListener(AutoplayListener(app, player, scope))
+        resumption = QueueResumption(app, player, scope)
         player.addListener(object : Player.Listener {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
                 if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder()
@@ -374,7 +384,7 @@ class PlaybackService : MediaLibraryService() {
             override fun onEvents(player: Player, events: Player.Events) {
                 // An empty queue is written once, when the listener empties a queue, so that the
                 // next start does not bring it back. A service that starts with an empty queue
-                // leaves the saved one for the screen to restore.
+                // leaves the saved one for [QueueResumption] to bring back.
                 if (player.mediaItemCount > 0) {
                     queueHeld = true
                     saveQueueSoon()
@@ -519,7 +529,7 @@ class PlaybackService : MediaLibraryService() {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
-                            ).add(PlaybackCommands.Reshuffle).build()
+                            ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(
                         session
                     ).setAvailableSessionCommands(commands).build()
@@ -597,12 +607,20 @@ class PlaybackService : MediaLibraryService() {
 
                         PlaybackCommands.Reshuffle.customAction -> shuffleUpcoming()
 
+                        PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
+
                         else -> return Futures.immediateFuture(
                             SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
                         )
                     }
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
+
+                override fun onPlaybackResumption(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    isForPlayback: Boolean
+                ) = resumption.resume(isForPlayback)
 
                 override fun onGetLibraryRoot(
                     session: MediaLibrarySession,
@@ -965,12 +983,7 @@ class PlaybackService : MediaLibraryService() {
         else -> controller.packageName
     }
 
-    private fun trackOf(item: MediaItem): Track? = item.songRecord
-        ?.let {
-            app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") {
-                JsonCodec.decodeTrack(JSONObject(it))
-            }
-        }
+    private fun trackOf(item: MediaItem): Track? = item.readTrack(app.debugLog)
 
     /**
      * The output stopped a stream that the decoder would have played as noise. Nothing was played.

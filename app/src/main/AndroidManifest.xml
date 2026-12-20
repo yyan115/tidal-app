@@ -53,6 +53,12 @@
                 <data android:pathPrefix="/browse/" />
             </intent-filter>
         </activity>
+        <!-- A headset, Bluetooth or the resume control of Android starts playback while the app is closed. -->
+        <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".data.DownloadCancelReceiver" android:exported="false" />
         <receiver android:name=".playback.NowPlayingWidget" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
