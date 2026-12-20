@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 
 /**
  * Rules that every screen keeps in every state and on every phone setting. They read what is on the
@@ -136,11 +137,28 @@ object LayoutRules {
                 node.children.forEach(::walk)
             }
             walk(root)
+            // The area that reacts to a touch is at least 48 dp wide and 48 dp high, the size that
+            // Android asks for. It is the area that Android reports for the control, which is
+            // larger than the control where Compose widens a small one, so the size of the control
+            // is not the rule.
+            val minimum = with(compose.density) { MINIMUM_TOUCH_DP.dp.toPx() }
             for (control in controls) {
                 if (describe(control).isBlank() &&
                     !control.config.contains(SemanticsActions.SetText)
                 ) {
                     found += "a control with no name at ${control.boundsInRoot}"
+                }
+                val touch = control.touchBoundsInRoot
+                // A row or a list that scrolls cuts the control at its edge. Such a control is
+                // whole after a scroll, and it is judged in the pictures that show it whole.
+                val whole = control.size.width <= control.boundsInRoot.width + 1f &&
+                    control.size.height <= control.boundsInRoot.height + 1f
+                if (whole && describe(control) !in libraryControls &&
+                    (touch.width < minimum - 1f || touch.height < minimum - 1f)
+                ) {
+                    found += "touch area under 48 dp: \"${describe(control).take(25)}\" is " +
+                        "${touch.width / compose.density.density} by " +
+                        "${touch.height / compose.density.density} dp"
                 }
             }
             // Two controls that lie on each other are hard to hit, and the finger cannot tell which
@@ -172,6 +190,9 @@ object LayoutRules {
     }
 
     private val libraryControls = setOf("Drag handle", "Close sheet")
+
+    /** The size of a touch target that Android asks for, in dp. */
+    private const val MINIMUM_TOUCH_DP = 48
 
     private fun describe(node: SemanticsNode): String = node.config.getOrNull(
         SemanticsProperties.ContentDescription

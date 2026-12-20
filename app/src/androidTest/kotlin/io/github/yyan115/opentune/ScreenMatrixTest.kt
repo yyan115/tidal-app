@@ -153,6 +153,7 @@ class ScreenMatrixTest(private val screen: String) {
                 "outside the screen",
                 "a control with no name",
                 "controls on top of each other",
+                "touch area under 48 dp",
                 "has contrast"
             ).firstOrNull { rest.contains(it) }
                 ?: rest.take(30)
