@@ -6,12 +6,12 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
@@ -57,6 +57,7 @@ private object MixerProbe {
  * it and then fails to take the audio.
  */
 @UnstableApi
+@SdkSuppress(minSdkVersion = 34)
 @RunWith(AndroidJUnit4::class)
 class UsbDacPlaybackTest {
     @get:Rule(order = -3)
@@ -124,7 +125,6 @@ class UsbDacPlaybackTest {
             "The run does not say how its USB DAC answers",
             expected == "plays" || expected == "refuses"
         )
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         app = compose.activity.application as OpenTuneApp
         model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         startedAt = System.currentTimeMillis()
