@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune
 
+import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import io.github.yyan115.opentune.companion.SlowReceiver
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
@@ -147,6 +150,35 @@ class DownloadRunTest {
             PartialDownload.progress(app, songs[0].id)
         )
         assertFalse(app.sources.offlineFile(songs[0].id).exists())
+    }
+
+    // Fixes: Cancel in the download notification answering late on Android 13 and earlier
+    @Test fun aCancelFromTheNotificationIsHandledWhileAnotherAppIsSlowWithABroadcast() {
+        // Android 13 and earlier hand the background broadcasts of all apps to their receivers one
+        // after another. A receiver of the tests holds that queue for 12 s, as an app of the system
+        // image did for 25 s, and the listener presses Cancel in the notification.
+        val slow = 12_000L
+        tidal.hold = "seg2"
+        app.downloads.add(songs.take(1))
+        until("the song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
+        val sent = SystemClock.elapsedRealtime()
+        app.sendBroadcast(
+            Intent(SlowReceiver.ACTION)
+                .setPackage(InstrumentationRegistry.getInstrumentation().context.packageName)
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                .putExtra("ms", slow)
+        )
+        try {
+            Thread.sleep(1_000)
+            DownloadCancelReceiver.intent(app, songs[0]).send()
+            until("the song left the queue behind the slow broadcast", seconds = 6) {
+                !list.waits(songs[0].id)
+            }
+        } finally {
+            tidal.hold = null
+            // The slow receiver has returned before the next test, which may wait for a broadcast.
+            SystemClock.sleep(maxOf(0L, sent + slow + 2_000 - SystemClock.elapsedRealtime()))
+        }
     }
 
     // Fixes: Song saved after its download was cancelled at the last moment
