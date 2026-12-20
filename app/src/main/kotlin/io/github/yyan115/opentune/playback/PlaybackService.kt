@@ -38,6 +38,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
@@ -219,10 +220,10 @@ class PlaybackService : MediaLibraryService() {
             }.build()
         )
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build
-        // changes. The song that failed starts again at once.
+        // or the version of the app changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(
             PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
-            Build.FINGERPRINT
+            checkedBuild(Build.FINGERPRINT, BuildConfig.VERSION_CODE)
         ).also { policy ->
             policy.restore()
             policy.onBlocked = { reason ->

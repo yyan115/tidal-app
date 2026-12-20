@@ -4,8 +4,8 @@ import android.content.SharedPreferences
 
 /**
  * Whether this phone may use the output for 24-bit songs. A phone that fails the check of
- * [StreamGuard] stays on 16-bit until its system build changes, because the same decoder would fail
- * again.
+ * [StreamGuard] stays on 16-bit until its system build or the version of the app changes, because
+ * the same decoder, asked in the same way, would fail again.
  */
 class OutputPolicyState(private val store: Store = Store.None, private val build: String = "") {
     interface Store {
@@ -24,7 +24,7 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     /** Called once, on the thread that found the fault. */
     @Volatile var onBlocked: ((String) -> Unit)? = null
 
-    /** Reads what an earlier run found. A result of another system build is forgotten. */
+    /** Reads what an earlier run found. A result of another [build] is forgotten. */
     fun restore() {
         val saved = store.read() ?: return
         if (saved.startsWith("$build|")) {
@@ -47,6 +47,14 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
         store.write(null)
     }
 }
+
+/**
+ * What a result of the check belongs to: the build of the system and the version of the app. A new
+ * system can bring another decoder, and a new version of the app can ask the decoder in another
+ * way, so the phone is checked again after either. The check holds back the first audio of a song,
+ * so a phone that fails again plays nothing wrong.
+ */
+fun checkedBuild(system: String, appVersion: Int): String = "$system app $appVersion"
 
 /**
  * The policy of the running app. The app replaces it, at start, with one that remembers its result.
