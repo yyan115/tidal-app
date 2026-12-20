@@ -28,6 +28,21 @@ jobs:
         run: python3 scripts/check_strings.py
       - name: Check the form of the changelog
         run: python3 scripts/check_changelog.py
+      # The checkout is shallow, so it holds neither the base of a pull request nor the commits between the base and the head. The fetch brings the
+      # commits and the folders of both sides without the files, which git reads from the repository when the diff needs them. The repository is
+      # public, so the fetch needs no credentials. The lines are counted between the base and the head of the branch, and the settings are read from
+      # the merge of the two, which is the commit that the job has checked out. The values of the event reach the script through the environment
+      # and not through the command.
+      - name: Check the size of the change
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MERGED_SHA: ${{ github.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
+          python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
 
   build:
     name: Build and lint
