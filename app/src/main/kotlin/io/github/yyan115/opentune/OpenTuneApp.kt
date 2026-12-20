@@ -158,6 +158,12 @@ sealed interface OutputStop {
 
     /** Android offers no bit-perfect format of the USB DAC for a song in the format of [label]. */
     data class BitPerfectUnavailable(val label: String) : OutputStop
+
+    /**
+     * The phone returns a song in the format of [label] with 16 bits, so a bit-perfect connection
+     * would carry less than the song holds.
+     */
+    data class BitPerfectReduced(val label: String) : OutputStop
 }
 
 /** The language and region for TIDAL page text, in the form that TIDAL expects. */

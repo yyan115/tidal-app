@@ -32,6 +32,14 @@ class BitPerfectRefusedException(message: String) : Exception(message)
 class BitPerfectUnavailableException(message: String) : Exception(message)
 
 /**
+ * The phone returns a song of more than 16 bits with 16, so a bit-perfect connection to [dac] would
+ * carry the reduced song, and the song does not play. [label] is the format of the song, such as
+ * "24-bit 96 kHz".
+ */
+class BitPerfectReducedException(val dac: Dac, val label: String) :
+    Exception("This phone returns $label with 16 bits")
+
+/**
  * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format
  * that the device offers, while the player hands over float samples for a 24-bit song. So when
  * [control] gets a format of the device, the output is opened in that format and every sample is

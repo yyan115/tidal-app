@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -26,8 +27,9 @@ import androidx.media3.exoplayer.source.ShuffleOrder
  *
  * [output] makes one output of the platform: [floatSamples] says whether it sends floating point
  * samples. [configured] hears of every stream that the output configures, and [rendererBuilt] gets
- * the audio renderer that the player uses. [adapters] makes the factory of the decoders of the
- * phone.
+ * the audio renderer that the player uses. [refuse] is asked about a stream of more than 16 bits
+ * that reaches the device with 16, and a stream that it turns down does not play. [adapters] makes
+ * the factory of the decoders of the phone.
  */
 @UnstableApi
 class OpenTuneRenderers(
@@ -38,6 +40,7 @@ class OpenTuneRenderers(
         enableAudioTrackPlaybackParams: Boolean
     ) -> AudioSink,
     private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
+    private val refuse: (sourceBits: Int, format: Format) -> Exception? = { _, _ -> null },
     private val rendererBuilt: (OpenTuneAudioRenderer) -> Unit = {},
     private val adapters: (Context) -> MediaCodecAdapter.Factory = {
         DefaultMediaCodecAdapterFactory(it)
@@ -52,7 +55,8 @@ class OpenTuneRenderers(
         return OutputSink(
             output(context, true, enableAudioTrackPlaybackParams),
             output(context, false, enableAudioTrackPlaybackParams),
-            configured = configured
+            configured = configured,
+            refuse = refuse
         )
     }
 

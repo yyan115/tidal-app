@@ -1031,50 +1031,15 @@ fun OpenTuneRoot(
     val app = context.applicationContext as io.github.yyan115.opentune.OpenTuneApp
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
     outputStopped?.let { stop ->
-        AppDialog(
-            onDismissRequest = { app.outputStopped.value = null },
-            title = {
-                Text(
-                    stringResource(
-                        when (stop) {
-                            is OutputStop.BitPerfect -> R.string.bitperfect_failed_title
-
-                            is OutputStop.BitPerfectUnavailable ->
-                                R.string.bitperfect_unavailable_title
-
-                            OutputStop.Unresponsive -> R.string.output_not_responding
-                        }
-                    )
-                )
-            },
-            text = when (stop) {
-                is OutputStop.BitPerfect -> (
-                    { Text(stringResource(R.string.bitperfect_failed_text, stop.label)) }
-                    )
-
-                is OutputStop.BitPerfectUnavailable -> (
-                    { Text(stringResource(R.string.bitperfect_unavailable_text, stop.label)) }
-                    )
-
-                OutputStop.Unresponsive -> null
-            },
-            confirmButton = {
-                DialogConfirm(onClick = {
-                    app.outputStopped.value = null
-                    nowPlaying = false
-                    queue = false
-                    vm.closeAll()
-                    settings = true
-                    settingsPage = SettingsPage.DebugLog.name
-                    downloadQueue = false
-                }) { Text(stringResource(R.string.debug_log_view)) }
-            },
-            dismissButton = {
-                DialogDismiss(onClick = {
-                    app.outputStopped.value = null
-                }) { Text(stringResource(R.string.action_close)) }
-            }
-        )
+        OutputStopDialog(stop, onDismiss = { app.outputStopped.value = null }, onViewLog = {
+            app.outputStopped.value = null
+            nowPlaying = false
+            queue = false
+            vm.closeAll()
+            settings = true
+            settingsPage = SettingsPage.DebugLog.name
+            downloadQueue = false
+        })
     }
     // Settings that were restored or kept from before can have bit-perfect output together with
     // what it excludes. The listener decides which stays.
