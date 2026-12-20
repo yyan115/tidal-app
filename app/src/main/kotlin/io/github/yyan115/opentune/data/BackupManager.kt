@@ -7,6 +7,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.core.Track
 import java.io.FilterInputStream
 import java.io.IOException
@@ -134,7 +135,7 @@ class BackupManager(private val app: OpenTuneApp) {
                 input,
                 object : Parts {
                     override fun settings(values: JSONObject) {
-                        app.settings.update { settingsOf(values, it) }
+                        applySettings(values)
                     }
 
                     override fun playlist(title: String, tracks: List<Track>) {
@@ -316,6 +317,42 @@ class BackupManager(private val app: OpenTuneApp) {
             (0 until tracks.length()).map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
     }
 
+    /**
+     * The server that a backup names, which has to pass the check of the settings. A text that is
+     * no address is not taken, and the server of [current] stays.
+     */
+    private fun scrobbleServer(values: JSONObject, current: Settings): ScrobbleServer.Restored {
+        val server = ScrobbleServer.restored(
+            current.scrobbleServer,
+            values.optString("scrobbleServer", current.scrobbleServer)
+        )
+        if (server.refused) {
+            app.debugLog.add(
+                DebugLog.Category.SET,
+                "backup scrobbleServer is no server address, keeping the present one"
+            )
+        }
+        return server
+    }
+
+    /**
+     * Applies the settings of a backup. A token is entered for one server, so a restore that moves
+     * scrobbling to another server removes the token first. The token then never meets the new
+     * server, which can be one that another person put into the file, and scrobbling stays off
+     * until the listener enters a token for the new server.
+     */
+    private fun applySettings(values: JSONObject) {
+        val present = app.settings.state.value
+        val moved = scrobbleServer(values, present).changed
+        val tokenRemoved = moved && app.sessions.scrobbleToken() != null
+        if (tokenRemoved) app.sessions.setScrobbleToken("")
+        app.settings.update {
+            settingsOf(values, it).let { restored ->
+                if (tokenRemoved) restored.copy(scrobble = false) else restored
+            }
+        }
+    }
+
     /** The settings of a backup. What it does not name stays as it is in [current]. */
     private fun settingsOf(values: JSONObject, current: Settings): Settings {
         fun quality(name: String, fallback: AudioQuality) =
@@ -326,6 +363,7 @@ class BackupManager(private val app: OpenTuneApp) {
                         "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(it)}"
                     )
                 }.getOrDefault(fallback)
+        val server = scrobbleServer(values, current)
         return current.copy(
             quality = quality("quality", current.quality),
             mobileQuality = quality("mobileQuality", current.mobileQuality),
@@ -348,7 +386,7 @@ class BackupManager(private val app: OpenTuneApp) {
             ),
             downloadPlayed = values.optBoolean("downloadPlayed", current.downloadPlayed),
             scrobble = values.optBoolean("scrobble", current.scrobble),
-            scrobbleServer = values.optString("scrobbleServer", current.scrobbleServer),
+            scrobbleServer = server.server,
             // A backup of an earlier version has none of the settings below, and the present values
             // stay.
             equalizerCustom = values.optJSONArray("equalizerCustom")?.let { array ->

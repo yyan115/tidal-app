@@ -14,6 +14,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Crash when the library cannot be changed, for example with full storage
 - Backup holding only the newest 5,000 plays
 - Songs shown as downloaded after restoring a backup
+- Scrobbling server taken from a backup without a check
 
 ## [0.8.5] - 2026-12-20
 
