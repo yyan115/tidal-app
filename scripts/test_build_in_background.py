@@ -57,6 +57,32 @@ class BuildInBackground(unittest.TestCase):
         self.assertEqual(waited.returncode, 1)
         self.assertIn("did not end within 2 seconds", waited.stderr)
 
+    def test_a_command_before_the_build_runs_first_and_its_output_comes_first(self):
+        self.gradle('echo "built $*"; cat "$BUILD_LOG_FOLDER/first"\n')
+        self.env["BUILD_FIRST"] = 'echo "taking the cache" | tee "$BUILD_LOG_FOLDER/first"'
+        self.run_script("start", ":app:assembleDebug")
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 0, waited.stderr)
+        self.assertLess(waited.stdout.index("taking the cache"), waited.stdout.index("built --daemon"))
+        # The build saw what the command had done before it started.
+        self.assertEqual(2, waited.stdout.count("taking the cache"))
+
+    def test_a_command_before_the_build_that_fails_does_not_stop_the_build(self):
+        self.gradle('echo "built"\n')
+        self.env["BUILD_FIRST"] = "echo no cache; exit 4"
+        self.run_script("start", ":app:assembleDebug")
+        waited = self.run_script("wait")
+        self.assertEqual(waited.returncode, 0, waited.stderr)
+        self.assertIn("The command before the build failed with 4.", waited.stdout)
+        self.assertIn("built", waited.stdout)
+
+    def test_the_wait_does_not_end_while_the_command_before_the_build_runs(self):
+        self.gradle('echo "built"\n')
+        self.env["BUILD_FIRST"] = "sleep 2"
+        self.run_script("start", ":app:assembleDebug")
+        self.assertFalse((self.folder / "log" / "result").exists())
+        self.assertEqual(self.run_script("wait").returncode, 0)
+
     def test_start_without_tasks_is_refused(self):
         self.gradle("exit 0\n")
         self.assertEqual(self.run_script("start").returncode, 2)
