@@ -44,14 +44,34 @@ class Downloads(private val app: OpenTuneApp) {
     inner class Turn(val track: Track) {
         @Volatile var cancelled = false
             private set
+        private var committed = false
 
         /** Stops a transfer that waits for data. It is set while one runs. */
         @Volatile var interrupt: (() -> Unit)? = null
 
-        internal fun cancel() {
+        /**
+         * Cancels the turn. A song whose file is complete is saved at once and cannot be cancelled
+         * any more, which this says with false.
+         */
+        @Synchronized
+        internal fun cancel(): Boolean {
+            if (committed) return false
             cancelled = true
             interrupt?.invoke()
+            return true
         }
+
+        /**
+         * The step before the song is saved. It says false when the listener cancelled before, and
+         * from then on a cancel is refused.
+         */
+        @Synchronized
+        fun commit(): Boolean {
+            if (cancelled) return false
+            committed = true
+            return true
+        }
+
         fun progress(percent: Int) {
             current.value = DownloadTransfer(track.id, percent)
         }
@@ -135,10 +155,13 @@ class Downloads(private val app: OpenTuneApp) {
     /** Cancels the download of a song that waits or runs. Nothing of it stays behind. */
     fun cancel(trackId: String) {
         synchronized(lock) {
+            val running = turn?.takeIf { it.track.id == trackId }
+            // The song leaves the queue only when the cancel is accepted, so a song that left it is
+            // never saved.
+            if (running?.cancel() == false) return
             list.remove(trackId)
             // A transfer that runs ends by itself and then removes what it fetched.
-            turn?.takeIf { it.track.id == trackId }?.let {
-                it.cancel()
+            if (running != null) {
                 nudge.trySend(Unit)
                 return
             }

@@ -76,6 +76,12 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     /** How long a request of a path that holds the text waits for its answer, in milliseconds. */
     @Volatile var slow: Pair<String, Long>? = null
 
+    /**
+     * The requests of a path that holds the text wait until this is null, so that a test decides
+     * the moment and not a time. None waits longer than a minute.
+     */
+    @Volatile var hold: String? = null
+
     /** The requests that wait for their answer now. */
     val waiting = java.util.concurrent.atomic.AtomicInteger()
 
@@ -180,6 +186,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 if (path.contains(part)) {
                     waiting.incrementAndGet()
                     Thread.sleep(wait)
+                    waiting.decrementAndGet()
+                }
+            }
+            hold?.let { part ->
+                if (path.contains(part)) {
+                    waiting.incrementAndGet()
+                    val end = System.currentTimeMillis() + 60_000
+                    while (hold == part && System.currentTimeMillis() < end) Thread.sleep(10)
                     waiting.decrementAndGet()
                 }
             }

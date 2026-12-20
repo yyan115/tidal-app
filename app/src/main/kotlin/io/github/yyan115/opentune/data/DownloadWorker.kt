@@ -151,7 +151,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 }
             }
             val file = checkNotNull(stored)
-            if (turn.cancelled) throw InterruptedIOException("Download cancelled")
+            if (!turn.commit()) throw InterruptedIOException("Download cancelled")
             val quality = if (app.sources.offlineFile(track.id).exists()) {
                 app.sources.readOffline(track.id).qualityLabel
             } else {
