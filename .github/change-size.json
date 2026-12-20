@@ -1,0 +1,15 @@
+{
+ "limit": 1000,
+ "ignored_paths": [
+  {
+   "pattern": "app/src/androidTest/assets/device-test-parts.json",
+   "reason": "Written by scripts/split_device_tests.py from the times of earlier check runs."
+  }
+ ],
+ "exceptions": [
+  {
+   "branch": "format-code",
+   "reason": "The formatter changes the layout of every Kotlin file once."
+  }
+ ]
+}
