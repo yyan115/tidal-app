@@ -17,13 +17,17 @@ data class Dac(val id: Int, val name: String)
 interface MixerPort {
     /** Every USB audio device that is connected. */
     fun connected(): List<Dac>
+
     /** The USB device that media plays on, or null. */
     fun playing(): Dac?
     fun offered(dac: Dac): List<DacFormat>
+
     /** Asks Android to send media to [dac] unchanged in [format]. False when Android refuses. */
     fun prefer(dac: Dac, format: DacFormat): Boolean
+
     /** The bit-perfect format that Android holds for [dac] now, or null when it holds none. */
     fun preferred(dac: Dac): DacFormat?
+
     /** Removes what this app asked of [dac]. Nothing happens when it asked nothing. */
     fun clear(dac: Dac)
 }
@@ -32,10 +36,13 @@ interface MixerPort {
 sealed interface BitPerfectRequest {
     /** The setting is off, or no USB device plays: the output is opened as usual. */
     data object Off : BitPerfectRequest
+
     /** Android offers no format of the device that holds a song of [songBits] at [sampleRate] unchanged. The song does not play. */
     data class Unavailable(val dac: Dac, val songBits: Int, val sampleRate: Int) : BitPerfectRequest
+
     /** Android holds [format] for [dac], and the output opens in it. */
     data class Granted(val dac: Dac, val format: DacFormat) : BitPerfectRequest
+
     /** Android refused [format] for [dac], or did not keep it. The song does not play until the output is opened again. */
     data class Refused(val dac: Dac, val format: DacFormat, val reason: String) : BitPerfectRequest
 }
@@ -45,15 +52,25 @@ sealed interface BitPerfectRequest {
  * unplugged or the phone restarts. So it is removed when playback starts and ends, also one that an earlier run of the app left. Every request and
  * every answer of Android is written down through [note], and a call to Android that fails is written down with its error.
  */
-class BitPerfectControl(private val port: MixerPort, private val note: (String) -> Unit = {}, private val enabled: () -> Boolean) {
-    private fun <T> ask(what: String, fallback: T, call: () -> T): T = try { call() } catch (error: RuntimeException) {
+class BitPerfectControl(
+    private val port: MixerPort,
+    private val note: (String) -> Unit = {},
+    private val enabled: () -> Boolean
+) {
+    private fun <T> ask(what: String, fallback: T, call: () -> T): T = try {
+        call()
+    } catch (error: RuntimeException) {
         //noinspection SilentCatch: note writes the failure to the debug log
-        note("bit-perfect: Android failed to $what: ${error.javaClass.simpleName}${error.message?.let { " ($it)" }.orEmpty()}")
+        note(
+            "bit-perfect: Android failed to $what: " +
+                "${error.javaClass.simpleName}${error.message?.let { " ($it)" }.orEmpty()}"
+        )
         fallback
     }
 
     /** Whether an output that opens now asks for a bit-perfect connection: the setting is on and a USB device plays. */
-    fun wanted(): Boolean = enabled() && ask("name the playing device", null) { port.playing() } != null
+    fun wanted(): Boolean =
+        enabled() && ask("name the playing device", null) { port.playing() } != null
 
     /**
      * Called before an output opens. Asks for the format that carries a song of [songBits] at [sampleRate] in the channels of [channelMask]
@@ -62,17 +79,52 @@ class BitPerfectControl(private val port: MixerPort, private val note: (String) 
     @Synchronized fun request(sampleRate: Int, channelMask: Int, songBits: Int): BitPerfectRequest {
         val on = enabled()
         val dac = if (on) ask("name the playing device", null) { port.playing() } else null
-        val format = dac?.let { DacChoice.choose(ask("list the formats of ${it.name}", emptyList()) { port.offered(it) }, sampleRate, channelMask, songBits) }
-        ask("list the USB devices", emptyList()) { port.connected() }.filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
-        if (dac == null) { if (on) note("bit-perfect off: no USB DAC plays"); return BitPerfectRequest.Off }
+        val format = dac?.let {
+            DacChoice.choose(
+                ask("list the formats of ${it.name}", emptyList()) {
+                    port.offered(it)
+                },
+                sampleRate,
+                channelMask,
+                songBits
+            )
+        }
+        ask("list the USB devices", emptyList()) { port.connected() }.filter {
+            it.id != dac?.id ||
+                format == null
+        }.forEach(::clearIfHeld)
+        if (dac ==
+            null
+        ) {
+            if (on) note("bit-perfect off: no USB DAC plays")
+            return BitPerfectRequest.Off
+        }
         if (format == null) {
-            note("bit-perfect unavailable: no ${formatLabel(songBits, sampleRate)} format on ${dac.name}")
+            note(
+                "bit-perfect unavailable: no ${formatLabel(
+                    songBits,
+                    sampleRate
+                )} format on ${dac.name}"
+            )
             return BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
         }
         note("bit-perfect requested: ${dac.name}, ${format.label()}")
-        if (!ask("set ${format.label()}", false) { port.prefer(dac, format) }) return BitPerfectRequest.Refused(dac, format, "Android refused the format")
+        if (!ask("set ${format.label()}", false) {
+                port.prefer(dac, format)
+            }
+        ) {
+            return BitPerfectRequest.Refused(dac, format, "Android refused the format")
+        }
         val held = ask("read the held format", null) { port.preferred(dac) }
-        if (held != format) return BitPerfectRequest.Refused(dac, format, "Android holds ${held?.label() ?: "no format"}")
+        if (held !=
+            format
+        ) {
+            return BitPerfectRequest.Refused(
+                dac,
+                format,
+                "Android holds ${held?.label() ?: "no format"}"
+            )
+        }
         note("bit-perfect confirmed by Android: ${format.label()}")
         return BitPerfectRequest.Granted(dac, format)
     }
@@ -83,44 +135,70 @@ class BitPerfectControl(private val port: MixerPort, private val note: (String) 
         note("bit-perfect setting removed from ${dac.name}")
     }
 
-    @Synchronized fun release() = ask("list the USB devices", emptyList()) { port.connected() }.forEach(::clearIfHeld)
+    @Synchronized fun release() = ask("list the USB devices", emptyList()) {
+        port.connected()
+    }.forEach(::clearIfHeld)
 }
 
 /** The mixer settings of Android 14 and later. */
 @RequiresApi(34)
-class AndroidMixerPort(private val audio: AudioManager, private val attributes: () -> android.media.AudioAttributes) : MixerPort {
-    private fun devices() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { isUsb(it.type) }
+class AndroidMixerPort(
+    private val audio: AudioManager,
+    private val attributes: () -> android.media.AudioAttributes
+) : MixerPort {
+    private fun devices() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+        isUsb(it.type)
+    }
     private fun device(dac: Dac) = devices().firstOrNull { it.id == dac.id }
 
     override fun connected(): List<Dac> = devices().map { Dac(it.id, it.productName.toString()) }
 
-    override fun playing(): Dac? =
-        audio.getAudioDevicesForAttributes(attributes()).firstOrNull { isUsb(it.type) }?.let { Dac(it.id, it.productName.toString()) }
+    override fun playing(): Dac? = audio.getAudioDevicesForAttributes(attributes()).firstOrNull {
+        isUsb(it.type)
+    }?.let { Dac(it.id, it.productName.toString()) }
 
     private fun bitPerfect(dac: Dac): List<AudioMixerAttributes> {
         val device = device(dac) ?: return emptyList()
-        return audio.getSupportedMixerAttributes(device).filter { it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT }
+        return audio.getSupportedMixerAttributes(device).filter {
+            it.mixerBehavior ==
+                AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+        }
     }
 
-    override fun offered(dac: Dac): List<DacFormat> =
-        bitPerfect(dac).mapNotNull { mixer -> bitsOf(mixer.format.encoding)?.let { DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask) } }
+    override fun offered(dac: Dac): List<DacFormat> = bitPerfect(dac).mapNotNull { mixer ->
+        bitsOf(mixer.format.encoding)?.let {
+            DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask)
+        }
+    }
 
     /** A format that Android lists for a device: its depth or encoding, its channels, its rate and whether it is bit-perfect. */
-    data class Listed(val depth: String, val channels: Int, val sampleRate: Int, val bitPerfect: Boolean)
+    data class Listed(
+        val depth: String,
+        val channels: Int,
+        val sampleRate: Int,
+        val bitPerfect: Boolean
+    )
 
     /** Every format that Android lists for [dac], bit-perfect or not. */
     fun listed(dac: Dac): List<Listed> {
         val device = device(dac) ?: return emptyList()
         return audio.getSupportedMixerAttributes(device).map { mixer ->
-            Listed(bitsOf(mixer.format.encoding)?.let { "$it-bit" } ?: "encoding ${mixer.format.encoding}", mixer.format.channelCount,
-                mixer.format.sampleRate, mixer.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT)
+            Listed(
+                bitsOf(mixer.format.encoding)?.let { "$it-bit" }
+                    ?: "encoding ${mixer.format.encoding}",
+                mixer.format.channelCount,
+                mixer.format.sampleRate,
+                mixer.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+            )
         }.distinct()
     }
 
     override fun prefer(dac: Dac, format: DacFormat): Boolean {
         val device = device(dac) ?: return false
         val mixer = bitPerfect(dac).firstOrNull {
-            it.format.sampleRate == format.sampleRate && it.format.channelMask == format.channelMask && bitsOf(it.format.encoding) == format.bits
+            it.format.sampleRate == format.sampleRate &&
+                it.format.channelMask == format.channelMask &&
+                bitsOf(it.format.encoding) == format.bits
         } ?: return false
         return audio.setPreferredMixerAttributes(attributes(), device, mixer)
     }
@@ -129,10 +207,14 @@ class AndroidMixerPort(private val audio: AudioManager, private val attributes: 
         val device = device(dac) ?: return null
         val mixer = audio.getPreferredMixerAttributes(attributes(), device) ?: return null
         if (mixer.mixerBehavior != AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) return null
-        return bitsOf(mixer.format.encoding)?.let { DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask) }
+        return bitsOf(mixer.format.encoding)?.let {
+            DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask)
+        }
     }
 
-    override fun clear(dac: Dac) { device(dac)?.let { audio.clearPreferredMixerAttributes(attributes(), it) } }
+    override fun clear(dac: Dac) {
+        device(dac)?.let { audio.clearPreferredMixerAttributes(attributes(), it) }
+    }
 
     private fun bitsOf(encoding: Int): Int? = when (encoding) {
         AudioFormat.ENCODING_PCM_16BIT -> 16
@@ -141,5 +223,6 @@ class AndroidMixerPort(private val audio: AudioManager, private val attributes: 
         else -> null
     }
 
-    private fun isUsb(type: Int) = type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET
+    private fun isUsb(type: Int) =
+        type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET
 }

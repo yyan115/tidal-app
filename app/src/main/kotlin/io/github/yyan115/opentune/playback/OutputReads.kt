@@ -28,8 +28,16 @@ object OutputReads {
 
     /** The underruns, the device and the state of [track] for a line of the log, or "track released". */
     fun report(track: AudioTrack): String = try {
-        val state = when (track.playState) { AudioTrack.PLAYSTATE_PLAYING -> "playing"; AudioTrack.PLAYSTATE_PAUSED -> "paused"; else -> "stopped" }
-        listOf("${track.underrunCount} underruns", "routed to ${device(track) ?: "no device"}", "track $state").joinToString(", ")
+        val state = when (track.playState) {
+            AudioTrack.PLAYSTATE_PLAYING -> "playing"
+            AudioTrack.PLAYSTATE_PAUSED -> "paused"
+            else -> "stopped"
+        }
+        listOf(
+            "${track.underrunCount} underruns",
+            "routed to ${device(track) ?: "no device"}",
+            "track $state"
+        ).joinToString(", ")
     } catch (released: IllegalStateException) {
         //noinspection SilentCatch: the line of the log says that the track was released
         "track released"

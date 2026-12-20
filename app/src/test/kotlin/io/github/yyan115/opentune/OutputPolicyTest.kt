@@ -11,7 +11,9 @@ import org.junit.Test
 class OutputPolicyTest {
     private class Memory(var value: String? = null) : OutputPolicyState.Store {
         override fun read() = value
-        override fun write(value: String?) { this.value = value }
+        override fun write(value: String?) {
+            this.value = value
+        }
     }
 
     @Test fun aNewPhoneMayUseTheOutput() {
@@ -41,7 +43,8 @@ class OutputPolicyTest {
         val policy = OutputPolicyState(Memory(), "build-1")
         val heard = mutableListOf<String>()
         policy.onBlocked = { heard += it }
-        policy.block("size"); policy.block("size again")
+        policy.block("size")
+        policy.block("size again")
         assertEquals(listOf("size"), heard)
     }
 }

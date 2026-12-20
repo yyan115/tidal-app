@@ -13,8 +13,13 @@ fun String.wellFormed(): String {
         var index = 0
         while (index < this@wellFormed.length) {
             val sign = this@wellFormed[index++]
-            if (sign.isHighSurrogate() && index < this@wellFormed.length && this@wellFormed[index].isLowSurrogate()) append(sign).append(this@wellFormed[index++])
-            else append(if (sign.isSurrogate()) UNREADABLE else sign)
+            if (sign.isHighSurrogate() && index < this@wellFormed.length &&
+                this@wellFormed[index].isLowSurrogate()
+            ) {
+                append(sign).append(this@wellFormed[index++])
+            } else {
+                append(if (sign.isSurrogate()) UNREADABLE else sign)
+            }
         }
     }
 }
@@ -28,15 +33,25 @@ object JsonCodec {
         val artist = if (artists != null && artists.length() > 0) {
             (0 until artists.length()).map { text(artists.optJSONObject(it), "name") }
                 .filter(String::isNotBlank).distinct().joinToString(", ")
-        } else text(value.optJSONObject("artist"), "name")
+        } else {
+            text(value.optJSONObject("artist"), "name")
+        }
         val primary = artists?.optJSONObject(0) ?: value.optJSONObject("artist")
         return Track(
             id = value.get("id").toString(),
             title = text(value, "title").ifBlank { Placeholders.untitled }.let { title ->
                 val version = text(value, "version").takeIf(String::isNotBlank)
-                if (version != null && !title.contains(version, ignoreCase = true)) "$title ($version)" else title
+                if (version != null &&
+                    !title.contains(version, ignoreCase = true)
+                ) {
+                    "$title ($version)"
+                } else {
+                    title
+                }
             },
-            artist = artist.ifBlank { text(value, "artistName").ifBlank { Placeholders.unknownArtist } },
+            artist = artist.ifBlank {
+                text(value, "artistName").ifBlank { Placeholders.unknownArtist }
+            },
             album = text(album, "title"),
             albumId = album?.opt("id")?.toString().orEmpty(),
             artwork = image(album?.optString("cover") ?: value.optString("cover")),
@@ -48,7 +63,7 @@ object JsonCodec {
             replayGain = number(value, "replayGain"),
             peak = number(value, "peak"),
             tags = tags(value),
-            ai = value.optBoolean("ai"),
+            ai = value.optBoolean("ai")
         )
     }
 
@@ -56,62 +71,116 @@ object JsonCodec {
     fun tags(value: JSONObject): List<String> {
         val result = linkedSetOf<String>()
         val tagArray = value.optJSONObject("mediaMetadata")?.optJSONArray("tags")
-        if (tagArray != null) for (index in 0 until tagArray.length()) tagArray.optString(index).takeIf(String::isNotBlank)?.let(result::add)
+        if (tagArray !=
+            null
+        ) {
+            for (index in 0 until tagArray.length()) {
+                tagArray.optString(index).takeIf(String::isNotBlank)?.let(result::add)
+            }
+        }
         val modes = value.optJSONArray("audioModes")
-        if (modes != null) for (index in 0 until modes.length()) if (modes.optString(index) == "DOLBY_ATMOS") result.add("DOLBY_ATMOS")
+        if (modes !=
+            null
+        ) {
+            for (index in 0 until modes.length()) {
+                if (modes.optString(index) ==
+                    "DOLBY_ATMOS"
+                ) {
+                    result.add("DOLBY_ATMOS")
+                }
+            }
+        }
         return result.toList()
     }
 
-    private fun number(value: JSONObject, name: String): Double? =
-        if (value.has(name) && !value.isNull(name)) value.optDouble(name, Double.NaN).takeIf { !it.isNaN() } else null
+    private fun number(value: JSONObject, name: String): Double? = if (value.has(name) &&
+        !value.isNull(name)
+    ) {
+        value.optDouble(name, Double.NaN).takeIf { !it.isNaN() }
+    } else {
+        null
+    }
 
     /** A string field, or an empty string when the field is missing or JSON null (which org.json would turn into the text "null"). */
-    private fun text(value: JSONObject?, name: String): String = if (value == null || value.isNull(name)) "" else value.optString(name)
+    private fun text(value: JSONObject?, name: String): String = if (value == null ||
+        value.isNull(name)
+    ) {
+        ""
+    } else {
+        value.optString(name)
+    }
 
     fun release(value: JSONObject, type: ReleaseType): Release {
         val artists = value.optJSONArray("artists")
         val firstArtist = artists?.optJSONObject(0) ?: value.optJSONObject("artist")
         val artistName = text(value.optJSONObject("artist"), "name").takeIf(String::isNotBlank)
-            ?: artists?.let { list -> (0 until list.length()).mapNotNull { text(list.optJSONObject(it), "name") }.filter(String::isNotBlank).distinct().joinToString(", ") }?.takeIf(String::isNotBlank)
+            ?: artists?.let { list ->
+                (0 until list.length()).mapNotNull {
+                    text(list.optJSONObject(it), "name")
+                }.filter(String::isNotBlank).distinct().joinToString(", ")
+            }?.takeIf(String::isNotBlank)
             ?: text(value.optJSONObject("creator"), "name")
         val mixImage = value.optJSONObject("images")?.let { images ->
-            (images.optJSONObject("MEDIUM") ?: images.optJSONObject("LARGE") ?: images.optJSONObject("SMALL"))?.optString("url")
+            (
+                images.optJSONObject("MEDIUM") ?: images.optJSONObject("LARGE")
+                    ?: images.optJSONObject("SMALL")
+                )?.optString("url")
         }
         val artwork = when (type) {
-            ReleaseType.VIDEO -> value.optString("imageId").takeIf { it.isNotBlank() && it != "null" }?.let { image(it, "640x360") }
+            ReleaseType.VIDEO -> value.optString("imageId").takeIf {
+                it.isNotBlank() && it != "null"
+            }?.let { image(it, "640x360") }
+
             ReleaseType.MIX -> mixImage?.takeIf(String::isNotBlank)
+
             // Artist pictures exist at 750x750, not at the 640x640 used for album covers.
-            ReleaseType.ARTIST -> image(value.optString("picture").takeIf { it != "null" }, "750x750")
+            ReleaseType.ARTIST -> image(
+                value.optString("picture").takeIf {
+                    it != "null"
+                },
+                "750x750"
+            )
                 ?: image(value.optString("selectedAlbumCoverFallback").takeIf { it != "null" })
-            else -> image(value.optString("cover").takeIf { it != "null" }.orEmpty().ifBlank {
-                value.optString("squareImage").takeIf { it != "null" }.orEmpty().ifBlank {
-                    value.optString("image").takeIf { it != "null" }.orEmpty().ifBlank {
-                        value.optString("picture").takeIf { it != "null" }.orEmpty().ifBlank {
-                            value.optString("selectedAlbumCoverFallback").takeIf { it != "null" }.orEmpty()
+
+            else -> image(
+                value.optString("cover").takeIf { it != "null" }.orEmpty().ifBlank {
+                    value.optString("squareImage").takeIf { it != "null" }.orEmpty().ifBlank {
+                        value.optString("image").takeIf { it != "null" }.orEmpty().ifBlank {
+                            value.optString("picture").takeIf { it != "null" }.orEmpty().ifBlank {
+                                value.optString("selectedAlbumCoverFallback").takeIf {
+                                    it != "null"
+                                }.orEmpty()
+                            }
                         }
                     }
                 }
-            })
+            )
         }
         val subtitle = when (type) {
             // The short subtitle of a mix is "Created by TIDAL" for every mix. The subtitle names its artists, as TIDAL's app shows them.
             ReleaseType.MIX -> text(value, "subTitle").ifBlank { text(value, "shortSubtitle") }
+
             ReleaseType.VIDEO -> formatDuration(value.optLong("duration") * 1000)
+
             else -> text(value, "releaseDate").take(4)
         }
         return Release(
             id = (value.opt("uuid") ?: value.opt("id") ?: "").toString(),
-            title = text(value, "title").ifBlank { text(value, "name").ifBlank { Placeholders.untitled } },
+            title = text(value, "title").ifBlank {
+                text(value, "name").ifBlank { Placeholders.untitled }
+            },
             artist = artistName,
             artwork = artwork,
             subtitle = subtitle,
             type = type,
-            ownerId = value.optJSONObject("creator")?.let { (it.opt("id") ?: it.opt("userId") ?: "").toString() }.orEmpty(),
+            ownerId = value.optJSONObject("creator")?.let {
+                (it.opt("id") ?: it.opt("userId") ?: "").toString()
+            }.orEmpty(),
             tags = tags(value),
             description = text(value, "description"),
             artistId = firstArtist?.opt("id")?.toString()?.takeIf { it != "null" }.orEmpty(),
             ai = type == ReleaseType.ALBUM && value.optBoolean("ai"),
-            explicit = type == ReleaseType.ALBUM && value.optBoolean("explicit"),
+            explicit = type == ReleaseType.ALBUM && value.optBoolean("explicit")
         )
     }
 
@@ -122,9 +191,20 @@ object JsonCodec {
             val entry = array.optJSONObject(index) ?: return@mapNotNull null
             val data = entry.optJSONObject("data") ?: return@mapNotNull null
             when (entry.optString("itemType")) {
-                "FOLDER" -> Release(data.optString("id").ifBlank { entry.optString("trn").substringAfterLast(':') }, entry.optString("name").ifBlank { data.optString("name") }, "",
-                    subtitle = data.optInt("totalNumberOfItems").toString(), type = ReleaseType.FOLDER).takeIf { it.id.isNotBlank() }
+                "FOLDER" -> Release(
+                    data.optString("id").ifBlank {
+                        entry.optString("trn").substringAfterLast(':')
+                    },
+                    entry.optString("name").ifBlank { data.optString("name") },
+                    "",
+                    subtitle = data.optInt("totalNumberOfItems").toString(),
+                    type = ReleaseType.FOLDER
+                ).takeIf {
+                    it.id.isNotBlank()
+                }
+
                 "PLAYLIST" -> release(data, ReleaseType.PLAYLIST).takeIf { it.id.isNotBlank() }
+
                 else -> null
             }
         }
@@ -146,27 +226,44 @@ object JsonCodec {
         val normalized = text.replace(Regex("""([+-]\d{2})(\d{2})$"""), "$1:$2")
         return listOf<(String) -> Long>(
             { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() },
-            { java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() },
+            {
+                java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+            }
         ).firstNotNullOfOrNull { parse ->
-            try { parse(normalized) } catch (unreadable: java.time.format.DateTimeParseException) {
+            try {
+                parse(normalized)
+            } catch (unreadable: java.time.format.DateTimeParseException) {
                 //noinspection SilentCatch: a time in another form is read by the next form, and a time in none is 0, which the list shows without a month
                 null
             }
         } ?: 0
     }
 
-    fun image(id: String?, size: String = "640x640"): String? = id?.takeIf { it.isNotBlank() && it != "null" }?.let {
-        if (it.startsWith("https://")) it
-        else "https://resources.tidal.com/images/${it.replace('-', '/')}/$size.jpg"
+    fun image(id: String?, size: String = "640x640"): String? = id?.takeIf {
+        it.isNotBlank() &&
+            it != "null"
+    }?.let {
+        if (it.startsWith("https://")) {
+            it
+        } else {
+            "https://resources.tidal.com/images/${it.replace('-', '/')}/$size.jpg"
+        }
     }
 
     fun encodeTrack(track: Track) = JSONObject().apply {
-        put("id", track.id); put("title", track.title); put("artist", track.artist)
-        put("album", track.album); put("albumId", track.albumId)
-        put("artwork", track.artwork); put("durationMs", track.durationMs)
-        put("explicit", track.explicit); put("localUri", track.localUri)
-        put("quality", track.quality); put("addedAt", track.addedAt)
-        put("artistId", track.artistId); put("trackNumber", track.trackNumber)
+        put("id", track.id)
+        put("title", track.title)
+        put("artist", track.artist)
+        put("album", track.album)
+        put("albumId", track.albumId)
+        put("artwork", track.artwork)
+        put("durationMs", track.durationMs)
+        put("explicit", track.explicit)
+        put("localUri", track.localUri)
+        put("quality", track.quality)
+        put("addedAt", track.addedAt)
+        put("artistId", track.artistId)
+        put("trackNumber", track.trackNumber)
         if (track.discNumber > 0) put("discNumber", track.discNumber)
         if (track.albumArtist.isNotEmpty()) put("albumArtist", track.albumArtist)
         track.replayGain?.let { put("replayGain", it) }
@@ -176,7 +273,10 @@ object JsonCodec {
     }
 
     fun decodeTrack(value: JSONObject) = Track(
-        id = value.getString("id"), title = value.getString("title"), artist = value.getString("artist"),
+        id = value.getString(
+            "id"
+        ),
+        title = value.getString("title"), artist = value.getString("artist"),
         album = value.optString("album"), albumId = value.optString("albumId"),
         artwork = value.optString("artwork").takeIf { it.isNotBlank() && it != "null" },
         durationMs = value.optLong("durationMs"), explicit = value.optBoolean("explicit"),
@@ -187,34 +287,56 @@ object JsonCodec {
         trackNumber = value.optInt("trackNumber"),
         discNumber = value.optInt("discNumber"), albumArtist = value.optString("albumArtist"),
         replayGain = number(value, "replayGain"), peak = number(value, "peak"),
-        tags = value.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
-        ai = value.optBoolean("ai"),
+        tags = value.optJSONArray("tags")?.let { array ->
+            (0 until array.length()).map(array::getString)
+        }.orEmpty(),
+        ai = value.optBoolean("ai")
     )
 
     /** [track] as the text that the device stores. */
     fun storeTrack(track: Track): String = encodeTrack(track).toString().wellFormed()
 
-    fun encodeTracks(tracks: List<Track>) = JSONArray().apply { tracks.forEach { put(encodeTrack(it)) } }.toString().wellFormed()
+    fun encodeTracks(tracks: List<Track>) = JSONArray().apply {
+        tracks.forEach { put(encodeTrack(it)) }
+    }.toString().wellFormed()
     fun decodeTracks(value: String): List<Track> = JSONArray(value).let { array ->
         (0 until array.length()).map { decodeTrack(array.getJSONObject(it)) }
     }
 
     fun encodeRelease(release: Release) = JSONObject().apply {
-        put("id", release.id); put("title", release.title); put("artist", release.artist); put("artwork", release.artwork)
-        put("subtitle", release.subtitle); put("type", release.type.name); put("ownerId", release.ownerId)
-        put("artistId", release.artistId); put("description", release.description)
+        put("id", release.id)
+        put("title", release.title)
+        put("artist", release.artist)
+        put("artwork", release.artwork)
+        put("subtitle", release.subtitle)
+        put("type", release.type.name)
+        put("ownerId", release.ownerId)
+        put("artistId", release.artistId)
+        put("description", release.description)
         if (release.tags.isNotEmpty()) put("tags", JSONArray(release.tags))
         if (release.ai) put("ai", true)
         if (release.explicit) put("explicit", true)
     }
 
-    fun decodeRelease(json: JSONObject) = Release(json.getString("id"), json.getString("title"), json.getString("artist"),
-        json.optString("artwork").takeIf { it.isNotBlank() && it != "null" }, json.optString("subtitle"),
+    fun decodeRelease(json: JSONObject) = Release(
+        json.getString("id"), json.getString("title"), json.getString("artist"),
+        json.optString("artwork").takeIf {
+            it.isNotBlank() && it != "null"
+        },
+        json.optString("subtitle"),
         ReleaseType.valueOf(json.getString("type")), json.optString("ownerId"),
-        json.optJSONArray("tags")?.let { array -> (0 until array.length()).map(array::getString) }.orEmpty(),
-        json.optString("description"), json.optString("artistId"), json.optBoolean("ai"), json.optBoolean("explicit"))
+        json.optJSONArray("tags")?.let { array ->
+            (0 until array.length()).map(array::getString)
+        }.orEmpty(),
+        json.optString(
+            "description"
+        ),
+        json.optString("artistId"), json.optBoolean("ai"), json.optBoolean("explicit")
+    )
 
-    fun encodeReleases(releases: List<Release>) = JSONArray().apply { releases.forEach { put(encodeRelease(it)) } }.toString().wellFormed()
+    fun encodeReleases(releases: List<Release>) = JSONArray().apply {
+        releases.forEach { put(encodeRelease(it)) }
+    }.toString().wellFormed()
 
     fun decodeReleases(value: String): List<Release> = JSONArray(value).let { array ->
         (0 until array.length()).map { decodeRelease(array.getJSONObject(it)) }

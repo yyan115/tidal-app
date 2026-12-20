@@ -25,8 +25,15 @@ class DownloadListRulesTest {
     private val name = "download-rules-test.db"
     private lateinit var store: LibraryStore
 
-    @Before fun open() { context.deleteDatabase(name); store = LibraryStore(context, name) }
-    @After fun close() { store.close(); context.deleteDatabase(name) }
+    @Before fun open() {
+        context.deleteDatabase(name)
+        store = LibraryStore(context, name)
+    }
+
+    @After fun close() {
+        store.close()
+        context.deleteDatabase(name)
+    }
 
     private sealed interface Step
     private data class Add(val songs: List<Int>) : Step
@@ -48,7 +55,13 @@ class DownloadListRulesTest {
         }
     }
 
-    private fun song(index: Int) = Track("s$index", "Song $index", "Artist", addedAt = 1_700_000_000_000L + index)
+    private fun song(index: Int) = Track(
+        "s$index",
+        "Song $index",
+        "Artist",
+        addedAt =
+            1_700_000_000_000L + index
+    )
 
     @Test fun theQueueHoldsWhatASimpleListWouldHold() = runBlocking<Unit> {
         checkAll(Generated.onAndroid(120), Arb.list(steps, 1..40)) { series ->
@@ -60,29 +73,71 @@ class DownloadListRulesTest {
                 when (step) {
                     is Add -> {
                         var taken = 0
-                        for (song in step.songs.map(::song)) if (expected.none { it.track.id == song.id && !it.failed }) {
-                            expected = expected.filterNot { it.track.id == song.id } + Download(song); taken++
+                        for (song in step.songs.map(::song)) {
+                            if (expected.none {
+                                    it.track.id ==
+                                        song.id &&
+                                        !it.failed
+                                }
+                            ) {
+                                expected =
+                                    expected.filterNot { it.track.id == song.id } + Download(song)
+                                taken++
+                            }
                         }
                         assertEquals(where, taken, list.add(step.songs.map { Download(song(it)) }))
                     }
-                    is Fail -> { expected = expected.map { if (it.track.id == "s${step.song}") it.copy(failed = true, error = "interrupted") else it }; list.fail("s${step.song}", "interrupted") }
+
+                    is Fail -> {
+                        expected =
+                            expected.map {
+                                if (it.track.id ==
+                                    "s${step.song}"
+                                ) {
+                                    it.copy(failed = true, error = "interrupted")
+                                } else {
+                                    it
+                                }
+                            }
+                        list.fail("s${step.song}", "interrupted")
+                    }
+
                     is Remove -> {
                         val there = expected.any { it.track.id == "s${step.song}" && !it.failed }
                         assertEquals(where, there, list.remove("s${step.song}"))
                         if (there) expected = expected.filterNot { it.track.id == "s${step.song}" }
                     }
-                    Finish -> expected.firstOrNull { !it.failed }?.let { first -> list.remove(checkNotNull(list.next()).track.id); expected = expected - first }
-                    RemoveWaiting -> { expected = expected.filter { it.failed }; list.removeWaiting() }
-                    RemoveFailed -> { expected = expected.filterNot { it.failed }; list.removeFailed() }
+
+                    Finish -> expected.firstOrNull { !it.failed }?.let { first ->
+                        list.remove(checkNotNull(list.next()).track.id)
+                        expected =
+                            expected - first
+                    }
+
+                    RemoveWaiting -> {
+                        expected = expected.filter { it.failed }
+                        list.removeWaiting()
+                    }
+
+                    RemoveFailed -> {
+                        expected = expected.filterNot { it.failed }
+                        list.removeFailed()
+                    }
                 }
                 assertEquals(where, expected, list.rows(0, 1_000))
                 assertEquals(where, expected.firstOrNull { !it.failed }, list.next())
-                assertEquals(where, expected.count { !it.failed } to expected.count { it.failed }, list.waiting() to list.failed())
+                assertEquals(
+                    where,
+                    expected.count { !it.failed } to expected.count { it.failed },
+                    list.waiting() to list.failed()
+                )
                 // A part of the queue, as the page reads it, is that part of the whole.
                 assertEquals(where, expected.drop(2).take(3), list.rows(2, 3))
             }
         }
     }
 
-    private companion object { const val SONGS = 8 }
+    private companion object {
+        const val SONGS = 8
+    }
 }

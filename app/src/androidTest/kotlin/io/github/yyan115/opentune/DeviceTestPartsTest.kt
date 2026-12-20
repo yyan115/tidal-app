@@ -17,10 +17,21 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DeviceTestPartsTest {
     // A parameterized class, whose tests carry the name of their parameter, and plain classes.
-    private val classes = listOf(ScreenMatrixTest::class.java, WideScreenTest::class.java, FastScrollTest::class.java, HomeTopTest::class.java)
+    private val classes =
+        listOf(
+            ScreenMatrixTest::class.java,
+            WideScreenTest::class.java,
+            FastScrollTest::class.java,
+            HomeTopTest::class.java
+        )
 
-    private fun tests(description: Description): List<String> =
-        if (description.isTest) listOf(DeviceTestParts.nameOf(description)).filter { !it.startsWith("org.junit.") } else description.children.flatMap(::tests)
+    private fun tests(description: Description): List<String> = if (description.isTest) {
+        listOf(DeviceTestParts.nameOf(description)).filter {
+            !it.startsWith("org.junit.")
+        }
+    } else {
+        description.children.flatMap(::tests)
+    }
 
     private fun tests(filter: DeviceTestParts?): List<String> = classes.flatMap { type ->
         val request = Request.aClass(type).let { if (filter == null) it else it.filterWith(filter) }
@@ -37,25 +48,46 @@ class DeviceTestPartsTest {
     @Test fun eachTestRunsInOnePartWhenTheFileNamesIt() {
         val known = tests(null).withIndex().associate { (index, name) -> name to index % 4 + 1 }
         eachTestRunsOnce(known)
-        known.forEach { (name, part) -> assertEquals(name, part, DeviceTestParts.partOf(name, 4, known)) }
+        known.forEach { (name, part) ->
+            assertEquals(name, part, DeviceTestParts.partOf(name, 4, known))
+        }
     }
 
     @Test fun eachTestRunsInOnePartWhenTheFileDoesNotNameIt() = eachTestRunsOnce(emptyMap())
 
     @Test fun aPartThatTheFileGivesOutsideTheNumberOfPartsIsPlacedByItsChecksum() {
         val name = "io.github.yyan115.opentune.Example#test"
-        assertEquals(DeviceTestParts.partOf(name, 4, emptyMap()), DeviceTestParts.partOf(name, 4, mapOf(name to 7)))
+        assertEquals(
+            DeviceTestParts.partOf(name, 4, emptyMap()),
+            DeviceTestParts.partOf(name, 4, mapOf(name to 7))
+        )
     }
 
-    @Test fun withoutAPartEveryTestRuns() = assertEquals(tests(null).sorted(), tests(DeviceTestParts(null, null) { emptyMap() }).sorted())
+    @Test fun withoutAPartEveryTestRuns() = assertEquals(
+        tests(null).sorted(),
+        tests(
+            DeviceTestParts(null, null) {
+                emptyMap()
+            }
+        ).sorted()
+    )
 
     @Test fun theFileOfTheRepositoryGivesEveryTestAPartOfItsNumber() {
-        val json = InstrumentationRegistry.getInstrumentation().context.assets.open(DeviceTestParts.FILE).bufferedReader().use { JSONObject(it.readText()) }
+        val json = InstrumentationRegistry.getInstrumentation().context.assets.open(
+            DeviceTestParts.FILE
+        ).bufferedReader().use {
+            JSONObject(it.readText())
+        }
         val parts = json.getInt("parts")
         val versions = json.getJSONObject("versions")
         for (version in versions.keys()) {
             val tests = versions.getJSONObject(version)
-            for (name in tests.keys()) assertTrue("$name on Android $version", tests.getInt(name) in 1..parts)
+            for (name in tests.keys()) {
+                assertTrue(
+                    "$name on Android $version",
+                    tests.getInt(name) in 1..parts
+                )
+            }
         }
     }
 }

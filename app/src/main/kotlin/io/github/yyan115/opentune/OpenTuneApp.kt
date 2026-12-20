@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.app.Application
+import android.net.ConnectivityManager
 import io.github.yyan115.opentune.core.Placeholders
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.data.AppSettings
@@ -9,37 +10,61 @@ import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.data.OfflineExporter
 import io.github.yyan115.opentune.data.SecureSessionStore
-import okhttp3.OkHttpClient
 import io.github.yyan115.opentune.playback.AudioSources
 import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 
 @androidx.media3.common.util.UnstableApi
 class OpenTuneApp : Application() {
     val sessions by lazy { SecureSessionStore(this) }
-    val settings by lazy { AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } } }
+    val settings by lazy {
+        AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } }
+    }
     val debugLog by lazy { DebugLog(java.io.File(filesDir, "debug/events.log")) }
+
     /** Set when the audio output stopped for good, until the screen has said so. */
     val outputStopped = kotlinx.coroutines.flow.MutableStateFlow<OutputStop?>(null)
+
     /** Wraps every audio output of the player. Tests put an output that stops in its place. */
     @androidx.annotation.VisibleForTesting
-    @Volatile var audioOutputs: (androidx.media3.exoplayer.audio.AudioOutput) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
+    @Volatile var audioOutputs: (
+        androidx.media3.exoplayer.audio.AudioOutput
+    ) -> androidx.media3.exoplayer.audio.AudioOutput = { it }
+
     /** What Android offers for bit-perfect output. Tests put a USB DAC of their own in its place. Null asks Android. */
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
     val library by lazy { LibraryStore(this) }
-    val updates by lazy { io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause -> debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause) }) }
-    val http by lazy { OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
-        .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
-        .addInterceptor { chain ->
-            if (settings.state.value.offline) throw java.io.IOException("Offline mode is enabled")
-            chain.proceed(chain.request())
-        }.build() }
-    private val tidalOfTheApp by lazy { TidalClient(sessions::identity, sessions, http, locale = ::tidalLocale) }
+    val updates by lazy {
+        io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause ->
+            debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause)
+        })
+    }
+    val http by lazy {
+        OkHttpClient.Builder().connectTimeout(
+            20,
+            TimeUnit.SECONDS
+        ).readTimeout(45, TimeUnit.SECONDS)
+            .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
+            .addInterceptor { chain ->
+                if (settings.state.value.offline) {
+                    throw java.io.IOException(
+                        "Offline mode is enabled"
+                    )
+                }
+                chain.proceed(chain.request())
+            }.build()
+    }
+    private val tidalOfTheApp by lazy {
+        TidalClient(sessions::identity, sessions, http, locale = ::tidalLocale)
+    }
     private var tidalReplacement: TidalClient? = null
     val tidal: TidalClient get() = tidalReplacement ?: tidalOfTheApp
 
     /** For tests of the app: sends the requests of the app to another service, such as a fake one on the device. Null puts the client of the app back. */
-    fun replaceTidal(client: TidalClient?) { tidalReplacement = client }
+    fun replaceTidal(client: TidalClient?) {
+        tidalReplacement = client
+    }
     val importer by lazy { LocalImporter(this, library) }
     val scrobbler by lazy { io.github.yyan115.opentune.data.Scrobbler(this) }
     val exporter by lazy { OfflineExporter(this) }
@@ -61,16 +86,40 @@ class OpenTuneApp : Application() {
         }
         debugLog.add(DebugLog.Category.APP, "started: version ${BuildConfig.VERSION_NAME}")
         Thread({
-            try { io.github.yyan115.opentune.data.DebugReport.recordExits(this) }
-            catch (error: RuntimeException) { debugLog.add(DebugLog.Category.APP, "exit reasons unreadable: ${DebugLog.describe(error)}") }
+            try {
+                io.github.yyan115.opentune.data.DebugReport.recordExits(this)
+            } catch (
+                error: RuntimeException
+            ) {
+                debugLog.add(
+                    DebugLog.Category.APP,
+                    "exit reasons unreadable: ${DebugLog.describe(error)}"
+                )
+            }
         }, "exit-reasons").start()
-        try { io.github.yyan115.opentune.data.SystemLog(this).start() }
-        catch (error: RuntimeException) { debugLog.add(DebugLog.Category.APP, "system events not watched: ${DebugLog.describe(error)}") }
         try {
-            getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: android.net.Network) { networkEpoch.value += 1 }
+            io.github.yyan115.opentune.data.SystemLog(this).start()
+        } catch (
+            error: RuntimeException
+        ) {
+            debugLog.add(
+                DebugLog.Category.APP,
+                "system events not watched: ${DebugLog.describe(error)}"
+            )
+        }
+        try {
+            getSystemService(
+                ConnectivityManager::class.java
+            ).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    networkEpoch.value += 1
+                }
             })
-        } catch (error: RuntimeException) { debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}") }
+        } catch (
+            error: RuntimeException
+        ) {
+            debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}")
+        }
         downloads.start()
     }
 
@@ -90,8 +139,10 @@ class OpenTuneApp : Application() {
 sealed interface OutputStop {
     /** The output stood still twice for a song. */
     data object Unresponsive : OutputStop
+
     /** A bit-perfect connection to the USB DAC failed twice for a song, in the format of [label], such as "24-bit 96 kHz". */
     data class BitPerfect(val label: String) : OutputStop
+
     /** Android offers no bit-perfect format of the USB DAC for a song in the format of [label]. */
     data class BitPerfectUnavailable(val label: String) : OutputStop
 }

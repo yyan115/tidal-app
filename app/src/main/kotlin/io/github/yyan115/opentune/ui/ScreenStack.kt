@@ -17,7 +17,14 @@ object ScreenStack {
      * The screen that is shown. The order is the order of the choices in the root: the download queue, Settings with its page,
      * the pages that opened over the others, a detail page, and last the main screen that is chosen with the navigation.
      */
-    fun top(destination: String, settingsOpen: Boolean, settingsPage: SettingsPage?, downloadsOpen: Boolean, detailId: String?, pageKeys: List<String>): String = when {
+    fun top(
+        destination: String,
+        settingsOpen: Boolean,
+        settingsPage: SettingsPage?,
+        downloadsOpen: Boolean,
+        detailId: String?,
+        pageKeys: List<String>
+    ): String = when {
         downloadsOpen -> DOWNLOADS
         settingsOpen -> settingsPage?.let(::settingsPage) ?: SETTINGS
         pageKeys.isNotEmpty() -> page(pageKeys.lastIndex, pageKeys.last())
@@ -26,13 +33,23 @@ object ScreenStack {
     }
 
     /** Every screen that is on the stack. The four main screens stay for the whole run of the app. */
-    fun onStack(destination: String, settingsOpen: Boolean, settingsPage: SettingsPage?, downloadsOpen: Boolean, detailId: String?, pageKeys: List<String>): Set<String> = buildSet {
+    fun onStack(
+        destination: String,
+        settingsOpen: Boolean,
+        settingsPage: SettingsPage?,
+        downloadsOpen: Boolean,
+        detailId: String?,
+        pageKeys: List<String>
+    ): Set<String> = buildSet {
         addAll(MAIN)
         add(destination)
         if (settingsOpen) {
             add(SETTINGS)
             var page = settingsPage
-            while (page != null) { add(settingsPage(page)); page = page.parent }
+            while (page != null) {
+                add(settingsPage(page))
+                page = page.parent
+            }
         }
         if (downloadsOpen) add(DOWNLOADS)
         detailId?.let { add(detail(it)) }

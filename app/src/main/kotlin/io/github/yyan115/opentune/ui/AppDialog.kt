@@ -39,29 +39,54 @@ fun AppDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     confirmButton: (@Composable () -> Unit)? = null,
-    dismissButton: (@Composable () -> Unit)? = null,
+    dismissButton: (@Composable () -> Unit)? = null
 ) {
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
         ClearNavigationBar()
-        Surface(Modifier.widthIn(min = 280.dp, max = 560.dp).testTag("app-dialog"), shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 0.dp) {
+        Surface(
+            Modifier.widthIn(min = 280.dp, max = 560.dp).testTag("app-dialog"),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 0.dp
+        ) {
             Column(Modifier.padding(24.dp)) {
                 // The title has the size of the headline of the theme, which is the size that Material gives to the title of a dialog.
-                if (title != null) CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                    ProvideTextStyle(MaterialTheme.typography.headlineSmall) { Box(Modifier.padding(bottom = 16.dp)) { title() } }
+                if (title !=
+                    null
+                ) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                    ) {
+                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                            Box(Modifier.padding(bottom = 16.dp)) { title() }
+                        }
+                    }
                 }
                 // The text slot scrolls when it is taller than the screen, as for the settings of the scrobbling dialog.
-                if (text != null) Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                if (text != null) {
+                    Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
+                        ) {
+                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                        }
                     }
                 }
                 // With two actions the second one is drawn with an outline, so that the two read as a choice. A single action is a plain button.
-                if (confirmButton != null || dismissButton != null) CompositionLocalProvider(LocalDialogChoice provides (confirmButton != null && dismissButton != null)) {
-                    FlowRow(Modifier.padding(top = 24.dp).align(Alignment.End),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        dismissButton?.invoke()
-                        confirmButton?.invoke()
+                if (confirmButton != null ||
+                    dismissButton != null
+                ) {
+                    CompositionLocalProvider(
+                        LocalDialogChoice provides (confirmButton != null && dismissButton != null)
+                    ) {
+                        FlowRow(
+                            Modifier.padding(top = 24.dp).align(Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton?.invoke()
+                        }
                     }
                 }
             }
@@ -74,10 +99,29 @@ fun AppDialog(
  * and its label names the action, for example "Delete".
  */
 @Composable
-fun DialogConfirm(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, destructive: Boolean = false, content: @Composable RowScope.() -> Unit) {
-    val colors = if (destructive) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)
-        else ButtonDefaults.buttonColors()
-    Button(onClick, modifier.heightIn(min = 40.dp), enabled, shape = MaterialTheme.shapes.small, colors = colors, content = content)
+fun DialogConfirm(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    content: @Composable RowScope.() -> Unit
+) {
+    val colors = if (destructive) {
+        ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError
+        )
+    } else {
+        ButtonDefaults.buttonColors()
+    }
+    Button(
+        onClick,
+        modifier.heightIn(min = 40.dp),
+        enabled,
+        shape = MaterialTheme.shapes.small,
+        colors = colors,
+        content = content
+    )
 }
 
 /** Whether the dialog offers a choice between two actions. */
@@ -85,7 +129,27 @@ private val LocalDialogChoice = compositionLocalOf { false }
 
 /** An action of a dialog that is not the main one, such as Cancel. Next to a main action it has an outline, and on its own it is a plain text button. */
 @Composable
-fun DialogDismiss(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    if (LocalDialogChoice.current) OutlinedButton(onClick, modifier.heightIn(min = 40.dp).testTag("dialog-outlined-action"), enabled, shape = MaterialTheme.shapes.small, content = content)
-    else TextButton(onClick, modifier.heightIn(min = 40.dp), enabled, shape = MaterialTheme.shapes.small, content = content)
+fun DialogDismiss(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    if (LocalDialogChoice.current) {
+        OutlinedButton(
+            onClick,
+            modifier.heightIn(min = 40.dp).testTag("dialog-outlined-action"),
+            enabled,
+            shape = MaterialTheme.shapes.small,
+            content = content
+        )
+    } else {
+        TextButton(
+            onClick,
+            modifier.heightIn(min = 40.dp),
+            enabled,
+            shape = MaterialTheme.shapes.small,
+            content = content
+        )
+    }
 }

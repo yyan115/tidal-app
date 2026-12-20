@@ -15,8 +15,18 @@ class SoftKeyboard : ExternalResource() {
     }
 
     override fun after() {
-        ScreenOverride.shell(if (before.isEmpty() || before == "null") "settings delete secure $SETTING" else "settings put secure $SETTING $before")
+        ScreenOverride.shell(
+            if (before.isEmpty() ||
+                before == "null"
+            ) {
+                "settings delete secure $SETTING"
+            } else {
+                "settings put secure $SETTING $before"
+            }
+        )
     }
 
-    private companion object { const val SETTING = "show_ime_with_hard_keyboard" }
+    private companion object {
+        const val SETTING = "show_ime_with_hard_keyboard"
+    }
 }

@@ -18,14 +18,14 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import io.github.yyan115.opentune.ui.Artwork
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.IOException
-import java.util.concurrent.CopyOnWriteArrayList
 
 /** The full player asks for the larger copy of a cover. A cover without that copy shows the standard copy and does not ask for the large one again. */
 @RunWith(AndroidJUnit4::class)
@@ -44,25 +44,44 @@ class LargeCoverTest {
                 return object : Fetcher {
                     override suspend fun fetch(): FetchResult {
                         requested += data.toString()
-                        if (!largeExists && data.toString() == large) throw IOException("The large copy does not exist")
-                        return ImageFetchResult(ColorDrawable(Color.RED).asImage(), false, DataSource.NETWORK)
+                        if (!largeExists &&
+                            data.toString() == large
+                        ) {
+                            throw IOException("The large copy does not exist")
+                        }
+                        return ImageFetchResult(
+                            ColorDrawable(Color.RED).asImage(),
+                            false,
+                            DataSource.NETWORK
+                        )
                     }
                 }
             }
         }
-        SingletonImageLoader.setUnsafe(ImageLoader.Builder(context).components { add(factory) }.build())
+        SingletonImageLoader.setUnsafe(
+            ImageLoader.Builder(context).components {
+                add(factory)
+            }.build()
+        )
     }
 
-    @After fun restoreLoader() { SingletonImageLoader.reset() }
+    @After fun restoreLoader() {
+        SingletonImageLoader.reset()
+    }
 
     private fun showAndWait(): List<String> {
         compose.setContent { Artwork(standard, null, Modifier.size(100.dp), large = true) }
         // The loads run on other threads, so the test waits in real time, and each round lets the retry schedule of the picture move on.
-        repeat(40) { compose.waitForIdle(); Thread.sleep(250) }
+        repeat(40) {
+            compose.waitForIdle()
+            Thread.sleep(250)
+        }
         return requested.toList()
     }
 
-    @Before fun clear() { requested.clear() }
+    @Before fun clear() {
+        requested.clear()
+    }
 
     @Test fun theLargeCopyIsLoadedWhenItExists() {
         serveCovers(largeExists = true)
@@ -76,6 +95,9 @@ class LargeCoverTest {
         // A slow device may load the standard copy a second time when the picture that shows the failure is replaced. A copy that is requested again and again
         // would be requested more often than that within the ten seconds of the test, so two is the limit.
         val standardRequests = calls.count { it == standard }
-        org.junit.Assert.assertTrue("The standard copy is requested once or twice, and it was requested $standardRequests times", standardRequests in 1..2)
+        org.junit.Assert.assertTrue(
+            "The standard copy is requested once or twice, and it was requested $standardRequests times",
+            standardRequests in 1..2
+        )
     }
 }

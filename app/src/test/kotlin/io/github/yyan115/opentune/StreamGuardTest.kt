@@ -15,7 +15,13 @@ class StreamGuardTest {
     private val frameBytes = 8 // two channels of 4 bytes
     private val frames = 4_096
     private val bufferUs = frames * 1_000_000L / rate
-    private fun honest(guard: StreamGuard, count: Int, from: Int = 0, bytes: Int = frames * frameBytes): Verdict {
+    private fun honest(
+        guard: StreamGuard,
+        count: Int,
+        from: Int = 0,
+        bytes: Int = frames *
+            frameBytes
+    ): Verdict {
         var verdict: Verdict = Verdict.Pending
         for (i in from until from + count) verdict = guard.add(bytes, i * bufferUs)
         return verdict
@@ -64,14 +70,31 @@ class StreamGuardTest {
 
     @Test fun invalidFloatSamplesAreCaughtAtOnce() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
-        assertTrue(guard.add(frames * frameBytes, 0, floatArrayOf(0.1f, Float.NaN)) is Verdict.Mismatch)
-        assertTrue(StreamGuard(frameBytes, rate, isFloat = true).add(frames * frameBytes, 0, floatArrayOf(0.1f, 3.0e9f)) is Verdict.Mismatch)
-        assertTrue(StreamGuard(frameBytes, rate, isFloat = true).add(frames * frameBytes, 0, floatArrayOf(Float.POSITIVE_INFINITY)) is Verdict.Mismatch)
+        assertTrue(
+            guard.add(frames * frameBytes, 0, floatArrayOf(0.1f, Float.NaN)) is Verdict.Mismatch
+        )
+        assertTrue(
+            StreamGuard(
+                frameBytes,
+                rate,
+                isFloat = true
+            ).add(frames * frameBytes, 0, floatArrayOf(0.1f, 3.0e9f)) is Verdict.Mismatch
+        )
+        assertTrue(
+            StreamGuard(
+                frameBytes,
+                rate,
+                isFloat = true
+            ).add(frames * frameBytes, 0, floatArrayOf(Float.POSITIVE_INFINITY)) is Verdict.Mismatch
+        )
     }
 
     @Test fun loudButValidFloatSamplesAreFine() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
-        assertEquals(Verdict.Pending, guard.add(frames * frameBytes, 0, floatArrayOf(1.0f, -1.0f, 1.5f, 0f)))
+        assertEquals(
+            Verdict.Pending,
+            guard.add(frames * frameBytes, 0, floatArrayOf(1.0f, -1.0f, 1.5f, 0f))
+        )
     }
 
     @Test fun aStreamThatEndsEarlyWithoutProofOfAFaultIsAccepted() {
@@ -108,14 +131,18 @@ class StreamGuardTest {
     }
 
     @Test fun everyRateAndChannelCountOfRealFilesPasses() {
-        for (rate in listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000)) for (channels in listOf(1, 2, 6)) for (bytes in listOf(2, 3, 4)) {
-            val frame = channels * bytes
-            val block = 4_096
-            val step = block * 1_000_000L / rate
-            val guard = StreamGuard(frame, rate, isFloat = bytes == 4)
-            var verdict: Verdict = Verdict.Pending
-            for (i in 0 until 3) verdict = guard.add(block * frame, i * step)
-            assertEquals("$rate Hz, $channels channels, $bytes bytes", Verdict.Ok, verdict)
+        for (rate in listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000)) {
+            for (channels in listOf(1, 2, 6)) {
+                for (bytes in listOf(2, 3, 4)) {
+                    val frame = channels * bytes
+                    val block = 4_096
+                    val step = block * 1_000_000L / rate
+                    val guard = StreamGuard(frame, rate, isFloat = bytes == 4)
+                    var verdict: Verdict = Verdict.Pending
+                    for (i in 0 until 3) verdict = guard.add(block * frame, i * step)
+                    assertEquals("$rate Hz, $channels channels, $bytes bytes", Verdict.Ok, verdict)
+                }
+            }
         }
     }
 }

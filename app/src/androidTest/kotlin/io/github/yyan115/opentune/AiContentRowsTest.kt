@@ -6,8 +6,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
@@ -31,8 +40,22 @@ class AiContentRowsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     // Songs 2 and 4 are marked, songs 1 and 3 are not.
-    private val songs = (1..4).map { Track("$it", "Row song $it", "Row artist", "Album", "album", ai = it % 2 == 0) }
-    private val albums = listOf(Release("a1", "Plain album", "Row artist"), Release("a2", "Marked album", "Row artist", ai = true))
+    private val songs = (1..4).map {
+        Track(
+            "$it",
+            "Row song $it",
+            "Row artist",
+            "Album",
+            "album",
+            ai =
+                it % 2 == 0
+        )
+    }
+    private val albums =
+        listOf(
+            Release("a1", "Plain album", "Row artist"),
+            Release("a2", "Marked album", "Row artist", ai = true)
+        )
     private val played = mutableListOf<String>()
     private val menus = mutableListOf<String>()
     private val queued = mutableListOf<String>()
@@ -40,14 +63,32 @@ class AiContentRowsTest {
     private var told = 0
 
     private fun show(allowed: Boolean) {
-        compose.setContent { OpenTuneTheme("dark") {
-            CompositionLocalProvider(LocalAiGate provides AiGate(allowed) { told++ }, LocalQueueTrack provides { track: Track, _: Boolean -> queued += track.id; Unit }) {
-                LazyColumn(Modifier.testTag("rows")) {
-                    items(songs, key = Track::id) { track -> TrackRow(track, onPlay = { played += track.id }, onMenu = { menus += track.id }) }
-                    items(albums, key = Release::id) { release -> PageCard(release) { opened += release.id } }
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                CompositionLocalProvider(
+                    LocalAiGate provides AiGate(allowed) { told++ },
+                    LocalQueueTrack provides { track: Track, _: Boolean ->
+                        queued += track.id
+                        Unit
+                    }
+                ) {
+                    LazyColumn(Modifier.testTag("rows")) {
+                        items(songs, key = Track::id) { track ->
+                            TrackRow(track, onPlay = {
+                                played +=
+                                    track.id
+                            }, onMenu = { menus += track.id })
+                        }
+                        items(albums, key = Release::id) { release ->
+                            PageCard(release) {
+                                opened +=
+                                    release.id
+                            }
+                        }
+                    }
                 }
             }
-        } }
+        }
     }
 
     @Test fun markedSongsAndAlbumsCarryTheTagWhileAiContentIsAllowed() {
@@ -65,21 +106,32 @@ class AiContentRowsTest {
     @Test fun aMarkedSongPlaysWhileAiContentIsAllowed() {
         show(allowed = true)
         compose.onNodeWithText("Row song 2").performClick()
-        compose.runOnIdle { assertEquals(listOf("2"), played); assertEquals(0, told) }
+        compose.runOnIdle {
+            assertEquals(listOf("2"), played)
+            assertEquals(0, told)
+        }
     }
 
     @Test fun aGreyedSongTellsWhyAndPlaysNothing() {
         show(allowed = false)
         compose.onNodeWithText("Row song 2").performClick()
-        compose.runOnIdle { assertEquals(emptyList<String>(), played); assertEquals(1, told) }
+        compose.runOnIdle {
+            assertEquals(emptyList<String>(), played)
+            assertEquals(1, told)
+        }
         compose.onNodeWithText("Row song 1").performClick()
-        compose.runOnIdle { assertEquals("A song without the mark plays", listOf("1"), played); assertEquals(1, told) }
+        compose.runOnIdle {
+            assertEquals("A song without the mark plays", listOf("1"), played)
+            assertEquals(1, told)
+        }
     }
 
     @Test fun aSwipeQueuesOnlyTheSongsThatMayPlay() {
         show(allowed = false)
         compose.onNodeWithText("Row song 2").performTouchInput { swipeRight() }
-        compose.runOnIdle { assertEquals("A greyed song is not queued", emptyList<String>(), queued) }
+        compose.runOnIdle {
+            assertEquals("A greyed song is not queued", emptyList<String>(), queued)
+        }
         compose.onNodeWithText("Row song 1").performTouchInput { swipeRight() }
         compose.waitUntil(5_000) { queued == listOf("1") }
     }
@@ -94,7 +146,10 @@ class AiContentRowsTest {
         show(allowed = false)
         compose.onNodeWithTag("rows").performScrollToNode(hasText("Marked album"))
         compose.onNodeWithText("Marked album").performClick()
-        compose.runOnIdle { assertEquals(emptyList<String>(), opened); assertEquals(1, told) }
+        compose.runOnIdle {
+            assertEquals(emptyList<String>(), opened)
+            assertEquals(1, told)
+        }
         compose.onNodeWithText("Plain album").performClick()
         compose.runOnIdle { assertEquals("An album without the mark opens", listOf("a1"), opened) }
     }
@@ -103,16 +158,28 @@ class AiContentRowsTest {
         show(allowed = true)
         compose.onNodeWithTag("rows").performScrollToNode(hasText("Marked album"))
         compose.onNodeWithText("Marked album").performClick()
-        compose.runOnIdle { assertEquals(listOf("a2"), opened); assertEquals(0, told) }
+        compose.runOnIdle {
+            assertEquals(listOf("a2"), opened)
+            assertEquals(0, told)
+        }
     }
 
     @Test fun whatIsGreyedOutIsNotAvailableForAScreenReaderAndSaysWhy() {
         show(allowed = false)
-        val greyed = compose.onAllNodesWithTag("ai-blocked", useUnmergedTree = true).fetchSemanticsNodes()
+        val greyed = compose.onAllNodesWithTag(
+            "ai-blocked",
+            useUnmergedTree = true
+        ).fetchSemanticsNodes()
         assertEquals(3, greyed.size)
         for (node in greyed) {
-            assertEquals(true, node.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled))
-            assertEquals("AI content is turned off in Settings", node.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+            assertEquals(
+                true,
+                node.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)
+            )
+            assertEquals(
+                "AI content is turned off in Settings",
+                node.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+            )
         }
     }
 }

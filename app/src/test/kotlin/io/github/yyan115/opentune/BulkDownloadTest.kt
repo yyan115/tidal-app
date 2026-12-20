@@ -13,6 +13,15 @@ class BulkDownloadTest {
     }
 
     @Test fun aDownloadOfMoreThanTenSongsAsksFirst() {
-        for (count in listOf(11, 14, 15, 20, 50, 500)) assertTrue("$count songs", BulkDownload.needsConfirmation(count))
+        for (count in listOf(
+            11,
+            14,
+            15,
+            20,
+            50,
+            500
+        )) {
+            assertTrue("$count songs", BulkDownload.needsConfirmation(count))
+        }
     }
 }

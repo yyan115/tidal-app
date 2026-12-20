@@ -18,30 +18,62 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadNotificationLiveTest {
-    @get:Rule(order = 0) val account = LiveAccount.rule()
-    @get:Rule(order = 2) val notifications: androidx.test.rule.GrantPermissionRule = androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS)
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0)
+    val account = LiveAccount.rule()
+
+    @get:Rule(order = 2)
+    val notifications: androidx.test.rule.GrantPermissionRule =
+        androidx.test.rule.GrantPermissionRule.grant(android.Manifest.permission.POST_NOTIFICATIONS)
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
     @Test fun theNotificationFollowsTheProgressOfADownload() {
-        compose.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, downloadOnWifi = false, quality = AudioQuality.HI_RES_LOSSLESS) } }
+        compose.runOnIdle {
+            model.settings {
+                it.copy(
+                    offline = false,
+                    welcomeDone = true,
+                    downloadOnWifi = false,
+                    quality = AudioQuality.HI_RES_LOSSLESS
+                )
+            }
+        }
         compose.runOnIdle { model.search("Pink Floyd Comfortably Numb") }
-        compose.waitUntil(30_000) { model.state.value.search.tracks.any { it.durationMs >= 240_000 } }
+        compose.waitUntil(30_000) {
+            model.state.value.search.tracks.any { it.durationMs >= 240_000 }
+        }
         val track = model.state.value.search.tracks.first { it.durationMs >= 240_000 }
-        val manager = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(NotificationManager::class.java)
+        val manager = InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(
+            NotificationManager::class.java
+        )
         compose.runOnIdle { model.download(track) }
         val seen = sortedSetOf<Int>()
         val end = System.currentTimeMillis() + 90_000
         while (System.currentTimeMillis() < end) {
-            manager.activeNotifications.filter { it.notification.channelId == "downloads" }.forEach {
+            manager.activeNotifications.filter {
+                it.notification.channelId == "downloads"
+            }.forEach {
                 val extras = it.notification.extras
-                if (!extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) && extras.getInt(Notification.EXTRA_PROGRESS_MAX) == 100) seen += extras.getInt(Notification.EXTRA_PROGRESS)
+                if (!extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) &&
+                    extras.getInt(Notification.EXTRA_PROGRESS_MAX) == 100
+                ) {
+                    seen +=
+                        extras.getInt(Notification.EXTRA_PROGRESS)
+                }
             }
             if (seen.size >= 3 && seen.max() >= 20) break
             Thread.sleep(300)
         }
-        (InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp).downloads.cancelAll()
+        (
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext.applicationContext as OpenTuneApp
+            ).downloads.cancelAll()
         compose.runOnIdle { model.removeLocal(track) }
-        assertTrue("The notification showed these percentages: $seen", seen.size >= 3 && seen.max() >= 20)
+        assertTrue(
+            "The notification showed these percentages: $seen",
+            seen.size >= 3 && seen.max() >= 20
+        )
     }
 }

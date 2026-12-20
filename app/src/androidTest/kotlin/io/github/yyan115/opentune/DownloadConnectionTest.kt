@@ -31,9 +31,14 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadConnectionTest {
-    @get:Rule(order = 0) val tidal = FakeTidal()
-    @get:Rule(order = 1) val queue = EmptyDownloadQueue()
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    @get:Rule(order = 0)
+    val tidal = FakeTidal()
+
+    @get:Rule(order = 1)
+    val queue = EmptyDownloadQueue()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val track = Track("2200301", "Broken Walk", "Connection Artist")
     private lateinit var segments: FlacSegments
 
@@ -50,7 +55,9 @@ class DownloadConnectionTest {
     }
 
     @After fun clean() {
-        app.library.get(track.id)?.localUri?.let { runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
+        app.library.get(track.id)?.localUri?.let {
+            runCatching { app.downloadFiles.delete(Uri.parse(it)) }
+        }
         app.library.removeLocal(track.id)
         DownloadRetry.forget(track.id)
         // What a broken try kept is removed, so the next test starts without it.
@@ -58,26 +65,48 @@ class DownloadConnectionTest {
     }
 
     /** One run of the job, which works until nothing waits. */
-    private suspend fun run() { TestListenableWorkerBuilder<DownloadWorker>(app).build().doWork() }
+    private suspend fun run() {
+        TestListenableWorkerBuilder<DownloadWorker>(app).build().doWork()
+    }
 
     private val saved get() = app.library.get(track.id)?.onDevice == true
     private val failure get() = app.downloads.list.rows(0, 1).singleOrNull()?.error
     private fun asked() = tidal.log.count { it.contains("playbackinfopostpaywall") }
 
     /** The lines of the debug log about downloads and errors since [from]. */
-    private fun logged(from: Long) = app.debugLog.entries().filter { it.at >= from && it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR) }.map { it.text }
+    private fun logged(from: Long) = app.debugLog.entries().filter {
+        it.at >= from &&
+            it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR)
+    }.map { it.text }
 
     @Test fun aDownloadWhoseConnectionBrokeOffRunsAgainAndSucceeds() {
         val from = System.currentTimeMillis()
         tidal.breaks["seg2.m4s"] = 1
         runBlocking { run() }
         assertTrue("${logged(from)}", saved)
-        val file = app.contentResolver.openInputStream(Uri.parse(app.library.get(track.id)!!.localUri))!!.use { it.readBytes() }
-        assertArrayEquals("The file holds the whole audio", segments.frames, file.copyOfRange(file.size - segments.frames.size, file.size))
-        assertEquals("The song left the queue", 0, app.downloads.list.waiting() + app.downloads.list.failed())
+        val file = app.contentResolver.openInputStream(
+            Uri.parse(app.library.get(track.id)!!.localUri)
+        )!!.use {
+            it.readBytes()
+        }
+        assertArrayEquals(
+            "The file holds the whole audio",
+            segments.frames,
+            file.copyOfRange(file.size - segments.frames.size, file.size)
+        )
+        assertEquals(
+            "The song left the queue",
+            0,
+            app.downloads.list.waiting() + app.downloads.list.failed()
+        )
         val lines = logged(from)
         assertTrue("$lines", lines.any { it.startsWith("download started: asked ") })
-        assertTrue("$lines", lines.any { it.matches(Regex("download interrupted at \\d+%: \\w+, retrying from there")) })
+        assertTrue(
+            "$lines",
+            lines.any {
+                it.matches(Regex("download interrupted at \\d+%: \\w+, retrying from there"))
+            }
+        )
         assertTrue("$lines", lines.any { it.matches(Regex("download saved after \\d+ s")) })
     }
 
@@ -87,14 +116,37 @@ class DownloadConnectionTest {
         app.downloads.waitScale = 0.2
         val job = async(Dispatchers.Default) { run() }
         // The song waits for two seconds now, and the queue shows how far it came.
-        withTimeout(20_000) { while (PartialDownload.progress(app, track.id) == 0 || app.downloads.transfer.value != null) delay(10) }
-        assertNull("Nothing is on the device after the broken try", app.library.get(track.id)?.localUri)
+        withTimeout(20_000) {
+            while (PartialDownload.progress(app, track.id) == 0 ||
+                app.downloads.transfer.value != null
+            ) {
+                delay(10)
+            }
+        }
+        assertNull(
+            "Nothing is on the device after the broken try",
+            app.library.get(track.id)?.localUri
+        )
         assertTrue("The song keeps its place in the queue", app.downloads.list.waits(track.id))
         job.await()
         assertTrue("The second try succeeds", saved)
-        assertEquals("The first segment arrived once, the second try does not fetch it again: ${tidal.log}", 1, tidal.log.count { it.endsWith("/seg1.m4s") })
-        assertEquals("The second try goes on with the stream of the first: ${tidal.log}", 1, asked())
-        assertEquals("Nothing of the tries is left once the file is whole", 0, PartialDownload.progress(app, track.id))
+        assertEquals(
+            "The first segment arrived once, the second try does not fetch it again: ${tidal.log}",
+            1,
+            tidal.log.count {
+                it.endsWith("/seg1.m4s")
+            }
+        )
+        assertEquals(
+            "The second try goes on with the stream of the first: ${tidal.log}",
+            1,
+            asked()
+        )
+        assertEquals(
+            "Nothing of the tries is left once the file is whole",
+            0,
+            PartialDownload.progress(app, track.id)
+        )
         assertFalse(app.sources.offlineFile(track.id).exists())
     }
 
@@ -106,9 +158,25 @@ class DownloadConnectionTest {
         try {
             runBlocking { run() }
             assertEquals("interrupted", failure)
-            assertTrue(logged(from).any { it.startsWith("${io.github.yyan115.opentune.data.Fault.DOWNLOAD_FAILED.text}: interrupted at ") })
-            assertEquals("The song had all its tries", DownloadRetry.TRIES - 1, logged(from).count { it.startsWith("download interrupted at ") })
-            assertEquals("A failed download leaves nothing behind", 0, PartialDownload.progress(app, track.id))
+            assertTrue(
+                logged(from).any {
+                    it.startsWith(
+                        "${io.github.yyan115.opentune.data.Fault.DOWNLOAD_FAILED.text}: interrupted at "
+                    )
+                }
+            )
+            assertEquals(
+                "The song had all its tries",
+                DownloadRetry.TRIES - 1,
+                logged(from).count {
+                    it.startsWith("download interrupted at ")
+                }
+            )
+            assertEquals(
+                "A failed download leaves nothing behind",
+                0,
+                PartialDownload.progress(app, track.id)
+            )
             assertFalse(app.sources.offlineFile(track.id).exists())
             assertTrue("The song behind it was saved", app.library.get(next.id)?.onDevice == true)
         } finally {

@@ -28,7 +28,9 @@ class TidalLinksDialogTest {
     private var held = true
 
     private fun show() = compose.setContent {
-        OpenTuneTheme("light") { OptionalPermissions(openPage = { opened += it.data.toString() }, tidalHolds = { held }) }
+        OpenTuneTheme("light") {
+            OptionalPermissions(openPage = { opened += it.data.toString() }, tidalHolds = { held })
+        }
     }
 
     private fun text(id: Int) = compose.activity.getString(id)
@@ -46,7 +48,17 @@ class TidalLinksDialogTest {
     @Test fun theDialogNamesTheControlOfThisVersionOfAndroid() {
         show()
         compose.onNodeWithTag("setup-links").performClick()
-        compose.onNodeWithText(text(if (Build.VERSION.SDK_INT >= 36) R.string.links_owned_text_choice else R.string.links_owned_text_switch)).assertIsDisplayed()
+        compose.onNodeWithText(
+            text(
+                if (Build.VERSION.SDK_INT >=
+                    36
+                ) {
+                    R.string.links_owned_text_choice
+                } else {
+                    R.string.links_owned_text_switch
+                }
+            )
+        ).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_cancel)).performClick()
         compose.runOnIdle { assertEquals("Cancel opens no page", emptyList<String>(), opened) }
     }
@@ -59,7 +71,9 @@ class TidalLinksDialogTest {
         leaveAndComeBack()
         compose.runOnIdle { assertEquals(listOf(tidalPage, ownPage), opened) }
         leaveAndComeBack()
-        compose.runOnIdle { assertEquals("The page opens once", listOf(tidalPage, ownPage), opened) }
+        compose.runOnIdle {
+            assertEquals("The page opens once", listOf(tidalPage, ownPage), opened)
+        }
     }
 
     @Test fun whileTidalStillHasTheLinksNoOtherPageOpens() {

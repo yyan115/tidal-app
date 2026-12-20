@@ -29,10 +29,18 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     private var animation: Job? = null
 
     /** A finger touched the player, so a movement in progress stops. */
-    fun dragStarted() { animation?.cancel() }
+    fun dragStarted() {
+        animation?.cancel()
+    }
 
     /** The finger moved by [delta] pixels, which is positive downward. */
-    fun dragBy(delta: Float) { if (height > 0f) progress = (progress - delta / height).coerceIn(0f, 1f) }
+    fun dragBy(delta: Float) {
+        if (height >
+            0f
+        ) {
+            progress = (progress - delta / height).coerceIn(0f, 1f)
+        }
+    }
 
     /** The finger lifted at [velocity] pixels per second, positive downward. Returns whether the player ends up open. */
     fun released(velocity: Float): Boolean {
@@ -46,14 +54,34 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     fun moveTo(open: Boolean) = moveTo(if (open) 1f else 0f, 0f)
 
     /** Opens the player without a motion, for an app that opens with it. */
-    fun openAtOnce() { animation?.cancel(); target = 1f; progress = 1f }
+    fun openAtOnce() {
+        animation?.cancel()
+        target = 1f
+        progress = 1f
+    }
 
     private fun moveTo(to: Float, velocity: Float) {
         target = to
         animation?.cancel()
-        animation = scope.launch { animate(progress, to, velocity, spring(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.002f)) { value, _ -> progress = value } }
+        animation =
+            scope.launch {
+                animate(
+                    progress,
+                    to,
+                    velocity,
+                    spring(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.002f)
+                ) {
+                        value,
+                        _
+                    ->
+                    progress =
+                        value
+                }
+            }
     }
 
     /** Follows the open state of the app. Nothing moves when the player already goes there. */
-    fun follow(open: Boolean) { if (target != (if (open) 1f else 0f)) moveTo(open) }
+    fun follow(open: Boolean) {
+        if (target != (if (open) 1f else 0f)) moveTo(open)
+    }
 }

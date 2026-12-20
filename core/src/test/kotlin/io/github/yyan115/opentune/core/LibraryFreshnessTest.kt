@@ -6,8 +6,10 @@ import org.junit.Test
 
 class LibraryFreshnessTest {
     private val seen = mapOf(
-        LibraryList.Favorites to ListProbe(120, "t1"), LibraryList.Albums to ListProbe(14, "a1"),
-        LibraryList.Artists to ListProbe(9, "r1"), LibraryList.Playlists to ListProbe(5, "p1@2026-11-20"),
+        LibraryList.Favorites to ListProbe(120, "t1"),
+        LibraryList.Albums to ListProbe(14, "a1"),
+        LibraryList.Artists to ListProbe(9, "r1"),
+        LibraryList.Playlists to ListProbe(5, "p1@2026-11-20")
     )
 
     @Test fun nothingChangedWhenEveryProbeIsTheSame() {
@@ -40,19 +42,47 @@ class LibraryFreshnessTest {
 
     @Test fun theAppLooksAgainOnlyAfterTheWaitThatFollowsAFailedLoad() {
         assertTrue(LibraryFreshness.mayLook(null, 1_000L))
-        assertTrue(!LibraryFreshness.mayLook(1_000L, 1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS - 1))
-        assertTrue(LibraryFreshness.mayLook(1_000L, 1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS))
+        assertTrue(
+            !LibraryFreshness.mayLook(
+                1_000L,
+                1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS - 1
+            )
+        )
+        assertTrue(
+            LibraryFreshness.mayLook(1_000L, 1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS)
+        )
     }
 
     @Test fun everyRequestThatChangesAListNamesThatList() {
         val user = "42"
-        assertEquals(LibraryList.Favorites, LibraryFreshness.listChangedBy("users/42/favorites/tracks", user))
-        assertEquals(LibraryList.Favorites, LibraryFreshness.listChangedBy("users/42/favorites/tracks/777", user))
-        assertEquals(LibraryList.Albums, LibraryFreshness.listChangedBy("users/42/favorites/albums", user))
-        assertEquals(LibraryList.Artists, LibraryFreshness.listChangedBy("users/42/favorites/artists/9", user))
-        assertEquals(LibraryList.Playlists, LibraryFreshness.listChangedBy("users/42/favorites/playlists", user))
-        assertEquals(LibraryList.Playlists, LibraryFreshness.listChangedBy("users/42/playlists", user))
-        assertEquals(LibraryList.Playlists, LibraryFreshness.listChangedBy("playlists/abc/items", user))
+        assertEquals(
+            LibraryList.Favorites,
+            LibraryFreshness.listChangedBy("users/42/favorites/tracks", user)
+        )
+        assertEquals(
+            LibraryList.Favorites,
+            LibraryFreshness.listChangedBy("users/42/favorites/tracks/777", user)
+        )
+        assertEquals(
+            LibraryList.Albums,
+            LibraryFreshness.listChangedBy("users/42/favorites/albums", user)
+        )
+        assertEquals(
+            LibraryList.Artists,
+            LibraryFreshness.listChangedBy("users/42/favorites/artists/9", user)
+        )
+        assertEquals(
+            LibraryList.Playlists,
+            LibraryFreshness.listChangedBy("users/42/favorites/playlists", user)
+        )
+        assertEquals(
+            LibraryList.Playlists,
+            LibraryFreshness.listChangedBy("users/42/playlists", user)
+        )
+        assertEquals(
+            LibraryList.Playlists,
+            LibraryFreshness.listChangedBy("playlists/abc/items", user)
+        )
     }
 
     @Test fun aRequestOfAnotherListenerOrAboutNoListChangesNoList() {

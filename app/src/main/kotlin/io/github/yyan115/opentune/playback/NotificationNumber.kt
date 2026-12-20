@@ -14,10 +14,13 @@ class NotificationNumber {
         private set
 
     /** The notification is removed, and the next one gets another number. */
-    fun next() { current = if (current == LAST) FIRST else current + 1 }
+    fun next() {
+        current = if (current == LAST) FIRST else current + 1
+    }
 
     companion object {
         const val FIRST = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
+
         /** Enough numbers that one comes back long after its notification is gone. The downloads have a number outside the range. */
         const val LAST = FIRST + 99
     }

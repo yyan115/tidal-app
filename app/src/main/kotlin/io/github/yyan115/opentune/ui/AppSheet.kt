@@ -18,7 +18,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 fun ClearNavigationBar() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
     SideEffect {
-        @Suppress("DEPRECATION") window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
     }
 }
@@ -27,7 +28,10 @@ fun ClearNavigationBar() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         ClearNavigationBar()
         content()
     }

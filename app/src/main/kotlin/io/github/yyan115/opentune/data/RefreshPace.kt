@@ -19,11 +19,15 @@ object RefreshPace {
     fun waitAfter(tookMs: Long): Long = (tookMs * (SHARE - 1)).coerceIn(0, MAX_WAIT_MS)
 
     /** Calls [refresh] after the changes of [changes]. The last change is always followed by a call. */
-    suspend fun follow(changes: Flow<*>, now: () -> Long = android.os.SystemClock::elapsedRealtime, wait: suspend (Long) -> Unit = { delay(it) }, refresh: suspend () -> Unit) =
-        changes.conflate().collect {
-            wait(GATHER_MS)
-            val started = now()
-            refresh()
-            wait(waitAfter(now() - started))
-        }
+    suspend fun follow(
+        changes: Flow<*>,
+        now: () -> Long = android.os.SystemClock::elapsedRealtime,
+        wait: suspend (Long) -> Unit = { delay(it) },
+        refresh: suspend () -> Unit
+    ) = changes.conflate().collect {
+        wait(GATHER_MS)
+        val started = now()
+        refresh()
+        wait(waitAfter(now() - started))
+    }
 }

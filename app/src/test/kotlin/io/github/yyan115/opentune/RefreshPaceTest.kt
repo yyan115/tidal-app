@@ -12,18 +12,40 @@ import org.junit.Test
 /** The lists of the library are read again as a whole. However long they are and however often they change, the reading takes a small share of the time. */
 class RefreshPaceTest {
     /** Lets [changes] changes come in, one every [everyMs], while a reading takes [readingMs]. The clock is one of the test. Returns the times of the readings and the last state read. */
-    private fun follow(changes: Int, everyMs: Long, readingMs: Long): Pair<List<Long>, Int> = runBlocking {
-        val library = MutableStateFlow(0)
-        var clock = 0L
-        val readings = mutableListOf<Long>(); var read = -1
-        // Time passes only while the code waits or reads, and the changes that are due by then come in.
-        fun pass(ms: Long) { clock += ms; library.value = minOf((clock / everyMs).toInt(), changes) }
-        val job = launch { RefreshPace.follow(library, now = { clock }, wait = { pass(it); yield() }) { readings += clock; val state = library.value; pass(readingMs); read = state } }
-        // While nothing is read and nothing waits, the time passes by itself until the next change.
-        while (read < changes) { val before = clock; yield(); if (clock == before) pass(everyMs) }
-        job.cancel()
-        readings to read
-    }
+    private fun follow(changes: Int, everyMs: Long, readingMs: Long): Pair<List<Long>, Int> =
+        runBlocking {
+            val library = MutableStateFlow(0)
+            var clock = 0L
+            val readings = mutableListOf<Long>()
+            var read = -1
+
+            // Time passes only while the code waits or reads, and the changes that are due by then come in.
+            fun pass(ms: Long) {
+                clock += ms
+                library.value = minOf((clock / everyMs).toInt(), changes)
+            }
+            val job =
+                launch {
+                    RefreshPace.follow(library, now = { clock }, wait = {
+                        pass(it)
+                        yield()
+                    }) {
+                        readings +=
+                            clock
+                        val state = library.value
+                        pass(readingMs)
+                        read = state
+                    }
+                }
+            // While nothing is read and nothing waits, the time passes by itself until the next change.
+            while (read < changes) {
+                val before = clock
+                yield()
+                if (clock == before) pass(everyMs)
+            }
+            job.cancel()
+            readings to read
+        }
 
     @Test fun theReadingsOfALongListTakeATenthOfTheTime() {
         for (readingMs in listOf(5L, 50L, 400L)) {
@@ -34,7 +56,13 @@ class RefreshPaceTest {
     }
 
     @Test fun theLastChangeIsAlwaysRead() {
-        for (readingMs in listOf(1L, 300L, 3_000L)) assertEquals(40, follow(changes = 40, everyMs = 250, readingMs = readingMs).second)
+        for (readingMs in listOf(
+            1L,
+            300L,
+            3_000L
+        )) {
+            assertEquals(40, follow(changes = 40, everyMs = 250, readingMs = readingMs).second)
+        }
     }
 
     @Test fun aChangeNeverWaitsLongerThanFiveSeconds() {

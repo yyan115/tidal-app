@@ -20,12 +20,17 @@ class ScreenOverride private constructor(val size: String?, val density: String?
         fun read() = ScreenOverride(value("size"), value("density"))
 
         /** The line that Android prints for a value that is set over the one of the display, such as "Override size: 720x1280". */
-        private fun value(of: String): String? =
-            shell("wm $of").lineSequence().firstOrNull { it.startsWith("Override") }?.substringAfter(":")?.trim()?.takeIf { it.isNotEmpty() }
+        private fun value(of: String): String? = shell("wm $of").lineSequence().firstOrNull {
+            it.startsWith("Override")
+        }?.substringAfter(":")?.trim()?.takeIf { it.isNotEmpty() }
 
         internal fun shell(command: String): String =
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use { descriptor ->
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes().decodeToString() }
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                command
+            ).use { descriptor ->
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {
+                    it.readBytes().decodeToString()
+                }
             }
     }
 }

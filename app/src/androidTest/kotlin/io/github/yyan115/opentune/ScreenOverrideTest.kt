@@ -17,14 +17,24 @@ class ScreenOverrideTest {
             ScreenOverride.shell("wm size ${size ?: "reset"}")
             ScreenOverride.shell("wm density ${density ?: "reset"}")
             body()
-        } finally { real.restore() }
+        } finally {
+            real.restore()
+        }
     }
 
     private fun insideASmallScreen(body: () -> Unit) {
-        SmallScreen().apply(object : Statement() { override fun evaluate() = body() }, org.junit.runner.Description.EMPTY).evaluate()
+        SmallScreen().apply(
+            object : Statement() {
+                override fun evaluate() = body()
+            },
+            org.junit.runner.Description.EMPTY
+        ).evaluate()
     }
 
-    @Test fun theSmallScreenRuleGivesBackTheScreenOfTheRun() = withTheScreenOfARun("600x1000", "200") {
+    @Test fun theSmallScreenRuleGivesBackTheScreenOfTheRun() = withTheScreenOfARun(
+        "600x1000",
+        "200"
+    ) {
         insideASmallScreen {
             assertEquals("480x854", ScreenOverride.read().size)
             assertEquals("240", ScreenOverride.read().density)
@@ -33,13 +43,17 @@ class ScreenOverrideTest {
         assertEquals("200", ScreenOverride.read().density)
     }
 
-    @Test fun theSmallScreenRuleLeavesNoSizeBehindOnADeviceWithItsOwnScreen() = withTheScreenOfARun(null, null) {
-        insideASmallScreen { assertEquals("480x854", ScreenOverride.read().size) }
-        assertNull(ScreenOverride.read().size)
-        assertNull(ScreenOverride.read().density)
-    }
+    @Test fun theSmallScreenRuleLeavesNoSizeBehindOnADeviceWithItsOwnScreen() =
+        withTheScreenOfARun(null, null) {
+            insideASmallScreen { assertEquals("480x854", ScreenOverride.read().size) }
+            assertNull(ScreenOverride.read().size)
+            assertNull(ScreenOverride.read().density)
+        }
 
-    @Test fun whatWasReadIsPutBackAfterAnotherSizeWasSet() = withTheScreenOfARun("600x1000", "200") {
+    @Test fun whatWasReadIsPutBackAfterAnotherSizeWasSet() = withTheScreenOfARun(
+        "600x1000",
+        "200"
+    ) {
         val before = ScreenOverride.read()
         ScreenOverride.shell("wm size 500x900")
         ScreenOverride.shell("wm density 180")

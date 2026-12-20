@@ -36,10 +36,17 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadRunTest {
-    @get:Rule(order = -3) val tidal = FakeTidal()
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
-    @get:Rule(order = -1) val queue = EmptyDownloadQueue()
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    @get:Rule(order = -3)
+    val tidal = FakeTidal()
+
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
+    @get:Rule(order = -1)
+    val queue = EmptyDownloadQueue()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val manager get() = WorkManager.getInstance(app)
     private val list get() = app.downloads.list
     private val songs = (1..8).map { Track("220040$it", "Run $it", "Queue Artist") }
@@ -48,23 +55,42 @@ class DownloadRunTest {
         app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
         val segments = FlacSegments("cover-b.flac")
         tidal.manifest = segments.manifest(tidal.audioAddress)
-        tidal.audio += mapOf("init.mp4" to segments.initialization, "seg1.m4s" to segments.first, "seg2.m4s" to segments.second)
+        tidal.audio +=
+            mapOf(
+                "init.mp4" to segments.initialization,
+                "seg1.m4s" to segments.first,
+                "seg2.m4s" to segments.second
+            )
     }
 
     @After fun removeTheFiles() {
         tidal.slow = null
-        songs.forEach { song -> app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) } }
+        songs.forEach { song ->
+            app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
+        }
         app.settings.update { it.copy(offline = false) }
     }
 
     private fun until(what: String, seconds: Int = 30, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1_000
-        while (!condition()) { if (System.currentTimeMillis() > end) throw AssertionError("After $seconds s: $what. ${state()}"); Thread.sleep(20) }
+        while (!condition()) {
+            if (System.currentTimeMillis() >
+                end
+            ) {
+                throw AssertionError("After $seconds s: $what. ${state()}")
+            }
+            Thread.sleep(20)
+        }
     }
-    private fun state() = "${list.waiting()} wait, ${list.failed()} failed, ${app.downloads.transfer.value} runs, jobs ${manager.getWorkInfosForUniqueWork(Downloads.WORK).get().map { it.state }}"
+    private fun state() =
+        "${list.waiting()} wait, ${list.failed()} failed, ${app.downloads.transfer.value} runs, " +
+            "jobs ${manager.getWorkInfosForUniqueWork(Downloads.WORK).get().map { it.state }}"
     private fun saved(song: Track) = app.library.get(song.id)?.onDevice == true
+
     /** The songs whose stream the app asked for, in order. */
-    private fun asked() = tidal.log.toList().filter { it.contains("playbackinfopostpaywall") }.map { it.substringAfter("tracks/").substringBefore('/') }
+    private fun asked() = tidal.log.toList().filter {
+        it.contains("playbackinfopostpaywall")
+    }.map { it.substringAfter("tracks/").substringBefore('/') }
 
     @Test fun everySongIsSavedOnceAndInOrder() {
         app.downloads.add(songs)
@@ -76,14 +102,32 @@ class DownloadRunTest {
     @Test fun onlyOneJobIsQueuedHoweverManySongsWait() {
         tidal.slow = "playbackinfopostpaywall" to 500
         songs.forEach { app.downloads.add(listOf(it)) }
-        assertTrue("${state()}", manager.getWorkInfosForUniqueWork(Downloads.WORK).get().count { !it.state.isFinished } <= 1)
-        assertEquals("No song has a job of its own", 0, manager.getWorkInfosByTag(EarlierDownloads.TAG).get().count { !it.state.isFinished })
+        assertTrue(
+            "${state()}",
+            manager.getWorkInfosForUniqueWork(Downloads.WORK).get().count {
+                !it.state.isFinished
+            } <=
+                1
+        )
+        assertEquals(
+            "No song has a job of its own",
+            0,
+            manager.getWorkInfosByTag(EarlierDownloads.TAG).get().count {
+                !it.state.isFinished
+            }
+        )
     }
 
     @Test fun aSongThatIsAddedAtAnyMomentIsDownloaded() {
         // The songs come one by one, some while the job runs and some in the moment in which it ends.
-        songs.forEachIndexed { index, song -> app.downloads.add(listOf(song)); Thread.sleep(index * 60L) }
-        until("every song is saved and has left the queue") { songs.all(::saved) && list.waiting() == 0 }
+        songs.forEachIndexed { index, song ->
+            app.downloads.add(listOf(song))
+            Thread.sleep(index * 60L)
+        }
+        until("every song is saved and has left the queue") {
+            songs.all(::saved) &&
+                list.waiting() == 0
+        }
     }
 
     @Test fun aCancelledSongLeavesNothingAndTheNextOneStarts() {
@@ -91,11 +135,18 @@ class DownloadRunTest {
         app.downloads.add(songs.take(2))
         until("the first song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
         DownloadCancelReceiver.intent(app, songs[0]).send()
-        until("the first song is gone") { !list.waits(songs[0].id) && app.downloads.transfer.value?.trackId != songs[0].id }
+        until("the first song is gone") {
+            !list.waits(songs[0].id) &&
+                app.downloads.transfer.value?.trackId != songs[0].id
+        }
         tidal.slow = null
         until("the second song is saved") { saved(songs[1]) }
         assertFalse(saved(songs[0]))
-        assertEquals("Nothing of the cancelled song is kept", 0, PartialDownload.progress(app, songs[0].id))
+        assertEquals(
+            "Nothing of the cancelled song is kept",
+            0,
+            PartialDownload.progress(app, songs[0].id)
+        )
         assertFalse(app.sources.offlineFile(songs[0].id).exists())
     }
 
@@ -108,7 +159,10 @@ class DownloadRunTest {
         until("nothing runs") { app.downloads.transfer.value == null }
         tidal.slow = null
         assertTrue("No song is saved after that", songs.none(::saved))
-        assertEquals(emptySet<String>(), PartialDownload.kept(app) intersect songs.map(Track::id).toSet())
+        assertEquals(
+            emptySet<String>(),
+            PartialDownload.kept(app) intersect songs.map(Track::id).toSet()
+        )
     }
 
     @Test fun offlineModeHoldsTheQueueAndTheQueueGoesOnAfterIt() {
@@ -139,22 +193,52 @@ class DownloadRunTest {
         tidal.slow = null
         until("the second song is saved") { saved(songs[1]) }
     }
-    private fun rules() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get().filter { !it.state.isFinished }.map { it.constraints.requiredNetworkType }
+    private fun rules() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get().filter {
+        !it.state.isFinished
+    }.map { it.constraints.requiredNetworkType }
 
     @Test fun theDownloadsThatWaitInAnEarlierVersionMoveIntoTheQueueInTheirOrder() {
         app.settings.update { it.copy(offline = true) }
         // The jobs of version 0.8.4: one for each song, with the song in its data and its place as a tag. They wait for an idle device, which a device in a test is not.
         val waiting = Constraints.Builder().setRequiresDeviceIdle(true).build()
-        fun job(song: Track, order: Long, constraints: Constraints) = OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("track" to JsonCodec.encodeTrack(song).toString()))
-            .setConstraints(constraints).addTag("audio-download").addTag("track:${song.id}").addTag("order:" + order.toString().padStart(19, '0')).build()
+        fun job(song: Track, order: Long, constraints: Constraints) =
+            OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(
+                workDataOf("track" to JsonCodec.encodeTrack(song).toString())
+            )
+                .setConstraints(constraints).addTag(
+                    "audio-download"
+                ).addTag(
+                    "track:${song.id}"
+                ).addTag("order:" + order.toString().padStart(19, '0')).build()
         songs.forEach(app.library::save)
         // They were queued out of order, as a download that was queued again for another network.
-        songs.withIndex().toList().shuffled(java.util.Random(3)).forEach { (index, song) -> manager.enqueueUniqueWork("download:${song.id}", androidx.work.ExistingWorkPolicy.KEEP, job(song, 100L + index, waiting)).result.get() }
+        songs.withIndex().toList().shuffled(java.util.Random(3)).forEach { (index, song) ->
+            manager.enqueueUniqueWork(
+                "download:${song.id}",
+                androidx.work.ExistingWorkPolicy.KEEP,
+                job(
+                    song,
+                    100L + index,
+                    waiting
+                )
+            ).result.get()
+        }
         val from = System.currentTimeMillis()
         EarlierDownloads(app).moveTo(list)
         assertEquals(songs.map(Track::id), list.rows(0, 20).map { it.track.id })
-        assertEquals("No job of the earlier version is left", 0, manager.getWorkInfosByTag("audio-download").get().count { !it.state.isFinished })
-        assertTrue(app.debugLog.entries().any { it.at >= from && it.text == "8 downloads taken over from the queue of an earlier version" })
+        assertEquals(
+            "No job of the earlier version is left",
+            0,
+            manager.getWorkInfosByTag("audio-download").get().count {
+                !it.state.isFinished
+            }
+        )
+        assertTrue(
+            app.debugLog.entries().any {
+                it.at >= from &&
+                    it.text == "8 downloads taken over from the queue of an earlier version"
+            }
+        )
         EarlierDownloads(app).moveTo(list)
         assertEquals("A second start changes nothing", 8, list.waiting())
         app.settings.update { it.copy(offline = false) }
@@ -163,7 +247,11 @@ class DownloadRunTest {
 
     @Test fun aJobOfAnEarlierVersionThatAndroidStartsMovesItsSong() {
         app.settings.update { it.copy(offline = true) }
-        manager.enqueue(OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("track" to JsonCodec.encodeTrack(songs[0]).toString())).addTag("audio-download").build()).result.get()
+        manager.enqueue(
+            OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(
+                workDataOf("track" to JsonCodec.encodeTrack(songs[0]).toString())
+            ).addTag("audio-download").build()
+        ).result.get()
         until("the song is in the queue") { list.waits(songs[0].id) }
         assertNotNull(list.next())
     }
@@ -173,7 +261,11 @@ class DownloadRunTest {
         val from = System.currentTimeMillis()
         repeat(3) { app.downloads.add(songs) }
         app.downloads.add(songs.take(1))
-        val lines = app.debugLog.entries().filter { it.at >= from && it.category == DebugLog.Category.DL && it.text.contains("queued") }.map { it.text }
+        val lines = app.debugLog.entries().filter {
+            it.at >= from &&
+                it.category == DebugLog.Category.DL &&
+                it.text.contains("queued")
+        }.map { it.text }
         assertEquals(listOf("8 downloads queued: any network"), lines)
     }
 }

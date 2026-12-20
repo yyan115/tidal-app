@@ -1,7 +1,17 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -20,8 +30,11 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AvoidRepeatsKeyboardTest {
     private val compose = createAndroidComposeRule<MainActivity>()
+
     // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at the bottom of the page.
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen("720x1280", "320")).around(SoftKeyboard()).around(compose).around(ClosedKeyboard())
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(
+        SmallScreen("720x1280", "320")
+    ).around(SoftKeyboard()).around(compose).around(ClosedKeyboard())
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val fields = listOf("repeats-days", "repeats-hours", "repeats-minutes")
 
@@ -31,7 +44,11 @@ class AvoidRepeatsKeyboardTest {
         compose.runOnUiThread {
             val view = compose.activity.window.decorView
             val insets = ViewCompat.getRootWindowInsets(view)
-            if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (insets?.isVisible(WindowInsetsCompat.Type.ime()) ==
+                true
+            ) {
+                top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            }
         }
         return top
     }
@@ -49,29 +66,54 @@ class AvoidRepeatsKeyboardTest {
         return checkNotNull(last)
     }
 
-    @After fun reset() { compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0) } } }
+    @After fun reset() {
+        compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0) } }
+    }
 
     // Fixes: Keyboard covering the custom time of Avoid repeats on a small screen
     @Test fun theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError() {
         // Two days is none of the preset windows, so the page opens with the fields of a custom time.
-        compose.runOnIdle { model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, avoidRepeatMinutes = 2 * 1440) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle {
+            model.settings {
+                it.copy(
+                    theme = "dark",
+                    welcomeDone = true,
+                    offline = false,
+                    avoidRepeatMinutes =
+                        2 * 1440
+                )
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Avoid repeats"))
         compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithTag("repeats-days").performClick()
         settledKeyboardTop()
         fields.forEach { compose.onNodeWithTag(it).performTextReplacement("") }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.waitForIdle()
         val top = settledKeyboardTop()
-        val shown = fields.map { compose.onNodeWithTag(it) } + compose.onNodeWithText("Time must not be empty")
+        val shown =
+            fields.map { compose.onNodeWithTag(it) } +
+                compose.onNodeWithText("Time must not be empty")
         shown.forEach { node ->
             node.assertIsDisplayed()
             val bounds = node.fetchSemanticsNode().boundsInWindow
-            assertTrue("The keyboard starts at $top and covers what ends at ${bounds.bottom}", bounds.bottom <= top)
+            assertTrue(
+                "The keyboard starts at $top and covers what ends at ${bounds.bottom}",
+                bounds.bottom <= top
+            )
         }
     }
 }

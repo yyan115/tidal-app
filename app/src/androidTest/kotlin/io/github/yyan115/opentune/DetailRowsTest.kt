@@ -29,20 +29,47 @@ import org.junit.runner.RunWith
 class DetailRowsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val songs = (1..4).map { Track("tidal-$it", "Song $it", "Artist $it", "Album $it", artwork = "https://resources.tidal.com/images/$it/320x320.jpg") }
+    private val songs = (1..4).map {
+        Track(
+            "tidal-$it",
+            "Song $it",
+            "Artist $it",
+            "Album $it",
+            artwork = "https://resources.tidal.com/images/$it/320x320.jpg"
+        )
+    }
 
     private fun show(type: ReleaseType) {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        val state = mutableStateOf(AppState(detail = Release("list-1", "Jungle Classics", "TIDAL", null, type = type), detailTracks = songs))
-        compose.setContent { OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) } }
+        val state =
+            mutableStateOf(
+                AppState(
+                    detail = Release("list-1", "Jungle Classics", "TIDAL", null, type = type),
+                    detailTracks = songs
+                )
+            )
+        compose.setContent {
+            OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) }
+        }
         compose.waitForIdle()
     }
 
-    private fun numbers() = (1..4).sumOf { compose.onAllNodes(hasText("%02d".format(it)), useUnmergedTree = true).fetchSemanticsNodes().size }
-    private fun covers() = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("track-artwork"), useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun numbers() = (1..4).sumOf {
+        compose.onAllNodes(
+            hasText("%02d".format(it)),
+            useUnmergedTree = true
+        ).fetchSemanticsNodes().size
+    }
+    private fun covers() = compose.onAllNodes(
+        androidx.compose.ui.test.hasTestTag("track-artwork"),
+        useUnmergedTree = true
+    ).fetchSemanticsNodes().size
 
     /** The rows that the list draws: a small screen draws only the first rows of the page. */
-    private fun rows() = compose.onAllNodes(hasText("Song ", substring = true), useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun rows() = compose.onAllNodes(
+        hasText("Song ", substring = true),
+        useUnmergedTree = true
+    ).fetchSemanticsNodes().size
 
     @Test fun aPlaylistShowsTheNumberAndTheCoverOfEachSong() = numberThenCover(ReleaseType.PLAYLIST)
 
@@ -53,10 +80,23 @@ class DetailRowsTest {
         assertTrue("The page draws rows", rows() >= 1)
         assertEquals("Every row that is drawn has its number", rows(), numbers())
         assertEquals("Every row that is drawn has its cover", rows(), covers())
-        fun bounds(matcher: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
-        val number = bounds(hasText("01")); val cover = bounds(androidx.compose.ui.test.hasTestTag("track-artwork")); val title = bounds(hasText("Song 1"))
-        assertTrue("The number $number stands before the cover $cover and the cover before the title $title", number.right <= cover.left && cover.right <= title.left)
-        assertEquals("The number stands at the middle of the cover", cover.center.y, number.center.y, 2f)
+        fun bounds(matcher: androidx.compose.ui.test.SemanticsMatcher) = compose.onAllNodes(
+            matcher,
+            useUnmergedTree = true
+        ).fetchSemanticsNodes().first().boundsInRoot
+        val number = bounds(hasText("01"))
+        val cover = bounds(androidx.compose.ui.test.hasTestTag("track-artwork"))
+        val title = bounds(hasText("Song 1"))
+        assertTrue(
+            "The number $number stands before the cover $cover and the cover before the title $title",
+            number.right <= cover.left && cover.right <= title.left
+        )
+        assertEquals(
+            "The number stands at the middle of the cover",
+            cover.center.y,
+            number.center.y,
+            2f
+        )
     }
 
     @Test fun anAlbumNumbersItsTracks() {

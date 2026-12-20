@@ -10,7 +10,10 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     interface Store {
         fun read(): String?
         fun write(value: String?)
-        object None : Store { override fun read(): String? = null; override fun write(value: String?) {} }
+        object None : Store {
+            override fun read(): String? = null
+            override fun write(value: String?) {}
+        }
     }
 
     @Volatile var blockedReason: String? = null
@@ -23,7 +26,14 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     /** Reads what an earlier run found. A result of another system build is forgotten. */
     fun restore() {
         val saved = store.read() ?: return
-        if (saved.startsWith("$build|")) blockedReason = saved.substringAfter('|') else store.write(null)
+        if (saved.startsWith(
+                "$build|"
+            )
+        ) {
+            blockedReason = saved.substringAfter('|')
+        } else {
+            store.write(null)
+        }
     }
 
     fun block(reason: String) {
@@ -34,7 +44,10 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     }
 
     /** Only for tests and for a phone that is checked again. */
-    fun clear() { blockedReason = null; store.write(null) }
+    fun clear() {
+        blockedReason = null
+        store.write(null)
+    }
 }
 
 /** The policy of the running app. The app replaces it, at start, with one that remembers its result. */
@@ -45,6 +58,18 @@ object OutputPolicy {
 /** Keeps the result of the check in the preferences of the app. */
 class PreferencesStore(private val preferences: SharedPreferences) : OutputPolicyState.Store {
     override fun read(): String? = preferences.getString(KEY, null)
-    override fun write(value: String?) { preferences.edit().apply { if (value == null) remove(KEY) else putString(KEY, value) }.apply() }
-    private companion object { const val KEY = "float_output_blocked" }
+    override fun write(value: String?) {
+        preferences.edit().apply {
+            if (value ==
+                null
+            ) {
+                remove(KEY)
+            } else {
+                putString(KEY, value)
+            }
+        }.apply()
+    }
+    private companion object {
+        const val KEY = "float_output_blocked"
+    }
 }

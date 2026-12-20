@@ -22,12 +22,14 @@ data class Track(
     val peak: Double? = null,
     val tags: List<String> = emptyList(),
     /** Whether TIDAL marks the track as AI-generated. */
-    val ai: Boolean = false,
+    val ai: Boolean = false
 ) {
     /** A file that the listener added from the device. It has no TIDAL page, lyrics or radio. */
     val isFile get() = isDeviceId(id)
+
     /** Whether the audio is stored on the device, as a download or as a file. */
     val onDevice get() = localUri != null
+
     /** A track that was downloaded from TIDAL. */
     val isDownload get() = onDevice && !isFile
 }
@@ -38,8 +40,16 @@ data class Track(
  */
 object DeviceOrder {
     private fun Track.albumOwner() = albumArtist.ifBlank { artist }.lowercase()
-    val byAlbum: Comparator<Track> = compareBy({ it.album.lowercase() }, { it.albumOwner() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
-    val byArtist: Comparator<Track> = compareBy({ it.artist.lowercase() }, { it.album.lowercase() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
+    val byAlbum: Comparator<Track> =
+        compareBy({
+            it.album.lowercase()
+        }, { it.albumOwner() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
+    val byArtist: Comparator<Track> =
+        compareBy({
+            it.artist.lowercase()
+        }, {
+            it.album.lowercase()
+        }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
 }
 
 /** Files and playlists made on the device have ids that start with this prefix. TIDAL ids are numbers or UUIDs. */
@@ -60,7 +70,7 @@ data class Release(
     /** Whether TIDAL marks the album as AI-generated. Only albums carry the mark. */
     val ai: Boolean = false,
     /** Whether TIDAL marks the album as explicit. Only albums carry the mark. */
-    val explicit: Boolean = false,
+    val explicit: Boolean = false
 )
 
 enum class ReleaseType { ALBUM, PLAYLIST, ARTIST, MIX, VIDEO, FOLDER }
@@ -74,7 +84,7 @@ data class SearchResult(
     val playlists: List<Release> = emptyList(),
     val videos: List<Release> = emptyList(),
     val topRelease: Release? = null,
-    val topTrack: Track? = null,
+    val topTrack: Track? = null
 )
 
 /** The levels of audio quality. The app shows a translated name for each one. */
@@ -85,14 +95,19 @@ data class Session(
     val refreshToken: String,
     val expiresAt: Long,
     val userId: String = "",
-    val country: String = "US",
+    val country: String = "US"
 ) {
     fun needsRefresh(now: Long = System.currentTimeMillis()) = expiresAt <= now + 60_000
     override fun toString() = "Session(authenticated=${accessToken.isNotBlank()}, country=$country)"
 }
 
-data class PkceLogin(val authorizationUrl: String, val verifier: String, val state: String,
-    val uniqueKey: String, val expiresAt: Long) {
+data class PkceLogin(
+    val authorizationUrl: String,
+    val verifier: String,
+    val state: String,
+    val uniqueKey: String,
+    val expiresAt: Long
+) {
     override fun toString() = "PkceLogin(expiresAt=$expiresAt)"
 }
 
@@ -107,7 +122,7 @@ data class StreamInfo(
     val trackGain: Double? = null,
     val trackPeak: Double? = null,
     val albumGain: Double? = null,
-    val albumPeak: Double? = null,
+    val albumPeak: Double? = null
 ) {
     val qualityLabel: String
         get() = buildString {
@@ -115,23 +130,57 @@ data class StreamInfo(
             if (bitDepth > 0) append(" · $bitDepth-bit")
             if (sampleRate > 0) append(" · ${sampleRate / 1000.0} kHz")
         }
-    override fun toString() = "StreamInfo(codec=$codec, quality=$quality, bitDepth=$bitDepth, sampleRate=$sampleRate)"
+    override fun toString() =
+        "StreamInfo(codec=$codec, quality=$quality, bitDepth=$bitDepth, sampleRate=$sampleRate)"
 }
 
-data class LocalPlaylist(val id: String, val title: String, val trackIds: List<String> = emptyList(), val artwork: String? = null)
+data class LocalPlaylist(
+    val id: String,
+    val title: String,
+    val trackIds: List<String> = emptyList(),
+    val artwork: String? = null
+)
 
 /**
  * Stable identifiers for the problems that the user can be told about. The app turns each one into a translated sentence,
  * so the English [ServiceException.message] is for logs and tests.
  */
 enum class Problem {
-    SIGN_IN_EXPIRED, SIGN_IN_WRONG_CALLBACK, SIGN_IN_OTHER_ATTEMPT, SIGN_IN_DECLINED, SIGN_IN_NO_CODE, SIGN_IN_USED, SIGN_IN_CONFIG_REJECTED, SIGN_IN_FAILED,
-    SIGN_IN_REQUIRED, SESSION_EXPIRED, SESSION_NOT_RENEWED,
-    LOSSY_AUDIO, PREVIEW_ONLY, STREAM_INVALID, STREAM_UNSUPPORTED, PROTECTED_STREAM,
-    REFRESH_PLAYLIST, PLAYLIST_CHANGED, UNREADABLE_RESPONSE,
-    HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_RATE_LIMIT, HTTP_CONFLICT, HTTP_SERVER, HTTP_OTHER,
-    SCROBBLE_TOKEN_MISSING, SCROBBLE_TOKEN_REJECTED, SCROBBLE_LISTEN_REJECTED, SCROBBLE_CHECK_FAILED, SCROBBLE_ADDRESS_INVALID,
-    NOT_AVAILABLE_OFFLINE, TRACK_MISSING, TRACK_UNAVAILABLE, BACKUP_INVALID, BACKUP_TOO_NEW;
+    SIGN_IN_EXPIRED,
+    SIGN_IN_WRONG_CALLBACK,
+    SIGN_IN_OTHER_ATTEMPT,
+    SIGN_IN_DECLINED,
+    SIGN_IN_NO_CODE,
+    SIGN_IN_USED,
+    SIGN_IN_CONFIG_REJECTED,
+    SIGN_IN_FAILED,
+    SIGN_IN_REQUIRED,
+    SESSION_EXPIRED,
+    SESSION_NOT_RENEWED,
+    LOSSY_AUDIO,
+    PREVIEW_ONLY,
+    STREAM_INVALID,
+    STREAM_UNSUPPORTED,
+    PROTECTED_STREAM,
+    REFRESH_PLAYLIST,
+    PLAYLIST_CHANGED,
+    UNREADABLE_RESPONSE,
+    HTTP_FORBIDDEN,
+    HTTP_NOT_FOUND,
+    HTTP_RATE_LIMIT,
+    HTTP_CONFLICT,
+    HTTP_SERVER,
+    HTTP_OTHER,
+    SCROBBLE_TOKEN_MISSING,
+    SCROBBLE_TOKEN_REJECTED,
+    SCROBBLE_LISTEN_REJECTED,
+    SCROBBLE_CHECK_FAILED,
+    SCROBBLE_ADDRESS_INVALID,
+    NOT_AVAILABLE_OFFLINE,
+    TRACK_MISSING,
+    TRACK_UNAVAILABLE,
+    BACKUP_INVALID,
+    BACKUP_TOO_NEW;
 
     companion object {
         fun forStatus(status: Int) = when (status) {
@@ -152,18 +201,26 @@ enum class Problem {
  */
 object Placeholders {
     @Volatile var untitled = "Untitled"
+
     @Volatile var unknownArtist = "Unknown artist"
 }
 
 /** A request that a service answered with an error. [message] is written for the listener, and [cause] keeps what the service said. */
-class ServiceException(val status: Int, message: String, val problem: Problem = Problem.forStatus(status), cause: Throwable? = null) : Exception(message, cause) {
+class ServiceException(
+    val status: Int,
+    message: String,
+    val problem: Problem = Problem.forStatus(status),
+    cause: Throwable? = null
+) : Exception(message, cause) {
     /**
      * Whether the service refused the request for good, so that sending it again cannot succeed.
      * A missing sign-in, a timeout and a rate limit pass by, and the request can be sent again.
      */
-    val refused: Boolean get() = status in 400..499 && status != 401 && status != 408 && status != 429
+    val refused: Boolean get() = status in 400..499 && status != 401 && status != 408 &&
+        status != 429
 }
-class ProtectedStreamException : Exception("This stream requires content protection that this client does not support.")
+class ProtectedStreamException :
+    Exception("This stream requires content protection that this client does not support.")
 
 fun formatDuration(milliseconds: Long): String {
     val seconds = milliseconds.coerceAtLeast(0) / 1000

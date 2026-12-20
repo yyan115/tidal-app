@@ -13,15 +13,15 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Every fault of the player, caused in the real player with songs on the device: an output that fails, a file that is gone or damaged, an
@@ -30,39 +30,67 @@ import java.util.concurrent.atomic.AtomicBoolean
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackFaultsTest {
-    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
+    @get:Rule(order = -3)
+    val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
     private var since = 0L
 
     @Before fun prepare() {
-        screen.runOnIdle { model.stopPlayback(); model.settings { it.copy(offline = true, welcomeDone = true, setupPending = false, equalizer = false) } }
+        screen.runOnIdle {
+            model.stopPlayback()
+            model.settings {
+                it.copy(offline = true, welcomeDone = true, setupPending = false, equalizer = false)
+            }
+        }
         since = System.currentTimeMillis()
     }
 
     @After fun clean() {
         OutputPolicy.state.clear()
-        screen.runOnIdle { app.audioOutputs = { it }; model.stopPlayback(); model.settings { it.copy(offline = false, equalizer = false) } }
+        screen.runOnIdle {
+            app.audioOutputs = { it }
+            model.stopPlayback()
+            model.settings { it.copy(offline = false, equalizer = false) }
+        }
     }
 
     private fun line(fault: Fault) = detailOf(fault, app.faultLine(fault, since))
 
     private fun song(asset: String, id: String, artwork: String? = null): Track {
         val file = File(app.filesDir, "fault-$asset")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use { input -> file.outputStream().use(input::copyTo) }
-        return Track("local:$id", "Fault $id", "Fault test", localUri = Uri.fromFile(file).toString(), durationMs = 30_000, artwork = artwork).also(app.library::save)
+        InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use { input ->
+            file.outputStream().use(input::copyTo)
+        }
+        return Track(
+            "local:$id",
+            "Fault $id",
+            "Fault test",
+            localUri = Uri.fromFile(file).toString(),
+            durationMs = 30_000,
+            artwork = artwork
+        ).also(app.library::save)
     }
 
-    private fun play(track: Track) = screen.runOnIdle { model.play(listOf(track), 0, "", shuffle = false) }
+    private fun play(track: Track) = screen.runOnIdle {
+        model.play(listOf(track), 0, "", shuffle = false)
+    }
 
     @Test fun anOutputThatFailsIsWrittenAndSoIsTheErrorOfThePlayer() {
         val failing = AtomicBoolean(false)
         screen.runOnIdle {
             app.audioOutputs = { output ->
                 object : ForwardingAudioOutput(output) {
-                    override fun write(buffer: ByteBuffer, encodedAccessUnitCount: Int, presentationTimeUs: Long): Boolean {
+                    override fun write(
+                        buffer: ByteBuffer,
+                        encodedAccessUnitCount: Int,
+                        presentationTimeUs: Long
+                    ): Boolean {
                         // The code of a device that is gone, as Android gives it when a USB device is pulled out while it plays.
                         if (failing.get()) throw AudioOutput.WriteException(-32, false)
                         return super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
@@ -103,16 +131,27 @@ class PlaybackFaultsTest {
     }
 
     @Test fun aCoverThatCannotBeReadIsWrittenForTheWidget() {
-        play(song("usb-dac-16-44.flac", "widget-cover", artwork = Uri.fromFile(File(app.filesDir, "fault-no-cover.jpg")).toString()))
+        play(
+            song(
+                "usb-dac-16-44.flac",
+                "widget-cover",
+                artwork = Uri.fromFile(File(app.filesDir, "fault-no-cover.jpg")).toString()
+            )
+        )
         val line = line(Fault.WIDGET_FAILED)
-        assertTrue(line, line.startsWith("cover not fetched: ") && line.contains("FileNotFoundException"))
+        assertTrue(
+            line,
+            line.startsWith("cover not fetched: ") && line.contains("FileNotFoundException")
+        )
     }
 
     @Test fun anEqualizerThatAnotherAppHoldsIsWritten() {
         play(song("night-walk.flac", "equalizer"))
         screen.waitUntil(20_000) { model.state.value.playback.playing }
         val session = Regex("""^audio session (\d+)$""").let { pattern ->
-            app.debugLog.entries().last { pattern.matches(it.text) }.text.let { pattern.find(it)!!.groupValues[1].toInt() }
+            app.debugLog.entries().last {
+                pattern.matches(it.text)
+            }.text.let { pattern.find(it)!!.groupValues[1].toInt() }
         }
         // An equalizer of another app with a higher priority holds the effect of the session, so the one of this app has no control of it.
         val other = Equalizer(Int.MAX_VALUE, session).apply { enabled = true }
@@ -120,6 +159,8 @@ class PlaybackFaultsTest {
             screen.runOnIdle { model.settings { it.copy(equalizer = true) } }
             val line = line(Fault.EQUALIZER_FAILED)
             assertTrue(line, line.startsWith("session $session: "))
-        } finally { other.release() }
+        } finally {
+            other.release()
+        }
     }
 }

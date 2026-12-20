@@ -1,9 +1,11 @@
 package io.github.yyan115.opentune
 
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
+import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -14,7 +16,6 @@ import org.json.JSONObject
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A fake TIDAL on the device, with a library that the test can change. The app talks to it through the real client, so the view model of the app runs its
@@ -32,12 +33,15 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** Every request that arrived, as `METHOD path?query`. [logs] says which ones a test of many requests keeps. */
     val log = CopyOnWriteArrayList<String>()
+
     @Volatile var logs: (path: String) -> Boolean = { true }
 
     /** The bodies of the requests that carry a form, in the order of arrival, as `path` to form text. */
     val forms = CopyOnWriteArrayList<Pair<String, String>>()
 
-    /** The answers for radio, mixes and top tracks, and the tracks among them that TIDAL marks as AI-generated. */
+    // The answers for radio, mixes and top tracks, and the tracks among them that TIDAL marks as
+    // AI-generated.
+
     /** The songs of every album. */
     val albumTracks = CopyOnWriteArrayList<Int>()
     val radio = CopyOnWriteArrayList<Int>()
@@ -52,14 +56,17 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** A status for the next requests of a path, such as 503. A path that holds the text is refused. */
     @Volatile var refuse: Pair<String, Int>? = null
+
     /** How long a request of a path that holds the text waits for its answer, in milliseconds. */
     @Volatile var slow: Pair<String, Long>? = null
+
     /** The requests that wait for their answer now. */
     val waiting = java.util.concurrent.atomic.AtomicInteger()
 
     /** The DASH manifest that answers the request for the stream of a track, and the files of the stream, which are served under [audioAddress]. */
     @Volatile var manifest: String? = null
     val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
     /** The files of the stream whose answers break off in the middle, with the number of answers that break off. */
     val breaks = java.util.concurrent.ConcurrentHashMap<String, Int>()
     val audioAddress get() = server.url("/audio/").toString()
@@ -72,34 +79,71 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     // Every item is a copy of an item of a real answer of the service, with its own id and title. So the app reads the fields that TIDAL really sends,
     // and a field that the app needs but the fake lacks cannot hide. The real answers are in the fixtures of the core module, and LiveContractTest keeps them true.
     private object Real {
-        private fun asset(name: String) = JSONObject(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("live/$name").bufferedReader().use { it.readText() })
-        val track: JSONObject by lazy { asset("favorites.json").getJSONArray("items").getJSONObject(0).getJSONObject("item") }
-        val album: JSONObject by lazy { asset("search.json").getJSONObject("albums").getJSONArray("items").getJSONObject(0) }
-        val artist: JSONObject by lazy { asset("search.json").getJSONObject("artists").getJSONArray("items").getJSONObject(0) }
-        val playlist: JSONObject by lazy { asset("search.json").getJSONObject("playlists").getJSONArray("items").getJSONObject(0) }
+        private fun asset(name: String) = JSONObject(
+            InstrumentationRegistry.getInstrumentation().context.assets.open(
+                "live/$name"
+            ).bufferedReader().use {
+                it.readText()
+            }
+        )
+        val track: JSONObject by lazy {
+            asset("favorites.json").getJSONArray("items").getJSONObject(0).getJSONObject("item")
+        }
+        val album: JSONObject by lazy {
+            asset("search.json").getJSONObject("albums").getJSONArray("items").getJSONObject(0)
+        }
+        val artist: JSONObject by lazy {
+            asset("search.json").getJSONObject("artists").getJSONArray("items").getJSONObject(0)
+        }
+        val playlist: JSONObject by lazy {
+            asset("search.json").getJSONObject("playlists").getJSONArray("items").getJSONObject(0)
+        }
         fun copy(value: JSONObject) = JSONObject(value.toString())
     }
 
-    private fun track(id: Int) = Real.copy(Real.track).put("id", id).put("title", "Song $id").put("ai", id in marked)
+    private fun track(id: Int) = Real.copy(Real.track).put("id", id).put("title", "Song $id").put(
+        "ai",
+        id in marked
+    )
     private fun album(id: Int) = Real.copy(Real.album).put("id", id).put("title", "Album $id")
     private fun artist(id: Int) = Real.copy(Real.artist).put("id", id).put("name", "Artist $id")
-    private fun playlistBody(id: String) = Real.copy(Real.playlist).put("uuid", id).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000")
-    private fun playlist(id: String) = JSONObject().put("type", "USER").put("playlist", playlistBody(id))
+    private fun playlistBody(id: String) = Real.copy(Real.playlist).put(
+        "uuid",
+        id
+    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000")
+    private fun playlist(id: String) =
+        JSONObject().put("type", "USER").put("playlist", playlistBody(id))
 
     /** The track ids that a playlist holds, in the order that they were added. */
     val playlistItems = java.util.concurrent.ConcurrentHashMap<String, CopyOnWriteArrayList<Int>>()
     private fun itemsOf(id: String) = playlistItems.getOrPut(id) { CopyOnWriteArrayList() }
 
-    private fun folderEntry(id: String) = JSONObject().put("itemType", "FOLDER").put("name", folders[id]).put("trn", "trn:folder:$id")
-        .put("data", JSONObject().put("id", id).put("totalNumberOfItems", playlists.count { folderOf[it] == id }))
+    private fun folderEntry(id: String) =
+        JSONObject().put("itemType", "FOLDER").put("name", folders[id]).put("trn", "trn:folder:$id")
+            .put(
+                "data",
+                JSONObject().put("id", id).put(
+                    "totalNumberOfItems",
+                    playlists.count {
+                        folderOf[it] ==
+                            id
+                    }
+                )
+            )
 
-    private fun page(request: RecordedRequest, total: Int, item: (Int) -> JSONObject): MockResponse {
+    private fun page(
+        request: RecordedRequest,
+        total: Int,
+        item: (Int) -> JSONObject
+    ): MockResponse {
         val url = request.requestUrl!!
         val limit = url.queryParameter("limit")?.toInt() ?: 50
         val offset = url.queryParameter("offset")?.toInt() ?: 0
         val items = JSONArray()
         for (position in offset until minOf(total, offset + limit)) items.put(item(position))
-        return MockResponse().setBody(JSONObject().put("items", items).put("totalNumberOfItems", total).toString())
+        return MockResponse().setBody(
+            JSONObject().put("items", items).put("totalNumberOfItems", total).toString()
+        )
     }
 
     private val dispatcher = object : Dispatcher() {
@@ -109,73 +153,256 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             // The server keeps every request until somebody takes it. A test of thousands of songs would fill the memory of the app with them.
             server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (logs(path)) log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
-            slow?.let { (part, wait) -> if (path.contains(part)) { waiting.incrementAndGet(); Thread.sleep(wait); waiting.decrementAndGet() } }
-            refuse?.let { (part, status) -> if (path.contains(part)) return MockResponse().setResponseCode(status) }
+            slow?.let { (part, wait) ->
+                if (path.contains(part)) {
+                    waiting.incrementAndGet()
+                    Thread.sleep(wait)
+                    waiting.decrementAndGet()
+                }
+            }
+            refuse?.let { (part, status) ->
+                if (path.contains(part)) return MockResponse().setResponseCode(status)
+            }
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()
-            if (url.encodedPath.startsWith("/audio/")) return audioFile(url.encodedPath.removePrefix("/audio/"))
-            if (request.method == "GET" && path.startsWith("pages/")) pages(path, url.queryParameter("offset")?.toIntOrNull() ?: 0)?.let { return MockResponse().setBody(it) }
-            return when {
-                request.method == "GET" && path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) && manifest != null -> MockResponse().setBody(JSONObject()
-                    .put("assetPresentation", "FULL").put("audioQuality", "LOSSLESS").put("bitDepth", 24).put("sampleRate", 96_000)
-                    .put("manifestMimeType", "application/dash+xml").put("manifest", java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())).toString())
-                request.method == "POST" && url.encodedPath == "/oauth/token" -> tokenError?.let { code -> MockResponse().setResponseCode(400).setBody(JSONObject().put("error", code).toString()) }
-                    ?: MockResponse().setBody(JSONObject().put("access_token", "fresh-access").put("refresh_token", "fresh-refresh").put("expires_in", 86_400).toString())
-                request.method == "GET" && path.matches(Regex("tracks/[0-9]+")) -> MockResponse().setBody(track(path.substringAfter('/').toInt()).toString())
-                request.method == "GET" && path.matches(Regex("albums/[0-9]+/tracks")) -> page(request, albumTracks.size) { track(albumTracks[it]) }
-                request.method == "GET" && path.matches(Regex("albums/[0-9]+")) -> MockResponse().setBody(album(path.substringAfter('/').toInt()).toString())
-                request.method == "GET" && path.matches(Regex("artists/[0-9]+")) -> MockResponse().setBody(artist(path.substringAfter('/').toInt()).toString())
-                request.method == "GET" && path == "sessions" -> MockResponse().setBody(JSONObject().put("userId", userId.toInt()).put("countryCode", "US").toString())
-                request.method == "GET" && (path.matches(Regex("(tracks|artists)/[^/]+/radio")) || path.matches(Regex("mixes/[^/]+/items")) || path.matches(Regex("artists/[^/]+/toptracks"))) ->
-                    page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
-                request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
-                    MockResponse().addHeader("ETag", "\"1\"").setBody(JSONObject().put("uuid", path.substringAfter('/')).put("numberOfTracks", itemsOf(path.substringAfter('/')).size).toString())
-                request.method == "GET" && path.matches(Regex("playlists/[^/]+/items")) -> itemsOf(path.substringAfter("playlists/").substringBefore('/')).let { songs ->
-                    page(request, songs.size) { JSONObject().put("item", track(songs[it])).put("type", "track") }
+            if (url.encodedPath.startsWith(
+                    "/audio/"
+                )
+            ) {
+                return audioFile(url.encodedPath.removePrefix("/audio/"))
+            }
+            if (request.method == "GET" &&
+                path.startsWith("pages/")
+            ) {
+                pages(
+                    path,
+                    url.queryParameter("offset")?.toIntOrNull() ?: 0
+                )?.let {
+                    return MockResponse().setBody(it)
                 }
+            }
+            return when {
+                request.method == "GET" &&
+                    path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
+                    manifest != null -> MockResponse().setBody(
+                    JSONObject()
+                        .put(
+                            "assetPresentation",
+                            "FULL"
+                        ).put(
+                            "audioQuality",
+                            "LOSSLESS"
+                        ).put("bitDepth", 24).put("sampleRate", 96_000)
+                        .put(
+                            "manifestMimeType",
+                            "application/dash+xml"
+                        ).put(
+                            "manifest",
+                            java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())
+                        ).toString()
+                )
+
+                request.method == "POST" && url.encodedPath == "/oauth/token" ->
+                    tokenError?.let { code ->
+                        MockResponse().setResponseCode(400)
+                            .setBody(JSONObject().put("error", code).toString())
+                    } ?: MockResponse().setBody(
+                        JSONObject().put("access_token", "fresh-access")
+                            .put("refresh_token", "fresh-refresh")
+                            .put("expires_in", 86_400).toString()
+                    )
+
+                request.method == "GET" && path.matches(
+                    Regex("tracks/[0-9]+")
+                ) -> MockResponse().setBody(track(path.substringAfter('/').toInt()).toString())
+
+                request.method == "GET" && path.matches(
+                    Regex("albums/[0-9]+/tracks")
+                ) -> page(request, albumTracks.size) {
+                    track(albumTracks[it])
+                }
+
+                request.method == "GET" && path.matches(
+                    Regex("albums/[0-9]+")
+                ) -> MockResponse().setBody(album(path.substringAfter('/').toInt()).toString())
+
+                request.method == "GET" && path.matches(
+                    Regex("artists/[0-9]+")
+                ) -> MockResponse().setBody(artist(path.substringAfter('/').toInt()).toString())
+
+                request.method == "GET" && path == "sessions" -> MockResponse().setBody(
+                    JSONObject().put("userId", userId.toInt()).put("countryCode", "US").toString()
+                )
+
+                request.method == "GET" &&
+                    (
+                        path.matches(Regex("(tracks|artists)/[^/]+/radio")) ||
+                            path.matches(Regex("mixes/[^/]+/items")) ||
+                            path.matches(Regex("artists/[^/]+/toptracks"))
+                        ) ->
+                    page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
+
+                request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
+                    MockResponse().addHeader(
+                        "ETag",
+                        "\"1\""
+                    ).setBody(
+                        JSONObject().put(
+                            "uuid",
+                            path.substringAfter('/')
+                        ).put("numberOfTracks", itemsOf(path.substringAfter('/')).size).toString()
+                    )
+
+                request.method == "GET" && path.matches(
+                    Regex("playlists/[^/]+/items")
+                ) -> itemsOf(path.substringAfter("playlists/").substringBefore('/')).let { songs ->
+                    page(request, songs.size) {
+                        JSONObject().put("item", track(songs[it])).put("type", "track")
+                    }
+                }
+
                 request.method == "POST" && path.matches(Regex("playlists/[^/]+/items")) -> {
                     val body = request.body.peek().readUtf8()
-                    val ids = body.substringAfter("trackIds=").substringBefore("&").let { java.net.URLDecoder.decode(it, "UTF-8") }.split(',').map(String::toInt)
+                    val ids = body.substringAfter("trackIds=").substringBefore("&").let {
+                        java.net.URLDecoder.decode(it, "UTF-8")
+                    }.split(',').map(String::toInt)
                     itemsOf(path.substringAfter("playlists/").substringBefore('/')).addAll(ids)
                     MockResponse().addHeader("ETag", "\"2\"").setBody("{}")
                 }
-                request.method == "PUT" && path == "my-collection/playlists/folders/create-folder" -> {
+
+                request.method == "PUT" &&
+                    path == "my-collection/playlists/folders/create-folder" -> {
                     val id = "f${folders.size + 1}"
                     folders[id] = url.queryParameter("name").orEmpty()
                     MockResponse().setBody(folderEntry(id).toString())
                 }
-                request.method == "PUT" && path == "my-collection/playlists/folders/rename" -> { folders[url.queryParameter("trn")!!.substringAfterLast(':')] = url.queryParameter("name").orEmpty(); MockResponse().setBody("{}") }
-                request.method == "PUT" && path == "my-collection/playlists/folders/move" -> {
-                    folderOf[url.queryParameter("trns")!!.substringAfterLast(':')] = url.queryParameter("folderId").orEmpty(); MockResponse().setBody("{}")
+
+                request.method == "PUT" && path == "my-collection/playlists/folders/rename" -> {
+                    folders[url.queryParameter("trn")!!.substringAfterLast(':')] =
+                        url.queryParameter("name").orEmpty()
+                    MockResponse().setBody("{}")
                 }
-                request.method == "PUT" && path == "my-collection/playlists/folders/remove" -> { folders.remove(url.queryParameter("trns")!!.substringAfterLast(':')); MockResponse().setBody("{}") }
-                request.method == "GET" && path == base + "favorites/tracks" -> page(request, tracks.size) { JSONObject().put("created", "2026-01-01T00:00:00").put("item", track(tracks[it])) }
+
+                request.method == "PUT" && path == "my-collection/playlists/folders/move" -> {
+                    folderOf[url.queryParameter("trns")!!.substringAfterLast(':')] =
+                        url.queryParameter("folderId").orEmpty()
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "PUT" && path == "my-collection/playlists/folders/remove" -> {
+                    folders.remove(url.queryParameter("trns")!!.substringAfterLast(':'))
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "GET" && path == base + "favorites/tracks" -> page(
+                    request,
+                    tracks.size
+                ) {
+                    JSONObject().put(
+                        "created",
+                        "2026-01-01T00:00:00"
+                    ).put("item", track(tracks[it]))
+                }
+
                 request.method == "POST" && path == base + "favorites/tracks" -> {
-                    val id = request.body.readUtf8().substringAfter("trackIds=").substringBefore("&").toInt()
+                    val id = request.body.readUtf8().substringAfter(
+                        "trackIds="
+                    ).substringBefore("&").toInt()
                     if (id !in tracks) tracks.add(0, id)
                     MockResponse().setBody("{}")
                 }
-                request.method == "DELETE" && path.startsWith(base + "favorites/tracks/") -> { tracks.remove(path.substringAfterLast('/').toInt()); MockResponse().setBody("{}") }
-                request.method == "POST" && path == base + "favorites/albums" -> { add(albums, request.body.readUtf8(), "albumIds"); MockResponse().setBody("{}") }
-                request.method == "DELETE" && path.startsWith(base + "favorites/albums/") -> { albums.remove(path.substringAfterLast('/').toInt()); MockResponse().setBody("{}") }
-                request.method == "POST" && path == base + "favorites/artists" -> { add(artists, request.body.readUtf8(), "artistIds"); MockResponse().setBody("{}") }
-                request.method == "DELETE" && path.startsWith(base + "favorites/artists/") -> { artists.remove(path.substringAfterLast('/').toInt()); MockResponse().setBody("{}") }
+
+                request.method == "DELETE" && path.startsWith(base + "favorites/tracks/") -> {
+                    tracks.remove(path.substringAfterLast('/').toInt())
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "POST" && path == base + "favorites/albums" -> {
+                    add(albums, request.body.readUtf8(), "albumIds")
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "DELETE" && path.startsWith(base + "favorites/albums/") -> {
+                    albums.remove(path.substringAfterLast('/').toInt())
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "POST" && path == base + "favorites/artists" -> {
+                    add(artists, request.body.readUtf8(), "artistIds")
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "DELETE" && path.startsWith(base + "favorites/artists/") -> {
+                    artists.remove(path.substringAfterLast('/').toInt())
+                    MockResponse().setBody("{}")
+                }
+
                 request.method == "POST" && path == base + "playlists" -> {
                     val id = "made-${playlists.size + 1}"
                     playlists.add(0, id)
-                    MockResponse().setBody(JSONObject().put("uuid", id).put("title", java.net.URLDecoder.decode(request.body.readUtf8().substringAfter("title=").substringBefore("&"), "UTF-8")).toString())
+                    MockResponse().setBody(
+                        JSONObject().put(
+                            "uuid",
+                            id
+                        ).put(
+                            "title",
+                            java.net.URLDecoder.decode(
+                                request.body.readUtf8().substringAfter(
+                                    "title="
+                                ).substringBefore("&"),
+                                "UTF-8"
+                            )
+                        ).toString()
+                    )
                 }
-                request.method == "DELETE" && path.startsWith("playlists/") -> { playlists.remove(path.substringAfter("playlists/").substringBefore('/')); MockResponse().setBody("{}") }
-                request.method == "GET" && path == base + "favorites/albums" -> page(request, albums.size) { JSONObject().put("item", album(albums[it])) }
-                request.method == "GET" && path == base + "favorites/artists" -> page(request, artists.size) { JSONObject().put("item", artist(artists[it])) }
-                request.method == "GET" && path == base + "playlistsAndFavoritePlaylists" -> page(request, playlists.size) { playlist(playlists[it]) }
+
+                request.method == "DELETE" && path.startsWith("playlists/") -> {
+                    playlists.remove(path.substringAfter("playlists/").substringBefore('/'))
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "GET" && path == base + "favorites/albums" -> page(
+                    request,
+                    albums.size
+                ) {
+                    JSONObject().put("item", album(albums[it]))
+                }
+
+                request.method == "GET" && path == base + "favorites/artists" -> page(
+                    request,
+                    artists.size
+                ) {
+                    JSONObject().put("item", artist(artists[it]))
+                }
+
+                request.method == "GET" && path == base + "playlistsAndFavoritePlaylists" -> page(
+                    request,
+                    playlists.size
+                ) {
+                    playlist(playlists[it])
+                }
+
                 request.method == "GET" && path == "my-collection/playlists/folders" -> {
                     val parent = url.queryParameter("folderId") ?: "root"
                     val entries = JSONArray()
-                    if (parent == "root") folders.keys.sorted().forEach { entries.put(folderEntry(it)) }
-                    playlists.filter { (folderOf[it] ?: "root") == parent }.forEach { entries.put(JSONObject().put("itemType", "PLAYLIST").put("data", playlist(it).getJSONObject("playlist"))) }
+                    if (parent ==
+                        "root"
+                    ) {
+                        folders.keys.sorted().forEach { entries.put(folderEntry(it)) }
+                    }
+                    playlists.filter {
+                        (folderOf[it] ?: "root") == parent
+                    }.forEach {
+                        entries.put(
+                            JSONObject().put(
+                                "itemType",
+                                "PLAYLIST"
+                            ).put("data", playlist(it).getJSONObject("playlist"))
+                        )
+                    }
                     MockResponse().setBody(JSONObject().put("items", entries).toString())
                 }
+
                 else -> MockResponse().setResponseCode(404)
             }
         }
@@ -185,7 +412,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         val bytes = audio[name] ?: return MockResponse().setResponseCode(404)
         val response = MockResponse().setBody(okio.Buffer().write(bytes))
         val left = breaks[name] ?: 0
-        if (left > 0) { breaks[name] = left - 1; response.setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
+        if (left >
+            0
+        ) {
+            breaks[name] = left - 1
+            response.setSocketPolicy(
+                okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY
+            )
+        }
         return response
     }
 
@@ -200,24 +434,55 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     private val probe = Regex("[?&]limit=1(&|$)")
 
     /** The requests among [requests] that load a list of the library page by page. A look for changes asks for one item and is not one of them. */
-    fun fullLoads(requests: List<String>) = requests.filter { it.startsWith("GET users/$userId/") && !probe.containsMatchIn(it) && it.contains("/favorites/") }
+    fun fullLoads(requests: List<String>) = requests.filter {
+        it.startsWith("GET users/$userId/") &&
+            !probe.containsMatchIn(it) &&
+            it.contains("/favorites/")
+    }
 
     /** Puts the fake in place for the app while the test runs and puts the client of the app back after it. */
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
-            val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+            val app = InstrumentationRegistry.getInstrumentation()
+                .targetContext.applicationContext as OpenTuneApp
             server.dispatcher = dispatcher
             server.start()
             val store = object : SessionStore {
-                @Volatile var session: Session? = if (signedIn) Session("access", "refresh", System.currentTimeMillis() + 24 * 3_600_000, userId, "US") else null
+                @Volatile var session: Session? = if (signedIn) {
+                    Session(
+                        "access",
+                        "refresh",
+                        System.currentTimeMillis() + 24 * 3_600_000,
+                        userId,
+                        "US"
+                    )
+                } else {
+                    null
+                }
                 override fun read() = session
-                override fun write(session: Session) { this.session = session }
-                override fun clear() { session = null }
+                override fun write(session: Session) {
+                    this.session = session
+                }
+                override fun clear() {
+                    session = null
+                }
             }
-            val client = TidalClient({ ClientIdentity("test-client", "test-secret") }, store, OkHttpClient(),
-                apiBase = server.url("/v1/").toString(), authBase = server.url("/oauth/").toString(), apiBaseV2 = server.url("/v2/").toString())
+            val client =
+                TidalClient(
+                    { ClientIdentity("test-client", "test-secret") },
+                    store,
+                    OkHttpClient(),
+                    apiBase = server.url("/v1/").toString(),
+                    authBase = server.url("/oauth/").toString(),
+                    apiBaseV2 = server.url("/v2/").toString()
+                )
             app.replaceTidal(client)
-            try { base.evaluate() } finally { app.replaceTidal(null); server.shutdown() }
+            try {
+                base.evaluate()
+            } finally {
+                app.replaceTidal(null)
+                server.shutdown()
+            }
         }
     }
 }

@@ -16,14 +16,17 @@ class FreezeWatch(
     private val fault: (String) -> Unit,
     private val line: (String) -> Unit,
     private val limitMs: Long = LIMIT_MS,
-    private val clock: () -> Long = android.os.SystemClock::uptimeMillis,
+    private val clock: () -> Long = android.os.SystemClock::uptimeMillis
 ) {
     private var thread: Thread? = null
     private val pollMs = (limitMs / 8).coerceIn(10, 250)
 
     @Synchronized fun start() {
         if (thread != null) return
-        thread = Thread(::watch, "freeze-watch").apply { isDaemon = true; start() }
+        thread = Thread(::watch, "freeze-watch").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     @Synchronized fun stop() {
@@ -41,7 +44,14 @@ class FreezeWatch(
         var frozenSince: Long? = null
         try {
             while (!Thread.currentThread().isInterrupted) {
-                if (asking.compareAndSet(false, true)) post(Runnable { answered.set(clock()); asking.set(false) })
+                if (asking.compareAndSet(false, true)) {
+                    post(
+                        Runnable {
+                            answered.set(clock())
+                            asking.set(false)
+                        }
+                    )
+                }
                 val last = answered.get()
                 val since = frozenSince
                 if (since == null && clock() - last >= limitMs) {
@@ -66,6 +76,8 @@ class FreezeWatch(
 
         /** The top frames of the stack, as class, method and line. Classes and methods name code and nothing of the listener. */
         fun place(stack: Array<StackTraceElement>): String =
-            stack.take(FRAMES).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }.ifEmpty { "no stack" }
+            stack.take(FRAMES).joinToString(" < ") {
+                "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
+            }.ifEmpty { "no stack" }
     }
 }

@@ -11,9 +11,12 @@ class RetryBackoff(private val waits: List<Long> = DEFAULT_WAITS) {
     fun next(): Long? = waits.getOrNull(attempt)?.also { attempt++ }
 
     /** Playback resumed, the track changed or the connection returned, so the next failure starts with the shortest wait. */
-    fun reset() { attempt = 0 }
+    fun reset() {
+        attempt = 0
+    }
 
     companion object {
-        val DEFAULT_WAITS = listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)
+        val DEFAULT_WAITS =
+            listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)
     }
 }

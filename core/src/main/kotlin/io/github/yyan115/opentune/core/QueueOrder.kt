@@ -21,11 +21,15 @@ object QueueOrder {
     }
 
     /** The marks of a queue as text, for a queue that is saved. The positions of the marked items, separated by commas. */
-    fun encode(manual: List<Boolean>): String = manual.indices.filter { manual[it] }.joinToString(",")
+    fun encode(manual: List<Boolean>): String =
+        manual.indices.filter { manual[it] }.joinToString(",")
 
     /** The marks of a saved queue of [size] items. Text that cannot be read, or a position outside the queue, gives no mark. */
     fun decode(text: String?, size: Int): List<Boolean> {
-        val marked = text.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until size }.toSet()
+        val marked = text.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter {
+            it in
+                0 until size
+        }.toSet()
         return List(size) { it in marked }
     }
 }

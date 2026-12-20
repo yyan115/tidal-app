@@ -16,7 +16,12 @@ val LocalAppTheme = staticCompositionLocalOf { appThemes.first { it.id == "dark"
 fun OpenTuneTheme(themeId: String, content: @Composable () -> Unit) {
     val theme = themeFor(themeId, isSystemInDarkTheme())
     CompositionLocalProvider(LocalAppTheme provides theme, LocalThemeFonts provides theme.fonts) {
-        MaterialTheme(colorScheme = theme.scheme, typography = themeTypography(theme.fonts), shapes = theme.shapes, content = content)
+        MaterialTheme(
+            colorScheme = theme.scheme,
+            typography = themeTypography(theme.fonts),
+            shapes = theme.shapes,
+            content = content
+        )
     }
 }
 
@@ -28,16 +33,57 @@ fun themeTypography(fonts: ThemeFonts): Typography {
     val tracking = fonts.displayTracking
     val body = fonts.body
     return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        displayMedium = base.displayMedium.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        displaySmall = base.displaySmall.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        headlineLarge = base.headlineLarge.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        headlineMedium = base.headlineMedium.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        headlineSmall = base.headlineSmall.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        titleLarge = base.titleLarge.copy(fontFamily = display, fontWeight = weight, letterSpacing = tracking),
-        titleMedium = base.titleMedium.copy(fontFamily = body, fontWeight = FontWeight.Medium), titleSmall = base.titleSmall.copy(fontFamily = body, fontWeight = FontWeight.Medium),
-        bodyLarge = base.bodyLarge.copy(fontFamily = body), bodyMedium = base.bodyMedium.copy(fontFamily = body),
-        bodySmall = base.bodySmall.copy(fontFamily = body), labelLarge = base.labelLarge.copy(fontFamily = body),
-        labelMedium = base.labelMedium.copy(fontFamily = body), labelSmall = base.labelSmall.copy(fontFamily = body),
+        displayLarge = base.displayLarge.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        displayMedium = base.displayMedium.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        displaySmall = base.displaySmall.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        headlineLarge = base.headlineLarge.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        headlineMedium = base.headlineMedium.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        headlineSmall = base.headlineSmall.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        titleLarge = base.titleLarge.copy(
+            fontFamily = display,
+            fontWeight = weight,
+            letterSpacing = tracking
+        ),
+        titleMedium = base.titleMedium.copy(
+            fontFamily = body,
+            fontWeight = FontWeight.Medium
+        ),
+        titleSmall = base.titleSmall.copy(fontFamily = body, fontWeight = FontWeight.Medium),
+        bodyLarge = base.bodyLarge.copy(
+            fontFamily = body
+        ),
+        bodyMedium = base.bodyMedium.copy(fontFamily = body),
+        bodySmall = base.bodySmall.copy(
+            fontFamily = body
+        ),
+        labelLarge = base.labelLarge.copy(fontFamily = body),
+        labelMedium = base.labelMedium.copy(
+            fontFamily = body
+        ),
+        labelSmall = base.labelSmall.copy(fontFamily = body)
     )
 }

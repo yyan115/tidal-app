@@ -17,14 +17,20 @@ import org.junit.runner.RunWith
 class StoragePickersTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun start(intent: Intent): Uri? = intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)
+    private fun start(intent: Intent): Uri? =
+        intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)
 
     @Test fun theRootIsTheTopOfTheInternalStorage() {
-        assertEquals("content://com.android.externalstorage.documents/document/primary%3A", StorageRoot.uri.toString())
+        assertEquals(
+            "content://com.android.externalstorage.documents/document/primary%3A",
+            StorageRoot.uri.toString()
+        )
     }
 
     @Test fun saveABackupStartsAtTheRoot() {
-        val intent = CreateDocumentAtRoot("application/json").createIntent(context, "opentune-backup.json")
+        val intent = CreateDocumentAtRoot(
+            "application/json"
+        ).createIntent(context, "opentune-backup.json")
         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
         assertEquals("opentune-backup.json", intent.getStringExtra(Intent.EXTRA_TITLE))
         assertEquals(StorageRoot.uri, start(intent))
@@ -37,7 +43,11 @@ class StoragePickersTest {
     }
 
     @Test fun theDownloadFolderPickerStartsAtTheRoot() {
-        val intent = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree().createIntent(context, StorageRoot.uri)
+        val intent = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+            .createIntent(
+                context,
+                StorageRoot.uri
+            )
         assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, intent.action)
         assertEquals(StorageRoot.uri, start(intent))
     }

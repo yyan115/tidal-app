@@ -9,7 +9,7 @@ data class QueueSnapshot(
     val index: Int,
     val positionMs: Long,
     val shuffle: Boolean,
-    val repeat: Int,
+    val repeat: Int
 ) {
     /** The queue as one JSON array. The texts of the tracks are used as they are, so that a long queue is not decoded and encoded again. */
     fun tracksJson(): String = tracks.joinToString(separator = ",", prefix = "[", postfix = "]")

@@ -34,7 +34,13 @@ object PlayerGestures {
      * [offset] is how far the finger moved, negative to the left, in the same unit as [width]. [velocity] is in widths per second.
      * A swipe to the left plays the next track and a swipe to the right plays the previous one. A swipe toward a track that does not exist is the [Swipe.End] or the [Swipe.Start] of the queue.
      */
-    fun swipe(offset: Float, velocity: Float, width: Float, hasNext: Boolean, hasPrevious: Boolean): Swipe {
+    fun swipe(
+        offset: Float,
+        velocity: Float,
+        width: Float,
+        hasNext: Boolean,
+        hasPrevious: Boolean
+    ): Swipe {
         if (width <= 0f) return Swipe.Stay
         val share = abs(offset) / width
         val toward = if (offset < 0f) Swipe.Next else Swipe.Previous

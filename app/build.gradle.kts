@@ -8,14 +8,30 @@ require(versionParts.size == 3 && versionParts.all { it in 0..999 })
 
 /** Puts the texts of the licences into the assets of the app, under licenses/. */
 abstract class CopyNotices : DefaultTask() {
-    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val notices: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val notices:
+        ConfigurableFileCollection
+
     @get:OutputDirectory abstract val directory: DirectoryProperty
+
     @get:Inject abstract val files: FileSystemOperations
 
-    @TaskAction fun copy() { files.sync { from(notices); into(directory.dir("licenses")) } }
+    @TaskAction fun copy() {
+        files.sync {
+            from(notices)
+            into(directory.dir("licenses"))
+        }
+    }
 }
-val copyNotices = tasks.register<CopyNotices>("copyNotices") { notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt")) }
-androidComponents { onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory) } }
+val copyNotices = tasks.register<CopyNotices>("copyNotices") {
+    notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt"))
+}
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory)
+    }
+}
 
 android {
     namespace = "io.github.yyan115.opentune"
@@ -29,38 +45,47 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // A test that stops answering fails after four minutes with its stack, so that it does not hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
-        testInstrumentationRunnerArguments["listener"] = "io.github.yyan115.opentune.DebugLogOnFailure"
+        testInstrumentationRunnerArguments["listener"] =
+            "io.github.yyan115.opentune.DebugLogOnFailure"
     }
     fun signingValue(name: String) = providers.environmentVariable("OPENTUNE_$name")
     val releaseKeyPath = signingValue("KEYSTORE").orNull
-    if (releaseKeyPath != null) signingConfigs.create("release") {
-        storeFile = file(releaseKeyPath)
-        storePassword = signingValue("STORE_PASSWORD").get()
-        keyAlias = signingValue("KEY_ALIAS").getOrElse("opentune")
-        keyPassword = signingValue("KEY_PASSWORD").get()
+    if (releaseKeyPath != null) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeyPath)
+            storePassword = signingValue("STORE_PASSWORD").get()
+            keyAlias = signingValue("KEY_ALIAS").getOrElse("opentune")
+            keyPassword = signingValue("KEY_PASSWORD").get()
+        }
     }
     // A preview app is built like the release app, but it has its own application ID, name and signing key,
     // so that it installs next to the real app and never touches its data.
     val previewKeyPath = signingValue("PREVIEW_KEYSTORE").orNull
-    if (previewKeyPath != null) signingConfigs.create("preview") {
-        storeFile = file(previewKeyPath)
-        storePassword = signingValue("PREVIEW_STORE_PASSWORD").get()
-        keyAlias = signingValue("PREVIEW_KEY_ALIAS").getOrElse("preview")
-        keyPassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+    if (previewKeyPath != null) {
+        signingConfigs.create("preview") {
+            storeFile = file(previewKeyPath)
+            storePassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+            keyAlias = signingValue("PREVIEW_KEY_ALIAS").getOrElse("preview")
+            keyPassword = signingValue("PREVIEW_STORE_PASSWORD").get()
+        }
     }
     buildTypes {
         release {
             if (releaseKeyPath != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         create("preview") {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
             // A version with a suffix is never offered as an update, and About shows that this is a preview.
             versionNameSuffix = "-preview"
-            signingConfig = signingConfigs.getByName(if (previewKeyPath != null) "preview" else "debug")
+            signingConfig =
+                signingConfigs.getByName(if (previewKeyPath != null) "preview" else "debug")
             matchingFallbacks += "release"
         }
         debug {
@@ -78,7 +103,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // Test helpers that the unit tests and the device tests both use live in one folder.
     sourceSets {
         getByName("test").kotlin.directories += "src/sharedTest/kotlin"
@@ -93,7 +121,10 @@ android {
     androidResources { generateLocaleConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions { animationsDisabled = true }
-    lint { abortOnError = true; checkDependencies = true }
+    lint {
+        abortOnError = true
+        checkDependencies = true
+    }
 }
 kotlin { jvmToolchain(21) }
 dependencies {

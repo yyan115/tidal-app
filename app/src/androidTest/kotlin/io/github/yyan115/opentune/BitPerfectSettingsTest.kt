@@ -5,8 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -38,17 +38,31 @@ class BitPerfectSettingsTest {
     private val settings get() = app.settings.state.value
     private lateinit var kept: Settings
 
-    @Before fun keep() { kept = settings }
-    @After fun restore() { app.settings.update { kept } }
+    @Before fun keep() {
+        kept = settings
+    }
+
+    @After fun restore() {
+        app.settings.update { kept }
+    }
 
     private fun show(equalizer: Boolean, normalization: String) {
         assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
-        app.settings.update { it.copy(welcomeDone = true, bitPerfect = false, equalizer = equalizer, normalization = normalization) }
+        app.settings.update {
+            it.copy(
+                welcomeDone = true,
+                bitPerfect = false,
+                equalizer = equalizer,
+                normalization = normalization
+            )
+        }
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        compose.setContent { OpenTuneTheme("dark") {
-            val state by model.state.collectAsState()
-            SettingsScreen(state.copy(signedIn = true), model, {}, {})
-        } }
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                val state by model.state.collectAsState()
+                SettingsScreen(state.copy(signedIn = true), model, {}, {})
+            }
+        }
     }
 
     private fun tap(text: String) {
@@ -56,28 +70,45 @@ class BitPerfectSettingsTest {
         compose.onNodeWithText(text).performClick()
     }
 
-    private fun says(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun says(text: String) = compose.waitUntil(5_000) {
+        compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    }
 
     /** The parts of the text [text] on the screen that are drawn heavier than the rest. */
     private fun heavy(text: String): List<String> {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        compose.onNodeWithText(
+            text
+        ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val shown = layouts.first().layoutInput.text
-        return shown.spanStyles.filter { it.item.fontWeight == FontWeight.SemiBold }.map { shown.text.substring(it.start, it.end) }
+        return shown.spanStyles.filter {
+            it.item.fontWeight == FontWeight.SemiBold
+        }.map { shown.text.substring(it.start, it.end) }
     }
 
     @Test fun turningItOnAsksAndTurnsTheOthersOff() {
         show(equalizer = true, normalization = "track")
         tap("Bit-perfect USB output")
         says("Turn on bit-perfect output?")
-        says("Equalizer and volume normalization are not compatible with it and will be turned off.")
-        assertEquals(listOf("Equalizer", "volume normalization"), heavy("Equalizer and volume normalization are not compatible with it and will be turned off."))
+        says(
+            "Equalizer and volume normalization are not compatible with it and will be turned off."
+        )
+        assertEquals(
+            listOf("Equalizer", "volume normalization"),
+            heavy(
+                "Equalizer and volume normalization are not compatible with it and will be turned off."
+            )
+        )
         compose.onNodeWithText("Turn on").performClick()
         compose.waitUntil(5_000) { settings.bitPerfect }
         assertEquals(false, settings.equalizer)
         assertEquals("off", settings.normalization)
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Equalizer"))
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Not compatible with bit-perfect output").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(
+                "Not compatible with bit-perfect output"
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun cancellingLeavesEverythingAsItWas() {

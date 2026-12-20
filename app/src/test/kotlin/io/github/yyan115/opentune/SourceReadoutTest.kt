@@ -9,7 +9,10 @@ import org.junit.Test
 class SourceReadoutTest {
     @Test fun aLosslessLabelIsReadInFull() {
         val readout = SourceReadout.from("FLAC · 24-bit · 96.0 kHz")
-        assertEquals("FLAC", readout.codec); assertEquals("24", readout.bits); assertEquals("96.0", readout.sampleRate); assertNull(readout.bitrate)
+        assertEquals("FLAC", readout.codec)
+        assertEquals("24", readout.bits)
+        assertEquals("96.0", readout.sampleRate)
+        assertNull(readout.bitrate)
     }
 
     @Test fun aLabelWithABitrateIsReadToo() {
@@ -19,7 +22,8 @@ class SourceReadoutTest {
     @Test fun anAacStreamOfALossyOnlySongShowsAac() {
         for (label in listOf("MP4A.40.2", "mp4a.40.5", "MP4A.40.2 · 44.1 kHz")) {
             val readout = SourceReadout.from(label)
-            assertEquals(label, "AAC", readout.codec); assertNull(label, readout.bits)
+            assertEquals(label, "AAC", readout.codec)
+            assertNull(label, readout.bits)
         }
     }
 
@@ -30,6 +34,9 @@ class SourceReadoutTest {
 
     @Test fun anEmptyLabelReadsAsNothing() {
         val readout = SourceReadout.from("")
-        assertEquals("", readout.codec); assertNull(readout.bits); assertNull(readout.sampleRate); assertNull(readout.bitrate)
+        assertEquals("", readout.codec)
+        assertNull(readout.bits)
+        assertNull(readout.sampleRate)
+        assertNull(readout.bitrate)
     }
 }

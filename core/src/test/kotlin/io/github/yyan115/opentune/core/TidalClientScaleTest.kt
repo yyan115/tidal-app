@@ -21,8 +21,12 @@ import org.junit.Test
 class TidalClientScaleTest {
     private class Memory(var value: Session?) : SessionStore {
         override fun read() = value
-        override fun write(session: Session) { value = session }
-        override fun clear() { value = null }
+        override fun write(session: Session) {
+            value = session
+        }
+        override fun clear() {
+            value = null
+        }
     }
 
     private lateinit var server: MockWebServer
@@ -30,21 +34,58 @@ class TidalClientScaleTest {
     private val offsets = mutableListOf<Int>()
 
     @Before fun setUp() {
-        server = MockWebServer(); server.start()
-        client = TidalClient({ ClientIdentity("test-client", "test-secret") }, Memory(Session("access", "refresh", System.currentTimeMillis() + 3_600_000, "123", "IN")),
-            apiBase = server.url("/v1/").toString(), authBase = server.url("/oauth/").toString(), apiBaseV2 = server.url("/v2/").toString())
+        server = MockWebServer()
+        server.start()
+        client =
+            TidalClient(
+                {
+                    ClientIdentity("test-client", "test-secret")
+                },
+                Memory(
+                    Session(
+                        "access",
+                        "refresh",
+                        System.currentTimeMillis() + 3_600_000,
+                        "123",
+                        "IN"
+                    )
+                ),
+                apiBase = server.url("/v1/").toString(),
+                authBase = server.url("/oauth/").toString(),
+                apiBaseV2 = server.url("/v2/").toString()
+            )
     }
 
-    @After fun tearDown() { server.shutdown() }
+    @After fun tearDown() {
+        server.shutdown()
+    }
 
-    private fun trackJson(id: Int) = JSONObject().put("id", id).put("title", "Song $id").put("duration", 180).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
-    private fun albumJson(id: Int) = JSONObject().put("id", id).put("title", "Album $id").put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
+    private fun trackJson(id: Int) = JSONObject().put(
+        "id",
+        id
+    ).put(
+        "title",
+        "Song $id"
+    ).put("duration", 180).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
+    private fun albumJson(id: Int) = JSONObject().put(
+        "id",
+        id
+    ).put(
+        "title",
+        "Album $id"
+    ).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
 
     /**
      * Serves [ids] page by page. [skipPerPage] items of each page are left out, as TIDAL leaves out items that are not available, and [withTotal] tells
      * whether the answer names the size of the whole list.
      */
-    private fun serve(path: String, ids: () -> List<Int>, wrap: (Int) -> JSONObject, skipPerPage: Int = 0, withTotal: Boolean = true) {
+    private fun serve(
+        path: String,
+        ids: () -> List<Int>,
+        wrap: (Int) -> JSONObject,
+        skipPerPage: Int = 0,
+        withTotal: Boolean = true
+    ) {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val url = request.requestUrl!!
@@ -54,7 +95,12 @@ class TidalClientScaleTest {
                 offsets += offset
                 val all = ids()
                 val page = all.drop(offset).take(limit).drop(skipPerPage.coerceAtMost(limit))
-                val body = JSONObject().put("items", JSONArray().apply { page.forEach { put(JSONObject().put("item", wrap(it))) } })
+                val body = JSONObject().put(
+                    "items",
+                    JSONArray().apply {
+                        page.forEach { put(JSONObject().put("item", wrap(it))) }
+                    }
+                )
                 if (withTotal) body.put("totalNumberOfItems", all.size)
                 return MockResponse().setBody(body.toString())
             }
@@ -64,14 +110,22 @@ class TidalClientScaleTest {
     private fun requests(size: Int, page: Int) = if (size == 0) 1 else (size + page - 1) / page
 
     @Test fun savedTracksOfEverySizeAroundAPageAreLoadedWholeInOrder() {
-        for (size in listOf(0, 1, 99, 100, 101, 199, 200, 201, 599, 600, 601, 999, 1000, 1001, 2500)) {
+        for (
+        size in listOf(0, 1, 99, 100, 101, 199, 200, 201, 599, 600, 601, 999, 1000, 1001, 2500)
+        ) {
             offsets.clear()
             serve("favorites/tracks", { (1..size).toList() }, ::trackJson)
             val loaded = runBlocking { client.allFavorites() }
             assertEquals("count for $size", size, loaded.size)
             assertEquals("order for $size", (1..size).map(Int::toString), loaded.map { it.id })
             assertEquals("requests for $size", requests(size, 100), offsets.size)
-            assertEquals("offsets for $size", (0 until requests(size, 100)).map { it * 100 }, offsets)
+            assertEquals(
+                "offsets for $size",
+                (0 until requests(size, 100)).map {
+                    it * 100
+                },
+                offsets
+            )
         }
     }
 
@@ -84,7 +138,9 @@ class TidalClientScaleTest {
     }
 
     @Test fun playlistsAreLoadedFiftyAtATime() {
-        serve("playlistsAndFavoritePlaylists", { (1..120).toList() }, { JSONObject().put("uuid", "p$it").put("title", "Playlist $it") })
+        serve("playlistsAndFavoritePlaylists", {
+            (1..120).toList()
+        }, { JSONObject().put("uuid", "p$it").put("title", "Playlist $it") })
         val loaded = runBlocking { client.allPlaylists() }
         assertEquals(120, loaded.size)
         assertEquals(listOf(0, 50, 100), offsets)
@@ -94,7 +150,11 @@ class TidalClientScaleTest {
         // TIDAL answers with fewer items than the page size when it leaves some out. The size that it names counts all of them.
         serve("favorites/tracks", { (1..250).toList() }, ::trackJson, skipPerPage = 5)
         val loaded = runBlocking { client.allFavorites() }
-        assertEquals("Each full page loses five, and the last page of fifty loses five too", 95 + 95 + 45, loaded.size)
+        assertEquals(
+            "Each full page loses five, and the last page of fifty loses five too",
+            95 + 95 + 45,
+            loaded.size
+        )
         assertEquals(listOf(0, 100, 200), offsets)
     }
 
@@ -107,14 +167,32 @@ class TidalClientScaleTest {
     @Test fun withoutASizeAListOfExactPagesEndsOnTheEmptyPageAfterIt() {
         serve("favorites/tracks", { (1..200).toList() }, ::trackJson, withTotal = false)
         assertEquals(200, runBlocking { client.allFavorites() }.size)
-        assertEquals("The empty page after the last full one tells the end", listOf(0, 100, 200), offsets)
+        assertEquals(
+            "The empty page after the last full one tells the end",
+            listOf(0, 100, 200),
+            offsets
+        )
     }
 
     @Test fun aTrackSavedElsewhereWhileTheListLoadsIsNotListedTwice() {
         // A new track goes to the top while the second page is asked, so the list shifts by one and the last track of the first page comes again.
         var calls = 0
-        serve("favorites/tracks", { if (++calls >= 2) listOf(1000) + (1..250).toList() else (1..250).toList() }, ::trackJson)
+        serve("favorites/tracks", {
+            if (++calls >=
+                2
+            ) {
+                listOf(1000) + (1..250).toList()
+            } else {
+                (1..250).toList()
+            }
+        }, ::trackJson)
         val loaded = runBlocking { client.allFavorites() }
-        assertEquals("A list must never hold one track twice, because a list on the screen is keyed by the id", loaded.map { it.id }.distinct(), loaded.map { it.id })
+        assertEquals(
+            "A list must never hold one track twice, because a list on the screen is keyed by the id",
+            loaded.map {
+                it.id
+            }.distinct(),
+            loaded.map { it.id }
+        )
     }
 }

@@ -14,15 +14,18 @@ class SettingsTest {
 
     @Test fun turningOnTheDownloadOfSavedTracksTurnsOffTheDownloadOfPlayedTracks() {
         val played = Settings().withDownloadPlayed(true)
-        assertTrue(played.downloadPlayed); assertFalse(played.downloadSaved)
+        assertTrue(played.downloadPlayed)
+        assertFalse(played.downloadSaved)
         val saved = played.withDownloadSaved(true)
-        assertTrue(saved.downloadSaved); assertFalse(saved.downloadPlayed)
+        assertTrue(saved.downloadSaved)
+        assertFalse(saved.downloadPlayed)
     }
 
     @Test fun turningOnTheDownloadOfPlayedTracksTurnsOffTheDownloadOfSavedTracks() {
         val saved = Settings().withDownloadSaved(true)
         val played = saved.withDownloadPlayed(true)
-        assertTrue(played.downloadPlayed); assertFalse(played.downloadSaved)
+        assertTrue(played.downloadPlayed)
+        assertFalse(played.downloadSaved)
     }
 
     @Test fun turningAnOptionOffLeavesTheOtherAsItIs() {
@@ -35,6 +38,7 @@ class SettingsTest {
 
     @Test fun bothOptionsCanBeOff() {
         val none = Settings().withDownloadSaved(true).withDownloadSaved(false)
-        assertFalse(none.downloadSaved); assertFalse(none.downloadPlayed)
+        assertFalse(none.downloadSaved)
+        assertFalse(none.downloadPlayed)
     }
 }

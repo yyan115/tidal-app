@@ -1,3 +1,6 @@
+// The file keeps its name, although it does not match the name of the class.
+@file:Suppress("ktlint:standard:filename")
+
 package io.github.yyan115.opentune.data
 
 /**
@@ -63,5 +66,5 @@ enum class Fault(val text: String) {
     BACKUP_FAILED("backup failed"),
     RESTORE_FAILED("restore failed"),
     LOG_EXPORT_FAILED("debug log export failed"),
-    WIDGET_FAILED("widget update failed"),
+    WIDGET_FAILED("widget update failed")
 }

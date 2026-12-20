@@ -1,39 +1,45 @@
 package io.github.yyan115.opentune.playback
 
-import io.github.yyan115.opentune.core.ServiceException
-import io.github.yyan115.opentune.core.Problem
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.source.CompositeMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.upstream.Allocator
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.ServiceException
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.io.IOException
 
 /** Resolve signed stream URLs when a queue item is prepared, rather than for the whole queue. */
 @UnstableApi
-class ResolvingSource(private val app: OpenTuneApp, private val original: MediaItem,
+class ResolvingSource(
+    private val app: OpenTuneApp,
+    private val original: MediaItem,
     private val drmProvider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider? = null,
-    private val loadPolicy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null) : CompositeMediaSource<Unit>() {
+    private val loadPolicy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null
+) : CompositeMediaSource<Unit>() {
     private var child: MediaSource? = null
     private var failure: IOException? = null
     private var scope: CoroutineScope? = null
     override fun getMediaItem(): MediaItem = original
 
-    private companion object { const val LOAD_RETRIES = 8 }
+    private companion object {
+        const val LOAD_RETRIES = 8
+    }
 
     override fun prepareSourceInternal(mediaTransferListener: TransferListener?) {
         super.prepareSourceInternal(mediaTransferListener)
@@ -42,20 +48,40 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
             owner.launch {
                 try {
                     val encoded = original.songRecord
-                    val track = encoded?.let { JsonCodec.decodeTrack(JSONObject(it)) } ?: app.library.get(original.mediaId)
-                        ?: throw ServiceException(0, "This track is no longer in the library.", Problem.TRACK_MISSING)
+                    val track =
+                        encoded?.let { JsonCodec.decodeTrack(JSONObject(it)) }
+                            ?: app.library.get(original.mediaId)
+                            ?: throw ServiceException(
+                                0,
+                                "This track is no longer in the library.",
+                                Problem.TRACK_MISSING
+                            )
                     // The listener's marks on the queue item, such as a track added by hand, stay on the item that the player holds once it is resolved.
                     // So does its record of the song, so that the queue reads the same before and after.
                     val resolved = app.sources.resolve(track).buildUpon().apply {
-                        original.mediaMetadata.extras?.let { extras -> setMediaMetadata(build().mediaMetadata.buildUpon().setExtras(extras).build()) }
+                        original.mediaMetadata.extras?.let { extras ->
+                            setMediaMetadata(
+                                build().mediaMetadata.buildUpon().setExtras(extras).build()
+                            )
+                        }
                         encoded?.let(::setSongRecord)
                     }.build()
-                    val offlineCopy = app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
+                    val offlineCopy =
+                        app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
                     handler.post {
                         if (scope === owner) {
-                            val factory = DefaultMediaSourceFactory(app.sources.dataSource(app.settings.state.value.offline || offlineCopy || track.localUri?.startsWith("opentune-offline:") == true))
+                            val factory =
+                                DefaultMediaSourceFactory(
+                                    app.sources.dataSource(
+                                        app.settings.state.value.offline || offlineCopy ||
+                                            track.localUri?.startsWith("opentune-offline:") == true
+                                    )
+                                )
                             drmProvider?.let(factory::setDrmSessionManagerProvider)
-                            factory.setLoadErrorHandlingPolicy(loadPolicy ?: androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(LOAD_RETRIES))
+                            factory.setLoadErrorHandlingPolicy(
+                                loadPolicy
+                                    ?: DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)
+                            )
                             val source = factory.createMediaSource(resolved)
                             // Preparation may immediately publish a timeline and request a period.
                             child = source
@@ -64,7 +90,17 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
                     }
                 } catch (error: Exception) {
                     //noinspection SilentCatch: the failure is passed on to the player by maybeThrowSourceInfoRefreshError, which writes it to the log
-                    handler.post { if (scope === owner) failure = IOException(error.message ?: "The audio could not be loaded.", error) }
+                    handler.post {
+                        if (scope ===
+                            owner
+                        ) {
+                            failure =
+                                IOException(
+                                    error.message ?: "The audio could not be loaded.",
+                                    error
+                                )
+                        }
+                    }
                 }
             }
         }
@@ -75,12 +111,25 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
         super.maybeThrowSourceInfoRefreshError()
     }
 
-    override fun onChildSourceInfoRefreshed(id: Unit, mediaSource: MediaSource, timeline: Timeline) = refreshSourceInfo(timeline)
-    override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod =
-        checkNotNull(child).createPeriod(id, allocator, startPositionUs)
-    override fun releasePeriod(mediaPeriod: MediaPeriod) { child?.releasePeriod(mediaPeriod) }
+    override fun onChildSourceInfoRefreshed(
+        id: Unit,
+        mediaSource: MediaSource,
+        timeline: Timeline
+    ) = refreshSourceInfo(timeline)
+    override fun createPeriod(
+        id: MediaSource.MediaPeriodId,
+        allocator: Allocator,
+        startPositionUs: Long
+    ): MediaPeriod = checkNotNull(child).createPeriod(id, allocator, startPositionUs)
+    override fun releasePeriod(mediaPeriod: MediaPeriod) {
+        child?.releasePeriod(mediaPeriod)
+    }
     override fun releaseSourceInternal() {
-        scope?.cancel(); scope = null; super.releaseSourceInternal(); child = null; failure = null
+        scope?.cancel()
+        scope = null
+        super.releaseSourceInternal()
+        child = null
+        failure = null
     }
 }
 
@@ -88,8 +137,20 @@ class ResolvingSource(private val app: OpenTuneApp, private val original: MediaI
 class OpenTuneSourceFactory(private val app: OpenTuneApp) : MediaSource.Factory {
     private var drmProvider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider? = null
     private var loadPolicy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null
-    override fun setDrmSessionManagerProvider(provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider): MediaSource.Factory = apply { drmProvider = provider }
-    override fun setLoadErrorHandlingPolicy(policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy): MediaSource.Factory = apply { loadPolicy = policy }
-    override fun createMediaSource(mediaItem: MediaItem): MediaSource = ResolvingSource(app, mediaItem, drmProvider, loadPolicy)
-    override fun getSupportedTypes(): IntArray = intArrayOf(C.CONTENT_TYPE_OTHER, C.CONTENT_TYPE_DASH)
+    override fun setDrmSessionManagerProvider(
+        provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+    ): MediaSource.Factory = apply {
+        drmProvider =
+            provider
+    }
+    override fun setLoadErrorHandlingPolicy(
+        policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+    ): MediaSource.Factory = apply {
+        loadPolicy =
+            policy
+    }
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+        ResolvingSource(app, mediaItem, drmProvider, loadPolicy)
+    override fun getSupportedTypes(): IntArray =
+        intArrayOf(C.CONTENT_TYPE_OTHER, C.CONTENT_TYPE_DASH)
 }

@@ -1,8 +1,18 @@
 package io.github.yyan115.opentune
 
 import android.content.Intent
-import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -19,13 +29,23 @@ class SettingsRowsTest {
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<*>? = null
 
-    @After fun close() { scenario?.close() }
+    @After fun close() {
+        scenario?.close()
+    }
 
     private fun openSettings() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        scenario = ActivityScenario.launch<android.app.Activity>(Intent().setClassName(context.packageName, "io.github.yyan115.opentune.preview.ThemePreviewActivity")
-            .putExtra("page", "settings").putExtra("theme", "dark"))
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty() }
+        scenario =
+            ActivityScenario.launch<android.app.Activity>(
+                Intent().setClassName(
+                    context.packageName,
+                    "io.github.yyan115.opentune.preview.ThemePreviewActivity"
+                )
+                    .putExtra("page", "settings").putExtra("theme", "dark")
+            )
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun theDownloadFolderIsAPlainRowThatAsksBeforeItChangesAnything() {
@@ -35,10 +55,18 @@ class SettingsRowsTest {
         compose.onNode(hasText("Download folder") and hasClickAction()).performClick()
         compose.waitUntilDisplayed(hasText("Change folder?"))
         // The title fits on one line, and a description says what changes and what stays.
-        val layout = compose.onNodeWithText("Change folder?").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action
-            ?.let { read -> val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); read(results); results.first() }
+        val layout = compose.onNodeWithText(
+            "Change folder?"
+        ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
+            ?.let { read ->
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                read(results)
+                results.first()
+            }
         org.junit.Assert.assertEquals("The title is on one line", 1, layout!!.lineCount)
-        compose.onNodeWithText("New downloads are saved to the folder you pick. Existing downloads stay where they are.").assertIsDisplayed()
+        compose.onNodeWithText(
+            "New downloads are saved to the folder you pick. Existing downloads stay where they are."
+        ).assertIsDisplayed()
         compose.onNodeWithText("Cancel").assertIsDisplayed()
         compose.onNode(hasText("Change") and hasClickAction()).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()

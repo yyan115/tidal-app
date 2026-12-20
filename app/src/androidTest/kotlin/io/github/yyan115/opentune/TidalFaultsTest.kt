@@ -27,24 +27,47 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class TidalFaultsTest {
-    @get:Rule(order = -3) val emptyPlayer = EmptyPlayer()
-    @get:Rule(order = -4) val cleanup = LibraryCleanup()
-    @get:Rule(order = -2) val tidal = FakeTidal()
+    @get:Rule(order = -3)
+    val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -4)
+    val cleanup = LibraryCleanup()
+
+    @get:Rule(order = -2)
+    val tidal = FakeTidal()
+
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
     private var since = 0L
 
     @Before fun prepare() {
-        screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false, autoplay = false, downloadSaved = false, downloadPlayed = false) } }
+        screen.runOnIdle {
+            model.settings {
+                it.copy(
+                    offline = false,
+                    welcomeDone = true,
+                    setupPending = false,
+                    autoplay = false,
+                    downloadSaved = false,
+                    downloadPlayed = false
+                )
+            }
+        }
         // The library loads by itself when the screen starts. That load ends before the test refuses anything.
-        screen.waitUntil(30_000) { tidal.log.any { it.contains("playlistsAndFavoritePlaylists") } && !model.state.value.syncing }
+        screen.waitUntil(30_000) {
+            tidal.log.any { it.contains("playlistsAndFavoritePlaylists") } &&
+                !model.state.value.syncing
+        }
         since = System.currentTimeMillis()
     }
 
     @After fun clean() {
         tidal.refuse = null
-        screen.runOnIdle { model.stopPlayback(); model.settings { it.copy(autoplay = true) } }
+        screen.runOnIdle {
+            model.stopPlayback()
+            model.settings { it.copy(autoplay = true) }
+        }
         app.library.clearCache(tidal.userId)
         app.library.clearCache("shared")
     }
@@ -52,8 +75,18 @@ class TidalFaultsTest {
     /** A song of TIDAL that was downloaded, so that it plays to its end from the device and the rest is asked of TIDAL. */
     private fun downloaded(id: String, title: String): Track {
         val file = java.io.File(app.filesDir, "fault-$id.flac")
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("usb-dac-16-44.flac").use { input -> file.outputStream().use(input::copyTo) }
-        return Track(id, title, "Fault Artist", localUri = android.net.Uri.fromFile(file).toString(), durationMs = 3_000).also(app.library::save)
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "usb-dac-16-44.flac"
+        ).use { input ->
+            file.outputStream().use(input::copyTo)
+        }
+        return Track(
+            id,
+            title,
+            "Fault Artist",
+            localUri = android.net.Uri.fromFile(file).toString(),
+            durationMs = 3_000
+        ).also(app.library::save)
     }
 
     private fun line(fault: Fault) = detailOf(fault, app.faultLine(fault, since))
@@ -68,7 +101,9 @@ class TidalFaultsTest {
 
     @Test fun aPlaylistThatTidalRefusesIsWritten() {
         tidal.refuse = "playlists/refused" to 503
-        screen.runOnIdle { model.open(Release("refused", "Refused", "", type = ReleaseType.PLAYLIST)) }
+        screen.runOnIdle {
+            model.open(Release("refused", "Refused", "", type = ReleaseType.PLAYLIST))
+        }
         val line = line(Fault.DETAIL_LOAD_FAILED)
         assertTrue(line, line.startsWith("playlist: ") && line.contains("503"))
     }
@@ -119,7 +154,12 @@ class TidalFaultsTest {
 
     @Test fun aSongThatTidalDoesNotAddToAPlaylistIsWritten() {
         tidal.refuse = "playlists/mine" to 500
-        screen.runOnIdle { model.addToPlaylist(Release("mine", "Mine", "", type = ReleaseType.PLAYLIST, ownerId = tidal.userId), Track("5", "Song 5", "Artist 5")) }
+        screen.runOnIdle {
+            model.addToPlaylist(
+                Release("mine", "Mine", "", type = ReleaseType.PLAYLIST, ownerId = tidal.userId),
+                Track("5", "Song 5", "Artist 5")
+            )
+        }
         val line = line(Fault.PLAYLIST_SAVE_FAILED)
         assertTrue(line, line.startsWith("song not added: "))
     }
@@ -127,10 +167,20 @@ class TidalFaultsTest {
     @Test fun aStreamWhoseFilesAreMissingIsWrittenAsALoadFault() {
         // TIDAL describes the stream, and the server of its files answers that they are not there.
         tidal.manifest = FlacSegments().manifest(tidal.audioAddress)
-        screen.runOnIdle { model.play(listOf(Track("2200404", "Missing Walk", "Missing Artist", durationMs = 2_000)), 0, "", shuffle = false) }
+        screen.runOnIdle {
+            model.play(
+                listOf(Track("2200404", "Missing Walk", "Missing Artist", durationMs = 2_000)),
+                0,
+                "",
+                shuffle = false
+            )
+        }
         val line = line(Fault.LOAD_FAILED)
         assertTrue(line, line.startsWith("from localhost: ") && line.contains("Response code: 404"))
-        val entry = app.debugLog.entries().last { it.at >= since && it.text.startsWith(Fault.LOAD_FAILED.text) }
+        val entry = app.debugLog.entries().last {
+            it.at >= since &&
+                it.text.startsWith(Fault.LOAD_FAILED.text)
+        }
         assertTrue("The line belongs to its song", entry.song?.id == "2200404")
     }
 
@@ -142,7 +192,10 @@ class TidalFaultsTest {
         screen.runOnIdle { model.loadLyrics() }
         val line = line(Fault.LYRICS_FAILED)
         assertTrue(line, line.contains("500"))
-        val entry = app.debugLog.entries().last { it.at >= since && it.text.startsWith(Fault.LYRICS_FAILED.text) }
+        val entry = app.debugLog.entries().last {
+            it.at >= since &&
+                it.text.startsWith(Fault.LYRICS_FAILED.text)
+        }
         assertTrue("The line belongs to its song", entry.song?.id == song.id)
     }
 

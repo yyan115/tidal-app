@@ -17,18 +17,34 @@ class DebugLogOnFailure : RunListener() {
     /** Hands the arguments of the tests with generated cases over, which read them as they do on the PC. */
     override fun testRunStarted(description: Description) {
         val arguments = InstrumentationRegistry.getArguments()
-        for (name in listOf("GENERATED_SEED", "GENERATED_FACTOR")) arguments.getString(name)?.let { System.setProperty(name, it) }
+        for (name in listOf("GENERATED_SEED", "GENERATED_FACTOR")) {
+            arguments.getString(name)?.let {
+                System.setProperty(name, it)
+            }
+        }
     }
 
-    override fun testStarted(description: Description) { startedAt = System.currentTimeMillis() }
+    override fun testStarted(description: Description) {
+        startedAt = System.currentTimeMillis()
+    }
 
     override fun testFailure(failure: Failure) {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as? OpenTuneApp ?: return
-        val lines = runCatching { DebugLog.format(app.debugLog.entries().filter { it.at >= startedAt }, names = false) }
+        val app =
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext.applicationContext as? OpenTuneApp
+                ?: return
+        val lines = runCatching {
+            DebugLog.format(app.debugLog.entries().filter { it.at >= startedAt }, names = false)
+        }
             .getOrElse { error -> listOf("debug log unreadable: ${DebugLog.describe(error)}") }
-        Log.e(TAG, "${failure.description.displayName}: ${lines.size} lines of the debug log since the test started")
+        Log.e(
+            TAG,
+            "${failure.description.displayName}: ${lines.size} lines of the debug log since the test started"
+        )
         lines.forEach { Log.e(TAG, it) }
     }
 
-    private companion object { const val TAG = "DebugLogOnFailure" }
+    private companion object {
+        const val TAG = "DebugLogOnFailure"
+    }
 }

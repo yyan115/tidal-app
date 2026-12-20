@@ -22,6 +22,7 @@ data class DownloadTransfer(val trackId: String, val percent: Int)
  */
 class DownloadList(private val library: LibraryStore) {
     private val revision = MutableStateFlow(0L)
+
     /** Changes with every change of the queue. */
     val changes = revision.asStateFlow()
 
@@ -34,14 +35,24 @@ class DownloadList(private val library: LibraryStore) {
     fun add(downloads: List<Download>): Int = downloads.chunked(CHUNK).sumOf { chunk ->
         // A long list goes in by parts, so that the rest of the app can write in between.
         val taken = library.writableDatabase.inTransaction {
-            var position = rawQuery("SELECT MAX(position) FROM download_queue", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+            var position = rawQuery("SELECT MAX(position) FROM download_queue", null).use {
+                if (it.moveToFirst()) it.getLong(0) else 0L
+            }
             chunk.count { download ->
                 val id = download.track.id
                 if (waits(this, id)) return@count false
-                insertWithOnConflict("download_queue", null, ContentValues().apply {
-                    put("track_id", id); put("position", ++position); put("payload", JsonCodec.storeTrack(download.track))
-                    put("failed", if (download.failed) 1 else 0); put("error", download.error)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                insertWithOnConflict(
+                    "download_queue",
+                    null,
+                    ContentValues().apply {
+                        put("track_id", id)
+                        put("position", ++position)
+                        put("payload", JsonCodec.storeTrack(download.track))
+                        put("failed", if (download.failed) 1 else 0)
+                        put("error", download.error)
+                    },
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
                 true
             }
         }
@@ -50,48 +61,92 @@ class DownloadList(private val library: LibraryStore) {
     }
 
     /** The download whose turn is next, or null when none waits. */
-    fun next(): Download? = library.readableDatabase.rawQuery("SELECT payload, failed, error FROM download_queue WHERE failed=0 ORDER BY position LIMIT 1", null)
+    fun next(): Download? = library.readableDatabase.rawQuery(
+        "SELECT payload, failed, error FROM download_queue WHERE failed=0 ORDER BY position LIMIT 1",
+        null
+    )
         .use { if (it.moveToFirst()) read(it) else null }
 
     /** The downloads from place [offset] on, at most [limit] of them, in the order of the queue. */
-    fun rows(offset: Int, limit: Int): List<Download> =
-        library.readableDatabase.rawQuery("SELECT payload, failed, error FROM download_queue ORDER BY position LIMIT ? OFFSET ?", arrayOf("$limit", "$offset"))
-            .use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
+    fun rows(offset: Int, limit: Int): List<Download> = library.readableDatabase.rawQuery(
+        "SELECT payload, failed, error FROM download_queue ORDER BY position LIMIT ? OFFSET ?",
+        arrayOf("$limit", "$offset")
+    )
+        .use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
 
     /** Whether the song with [trackId] waits for its download or is downloaded now. */
     fun waits(trackId: String): Boolean = waits(library.readableDatabase, trackId)
 
-    private fun waits(db: SQLiteDatabase, trackId: String) =
-        db.rawQuery("SELECT 1 FROM download_queue WHERE track_id=? AND failed=0", arrayOf(trackId)).use { it.moveToFirst() }
+    private fun waits(db: SQLiteDatabase, trackId: String) = db.rawQuery(
+        "SELECT 1 FROM download_queue WHERE track_id=? AND failed=0",
+        arrayOf(trackId)
+    ).use {
+        it.moveToFirst()
+    }
 
     /** How many downloads wait, with the one that runs, and how many failed. */
     fun waiting(): Int = count(failed = 0)
     fun failed(): Int = count(failed = 1)
 
-    private fun count(failed: Int): Int =
-        library.readableDatabase.rawQuery("SELECT COUNT(*) FROM download_queue WHERE failed=?", arrayOf("$failed")).use { it.moveToFirst(); it.getInt(0) }
+    private fun count(failed: Int): Int = library.readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM download_queue WHERE failed=?",
+        arrayOf("$failed")
+    ).use {
+        it.moveToFirst()
+        it.getInt(0)
+    }
 
     /** Takes a download out that waits or runs, and returns whether it was there. */
-    fun remove(trackId: String): Boolean =
-        (library.writableDatabase.delete("download_queue", "track_id=? AND failed=0", arrayOf(trackId)) > 0).also { if (it) changed() }
+    fun remove(trackId: String): Boolean = (
+        library.writableDatabase.delete(
+            "download_queue",
+            "track_id=? AND failed=0",
+            arrayOf(trackId)
+        ) >
+            0
+        ).also { if (it) changed() }
 
     /** Keeps the download as failed, for the reason with the code [error]. */
     fun fail(trackId: String, error: String) {
-        library.writableDatabase.update("download_queue", ContentValues().apply { put("failed", 1); put("error", error) }, "track_id=?", arrayOf(trackId))
+        library.writableDatabase.update(
+            "download_queue",
+            ContentValues().apply {
+                put("failed", 1)
+                put("error", error)
+            },
+            "track_id=?",
+            arrayOf(trackId)
+        )
         changed()
     }
 
     /** Takes every download out that waits or runs. The failed ones stay. */
-    fun removeWaiting() { library.writableDatabase.delete("download_queue", "failed=0", null); changed() }
+    fun removeWaiting() {
+        library.writableDatabase.delete("download_queue", "failed=0", null)
+        changed()
+    }
 
-    fun removeFailed() { library.writableDatabase.delete("download_queue", "failed=1", null); changed() }
+    fun removeFailed() {
+        library.writableDatabase.delete("download_queue", "failed=1", null)
+        changed()
+    }
 
-    private fun read(row: Cursor) = Download(JsonCodec.decodeTrack(JSONObject(row.getString(0))), row.getInt(1) == 1, row.getString(2))
+    private fun read(row: Cursor) = Download(
+        JsonCodec.decodeTrack(JSONObject(row.getString(0))),
+        row.getInt(1) == 1,
+        row.getString(2)
+    )
 
     private inline fun <T> SQLiteDatabase.inTransaction(block: SQLiteDatabase.() -> T): T {
         beginTransaction()
-        try { return block().also { setTransactionSuccessful() } } finally { endTransaction() }
+        try {
+            return block().also { setTransactionSuccessful() }
+        } finally {
+            endTransaction()
+        }
     }
 
-    private companion object { const val CHUNK = 500 }
+    private companion object {
+        const val CHUNK = 500
+    }
 }

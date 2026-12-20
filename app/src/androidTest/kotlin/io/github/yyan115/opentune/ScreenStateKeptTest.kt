@@ -1,8 +1,18 @@
 package io.github.yyan115.opentune
 
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,30 +34,52 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ScreenStateKeptTest {
-    @get:Rule(order = -2) val cleanup = LibraryCleanup()
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
     private val compose = createAndroidComposeRule<MainActivity>()
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen()).around(compose)
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private var playlistId: String? = null
 
     @Before fun setUp() {
-        compose.runOnIdle { model.clearQueue(); model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false, avoidRepeatMinutes = 0) } }
-        compose.waitUntil(10_000) { compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle {
+            model.clearQueue()
+            model.settings {
+                it.copy(theme = "dark", welcomeDone = true, offline = false, avoidRepeatMinutes = 0)
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
-    @After fun clean() { playlistId?.let(app.library::deletePlaylist) }
+    @After fun clean() {
+        playlistId?.let(app.library::deletePlaylist)
+    }
 
-    private fun scrollOf(tag: String): Float = compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    private fun scrollOf(tag: String): Float = compose.onNodeWithTag(
+        tag
+    ).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
     /** Where a row is on the screen. The same place before and after means that the list is scrolled to the same point. */
-    private fun topOf(text: String): Float = compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
+    private fun topOf(text: String): Float =
+        compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
 
-    private fun waitFor(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(tag: String) = compose.waitUntil(10_000) {
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    }
 
-    private fun openSettings() { compose.onNodeWithContentDescription("Settings").performClick(); waitFor("settings-list") }
+    private fun openSettings() {
+        compose.onNodeWithContentDescription("Settings").performClick()
+        waitFor("settings-list")
+    }
 
-    private fun back() { compose.onNodeWithContentDescription("Back").performClick(); compose.waitForIdle() }
+    private fun back() {
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+    }
 
     @Test fun settingsKeepsItsPlaceWhileAPageOfSettingsIsOpen() {
         openSettings()
@@ -56,7 +88,8 @@ class ScreenStateKeptTest {
         val before = topOf("Avoid repeats")
         compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
         waitFor("repeats-list")
-        back(); waitFor("settings-list")
+        back()
+        waitFor("settings-list")
         assertEquals(before, topOf("Avoid repeats"), 1f)
     }
 
@@ -81,23 +114,37 @@ class ScreenStateKeptTest {
         waitFor("licences-list")
         compose.onNodeWithTag("licences-list").performScrollToNode(hasText("Coil"))
         // A screen on which the licences fit has no place to keep.
-        org.junit.Assume.assumeTrue("The licence list scrolls on this screen", scrollOf("licences-list") > 0f)
+        org.junit.Assume.assumeTrue(
+            "The licence list scrolls on this screen",
+            scrollOf("licences-list") > 0f
+        )
         val licencesBefore = topOf("Coil")
         compose.onNode(hasText("Coil") and hasClickAction()).performClick()
         waitFor("licence-document")
-        back(); waitFor("licences-list")
+        back()
+        waitFor("licences-list")
         assertEquals(licencesBefore, topOf("Coil"), 1f)
-        back(); waitFor("settings-list")
+        back()
+        waitFor("settings-list")
         assertEquals(settingsBefore, topOf("Licenses"), 1f)
     }
 
     @Test fun aPlaylistAtItsEndKeepsItsPlaceWhileSettingsIsOpenOverIt() {
         val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
         (1..60).forEach { number ->
-            val track = Track("local:long-$number", "Long track %02d".format(number), "Artist", localUri = "file:///missing/long-$number.flac")
-            app.library.save(track); app.library.addToPlaylist(playlist.id, track)
+            val track =
+                Track(
+                    "local:long-$number",
+                    "Long track %02d".format(number),
+                    "Artist",
+                    localUri = "file:///missing/long-$number.flac"
+                )
+            app.library.save(track)
+            app.library.addToPlaylist(playlist.id, track)
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Long list").performClick()
         waitFor("detail-list")
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Long track 60"))
@@ -111,10 +158,19 @@ class ScreenStateKeptTest {
     @Test fun aPlaylistKeepsItsPlaceWhileSettingsIsOpenOverIt() {
         val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
         (1..60).forEach { number ->
-            val track = Track("local:long-$number", "Long track %02d".format(number), "Artist", localUri = "file:///missing/long-$number.flac")
-            app.library.save(track); app.library.addToPlaylist(playlist.id, track)
+            val track =
+                Track(
+                    "local:long-$number",
+                    "Long track %02d".format(number),
+                    "Artist",
+                    localUri = "file:///missing/long-$number.flac"
+                )
+            app.library.save(track)
+            app.library.addToPlaylist(playlist.id, track)
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Long list").performClick()
         waitFor("detail-list")
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Long track 40"))

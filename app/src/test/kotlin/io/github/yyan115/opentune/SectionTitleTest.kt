@@ -10,12 +10,21 @@ class SectionTitleTest {
     private val artist = "pages/artist?artistId=3"
 
     @Test fun featuredAlbumsOfAnArtistAreAlbums() {
-        assertEquals(R.string.section_albums, sectionTitleRes("Featured Albums", artist, listOf("Top Tracks", "Featured Albums")))
-        assertEquals(R.string.section_albums, sectionTitleRes("  featured albums ", artist, emptyList()))
+        assertEquals(
+            R.string.section_albums,
+            sectionTitleRes("Featured Albums", artist, listOf("Top Tracks", "Featured Albums"))
+        )
+        assertEquals(
+            R.string.section_albums,
+            sectionTitleRes("  featured albums ", artist, emptyList())
+        )
     }
 
     @Test fun relatedArtistsAreSimilarArtists() {
-        assertEquals(R.string.section_similar_artists, sectionTitleRes("Related Artists", artist, emptyList()))
+        assertEquals(
+            R.string.section_similar_artists,
+            sectionTitleRes("Related Artists", artist, emptyList())
+        )
     }
 
     @Test fun aPageThatHasASectionNamedAlbumsKeepsTheNameOfTheOther() {
@@ -23,13 +32,28 @@ class SectionTitleTest {
     }
 
     @Test fun otherPagesKeepTheNamesOfTidal() {
-        for (route in listOf("pages/home", "pages/explore", "pages/album?albumId=1", "pages/my_collection_my_mixes")) {
+        for (route in listOf(
+            "pages/home",
+            "pages/explore",
+            "pages/album?albumId=1",
+            "pages/my_collection_my_mixes"
+        )) {
             assertNull(route, sectionTitleRes("Featured Albums", route, emptyList()))
             assertNull(route, sectionTitleRes("Related Artists", route, emptyList()))
         }
     }
 
     @Test fun otherNamesStayAsTidalWroteThem() {
-        for (title in listOf("Top Tracks", "Albums", "EP & Singles", "Playlists", "Videos", "Credits", "")) assertNull(title, sectionTitleRes(title, artist, emptyList()))
+        for (title in listOf(
+            "Top Tracks",
+            "Albums",
+            "EP & Singles",
+            "Playlists",
+            "Videos",
+            "Credits",
+            ""
+        )) {
+            assertNull(title, sectionTitleRes(title, artist, emptyList()))
+        }
     }
 }

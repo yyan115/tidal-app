@@ -1,8 +1,12 @@
 package io.github.yyan115.opentune
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
@@ -23,7 +27,11 @@ class SpinnerNameTest {
 
     private fun show(state: PlaybackState) {
         val position = mutableStateOf(0L)
-        compose.setContent { OpenTuneTheme("dark") { MiniPlayer(state, position, onOpen = {}, onPlay = {}, onNext = {}) } }
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                MiniPlayer(state, position, onOpen = {}, onPlay = {}, onNext = {})
+            }
+        }
     }
 
     @Test fun theButtonOfABufferingSmallPlayerHasAName() {

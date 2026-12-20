@@ -18,6 +18,9 @@ class DocumentKeyPathTest {
     }
 
     @Test fun slashesAtBothEndsAndDoubledSlashesAreIgnored() {
-        assertEquals(listOf("Music", "Lossless", "Song.flac"), DocumentKey.fromPath("primary", "/Music//Lossless/", "Song.flac").segments)
+        assertEquals(
+            listOf("Music", "Lossless", "Song.flac"),
+            DocumentKey.fromPath("primary", "/Music//Lossless/", "Song.flac").segments
+        )
     }
 }

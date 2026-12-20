@@ -1,38 +1,38 @@
 package io.github.yyan115.opentune
 
-import io.github.yyan115.opentune.data.DebugLog
-import android.os.Bundle
 import android.content.Intent
+import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
-import io.github.yyan115.opentune.ui.MainViewModel
-import io.github.yyan115.opentune.ui.OpenTuneRoot
-import io.github.yyan115.opentune.ui.OpenTuneTheme
-import io.github.yyan115.opentune.ui.themeFor
-import io.github.yyan115.opentune.ui.enterVideoPip
+import io.github.yyan115.opentune.core.SignInCallback
+import io.github.yyan115.opentune.core.TidalLink
+import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.ui.AiGate
 import io.github.yyan115.opentune.ui.LocalAiGate
 import io.github.yyan115.opentune.ui.LocalNetworkEpoch
 import io.github.yyan115.opentune.ui.LocalOfflineMode
 import io.github.yyan115.opentune.ui.LocalPlaybackPosition
 import io.github.yyan115.opentune.ui.LocalQueueTrack
-import io.github.yyan115.opentune.core.SignInCallback
-import io.github.yyan115.opentune.core.TidalLink
+import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.OpenTuneRoot
+import io.github.yyan115.opentune.ui.OpenTuneTheme
+import io.github.yyan115.opentune.ui.enterVideoPip
+import io.github.yyan115.opentune.ui.themeFor
 
 @UnstableApi
 class MainActivity : ComponentActivity() {
@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** An intent with this extra opens the page of the download queue. */
         const val EXTRA_DOWNLOAD_QUEUE = "download_queue"
+
         /**
          * A tap on the player notification opens the full player with this action while a song is loaded. It is not the action of the launcher: Android
          * shows a stored picture of the screen that was left until an app that comes back that way has drawn itself.
@@ -56,33 +57,61 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // An activity that Android builds again, or that is opened from the list of recent apps, does not repeat the tap that opened it first.
-        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+        if (savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        ) {
             intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
             if (intent.action == ACTION_PLAYER) intent.action = Intent.ACTION_MAIN
-            if (intent.action == Intent.ACTION_VIEW && intent.dataString?.let(TidalLink::parse) != null) intent.data = null
+            if (intent.action == Intent.ACTION_VIEW &&
+                intent.dataString?.let(TidalLink::parse) != null
+            ) {
+                intent.data = null
+            }
         }
         // An activity that Android builds again was not opened again.
         if (savedInstanceState == null) logOpening(intent)
         acceptIntent(intent)
         // The system bars are transparent and the system draws no veil behind the three buttons, so that the screen shows through them on every version of Android.
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.auto(
+                android.graphics.Color.TRANSPARENT,
+                android.graphics.Color.TRANSPARENT
+            )
+        )
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         holdDrawingForThePlayer()
         setContent {
             val model: MainViewModel = viewModel()
             val state by model.state.collectAsStateWithLifecycle()
-            val networkEpoch by (application as OpenTuneApp).networkEpoch.collectAsStateWithLifecycle()
-            LaunchedEffect(incomingSearch) { incomingSearch?.let { model.playFromSearch(it); incomingSearch = null } }
+            val networkEpoch by (application as OpenTuneApp).networkEpoch
+                .collectAsStateWithLifecycle()
+            LaunchedEffect(incomingSearch) {
+                incomingSearch?.let {
+                    model.playFromSearch(it)
+                    incomingSearch =
+                        null
+                }
+            }
             LaunchedEffect(incomingCallback) {
-                incomingCallback?.let { model.completeBrowserLogin(it); incomingCallback = null }
+                incomingCallback?.let {
+                    model.completeBrowserLogin(it)
+                    incomingCallback = null
+                }
             }
             val preview by model.previewTheme.collectAsStateWithLifecycle()
             val themeId = preview ?: state.settings.theme
             val appTheme = themeFor(themeId, isSystemInDarkTheme())
             val dark = appTheme.dark
             // What the screen does not cover has the colour of the theme and not a fixed colour, in a light theme as well as in a dark one.
-            LaunchedEffect(appTheme.id) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(appTheme.scheme.background.toArgb())) }
+            LaunchedEffect(appTheme.id) {
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(appTheme.scheme.background.toArgb())
+                )
+            }
             LaunchedEffect(dark) {
                 withFrameNanos { }
                 WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -90,43 +119,107 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            val queueTrack = remember(model) { { track: io.github.yyan115.opentune.core.Track, next: Boolean -> model.queue(track, next) } }
-            OpenTuneTheme(themeId) { CompositionLocalProvider(LocalOfflineMode provides state.settings.offline, LocalNetworkEpoch provides networkEpoch, LocalPlaybackPosition provides model.position, LocalQueueTrack provides queueTrack,
-                LocalAiGate provides remember(state.settings.allowAiContent, model) { AiGate(state.settings.allowAiContent, model::aiContentIsOff) }) { OpenTuneRoot(model, state, showDownloadQueue = incomingDownloadQueue, onDownloadQueueShown = { incomingDownloadQueue = false },
-                    showPlayer = incomingPlayer, onPlayerShown = { incomingPlayer = false },
-                    link = incomingLink, onLinkTaken = { incomingLink = null }) } }
+            val queueTrack =
+                remember(model) {
+                    { track: io.github.yyan115.opentune.core.Track, next: Boolean ->
+                        model.queue(track, next)
+                    }
+                }
+            OpenTuneTheme(themeId) {
+                CompositionLocalProvider(
+                    LocalOfflineMode provides state.settings.offline,
+                    LocalNetworkEpoch provides networkEpoch,
+                    LocalPlaybackPosition provides model.position,
+                    LocalQueueTrack provides queueTrack,
+                    LocalAiGate provides
+                        remember(state.settings.allowAiContent, model) {
+                            AiGate(state.settings.allowAiContent, model::aiContentIsOff)
+                        }
+                ) {
+                    OpenTuneRoot(
+                        model,
+                        state,
+                        showDownloadQueue = incomingDownloadQueue,
+                        onDownloadQueueShown = {
+                            incomingDownloadQueue =
+                                false
+                        },
+                        showPlayer = incomingPlayer,
+                        onPlayerShown = { incomingPlayer = false },
+                        link = incomingLink,
+                        onLinkTaken = { incomingLink = null }
+                    )
+                }
+            }
         }
     }
 
     /** Keeps a music video visible in a small window when the listener leaves the app. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (androidx.lifecycle.ViewModelProvider(this)[MainViewModel::class.java].state.value.video != null) enterVideoPip()
+        if (androidx.lifecycle.ViewModelProvider(
+                this
+            )[MainViewModel::class.java].state.value.video !=
+            null
+        ) {
+            enterVideoPip()
+        }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); logOpening(intent); acceptIntent(intent) }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        logOpening(intent)
+        acceptIntent(intent)
+    }
 
     /** Writes into the debug log what opened the app. The address of a link and the words of a request are not written. */
     private fun logOpening(incoming: Intent) {
         val link = incoming.dataString?.let(TidalLink::parse)
-        (application as OpenTuneApp).debugLog.add(DebugLog.Category.APP, when {
-            incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" -> "opened by voice request"
-            link != null -> "opened by TIDAL link: ${link.type.name.lowercase()}"
-            incoming.dataString?.let(SignInCallback::supported) == true -> "opened by sign-in answer"
-            incoming.getBooleanExtra(EXTRA_DOWNLOAD_QUEUE, false) -> "opened from download notification"
-            incoming.action == ACTION_PLAYER -> "opened from player notification"
-            incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> "opened from recent apps"
-            incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from launcher"
-            else -> "opened from a notification or another app"
-        })
+        (application as OpenTuneApp).debugLog.add(
+            DebugLog.Category.APP,
+            when {
+                incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH" ->
+                    "opened by voice request"
+
+                link != null -> "opened by TIDAL link: ${link.type.name.lowercase()}"
+
+                incoming.dataString?.let(
+                    SignInCallback::supported
+                ) == true -> "opened by sign-in answer"
+
+                incoming.getBooleanExtra(
+                    EXTRA_DOWNLOAD_QUEUE,
+                    false
+                ) -> "opened from download notification"
+
+                incoming.action == ACTION_PLAYER -> "opened from player notification"
+
+                incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 ->
+                    "opened from recent apps"
+
+                incoming.hasCategory(Intent.CATEGORY_LAUNCHER) -> "opened from launcher"
+
+                else -> "opened from a notification or another app"
+            }
+        )
     }
 
     private fun acceptIntent(incoming: Intent) {
-        if (incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH") incomingSearch = incoming.getStringExtra(android.app.SearchManager.QUERY)
+        if (incoming.action ==
+            "android.media.action.MEDIA_PLAY_FROM_SEARCH"
+        ) {
+            incomingSearch =
+                incoming.getStringExtra(android.app.SearchManager.QUERY)
+        }
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.dataString?.takeIf(SignInCallback::supported)?.let { incomingCallback = it }
             // A link of TIDAL is taken once. The activity keeps the intent that it had, as nothing needs the link again.
-            incoming.dataString?.let(TidalLink::parse)?.let { incomingLink = it; incoming.data = null; return }
+            incoming.dataString?.let(TidalLink::parse)?.let {
+                incomingLink = it
+                incoming.data =
+                    null
+                return
+            }
             // Keep the launch action intact so lifecycle observers can identify this activity.
             // Remove only the callback data so one-time codes do not remain in its intent.
             incoming.data = null
@@ -151,6 +244,11 @@ class MainActivity : ComponentActivity() {
      * screen first. The player answers within a few frames. One that does not answer in [PLAYER_WAIT_MS] leaves the app where it was.
      */
     private fun holdDrawingForThePlayer() {
-        findViewById<android.view.View>(android.R.id.content).viewTreeObserver.addOnPreDrawListener { !incomingPlayer || android.os.SystemClock.uptimeMillis() > drawnAgainBy }
+        findViewById<android.view.View>(
+            android.R.id.content
+        ).viewTreeObserver.addOnPreDrawListener {
+            !incomingPlayer ||
+                android.os.SystemClock.uptimeMillis() > drawnAgainBy
+        }
     }
 }

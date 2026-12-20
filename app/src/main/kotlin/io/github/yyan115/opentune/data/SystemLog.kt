@@ -29,7 +29,7 @@ class SystemLog(private val app: OpenTuneApp) {
         post = { android.os.Handler(android.os.Looper.getMainLooper()).post(it) },
         mainStack = { android.os.Looper.getMainLooper().thread.stackTrace },
         fault = { app.debugLog.fault(Fault.SCREEN_FROZEN, it) },
-        line = ::add,
+        line = ::add
     )
 
     fun start() {
@@ -39,9 +39,14 @@ class SystemLog(private val app: OpenTuneApp) {
         app.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
                 // The level that says that the app left the screen says nothing about memory.
-                if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) add("memory trim requested: level $level")
+                if (level !=
+                    ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                ) {
+                    add("memory trim requested: level $level")
+                }
             }
             override fun onConfigurationChanged(newConfig: Configuration) {}
+
             @Deprecated("Android asks through onTrimMemory")
             override fun onLowMemory() = add("memory low")
         })
@@ -55,33 +60,64 @@ class SystemLog(private val app: OpenTuneApp) {
             network = next
             app.debugLog.add(DebugLog.Category.NET, "network: $next")
         }
-        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) = seen(DebugReport.network(networkCapabilities))
+        app.getSystemService(
+            ConnectivityManager::class.java
+        ).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) = seen(DebugReport.network(networkCapabilities))
             override fun onLost(network: Network) = seen("none")
         })
     }
 
-    private fun watchScreens() = app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityStarted(activity: Activity) { if (screens++ == 0) { add("app in foreground"); freezes.start() } }
-        // A turn of the phone stops one screen and starts the next, which is no change.
-        override fun onActivityStopped(activity: Activity) {
-            if (--screens == 0 && !activity.isChangingConfigurations) { add("app in background"); freezes.stop() }
-        }
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-        override fun onActivityResumed(activity: Activity) {}
-        override fun onActivityPaused(activity: Activity) {}
-        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-        override fun onActivityDestroyed(activity: Activity) {}
-    })
+    private fun watchScreens() =
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                if (screens++ ==
+                    0
+                ) {
+                    add("app in foreground")
+                    freezes.start()
+                }
+            }
+
+            // A turn of the phone stops one screen and starts the next, which is no change.
+            override fun onActivityStopped(activity: Activity) {
+                if (--screens == 0 &&
+                    !activity.isChangingConfigurations
+                ) {
+                    add("app in background")
+                    freezes.stop()
+                }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
 
     private fun watchPower() {
         val power = app.getSystemService(PowerManager::class.java)
-        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED).apply { addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED) }
-        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) add("battery saver ${DebugReport.onOff(power.isPowerSaveMode)}")
-                else add("device idle ${DebugReport.onOff(power.isDeviceIdleMode)}")
-            }
-        }, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED).apply {
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
+        }
+        ContextCompat.registerReceiver(
+            app,
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.action ==
+                        PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+                    ) {
+                        add("battery saver ${DebugReport.onOff(power.isPowerSaveMode)}")
+                    } else {
+                        add("device idle ${DebugReport.onOff(power.isDeviceIdleMode)}")
+                    }
+                }
+            },
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 }

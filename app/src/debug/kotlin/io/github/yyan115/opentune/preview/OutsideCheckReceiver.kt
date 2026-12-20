@@ -34,9 +34,19 @@ class OutsideCheckReceiver : BroadcastReceiver() {
     private fun seed(app: OpenTuneApp): String {
         val files = File(app.filesDir, "outside-songs").listFiles().orEmpty().sortedBy { it.name }
         files.forEachIndexed { index, file ->
-            app.library.save(Track("local:outside-${index + 1}", "Outside Song ${index + 1}", "Outside Artist", localUri = Uri.fromFile(file).toString(), durationMs = 600_000))
+            app.library.save(
+                Track(
+                    "local:outside-${index + 1}",
+                    "Outside Song ${index + 1}",
+                    "Outside Artist",
+                    localUri = Uri.fromFile(file).toString(),
+                    durationMs = 600_000
+                )
+            )
         }
-        app.settings.update { it.copy(welcomeDone = true, setupPending = false, offline = true, checkUpdates = false) }
+        app.settings.update {
+            it.copy(welcomeDone = true, setupPending = false, offline = true, checkUpdates = false)
+        }
         return "seeded ${files.size}"
     }
 }

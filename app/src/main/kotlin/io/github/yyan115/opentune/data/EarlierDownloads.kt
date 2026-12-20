@@ -13,18 +13,36 @@ import io.github.yyan115.opentune.OpenTuneApp
 class EarlierDownloads(private val app: OpenTuneApp) {
     fun moveTo(list: DownloadList) {
         val manager = WorkManager.getInstance(app)
-        val jobs = manager.getWorkInfosByTag(TAG).get().filter { !it.state.isFinished || it.state == WorkInfo.State.FAILED }
+        val jobs = manager.getWorkInfosByTag(TAG).get().filter {
+            !it.state.isFinished ||
+                it.state == WorkInfo.State.FAILED
+        }
         if (jobs.isEmpty()) return
-        val songs = jobs.sortedBy { orderOf(it.tags) ?: Long.MAX_VALUE }.map { job -> job to trackIdOf(job.tags)?.let(app.library::get) }
-        val count = list.add(songs.mapNotNull { (job, track) ->
-            track?.let { val failed = job.state == WorkInfo.State.FAILED; Download(it, failed, if (failed) job.outputData.getString("error") else null) }
-        })
+        val songs = jobs.sortedBy { orderOf(it.tags) ?: Long.MAX_VALUE }.map { job ->
+            job to
+                trackIdOf(job.tags)?.let(app.library::get)
+        }
+        val count = list.add(
+            songs.mapNotNull { (job, track) ->
+                track?.let {
+                    val failed =
+                        job.state == WorkInfo.State.FAILED
+                    Download(it, failed, if (failed) job.outputData.getString("error") else null)
+                }
+            }
+        )
         // A job whose song is not in the library still holds it. It moves the song by itself when Android runs it.
         val (known, unknown) = songs.partition { it.second != null }
-        if (unknown.none { !it.first.state.isFinished }) manager.cancelAllWorkByTag(TAG).result.get()
-        else known.forEach { manager.cancelWorkById(it.first.id).result.get() }
+        if (unknown.none { !it.first.state.isFinished }) {
+            manager.cancelAllWorkByTag(TAG).result.get()
+        } else {
+            known.forEach { manager.cancelWorkById(it.first.id).result.get() }
+        }
         manager.pruneWork()
-        app.debugLog.add(DebugLog.Category.DL, "$count downloads taken over from the queue of an earlier version")
+        app.debugLog.add(
+            DebugLog.Category.DL,
+            "$count downloads taken over from the queue of an earlier version"
+        )
     }
 
     companion object {
@@ -33,7 +51,10 @@ class EarlierDownloads(private val app: OpenTuneApp) {
         private const val TRACK_TAG = "track:"
         private const val ORDER_TAG = "order:"
 
-        fun orderOf(tags: Set<String>): Long? = tags.firstOrNull { it.startsWith(ORDER_TAG) }?.removePrefix(ORDER_TAG)?.toLongOrNull()
-        fun trackIdOf(tags: Set<String>): String? = tags.firstOrNull { it.startsWith(TRACK_TAG) }?.removePrefix(TRACK_TAG)
+        fun orderOf(tags: Set<String>): Long? = tags.firstOrNull {
+            it.startsWith(ORDER_TAG)
+        }?.removePrefix(ORDER_TAG)?.toLongOrNull()
+        fun trackIdOf(tags: Set<String>): String? =
+            tags.firstOrNull { it.startsWith(TRACK_TAG) }?.removePrefix(TRACK_TAG)
     }
 }

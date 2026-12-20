@@ -14,9 +14,21 @@ object PlaybackFailures {
      */
     fun isNoConnection(errorCode: Int, causes: List<Throwable>): Boolean {
         if (causes.any { it is FileNotFoundException }) return false
-        if (errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT) return true
-        return causes.any { it is UnknownHostException || it is SocketTimeoutException || it is SocketException }
+        if (errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+            errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+        ) {
+            return true
+        }
+        return causes.any {
+            it is UnknownHostException || it is SocketTimeoutException ||
+                it is SocketException
+        }
     }
 
-    fun isNoConnection(error: PlaybackException): Boolean = isNoConnection(error.errorCode, generateSequence<Throwable>(error) { it.cause }.toList())
+    fun isNoConnection(error: PlaybackException): Boolean = isNoConnection(
+        error.errorCode,
+        generateSequence<Throwable>(error) {
+            it.cause
+        }.toList()
+    )
 }

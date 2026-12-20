@@ -20,20 +20,30 @@ import org.junit.runner.RunWith
 class SignInFaultTest {
     private val fake = FakeTidal(signedIn = false)
     private val screen = createAndroidComposeRule<MainActivity>()
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
 
-    @After fun clean() { app.sessions.clearPkce(); fake.tokenError = null }
+    @After fun clean() {
+        app.sessions.clearPkce()
+        fake.tokenError = null
+    }
 
     @Test fun aSignInThatTidalRefusesIsWritten() {
         screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true) } }
         val since = System.currentTimeMillis()
         fake.tokenError = "invalid_grant"
         val login = screen.runOnIdle { model.beginBrowserLogin() }
-        screen.runOnIdle { model.completeBrowserLogin("tidal://login/auth?code=refused&state=${login.state}") }
+        screen.runOnIdle {
+            model.completeBrowserLogin("tidal://login/auth?code=refused&state=${login.state}")
+        }
         val line = detailOf(Fault.SIGN_IN_FAILED, app.faultLine(Fault.SIGN_IN_FAILED, since))
-        assertTrue("The line keeps the answer of TIDAL: $line", line.contains("HTTP 401") && line.contains("TIDAL refused the sign-in with invalid_grant"))
+        assertTrue(
+            "The line keeps the answer of TIDAL: $line",
+            line.contains("HTTP 401") &&
+                line.contains("TIDAL refused the sign-in with invalid_grant")
+        )
         assertFalse(model.state.value.signedIn)
     }
 }

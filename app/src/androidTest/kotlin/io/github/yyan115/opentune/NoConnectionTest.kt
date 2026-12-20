@@ -1,8 +1,11 @@
 package io.github.yyan115.opentune
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
@@ -24,7 +27,11 @@ class NoConnectionTest {
 
     private fun show(state: PlaybackState, themeId: String = "dark") {
         val position = mutableStateOf(0L)
-        compose.setContent { OpenTuneTheme(themeId) { MiniPlayer(state, position, onOpen = {}, onPlay = {}, onNext = {}) } }
+        compose.setContent {
+            OpenTuneTheme(themeId) {
+                MiniPlayer(state, position, onOpen = {}, onPlay = {}, onNext = {})
+            }
+        }
     }
 
     @Test fun aLostConnectionIsNamedInTheSmallPlayer() {
@@ -49,11 +56,30 @@ class NoConnectionTest {
     @Test fun theMessageCanBeReadInEveryTheme() {
         val theme = mutableStateOf(appThemes.first().id)
         val position = mutableStateOf(0L)
-        compose.setContent { OpenTuneTheme(theme.value) { MiniPlayer(PlaybackState(queue = listOf(track), error = "No connection", noConnection = true), position, onOpen = {}, onPlay = {}, onNext = {}) } }
+        compose.setContent {
+            OpenTuneTheme(theme.value) {
+                MiniPlayer(
+                    PlaybackState(
+                        queue = listOf(track),
+                        error = "No connection",
+                        noConnection = true
+                    ),
+                    position,
+                    onOpen = {
+                    },
+                    onPlay = {},
+                    onNext = {}
+                )
+            }
+        }
         for (item in appThemes) {
-            theme.value = item.id; compose.waitForIdle()
+            theme.value = item.id
+            compose.waitForIdle()
             val problems = Readability.problems(compose)
-            assertTrue("The small player is hard to read in ${item.id}: $problems", problems.isEmpty())
+            assertTrue(
+                "The small player is hard to read in ${item.id}: $problems",
+                problems.isEmpty()
+            )
         }
     }
 }

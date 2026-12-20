@@ -7,6 +7,11 @@ object ArtworkSize {
     private const val LARGE = "/1280x1280.jpg"
 
     /** The address of the larger copy of a TIDAL cover. Any other address, such as a file on the device, stays as it is. */
-    fun large(address: String?): String? =
-        if (address != null && address.startsWith(HOST) && address.endsWith(STANDARD)) address.removeSuffix(STANDARD) + LARGE else address
+    fun large(address: String?): String? = if (address != null && address.startsWith(HOST) &&
+        address.endsWith(STANDARD)
+    ) {
+        address.removeSuffix(STANDARD) + LARGE
+    } else {
+        address
+    }
 }

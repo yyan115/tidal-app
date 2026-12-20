@@ -26,13 +26,18 @@ import org.junit.runner.RunWith
 class BrowserSignInTest {
     private val fake = FakeTidal(signedIn = false)
     private val screen = createAndroidComposeRule<MainActivity>()
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
 
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
 
     @Before fun prepare() {
-        screen.runOnIdle { model.settings { it.copy(offline = false, welcomeDone = true, theme = "dark") } }
+        screen.runOnIdle {
+            model.settings { it.copy(offline = false, welcomeDone = true, theme = "dark") }
+        }
         app.sessions.clearPkce()
     }
 
@@ -52,33 +57,66 @@ class BrowserSignInTest {
         assertEquals("S256", url.queryParameter("code_challenge_method"))
         assertEquals("tidal://login/auth", url.queryParameter("redirect_uri"))
         assertEquals(login.state, url.queryParameter("state"))
-        assertNotNull("The app keeps the sign-in until the browser answers", app.sessions.pendingPkce())
+        assertNotNull(
+            "The app keeps the sign-in until the browser answers",
+            app.sessions.pendingPkce()
+        )
     }
 
     @Test fun anAnswerOfTheBrowserSignsTheListenerInAndLoadsTheLibrary() {
         fake.tracks.addAll(listOf(11, 12, 13))
         val login = screen.runOnIdle { model.beginBrowserLogin() }
-        screen.runOnIdle { model.completeBrowserLogin("tidal://login/auth?code=abc123&state=${login.state}") }
-        screen.waitUntil(30_000) { model.state.value.signedIn && model.state.value.favorites.size == 3 }
+        screen.runOnIdle {
+            model.completeBrowserLogin("tidal://login/auth?code=abc123&state=${login.state}")
+        }
+        screen.waitUntil(30_000) {
+            model.state.value.signedIn &&
+                model.state.value.favorites.size == 3
+        }
         val exchange = fake.forms.single { it.first == "/oauth/token" }.second
-        assertTrue("The code goes to TIDAL: $exchange", exchange.contains("code=abc123") && exchange.contains("grant_type=authorization_code"))
-        assertTrue("The proof of the first step goes with it", exchange.contains("code_verifier=") && !exchange.contains("code_verifier=&"))
+        assertTrue(
+            "The code goes to TIDAL: $exchange",
+            exchange.contains("code=abc123") && exchange.contains("grant_type=authorization_code")
+        )
+        assertTrue(
+            "The proof of the first step goes with it",
+            exchange.contains("code_verifier=") && !exchange.contains("code_verifier=&")
+        )
         assertNull("The sign-in is no longer pending", app.sessions.pendingPkce())
-        assertTrue("The library of the account was asked for", fake.log.any { it.contains("users/${fake.userId}/favorites/tracks") })
-        assertTrue("The permissions page follows the first sign-in", model.state.value.settings.setupPending || model.state.value.settings.setupShown)
+        assertTrue(
+            "The library of the account was asked for",
+            fake.log.any {
+                it.contains("users/${fake.userId}/favorites/tracks")
+            }
+        )
+        assertTrue(
+            "The permissions page follows the first sign-in",
+            model.state.value.settings.setupPending || model.state.value.settings.setupShown
+        )
     }
 
     @Test fun anAnswerOfAnotherSignInIsRefusedAndTheListenerStaysSignedOut() {
         screen.runOnIdle { model.beginBrowserLogin() }
-        screen.runOnIdle { model.completeBrowserLogin("tidal://login/auth?code=abc123&state=somebody-elses") }
+        screen.runOnIdle {
+            model.completeBrowserLogin("tidal://login/auth?code=abc123&state=somebody-elses")
+        }
         screen.waitUntil(30_000) { model.state.value.error != null }
         assertFalse(model.state.value.signedIn)
-        assertTrue("TIDAL was not asked for a token", fake.forms.none { it.first == "/oauth/token" })
+        assertTrue(
+            "TIDAL was not asked for a token",
+            fake.forms.none {
+                it.first == "/oauth/token"
+            }
+        )
     }
 
     @Test fun aListenerWhoDeclinedOnTheTidalPageStaysSignedOut() {
         val login = screen.runOnIdle { model.beginBrowserLogin() }
-        screen.runOnIdle { model.completeBrowserLogin("tidal://login/auth?error=access_denied&state=${login.state}") }
+        screen.runOnIdle {
+            model.completeBrowserLogin(
+                "tidal://login/auth?error=access_denied&state=${login.state}"
+            )
+        }
         screen.waitUntil(30_000) { model.state.value.error != null }
         assertFalse(model.state.value.signedIn)
         assertTrue(fake.forms.none { it.first == "/oauth/token" })
@@ -87,7 +125,9 @@ class BrowserSignInTest {
     @Test fun aCodeThatTidalRefusesLeavesTheListenerSignedOutWithAMessage() {
         fake.tokenError = "invalid_grant"
         val login = screen.runOnIdle { model.beginBrowserLogin() }
-        screen.runOnIdle { model.completeBrowserLogin("tidal://login/auth?code=old&state=${login.state}") }
+        screen.runOnIdle {
+            model.completeBrowserLogin("tidal://login/auth?code=old&state=${login.state}")
+        }
         screen.waitUntil(30_000) { model.state.value.error != null && !model.state.value.signingIn }
         assertFalse(model.state.value.signedIn)
         assertFalse(app.tidal.signedIn)

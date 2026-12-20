@@ -2,15 +2,28 @@ package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
-import io.github.yyan115.opentune.ui.*
-import androidx.compose.ui.unit.dp
+import io.github.yyan115.opentune.ui.AiGate
+import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.ListenScreen
+import io.github.yyan115.opentune.ui.LocalAiGate
+import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.OpenTuneTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -27,26 +40,59 @@ class HomeContinueCardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val card = "CONTINUE LISTENING"
 
-    private fun played(marked: Set<Int>) = (1..5).map { Track("home$it", "Home song $it", "Home artist", "Album", "album", ai = it in marked, localUri = "content://home/$it") }
+    private fun played(marked: Set<Int>) = (1..5).map {
+        Track(
+            "home$it",
+            "Home song $it",
+            "Home artist",
+            "Album",
+            "album",
+            ai =
+                it in marked,
+            localUri = "content://home/$it"
+        )
+    }
 
     private fun show(recent: List<Track>, aiAllowed: Boolean) {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         // Without a connection Home shows what is on the device, so the test needs no service.
-        val state = AppState(settings = Settings(welcomeDone = true, offline = true), recent = recent, local = recent)
-        compose.setContent { OpenTuneTheme("light") { CompositionLocalProvider(LocalAiGate provides AiGate(aiAllowed)) { ListenScreen(state, model, {}, {}, {}, {}, {}, {}) } } }
+        val state =
+            AppState(
+                settings = Settings(welcomeDone = true, offline = true),
+                recent = recent,
+                local = recent
+            )
+        compose.setContent {
+            OpenTuneTheme("light") {
+                CompositionLocalProvider(LocalAiGate provides AiGate(aiAllowed)) {
+                    ListenScreen(state, model, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
         compose.waitForIdle()
     }
 
-    private val screen = androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.DpSize(412.dp, 915.dp))
+    private val screen = androidx.compose.runtime.mutableStateOf(
+        androidx.compose.ui.unit.DpSize(412.dp, 915.dp)
+    )
 
     /** Shows Home once, at the size that [screen] holds. */
     private fun showHome() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val recent = played(marked = emptySet())
-        val state = AppState(settings = Settings(welcomeDone = true, offline = true), recent = recent, local = recent)
+        val state =
+            AppState(
+                settings = Settings(welcomeDone = true, offline = true),
+                recent = recent,
+                local = recent
+            )
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(screen.value)) {
-                OpenTuneTheme("light") { CompositionLocalProvider(LocalAiGate provides AiGate(true)) { ListenScreen(state, model, {}, {}, {}, {}, {}, {}) } }
+                OpenTuneTheme("light") {
+                    CompositionLocalProvider(LocalAiGate provides AiGate(true)) {
+                        ListenScreen(state, model, {}, {}, {}, {}, {}, {})
+                    }
+                }
             }
         }
     }
@@ -66,16 +112,30 @@ class HomeContinueCardTest {
     // Fixes: Continue listening cover filling the screen on tablets and foldables
     @Test fun onATabletOrAnOpenFoldableTheCoverLeavesRoomForTheRestOfHome() {
         showHome()
-        for ((width, height) in listOf(800 to 1280, 1280 to 800, 841 to 701, 673 to 841, 600 to 960)) {
+        for ((width, height) in listOf(
+            800 to 1280,
+            1280 to 800,
+            841 to 701,
+            673 to 841,
+            600 to 960
+        )) {
             val share = cover(width, height).second
-            assertTrue("At $width x $height dp the cover takes ${(share * 100).toInt()}% of the height", share <= 0.35f)
+            assertTrue(
+                "At $width x $height dp the cover takes ${(share * 100).toInt()}% of the height",
+                share <= 0.35f
+            )
         }
     }
 
     @Test fun onAPhoneHeldUprightTheCoverStillSpansTheScreen() {
         showHome()
         for ((width, height) in listOf(360 to 640, 412 to 915)) {
-            assertEquals("At $width x $height dp", (width - 48f) / width, cover(width, height).first, 0.01f)
+            assertEquals(
+                "At $width x $height dp",
+                (width - 48f) / width,
+                cover(width, height).first,
+                0.01f
+            )
         }
     }
 
@@ -93,7 +153,12 @@ class HomeContinueCardTest {
         compose.onAllNodesWithText("Home song 2").assertCountEquals(1)
         compose.onNodeWithText("Recently played").assertExists()
         compose.onAllNodesWithText("Home song 1").onFirst().assertExists()
-        assert(compose.onAllNodesWithTag("ai-blocked", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assert(
+            compose.onAllNodesWithTag(
+                "ai-blocked",
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().isNotEmpty()
+        )
     }
 
     @Test fun thereIsNoCardWhenEveryLastTrackIsMarkedAndTheListOfThemStays() {

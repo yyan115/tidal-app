@@ -15,13 +15,17 @@ class SourceDepthTest {
     private fun streamInfo(bits: Int, rate: Int = 96_000, channels: Int = 2): ByteArray {
         val info = ByteArray(34)
         // 20 bits sample rate, 3 bits channels - 1, 5 bits bits per sample - 1, then 36 bits for the number of samples.
-        val packed = (rate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or ((bits - 1).toLong() shl 36) or 1_000_000L
+        val packed =
+            (rate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or
+                ((bits - 1).toLong() shl 36) or
+                1_000_000L
         for (i in 0 until 8) info[10 + i] = ((packed shr (56 - 8 * i)) and 0xFF).toByte()
         return info
     }
 
     /** The marker, the header of the block and the block, as the FLAC reader and the MP4 reader of Media3 hand them over. */
-    private fun withMarker(info: ByteArray) = byteArrayOf(0x66, 0x4C, 0x61, 0x43, 0x00, 0x00, 0x00, 0x22) + info
+    private fun withMarker(info: ByteArray) =
+        byteArrayOf(0x66, 0x4C, 0x61, 0x43, 0x00, 0x00, 0x00, 0x22) + info
 
     @Test fun aFlacFileOf24BitsIsHighResolution() {
         val data = listOf(withMarker(streamInfo(24)))
@@ -37,47 +41,120 @@ class SourceDepthTest {
 
     @Test fun theSampleRateOfAFlacStreamInMp4ComesFromStreamInfoWhereTheContainerSaysZero() {
         // TIDAL sends 24-bit songs as FLAC in MP4, whose rate field holds at most 65,535, so 96 kHz arrives as 0.
-        assertEquals(96_000, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 0, listOf(withMarker(streamInfo(24, rate = 96_000)))))
-        assertEquals(192_000, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 0, listOf(streamInfo(24, rate = 192_000))))
-        assertEquals(44_100, SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 44_100, listOf(withMarker(streamInfo(16, rate = 44_100)))))
-        assertEquals("Without a STREAMINFO block the container's rate stands", 48_000, SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 48_000, emptyList()))
-        assertNull("A rate of 0 is never written as a rate", SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 0, emptyList()))
+        assertEquals(
+            96_000,
+            SourceDepth.sampleRate(
+                MimeTypes.AUDIO_FLAC,
+                0,
+                listOf(withMarker(streamInfo(24, rate = 96_000)))
+            )
+        )
+        assertEquals(
+            192_000,
+            SourceDepth.sampleRate(MimeTypes.AUDIO_FLAC, 0, listOf(streamInfo(24, rate = 192_000)))
+        )
+        assertEquals(
+            44_100,
+            SourceDepth.sampleRate(
+                MimeTypes.AUDIO_FLAC,
+                44_100,
+                listOf(withMarker(streamInfo(16, rate = 44_100)))
+            )
+        )
+        assertEquals(
+            "Without a STREAMINFO block the container's rate stands",
+            48_000,
+            SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 48_000, emptyList())
+        )
+        assertNull(
+            "A rate of 0 is never written as a rate",
+            SourceDepth.sampleRate(MimeTypes.AUDIO_AAC, 0, emptyList())
+        )
     }
 
     @Test fun theBlockWithoutTheMarkerIsReadToo() {
-        assertEquals(24, SourceDepth.bits(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, listOf(streamInfo(24))))
+        assertEquals(
+            24,
+            SourceDepth.bits(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, listOf(streamInfo(24)))
+        )
     }
 
     @Test fun everyDepthThatFlacAllowsIsRead() {
-        for (bits in listOf(8, 12, 16, 20, 24, 32)) assertEquals(bits, SourceDepth.bits(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, listOf(withMarker(streamInfo(bits)))))
+        for (bits in listOf(
+            8,
+            12,
+            16,
+            20,
+            24,
+            32
+        )) {
+            assertEquals(
+                bits,
+                SourceDepth.bits(
+                    MimeTypes.AUDIO_FLAC,
+                    C.ENCODING_INVALID,
+                    listOf(withMarker(streamInfo(bits)))
+                )
+            )
+        }
     }
 
     @Test fun rawSamplesAreReadFromTheirEncoding() {
         assertEquals(16, SourceDepth.bits(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT, emptyList()))
         assertEquals(24, SourceDepth.bits(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_24BIT, emptyList()))
         assertEquals(32, SourceDepth.bits(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_32BIT, emptyList()))
-        assertTrue(SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_FLOAT, emptyList()))
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT, emptyList()))
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_8BIT, emptyList()))
+        assertTrue(
+            SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_FLOAT, emptyList())
+        )
+        assertFalse(
+            SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_16BIT, emptyList())
+        )
+        assertFalse(
+            SourceDepth.isHighResolution(MimeTypes.AUDIO_RAW, C.ENCODING_PCM_8BIT, emptyList())
+        )
     }
 
     @Test fun anAlacFileIsReadFromItsCookie() {
-        val cookie = ByteArray(24); cookie[5] = 24
+        val cookie = ByteArray(24)
+        cookie[5] = 24
         assertEquals(24, SourceDepth.bits(MimeTypes.AUDIO_ALAC, C.ENCODING_INVALID, listOf(cookie)))
         cookie[5] = 16
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_ALAC, C.ENCODING_INVALID, listOf(cookie)))
+        assertFalse(
+            SourceDepth.isHighResolution(MimeTypes.AUDIO_ALAC, C.ENCODING_INVALID, listOf(cookie))
+        )
     }
 
     @Test fun lossyAndUnknownFormatsAreNeverHighResolution() {
-        for (mime in listOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS, MimeTypes.AUDIO_AC3, null)) {
+        for (mime in listOf(
+            MimeTypes.AUDIO_AAC,
+            MimeTypes.AUDIO_MPEG,
+            MimeTypes.AUDIO_OPUS,
+            MimeTypes.AUDIO_VORBIS,
+            MimeTypes.AUDIO_AC3,
+            null
+        )) {
             assertNull(mime, SourceDepth.bits(mime, C.ENCODING_INVALID, emptyList()))
             assertFalse(mime, SourceDepth.isHighResolution(mime, C.ENCODING_INVALID, emptyList()))
         }
     }
 
     @Test fun brokenStreamInformationIsNotHighResolution() {
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, emptyList()))
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, listOf(ByteArray(5))))
-        assertFalse(SourceDepth.isHighResolution(MimeTypes.AUDIO_ALAC, C.ENCODING_INVALID, listOf(ByteArray(3))))
+        assertFalse(
+            SourceDepth.isHighResolution(MimeTypes.AUDIO_FLAC, C.ENCODING_INVALID, emptyList())
+        )
+        assertFalse(
+            SourceDepth.isHighResolution(
+                MimeTypes.AUDIO_FLAC,
+                C.ENCODING_INVALID,
+                listOf(ByteArray(5))
+            )
+        )
+        assertFalse(
+            SourceDepth.isHighResolution(
+                MimeTypes.AUDIO_ALAC,
+                C.ENCODING_INVALID,
+                listOf(ByteArray(3))
+            )
+        )
     }
 }

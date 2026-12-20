@@ -7,19 +7,30 @@ import org.junit.Test
 
 class SpectrumSmootherTest {
     private val frame = 1f / 60f
-    private fun SpectrumSmoother.run(frames: Int, level: Float?) { val fresh = level?.let { FloatArray(count) { _ -> it } }; repeat(frames) { update(fresh, frame) } }
+    private fun SpectrumSmoother.run(frames: Int, level: Float?) {
+        val fresh = level?.let { FloatArray(count) { _ -> it } }
+        repeat(frames) { update(fresh, frame) }
+    }
 
     @Test fun aBarRisesToANewLevelWithinAFewFrames() {
         val smoother = SpectrumSmoother(4)
         smoother.run(3, 1f)
-        assertTrue("After 50 ms the bar is near the top, not yet at it: ${smoother.levels[0]}", smoother.levels[0] in .85f..1f)
+        assertTrue(
+            "After 50 ms the bar is near the top, not yet at it: ${smoother.levels[0]}",
+            smoother.levels[0] in .85f..1f
+        )
     }
 
     @Test fun aBarSinksSlowlyAfterTheMusicStops() {
         val smoother = SpectrumSmoother(4)
         smoother.run(30, 1f)
         smoother.run(13, null)
-        assertEquals("After about 220 ms a bar has lost about two thirds of its height", .37f, smoother.levels[0], .08f)
+        assertEquals(
+            "After about 220 ms a bar has lost about two thirds of its height",
+            .37f,
+            smoother.levels[0],
+            .08f
+        )
     }
 
     @Test fun aMarkerStaysAtThePeakForAMomentAndThenSinks() {
@@ -34,7 +45,13 @@ class SpectrumSmootherTest {
     @Test fun aMarkerNeverLiesBelowItsBar() {
         val smoother = SpectrumSmoother(4)
         val random = java.util.Random(3)
-        repeat(600) { smoother.update(FloatArray(4) { random.nextFloat() }, frame); for (i in 0 until 4) assertTrue(smoother.peaks[i] >= smoother.levels[i]) }
+        repeat(600) {
+            smoother.update(FloatArray(4) { random.nextFloat() }, frame)
+            for (i in 0 until
+                4) {
+                assertTrue(smoother.peaks[i] >= smoother.levels[i])
+            }
+        }
     }
 
     @Test fun everythingSinksToTheBottomAndThenTheSmootherIsIdle() {

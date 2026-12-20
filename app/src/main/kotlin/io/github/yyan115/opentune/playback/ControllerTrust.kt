@@ -16,5 +16,8 @@ package io.github.yyan115.opentune.playback
  * @param withNotificationAccess the apps that have notification access.
  * @param visibleAppsOfCaller the apps of the caller that this app can see, which is none for a hidden app.
  */
-internal fun isHiddenAppWithNotificationAccess(name: String, withNotificationAccess: Set<String>, visibleAppsOfCaller: List<String>): Boolean =
-    name in withNotificationAccess && visibleAppsOfCaller.isEmpty()
+internal fun isHiddenAppWithNotificationAccess(
+    name: String,
+    withNotificationAccess: Set<String>,
+    visibleAppsOfCaller: List<String>
+): Boolean = name in withNotificationAccess && visibleAppsOfCaller.isEmpty()

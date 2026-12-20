@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,7 +13,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /**
  * Keeps the fake TIDAL honest. The tests of the library run against a fake service whose answers are copies of real answers (the fixtures of the core module).
@@ -26,23 +26,41 @@ import java.io.File
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LiveContractTest {
-    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
+
     @get:Rule val account = LiveAccount.rule()
 
     private val http = OkHttpClient()
-    private val capture get() = InstrumentationRegistry.getArguments().getString("captureFixtures") == "true"
+    private val capture get() = InstrumentationRegistry.getArguments().getString(
+        "captureFixtures"
+    ) ==
+        "true"
     private val folder get() = File(app.getExternalFilesDir(null), "capture").apply { mkdirs() }
 
     private fun get(path: String): JSONObject {
         val session = requireNotNull(app.sessions.read())
-        val url = "https://api.tidal.com/v1/$path" + (if (path.contains("?")) "&" else "?") + "countryCode=${session.country}"
-        http.newCall(Request.Builder().url(url).header("Authorization", "Bearer ${session.accessToken}").build()).execute().use { response ->
+        val url =
+            "https://api.tidal.com/v1/$path" + (if (path.contains("?")) "&" else "?") +
+                "countryCode=${session.country}"
+        http.newCall(
+            Request.Builder().url(
+                url
+            ).header("Authorization", "Bearer ${session.accessToken}").build()
+        ).execute().use { response ->
             check(response.isSuccessful) { "TIDAL answered ${response.code} to $path" }
             return JSONObject(response.body.string())
         }
     }
 
-    private fun fixture(name: String) = JSONObject(InstrumentationRegistry.getInstrumentation().context.assets.open("live/$name").bufferedReader().use { it.readText() })
+    private fun fixture(name: String) = JSONObject(
+        InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "live/$name"
+        ).bufferedReader().use {
+            it.readText()
+        }
+    )
 
     /** The differences that break the fake: what the fixture has and the live answer lacks, and a field that changed kind. */
     private fun differences(name: String, live: JSONObject): Pair<List<String>, List<String>> {
@@ -52,33 +70,76 @@ class LiveContractTest {
 
     @Test fun theAnswersOfTidalHaveTheShapeOfTheFixtures() {
         val search = get("search?query=Norah%20Jones&types=TRACKS,ALBUMS,ARTISTS,PLAYLISTS&limit=4")
-        val artistId = search.getJSONObject("artists").getJSONArray("items").getJSONObject(0).get("id").toString()
-        val albumId = search.getJSONObject("albums").getJSONArray("items").getJSONObject(0).get("id").toString()
+        val artistId = search.getJSONObject(
+            "artists"
+        ).getJSONArray("items").getJSONObject(0).get("id").toString()
+        val albumId = search.getJSONObject(
+            "albums"
+        ).getJSONArray("items").getJSONObject(0).get("id").toString()
         val userId = requireNotNull(app.sessions.read()).userId
         val answers = linkedMapOf(
             "search.json" to search,
-            "artist.json" to runBlocking { app.tidal.pageJson("pages/artist", mapOf("artistId" to artistId)) },
-            "album.json" to runBlocking { app.tidal.pageJson("pages/album", mapOf("albumId" to albumId)) },
+            "artist.json" to
+                runBlocking { app.tidal.pageJson("pages/artist", mapOf("artistId" to artistId)) },
+            "album.json" to
+                runBlocking { app.tidal.pageJson("pages/album", mapOf("albumId" to albumId)) },
             "home.json" to runBlocking { app.tidal.pageJson("pages/home") },
-            "favorites.json" to get("users/$userId/favorites/tracks?limit=5&offset=0&order=DATE&orderDirection=DESC"),
+            "favorites.json" to
+                get(
+                    "users/$userId/favorites/tracks?limit=5&offset=0&order=DATE&orderDirection=DESC"
+                )
         )
         val broken = mutableListOf<String>()
         val added = mutableListOf<String>()
-        for ((name, live) in answers) differences(name, live).let { broken += it.first; added += it.second }
+        for ((name, live) in answers) {
+            differences(name, live).let {
+                broken += it.first
+                added +=
+                    it.second
+            }
+        }
         println("CONTRACT new fields (not a failure): ${added.take(40)}")
-        assertTrue("TIDAL changed its answers. Refresh the fixtures with scripts/refresh_fixtures.sh and look at the fake:\n" + broken.joinToString("\n"), broken.isEmpty())
+        assertTrue(
+            "TIDAL changed its answers. Refresh the fixtures with " +
+                "scripts/refresh_fixtures.sh and look at the fake:\n" +
+                broken.joinToString("\n"),
+            broken.isEmpty()
+        )
     }
 
     @Test fun theListsThatTheLookForChangesAsksForStillAnswerWithATotalAndTheItems() {
         val userId = requireNotNull(app.sessions.read()).userId
-        for (path in listOf("favorites/tracks?limit=1&order=DATE&orderDirection=DESC", "favorites/albums?limit=1", "favorites/artists?limit=1")) {
+        for (path in listOf(
+            "favorites/tracks?limit=1&order=DATE&orderDirection=DESC",
+            "favorites/albums?limit=1",
+            "favorites/artists?limit=1"
+        )) {
             val answer = get("users/$userId/$path")
-            assertTrue("$path has a total", answer.has("totalNumberOfItems") && answer.get("totalNumberOfItems") is Number)
-            assertTrue("$path has a list of items", answer.has("items") && answer.get("items") is JSONArray)
+            assertTrue(
+                "$path has a total",
+                answer.has("totalNumberOfItems") && answer.get("totalNumberOfItems") is Number
+            )
+            assertTrue(
+                "$path has a list of items",
+                answer.has("items") && answer.get("items") is JSONArray
+            )
         }
         val playlists = get("users/$userId/playlistsAndFavoritePlaylists?limit=1")
-        assertTrue("The playlists have a total and items", playlists.get("totalNumberOfItems") is Number && playlists.get("items") is JSONArray)
+        assertTrue(
+            "The playlists have a total and items",
+            playlists.get("totalNumberOfItems") is Number && playlists.get("items") is JSONArray
+        )
         val first = playlists.getJSONArray("items").optJSONObject(0)
-        if (first != null) assertTrue("A playlist names the time of its last change, which the look for changes reads", (first.optJSONObject("playlist") ?: first).has("lastUpdated"))
+        if (first !=
+            null
+        ) {
+            assertTrue(
+                "A playlist names the time of its last change, which the look for changes reads",
+                (
+                    first.optJSONObject("playlist")
+                        ?: first
+                    ).has("lastUpdated")
+            )
+        }
     }
 }

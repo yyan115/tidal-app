@@ -7,7 +7,10 @@ import org.junit.Test
 /** What is undone in the live account: what a test added is removed, what it removed is added again, and what was there stays. */
 class AccountRestoreRulesTest {
     @Test fun whatATestAddedIsRemovedAndWhatItRemovedComesBack() {
-        val changes = AccountRestore.changes(before = setOf("a", "b", "c"), now = setOf("b", "c", "x", "y"))
+        val changes = AccountRestore.changes(
+            before = setOf("a", "b", "c"),
+            now = setOf("b", "c", "x", "y")
+        )
         assertEquals(setOf("x", "y"), changes.remove)
         assertEquals(setOf("a"), changes.add)
     }

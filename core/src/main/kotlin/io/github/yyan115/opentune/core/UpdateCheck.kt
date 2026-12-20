@@ -14,8 +14,13 @@ object UpdateCheck {
     fun newest(json: String): ReleaseNotice? {
         val releases = JSONArray(json)
         return (0 until releases.length()).map(releases::getJSONObject)
-            .filter { !it.optBoolean("draft") && it.optString("tag_name").isNotBlank() && it.optString("html_url").isNotBlank() }
-            .map { ReleaseNotice(it.getString("tag_name").removePrefix("v"), it.getString("html_url")) }
+            .filter {
+                !it.optBoolean("draft") && it.optString("tag_name").isNotBlank() &&
+                    it.optString("html_url").isNotBlank()
+            }
+            .map {
+                ReleaseNotice(it.getString("tag_name").removePrefix("v"), it.getString("html_url"))
+            }
             .filter { parts(it.version) != null }
             .maxWithOrNull { a, b -> compare(parts(a.version)!!, parts(b.version)!!) }
     }
@@ -29,7 +34,10 @@ object UpdateCheck {
 
     /** The numbers of a version. A test version such as 0.7.1-rc1 has none, so it is never offered. */
     private fun parts(version: String): List<Int>? =
-        version.removePrefix("v").takeIf { '-' !in it && '+' !in it }?.split('.')?.map { it.toIntOrNull() ?: return null }?.takeIf { it.isNotEmpty() }
+        version.removePrefix("v").takeIf { '-' !in it && '+' !in it }?.split('.')?.map {
+            it.toIntOrNull()
+                ?: return null
+        }?.takeIf { it.isNotEmpty() }
 
     private fun compare(a: List<Int>, b: List<Int>): Int {
         for (i in 0 until maxOf(a.size, b.size)) {

@@ -24,9 +24,18 @@ dependencies {
 // The tests with generated input run here and on Android, which reads JSON and addresses with code of its own (see app/build.gradle.kts).
 sourceSets.test { kotlin.srcDir("src/brokenInput/kotlin") }
 tasks.test {
-    testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    testLogging {
+        events("failed", "skipped")
+        exceptionFormat =
+            org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
     // The run of the night sets these, and a result of other cases is no result for them.
-    inputs.property("generated", listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() })
+    inputs.property(
+        "generated",
+        listOf("GENERATED_SEED", "GENERATED_FACTOR").map {
+            System.getenv(it).orEmpty()
+        }
+    )
 }
 
 // Mutation testing: `./gradlew :core:pitest` changes the code in small ways, such as turning a comparison round or removing a call, and runs the tests on each change.
@@ -41,7 +50,8 @@ tasks.register<JavaExec>("pitest") {
     val changed = sourceSets.main.get().output.classesDirs
     val sources = files("src/main/kotlin")
     val report = layout.buildDirectory.dir("reports/pitest")
-    inputs.files(tested, changed, sources); outputs.dir(report)
+    inputs.files(tested, changed, sources)
+    outputs.dir(report)
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = pitest
     mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
@@ -63,7 +73,7 @@ tasks.register<JavaExec>("pitest") {
             "--timestampedReports" to "false",
             // Kotlin writes checks of its own into the code, and a change to them is not a fault of ours.
             "--excludedMethods" to "hashCode,equals,toString,copy,component*",
-            "--avoidCallsTo" to "kotlin.jvm.internal,kotlin.ranges,kotlin.collections",
+            "--avoidCallsTo" to "kotlin.jvm.internal,kotlin.ranges,kotlin.collections"
         ).map { (name, value) -> "$name=$value" }
     }
 }

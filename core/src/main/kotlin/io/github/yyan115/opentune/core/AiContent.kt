@@ -11,7 +11,8 @@ object AiContent {
     fun blocked(release: Release, allowed: Boolean): Boolean = !allowed && release.ai
 
     /** The tracks of [list] that may play, in their order. */
-    fun playable(list: List<Track>, allowed: Boolean): List<Track> = if (allowed) list else list.filterNot(Track::ai)
+    fun playable(list: List<Track>, allowed: Boolean): List<Track> =
+        if (allowed) list else list.filterNot(Track::ai)
 
     /**
      * Where a queue of the playable tracks of [list] starts when the track at [index] was chosen. A track that may not play gives its place to the

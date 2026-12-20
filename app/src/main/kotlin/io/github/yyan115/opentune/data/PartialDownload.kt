@@ -5,8 +5,8 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.PartInfo
 import io.github.yyan115.opentune.playback.AudioSources
-import org.json.JSONObject
 import java.io.File
+import org.json.JSONObject
 
 /**
  * What an interrupted download keeps for its next try, so that it goes on where it stopped: the part of the file that arrived for a song that TIDAL
@@ -20,6 +20,7 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
 
     /** The part of a file that arrived. */
     val part = File(directory, "$name.part")
+
     /** What the part belongs to: the quality that TIDAL sent and the length of the whole file. */
     private val partInfo = File(directory, "$name.part.json")
 
@@ -30,13 +31,18 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
         return PartInfo(json.getString("quality"), json.optLong("length", -1))
     }
 
-    fun describePart(info: PartInfo) =
-        partInfo.writeText(JSONObject().put("quality", info.quality).put("length", info.length).toString())
+    fun describePart(info: PartInfo) = partInfo.writeText(
+        JSONObject().put("quality", info.quality).put("length", info.length).toString()
+    )
 
-    fun dropPart() { part.delete(); partInfo.delete() }
+    fun dropPart() {
+        part.delete()
+        partInfo.delete()
+    }
 
     /** Whether the segments of an earlier try for [requested] quality are kept, with the description of their stream. */
-    fun hasSegments(requested: String): Boolean = app.sources.offlineFile(trackId).exists() && app.sources.requestedQuality(trackId) == requested
+    fun hasSegments(requested: String): Boolean = app.sources.offlineFile(trackId).exists() &&
+        app.sources.requestedQuality(trackId) == requested
 
     /** Removes the segments of an earlier try and the description of their stream. */
     fun dropSegments() {
@@ -44,19 +50,26 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
     }
 
     /** Removes everything that a try kept, and its percentage. */
-    fun drop() { dropPart(); dropSegments(); forgetProgress(app, trackId) }
+    fun drop() {
+        dropPart()
+        dropSegments()
+        forgetProgress(app, trackId)
+    }
 
     companion object {
-        private fun store(context: Context) = context.getSharedPreferences("download_progress", Context.MODE_PRIVATE)
+        private fun store(context: Context) =
+            context.getSharedPreferences("download_progress", Context.MODE_PRIVATE)
 
         /** The percentage that a download reached before it stopped, or 0. */
         fun progress(context: Context, trackId: String): Int = store(context).getInt(trackId, 0)
 
-        fun keepProgress(context: Context, trackId: String, percent: Int) = store(context).edit().putInt(trackId, percent).apply()
+        fun keepProgress(context: Context, trackId: String, percent: Int) =
+            store(context).edit().putInt(trackId, percent).apply()
 
         /** The songs whose download kept something for its next try. */
         fun kept(context: Context): Set<String> = store(context).all.keys.toSet()
 
-        fun forgetProgress(context: Context, trackId: String) = store(context).edit().remove(trackId).apply()
+        fun forgetProgress(context: Context, trackId: String) =
+            store(context).edit().remove(trackId).apply()
     }
 }

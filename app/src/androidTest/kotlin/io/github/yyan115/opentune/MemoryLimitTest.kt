@@ -10,6 +10,9 @@ import org.junit.runner.RunWith
 class MemoryLimitTest {
     @Test fun theTestsHaveTheMemoryOfAPhone() {
         val megabytes = Runtime.getRuntime().maxMemory() / (1024 * 1024)
-        assertTrue("The app may use $megabytes MB. A phone gives 192 MB or more,, so the emulator did not start with its memory setting. See scripts/prepare_emulator.sh.", megabytes >= 192)
+        assertTrue(
+            "The app may use $megabytes MB. A phone gives 192 MB or more,, so the emulator did not start with its memory setting. See scripts/prepare_emulator.sh.",
+            megabytes >= 192
+        )
     }
 }

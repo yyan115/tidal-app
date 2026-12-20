@@ -13,12 +13,13 @@ object FavoriteSync {
         active: () -> Boolean = { true },
         send: suspend (id: String, favorite: Boolean) -> Unit,
         sent: suspend (id: String, favorite: Boolean) -> Unit,
-        rejected: suspend (id: String, favorite: Boolean, answer: ServiceException) -> Unit,
+        rejected: suspend (id: String, favorite: Boolean, answer: ServiceException) -> Unit
     ) {
         for ((id, favorite) in changes) {
             if (!active()) return
-            try { send(id, favorite) }
-            catch (error: ServiceException) {
+            try {
+                send(id, favorite)
+            } catch (error: ServiceException) {
                 //noinspection SilentCatch: a refusal goes to rejected with the answer of the service, and the app writes it to its log
                 if (!error.refused) throw error
                 rejected(id, favorite, error)

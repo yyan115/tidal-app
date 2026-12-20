@@ -16,7 +16,10 @@ fun MediaItem.isAi(): Boolean = mediaMetadata.extras?.getBoolean(AI_EXTRA) == tr
 fun Player.removeAiItems() {
     var index = mediaItemCount - 1
     while (index >= 0) {
-        if (index >= mediaItemCount) { index = mediaItemCount - 1; continue }
+        if (index >= mediaItemCount) {
+            index = mediaItemCount - 1
+            continue
+        }
         if (getMediaItemAt(index).isAi()) removeMediaItem(index)
         index--
     }

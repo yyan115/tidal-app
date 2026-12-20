@@ -18,12 +18,16 @@ object StorageRoot {
 
 /** Saves a document, and the picker opens at the top of the storage. */
 class CreateDocumentAtRoot(mimeType: String) : ActivityResultContracts.CreateDocument(mimeType) {
-    override fun createIntent(context: Context, input: String): Intent =
-        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, StorageRoot.uri)
+    override fun createIntent(context: Context, input: String): Intent = super.createIntent(
+        context,
+        input
+    ).putExtra(DocumentsContract.EXTRA_INITIAL_URI, StorageRoot.uri)
 }
 
 /** Opens a document, and the picker opens at the top of the storage. */
 class OpenDocumentAtRoot : ActivityResultContracts.OpenDocument() {
-    override fun createIntent(context: Context, input: Array<String>): Intent =
-        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, StorageRoot.uri)
+    override fun createIntent(context: Context, input: Array<String>): Intent = super.createIntent(
+        context,
+        input
+    ).putExtra(DocumentsContract.EXTRA_INITIAL_URI, StorageRoot.uri)
 }

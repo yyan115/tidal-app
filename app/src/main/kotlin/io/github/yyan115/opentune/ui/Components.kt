@@ -1,28 +1,49 @@
 package io.github.yyan115.opentune.ui
 
-import io.github.yyan115.opentune.data.DebugLog
-import io.github.yyan115.opentune.data.logLine
-
-import androidx.compose.ui.text.style.TextIndent
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
-import io.github.yyan115.opentune.R
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -31,35 +52,47 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.ResolvedTextDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontFamily
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import coil3.request.crossfade
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.input.pointer.pointerInput
+import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AiContent
 import io.github.yyan115.opentune.core.ArtworkSize
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
-import kotlinx.coroutines.delay
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.logLine
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 val LocalOfflineMode = staticCompositionLocalOf { false }
 
@@ -84,7 +117,14 @@ fun Dp.wholeDp(): Dp = value.roundToInt().dp
  * and the larger copy is not requested again for that cover.
  */
 @Composable
-fun Artwork(uri: String?, description: String?, modifier: Modifier = Modifier, placeholderSeed: String? = null, large: Boolean = false, logAs: DebugLog.Song? = null) {
+fun Artwork(
+    uri: String?,
+    description: String?,
+    modifier: Modifier = Modifier,
+    placeholderSeed: String? = null,
+    large: Boolean = false,
+    logAs: DebugLog.Song? = null
+) {
     val context = LocalContext.current
     val requested = remember(uri) { android.os.SystemClock.elapsedRealtime() }
     val offline = LocalOfflineMode.current
@@ -95,32 +135,113 @@ fun Artwork(uri: String?, description: String?, modifier: Modifier = Modifier, p
     val address = if (large && !offline && !largeFailed) ArtworkSize.large(uri) else uri
     // The picture that is in memory for the address stands in while a load runs, so a cover drawn again at another size, as after a fold or a turn
     // of the phone, keeps its picture and never shows the empty tile.
-    val request = remember(address, offline, context, attempt) { ImageRequest.Builder(context).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
-        .crossfade(true).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
-        .listener(onError = { r, result ->
-            // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
-            if (address != uri && r.data == address) { largeFailed = true; attempt++ } else failures++
-            android.util.Log.w("OpenTune", "Cover ${r.data.toString().takeLast(36)} failed: ${result.throwable.javaClass.simpleName}")
-            // A list may hold many covers, so only the cover of the player goes into the log.
-            logAs?.let { song -> context.logLine(DebugLog.Category.PLAYER,
-                "player cover failed after ${android.os.SystemClock.elapsedRealtime() - requested} ms: ${result.throwable.javaClass.simpleName}", song) }
-        }, onSuccess = { _, result ->
+    val request =
+        remember(address, offline, context, attempt) {
+            ImageRequest.Builder(
+                context
+            ).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
+                .crossfade(
+                    true
+                ).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
+                .listener(onError = { r, result ->
+                    // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
+                    if (address != uri &&
+                        r.data == address
+                    ) {
+                        largeFailed = true
+                        attempt++
+                    } else {
+                        failures++
+                    }
+                    android.util.Log.w(
+                        "OpenTune",
+                        "Cover ${r.data.toString().takeLast(
+                            36
+                        )} failed: ${result.throwable.javaClass.simpleName}"
+                    )
+                    // A list may hold many covers, so only the cover of the player goes into the log.
+                    logAs?.let { song ->
+                        context.logLine(
+                            DebugLog.Category.PLAYER,
+                            "player cover failed after ${android.os.SystemClock.elapsedRealtime() - requested} ms: ${result.throwable.javaClass.simpleName}",
+                            song
+                        )
+                    }
+                }, onSuccess = { _, result ->
+                    failures = 0
+                    // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
+                    logAs?.let { song ->
+                        context.logLine(
+                            DebugLog.Category.PLAYER,
+                            "player cover from ${result.dataSource.name.lowercase().replace(
+                                '_',
+                                ' '
+                            )} after ${android.os.SystemClock.elapsedRealtime() - requested} ms",
+                            song
+                        )
+                    }
+                }).build()
+        }
+    LaunchedEffect(epoch) {
+        if (failures > 0) {
             failures = 0
-            // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
-            logAs?.let { song -> context.logLine(DebugLog.Category.PLAYER,
-                "player cover from ${result.dataSource.name.lowercase().replace('_', ' ')} after ${android.os.SystemClock.elapsedRealtime() - requested} ms", song) }
-        }).build() }
-    LaunchedEffect(epoch) { if (failures > 0) { failures = 0; attempt++ } }
+            attempt++
+        }
+    }
     LaunchedEffect(failures) {
         val failed = failures
-        if (failed in 1..ArtworkRetryDelays.size && !offline) { delay(ArtworkRetryDelays[failed - 1]); attempt++ }
+        if (failed in 1..ArtworkRetryDelays.size &&
+            !offline
+        ) {
+            delay(ArtworkRetryDelays[failed - 1])
+            attempt++
+        }
     }
     // The cover has its description whether or not a picture was loaded, so that a control that is made of a cover has a name.
-    Box(modifier.clip(MaterialTheme.shapes.small).background(placeholderBrush(placeholderSeed)).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier), contentAlignment = Alignment.Center) {
-        if (placeholderSeed != null) Icon(OpenTuneIcons.MusicNote, null, Modifier.fillMaxSize(.34f), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
-        else Icon(OpenTuneIcons.Album, null, Modifier.fillMaxSize(.32f), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f))
+    Box(
+        modifier.clip(
+            MaterialTheme.shapes.small
+        ).background(placeholderBrush(placeholderSeed)).then(
+            if (description !=
+                null
+            ) {
+                Modifier.semantics { contentDescription = description }
+            } else {
+                Modifier
+            }
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (placeholderSeed !=
+            null
+        ) {
+            Icon(
+                OpenTuneIcons.MusicNote,
+                null,
+                Modifier.fillMaxSize(.34f),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f)
+            )
+        } else {
+            Icon(
+                OpenTuneIcons.Album,
+                null,
+                Modifier.fillMaxSize(.32f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f)
+            )
+        }
         // A new key makes a new image painter, which loads again. A changed request alone does not always restart a load.
-        if (uri != null) key(attempt) { AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        if (uri !=
+            null
+        ) {
+            key(attempt) {
+                AsyncImage(
+                    request,
+                    null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+        }
     }
 }
 
@@ -132,14 +253,46 @@ private fun placeholderBrush(seed: String?): Brush {
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
     val hue = ((seed.lowercase().hashCode() % 360) + 360) % 360
     val value = if (dark) .34f else .88f
-    return Brush.linearGradient(listOf(Color.hsv(hue.toFloat(), if (dark) .38f else .22f, value), Color.hsv(((hue + 48) % 360).toFloat(), if (dark) .5f else .3f, if (dark) .22f else .78f)))
+    return Brush.linearGradient(
+        listOf(
+            Color.hsv(hue.toFloat(), if (dark) .38f else .22f, value),
+            Color.hsv(
+                (
+                    (
+                        hue +
+                            48
+                        ) %
+                        360
+                    ).toFloat(),
+                if (dark) .5f else .3f,
+                if (dark) .22f else .78f
+            )
+        )
+    )
 }
 
 /** The cover of a track. A file without a picture gets a coloured tile with a note, which tells it from a TIDAL track whose cover is still loading. */
 @Composable
-fun TrackArtwork(track: Track, description: String?, modifier: Modifier = Modifier, large: Boolean = false, logged: Boolean = false) =
-    Artwork(track.artwork, description, modifier, if (track.isFile && track.artwork == null) track.album.ifBlank { track.artist.ifBlank { track.title } } else null, large,
-        if (logged) DebugLog.song(track) else null)
+fun TrackArtwork(
+    track: Track,
+    description: String?,
+    modifier: Modifier = Modifier,
+    large: Boolean = false,
+    logged: Boolean = false
+) = Artwork(
+    track.artwork,
+    description,
+    modifier,
+    if (track.isFile &&
+        track.artwork == null
+    ) {
+        track.album.ifBlank { track.artist.ifBlank { track.title } }
+    } else {
+        null
+    },
+    large,
+    if (logged) DebugLog.song(track) else null
+)
 
 private val TagPadding = 4.dp
 private val TagGap = 5.dp
@@ -147,23 +300,43 @@ private val TagGap = 5.dp
 /** A small outlined tag, such as the mark of a local file before its artist. */
 @Composable
 private fun Tag(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(3.dp)).padding(horizontal = TagPadding, vertical = 1.dp),
-        fontFamily = AppFonts.body, fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        modifier.border(
+            1.dp,
+            MaterialTheme.colorScheme.outline,
+            RoundedCornerShape(3.dp)
+        ).padding(horizontal = TagPadding, vertical = 1.dp),
+        fontFamily = AppFonts.body,
+        fontSize = 9.sp,
+        lineHeight = 12.sp,
+        letterSpacing = 1.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /** Marks a file that the listener added from the device. A TIDAL track carries no mark, because TIDAL is what the app is for. */
 @Composable
-fun LocalBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_local).uppercase(), modifier)
+fun LocalBadge(modifier: Modifier = Modifier) =
+    Tag(stringResource(R.string.label_local).uppercase(), modifier)
 
 /** Marks a track or an album that TIDAL marks as AI-generated. The tag shows whether or not the listener allows AI content. */
 @Composable
-fun AiBadge(modifier: Modifier = Modifier) = Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
+fun AiBadge(modifier: Modifier = Modifier) =
+    Tag(stringResource(R.string.label_ai), modifier.testTag("ai-tag"))
 
 /** Marks a track or an album that TIDAL marks as explicit. A screen reader says the word in full. */
 @Composable
 fun ExplicitBadge(modifier: Modifier = Modifier) {
     val spoken = stringResource(R.string.label_explicit)
-    Tag(stringResource(R.string.label_explicit_mark), modifier.testTag("explicit-tag").semantics { contentDescription = spoken })
+    Tag(
+        stringResource(R.string.label_explicit_mark),
+        modifier.testTag("explicit-tag").semantics {
+            contentDescription =
+                spoken
+        }
+    )
 }
 
 /**
@@ -171,10 +344,28 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
  * starts after the tags and continues under them. A title without a tag is a plain text, laid out as any title.
  */
 @Composable
-fun TaggedTitle(text: String, explicit: Boolean, ai: Boolean, style: TextStyle, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
-    fontWeight: FontWeight? = null, maxLines: Int = Int.MAX_VALUE, textAlign: TextAlign? = null) {
+fun TaggedTitle(
+    text: String,
+    explicit: Boolean,
+    ai: Boolean,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    textAlign: TextAlign? = null
+) {
     if (!explicit && !ai) {
-        Text(text, modifier, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = TextOverflow.Ellipsis, textAlign = textAlign, style = style)
+        Text(
+            text,
+            modifier,
+            color = color,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = textAlign,
+            style = style
+        )
         return
     }
     // The lines of the title are measured here as well, so the tags are placed by them in the same pass and nothing moves afterwards.
@@ -182,38 +373,89 @@ fun TaggedTitle(text: String, explicit: Boolean, ai: Boolean, style: TextStyle, 
     val measured = style.copy(fontWeight = fontWeight ?: style.fontWeight)
     SubcomposeLayout(modifier) { constraints ->
         val marks = subcompose("marks") {
-            Row(horizontalArrangement = Arrangement.spacedBy(TagGap)) { if (explicit) ExplicitBadge(); if (ai) AiBadge() }
+            Row(horizontalArrangement = Arrangement.spacedBy(TagGap)) {
+                if (explicit) ExplicitBadge()
+                if (ai) AiBadge()
+            }
         }.single().measure(Constraints())
         val room = marks.width + TagGap.roundToPx()
         val limit = constraints.maxWidth
         val firstWord = measurer.measure(text.trim().substringBefore(' '), measured).size.width
         // A first word that has no room beside the tags would be broken in two, so the tags then take a line of their own.
-        val above = maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit && firstWord <= limit
+        val above =
+            maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit &&
+                firstWord <= limit
         // One line stands beside the tags. More lines indent only the first one. In a layout from the right to the left, Android does not keep the
         // indent on the side of the tags for words of the other direction, so the whole title stands beside them there.
         val beside = !above && (maxLines == 1 || layoutDirection == LayoutDirection.Rtl)
         val indented = !beside && !above
-        val shown = if (indented) style.copy(textIndent = TextIndent(firstLine = room.toSp())) else style
+        val shown = if (indented) {
+            style.copy(
+                textIndent = TextIndent(firstLine = room.toSp())
+            )
+        } else {
+            style
+        }
         val lines = if (above) maxLines - 1 else maxLines
         val titleConstraints = when {
-            beside -> Constraints(maxWidth = if (constraints.hasBoundedWidth) (limit - room).coerceAtLeast(0) else Constraints.Infinity)
+            beside -> Constraints(
+                maxWidth = if (constraints.hasBoundedWidth) {
+                    (limit - room).coerceAtLeast(0)
+                } else {
+                    Constraints.Infinity
+                }
+            )
+
             constraints.hasBoundedWidth -> Constraints(minWidth = limit, maxWidth = limit)
+
             else -> Constraints()
         }
         val title = subcompose("title") {
-            Text(text, color = color, fontWeight = fontWeight, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = textAlign, style = shown)
+            Text(
+                text,
+                color = color,
+                fontWeight = fontWeight,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = textAlign,
+                style = shown
+            )
         }.single().measure(titleConstraints)
-        val layout = measurer.measure(text, shown.copy(fontWeight = fontWeight ?: style.fontWeight), overflow = TextOverflow.Ellipsis, maxLines = lines, constraints = titleConstraints)
+        val layout = measurer.measure(
+            text,
+            shown.copy(fontWeight = fontWeight ?: style.fontWeight),
+            overflow = TextOverflow.Ellipsis,
+            maxLines = lines,
+            constraints = titleConstraints
+        )
         // In text that is read from the right to the left, the tags stand at its right end, which is where it starts.
         val leftward = layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl
         val block = if (beside) room + title.width else maxOf(title.width, marks.width)
         val width = maxOf(constraints.minWidth, block)
         val titleTop = if (above) marks.height + TagGap.roundToPx() / 2 else 0
-        val markTop = if (above) 0 else ((layout.getLineTop(0) + layout.getLineBottom(0)) / 2f - marks.height / 2f).roundToInt().coerceAtLeast(0)
+        val markTop = if (above) {
+            0
+        } else {
+            (
+                (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f -
+                    marks.height / 2f
+                ).roundToInt().coerceAtLeast(0)
+        }
         layout(width, maxOf(titleTop + title.height, markTop + marks.height)) {
             val start = if (layoutDirection == LayoutDirection.Rtl) width - block else 0
             title.place(start + if (beside && !leftward) room else 0, titleTop)
-            marks.place(start + if (!leftward) 0 else if (beside) title.width + TagGap.roundToPx() else block - marks.width, markTop)
+            marks.place(
+                start +
+                    if (!leftward) {
+                        0
+                    } else if (beside) {
+                        title.width + TagGap.roundToPx()
+                    } else {
+                        block -
+                            marks.width
+                    },
+                markTop
+            )
         }
     }
 }
@@ -233,8 +475,14 @@ const val BLOCKED_ALPHA = 0.38f
  * Marks a track or a release that may not play as not available, for a screen reader and for the tests, and gives the reason as its state.
  * What is not available is drawn dimmed on purpose, as a disabled control is.
  */
-fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier =
-    if (blocked) testTag("ai-blocked").semantics { disabled(); stateDescription = reason } else this
+fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier = if (blocked) {
+    testTag("ai-blocked").semantics {
+        disabled()
+        stateDescription = reason
+    }
+} else {
+    this
+}
 
 /** What a tap on a release does, and whether the release is not available, with the reason. */
 class ReleaseAccess(val onClick: () -> Unit, val blocked: Boolean, val reason: String)
@@ -247,21 +495,46 @@ class ReleaseAccess(val onClick: () -> Unit, val blocked: Boolean, val reason: S
 fun accessTo(release: Release, onClick: () -> Unit): ReleaseAccess {
     val gate = LocalAiGate.current
     val blocked = AiContent.blocked(release, gate.allowed)
-    return ReleaseAccess(if (blocked) gate.onBlocked else onClick, blocked, stringResource(R.string.notify_ai_off))
+    return ReleaseAccess(
+        if (blocked) gate.onBlocked else onClick,
+        blocked,
+        stringResource(R.string.notify_ai_off)
+    )
 }
 
 /** Makes a card or a row of a release respond to a tap, and greys it out when it is not available. */
-fun Modifier.opens(access: ReleaseAccess): Modifier =
-    clickable(onClick = access.onClick).notAvailableIf(access.blocked, access.reason).then(if (access.blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier)
+fun Modifier.opens(access: ReleaseAccess): Modifier = clickable(
+    onClick = access.onClick
+).notAvailableIf(
+    access.blocked,
+    access.reason
+).then(if (access.blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier)
 
 /** The title of a section, with an action on its right. [arrow] is true when the action opens a page, and false when it does something where it stands. */
 @Composable
-fun SectionTitle(title: String, action: String? = null, arrow: Boolean = false, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun SectionTitle(
+    title: String,
+    action: String? = null,
+    arrow: Boolean = false,
+    onAction: () -> Unit = {}
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(title, Modifier.weight(1f), style = AppFonts.title(27, 32))
-        if (action != null) TextButton(onClick = onAction) {
-            Text(action, style = MaterialTheme.typography.labelMedium)
-            if (arrow) { Spacer(Modifier.width(7.dp)); Icon(OpenTuneIcons.ArrowForward, null, Modifier.size(16.dp).testTag("section-arrow")) }
+        if (action != null) {
+            TextButton(onClick = onAction) {
+                Text(action, style = MaterialTheme.typography.labelMedium)
+                if (arrow) {
+                    Spacer(Modifier.width(7.dp))
+                    Icon(
+                        OpenTuneIcons.ArrowForward,
+                        null,
+                        Modifier.size(16.dp).testTag("section-arrow")
+                    )
+                }
+            }
         }
     }
 }
@@ -279,26 +552,75 @@ fun LazyItemScope.CenteredInFreeSpace(fraction: Float, content: @Composable () -
 }
 
 @Composable
-fun EmptyState(icon: ImageVector, title: String, description: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Icon(icon, null, Modifier.padding(24.dp).size(34.dp), tint = MaterialTheme.colorScheme.primary)
+fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    action: String? = null,
+    onAction: () -> Unit = {}
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Icon(
+                icon,
+                null,
+                Modifier.padding(24.dp).size(34.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
         }
-        Text(title, Modifier.padding(top = 24.dp), style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(description, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (action != null) TuneTonalButton(onClick = onAction, modifier = Modifier.padding(top = 24.dp)) { Text(action) }
+        Text(
+            title,
+            Modifier.padding(top = 24.dp),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Text(
+            description,
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        if (action !=
+            null
+        ) {
+            TuneTonalButton(onClick = onAction, modifier = Modifier.padding(top = 24.dp)) {
+                Text(action)
+            }
+        }
     }
 }
 
 @Composable
 fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.errorContainer) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer
+    ) {
         Column(Modifier.padding(16.dp)) {
-            Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
-            if (onRetry != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry), color = MaterialTheme.colorScheme.onErrorContainer) }
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (onRetry !=
+                null
+            ) {
+                TextButton(onClick = onRetry) {
+                    Text(
+                        stringResource(R.string.action_retry),
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
         }
     }
 }
@@ -309,36 +631,116 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
  * [swipeToQueue] is false or the app gives no queue action.
  */
 @Composable
-fun TrackRow(track: Track, playing: Boolean = false, onPlay: () -> Unit, onMenu: () -> Unit, index: Int? = null, cover: Boolean = index == null, swipeToQueue: Boolean = true) {
+fun TrackRow(
+    track: Track,
+    playing: Boolean = false,
+    onPlay: () -> Unit,
+    onMenu: () -> Unit,
+    index: Int? = null,
+    cover: Boolean = index ==
+        null,
+    swipeToQueue: Boolean = true
+) {
     // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its menu stays, because saving and sharing still work.
     val gate = LocalAiGate.current
-    if (AiContent.blocked(track, gate.allowed)) { TrackRowContent(track, false, gate.onBlocked, onMenu, index, cover, blocked = true); return }
+    if (AiContent.blocked(track, gate.allowed)) {
+        TrackRowContent(track, false, gate.onBlocked, onMenu, index, cover, blocked = true)
+        return
+    }
     val queue = LocalQueueTrack.current
-    if (!swipeToQueue || queue == null) { TrackRowContent(track, playing, onPlay, onMenu, index, cover); return }
-    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = { queue(track, false) }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, cover) }
+    if (!swipeToQueue ||
+        queue == null
+    ) {
+        TrackRowContent(track, playing, onPlay, onMenu, index, cover)
+        return
+    }
+    SwipeToQueueBox(onPlayNext = {
+        queue(track, true)
+    }, onAddToQueue = {
+        queue(track, false)
+    }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, cover) }
 }
 
 @Composable
-private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, index: Int?, cover: Boolean, blocked: Boolean = false) {
+private fun TrackRowContent(
+    track: Track,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onMenu: () -> Unit,
+    index: Int?,
+    cover: Boolean,
+    blocked: Boolean = false
+) {
     // The menu button keeps its full strength, because it still works.
     val grey = if (blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier
-    Row(Modifier.fillMaxWidth().clickable(onClick = onPlay).notAvailableIf(blocked, stringResource(R.string.notify_ai_off)).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (index != null) Text("%02d".format(index + 1), grey.widthIn(min = 32.dp), fontFamily = AppFonts.mono, fontSize = 10.sp,
-            color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(
+        Modifier.fillMaxWidth().clickable(
+            onClick = onPlay
+        ).notAvailableIf(
+            blocked,
+            stringResource(R.string.notify_ai_off)
+        ).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (index !=
+            null
+        ) {
+            Text(
+                "%02d".format(index + 1),
+                grey.widthIn(min = 32.dp),
+                fontFamily = AppFonts.mono,
+                fontSize = 10.sp,
+                color = if (playing) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
         if (cover) TrackArtwork(track, null, grey.size(48.dp).testTag("track-artwork"))
         Column(grey.weight(1f).padding(horizontal = 14.dp)) {
-            TaggedTitle(track.title, track.explicit, track.ai, MaterialTheme.typography.bodyMedium, maxLines = 1,
+            TaggedTitle(
+                track.title,
+                track.explicit,
+                track.ai,
+                MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
                 fontWeight = if (playing) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                color = if (playing) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+            )
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (track.isFile) LocalBadge(Modifier.padding(end = 6.dp))
-                else if (track.onDevice) Icon(OpenTuneIcons.DownloadDone, stringResource(R.string.track_available_offline), Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(track.artist, fontFamily = AppFonts.body, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (track.isFile) {
+                    LocalBadge(Modifier.padding(end = 6.dp))
+                } else if (track.onDevice) {
+                    Icon(
+                        OpenTuneIcons.DownloadDone,
+                        stringResource(R.string.track_available_offline),
+                        Modifier.padding(end = 4.dp).size(13.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    track.artist,
+                    fontFamily = AppFonts.body,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
-        IconButton(onClick = onMenu) { Icon(OpenTuneIcons.MoreVert, stringResource(R.string.track_options, track.title), Modifier.size(20.dp)) }
+        IconButton(onClick = onMenu) {
+            Icon(
+                OpenTuneIcons.MoreVert,
+                stringResource(R.string.track_options, track.title),
+                Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -347,13 +749,35 @@ private fun TrackRowContent(track: Track, playing: Boolean, onPlay: () -> Unit, 
  * the same place and the same look on an album, a playlist, a mix, an artist, the saved tracks and the tracks of the device.
  */
 @Composable
-fun TrackListActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    shuffleLabel: String = stringResource(R.string.album_shuffle), trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        TuneButton(onClick = onPlay, modifier = Modifier.weight(1f).testTag("play-all"), enabled = enabled) {
-            Icon(OpenTuneIcons.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.action_play))
+fun TrackListActions(
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shuffleLabel: String = stringResource(R.string.album_shuffle),
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TuneButton(
+            onClick = onPlay,
+            modifier = Modifier.weight(1f).testTag("play-all"),
+            enabled = enabled
+        ) {
+            Icon(OpenTuneIcons.PlayArrow, null)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.action_play))
         }
-        TuneTonalButton(onClick = onShuffle, modifier = Modifier.testTag("shuffle-all"), enabled = enabled) { Icon(OpenTuneIcons.Shuffle, shuffleLabel) }
+        TuneTonalButton(
+            onClick = onShuffle,
+            modifier = Modifier.testTag("shuffle-all"),
+            enabled = enabled
+        ) {
+            Icon(OpenTuneIcons.Shuffle, shuffleLabel)
+        }
         trailing()
     }
 }
@@ -364,19 +788,48 @@ fun TrackListActions(onPlay: () -> Unit, onShuffle: () -> Unit, modifier: Modifi
  * dimmed, so nothing appears or moves when the list arrives.
  */
 @Composable
-fun TrackListTitle(count: Int, onShuffle: () -> Unit, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(pluralStringResource(R.plurals.track_count, count, count), Modifier.weight(1f).testTag("track-count"), style = AppFonts.title(27, 32))
-        TitleAction(OpenTuneIcons.Shuffle, stringResource(R.string.album_shuffle), onShuffle, Modifier.testTag("shuffle-all"), enabled = count > 1)
+fun TrackListTitle(
+    count: Int,
+    onShuffle: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            pluralStringResource(R.plurals.track_count, count, count),
+            Modifier.weight(1f).testTag("track-count"),
+            style = AppFonts.title(27, 32)
+        )
+        TitleAction(
+            OpenTuneIcons.Shuffle,
+            stringResource(R.string.album_shuffle),
+            onShuffle,
+            Modifier.testTag("shuffle-all"),
+            enabled =
+                count > 1
+        )
         trailing()
     }
 }
 
 /** An action on the title of a list, as an icon of the size of the menu button of a row and in the colour of an action. */
 @Composable
-fun TitleAction(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun TitleAction(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
     IconButton(onClick = onClick, modifier = modifier, enabled = enabled) {
-        Icon(icon, description, Modifier.size(20.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+        Icon(
+            icon,
+            description,
+            Modifier.size(20.dp),
+            tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current
+        )
     }
 }
 
@@ -384,10 +837,28 @@ fun TitleAction(icon: ImageVector, description: String, onClick: () -> Unit, mod
 fun ReleaseCard(release: Release, onClick: () -> Unit) {
     Column(Modifier.width(152.dp).opens(accessTo(release, onClick)).padding(4.dp)) {
         Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
-        TaggedTitle(release.title, release.explicit, release.ai, LocalTextStyle.current.merge(TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)),
-            Modifier.padding(top = 10.dp), maxLines = 2)
-        Text(release.artist.ifBlank { release.subtitle }, Modifier.padding(top = 3.dp), fontFamily = AppFonts.body, fontSize = 10.sp, lineHeight = 15.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TaggedTitle(
+            release.title,
+            release.explicit,
+            release.ai,
+            LocalTextStyle.current.merge(
+                TextStyle(fontFamily = AppFonts.body, fontSize = 12.sp, lineHeight = 17.sp)
+            ),
+            Modifier.padding(top = 10.dp),
+            maxLines = 2
+        )
+        Text(
+            release.artist.ifBlank {
+                release.subtitle
+            },
+            Modifier.padding(top = 3.dp),
+            fontFamily = AppFonts.body,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -396,16 +867,59 @@ fun ReleaseCard(release: Release, onClick: () -> Unit) {
  * title. A tap still reaches [onClick], which offers what would make the setting usable.
  */
 @Composable
-fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, unavailable: String? = null) {
+fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    unavailable: String? = null
+) {
     val grey = if (unavailable != null) Modifier.alpha(BLOCKED_ALPHA) else Modifier
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .then(if (unavailable != null) Modifier.semantics { disabled(); stateDescription = unavailable } else Modifier)
-        .padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, grey.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
+    Row(
+        Modifier.fillMaxWidth().then(
+            if (onClick !=
+                null
+            ) {
+                Modifier.clickable(onClick = onClick)
+            } else {
+                Modifier
+            }
+        )
+            .then(
+                if (unavailable !=
+                    null
+                ) {
+                    Modifier.semantics {
+                        disabled()
+                        stateDescription = unavailable
+                    }
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            null,
+            grey.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f)
+        )
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
             Text(title, grey, style = MaterialTheme.typography.bodyMedium)
             val line = unavailable ?: subtitle
-            if (line != null) Text(line, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (line !=
+                null
+            ) {
+                Text(
+                    line,
+                    Modifier.padding(top = 3.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         trailing?.invoke()
     }
@@ -413,45 +927,124 @@ fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null, onCli
 
 /** A setting that is switched on or off. The whole row responds to a tap, not only the switch. */
 @Composable
-fun SwitchRow(icon: ImageVector, title: String, checked: Boolean, onChange: (Boolean) -> Unit, subtitle: String? = null) {
-    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f))
+fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    subtitle: String? = null
+) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(
+            checked,
+            role = Role.Switch,
+            onValueChange = onChange
+        ).padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            null,
+            Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = .8f)
+        )
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle != null) Text(subtitle, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subtitle !=
+                null
+            ) {
+                Text(
+                    subtitle,
+                    Modifier.padding(top = 3.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Switch(checked, null)
     }
 }
 
 @Composable
-fun UpperLabel(text: String, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.TextUnit = 10.sp) {
-    Text(text.uppercase(), modifier, fontFamily = AppFonts.body, fontSize = size, lineHeight = size * 1.6f,
-        letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun UpperLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.TextUnit = 10.sp
+) {
+    Text(
+        text.uppercase(),
+        modifier,
+        fontFamily = AppFonts.body,
+        fontSize = size,
+        lineHeight =
+            size * 1.6f,
+        letterSpacing = 1.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
-fun TuneButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    androidx.compose.material3.Button(onClick, modifier, enabled, shape = RoundedCornerShape(6.dp),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp), content = content)
+fun TuneButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    androidx.compose.material3.Button(
+        onClick,
+        modifier,
+        enabled,
+        shape = RoundedCornerShape(6.dp),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 13.dp),
+        content = content
+    )
 }
 
 @Composable
-fun TuneTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    FilledTonalButton(onClick, modifier, enabled, shape = RoundedCornerShape(6.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp), content = content)
+fun TuneTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    FilledTonalButton(
+        onClick,
+        modifier,
+        enabled,
+        shape = RoundedCornerShape(6.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
+        content = content
+    )
 }
 
 @Composable
-fun TuneOutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 13.dp), content: @Composable RowScope.() -> Unit) {
-    OutlinedButton(onClick, modifier, enabled, shape = RoundedCornerShape(6.dp), contentPadding = contentPadding, content = content)
+fun TuneOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    OutlinedButton(
+        onClick,
+        modifier,
+        enabled,
+        shape = RoundedCornerShape(6.dp),
+        contentPadding = contentPadding,
+        content = content
+    )
 }
 
-/** A spinner in the centre of the screen that covers it while the sign-in finishes. */
+// A spinner in the centre of the screen that covers it while the sign-in finishes.
+
 /** The one spinner of the app. It has a name for a screen reader, so a button that shows only a spinner while it works still has one. */
 @Composable
-fun Spinner(modifier: Modifier = Modifier, color: Color = ProgressIndicatorDefaults.circularColor, strokeWidth: Dp = ProgressIndicatorDefaults.CircularStrokeWidth) {
+fun Spinner(
+    modifier: Modifier = Modifier,
+    color: Color = ProgressIndicatorDefaults.circularColor,
+    strokeWidth: Dp = ProgressIndicatorDefaults.CircularStrokeWidth
+) {
     val name = stringResource(R.string.loading)
     CircularProgressIndicator(modifier.semantics { contentDescription = name }, color, strokeWidth)
 }
@@ -459,14 +1052,21 @@ fun Spinner(modifier: Modifier = Modifier, color: Color = ProgressIndicatorDefau
 @Composable
 fun SigningIn() {
     // The surface gives the text the colour of the theme. Without it the text takes the default colour, which is black.
-    Surface(Modifier.fillMaxSize().testTag("signing-in")
-        // The cover takes every touch, so nothing below it changes while the sign-in runs.
-        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
-        color = MaterialTheme.colorScheme.surface.copy(alpha = .92f), contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(
+        Modifier.fillMaxSize().testTag("signing-in")
+            // The cover takes every touch, so nothing below it changes while the sign-in runs.
+            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .92f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spinner()
-                Text(stringResource(R.string.login_progress), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(R.string.login_progress),
+                    Modifier.padding(top = 16.dp),
+                    style = MaterialTheme.typography.bodyLarge
+                )
             }
         }
     }
