@@ -63,7 +63,7 @@ class WatchControlTest {
         player = model
         compose.runOnIdle { player.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
-        // The stand-in sees the player of the app once Android has bound it.
+        // The stand-in sees the player of the app once its session is active.
         companion.connect { it == app.packageName }
     }
 
