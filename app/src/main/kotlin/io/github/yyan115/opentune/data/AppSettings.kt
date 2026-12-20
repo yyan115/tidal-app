@@ -92,7 +92,7 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
     }.onFailure {
         appContext.logLine(
             DebugLog.Category.SET,
-            "$key unknown, using ${fallback.name}: ${DebugLog.describe(it)}"
+            "$key unknown, using ${fallback.name}: ${DebugLog.describe(it, messages = false)}"
         )
     }.getOrDefault(fallback)
     private val mutable = MutableStateFlow(

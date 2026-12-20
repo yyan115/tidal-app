@@ -151,14 +151,32 @@ class DebugLog(
         fun faultText(fault: Fault, detail: String?, cause: Throwable?): String = listOfNotNull(
             fault.text,
             detail?.takeIf { it.isNotBlank() },
-            cause?.let(::describe)
+            cause?.let { describe(it, messages = !fault.storedData) }
         ).joinToString(": ")
 
         fun song(track: Track) =
             Song(track.id, if (track.isFile) "" else "\"${track.title}\" by ${track.artist}")
 
-        /** The kinds of the error and of its causes, their messages, and where it arose. */
-        fun describe(error: Throwable): String {
+        /**
+         * Whether [error] is a failure to read text. The message of such a failure quotes the text
+         * that it could not read, in a form that depends on the reader and on the version of
+         * Android, so the log never holds it.
+         */
+        private fun readsText(error: Throwable) = error is org.json.JSONException ||
+            error is org.xml.sax.SAXException ||
+            error is org.xmlpull.v1.XmlPullParserException ||
+            error is java.text.ParseException ||
+            error is java.time.format.DateTimeParseException ||
+            error is NumberFormatException ||
+            error is java.net.URISyntaxException ||
+            error is java.net.MalformedURLException
+
+        /**
+         * The kinds of the error and of its causes, their messages, and where it arose. The message
+         * of a failure to read text is left out, and so is every message when [messages] is false,
+         * as for stored data that the app cannot read.
+         */
+        fun describe(error: Throwable, messages: Boolean = true): String {
             val chain = generateSequence(error) { it.cause }.take(4).toList()
             // The status of an answer of a service is the fact that the message of the exception,
             // which is written for the listener, leaves out.
@@ -168,7 +186,10 @@ class DebugLog(
                         " HTTP ${it.status}"
                     }
                         ?: ""
-                    ) + (cause.message?.let { " ($it)" } ?: "")
+                    ) + (
+                    cause.message?.takeIf { messages && !readsText(cause) }?.let { " ($it)" }
+                        ?: ""
+                    )
             }
             val frames = chain.last().stackTrace.take(6).joinToString(" ") {
                 "at ${it.className}.${it.methodName}:${it.lineNumber}"

@@ -360,7 +360,10 @@ class BackupManager(private val app: OpenTuneApp) {
                 .onFailure {
                     app.debugLog.add(
                         DebugLog.Category.SET,
-                        "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(it)}"
+                        "backup $name unknown, keeping ${fallback.name}: ${DebugLog.describe(
+                            it,
+                            messages = false
+                        )}"
                     )
                 }.getOrDefault(fallback)
         val server = scrobbleServer(values, current)

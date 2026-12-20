@@ -4,8 +4,12 @@ package io.github.yyan115.opentune.data
  * Every fault that the app writes into the debug log. A fault has one fixed text, and the line that
  * reports it adds what is known about the case, so that the log alone names the cause. Each fault
  * has a test that causes it and reads its line, see `FaultCoverageRulesTest`.
+ *
+ * A fault of [storedData] is a failure to read data that the app stored. The message of such a
+ * failure can quote the data, which holds song titles and artist names, so its line names the kind
+ * of the failure and the place where it arose, and never its message.
  */
-enum class Fault(val text: String) {
+enum class Fault(val text: String, val storedData: Boolean = false) {
     // Audio output
     OUTPUT_STALLED("output stalled"),
     OUTPUT_STALLED_AGAIN("output stalled again, playback paused"),
@@ -57,9 +61,9 @@ enum class Fault(val text: String) {
 
     // Stored data
     LIBRARY_WRITE_FAILED("library write failed"),
-    LIBRARY_UNREADABLE("library entry unreadable"),
-    CACHE_UNREADABLE("cached data unreadable"),
-    QUEUE_UNREADABLE("saved queue unreadable"),
+    LIBRARY_UNREADABLE("library entry unreadable", storedData = true),
+    CACHE_UNREADABLE("cached data unreadable", storedData = true),
+    QUEUE_UNREADABLE("saved queue unreadable", storedData = true),
     PLAYLIST_SAVE_FAILED("playlist save failed"),
     BACKUP_FAILED("backup failed"),
     RESTORE_FAILED("restore failed"),
