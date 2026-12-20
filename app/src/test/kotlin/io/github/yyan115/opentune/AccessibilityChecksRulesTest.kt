@@ -1,0 +1,73 @@
+package io.github.yyan115.opentune
+
+import io.github.yyan115.opentune.core.SourceText
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The accessibility checks are switched on in one place, AccessibilityChecks, which LayoutRules
+ * calls. A device test that shows the screens of the catalog has to ask LayoutRules for the
+ * problems of the screen, so a screen test that is added later is checked as well.
+ */
+class AccessibilityChecksRulesTest {
+    private val folder = File("src/androidTest/kotlin/io/github/yyan115/opentune")
+    private val tests = folder.walkTopDown().filter { it.extension == "kt" }.toList()
+
+    private fun text(name: String) = SourceText.squeeze(File(folder, name).readText())
+
+    /**
+     * A device test that renders the cases of the catalog is a screen test. A test that takes one
+     * case out of the catalog for a check of its own is none: the screen tests show that case too.
+     */
+    private val everyCase =
+        Regex("""ScreenCatalog\.cases\(\)(?!\.(first|firstOrNull|single|find)\b)""")
+    private val screenTests = tests.filter { file ->
+        file.name !in setOf("ScreenCatalog.kt", "ScreenCatalogTest.kt") &&
+            SourceText.squeeze(file.readText()).let {
+                everyCase.containsMatchIn(it) && ".content(" in it
+            }
+    }
+
+    @Test fun theScreenTestsAreFound() {
+        assertTrue("Found ${screenTests.map { it.name }}", screenTests.isNotEmpty())
+        assertTrue(
+            "ScreenMatrixTest is one of them",
+            screenTests.any { it.name == "ScreenMatrixTest.kt" }
+        )
+    }
+
+    @Test fun everyScreenTestAsksTheLayoutRulesForTheProblemsOfItsScreen() {
+        val without = screenTests.filter { file ->
+            val code = SourceText.squeeze(file.readText())
+            listOf(
+                "LayoutRules.problems(compose,case.screen)",
+                "AccessibilityChecks.problems(compose,",
+                "AccessibilityChecks.findings(compose)"
+            ).none { it in code }
+        }.map { it.name }
+        assertTrue(
+            "These screen tests do not run the accessibility checks on the screen they show: " +
+                "$without",
+            without.isEmpty()
+        )
+    }
+
+    @Test fun theLayoutRulesRunTheAccessibilityChecks() {
+        assertTrue(
+            "LayoutRules.problems has to call AccessibilityChecks.problems",
+            "AccessibilityChecks.problems(compose,screen)" in text("LayoutRules.kt")
+        )
+    }
+
+    @Test fun theChecksAreSwitchedOnInOnePlaceOnly() {
+        val users = tests.filter {
+            val code = it.readText()
+            "enableAccessibilityChecks(" in code || "tryPerformAccessibilityChecks(" in code
+        }.map { it.name }
+        assertTrue(
+            "Only AccessibilityChecks switches the checks on, found $users",
+            users == listOf("AccessibilityChecks.kt")
+        )
+    }
+}

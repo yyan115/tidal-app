@@ -78,9 +78,10 @@ object LayoutRules {
 
     /**
      * What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen,
-     * controls on top of each other and controls with no name.
+     * controls on top of each other, controls with no name and the findings of the accessibility
+     * checks. [screen] names the screen that is shown, which decides the known findings.
      */
-    fun problems(compose: ComposeTestRule): List<String> {
+    fun problems(compose: ComposeTestRule, screen: String? = null): List<String> {
         compose.waitForIdle()
         val found = mutableListOf<String>()
         val unmerged = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
@@ -186,6 +187,7 @@ object LayoutRules {
                 }
             }
         }
+        found += AccessibilityChecks.problems(compose, screen)
         return found.distinct()
     }
 
