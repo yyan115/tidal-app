@@ -11,6 +11,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song saved after its download was cancelled at the last moment
 - Crash on Check in the scrobbling settings
 - Artist added twice after two quick taps on Follow
+- Crash when the library cannot be changed, for example with full storage
 
 ## [0.8.5] - 2026-12-20
 

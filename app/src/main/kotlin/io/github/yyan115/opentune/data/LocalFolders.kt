@@ -52,11 +52,18 @@ class LocalFolders(private val app: OpenTuneApp) {
     }
 
     fun remove(id: String) {
-        synchronized(jobs) {
-            jobs.remove(id)?.cancel()
-            mutable.update { it - id }
+        val folder = app.library.folders().firstOrNull { it.id == id }
+        val scanning = synchronized(jobs) {
+            jobs.remove(id)?.also { it.cancel() }.also { mutable.update { states -> states - id } }
         }
-        app.library.folders().firstOrNull { it.id == id }?.let {
+        try {
+            app.library.removeFolder(id)
+        } catch (error: Exception) {
+            // The folder stays in the library with its access, and a scan that ran goes on.
+            if (scanning != null && folder != null) rescan(folder)
+            throw error
+        }
+        folder?.let {
             runCatching {
                 app.contentResolver.releasePersistableUriPermission(
                     Uri.parse(it.uri),
@@ -70,7 +77,6 @@ class LocalFolders(private val app: OpenTuneApp) {
                     )
                 }
         }
-        app.library.removeFolder(id)
     }
 
     /**

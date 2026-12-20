@@ -583,10 +583,28 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         revision.value++
     }
 
+    /** Runs [writes] as one change: all of it is stored, or none of it. */
+    @Synchronized fun <T> atomically(writes: () -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            return writes().also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     @Synchronized fun clearHistory() {
-        writableDatabase.delete("plays", null, null)
-        writableDatabase.delete("repeat_releases", null, null)
-        writableDatabase.update("tracks", ContentValues().apply { put("played", 0) }, null, null)
+        atomically {
+            writableDatabase.delete("plays", null, null)
+            writableDatabase.delete("repeat_releases", null, null)
+            writableDatabase.update(
+                "tracks",
+                ContentValues().apply { put("played", 0) },
+                null,
+                null
+            )
+        }
         revision.value++
     }
 
@@ -810,9 +828,11 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * by hand.
      */
     @Synchronized fun removeFolder(id: String) {
-        val orphans = folderTrackIds(id) - otherFolderTrackIds(id) - directTrackIds()
-        orphans.forEach(::removeLocal)
-        writableDatabase.delete("local_folders", "id=?", arrayOf(id))
+        atomically {
+            val orphans = folderTrackIds(id) - otherFolderTrackIds(id) - directTrackIds()
+            orphans.forEach(::removeLocal)
+            writableDatabase.delete("local_folders", "id=?", arrayOf(id))
+        }
         revision.value++
     }
 
