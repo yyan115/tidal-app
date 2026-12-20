@@ -243,7 +243,7 @@ class BuildOnce(unittest.TestCase):
                 self.assertIn("scripts/build_cache_handoff.py", text, where)
                 self.assertIn("GH_TOKEN", text, where)
                 # The cache is taken before the build and before the tests.
-                self.assertLess(text.index("scripts/build_cache_handoff.py"), text.index("reactivecircus/android-emulator-runner"), where)
+                self.assertLess(text.index("scripts/build_cache_handoff.py"), text.index("./.github/actions/run-on-emulator"), where)
                 self.assertLess(text.index("./.github/actions/build-cache"), text.index("scripts/build_cache_handoff.py"), where)
 
     def test_the_check_takes_the_cache_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
@@ -253,7 +253,7 @@ class BuildOnce(unittest.TestCase):
         start = next(step for step in device["steps"] if step.get("name") == "Start the build of the app and the test app")
         self.assertEqual("python3 scripts/build_cache_handoff.py", start["env"]["BUILD_FIRST"])
         self.assertIn("scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest", start["run"])
-        self.assertLess(str(device["steps"]).index("build_in_background.sh start"), str(device["steps"]).index("reactivecircus/android-emulator-runner"))
+        self.assertLess(str(device["steps"]).index("build_in_background.sh start"), str(device["steps"]).index("./.github/actions/run-on-emulator"))
         self.assertIn("scripts/build_in_background.sh wait", str(device["steps"]))
 
     def test_the_nightly_jobs_run_after_the_build_job_even_when_it_failed(self):

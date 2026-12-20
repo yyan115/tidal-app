@@ -12,7 +12,7 @@ SCRIPT = pathlib.Path(__file__).with_name("prepare_emulator.sh")
 class PrepareEmulator(unittest.TestCase):
     """The script restarts the system of an emulator that sets no memory limit for apps, and leaves the other emulators alone."""
 
-    def run_script(self, limit: str, boots: str = "yes"):
+    def run_script(self, limit: str, boots: str = "yes", device: str = "yes"):
         """Runs the script with a fake adb. [limit] is the memory limit that it reports, and [boots] says whether the system starts again."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -25,13 +25,16 @@ case "$*" in
   "shell getprop dalvik.vm.heapgrowthlimit") echo "{limit}" ;;
   "shell getprop sys.boot_completed") [ "{boots}" = yes ] && echo 1 || echo 0 ;;
   "shell pm path android") [ "{boots}" = yes ] || exit 1 ;;
+  "wait-for-device") [ "{device}" = yes ] || sleep 60 ;;
 esac
 exit 0
 """, encoding="utf-8")
             adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
             done = subprocess.run(["bash", "scripts/prepare_emulator.sh"], cwd=root, capture_output=True, text=True,
-                                  env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WAIT_SECONDS": "0", "WAIT_ATTEMPTS": "3"})
+                                  env={**os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WAIT_SECONDS": "0", "WAIT_ATTEMPTS": "3", "WAIT_FOR_DEVICE_SECONDS": "1"},
+                                  timeout=30)
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines()
+            self.output = done.stdout
             return done.returncode, calls
 
     def test_an_emulator_with_a_limit_is_not_restarted(self):
@@ -60,6 +63,13 @@ exit 0
         code, calls = self.run_script("", boots="no")
         self.assertNotEqual(0, code)
         self.assertNotIn("shell settings put global window_animation_scale 0", calls)
+
+    def test_an_emulator_that_does_not_come_back_after_the_switch_to_root_fails_the_run_at_once(self):
+        # This wait had no limit, and a job of the checks waited an hour in it.
+        code, calls = self.run_script("", device="no")
+        self.assertEqual(1, code)
+        self.assertIn("did not come back within 1 seconds", self.output)
+        self.assertNotIn("shell stop", calls)
 
     def test_the_wait_is_limited(self):
         _, calls = self.run_script("", boots="no")

@@ -41,7 +41,7 @@ case "$*" in "shell getprop log.tag."*) echo "{level}" ;; esac
 
     def test_every_device_job_silences_them_before_the_log_is_read(self):
         for name in ("check.yml", "nightly.yml"):
-            for job in (WORKFLOWS / name).read_text(encoding="utf-8").split("reactivecircus/android-emulator-runner@")[1:]:
+            for job in (WORKFLOWS / name).read_text(encoding="utf-8").split("./.github/actions/run-on-emulator")[1:]:
                 self.assertIn("scripts/quiet_emulator_log.sh", job, name)
                 self.assertLess(job.index("scripts/quiet_emulator_log.sh"), job.index("adb logcat"), name)
 
