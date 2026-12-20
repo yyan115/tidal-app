@@ -38,7 +38,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -84,6 +83,7 @@ import io.github.yyan115.opentune.core.AppVersion
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.SearchResult
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
@@ -159,7 +159,11 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         keyboard?.hide()
         vm.open(release)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    val area = remember { EmptyArea() }
+    LazyColumn(
+        Modifier.fillMaxSize().then(area.page()),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
         item { Spacer(Modifier.height(12.dp)) }
         item {
             OutlinedTextField(
@@ -227,6 +231,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         } else {
             item {
                 LazyRow(
+                    modifier = area.above(),
                     state = filters,
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -234,11 +239,6 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     itemsIndexed(tabTitles) { index, label ->
                         FilterTab(filter == index, { filter = index }, label)
                     }
-                }
-            }
-            if (state.searching) {
-                item {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp))
                 }
             }
             state.searchError?.let { error -> item { ErrorCard(error, vm::retrySearch) } }
@@ -408,8 +408,27 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     }
                 }
             }
+            // The rows that are there keep the page. The spinner shows only when there is nothing
+            // yet to show, in the empty area below the tabs.
+            if (state.searching && !result.shows(filter, songs)) loadingItem(area)
         }
     }
+}
+
+/** Whether the tab with the number [filter] has a row to show for this result. */
+internal fun SearchResult.shows(filter: Int, songs: List<Track>) = when (filter) {
+    0 -> topRelease != null || topTrack != null || songs.isNotEmpty() || albums.isNotEmpty() ||
+        artists.isNotEmpty() || playlists.isNotEmpty() || videos.isNotEmpty()
+
+    1 -> songs.isNotEmpty()
+
+    2 -> albums.isNotEmpty()
+
+    3 -> artists.isNotEmpty()
+
+    4 -> playlists.isNotEmpty()
+
+    else -> videos.isNotEmpty()
 }
 
 @Composable
@@ -1031,6 +1050,7 @@ fun DetailScreen(
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
     val list = rememberLazyListState()
+    val area = remember { EmptyArea() }
     // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the
     // place of a song in it.
     Box(Modifier.fillMaxSize()) {
@@ -1041,7 +1061,7 @@ fun DetailScreen(
             }?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" }
         }
         LazyColumn(
-            Modifier.fillMaxSize().testTag("detail-list"),
+            Modifier.fillMaxSize().testTag("detail-list").then(area.page()),
             state = list,
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
@@ -1052,7 +1072,7 @@ fun DetailScreen(
                 Column(
                     Modifier.fillMaxWidth().wrapContentWidth().widthIn(
                         max = MAX_CONTENT_WIDTH
-                    ).fillMaxWidth().padding(
+                    ).fillMaxWidth().then(area.above()).padding(
                         horizontal = 24.dp,
                         vertical = 12.dp
                     ).testTag("detail-header"),
@@ -1142,9 +1162,7 @@ fun DetailScreen(
                     }
                 }
             }
-            if (state.detailLoading) {
-                item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
-            }
+            if (state.detailLoading) loadingItem(area)
             state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
             // Every row has its place in the list. The songs of a playlist or a mix come from many
             // albums, so each shows its cover as well.

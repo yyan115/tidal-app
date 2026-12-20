@@ -499,6 +499,11 @@ object ScreenCatalog {
         // The log is read before the page is drawn, as the clock of a test can go on, after work in
         // the background, on that background thread.
         add(
+            ScreenCase("DebugLogPage", "loading") {
+                DebugLogContent(androidx.compose.runtime.remember { DebugLogState() })
+            }
+        )
+        add(
             ScreenCase("DebugLogPage", "of this device") {
                 val app = LocalContext.current.applicationContext as OpenTuneApp
                 DebugLogContent(
