@@ -1682,27 +1682,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportBackup(destination: Uri) = viewModelScope.launch(Dispatchers.IO) {
-        try {
-            val text = io.github.yyan115.opentune.data.BackupManager(app).toJson().toString(2)
-            app.contentResolver.openOutputStream(destination, "wt")!!.use {
-                it.write(text.toByteArray())
+    fun exportBackup(destination: Uri) = exportBackup(destination) {
+        io.github.yyan115.opentune.data.BackupManager(app).write(it)
+    }
+
+    /** Saves the backup that [write] gives to [destination]. */
+    internal fun exportBackup(destination: Uri, write: (java.io.OutputStream) -> Unit) =
+        viewModelScope.launch(Dispatchers.IO) {
+            var opened = false
+            try {
+                app.contentResolver.openOutputStream(destination, "wt")!!.use {
+                    opened = true
+                    write(it)
+                }
+                notify(app.getString(R.string.notify_backup_saved))
+            } catch (error: Exception) {
+                // A cut file looks like a backup to the listener, so it does not stay.
+                if (opened) discardCutBackup(destination)
+                logged(error, Fault.BACKUP_FAILED)
+                notify(app.getString(R.string.notify_backup_failed))
             }
-            notify(app.getString(R.string.notify_backup_saved))
+        }
+
+    /**
+     * Removes the file that a failed write left at [destination]. A provider that refuses the
+     * removal gets an empty file instead, which no restore takes for a backup. When that fails as
+     * well, the file stays and the debug log says so.
+     */
+    private fun discardCutBackup(destination: Uri) {
+        val removed = try {
+            android.provider.DocumentsContract.deleteDocument(app.contentResolver, destination)
         } catch (error: Exception) {
-            logged(error, Fault.BACKUP_FAILED)
-            notify(app.getString(R.string.notify_backup_failed))
+            logged(error, Fault.BACKUP_FAILED, "cut file not removed")
+            false
+        }
+        if (removed) return
+        try {
+            app.contentResolver.openOutputStream(destination, "wt")?.close()
+        } catch (error: Exception) {
+            logged(error, Fault.BACKUP_FAILED, "cut file not emptied")
         }
     }
 
     fun importBackup(source: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
-            val text = app.contentResolver.openInputStream(source)!!.use {
-                it.readBytes().toString(Charsets.UTF_8)
+            val summary = io.github.yyan115.opentune.data.BackupManager(app).restore {
+                app.contentResolver.openInputStream(source)!!
             }
-            val summary = io.github.yyan115.opentune.data.BackupManager(
-                app
-            ).restore(JSONObject(text))
             refreshLocal()
             notify(
                 app.getString(

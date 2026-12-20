@@ -25,6 +25,13 @@ import org.json.JSONObject
  */
 private const val CACHE_PART = 400_000
 
+/**
+ * The plays that a backup reads or writes in one step. The library is locked during a step, so a
+ * step has to be short for the screen to stay free, and long enough for the work of a long history
+ * not to be slow.
+ */
+const val PLAY_PAGE = 500
+
 class LibraryStore(context: Context, databaseName: String = "library.db") :
     SQLiteOpenHelper(context, databaseName, null, 8) {
     private val appContext = context.applicationContext
@@ -489,29 +496,77 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     data class PlayEntry(val track: Track, val playedAt: Long, val listenedMs: Long)
 
-    @Synchronized fun exportPlays(limit: Int = 5000): List<PlayEntry> = readableDatabase.rawQuery(
-        "SELECT t.payload, p.played_at, p.listened_ms FROM plays p JOIN tracks t ON t.id=p.track_id ORDER BY p.played_at DESC LIMIT ?",
-        arrayOf(limit.toString())
+    /**
+     * A page of the history. [last] is the row of the last play that the page covers, which is
+     * where the next page starts, also when [plays] leaves out a row whose song cannot be read.
+     * An empty page is the end of the history.
+     */
+    class PlayPage(val plays: List<PlayEntry>, val last: Long, val rows: Int)
+
+    /**
+     * Up to [limit] plays that are stored after the row [after], oldest row first. A long history
+     * is read page by page, so that it is never in memory whole and the library is free to others
+     * between the pages.
+     */
+    @Synchronized fun playsAfter(after: Long, limit: Int): PlayPage = readableDatabase.rawQuery(
+        "SELECT t.payload, p.played_at, p.listened_ms, p.id FROM plays p " +
+            "JOIN tracks t ON t.id=p.track_id WHERE p.id>? ORDER BY p.id LIMIT ?",
+        arrayOf(after.toString(), limit.toString())
     ).use {
-        buildList {
+        var last = after
+        var rows = 0
+        val plays = buildList {
             while (it.moveToNext()) {
+                rows++
+                last = it.getLong(3)
                 track(it)?.let { track -> add(PlayEntry(track, it.getLong(1), it.getLong(2))) }
             }
         }
+        PlayPage(plays, last, rows)
     }
 
-    /** Adds history entries that are not stored yet and returns how many were new. */
+    /** Every play, for the callers that hold few of them. A backup reads [playsAfter] instead. */
+    fun exportPlays(): List<PlayEntry> = buildList {
+        var page = playsAfter(0, PLAY_PAGE)
+        while (page.rows > 0) {
+            addAll(page.plays)
+            page = playsAfter(page.last, PLAY_PAGE)
+        }
+    }
+
+    /**
+     * Adds history entries that are not stored yet and returns how many were new. The entries are
+     * stored in one step, so a caller with a long history passes it in parts of a few hundred.
+     */
     @Synchronized fun importPlays(entries: List<PlayEntry>): Int {
+        val db = writableDatabase
         var added = 0
-        for (entry in entries) {
-            val known = readableDatabase.rawQuery(
-                "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
-                arrayOf(entry.track.id, entry.playedAt.toString())
-            ).use { it.moveToFirst() }
-            if (!known) {
-                recordPlay(entry.track, entry.listenedMs, entry.playedAt)
-                added++
+        val saved = mutableSetOf<String>()
+        db.beginTransaction()
+        try {
+            for (entry in entries) {
+                val known = db.rawQuery(
+                    "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
+                    arrayOf(entry.track.id, entry.playedAt.toString())
+                ).use { it.moveToFirst() }
+                if (!known) {
+                    // A song with many plays is stored once for each part.
+                    if (saved.add(entry.track.id)) save(entry.track)
+                    db.insert(
+                        "plays",
+                        null,
+                        ContentValues().apply {
+                            put("track_id", entry.track.id)
+                            put("played_at", entry.playedAt)
+                            put("listened_ms", entry.listenedMs)
+                        }
+                    )
+                    added++
+                }
             }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
         return added
     }

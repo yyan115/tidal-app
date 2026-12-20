@@ -1,13 +1,21 @@
 package io.github.yyan115.opentune.data
 
+import android.util.JsonReader
+import android.util.JsonToken
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.Track
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /** A backup file that cannot be restored. [problem] tells the app which sentence to show. */
 class BackupException(val problem: Problem, message: String) : IllegalArgumentException(message)
@@ -21,109 +29,279 @@ class BackupException(val problem: Problem, message: String) : IllegalArgumentEx
 class BackupManager(private val app: OpenTuneApp) {
     data class Summary(val playlists: Int, val plays: Int)
 
-    fun toJson(): JSONObject {
+    private companion object {
+        /** A backup nests four levels deep at most, so a file beyond this is no backup. */
+        const val MAX_DEPTH = 8
+    }
+
+    /**
+     * Writes the backup to [output] as one JSON object. The plays are the part that grows without
+     * limit, so they are read from the library and written a page at a time, and the file is never
+     * in memory whole.
+     */
+    fun write(output: OutputStream) {
         val settings = app.settings.state.value
-        return JSONObject().apply {
-            put("format", "opentune-backup")
-            put("version", 1)
-            put("createdAt", System.currentTimeMillis())
-            put(
-                "settings",
-                JSONObject().apply {
-                    put("quality", settings.quality.name)
-                    put("mobileQuality", settings.mobileQuality.name)
-                    put("downloadOnWifi", settings.downloadOnWifi)
-                    put("theme", settings.theme)
-                    put("normalization", settings.normalization)
-                    put("equalizer", settings.equalizer)
-                    put("equalizerLevels", JSONArray(settings.equalizerLevels))
-                    put("bitPerfect", settings.bitPerfect)
-                    put("allowAiContent", settings.allowAiContent)
-                    put("downloadSaved", settings.downloadSaved)
-                    put("downloadPlayed", settings.downloadPlayed)
-                    put("scrobble", settings.scrobble)
-                    put("scrobbleServer", settings.scrobbleServer)
-                    put("equalizerCustom", JSONArray(settings.equalizerCustom))
-                    put("equalizerUsesCustom", settings.equalizerUsesCustom)
-                    put("autoplay", settings.autoplay)
-                    put("avoidRepeatMinutes", settings.avoidRepeatMinutes)
-                    put("visualizer", settings.visualizer)
-                    put("checkUpdates", settings.checkUpdates)
-                }
-            )
-            put(
-                "playlists",
-                JSONArray().apply {
-                    app.library.playlists().forEach { playlist ->
-                        // Imported files cannot be restored on another install, so only TIDAL
-                        // tracks are kept.
-                        val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
-                        put(
-                            JSONObject().put(
-                                "title",
-                                playlist.title
-                            ).put("tracks", JSONArray(tracks.map(JsonCodec::encodeTrack)))
-                        )
-                    }
-                }
-            )
-            put(
-                "plays",
-                JSONArray().apply {
-                    app.library.exportPlays().filterNot { it.track.isFile }.forEach {
-                        put(
-                            JSONObject().put(
-                                "track",
-                                JsonCodec.encodeTrack(it.track)
-                            ).put("playedAt", it.playedAt).put("listenedMs", it.listenedMs)
-                        )
-                    }
-                }
+        val writer = output.bufferedWriter(Charsets.UTF_8)
+        writer.write(
+            """{"format":"opentune-backup","version":1,"createdAt":${System.currentTimeMillis()},"""
+        )
+        writer.write(""""settings":${settingsJson(settings)},"playlists":[""")
+        app.library.playlists().forEachIndexed { index, playlist ->
+            if (index > 0) writer.write(",")
+            // Imported files cannot be restored on another install, so only TIDAL tracks are kept.
+            val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
+            writer.write(
+                JSONObject().put("title", playlist.title)
+                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeTrack))).toString()
             )
         }
+        writer.write("],\"plays\":[")
+        var first = true
+        var page = app.library.playsAfter(0, PLAY_PAGE)
+        while (page.rows > 0) {
+            for (play in page.plays.filterNot { it.track.isFile }) {
+                writer.write(if (first) "\n" else ",\n")
+                first = false
+                writer.write(
+                    JSONObject().put("track", JsonCodec.encodeTrack(play.track))
+                        .put(
+                            "playedAt",
+                            play.playedAt
+                        ).put("listenedMs", play.listenedMs).toString()
+                )
+            }
+            page = app.library.playsAfter(page.last, PLAY_PAGE)
+        }
+        writer.write("\n]}\n")
+        writer.flush()
+    }
+
+    private fun settingsJson(settings: Settings) = JSONObject().apply {
+        put("quality", settings.quality.name)
+        put("mobileQuality", settings.mobileQuality.name)
+        put("downloadOnWifi", settings.downloadOnWifi)
+        put("theme", settings.theme)
+        put("normalization", settings.normalization)
+        put("equalizer", settings.equalizer)
+        put("equalizerLevels", JSONArray(settings.equalizerLevels))
+        put("bitPerfect", settings.bitPerfect)
+        put("allowAiContent", settings.allowAiContent)
+        put("downloadSaved", settings.downloadSaved)
+        put("downloadPlayed", settings.downloadPlayed)
+        put("scrobble", settings.scrobble)
+        put("scrobbleServer", settings.scrobbleServer)
+        put("equalizerCustom", JSONArray(settings.equalizerCustom))
+        put("equalizerUsesCustom", settings.equalizerUsesCustom)
+        put("autoplay", settings.autoplay)
+        put("avoidRepeatMinutes", settings.avoidRepeatMinutes)
+        put("visualizer", settings.visualizer)
+        put("checkUpdates", settings.checkUpdates)
+    }
+
+    /** What a backup holds, handed on by [read] one part at a time. */
+    private interface Parts {
+        fun settings(values: JSONObject)
+
+        fun playlist(title: String, tracks: List<Track>)
+
+        fun plays(entries: List<LibraryStore.PlayEntry>)
     }
 
     /**
      * Merges a backup into this install. Existing playlists with the same name receive only the
-     * tracks they lack.
+     * tracks they lack. A backup with a long history is too big to hold, so [open] gives the file
+     * twice: the first reading checks all of it and changes nothing, and the second one merges it.
      */
-    fun restore(json: JSONObject): Summary {
-        if (json.optString("format") != "opentune-backup") {
+    fun restore(open: () -> InputStream): Summary {
+        open().use { input ->
+            read(
+                input,
+                object : Parts {
+                    override fun settings(values: JSONObject) {
+                        settingsOf(values, app.settings.state.value)
+                    }
+
+                    override fun playlist(title: String, tracks: List<Track>) = Unit
+
+                    override fun plays(entries: List<LibraryStore.PlayEntry>) = Unit
+                }
+            )
+        }
+        var playlists = 0
+        var plays = 0
+        open().use { input ->
+            read(
+                input,
+                object : Parts {
+                    override fun settings(values: JSONObject) {
+                        app.settings.update { settingsOf(values, it) }
+                    }
+
+                    override fun playlist(title: String, tracks: List<Track>) {
+                        playlists++
+                        val existing = app.library.playlists().firstOrNull { it.title == title }
+                        val playlist = existing ?: app.library.createPlaylist(title)
+                        val present = existing?.trackIds.orEmpty().toSet()
+                        tracks.filter { it.id !in present }.forEach {
+                            app.library.addToPlaylist(playlist.id, it)
+                        }
+                    }
+
+                    override fun plays(entries: List<LibraryStore.PlayEntry>) {
+                        plays += app.library.importPlays(entries)
+                    }
+                }
+            )
+        }
+        return Summary(playlists, plays)
+    }
+
+    /**
+     * Reads a backup from [input] and gives its parts to [parts] in the order of the file, the
+     * plays in groups of [PLAY_PAGE]. A file that is not a backup, or is damaged, ends in an
+     * exception.
+     */
+    private fun read(input: InputStream, parts: Parts) {
+        val source = WatchedInput(input)
+        val reader = JsonReader(source.bufferedReader(Charsets.UTF_8))
+        val head = JSONObject()
+        try {
+            if (reader.peek() != JsonToken.BEGIN_OBJECT) {
+                throw BackupException(
+                    Problem.BACKUP_INVALID,
+                    "This file is not an OpenTune backup."
+                )
+            }
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (val name = reader.nextName()) {
+                    "settings" -> if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                        parts.settings(objectOf(reader))
+                    } else {
+                        reader.skipValue()
+                    }
+
+                    "playlists" -> if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            val (title, tracks) = playlistOf(objectOf(reader))
+                            parts.playlist(title, tracks)
+                        }
+                        reader.endArray()
+                    } else {
+                        reader.skipValue()
+                    }
+
+                    "plays" -> if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                        reader.beginArray()
+                        val group = ArrayList<LibraryStore.PlayEntry>(PLAY_PAGE)
+                        while (reader.hasNext()) {
+                            val entry = objectOf(reader)
+                            group += LibraryStore.PlayEntry(
+                                JsonCodec.decodeTrack(entry.getJSONObject("track")),
+                                entry.getLong("playedAt"),
+                                entry.getLong("listenedMs")
+                            )
+                            if (group.size == PLAY_PAGE) {
+                                parts.plays(group.toList())
+                                group.clear()
+                            }
+                        }
+                        reader.endArray()
+                        if (group.isNotEmpty()) parts.plays(group)
+                    } else {
+                        reader.skipValue()
+                    }
+
+                    "format" -> {
+                        head.put(name, valueOf(reader, 0))
+                        checkFormat(head)
+                    }
+
+                    "version" -> {
+                        head.put(name, valueOf(reader, 0))
+                        checkVersion(head)
+                    }
+
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+        } catch (damaged: IOException) {
+            // The reader refuses text that is no JSON with an IOException of its own, which the
+            // file cannot be told apart from by its type.
+            throw source.failure ?: JSONException("The backup is damaged: ${damaged.message}")
+        }
+        checkFormat(head)
+        checkVersion(head)
+    }
+
+    /** An input that keeps the failure of the file, so that it is told from a damaged text. */
+    private class WatchedInput(input: InputStream) : FilterInputStream(input) {
+        var failure: IOException? = null
+            private set
+
+        override fun read(): Int = watched { super.read() }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            watched { super.read(buffer, offset, length) }
+
+        private fun watched(read: () -> Int): Int = try {
+            read()
+        } catch (error: IOException) {
+            failure = error
+            throw error
+        }
+    }
+
+    private fun checkFormat(head: JSONObject) {
+        if (head.optString("format") != "opentune-backup") {
             throw BackupException(Problem.BACKUP_INVALID, "This file is not an OpenTune backup.")
         }
-        if (json.optInt("version") !in 1..1) {
+    }
+
+    private fun checkVersion(head: JSONObject) {
+        if (head.optInt("version") !in 1..1) {
             throw BackupException(
                 Problem.BACKUP_TOO_NEW,
                 "This backup comes from a newer version of OpenTune."
             )
         }
-        // The whole file is read before anything is written, so a damaged one changes nothing.
-        val settings = json.optJSONObject("settings")
-        if (settings != null) settingsOf(settings, app.settings.state.value)
-        val playlists = json.optJSONArray("playlists")?.let { array ->
-            (0 until array.length()).map { playlistOf(array.getJSONObject(it)) }
-        }.orEmpty()
-        val plays = json.optJSONArray("plays")?.let { array ->
-            (0 until array.length()).map { position ->
-                array.getJSONObject(position).let {
-                    LibraryStore.PlayEntry(
-                        JsonCodec.decodeTrack(it.getJSONObject("track")),
-                        it.getLong("playedAt"),
-                        it.getLong("listenedMs")
-                    )
-                }
+    }
+
+    private fun objectOf(reader: JsonReader): JSONObject = valueOf(reader, 0) as? JSONObject
+        ?: throw JSONException("An entry of the backup is no object.")
+
+    /**
+     * The value at the reader as org.json holds it, which is what the decoders of the app read. A
+     * file that nests deeper than any backup does is refused before it can exhaust the stack.
+     */
+    private fun valueOf(reader: JsonReader, depth: Int): Any {
+        if (depth > MAX_DEPTH) throw JSONException("The backup nests too deeply.")
+        return when (reader.peek()) {
+            JsonToken.BEGIN_OBJECT -> JSONObject().also {
+                reader.beginObject()
+                while (reader.hasNext()) it.put(reader.nextName(), valueOf(reader, depth + 1))
+                reader.endObject()
             }
-        }.orEmpty()
-        if (settings != null) app.settings.update { settingsOf(settings, it) }
-        for ((title, tracks) in playlists) {
-            val existing = app.library.playlists().firstOrNull { it.title == title }
-            val playlist = existing ?: app.library.createPlaylist(title)
-            val present = existing?.trackIds.orEmpty().toSet()
-            tracks.filter {
-                it.id !in present
-            }.forEach { app.library.addToPlaylist(playlist.id, it) }
+
+            JsonToken.BEGIN_ARRAY -> JSONArray().also {
+                reader.beginArray()
+                while (reader.hasNext()) it.put(valueOf(reader, depth + 1))
+                reader.endArray()
+            }
+
+            JsonToken.STRING -> reader.nextString()
+
+            JsonToken.NUMBER -> JSONTokener(reader.nextString()).nextValue()
+
+            JsonToken.BOOLEAN -> reader.nextBoolean()
+
+            else -> {
+                reader.nextNull()
+                JSONObject.NULL
+            }
         }
-        return Summary(playlists.size, app.library.importPlays(plays))
     }
 
     /** The name and the songs of a playlist of a backup. */

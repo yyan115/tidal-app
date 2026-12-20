@@ -81,7 +81,7 @@ class BrokenFilesTest {
                     equalizerCustom = listOf(1, 2, 3, 4, 5)
                 )
             }
-            val whole = Broken.tree(BackupManager(app).toJson())
+            val whole = Broken.tree(JSONObject(BackupManager(app).text()))
             app.library.deletePlaylist(playlist.id)
             removePlaysAfter(last)
             app.settings.update { settings }
@@ -90,11 +90,11 @@ class BrokenFilesTest {
                 checkAll(Generated.onAndroid(250), Broken.answers(whole)) { text ->
                     val before = held()
                     try {
-                        BackupManager(app).restore(JSONObject(text))
+                        BackupManager(app).restore(text)
                         // A backup that was taken leaves settings that the app can work with and
                         // write again.
                         themeFor(app.settings.state.value.theme, false)
-                        JSONObject(BackupManager(app).toJson().toString())
+                        JSONObject(BackupManager(app).text())
                     } catch (refused: Exception) {
                         if (refused !is JSONException && refused !is BackupException) {
                             throw AssertionError(
