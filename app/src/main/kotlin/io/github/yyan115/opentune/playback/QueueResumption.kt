@@ -86,9 +86,7 @@ class QueueResumption(
                 answer.set(restored(false))
                 return@launch
             }
-            player.shuffleModeEnabled = saved.queue.shuffle
-            player.setMediaItems(saved.items, saved.queue.index, saved.queue.positionMs)
-            player.repeatMode = saved.queue.repeat
+            player.restore(saved.queue, saved.items)
             answer.set(restored(true))
         }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
         return answer

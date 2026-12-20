@@ -33,6 +33,16 @@ androidComponents {
     }
 }
 
+// Robolectric downloads the Android classes of its tests into the home folder of the user. Gradle
+// fetches them here instead, so that they are cached with the other libraries and need no folder of
+// their own.
+val robolectricAndroid: Configuration by configurations.creating
+val robolectricFolder = layout.buildDirectory.dir("robolectric")
+val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
+    from(robolectricAndroid)
+    into(robolectricFolder)
+}
+
 android {
     namespace = "io.github.yyan115.opentune"
     compileSdk = 36
@@ -129,7 +139,19 @@ android {
     // The list of languages in the system settings follows the values-xx folders.
     androidResources { generateLocaleConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    testOptions { animationsDisabled = true }
+    testOptions {
+        animationsDisabled = true
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { test ->
+            test.dependsOn(copyRobolectricAndroid)
+            test.inputs.dir(robolectricFolder)
+            test.systemProperty("robolectric.offline", "true")
+            test.systemProperty(
+                "robolectric.dependency.dir",
+                robolectricFolder.get().asFile.path
+            )
+        }
+    }
     lint {
         abortOnError = true
         checkDependencies = true
@@ -162,6 +184,10 @@ dependencies {
     implementation(libs.work.runtime)
     testImplementation(libs.json)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    robolectricAndroid(libs.robolectric.android)
+    testImplementation(libs.media3.test.utils)
+    testImplementation(libs.media3.test.utils.robolectric)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.test)
     androidTestImplementation(libs.compose.test.accessibility)

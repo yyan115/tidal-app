@@ -63,6 +63,7 @@ import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.manualMarks
+import io.github.yyan115.opentune.playback.skipBack
 import io.github.yyan115.opentune.playback.songRecord
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.textRes
@@ -1084,13 +1085,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         controller?.seekToNextMediaItem()
     }
     fun previous() {
-        controller?.let {
-            if (it.currentPosition > 3000) {
-                it.seekTo(0)
-            } else {
-                it.seekToPreviousMediaItem()
-            }
-        }
+        controller?.skipBack()
     }
     fun toggleShuffle() {
         controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }

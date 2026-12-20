@@ -29,6 +29,9 @@ updates:
       - dependency-name: com.android.application
         update-types:
           - version-update:semver-major
+      # The Android classes of the Robolectric tests follow the version of Robolectric, which names
+      # the build for each version of Android. They change together with it, by hand.
+      - dependency-name: org.robolectric:android-all-instrumented
       # Gradle 9 needs Android Gradle Plugin 9.1 or newer.
       - dependency-name: gradle-wrapper
         update-types:
