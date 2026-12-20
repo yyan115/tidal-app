@@ -238,16 +238,19 @@ class PlaybackService : MediaLibraryService() {
                 enableAudioTrackPlaybackParams: Boolean
             ): androidx.media3.exoplayer.audio.AudioSink {
                 AudioSpectrum.sinks++
-                fun output(floatSamples: Boolean) =
-                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(
-                        context
-                    ).setEnableFloatOutput(floatSamples)
+                fun output(floatSamples: Boolean): androidx.media3.exoplayer.audio.AudioSink {
+                    val opened = OpenedOutputs()
+                    val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(floatSamples)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
                             BitPerfectOutputProvider(
                                 AudioTrackAudioOutputProvider.Builder(context).build(),
                                 { bitPerfect },
-                                ::outputOpened,
+                                {
+                                    opened.opened(it.bitPerfect != null)
+                                    outputOpened(it)
+                                },
                                 outputEvents
                             )
                         ) {
@@ -255,6 +258,8 @@ class PlaybackService : MediaLibraryService() {
                                 app.audioOutputs(super.getAudioOutput(config))
                         })
                         .build()
+                    return LeadInSink(sink, opened)
+                }
                 return OutputSink(output(true), output(false), configured = ::streamConfigured)
             }
 

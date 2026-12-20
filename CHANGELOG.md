@@ -7,6 +7,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 ### Fixed
 
 - Sound playing while paused after a change between 16-bit and 24-bit songs
+- Fade-in at the start of a song on Bit-perfect USB output
 
 ## [0.8.5] - 2026-12-20
 
