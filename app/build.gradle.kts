@@ -145,6 +145,14 @@ android {
         unitTests.all { test ->
             test.dependsOn(copyRobolectricAndroid)
             test.inputs.dir(robolectricFolder)
+            // The runs of the player take their length and their seed from here, and a result of
+            // other runs is no result for them.
+            test.inputs.property(
+                "playerRuns",
+                listOf("PLAYER_SEED", "PLAYER_SEEDS", "PLAYER_ACTIONS").map {
+                    System.getenv(it).orEmpty()
+                }
+            )
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty(
                 "robolectric.dependency.dir",
