@@ -354,6 +354,20 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     MockResponse().setBody("{}")
                 }
 
+                request.method == "POST" && path == base + "favorites/playlists" -> {
+                    val id = java.net.URLDecoder.decode(
+                        request.body.readUtf8().substringAfter("uuids=").substringBefore("&"),
+                        "UTF-8"
+                    )
+                    if (id !in playlists) playlists.add(0, id)
+                    MockResponse().setBody("{}")
+                }
+
+                request.method == "DELETE" && path.startsWith(base + "favorites/playlists/") -> {
+                    playlists.remove(path.substringAfterLast('/'))
+                    MockResponse().setBody("{}")
+                }
+
                 request.method == "POST" && path == base + "playlists" -> {
                     val id = "made-${playlists.size + 1}"
                     playlists.add(0, id)

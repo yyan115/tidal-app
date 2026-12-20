@@ -272,6 +272,96 @@ class LibrarySyncTest {
         }
     }
 
+    /**
+     * Waits until the fake has answered [count] requests that change the list at [path], and the
+     * app has shown the result.
+     */
+    private fun waitForTheTaps(path: String, count: Int) {
+        screen.waitUntil(30_000) {
+            fake.log.count { !it.startsWith("GET") && it.contains(path) } == count &&
+                fake.waiting.get() == 0
+        }
+        fake.slow = null
+        quiet()
+    }
+
+    // Fixes: Artist added twice after two quick taps on Follow
+    @Test fun twoQuickTapsOnFollowEndInTheStateOfTheLastTapAndNeverListTheArtistTwice() {
+        startWith(1, artists = listOf(7, 8))
+        val artist = io.github.yyan115.opentune.core.Release(
+            "31",
+            "Artist 31",
+            "",
+            type = io.github.yyan115.opentune.core.ReleaseType.ARTIST
+        )
+        fake.slow = "favorites/artists" to 600L
+        screen.runOnIdle {
+            model.toggleFollow(artist)
+            model.toggleFollow(artist)
+        }
+        waitForTheTaps("favorites/artists", 2)
+        assertEquals(
+            "Two taps follow and unfollow",
+            listOf("7", "8"),
+            model.state.value.artists.map { it.id }
+        )
+        assertFalse(fake.artists.contains(31))
+        fake.slow = "favorites/artists" to 600L
+        screen.runOnIdle {
+            repeat(3) { model.toggleFollow(artist) }
+        }
+        waitForTheTaps("favorites/artists", 5)
+        assertEquals(
+            "Three taps follow the artist once",
+            listOf("31", "7", "8"),
+            model.state.value.artists.map { it.id }
+        )
+        assertTrue(fake.artists.contains(31))
+    }
+
+    // Fixes: Artist added twice after two quick taps on Follow
+    @Test fun twoQuickTapsOnTheSaveOfAnAlbumOrAPlaylistNeverListItTwice() {
+        startWith(1, albums = listOf(1, 2), playlists = listOf("a"))
+        val album = io.github.yyan115.opentune.core.Release("55", "Album 55", "Artist")
+        val playlist = io.github.yyan115.opentune.core.Release(
+            "e5",
+            "Editorial 5",
+            "",
+            type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
+        )
+        fake.slow = "favorites/" to 600L
+        screen.runOnIdle {
+            repeat(3) { model.favoriteAlbum(album) }
+            repeat(2) { model.favoritePlaylist(playlist) }
+        }
+        waitForTheTaps("favorites/", 5)
+        assertEquals(
+            "Three taps save the album once",
+            listOf("55", "1", "2"),
+            model.state.value.albums.map { it.id }
+        )
+        assertEquals(
+            "Two taps save and remove the playlist",
+            listOf("a"),
+            model.state.value.playlists.map { it.id }
+        )
+        assertEquals(listOf("a"), fake.playlists.toList())
+    }
+
+    // Fixes: Artist added twice after two quick taps on Follow
+    @Test fun twoQuickTapsOnTheHeartLeaveTheSongNotSaved() {
+        startWith(1, 2)
+        val song = Track("777", "Song 777", "Artist", "Album", "5")
+        screen.runOnIdle {
+            model.favorite(song)
+            model.favorite(song)
+        }
+        screen.waitUntil(30_000) { app.library.pendingFavorites(fake.userId).isEmpty() }
+        quiet()
+        assertFalse("The last tap removed the heart", saved.any { it.id == "777" })
+        assertFalse(fake.tracks.contains(777))
+    }
+
     @Test fun aNewPlaylistAndItsDeletionAreSentAndAreNotMistakenForAChangeElsewhere() {
         startWith(1, playlists = listOf("a"))
         screen.runOnIdle { model.createCloudPlaylist("Road trip") }
