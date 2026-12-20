@@ -497,12 +497,6 @@ private val FolderStackSaver = Saver<List<Pair<String, String>>, List<String>>(s
     }
 })
 
-private enum class LibrarySort(@androidx.annotation.StringRes val label: Int) {
-    Recent(R.string.sort_recent),
-    Title(R.string.sort_title),
-    Artist(R.string.sort_artist)
-}
-
 @UnstableApi
 @Composable
 fun LibraryScreen(
@@ -600,14 +594,26 @@ fun LibraryScreen(
     }
     fun matches(vararg fields: String) =
         text.isBlank() || fields.any { it.contains(text.trim(), ignoreCase = true) }
-    fun <T> List<T>.ordered(title: (T) -> String, artist: (T) -> String): List<T> = when (sort) {
-        LibrarySort.Recent -> this
-
-        LibrarySort.Title -> sortedBy { title(it).lowercase() }
-
-        LibrarySort.Artist -> sortedWith(
-            compareBy({ artist(it).lowercase() }, { title(it).lowercase() })
-        )
+    // A list is sorted when the library or the order changes. A download that runs draws the screen
+    // again at every step of its progress, and a list of thousands of songs is not sorted for that.
+    val trackOrder = remember { LibraryOrder<Track>({ it.title }, { it.artist }) }
+    val albumOrder = remember { LibraryOrder<Release>({ it.title }, { it.artist }) }
+    val saved = remember(state.favorites, state.settings.offline) {
+        if (state.settings.offline) state.favorites.filter(Track::onDevice) else state.favorites
+    }
+    val tracks = if (filter == 0) {
+        remember(saved, sort, text) {
+            trackOrder.of(saved, sort).filter { matches(it.title, it.artist, it.album) }
+        }
+    } else {
+        emptyList()
+    }
+    val albums = if (filter == 1) {
+        remember(state.albums, sort, text) {
+            albumOrder.of(state.albums, sort).filter { matches(it.title, it.artist) }
+        }
+    } else {
+        emptyList()
     }
     // A pull down refreshes the library, as it does on Home. The same sync runs when the app starts
     // and when the network returns. The refresh is also an action of the list for screen readers
@@ -761,14 +767,6 @@ fun LibraryScreen(
             }
             when (filter) {
                 0 -> {
-                    val all = if (state.settings.offline) {
-                        state.favorites.filter(Track::onDevice)
-                    } else {
-                        state.favorites
-                    }
-                    val tracks = all.filter {
-                        matches(it.title, it.artist, it.album)
-                    }.ordered({ it.title }, { it.artist })
                     // Download fetches the songs of the list that are not on the device, so a
                     // search narrows it. A download of more than ten songs asks first.
                     item(key = "saved-actions") {
@@ -822,9 +820,6 @@ fun LibraryScreen(
                 }
 
                 1 -> {
-                    val albums = state.albums.filter {
-                        matches(it.title, it.artist)
-                    }.ordered({ it.title }, { it.artist })
                     releaseGrid(albums, columns, vm::open)
                     if (albums.isEmpty() && !state.syncing) {
                         item {
