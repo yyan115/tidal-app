@@ -37,15 +37,17 @@ class DownloadCancelReceiver : BroadcastReceiver() {
 
         /**
          * The notification shows one download at a time, so the intent of the one before is
-         * replaced.
+         * replaced. The listener pressed Cancel, so the broadcast is a foreground one. Android 13
+         * and earlier hand the background broadcasts of all apps to their receivers one after
+         * another, and a slow receiver of another app held a cancel for half a minute.
          */
         fun intent(context: Context, track: Track): PendingIntent = PendingIntent.getBroadcast(
             context,
             REQUEST,
-            Intent(
-                context,
-                DownloadCancelReceiver::class.java
-            ).putExtra(TRACK_ID, track.id).putExtra(TRACK_NAME, DebugLog.song(track).name),
+            Intent(context, DownloadCancelReceiver::class.java)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(TRACK_ID, track.id)
+                .putExtra(TRACK_NAME, DebugLog.song(track).name),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
