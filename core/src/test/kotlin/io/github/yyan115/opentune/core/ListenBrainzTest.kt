@@ -95,6 +95,22 @@ class ListenBrainzTest {
         assertNull(client.validate())
     }
 
+    // Fixes: Crash on Check in the scrobbling settings
+    @Test fun aCheckAnsweredWithAnythingButAJsonObjectIsAFailedCheck() {
+        val answers =
+            listOf("<html>Welcome to nginx</html>", "", "[1,2]", "\"valid\"", "null", "{\"valid\":")
+        for (body in answers) {
+            server.enqueue(MockResponse().setBody(body))
+            try {
+                client.validate()
+                fail("The answer \"$body\" was taken for a result")
+            } catch (error: ServiceException) {
+                assertEquals(Problem.SCROBBLE_CHECK_FAILED, error.problem)
+                assertEquals(200, error.status)
+            }
+        }
+    }
+
     @Test fun aMissingTokenIsReportedBeforeAnyRequest() {
         token = null
         try {

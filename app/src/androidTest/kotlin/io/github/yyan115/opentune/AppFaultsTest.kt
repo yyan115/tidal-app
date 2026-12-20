@@ -26,7 +26,10 @@ import io.github.yyan115.opentune.ui.saveLog
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -87,6 +90,23 @@ class AppFaultsTest {
         assertTrue("The listener is told", answer.isNotBlank())
         val line = line(Fault.SCROBBLE_FAILED)
         assertTrue(line, line.startsWith("login check: ") && line.contains("ConnectException"))
+    }
+
+    // Fixes: Crash on Check in the scrobbling settings
+    @Test fun aScrobbleServerThatAnswersWithoutJsonIsWrittenAndTold() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("<html>Welcome to nginx</html>"))
+        server.start()
+        try {
+            val answer = runBlocking {
+                model.checkScrobbling(server.url("/").toString(), "token")
+            }
+            assertEquals(app.getString(R.string.error_scrobble_check_failed, 200), answer)
+            val line = line(Fault.SCROBBLE_FAILED)
+            assertTrue(line, line.startsWith("login check: ") && line.contains("JSONException"))
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test fun anUpdateCheckWithoutAnAnswerIsWritten() {

@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** A finished listen, ready to be submitted. [listenedAt] is in seconds since the epoch. */
@@ -114,7 +115,18 @@ class ListenBrainzClient(
                     Problem.SCROBBLE_CHECK_FAILED
                 )
             }
-            val body = JSONObject(response.body.string())
+            // A server that answers 200 with a page or with another kind of JSON is no ListenBrainz
+            // server, and the check says so as it does for any other answer that it cannot use.
+            val body = try {
+                JSONObject(response.body.string())
+            } catch (error: JSONException) {
+                throw ServiceException(
+                    response.code,
+                    "The server answered the token check with something that is no JSON object.",
+                    Problem.SCROBBLE_CHECK_FAILED,
+                    error
+                )
+            }
             if (body.optBoolean("valid")) body.optString("user_name") else null
         }
     }

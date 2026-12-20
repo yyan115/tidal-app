@@ -261,6 +261,33 @@ class BrokenAnswersTest {
         }
     }
 
+    @Test fun aTokenCheckOfAScrobblingServer() = runBlocking<Unit> {
+        val server = ListenBrainzClient(http, { "https://listenbrainz.example" }, { "token" })
+        checkAll(
+            Generated.cases(3_000),
+            Broken.answers(
+                mapOf(
+                    "code" to 200,
+                    "message" to "Token valid.",
+                    "valid" to true,
+                    "user_name" to "ana"
+                )
+            )
+        ) { text ->
+            answer = text
+            requests = 0
+            // The check shows the listener a message for a failure of the service or of the
+            // connection, and for nothing else, so a JSON error is not a clean error here.
+            try {
+                server.validate()
+            } catch (_: ServiceException) {
+            } catch (_: java.io.IOException) {
+            } catch (error: Exception) {
+                throw AssertionError("${error.javaClass.name} for ${text.take(1_500)}", error)
+            }
+        }
+    }
+
     @Test fun theListOfReleases() = runBlocking<Unit> {
         checkAll(
             Generated.cases(3_000),
