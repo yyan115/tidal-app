@@ -14,6 +14,7 @@ import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -204,5 +205,63 @@ class OutputSequenceTest {
             "The songs last $length ms, and they played for $played ms",
             played in length - 150..length + 5_000
         )
+    }
+
+    // Fixes: Sound playing while paused after a change between 16-bit and 24-bit songs
+
+    /**
+     * A song of 16 bits and one of 24 bits use different outputs, and an output remembers that it
+     * was told to play. The first song runs into the second one, the listener pauses and goes back
+     * to the first song. Nothing may sound until Play is pressed.
+     */
+    @Test fun aSongOfTheOtherDepthStaysSilentWhileThePlayerIsPaused() {
+        val first = queue.first { it.first.asset == "table-wav16.wav" }.second
+        // Ten seconds of 24 bits, so that the pause comes long before the end of the queue.
+        val file = File(app.filesDir, "sequence-long-24.wav")
+        val bytes = 10 * 48_000 * 2 * 3
+        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray())
+        header.putInt(16).putShort(1).putShort(2).putInt(48_000).putInt(48_000 * 6)
+        header.putShort(6).putShort(24).put("data".toByteArray()).putInt(bytes)
+        file.outputStream().use { it.write(header.array() + ByteArray(bytes)) }
+        val second = Track(
+            "local:sequence-long-24",
+            "Long 24",
+            "Sequence",
+            "Local audio checks",
+            durationMs = 10_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "test"
+        ).also(app.library::save)
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+
+        // Android lists the players that are started. A paused one is not among them.
+        fun sounding() = audio.activePlaybackConfigurations.any {
+            it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
+        }
+        try {
+            compose.runOnIdle { model.play(listOf(first, second), 0, "", shuffle = false) }
+            // Nobody presses a button: the first song ends and the second one takes over.
+            compose.waitUntil(25_000) {
+                model.state.value.playback.track?.id == second.id &&
+                    model.state.value.playback.playing && sounding()
+            }
+            compose.runOnIdle { model.togglePlay() }
+            compose.waitUntil(10_000) { !model.state.value.playback.playing && !sounding() }
+            compose.runOnIdle { model.previous() }
+            compose.waitUntil(10_000) { model.state.value.playback.track?.id == first.id }
+            // The player hands the audio of the song to its output at once. Three seconds are far
+            // more than an output needs to start.
+            val end = System.currentTimeMillis() + 3_000
+            while (System.currentTimeMillis() < end) {
+                assertFalse("The app shows paused", model.state.value.playback.playing)
+                assertFalse("Audio plays while the app shows paused", sounding())
+                Thread.sleep(100)
+            }
+        } finally {
+            compose.runOnIdle { model.stopPlayback() }
+            app.library.removeLocal(second.id)
+            file.delete()
+        }
     }
 }
