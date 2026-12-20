@@ -1,0 +1,222 @@
+package io.github.yyan115.opentune
+
+import android.content.ContentValues
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.LibraryStore
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Removing a folder with thousands of songs from the library. The library of the test is a file of
+ * its own, filled with the songs of one folder, some songs that another folder shares, a file that
+ * was added by hand and a playlist, as a library of a listener with a large collection is.
+ */
+@RunWith(AndroidJUnit4::class)
+class FolderRemovalSpeedTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val name = "folder-removal-speed.db"
+    private val artwork get() = File(context.filesDir, "artwork")
+    private lateinit var store: LibraryStore
+
+    @Before fun openAnEmptyLibrary() {
+        context.deleteDatabase(name)
+        store = LibraryStore(context, name)
+    }
+
+    @After fun closeIt() {
+        store.close()
+        context.deleteDatabase(name)
+        artwork.listFiles { file -> file.name.startsWith("speed_") }?.forEach(File::delete)
+    }
+
+    private fun id(number: Int) = "local:speed-$number"
+
+    /**
+     * Puts [songs] songs of the folder `one` into the library. The first [shared] of them are in
+     * the folder `two` as well, and the next [direct] were added by hand. Twelve songs share each
+     * cover, and every tenth song is in the playlist.
+     */
+    private fun fill(songs: Int, shared: Int = 100, direct: Int = 10): String {
+        artwork.mkdirs()
+        val db = store.writableDatabase
+        val one = store.addFolder("content://tree/one", "One")
+        val two = store.addFolder("content://tree/two", "Two")
+        db.beginTransaction()
+        try {
+            db.execSQL("INSERT INTO playlists VALUES ('local:speed-list','Playlist')")
+            for (number in 0 until songs) {
+                val cover = File(artwork, "speed_${number / 12}.jpg").also {
+                    if (!it.exists()) it.writeBytes(byteArrayOf(1))
+                }
+                val track = Track(
+                    id(number),
+                    "Song $number",
+                    "Artist ${number % 50}",
+                    album = "Album ${number / 12}",
+                    artwork = "file://${cover.path}",
+                    localUri = "content://documents/tree/one/document/$number",
+                    durationMs = 200_000
+                )
+                db.insert(
+                    "tracks",
+                    null,
+                    ContentValues().apply {
+                        put("id", track.id)
+                        put("payload", JsonCodec.storeTrack(track))
+                    }
+                )
+                db.insert(
+                    "local_sources",
+                    null,
+                    ContentValues().apply {
+                        put("key", "documents|one/$number")
+                        put("track_id", track.id)
+                        put("direct", if (number in shared until shared + direct) 1 else 0)
+                    }
+                )
+                db.insert(
+                    "folder_tracks",
+                    null,
+                    ContentValues().apply {
+                        put("folder_id", one.id)
+                        put("track_id", track.id)
+                    }
+                )
+                if (number < shared) {
+                    db.insert(
+                        "folder_tracks",
+                        null,
+                        ContentValues().apply {
+                            put("folder_id", two.id)
+                            put("track_id", track.id)
+                        }
+                    )
+                }
+                if (number % 10 == 0) {
+                    db.execSQL(
+                        "INSERT INTO playlist_tracks VALUES ('local:speed-list',?,?)",
+                        arrayOf<Any>(track.id, number)
+                    )
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return one.id
+    }
+
+    private fun count(table: String) =
+        store.readableDatabase.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
+
+    private fun count(table: String, where: String = "1") = store.readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM $table WHERE $where",
+        null
+    ).use {
+        it.moveToFirst()
+        it.getInt(0)
+    }
+
+    /** Adds songs of the service, which no folder holds, and rows of the playlist. */
+    private fun addOtherSongs(count: Int, playlistRows: Int) {
+        val db = store.writableDatabase
+        db.beginTransaction()
+        try {
+            for (number in 0 until count) {
+                val track = Track(
+                    "${number + 100_000}",
+                    "Other $number",
+                    "Artist",
+                    artwork = "https://resources.tidal.com/images/$number/640x640.jpg"
+                )
+                db.insert(
+                    "tracks",
+                    null,
+                    ContentValues().apply {
+                        put("id", track.id)
+                        put("payload", JsonCodec.storeTrack(track))
+                    }
+                )
+            }
+            for (row in 0 until playlistRows) {
+                db.execSQL(
+                    "INSERT INTO playlist_tracks VALUES ('local:speed-list',?,?)",
+                    arrayOf<Any>("other-$row", row + 1_000_000)
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    // Fixes: Slow removal of a folder with thousands of songs
+    @Test fun aFolderOfTenThousandSongsIsRemovedQuicklyAndNoReaderWaitsLong() {
+        val folder = fill(10_000)
+        addOtherSongs(2_000, 5_000)
+        val reading = CountDownLatch(1)
+        val done = AtomicBoolean(false)
+        var longest = 0L
+        // Another reader of the library, as the screens are, asks for a song again and again. A
+        // read that has to wait for the removal takes as long as the removal.
+        val reader = Thread {
+            reading.countDown()
+            while (!done.get()) {
+                val start = System.nanoTime()
+                store.get(id(0))
+                longest = maxOf(longest, (System.nanoTime() - start) / 1_000_000)
+            }
+        }
+        reader.start()
+        reading.await()
+        val start = System.nanoTime()
+        store.removeFolder(folder)
+        val took = (System.nanoTime() - start) / 1_000_000
+        done.set(true)
+        reader.join()
+        assertEquals(
+            "Only the songs of other folders and of the service stay",
+            2_110,
+            count("tracks")
+        )
+        assertTrue("The removal took $took ms", took < LIMIT_MS)
+        assertTrue("A reader of the library waited $longest ms", longest < LIMIT_MS)
+    }
+
+    @Test fun theSongsOfOtherFoldersAndTheSongsAddedByHandStay() {
+        val folder = fill(300, shared = 20, direct = 5)
+        store.removeFolder(folder)
+        assertEquals("The shared and the added songs stay", 25, count("tracks"))
+        assertEquals(25, count("local_sources"))
+        assertEquals("Only the rows of the other folder stay", 20, count("folder_tracks"))
+        assertEquals(1, count("local_folders"))
+        assertEquals(
+            "The playlist keeps the songs that stay and loses the others",
+            3,
+            count("playlist_tracks")
+        )
+        // Twelve songs share a cover, so the 25 songs that stay use the covers 0, 1 and 2.
+        assertEquals(
+            listOf("speed_0.jpg", "speed_1.jpg", "speed_2.jpg"),
+            artwork.listFiles { file -> file.name.startsWith("speed_") }!!.map { it.name }.sorted()
+        )
+    }
+
+    private companion object {
+        /** Far above the time that the removal takes, and far below the time that it took. */
+        const val LIMIT_MS = 3_000L
+    }
+}
