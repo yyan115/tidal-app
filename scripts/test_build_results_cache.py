@@ -1,0 +1,93 @@
+import pathlib
+import unittest
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ACTION = ROOT / ".github" / "actions" / "build-results-cache" / "action.yml"
+WORKFLOW = ROOT / ".github" / "workflows" / "check.yml"
+USES = "./.github/actions/build-results-cache"
+
+
+def build_steps() -> list[dict]:
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["build"]["steps"]
+
+
+def step_named(steps: list[dict], text: str) -> dict:
+    found = [step for step in steps if text in step.get("name", "")]
+    assert len(found) == 1, f"{len(found)} steps are named {text}"
+    return found[0]
+
+
+class BuildResultsCache(unittest.TestCase):
+    """The build job takes the results of the tasks of the newest build of main, so that a task whose inputs did not change is not run again. A
+    pull request only reads them, and a test is never taken from them."""
+
+    def setUp(self):
+        self.action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
+        self.steps = build_steps()
+
+    def test_the_results_are_restored_from_the_newest_build_of_main_before_gradle_runs(self):
+        restore = self.action["runs"]["steps"][0]
+        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        self.assertTrue(restore["with"]["key"].startswith(restore["with"]["restore-keys"]))
+        self.assertIn("github.sha", restore["with"]["key"])
+        uses = [step.get("uses") for step in self.steps]
+        self.assertLess(uses.index(USES), [i for i, step in enumerate(self.steps) if "gradle_with_retry.sh" in step.get("run", "")][0])
+
+    def test_gradle_gets_a_folder_of_its_own_for_them(self):
+        script = self.action["runs"]["steps"][1]["run"]
+        self.assertIn("OPENTUNE_BUILD_RESULTS=$RUNNER_TEMP/build-results", script)
+        self.assertIn("directory = new File(folder)", script)
+
+    def test_a_test_is_never_taken_from_the_results(self):
+        script = self.action["runs"]["steps"][1]["run"]
+        self.assertIn("tasks.withType(org.gradle.api.tasks.testing.Test).configureEach", script)
+        self.assertIn("outputs.cacheIf { false }", script)
+
+    def test_a_pull_request_never_saves_the_results(self):
+        save = step_named(self.steps, "Save the results of the tasks")
+        find = step_named(self.steps, "Find out whether the build added results")
+        self.assertEqual("steps.results.outputs.added == 'true'", save["if"])
+        self.assertEqual("results", find["id"])
+        self.assertIn("github.ref == 'refs/heads/main'", find["if"])
+        self.assertIn("github.event_name == 'workflow_dispatch'", find["if"])
+        # Results that nobody used for three days are deleted before the folder is saved.
+        self.assertIn("gradle_cache_housekeeping.py expire", find["run"])
+        self.assertNotIn("pull_request", find["if"])
+        self.assertTrue(find["if"].startswith("success()"))
+
+    def test_the_results_are_saved_under_the_key_that_the_restore_looks_for(self):
+        save = step_named(self.steps, "Save the results of the tasks")
+        restore = self.action["runs"]["steps"][0]["with"]
+        self.assertEqual(restore["key"], save["with"]["key"])
+        self.assertEqual(restore["path"], save["with"]["path"])
+
+    def test_the_cache_of_the_libraries_is_cleaned_before_it_is_saved(self):
+        names = [step.get("name", "") for step in self.steps]
+        clean = step_named(self.steps, "Delete from the Gradle cache")
+        save = step_named(self.steps, "Save the Gradle cache")
+        self.assertLess(names.index(clean["name"]), names.index(save["name"]))
+        self.assertEqual(save["if"], clean["if"])
+        self.assertIn("scripts/gradle_cache_housekeeping.py home", clean["run"])
+        # The version is the one of the wrapper, so that the folders of the Gradle that runs are never deleted.
+        self.assertIn("gradle/wrapper/gradle-wrapper.properties", clean["run"])
+
+    def test_the_vital_checks_of_lint_are_left_out_only_where_lintrelease_runs(self):
+        run = step_named(self.steps, "Check the format, test, lint")["run"]
+        self.assertIn("-x :app:lintVitalRelease", run)
+        for task in (":app:lintRelease", ":app:lintDebug", ":core:lint"):
+            self.assertIn(task, run)
+        # The other workflows build the release app without lintRelease, and the analysis of the vital checks stays there.
+        for name in ("release.yml", "nightly.yml"):
+            self.assertNotIn("lintVital", (WORKFLOW.parent / name).read_text(encoding="utf-8"))
+
+    def test_only_the_build_job_saves_results(self):
+        jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        savers = [name for name, job in jobs.items() if any(str(step.get("with", {}).get("key", "")).startswith("build-results-")
+                                                            and str(step.get("uses", "")).startswith("actions/cache/save@") for step in job["steps"])]
+        self.assertEqual(["build"], savers)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -40,7 +40,10 @@ class GradleCache(unittest.TestCase):
         action = yaml.safe_load((ROOT / ".github" / "actions" / "gradle-cache" / "action.yml").read_text(encoding="utf-8"))
         restore = action["runs"]["steps"][0]
         self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
-        self.assertTrue(restore["with"]["key"].startswith(restore["with"]["restore-keys"]))
+        # The first of the keys is the newest entry of the layout of today, and the entries of the earlier layout come last.
+        keys = restore["with"]["restore-keys"].splitlines()
+        self.assertTrue(restore["with"]["key"].startswith(keys[0]))
+        self.assertEqual(["gradle-v2-${{ runner.os }}-", "gradle-${{ runner.os }}-"], keys)
 
     def test_only_the_build_job_writes_the_cache(self):
         writers = [f"{name}:{job}" for name, job, steps in gradle_jobs()

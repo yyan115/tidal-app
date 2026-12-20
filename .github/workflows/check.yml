@@ -100,11 +100,21 @@ jobs:
       - id: gradle-cache
         uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      # The results of the tasks of the newest build of main. A task whose inputs did not change is taken from them, and the tests always run.
+      - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      # Building the release app runs the analysis of the vital checks of Lint, which are the checks of the highest severity, and lintRelease runs all checks of Lint on the
+      # same code and fails for each of them, so the analysis of the vital checks finds nothing that lintRelease does not find. Android Gradle Plugin skips the report of
+      # the vital checks when lintRelease runs, and this build leaves the analysis out as well. The release workflow builds the app without lintRelease and keeps it.
       - name: Check the format, test, lint, and build both variants and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest spotlessCheck
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest spotlessCheck -x :app:lintVitalRelease
+      - name: Delete from the Gradle cache what no build reads
+        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        run: |
+          version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
+          python3 scripts/gradle_cache_housekeeping.py home "$HOME/.gradle" "$version"
       - name: Save the Gradle cache for the other jobs
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -113,6 +123,20 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.key }}
+      # Only a build of main and a run that was started by hand save the results. A run of a pull request restores the results of main and writes none, and a build
+      # that added no result leaves the saved results as they are.
+      - name: Find out whether the build added results
+        id: results
+        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        run: |
+          python3 scripts/gradle_cache_housekeeping.py expire "$OPENTUNE_BUILD_RESULTS" 3
+          echo "added=$(python3 scripts/gradle_cache_housekeeping.py changed "$OPENTUNE_BUILD_RESULTS" "$RUNNER_TEMP/build-results.list")" >> "$GITHUB_OUTPUT"
+      - name: Save the results of the tasks for the next builds
+        if: steps.results.outputs.added == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/build-results
+          key: build-results-${{ runner.os }}-${{ github.sha }}
       - name: Upload reports and debug APK
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
