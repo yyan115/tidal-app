@@ -9,6 +9,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Sound playing while paused after a change between 16-bit and 24-bit songs
 - Fade-in at the start of a song on Bit-perfect USB output
 - Song saved after its download was cancelled at the last moment
+- Slow removal of a folder with thousands of songs
 - Crash on Check in the scrobbling settings
 - Artist added twice after two quick taps on Follow
 - Crash when the library cannot be changed, for example with full storage

@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
+import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.LocalPlaylist
@@ -883,12 +884,61 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * by hand.
      */
     @Synchronized fun removeFolder(id: String) {
+        val covers = mutableListOf<String?>()
         atomically {
-            val orphans = folderTrackIds(id) - otherFolderTrackIds(id) - directTrackIds()
-            orphans.forEach(::removeLocal)
-            writableDatabase.delete("local_folders", "id=?", arrayOf(id))
+            val db = writableDatabase
+            // The files go in one step for the whole folder. A step for each file searches the
+            // tables that hold no index on the song once for every file.
+            db.execSQL("CREATE TEMP TABLE removing (id TEXT PRIMARY KEY)")
+            db.execSQL(
+                "INSERT INTO removing SELECT track_id FROM folder_tracks WHERE folder_id=? " +
+                    "AND track_id NOT IN (SELECT track_id FROM folder_tracks WHERE folder_id<>?) " +
+                    "AND track_id NOT IN (SELECT track_id FROM local_sources WHERE direct=1)",
+                arrayOf(id, id)
+            )
+            db.rawQuery(
+                "SELECT payload FROM tracks WHERE id IN (SELECT id FROM removing)",
+                null
+            ).use { rows -> while (rows.moveToNext()) covers.add(track(rows)?.artwork) }
+            val others = db.rawQuery(
+                "SELECT id FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
+                arrayOf(DEVICE_ID_PREFIX)
+            ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
+            // A song of the service keeps its place in the library and loses its file only.
+            others.forEach(::removeLocalTrack)
+            db.execSQL(
+                "DELETE FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
+                arrayOf(DEVICE_ID_PREFIX)
+            )
+            db.execSQL("DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM removing)")
+            db.execSQL("DELETE FROM local_sources WHERE track_id IN (SELECT id FROM removing)")
+            db.execSQL("DELETE FROM tracks WHERE id IN (SELECT id FROM removing)")
+            // The files of the folder are in no other folder, so removing it takes its rows of
+            // folder_tracks with it.
+            db.delete("local_folders", "id=?", arrayOf(id))
+            db.execSQL("DROP TABLE removing")
         }
+        removeCoversIfUnused(covers)
         revision.value++
+    }
+
+    /**
+     * Deletes the pictures of the artwork folder that no track uses any more. The tracks are read
+     * once for all pictures, and a track may point at a picture outside that folder, which stays.
+     */
+    private fun removeCoversIfUnused(addresses: Collection<String?>) {
+        val files = addresses.mapNotNull { address -> address?.let { Uri.parse(it).path } }
+            .map(::File).filter { it.parentFile == artworkDirectory }.associateBy { it.name }
+        if (files.isEmpty()) return
+        val used = mutableSetOf<String>()
+        readableDatabase.rawQuery("SELECT payload FROM tracks", null).use { rows ->
+            while (rows.moveToNext() && used.size < files.size) {
+                track(rows)?.artwork?.let { Uri.parse(it).lastPathSegment }?.let {
+                    if (it in files) used.add(it)
+                }
+            }
+        }
+        files.filterKeys { it !in used }.values.forEach(File::delete)
     }
 
     @Synchronized fun folderTrackIds(id: String): Set<String> = readableDatabase.rawQuery(
