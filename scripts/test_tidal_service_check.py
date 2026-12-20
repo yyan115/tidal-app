@@ -340,7 +340,7 @@ class ServiceTest(OnlyThisComputer):
 def form_names_of_the_app():
     """The names of the fields that TidalClient.kt sends to the token address, for the code exchange and for the refresh."""
     source = KOTLIN_CLIENT.read_text(encoding="utf-8")
-    forms = [re.findall(r'"(\w+)" to ', source[match.start():end_of_call(source, source.index("(", match.start()))]) for match in re.finditer(r'form\("token", ', source)]
+    forms = [re.findall(r'"(\w+)" to ', source[match.start():end_of_call(source, source.index("(", match.start()))]) for match in re.finditer(r'form\(\s*"token",', source)]
     refresh, exchange = sorted(forms, key=len)
     return exchange, refresh
 
