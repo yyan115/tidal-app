@@ -2,7 +2,9 @@ name: Gradle cache
 description: Restores the libraries and the plugins that Gradle downloaded, from the entry of these build files or from the newest earlier entry.
 # Every job of a run started with an empty cache when the build files changed, so all of them downloaded every library and plugin at the same
 # moment, and the Gradle plugin portal refused some of them. A job now starts from the newest earlier entry and downloads only what is new.
-# Only the build job saves an entry, with actions/cache/save and the key that this action gives.
+# Only the build job saves an entry, with actions/cache/save and the key that this action gives. It deletes first what no build reads, such as the folders of
+# earlier versions of Gradle, which made the entry 2.7 GB with 1.2 GB of use. The entries of the earlier layout are named gradle-OS-HASH, and the first build files
+# after this change start from the newest of them.
 outputs:
   cache-hit:
     description: Whether the entry of these build files was restored, so that nothing needs to be saved.
@@ -19,5 +21,7 @@ runs:
         path: |
           ~/.gradle/caches
           ~/.gradle/wrapper
-        key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
-        restore-keys: gradle-${{ runner.os }}-
+        key: gradle-v2-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: |
+          gradle-v2-${{ runner.os }}-
+          gradle-${{ runner.os }}-

@@ -1,0 +1,41 @@
+name: Build results of main
+description: Gives Gradle the results of the tasks of the newest build of main, from a folder of its own, so that a task whose inputs did not change is not run again.
+# Gradle keeps the result of a task under a key made from the content of all its inputs, and takes the result when a later build has the same key, so a result is never
+# taken for other inputs. The build job saves the folder at the end of a build of main and of a run that was started by hand. A run of a pull request restores the folder
+# of main and never saves, so that code of a pull request cannot write a result that the checks of main take later.
+# The results of the tests are not kept. A test runs in every build, because a test that passed once can fail with the same inputs on another day or on another run,
+# and the checks must see that.
+runs:
+  using: composite
+  steps:
+    - id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/build-results
+        key: build-results-${{ runner.os }}-${{ github.sha }}
+        restore-keys: build-results-${{ runner.os }}-
+    - shell: bash
+      run: |
+        echo "OPENTUNE_BUILD_RESULTS=$RUNNER_TEMP/build-results" >> "$GITHUB_ENV"
+        mkdir -p "$HOME/.gradle/init.d" "$RUNNER_TEMP/build-results"
+        python3 scripts/gradle_cache_housekeeping.py snapshot "$RUNNER_TEMP/build-results" "$RUNNER_TEMP/build-results.list"
+        cat > "$HOME/.gradle/init.d/build-results.init.gradle" <<'EOF'
+        // Used by the CI only. The build cache of Gradle is in the folder that OPENTUNE_BUILD_RESULTS names, where the build job gets the results of main. The build job
+        // deletes the results that nobody used for three days before it saves the folder, so that the folder does not grow.
+        def folder = System.getenv('OPENTUNE_BUILD_RESULTS')
+        if (folder) {
+            settingsEvaluated { settings ->
+                settings.buildCache {
+                    local {
+                        directory = new File(folder)
+                    }
+                }
+            }
+            // A test runs in every build and is never taken from the cache.
+            allprojects {
+                tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
+                    outputs.cacheIf { false }
+                }
+            }
+        }
+        EOF
