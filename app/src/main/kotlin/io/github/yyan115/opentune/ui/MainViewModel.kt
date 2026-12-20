@@ -256,7 +256,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    init {
+    /**
+     * Starts to listen to the player and to the service. It is the last step of the construction,
+     * see the end of the class: the player answers on the main thread, and every answer must find
+     * the model complete, also a model that a test makes on a thread of its own.
+     */
+    private fun connect() {
         app.tidal.onLibraryWritten = ::rememberOwnChange
         controllerFuture.addListener({
             try {
@@ -316,7 +321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.debugLog.fault(Fault.PLAYER_UNREACHABLE, null, error)
                 notify(app.getString(R.string.notify_service_failed))
             }
-        }, ContextCompat.getMainExecutor(application))
+        }, ContextCompat.getMainExecutor(app))
         viewModelScope.launch {
             while (true) {
                 delay(500)
@@ -364,7 +369,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.localUri?.startsWith("opentune-offline:") == true
                     }
                 ) {
-                    WorkManager.getInstance(application).enqueueUniqueWork(
+                    WorkManager.getInstance(app).enqueueUniqueWork(
                         "migrate-downloads",
                         ExistingWorkPolicy.KEEP,
                         OneTimeWorkRequestBuilder<MigrateDownloadsWorker>().build()
@@ -2478,5 +2483,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         MediaController.releaseFuture(controllerFuture)
         super.onCleared()
+    }
+
+    // Nothing stands after this block: every property above it has its value when the player
+    // starts to answer.
+    init {
+        connect()
     }
 }
