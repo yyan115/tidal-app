@@ -11,6 +11,9 @@
   "Android * device tests": 2,
   "Time budgets": 2
  },
+ "waits_for": {
+  "Android * device tests, part * of 6": "Build for device tests"
+ },
  "test_seconds": 40,
  "tests": {}
 }
