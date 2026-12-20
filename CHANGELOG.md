@@ -16,6 +16,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs shown as downloaded after restoring a backup
 - Scrobbling server taken from a backup without a check
 - Crash when restoring from a very large file
+- Play count of the last song lost when playback stops
 
 ## [0.8.5] - 2026-12-20
 

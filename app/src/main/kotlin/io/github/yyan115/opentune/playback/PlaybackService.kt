@@ -1462,7 +1462,9 @@ class PlaybackService : MediaLibraryService() {
             "counted as played after ${listened / 1000} s",
             DebugLog.song(track)
         )
-        scope.launch(Dispatchers.IO) {
+        // The service ends its own scope a moment after the last listen was finished, so the play
+        // is recorded in the scope of the app, which is never cancelled.
+        app.background.launch {
             runCatching { app.library.recordPlay(track, listened, startedAt) }.onFailure {
                 app.debugLog.fault(
                     Fault.LIBRARY_WRITE_FAILED,
@@ -1480,7 +1482,7 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         }
-        scope.launch { app.scrobbler.listened(track, startedAt) }
+        app.background.launch { app.scrobbler.listened(track, startedAt) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =

@@ -12,6 +12,9 @@ import io.github.yyan115.opentune.data.OfflineExporter
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.playback.AudioSources
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 @androidx.media3.common.util.UnstableApi
@@ -38,6 +41,12 @@ class OpenTuneApp : Application() {
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
     val library by lazy { LibraryStore(this) }
+
+    /**
+     * Work that has to finish after the player service ended, such as the record of the last play
+     * of a song. Its jobs run off the main thread.
+     */
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val updates by lazy {
         io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause ->
             debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause)
