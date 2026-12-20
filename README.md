@@ -39,10 +39,16 @@ Releases are signed with one certificate. Compare it with the fingerprint below 
 SHA-256  4C:75:C0:15:05:B6:F2:A3:CF:88:57:6E:D4:A6:DA:93:AF:BD:13:D1:17:CF:7A:3A:C3:41:0C:AB:B9:66:B6:24
 ```
 
-Each release also includes a `SHA256SUMS` file and a build provenance attestation. To check the attestation:
+Each release also includes a `SHA256SUMS` file, the build provenance attestation as `opentune-<version>.apk.sigstore.json`, and the R8 mapping file `opentune-<version>-mapping.txt`, which translates the shortened names in a crash line of a debug log back into class and method names. To check the attestation:
 
 ```sh
 gh attestation verify opentune-<version>.apk --repo yyan115/tidal-app
+```
+
+To check the APK against the downloaded provenance file instead:
+
+```sh
+gh attestation verify opentune-<version>.apk --bundle opentune-<version>.apk.sigstore.json --repo yyan115/tidal-app
 ```
 
 ## Features

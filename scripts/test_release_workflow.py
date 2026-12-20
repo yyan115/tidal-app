@@ -1,4 +1,9 @@
+import hashlib
+import os
 import pathlib
+import stat
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -6,12 +11,23 @@ import yaml
 WORKFLOW = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml"
 
 
+VERSION = "9.8.7"
+APK = f"opentune-{VERSION}.apk"
+MAPPING = f"opentune-{VERSION}-mapping.txt"
+PROVENANCE = f"opentune-{VERSION}.apk.sigstore.json"
+# Stands in for the GitHub CLI: it records its arguments and fails when GH_FAIL is set.
+GH_STUB = """#!/bin/sh
+echo "$@" >> "$GH_LOG"
+if [ -n "$GH_FAIL" ] && [ "$1 $2" = "$GH_FAIL" ]; then exit 1; fi
+"""
+
+
 class ReleaseWorkflow(unittest.TestCase):
     """The release workflow replaces a draft of the same version from an earlier run, and it never deletes a published release."""
 
     def setUp(self):
-        jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        steps = [step for job in jobs.values() for step in job.get("steps") or []]
+        self.jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        steps = [step for job in self.jobs.values() for step in job.get("steps") or []]
         self.create = next(step for step in steps if step.get("name") == "Create the draft")["run"]
         self.check = next(step for step in steps if step.get("name") == "Check the version")["run"]
 
@@ -37,6 +53,148 @@ class ReleaseWorkflow(unittest.TestCase):
 
     def test_the_new_release_is_a_draft(self):
         self.assertIn("--draft", self.create)
+
+    def step(self, job, name):
+        return next(step for step in self.jobs[job]["steps"] if step.get("name") == name)
+
+    def index(self, job, name):
+        return [step.get("name") for step in self.jobs[job]["steps"]].index(name)
+
+    def run_step(self, step, directory, environment=None, fail=None):
+        """Runs the script of a step in [directory] the way GitHub does, with a stand-in for gh. Returns the result and the calls of gh."""
+        directory = pathlib.Path(directory)
+        stubs = directory / "stubs"
+        stubs.mkdir(exist_ok=True)
+        gh = stubs / "gh"
+        gh.write_text(GH_STUB)
+        gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+        log = directory / "gh.log"
+        env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", GH_LOG=str(log), GH_FAIL=fail or "", VERSION=VERSION,
+                   GITHUB_REPOSITORY="owner/app", GITHUB_SHA="abc123", RUNNER_TEMP=str(directory), **(environment or {}))
+        cwd = directory / step["working-directory"] if "working-directory" in step else directory
+        result = subprocess.run(["bash", "-e", "-c", step["run"]], cwd=cwd, env=env, capture_output=True, text=True)
+        return result, log.read_text().splitlines() if log.exists() else []
+
+    def release_files(self, directory, folder):
+        """The files of a release in [folder] with the content of each, SHA256SUMS written by the step of the workflow."""
+        files = pathlib.Path(directory) / folder
+        files.mkdir(parents=True)
+        for name in (APK, MAPPING, PROVENANCE):
+            (files / name).write_text(f"content of {name}\n")
+        return files
+
+    def test_the_build_keeps_the_mapping_file_of_the_apk_it_builds(self):
+        prepare = self.step("build", "Verify signature and prepare files")["run"]
+        self.assertIn('cp app/build/outputs/mapping/release/mapping.txt "dist/opentune-$VERSION-mapping.txt"', prepare)
+        self.assertIn('cp app/build/outputs/apk/release/app-release.apk "dist/opentune-$VERSION.apk"', prepare)
+        self.assertEqual("scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease", self.step("build", "Build signed release")["run"])
+
+    def test_the_provenance_file_is_the_bundle_of_the_attestation_of_the_apk(self):
+        attest = self.step("build", "Attest build provenance")
+        self.assertEqual("attest", attest["id"])
+        self.assertEqual("dist/*.apk", attest["with"]["subject-path"])
+        add = self.step("build", "Add and verify the provenance file")
+        self.assertEqual("${{ steps.attest.outputs.bundle-path }}", add["env"]["BUNDLE"])
+        self.assertIn('cp "$BUNDLE" "dist/opentune-$VERSION.apk.sigstore.json"', add["run"])
+
+    def test_the_apk_is_verified_against_the_provenance_file_before_the_files_are_uploaded(self):
+        verify = self.index("build", "Add and verify the provenance file")
+        self.assertLess(self.index("build", "Attest build provenance"), verify)
+        self.assertLess(verify, self.index("build", "Write SHA256SUMS"))
+        self.assertLess(verify, next(index for index, step in enumerate(self.jobs["build"]["steps"]) if "upload-artifact" in step.get("uses", "")))
+        with tempfile.TemporaryDirectory() as directory:
+            self.release_files(directory, "dist")
+            bundle = pathlib.Path(directory) / "bundle.json"
+            bundle.write_text("{}")
+            step = self.step("build", "Add and verify the provenance file")
+            result, calls = self.run_step(step, directory, {"BUNDLE": str(bundle)})
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual([f"attestation verify dist/{APK} --bundle dist/{PROVENANCE} --repo owner/app"], calls)
+
+    def test_a_provenance_file_that_does_not_verify_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.release_files(directory, "dist")
+            bundle = pathlib.Path(directory) / "bundle.json"
+            bundle.write_text("{}")
+            result, _ = self.run_step(self.step("build", "Add and verify the provenance file"), directory,
+                                      {"BUNDLE": str(bundle)}, fail="attestation verify")
+            self.assertNotEqual(0, result.returncode)
+
+    def test_a_missing_or_empty_bundle_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.release_files(directory, "dist")
+            empty = pathlib.Path(directory) / "empty.json"
+            empty.write_text("")
+            for bundle in (empty, pathlib.Path(directory) / "missing.json"):
+                result, calls = self.run_step(self.step("build", "Add and verify the provenance file"), directory, {"BUNDLE": str(bundle)})
+                self.assertNotEqual(0, result.returncode, bundle)
+                self.assertEqual([], calls)
+
+    def test_sha256sums_lists_every_file_of_the_release_except_itself(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = self.release_files(directory, "dist")
+            result, _ = self.run_step(self.step("build", "Write SHA256SUMS"), directory)
+            self.assertEqual(0, result.returncode, result.stderr)
+            listed = {}
+            for line in (files / "SHA256SUMS").read_text().splitlines():
+                digest, name = line.split("  ")
+                listed[name.removeprefix("./")] = digest
+            self.assertEqual({APK, MAPPING, PROVENANCE}, set(listed))
+            for name, digest in listed.items():
+                self.assertEqual(hashlib.sha256((files / name).read_bytes()).hexdigest(), digest)
+
+    def test_sha256sums_is_written_after_the_last_file_is_in_dist(self):
+        sums = self.index("build", "Write SHA256SUMS")
+        for name in ("Verify signature and prepare files", "Attest build provenance", "Add and verify the provenance file"):
+            self.assertLess(self.index("build", name), sums)
+
+    def test_the_files_are_checked_again_before_the_draft_is_created(self):
+        self.assertLess(self.index("publish", "Verify the files"), self.index("publish", "Create the draft"))
+        step = self.step("publish", "Verify the files")
+        with tempfile.TemporaryDirectory() as directory:
+            files = self.release_files(directory, "release/dist")
+            self.run_step(self.step("build", "Write SHA256SUMS"), pathlib.Path(directory) / "release")
+            result, calls = self.run_step(step, directory)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual([f"attestation verify {APK} --bundle {PROVENANCE} --repo owner/app"], calls)
+            result, _ = self.run_step(step, directory, fail="attestation verify")
+            self.assertNotEqual(0, result.returncode)
+            (files / MAPPING).write_text("changed\n")
+            result, _ = self.run_step(step, directory)
+            self.assertNotEqual(0, result.returncode)
+
+    def test_a_release_whose_sums_leave_out_a_file_is_not_created(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = self.release_files(directory, "release/dist")
+            self.run_step(self.step("build", "Write SHA256SUMS"), pathlib.Path(directory) / "release")
+            sums = files / "SHA256SUMS"
+            sums.write_text("".join(line + "\n" for line in sums.read_text().splitlines() if MAPPING not in line))
+            result, calls = self.run_step(self.step("publish", "Verify the files"), directory)
+            self.assertNotEqual(0, result.returncode)
+            self.assertEqual([], calls)
+
+    def test_the_release_page_gets_every_file_of_dist_and_the_release_is_a_draft(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = self.release_files(directory, "release/dist")
+            self.run_step(self.step("build", "Write SHA256SUMS"), pathlib.Path(directory) / "release")
+            result, calls = self.run_step(self.step("publish", "Create the draft"), directory)
+            self.assertEqual(0, result.returncode, result.stderr)
+            create = next(call.split() for call in calls if call.startswith("release create"))
+            for name in (APK, MAPPING, PROVENANCE, "SHA256SUMS"):
+                self.assertIn(f"release/dist/{name}", create)
+            self.assertEqual(sorted(f"release/dist/{path.name}" for path in files.iterdir()), sorted(arg for arg in create if arg.startswith("release/dist/")))
+            self.assertIn("--draft", create)
+            self.assertFalse(any("--draft=false" in call or call.startswith("release edit") for call in calls))
+
+    def test_the_build_uploads_the_whole_dist_folder(self):
+        upload = next(step for step in self.jobs["build"]["steps"] if "upload-artifact" in step.get("uses", ""))
+        self.assertIn("dist", upload["with"]["path"].split())
+
+    def test_nothing_in_the_workflow_publishes_a_release(self):
+        for job in self.jobs.values():
+            for step in job.get("steps") or []:
+                self.assertNotIn("--draft=false", step.get("run", ""))
+                self.assertNotIn("gh release edit", step.get("run", ""))
 
 
 if __name__ == "__main__":
