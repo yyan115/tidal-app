@@ -98,38 +98,37 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
+      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The two shards of
+      # a job take 40 to 80 minutes in the nightly run, so the tests have 100 minutes.
+      - name: Run the device tests
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 115
         env:
           FULL_MATRIX: '1'
           SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
         with:
           api-level: ${{ matrix.api }}
-          arch: x86_64
-          target: google_apis
           # A screen of a phone. Android limits the size that is set for a test to twice this, and the default screen is only 320x640.
           profile: pixel_6
-          ram-size: 2048M
-          # The Android 17 image leaves too little room for the app in the default data partition.
-          disk-size: 6G
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ matrix.api }}
           # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the
           # notice of Android that an app is full screen. The launcher can stop answering while the emulator starts, and its notice stays until the
           # launcher is stopped, which starts it again.
           script: |
-            adb shell settings put global hide_error_dialogs 1
-            adb shell settings put secure immersive_mode_confirmations confirmed
-            scripts/prepare_emulator.sh
-            scripts/ensure_network.sh
-            scripts/quiet_emulator_log.sh
-            adb shell pm disable-user --user 0 com.google.android.gms || true
-            adb shell settings put global heads_up_notifications_enabled 0
-            adb shell am force-stop com.google.android.apps.nexuslauncher
-            mkdir -p logcat
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}.txt &
-            scripts/run_device_tests.sh ${{ matrix.api }} 2
-            scripts/check_outside_events.sh
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
+            scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2
+            scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh
       - name: Upload device reports and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -186,27 +185,27 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
+      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The queues take
+      # 36 to 71 minutes, so the tests have 150 minutes.
+      - name: Run the download queue
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 170
         with:
           api-level: ${{ matrix.api }}
-          arch: x86_64
-          target: google_apis
           profile: pixel_6
-          ram-size: 2048M
-          disk-size: 6G
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ matrix.api }}
           script: |
-            adb shell settings put global hide_error_dialogs 1
-            scripts/prepare_emulator.sh
-            scripts/ensure_network.sh
-            scripts/quiet_emulator_log.sh
-            adb shell pm disable-user --user 0 com.google.android.gms || true
-            mkdir -p logcat
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}.txt &
-            scripts/gradle_with_retry.sh --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.yyan115.opentune.DownloadScaleTest -Pandroid.testInstrumentationRunnerArguments.scaleSongs=${{ matrix.songs.sizes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=9000000
-            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}.txt | grep ' songs: '
+            scripts/limit.sh 30 "The setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 9000 "The download queue" scripts/gradle_with_retry.sh --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.yyan115.opentune.DownloadScaleTest -Pandroid.testInstrumentationRunnerArguments.scaleSongs=${{ matrix.songs.sizes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=9000000
+            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt | grep ' songs: '
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
