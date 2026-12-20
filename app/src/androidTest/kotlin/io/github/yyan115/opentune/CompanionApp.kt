@@ -66,10 +66,13 @@ class CompanionApp {
         val done = CountDownLatch(1)
         var result: String? = null
         // A package that no activity of the tests has started yet is stopped, and Android sends it
-        // no broadcast without the flag.
+        // no broadcast without the first flag. The second flag puts the command among the
+        // foreground broadcasts. Android 13 and earlier hand the background broadcasts of all apps
+        // to their receivers one after another, and a slow receiver of another app held a command
+        // for longer than a test waits.
         val intent = Intent(CompanionService.ACTION)
             .setPackage(instrumentation.context.packageName)
-            .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES or Intent.FLAG_RECEIVER_FOREGROUND)
             .putExtra("command", command).putExtra("text", text).putExtra("app", app.packageName)
         app.sendOrderedBroadcast(
             intent,
