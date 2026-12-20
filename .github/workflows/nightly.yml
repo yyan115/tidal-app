@@ -28,11 +28,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The device jobs and the download queues need the same app and test app, and each of them built both. This job builds them once and hands its Gradle build
+  # cache to them, and they take every task of both from the cache. A job whose cache is missing builds the app itself.
+  device-build:
+    name: Build for device tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-for-device-tests
+
   device:
     name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
-    if: ${{ !inputs.queues_only }}
+    needs: device-build
+    # The jobs run when the build job failed too, because they build the app themselves then, and a run without tests would hide what they find.
+    if: ${{ !cancelled() && !inputs.queues_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over its build cache.
+      actions: read
     strategy:
       fail-fast: false
       # The free plan runs twenty jobs at a time for the whole account. The run of the night takes all of them. A run by hand can take fewer, so that
@@ -59,6 +86,13 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-cache
+      - name: Take the build cache of the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The build job has ended, so the cache is there or it will not come.
+          HANDOFF_WAIT_SECONDS: '60'
+        run: python3 scripts/build_cache_handoff.py
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -113,8 +147,14 @@ jobs:
   # same sizes and download the first songs only, because the largest one takes most of an hour.
   large-queues:
     name: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
+    needs: device-build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over its build cache.
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -135,6 +175,12 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-cache
+      - name: Take the build cache of the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF_WAIT_SECONDS: '60'
+        run: python3 scripts/build_cache_handoff.py
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

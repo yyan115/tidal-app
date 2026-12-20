@@ -193,7 +193,7 @@ class BuildOnce(unittest.TestCase):
         self.assertEqual(f"{build_cache_handoff.FAILED}-${{{{ github.run_attempt }}}}", notice["with"]["name"])
 
     def test_the_checks_and_the_nightly_run_have_one_build_job_each(self):
-        for name in ("check.yml",):
+        for name in ("check.yml", "nightly.yml"):
             job = workflow(name)["jobs"]["device-build"]
             self.assertEqual("Build for device tests", job["name"])
             self.assertIn("./.github/actions/build-for-device-tests", str(job["steps"]), name)
@@ -208,7 +208,7 @@ class BuildOnce(unittest.TestCase):
         self.assertIn("device-build", workflow("check.yml")["jobs"]["budgets"]["needs"])
 
     def test_every_job_that_runs_device_tests_takes_the_cache_of_the_build_job(self):
-        for name in ("check.yml",):
+        for name in ("check.yml", "nightly.yml"):
             jobs = device_test_jobs(name)
             self.assertTrue(jobs, name)
             for key, job in jobs.items():
@@ -233,6 +233,19 @@ class BuildOnce(unittest.TestCase):
         self.assertLess(str(device["steps"]).index("build_in_background.sh start"), str(device["steps"]).index("reactivecircus/android-emulator-runner"))
         self.assertIn("scripts/build_in_background.sh wait", str(device["steps"]))
 
+    def test_the_nightly_jobs_run_after_the_build_job_even_when_it_failed(self):
+        jobs = workflow("nightly.yml")["jobs"]
+        for key in ("device", "large-queues"):
+            self.assertEqual("device-build", jobs[key]["needs"], key)
+            # Without this, a failed build job would skip the jobs, and the tests of the night would not run.
+            self.assertIn("!cancelled()", jobs[key]["if"], key)
+        self.assertIn("!inputs.queues_only", jobs["device"]["if"])
+        self.assertNotIn("device-build", str(jobs["generated-cases"].get("needs")), "The job of the core module needs no app")
+        for key in ("device", "large-queues"):
+            take = next(step for step in jobs[key]["steps"] if step.get("name") == "Take the build cache of the build job")
+            # The build job has ended before these jobs start, so a cache that is not there does not come.
+            self.assertLessEqual(int(take["env"]["HANDOFF_WAIT_SECONDS"]), 60, key)
+
     def test_the_build_job_is_not_a_required_check_and_no_name_changed(self):
         required = (ROOT / ".github" / "required-checks.txt").read_text(encoding="utf-8").splitlines()
         self.assertNotIn("Build for device tests", required)
@@ -249,7 +262,7 @@ class BuildOnce(unittest.TestCase):
         self.assertEqual([], uploads, "The artifact is uploaded by the action of the build job")
         users = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items()
                  if "./.github/actions/build-for-device-tests" in str(job.get("steps"))]
-        self.assertEqual(["check.yml:device-build"], users)
+        self.assertEqual(["check.yml:device-build", "nightly.yml:device-build"], users)
 
     def test_the_build_cache_is_not_the_cache_that_the_build_job_of_the_checks_saves(self):
         # The folder is under the temporary folder of the runner, so that the cache of the libraries holds no outputs of a build.
