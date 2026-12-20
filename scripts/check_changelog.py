@@ -3,7 +3,7 @@
 
 The file is in the Keep a Changelog form. The rules of the project for its text:
 - The list of what is not released yet is the first section, named Unreleased.
-- A section of a version holds only the headings Added, Changed, Deprecated, Removed, Fixed and Security.
+- A section of a version holds only the headings Added, Changed, Deprecated, Removed, Fixed and Security, each of them once.
 - A line is a short phrase that names the change. It starts with a capital, it has no full stop at the end, and it has no dash and no semicolon.
 - A line of Unreleased does not set the new against the old. Words such as "no longer", "instead of" and "used to" are the sign of that.
 
@@ -27,13 +27,19 @@ def problems(text: str) -> list[str]:
         found.append("The first version section must be '## [Unreleased]'.")
     section = ""
     unreleased = False
+    headings: set[str] = set()
     for number, line in enumerate(lines, 1):
         if line.startswith("## "):
             section = line
             unreleased = line.strip() == "## [Unreleased]"
+            headings = set()
         elif line.startswith("### "):
-            if line[4:].strip() not in HEADINGS:
+            heading = line[4:].strip()
+            if heading not in HEADINGS:
                 found.append(f"Line {number}: '{line.strip()}' is not a heading of Keep a Changelog.")
+            elif heading in headings:
+                found.append(f"Line {number}: the heading '{heading}' is in this section twice.")
+            headings.add(heading)
         elif line.startswith("- "):
             entry = line[2:].strip()
             if not entry:
