@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,7 +25,7 @@ class DeviceTestRulesTest {
         assertTrue("The device tests are not found from ${File(".").absolutePath}", tests.size > 20)
         val leaving = tests.filter { file ->
             file.readText().let {
-                adds.containsMatchIn(it) &&
+                adds.containsMatchIn(SourceText.squeeze(it)) &&
                     "LibraryCleanup()" !in it
             }
         }.map { it.name }

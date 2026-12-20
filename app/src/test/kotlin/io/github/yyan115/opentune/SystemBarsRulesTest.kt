@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -58,7 +59,7 @@ class SystemBarsRulesTest {
         assertTrue(
             "The full player opens its own window",
             File(ui, "ui/GalleryPlayer.kt").readText().let {
-                it.contains("Dialog(onDismissRequest = onClose") &&
+                SourceText.holds(it, "Dialog(onDismissRequest = onClose") &&
                     it.contains("ClearNavigationBar()")
             }
         )
@@ -78,13 +79,15 @@ class SystemBarsRulesTest {
             assertTrue(
                 "$path asks for a transparent navigation bar",
                 text.contains("enableEdgeToEdge(") &&
-                    Regex(
-                        """navigationBarStyle = SystemBarStyle\.auto\(android\.graphics\.Color\.TRANSPARENT, android\.graphics\.Color\.TRANSPARENT\)"""
-                    ).containsMatchIn(text)
+                    SourceText.holds(
+                        text,
+                        "navigationBarStyle = SystemBarStyle.auto(" +
+                            "android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)"
+                    )
             )
             assertTrue(
                 "$path turns the contrast veil off",
-                text.contains("isNavigationBarContrastEnforced = false")
+                SourceText.holds(text, "isNavigationBarContrastEnforced = false")
             )
         }
     }

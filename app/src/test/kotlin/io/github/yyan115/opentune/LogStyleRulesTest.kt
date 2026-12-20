@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import io.github.yyan115.opentune.data.Fault
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -14,12 +15,13 @@ class LogStyleRulesTest {
         it.extension == "kt"
     }.toList()
 
-    /** Calls that write a line: the words of the line are the first text in the call. */
-    private val call =
-        Regex(
-            """(?:debugLog\??\.add|log\.add|log\(\)\.add|\bnote|\badd)\((?:[A-Za-z.]*Category\.\w+, |PLAYER, |QUEUE, |AUDIO, |track, )?(?:if \([^)]*\) )?"((?:[^"\\]|\\.)*)""""
-        )
-    private val faultCall = Regex("""\.fault\(Fault\.\w+, "((?:[^"\\]|\\.)*)"""")
+    /** Calls that write a line: the words of the line are the first text in the call. The call may be broken over lines. */
+    private val call = Regex(
+        """(?:debugLog\??\s*\.\s*add|log\s*\.\s*add|log\(\)\s*\.\s*add|\bnote|\badd)\s*\(\s*""" +
+            """(?:[A-Za-z.]*Category\.\w+,\s*|PLAYER,\s*|QUEUE,\s*|AUDIO,\s*|track,\s*)?""" +
+            """(?:if \([^)]*\)\s*)?"((?:[^"\\]|\\.)*)""""
+    )
+    private val faultCall = Regex("""\.fault\(\s*Fault\.\w+,\s*"((?:[^"\\]|\\.)*)"""")
     private val acronyms =
         listOf(
             "TIDAL", "USB", "AI", "GET", "POST", "PUT", "DELETE", "Android", "Wi-Fi", "Data Saver"
@@ -35,15 +37,13 @@ class LogStyleRulesTest {
     private data class Line(val where: String, val words: String)
 
     private fun lines(): List<Line> = sources.flatMap { file ->
-        file.readLines().flatMapIndexed { index, line ->
-            if (line.trimStart().startsWith("//") || line.trimStart().startsWith("*")) {
-                emptyList()
-            } else {
-                (call.findAll(line) + faultCall.findAll(line)).map {
-                    Line("${file.name}:${index + 1}", it.groupValues[1])
-                }.toList()
-            }
-        }
+        val code = SourceText.code(file.readText())
+        (call.findAll(code) + faultCall.findAll(code)).map {
+            Line(
+                "${file.name}:${SourceText.lineAt(code, it.range.first)}",
+                it.groupValues[1].replace(Regex("""\s*\n\s*"""), "")
+            )
+        }.toList()
     }
 
     @Test fun theRulesFindTheLinesOfTheLog() {

@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,7 +10,8 @@ import org.junit.Test
  * that it does not promise, so a test of two such rules passes on one run and fails on the next. Every rule of a class has an order of its own.
  */
 class DeviceTestRuleOrderTest {
-    private val rule = Regex("""@get:Rule(?:\(order = (-?\d+)\))?""")
+    // The rules are looked for in the text without whitespace, so that the order may stand on a line of its own.
+    private val rule = Regex("""@get:Rule(?:\(order=(-?\d+)\))?""")
 
     @Test fun noTwoRulesOfADeviceTestShareAnOrder() {
         val files = File("src/androidTest/kotlin").walkTopDown().filter {
@@ -18,7 +20,7 @@ class DeviceTestRuleOrderTest {
         assertTrue("Only ${files.size} files found", files.size >= 100)
         val shared = files.mapNotNull { file ->
             // A rule without an order has the order -1.
-            val orders = rule.findAll(file.readText()).map {
+            val orders = rule.findAll(SourceText.squeeze(file.readText())).map {
                 it.groupValues[1].ifEmpty { "-1" }.toInt()
             }.toList()
             orders.groupingBy {

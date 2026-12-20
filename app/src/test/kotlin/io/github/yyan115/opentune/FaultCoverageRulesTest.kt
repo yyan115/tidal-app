@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import io.github.yyan115.opentune.data.Fault
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -47,16 +48,11 @@ class FaultCoverageRulesTest {
             File(root).walkTopDown().filter {
                 it.extension == "kt" && it.name !in ofTheLog
             }.flatMap { file ->
-                file.readLines().mapIndexedNotNull { index, line ->
-                    if (Regex(
-                            """\.fault\(\s*(io\.github\.yyan115\.opentune\.data\.)?Fault\."""
-                        ).containsMatchIn(line)
-                    ) {
-                        "${file.name}:${index + 1}"
-                    } else {
-                        null
-                    }
-                }
+                val text = file.readText()
+                Regex(
+                    """\.fault\(\s*(io\.github\.yyan115\.opentune\.data\.)?Fault\."""
+                ).findAll(text)
+                    .map { "${file.name}:${SourceText.lineAt(text, it.range.first)}" }.toList()
             }.toList()
         }
         assertTrue("These tests write a fault themselves: $writes", writes.isEmpty())

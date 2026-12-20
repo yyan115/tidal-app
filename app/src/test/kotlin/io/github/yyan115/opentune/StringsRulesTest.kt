@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,12 +28,14 @@ class StringsRulesTest {
 
     /** The permissions page is the first set-up, so its folder change must not be announced. The caller says so. */
     @Test fun thePermissionsPageAsksForNoMessageWhenItChangesTheFolder() {
-        val root = File("src/main/kotlin/io/github/yyan115/opentune/ui/Root.kt").readText()
-        val call = Regex("""SetupScreen\((.*)\)""").find(root)?.value.orEmpty()
+        val root = SourceText.code(
+            File("src/main/kotlin/io/github/yyan115/opentune/ui/Root.kt").readText()
+        )
+        val call = SourceText.find(root, "SetupScreen").firstOrNull()?.squeezed.orEmpty()
         assertTrue("The root builds the permissions page: $call", call.isNotEmpty())
         assertTrue(
             "The permissions page must not announce the change: $call",
-            call.contains("announce = false")
+            call.contains(SourceText.squeeze("announce = false"))
         )
     }
 }

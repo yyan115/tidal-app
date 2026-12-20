@@ -110,6 +110,8 @@ android {
     // Test helpers that the unit tests and the device tests both use live in one folder.
     sourceSets {
         getByName("test").kotlin.directories += "src/sharedTest/kotlin"
+        // The rule tests read the sources through the helper of the core module, which does not depend on the layout of the code.
+        getByName("test").kotlin.directories += "../core/src/sourceText/kotlin"
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
         // The fake TIDAL of the tests builds its answers from real answers of the service, which the tests of the core module read as well.
         getByName("androidTest").assets.directories += "../core/src/test/resources/fixtures"

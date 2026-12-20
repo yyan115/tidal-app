@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,13 +47,15 @@ class ControlRulesTest {
     @Test fun aSheetHasNoButtonThatClosesIt() {
         // A sheet closes by a slide down, a tap outside it or Back. A button that closes it is a second way to do the same thing.
         val wrong = sheets().flatMap { (file, content) ->
-            content.lines().filter { line ->
-                val closeIcon =
-                    line.contains("IconButton(") && line.contains("OpenTuneIcons.Close") &&
-                        !line.contains("_clear")
-                closeIcon || line.contains("R.string.action_close") ||
-                    line.contains("R.string.action_done")
-            }.map { "$file: ${it.trim().take(120)}" }
+            val code = SourceText.code(content)
+            val closeIcons = SourceText.find(code, "IconButton", withBlock = true).filter {
+                it.squeezed.contains("OpenTuneIcons.Close") && !it.squeezed.contains("_clear")
+            }.map { it.toString() }
+            val closeWords = listOf(
+                "R.string.action_close",
+                "R.string.action_done"
+            ).filter(code::contains)
+            (closeIcons + closeWords).map { "$file: ${it.take(120)}" }
         }
         assertTrue(
             "These sheets have a button that closes them:\n" + wrong.joinToString("\n"),
@@ -60,9 +63,10 @@ class ControlRulesTest {
         )
     }
 
-    private fun linesWith(vararg parts: String) = sources.flatMap { file ->
-        file.readLines().filter { line -> parts.all(line::contains) }.map { file.name }
-    }.distinct()
+    /** The files that hold [needle] in their code, whatever the line breaks. */
+    private fun filesWith(needle: String) = sources.filter {
+        SourceText.holds(SourceText.code(it.readText()), needle)
+    }.map { it.name }
 
     private fun uses(name: String) = sources.sumOf { file ->
         Regex("""(?<!fun )\b$name\(""").findAll(file.readText()).count()
@@ -74,14 +78,15 @@ class ControlRulesTest {
         assertEquals(
             "Only the row of actions has the Play button of a list",
             listOf("Components.kt"),
-            linesWith("R.string.action_play")
+            filesWith("R.string.action_play")
         )
         // A Shuffle icon with a name is a control. The icon of a row of Settings and an icon without a name only decorate.
         val shuffleControls = sources.filter { file ->
-            file.readLines().any {
-                it.contains("OpenTuneIcons.Shuffle") &&
-                    !it.contains("SettingRow(") &&
-                    !it.contains("OpenTuneIcons.Shuffle, null")
+            val code = SourceText.squeeze(SourceText.code(file.readText()))
+            Regex("""OpenTuneIcons\.Shuffle""").findAll(code).any {
+                val start = it.range.first
+                !code.startsWith("SettingRow(", start - "SettingRow(".length) &&
+                    !code.startsWith("OpenTuneIcons.Shuffle,null", start)
             }
         }.map { it.name }
         assertEquals(
@@ -101,11 +106,7 @@ class ControlRulesTest {
 
     @Test fun theCountOfAListOfTracksIsNeverAPlainSectionTitle() {
         // A count of tracks with a word as its action beside an icon was two kinds of control for sibling actions. The title with icons replaces it.
-        val wrong = sources.flatMap { file ->
-            file.readLines().filter {
-                it.contains("SectionTitle(pluralStringResource(R.plurals.track_count")
-            }.map { file.name }
-        }
+        val wrong = filesWith("SectionTitle(pluralStringResource(R.plurals.track_count")
         assertTrue(
             "These lists show their count with a plain section title: $wrong",
             wrong.isEmpty()
@@ -117,19 +118,20 @@ class ControlRulesTest {
         assertEquals(
             "Only the Download button of a list is a control with the download icon",
             listOf("DownloadAllButton.kt"),
-            linesWith("OpenTuneIcons.Download, stringResource(R.string.album_download_all)")
+            filesWith("OpenTuneIcons.Download, stringResource(R.string.album_download_all)")
         )
         // The small form of the button belongs to the title of a list, and only the lists of the Library ask for it.
-        assertEquals(listOf("Screens.kt"), linesWith("onTitle = true"))
+        assertEquals(listOf("Screens.kt"), filesWith("onTitle = true"))
     }
 
     @Test fun aSectionTitleHasOneAction() {
         // A title with a word as its action and a second control after it mixes two kinds of control for sibling actions.
-        val declaration = File(
-            "src/main/kotlin/io/github/yyan115/opentune/ui/Components.kt"
-        ).readLines().single {
-            it.contains("fun SectionTitle(")
-        }
+        val components = File("src/main/kotlin/io/github/yyan115/opentune/ui/Components.kt")
+        val declaration =
+            SourceText.find(
+                SourceText.code(components.readText()),
+                """fun\s+SectionTitle"""
+            ).single().squeezed
         assertTrue(
             "A section title takes one action and no other control: $declaration",
             !declaration.contains("trailing")
@@ -140,23 +142,23 @@ class ControlRulesTest {
         // Every entry of the enum, up to the semicolon that ends the list.
         val entries = File(
             "src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt"
-        ).readText().substringAfter(
-            "enum class SettingsPage"
-        ).substringAfter('{').substringBefore(';')
-        val titles = Regex("""(\w+)\(R\.string\.(\w+)\)""").findAll(entries)
+        ).readText()
+            .substringAfter("enum class SettingsPage").substringAfter('{').substringBefore(';')
+        val titles = Regex("""(\w+)\(R\.string\.(\w+)\)""").findAll(SourceText.squeeze(entries))
             .associate { it.groupValues[1] to it.groupValues[2] }
         assertTrue("The pages are found: $titles", titles.size >= 4)
-        val text = File("src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt").readText()
+        val text = SourceText.squeeze(
+            SourceText.code(
+                File("src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt").readText()
+            )
+        )
         val opened = Regex("""onOpenPage\(SettingsPage\.(\w+)\)""").findAll(text).toList()
         assertTrue("The rows that open a page are found: ${opened.size}", opened.size >= 4)
         val wrong = opened.mapNotNull { call ->
             // The row is the call of SettingRow that ends with this page: the text from the last "item {" before the call.
-            val row = text.substring(text.lastIndexOf("item {", call.range.first), call.range.last)
+            val row = text.substring(text.lastIndexOf("item{", call.range.first), call.range.last)
             val page = call.groupValues[1]
-            if (row.contains(
-                    "stringResource(R.string.${titles[page]})"
-                )
-            ) {
+            if (row.contains("stringResource(R.string.${titles[page]})")) {
                 null
             } else {
                 "$page is titled ${titles[page]}, and its row is: ${row.take(140)}"

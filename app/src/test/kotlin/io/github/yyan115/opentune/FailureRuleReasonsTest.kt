@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,16 +12,11 @@ import org.junit.Test
  */
 class FailureRuleReasonsTest {
     private val rules = listOf("SilentCatch", "SilentRunCatching", "ErrorWithoutFault", "LostCause")
-    private val lines = listOf("src/main", "src/debug", "../core/src/main").flatMap { root ->
-        File(root).walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
-            file.readLines().mapIndexed { index, line ->
-                Triple(
-                    file.name,
-                    index + 1,
-                    line
-                )
-            }
-        }
+    private val files = listOf("src/main", "src/debug", "../core/src/main").flatMap { root ->
+        File(root).walkTopDown().filter { it.extension == "kt" }.toList()
+    }
+    private val lines = files.flatMap { file ->
+        file.readLines().mapIndexed { index, line -> Triple(file.name, index + 1, line) }
     }
 
     @Test fun everyExceptionToTheRulesGivesItsReason() {
@@ -40,12 +36,14 @@ class FailureRuleReasonsTest {
     }
 
     @Test fun noAnnotationTurnsTheRulesOff() {
-        val annotated = lines.filter { (_, _, line) ->
-            Regex(
-                """@(file:)?Suppress(Lint)?\([^)]*(${rules.joinToString("|")})"""
-            ).containsMatchIn(line)
+        // The names of the rules may stand on lines of their own, so the whole text of a file is read.
+        val annotation = Regex("""@(file:)?Suppress(Lint)?\([^)]*(${rules.joinToString("|")})""")
+        val annotated = files.flatMap { file ->
+            val text = file.readText()
+            annotation.findAll(text).map {
+                "${file.name}:${SourceText.lineAt(text, it.range.first)}"
+            }.toList()
         }
-            .map { (file, number, _) -> "$file:$number" }
         assertTrue(
             "These annotations turn a failure rule off without a reason: $annotated",
             annotated.isEmpty()

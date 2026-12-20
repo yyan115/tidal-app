@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -60,7 +61,8 @@ class ScreenRulesTest {
         )
         assertTrue(
             "The holder is keyed by the top of the stack",
-            root.contains("SaveableStateProvider(top)") && root.contains("ScreenStack.top(")
+            SourceText.holds(root, "SaveableStateProvider(top)") &&
+                root.contains("ScreenStack.top(")
         )
         assertTrue(
             "A screen that left the stack is forgotten",
@@ -86,12 +88,12 @@ class ScreenRulesTest {
      * Icons, spacers and buttons can have a fixed size, because their content does not change with the text size.
      */
     @Test fun noTextHasAFixedWidthOrHeight() {
-        // The width or height must come after the opening of the Text and before the end of its statement. A spacer next to a text on the same line is not the text.
-        val fixed = Regex("""\bText\([^;]*?\.(width|height)\(\d+(\.\d+)?\.dp\)""")
+        // The width or height must stand in the call of the Text. A spacer next to a text is not the text.
+        val fixed = Regex("""\.(width|height)\(\d+(\.\d+)?\.dp\)""")
         val offenders = sources.flatMap { file ->
-            code(file).filter { (_, line) ->
-                fixed.containsMatchIn(line)
-            }.map { (number, _) -> "${file.name}:$number" }
+            SourceText.find(SourceText.code(file.readText()), "Text").filter {
+                fixed.containsMatchIn(it.squeezed)
+            }.map { "${file.name}:${it.line}" }
         }
         assertEquals(
             "These texts have a fixed width or height: $offenders",
@@ -118,7 +120,7 @@ class ScreenRulesTest {
             it.name !in setOf("Themes.kt", "Theme.kt")
         }.associate { file ->
             file.name to
-                code(file).count { (_, line) -> fixed.containsMatchIn(line) }
+                code(file).sumOf { (_, line) -> fixed.findAll(line).count() }
         }.filterValues { it > 0 }
         assertEquals(
             "Fixed colours outside the theme: $found. A drawing over a picture or a video is added to the list of this test, anything else uses the theme.",

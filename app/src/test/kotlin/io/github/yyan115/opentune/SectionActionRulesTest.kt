@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,14 +13,8 @@ class SectionActionRulesTest {
     }.orEmpty()
 
     private val calls = sources.flatMap { file ->
-        file.readLines().mapIndexedNotNull { i, line ->
-            if (line.contains("SectionTitle(") &&
-                !line.contains("fun SectionTitle")
-            ) {
-                Triple(file.name, i + 1, line)
-            } else {
-                null
-            }
+        SourceText.find(SourceText.code(file.readText()), "(?<!fun )SectionTitle").map {
+            Triple(file.name, it.line, it.squeezed)
         }
     }
 
@@ -30,7 +25,7 @@ class SectionActionRulesTest {
     @Test fun everyViewAllHasAnArrow() {
         val wrong = calls.filter {
             it.third.contains("action_view_all") &&
-                !it.third.contains("arrow = true")
+                !it.third.contains("arrow=true")
         }
         assertTrue("These calls open a page and need arrow = true: $wrong", wrong.isEmpty())
     }
@@ -38,7 +33,7 @@ class SectionActionRulesTest {
     @Test fun noOtherActionHasAnArrow() {
         val wrong = calls.filter {
             !it.third.contains("action_view_all") &&
-                it.third.contains("arrow = true")
+                it.third.contains("arrow=true")
         }
         assertTrue(
             "These actions open no page and must not carry an arrow: $wrong",

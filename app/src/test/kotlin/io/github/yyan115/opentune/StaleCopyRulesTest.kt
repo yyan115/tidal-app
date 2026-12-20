@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -14,24 +15,20 @@ class StaleCopyRulesTest {
             "kt" &&
             f.name !in setOf("MainViewModel.kt", "CurrentTrack.kt")
     }.orEmpty()
-    private val allowed =
-        listOf(Regex("""playback\.track\?\.id"""), Regex("""playback\.track (!=|==) null"""))
+
+    // A use of the copy that the rule allows is its id and a test for null, wherever the line breaks.
+    private val copy =
+        Regex("""playback\.track\b(?!\s*\?\s*\.\s*id|\s*(?:!=|==)\s*null)""")
+    private val bypass =
+        Regex("""val\s+player\s*=\s*state\.playback\s*;?\s*val\s+track\s*=\s*player\.track""")
 
     @Test fun screensDoNotReadTheCopyOfTheTrackInTheQueue() {
         val wrong = sources.flatMap { file ->
-            file.readLines().mapIndexedNotNull { i, line ->
-                if (line.trimStart().startsWith("//") || line.trimStart().startsWith("*")) {
-                    null
-                } else if (Regex(
-                        """\.track\b"""
-                    ).containsMatchIn(line) && line.contains("playback.track") &&
-                    allowed.none { it.containsMatchIn(line) }
-                ) {
-                    "${file.name}:${i + 1}: ${line.trim()}"
-                } else {
-                    null
-                }
-            }
+            val code = SourceText.code(file.readText())
+            copy.findAll(code).map {
+                val line = SourceText.lineAt(code, it.range.first)
+                "${file.name}:$line: ${code.lines()[line - 1].trim()}"
+            }.toList()
         }
         assertTrue(
             "Read the saved record with playingTrack or current(track), and use the copy only for its id: $wrong",
@@ -41,16 +38,10 @@ class StaleCopyRulesTest {
 
     @Test fun thePlayerDoesNotTakeTheTrackFromThePlaybackStateByAnotherName() {
         val wrong = sources.flatMap { file ->
-            file.readLines().mapIndexedNotNull { i, line ->
-                if (Regex(
-                        """val player = state\.playback; val track = player\.track"""
-                    ).containsMatchIn(line)
-                ) {
-                    "${file.name}:${i + 1}"
-                } else {
-                    null
-                }
-            }
+            val code = SourceText.code(file.readText())
+            bypass.findAll(code).map {
+                "${file.name}:${SourceText.lineAt(code, it.range.first)}"
+            }.toList()
         }
         assertTrue("These lines read the copy: $wrong", wrong.isEmpty())
     }

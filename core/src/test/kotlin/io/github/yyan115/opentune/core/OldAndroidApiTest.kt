@@ -12,16 +12,12 @@ class OldAndroidApiTest {
 
     @Test fun theUrlDecoderIsNotCalledWithACharset() {
         val offenders = sources.flatMap { file ->
-            file.readLines().mapIndexedNotNull { index, line ->
-                if (Regex(
-                        """URL(De|En)coder\.(de|en)code\(.*Charsets\."""
-                    ).containsMatchIn(line)
-                ) {
-                    "${file.name}:${index + 1}"
-                } else {
-                    null
-                }
-            }
+            SourceText.find(
+                SourceText.code(file.readText()),
+                """URL(?:De|En)coder\s*\.\s*(?:de|en)code"""
+            )
+                .filter { it.squeezed.contains("Charsets.") }
+                .map { "${file.name}:${it.line}" }
         }
         assertTrue(
             "These calls exist only from Android 13, so they name the character set as text instead: $offenders",

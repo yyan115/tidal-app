@@ -22,7 +22,10 @@ dependencies {
     testImplementation(libs.kotest.property)
 }
 // The tests with generated input run here and on Android, which reads JSON and addresses with code of its own (see app/build.gradle.kts).
-sourceSets.test { kotlin.srcDir("src/brokenInput/kotlin") }
+sourceSets.test {
+    kotlin.srcDir("src/brokenInput/kotlin")
+    kotlin.srcDir("src/sourceText/kotlin")
+}
 tasks.test {
     testLogging {
         events("failed", "skipped")
