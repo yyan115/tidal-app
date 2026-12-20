@@ -9,14 +9,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.Density
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,14 +68,15 @@ class StatisticsListTest {
 
     @Test fun everyTrackIsInTheList() {
         show(stats(3000))
-        compose.onNodeWithTag("stats-list").performScrollToNode(hasText("Song 3000"))
+        // The last row is reached in one step. A search for its text goes through every row.
+        compose.onNodeWithTag("stats-list").performScrollToIndex(2999)
         compose.onNodeWithText("Song 3000").assertIsDisplayed()
     }
 
     @Test fun everyArtistIsInTheOtherList() {
         show(stats(3000))
         compose.onNodeWithText("Artists").performClick()
-        compose.onNodeWithTag("stats-list").performScrollToNode(hasText("Artist 1000"))
+        compose.onNodeWithTag("stats-list").performScrollToIndex(999)
         compose.onNodeWithText("Artist 1000").assertIsDisplayed()
         compose.onAllNodesWithText("Song 1").assertCountEquals(0)
     }
