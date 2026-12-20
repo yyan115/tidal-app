@@ -33,20 +33,6 @@ updates:
       - dependency-name: gradle-wrapper
         update-types:
           - version-update:semver-major
-      # The next releases of these libraries need compile SDK 37, which needs Android Gradle Plugin 9.1 or newer.
-      # Remove these rules after the plugin upgrade.
-      - dependency-name: androidx.compose:compose-bom
-        update-types:
-          - version-update:semver-major
-          - version-update:semver-minor
-      - dependency-name: io.coil-kt.coil3:*
-        update-types:
-          - version-update:semver-major
-          - version-update:semver-minor
-      - dependency-name: com.squareup.okhttp3:*
-        update-types:
-          - version-update:semver-major
-          - version-update:semver-minor
   - package-ecosystem: github-actions
     directory: /
     schedule:
