@@ -611,14 +611,14 @@
     <string name="error_session_expired">Your TIDAL session expired. Sign in again.</string>
     <string name="error_session_not_renewed">Your session could not be renewed</string>
     <string name="error_lossy_audio">TIDAL returned lossy audio instead of lossless. Sign in again, or choose High quality to allow AAC.</string>
-    <string name="error_preview_only">TIDAL offered only a preview. Check that your subscription covers this content.</string>
+    <string name="error_preview_only">TIDAL sent only a 30-second preview. Your subscription may have ended.</string>
     <string name="error_stream_invalid">TIDAL sent a stream that OpenTune cannot read</string>
     <string name="error_stream_unsupported">This stream format is not supported</string>
     <string name="error_protected_stream">This stream requires content protection that this app does not support</string>
     <string name="error_refresh_playlist">Refresh this playlist before editing it</string>
     <string name="error_playlist_changed">This playlist changed elsewhere. Refresh it before editing again.</string>
     <string name="error_unreadable_response">TIDAL sent a response that OpenTune cannot read</string>
-    <string name="error_http_forbidden">TIDAL denied access. Check that your subscription is active and available in your region.</string>
+    <string name="error_http_forbidden">TIDAL refused the request. Your subscription may have ended.</string>
     <string name="error_http_not_found">This item is no longer available in your region</string>
     <string name="error_http_rate_limit">TIDAL is limiting requests. Wait a moment and try again.</string>
     <string name="error_http_server">TIDAL is temporarily unavailable. Try again shortly.</string>

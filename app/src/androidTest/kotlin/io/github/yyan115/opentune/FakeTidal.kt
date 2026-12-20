@@ -90,6 +90,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      * stream, which are served under [audioAddress].
      */
     @Volatile var manifest: String? = null
+
+    /** What the answer for a stream says: FULL, or PREVIEW for a clip of 30 seconds. */
+    @Volatile var presentation = "FULL"
     val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
     /**
@@ -215,7 +218,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
                     manifest != null -> MockResponse().setBody(
                     JSONObject()
-                        .put("assetPresentation", "FULL").put(
+                        .put("assetPresentation", presentation).put(
                             "audioQuality",
                             "LOSSLESS"
                         ).put("bitDepth", 24).put("sampleRate", 96_000)
