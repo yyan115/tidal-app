@@ -25,7 +25,9 @@ name: Release
 #      again in every run, a dry run included, and the draft is created only after that job.
 #      Versions below 1.0.0 are marked as prereleases. A draft is invisible to downloaders and to the update check in the app.
 #      A draft of the same version from an earlier run is replaced.
-#   3. Download the APK from the draft, install it over the current version on a phone, check sign-in, playback and a download,
+#   3. Download the APK from the draft. Run scripts/check_release_file.py with it and the APK of the previous release on an
+#      emulator, and see that "python3 scripts/release.py checked X.Y.Z" passes, which shows that the file of the draft was checked.
+#      Install the APK on a phone,
 #      and publish the draft on GitHub or with "gh release edit vX.Y.Z --draft=false".
 #
 # Testing a change before it is merged

@@ -48,6 +48,21 @@ LOGIN_VARIABLE = "OPENTUNE_TEST_LOGIN"
 DEFAULT_CERTIFICATE = ROOT / ".github" / "signing-certificate.sha256"
 DEFAULT_RECORDS = pathlib.Path.home() / ".local" / "state" / "opentune" / "release-checks"
 DEFAULT_DOWNLOADS = "/sdcard/Music/OpenTune"
+# The checks of a run, in order. A record lists the ones that passed. scripts/release.py accepts a record only when it lists all of them.
+CHECK_SIGNED = "the new file is signed with the release certificate"
+CHECK_PREVIOUS_SIGN_IN = "the previous version signs in and its library loads"
+CHECK_PREVIOUS_DOWNLOAD = "the previous version downloads a song"
+CHECK_PREVIOUS_PLAYS = "the previous version plays a song"
+CHECK_INSTALL = "the new file installs over the previous version without removing data"
+CHECK_STILL_SIGNED_IN = "the app is still signed in"
+CHECK_DOWNLOAD_KEPT = "the downloaded song is still there"
+CHECK_PLAYS = "a song plays and its position moves forward"
+CHECK_DOWNLOADS = "one more song downloads and its file exists"
+CHECK_NO_CRASH = "the app logged no crash and its process is alive"
+CHECKS = (
+    CHECK_SIGNED, CHECK_PREVIOUS_SIGN_IN, CHECK_PREVIOUS_DOWNLOAD, CHECK_PREVIOUS_PLAYS, CHECK_INSTALL,
+    CHECK_STILL_SIGNED_IN, CHECK_DOWNLOAD_KEPT, CHECK_PLAYS, CHECK_DOWNLOADS, CHECK_NO_CRASH,
+)
 DEFAULT_QUERY = "Daft Punk Get Lucky"
 
 # Seconds that the script waits for each kind of event.
@@ -770,13 +785,13 @@ def run(args: argparse.Namespace, email: str, password: str) -> pathlib.Path:
     say(f"New file: {new_apk.name}, SHA-256 {sha256}")
 
     try:
-        with step(passed, "the new file is signed with the release certificate"):
+        with step(passed, CHECK_SIGNED):
             say(f"  certificate {check_certificate(new_apk, expected)}")
 
         info = device.describe()
         say(f"Device: {info['model']}, Android {info['android']} (API {info['sdk']}), {info['serial']}")
 
-        with step(passed, "the previous version signs in and its library loads"):
+        with step(passed, CHECK_PREVIOUS_SIGN_IN):
             device.uninstall()
             device.install(previous_apk)
             previous_version = device.version_name()
@@ -785,17 +800,17 @@ def run(args: argparse.Namespace, email: str, password: str) -> pathlib.Path:
             device.wait_for_library()
             device.check_signed_in()
 
-        with step(passed, "the previous version downloads a song"):
+        with step(passed, CHECK_PREVIOUS_DOWNLOAD):
             title, file_name, size = device.download_track(args.query, set())
             created.append(file_name)
             device.check_offline_row(title)
             say(f"  downloaded {title!r} as {file_name!r}, {size} bytes")
 
-        with step(passed, "the previous version plays a song"):
+        with step(passed, CHECK_PREVIOUS_PLAYS):
             say(f"  played {device.play_first_track(args.query)!r}")
             time.sleep(3)
 
-        with step(passed, "the new file installs over the previous version without removing data"):
+        with step(passed, CHECK_INSTALL):
             device.stop_app()
             device.adb("logcat", "-b", "all", "-c", check=False)
             crashes_before, anrs_before = len(device.crash_log()), device.anr_count()
@@ -805,26 +820,26 @@ def run(args: argparse.Namespace, email: str, password: str) -> pathlib.Path:
             device.start_app()
             time.sleep(8)
 
-        with step(passed, "the app is still signed in"):
+        with step(passed, CHECK_STILL_SIGNED_IN):
             device.wait("the tabs of the app", SCREEN_WAIT * 2, has_tabs)
             device.check_signed_in()
 
-        with step(passed, "the downloaded song is still there"):
+        with step(passed, CHECK_DOWNLOAD_KEPT):
             now = device.list_downloads().get(file_name)
             if now is None or now[0] != size:
                 raise CheckFailed(f"the file {file_name!r} is missing or changed in {device.downloads}")
             device.check_offline_row(title)
 
-        with step(passed, "a song plays and its position moves forward"):
+        with step(passed, CHECK_PLAYS):
             say(f"  played {device.play_first_track(args.query)!r}")
 
-        with step(passed, "one more song downloads and its file exists"):
+        with step(passed, CHECK_DOWNLOADS):
             title2, file_name2, size2 = device.download_track(args.query, {title})
             created.append(file_name2)
             device.check_offline_row(title2)
             say(f"  downloaded {title2!r} as {file_name2!r}, {size2} bytes")
 
-        with step(passed, "the app logged no crash and its process is alive"):
+        with step(passed, CHECK_NO_CRASH):
             if not device.pidof():
                 raise CheckFailed("the app is not running")
             crashes = device.crash_log()
