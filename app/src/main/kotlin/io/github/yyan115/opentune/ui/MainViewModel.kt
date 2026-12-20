@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,6 +23,7 @@ import androidx.work.WorkManager
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AiContent
+import io.github.yyan115.opentune.core.BackupFile
 import io.github.yyan115.opentune.core.Credit
 import io.github.yyan115.opentune.core.FavoriteSync
 import io.github.yyan115.opentune.core.JsonCodec
@@ -1724,8 +1726,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The size of a file in bytes, or -1 when the provider of the file does not tell it. */
+    private fun sizeOf(source: Uri): Long {
+        val named = app.contentResolver.query(
+            source,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else -1L } ?: -1L
+        if (named >= 0) return named
+        return app.contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L
+    }
+
     fun importBackup(source: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
+            // A file that is too large to be a backup is refused before any of it is read.
+            if (BackupFile.tooLarge(sizeOf(source))) {
+                throw io.github.yyan115.opentune.data.BackupException(
+                    Problem.BACKUP_INVALID,
+                    "This file is too large to be an OpenTune backup."
+                )
+            }
             val summary = io.github.yyan115.opentune.data.BackupManager(app).restore {
                 app.contentResolver.openInputStream(source)!!
             }
