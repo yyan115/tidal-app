@@ -447,7 +447,8 @@ class RegistryOfThisRepository(unittest.TestCase):
         directions = {entry["file"]: set() for entry in entries.values()}
         for entry in entries.values():
             directions[entry["file"]].add(entry["direction"])
-        self.assertEqual({BUDGETS_FILE: {"down"}, BUILD_FILE: {"up"}, "app/build.gradle.kts": {"up"}}, directions)
+        detekt = {f"config/detekt/{name}.yml": {"down"} for name in ("main", "composables", "tests")}
+        self.assertEqual({BUDGETS_FILE: {"down"}, BUILD_FILE: {"up"}, "app/build.gradle.kts": {"up"}, **detekt}, directions)
 
     def test_the_size_limit_of_a_pull_request_is_not_in_the_registry(self):
         entries, _ = check_limits.load(Folder(), strict=True)

@@ -109,7 +109,7 @@ jobs:
       # The unit tests run in the job Unit tests. This job compiles them and fetches their libraries, so that the Gradle cache that it saves and
       # the results of the tasks that the build of main saves hold what that job needs.
       - name: Check the format, lint, and build the debug app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+        run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |

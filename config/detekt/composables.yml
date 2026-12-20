@@ -1,0 +1,43 @@
+# Limits for the length, the branches and the parameters of the functions that are marked @Composable, which the first run leaves out. A
+# number is the first value that fails, so the largest composable function of today has the value before it. The rule sets that are
+# off are listed so that no rule of them can run.
+build:
+  maxIssues: 0
+config:
+  validation: true
+  warningsAsErrors: true
+complexity:
+  active: true
+  CognitiveComplexMethod:
+    active: true
+    threshold: 415
+  CyclomaticComplexMethod:
+    active: true
+    threshold: 181
+    ignoreSingleWhenExpression: false
+    ignoreSimpleWhenEntries: false
+    ignoreNestingFunctions: false
+  LongMethod:
+    active: true
+    threshold: 1081
+  LongParameterList:
+    active: true
+    functionThreshold: 13
+    constructorThreshold: 40
+    ignoreDefaultParameters: false
+    ignoreDataClasses: false
+    ignoreAnnotatedParameter: []
+comments:
+  active: false
+coroutines:
+  active: false
+empty-blocks:
+  active: false
+exceptions:
+  active: false
+naming:
+  active: false
+performance:
+  active: false
+potential-bugs:
+  active: false

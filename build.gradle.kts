@@ -1,9 +1,12 @@
+import io.gitlab.arturbosch.detekt.Detekt
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.lint) apply false
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.detekt)
     alias(libs.plugins.kover) apply false
 }
 
@@ -45,5 +48,55 @@ subprojects {
             val count = libraries.files.size + ofAndroid.files.size
             logger.lifecycle("$count files of the unit test libraries are fetched.")
         }
+    }
+}
+
+// The size and the tangle of the code are limited with detekt. Only the rules that measure the
+// length of a function and of a class, the number of functions in a file or a class, the branches,
+// the nesting, the parameters, the conditions, and the return and throw statements are turned on,
+// and every other rule is off, so that a new version of detekt cannot turn on a rule that nobody
+// chose. There is no baseline file and no suppression. The thresholds in config/detekt are the
+// record: each is the largest value that the code had when it was set, and .github/limits.json
+// lists each of them, where it may only go down. "./gradlew detekt detektComposables detektTest"
+// runs the three checks.
+// A function that is marked @Composable describes a screen with nested calls, so it is five to
+// seven times longer than any other function and has as many branches. The checks of the length and
+// the branches in the first run leave these functions out, and the second run holds them to limits
+// of their own, so that the limits of the other code stay tight. The tests have limits of their own
+// as well.
+val detektMainSource =
+    files("app/src/main", "app/src/debug", "core/src/main", "lint-rules/src/main")
+val detektTestSource =
+    files(
+        "app/src/test",
+        "app/src/androidTest",
+        "app/src/sharedTest",
+        "core/src/test",
+        "core/src/brokenInput",
+        "core/src/sourceText",
+        "lint-rules/src/test"
+    )
+detekt {
+    config.setFrom("config/detekt/main.yml")
+    source.setFrom(detektMainSource)
+}
+tasks.register<Detekt>("detektComposables") {
+    config.setFrom("config/detekt/composables.yml")
+    setSource(detektMainSource)
+}
+tasks.register<Detekt>("detektTest") {
+    config.setFrom("config/detekt/tests.yml")
+    setSource(detektTestSource)
+}
+// The findings are printed to the log of the build, so that no report file is written. Only the
+// rules of the configuration run.
+tasks.withType<Detekt>().configureEach {
+    buildUponDefaultConfig = false
+    reports {
+        html.required = false
+        xml.required = false
+        txt.required = false
+        sarif.required = false
+        md.required = false
     }
 }

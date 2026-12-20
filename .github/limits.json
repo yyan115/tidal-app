@@ -43,6 +43,228 @@
   "file": "app/build.gradle.kts",
   "pattern": "minBound\\((\\d+), CoverageUnit\\.LINE",
   "direction": "up"
+ },
+ {
+  "name": "Detekt, main code: lines of a function",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  LongMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: cyclomatic complexity of a function",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  CyclomaticComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: cognitive complexity of a function",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  CognitiveComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: conditions in one expression",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  ComplexCondition:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: parameters of a function",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    functionThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: parameters of a constructor",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    constructorThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: nesting depth of a function",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  NestedBlockDepth:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: functions in a file",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInFiles: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: functions in a class",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInClasses: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: functions in an interface",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInInterfaces: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: functions in an object",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInObjects: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: functions in an enum",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInEnums: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: lines of a class",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  LargeClass:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: members of an interface",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  ComplexInterface:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: return statements in a function, the most that is allowed",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  ReturnCount:\\n(?:    .*\\n)*?    max: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, main code: throw statements in a function, the most that is allowed",
+  "file": "config/detekt/main.yml",
+  "pattern": "\\n  ThrowsCount:\\n(?:    .*\\n)*?    max: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, composable functions: lines of a function",
+  "file": "config/detekt/composables.yml",
+  "pattern": "\\n  LongMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, composable functions: cyclomatic complexity of a function",
+  "file": "config/detekt/composables.yml",
+  "pattern": "\\n  CyclomaticComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, composable functions: cognitive complexity of a function",
+  "file": "config/detekt/composables.yml",
+  "pattern": "\\n  CognitiveComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, composable functions: parameters of a function",
+  "file": "config/detekt/composables.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    functionThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, composable functions: parameters of a constructor",
+  "file": "config/detekt/composables.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    constructorThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: lines of a function",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  LongMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: cyclomatic complexity of a function",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  CyclomaticComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: cognitive complexity of a function",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  CognitiveComplexMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: conditions in one expression",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  ComplexCondition:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: parameters of a function",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    functionThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: parameters of a constructor",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  LongParameterList:\\n(?:    .*\\n)*?    constructorThreshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: nesting depth of a function",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  NestedBlockDepth:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: functions in a file",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInFiles: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: functions in a class",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInClasses: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: functions in an interface",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInInterfaces: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: functions in an object",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInObjects: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: functions in an enum",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  TooManyFunctions:\\n(?:    .*\\n)*?    thresholdInEnums: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: lines of a class",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  LargeClass:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: members of an interface",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  ComplexInterface:\\n(?:    .*\\n)*?    threshold: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: return statements in a function, the most that is allowed",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  ReturnCount:\\n(?:    .*\\n)*?    max: (\\d+)",
+  "direction": "down"
+ },
+ {
+  "name": "Detekt, test code: throw statements in a function, the most that is allowed",
+  "file": "config/detekt/tests.yml",
+  "pattern": "\\n  ThrowsCount:\\n(?:    .*\\n)*?    max: (\\d+)",
+  "direction": "down"
  }
  ]
 }
