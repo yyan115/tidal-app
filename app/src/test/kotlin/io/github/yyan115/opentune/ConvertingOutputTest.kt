@@ -22,11 +22,7 @@ class ConvertingOutputTest {
         Proxy.newProxyInstance(
             AudioOutput::class.java.classLoader,
             arrayOf(AudioOutput::class.java)
-        ) {
-                _,
-                method,
-                args
-            ->
+        ) { _, method, args ->
             if (method.name == "write") {
                 val buffer = args[0] as ByteBuffer
                 val bytes = ByteArray(minOf(piece(), buffer.remaining()))
@@ -46,17 +42,10 @@ class ConvertingOutputTest {
             frames * channels * inBytes
         ).order(ByteOrder.nativeOrder())
         repeat(frames * channels) {
-            if (from ==
-                C.ENCODING_PCM_FLOAT
-            ) {
+            if (from == C.ENCODING_PCM_FLOAT) {
                 source.putFloat((it - 1_000) / 8_388_608f)
             } else {
-                source.putShort(
-                    (
-                        it -
-                            1_000
-                        ).toShort()
-                )
+                source.putShort((it - 1_000).toShort())
             }
         }
         source.flip()
@@ -64,9 +53,7 @@ class ConvertingOutputTest {
         val expected = ByteBuffer.allocate(
             frames * channels * bits / 8
         ).order(ByteOrder.nativeOrder())
-        if (from ==
-            C.ENCODING_PCM_FLOAT
-        ) {
+        if (from == C.ENCODING_PCM_FLOAT) {
             PcmConversion.floatToInteger(
                 source.duplicate().order(ByteOrder.nativeOrder()),
                 expected,

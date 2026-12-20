@@ -30,27 +30,16 @@ class TidalClientMoreRequestsTest {
     @Before fun setUp() {
         server = MockWebServer()
         server.start()
-        client =
-            TidalClient(
-                {
-                    ClientIdentity("test-client", "test-secret")
-                },
-                Memory(
-                    Session(
-                        "access",
-                        "refresh",
-                        System.currentTimeMillis() + 3_600_000,
-                        "123",
-                        "IN"
-                    )
-                ),
-                apiBase = server.url("/v1/").toString(),
-                authBase = server.url("/oauth/").toString(),
-                apiBaseV2 = server.url("/v2/").toString(),
-                locale = {
-                    "en_GB"
-                }
-            )
+        client = TidalClient(
+            { ClientIdentity("test-client", "test-secret") },
+            Memory(
+                Session("access", "refresh", System.currentTimeMillis() + 3_600_000, "123", "IN")
+            ),
+            apiBase = server.url("/v1/").toString(),
+            authBase = server.url("/oauth/").toString(),
+            apiBaseV2 = server.url("/v2/").toString(),
+            locale = { "en_GB" }
+        )
     }
 
     @After fun tearDown() {
@@ -59,10 +48,7 @@ class TidalClientMoreRequestsTest {
 
     private fun items(vararg objects: JSONObject) =
         JSONObject().put("items", JSONArray(objects.toList())).toString()
-    private fun track(id: Int) = JSONObject().put(
-        "id",
-        id
-    ).put(
+    private fun track(id: Int) = JSONObject().put("id", id).put(
         "title",
         "Song $id"
     ).put("duration", 120).put("artists", JSONArray().put(JSONObject().put("name", "A")))
@@ -172,9 +158,7 @@ class TidalClientMoreRequestsTest {
         val error = try {
             runBlocking { client.videoUrl("555") }
             null
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             error
         }
         assertEquals(403, error?.status)

@@ -47,8 +47,7 @@ class HomeContinueCardTest {
             "Home artist",
             "Album",
             "album",
-            ai =
-                it in marked,
+            ai = it in marked,
             localUri = "content://home/$it"
         )
     }
@@ -56,12 +55,11 @@ class HomeContinueCardTest {
     private fun show(recent: List<Track>, aiAllowed: Boolean) {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         // Without a connection Home shows what is on the device, so the test needs no service.
-        val state =
-            AppState(
-                settings = Settings(welcomeDone = true, offline = true),
-                recent = recent,
-                local = recent
-            )
+        val state = AppState(
+            settings = Settings(welcomeDone = true, offline = true),
+            recent = recent,
+            local = recent
+        )
         compose.setContent {
             OpenTuneTheme("light") {
                 CompositionLocalProvider(LocalAiGate provides AiGate(aiAllowed)) {
@@ -80,12 +78,11 @@ class HomeContinueCardTest {
     private fun showHome() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val recent = played(marked = emptySet())
-        val state =
-            AppState(
-                settings = Settings(welcomeDone = true, offline = true),
-                recent = recent,
-                local = recent
-            )
+        val state = AppState(
+            settings = Settings(welcomeDone = true, offline = true),
+            recent = recent,
+            local = recent
+        )
         compose.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(screen.value)) {
                 OpenTuneTheme("light") {

@@ -68,12 +68,11 @@ class DownloadScaleTest(private val size: Int) {
         app.settings.update { it.copy(offline = false, downloadOnWifi = false, welcomeDone = true) }
         val segments = FlacSegments("cover-b.flac")
         tidal.manifest = segments.manifest(tidal.audioAddress)
-        tidal.audio +=
-            mapOf(
-                "init.mp4" to segments.initialization,
-                "seg1.m4s" to segments.first,
-                "seg2.m4s" to segments.second
-            )
+        tidal.audio += mapOf(
+            "init.mp4" to segments.initialization,
+            "seg1.m4s" to segments.first,
+            "seg2.m4s" to segments.second
+        )
         tidal.logs = { it.contains("playbackinfopostpaywall") }
     }
 
@@ -94,19 +93,13 @@ class DownloadScaleTest(private val size: Int) {
     /** The memory that the app holds now, without what is free to be collected. */
     private fun held(): Long {
         Runtime.getRuntime().gc()
-        return Runtime.getRuntime().let {
-            it.totalMemory() -
-                it.freeMemory()
-        }
+        return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
     }
     private fun allocated() = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
 
     /** Opens the page of the queue, downloads the list and follows it until [until] songs were asked for. Then [check] runs while the screen is open. */
     private fun download(until: Int, check: () -> Unit) {
-        val intent = Intent(
-            app,
-            MainActivity::class.java
-        ).setAction(
+        val intent = Intent(app, MainActivity::class.java).setAction(
             Intent.ACTION_MAIN
         ).addCategory(Intent.CATEGORY_LAUNCHER).putExtra(MainActivity.EXTRA_DOWNLOAD_QUEUE, true)
         ActivityScenario.launch<MainActivity>(intent).use { screen ->
@@ -122,25 +115,19 @@ class DownloadScaleTest(private val size: Int) {
             while (asked < until) {
                 Thread.sleep(if (until <= 500) 50 else 1_000)
                 most = maxOf(most, held())
-                if (tidal.log.size >
-                    asked
-                ) {
+                if (tidal.log.size > asked) {
                     asked = tidal.log.size
                     moved = System.currentTimeMillis()
                 }
-                if (System.currentTimeMillis() - moved >
-                    60_000
-                ) {
+                if (System.currentTimeMillis() - moved > 60_000) {
                     throw AssertionError(
                         "The queue stands still after $asked of $until songs: ${app.downloads.list.waiting()} wait, ${app.downloads.list.failed()} failed, ${app.downloads.transfer.value}"
                     )
                 }
             }
             check()
-            val growth =
-                (most - before) / 1024 / 1024
-            val allocated =
-                (allocated() - allocatedBefore) / 1024
+            val growth = (most - before) / 1024 / 1024
+            val allocated = (allocated() - allocatedBefore) / 1024
             val allowed = until.toLong() * MAX_TRANSFER_KB + size.toLong() * MAX_QUEUED_KB
             Log.i(
                 "DownloadScaleTest",
@@ -166,9 +153,7 @@ class DownloadScaleTest(private val size: Int) {
         download(first) {}
         assertEquals(
             "The songs were fetched in order",
-            songs.take(first).map {
-                it.id
-            },
+            songs.take(first).map { it.id },
             asked().take(first)
         )
         app.downloads.cancelAll()
@@ -185,9 +170,7 @@ class DownloadScaleTest(private val size: Int) {
         assumeTrue("This size runs in the nightly run", size in sizes)
         download(size) {
             val end = System.currentTimeMillis() + 30_000
-            while (app.downloads.list.waiting() > 0 &&
-                System.currentTimeMillis() < end
-            ) {
+            while (app.downloads.list.waiting() > 0 && System.currentTimeMillis() < end) {
                 Thread.sleep(50)
             }
             assertEquals("Downloads that still wait", 0, app.downloads.list.waiting())
@@ -196,10 +179,7 @@ class DownloadScaleTest(private val size: Int) {
         assertEquals(
             "The songs on the device",
             size,
-            app.library.localTracks().count {
-                it.album ==
-                    "Scale Album"
-            }
+            app.library.localTracks().count { it.album == "Scale Album" }
         )
     }
 }

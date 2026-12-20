@@ -27,11 +27,10 @@ class ShuffleOffTest {
     private lateinit var player: MediaController
 
     @Before fun connect() {
-        player =
-            MediaController.Builder(
-                app,
-                SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            ).buildAsync().get(20, TimeUnit.SECONDS)
+        player = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync().get(20, TimeUnit.SECONDS)
     }
 
     @After fun release() {
@@ -67,9 +66,7 @@ class ShuffleOffTest {
             main {
                 player.shuffleModeEnabled = false
                 player.setMediaItems(
-                    album.map {
-                        app.sources.unresolved(Track(it, "Song $it", "Artist"))
-                    }
+                    album.map { app.sources.unresolved(Track(it, "Song $it", "Artist")) }
                 )
             }
             await("the album") { songs() == album }
@@ -87,8 +84,7 @@ class ShuffleOffTest {
             await(song) { main { player.currentMediaItem?.mediaId } == song }
             main { player.shuffleModeEnabled = false }
             await("the order of the album with $song in its place") {
-                songs() == album &&
-                    main { player.currentMediaItem?.mediaId } == song
+                songs() == album && main { player.currentMediaItem?.mediaId } == song
             }
             assertEquals(album.indexOf(song), main { player.currentMediaItemIndex })
         }

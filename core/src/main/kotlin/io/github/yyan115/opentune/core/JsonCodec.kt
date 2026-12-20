@@ -41,9 +41,7 @@ object JsonCodec {
             id = value.get("id").toString(),
             title = text(value, "title").ifBlank { Placeholders.untitled }.let { title ->
                 val version = text(value, "version").takeIf(String::isNotBlank)
-                if (version != null &&
-                    !title.contains(version, ignoreCase = true)
-                ) {
+                if (version != null && !title.contains(version, ignoreCase = true)) {
                     "$title ($version)"
                 } else {
                     title
@@ -71,21 +69,15 @@ object JsonCodec {
     fun tags(value: JSONObject): List<String> {
         val result = linkedSetOf<String>()
         val tagArray = value.optJSONObject("mediaMetadata")?.optJSONArray("tags")
-        if (tagArray !=
-            null
-        ) {
+        if (tagArray != null) {
             for (index in 0 until tagArray.length()) {
                 tagArray.optString(index).takeIf(String::isNotBlank)?.let(result::add)
             }
         }
         val modes = value.optJSONArray("audioModes")
-        if (modes !=
-            null
-        ) {
+        if (modes != null) {
             for (index in 0 until modes.length()) {
-                if (modes.optString(index) ==
-                    "DOLBY_ATMOS"
-                ) {
+                if (modes.optString(index) == "DOLBY_ATMOS") {
                     result.add("DOLBY_ATMOS")
                 }
             }
@@ -135,9 +127,7 @@ object JsonCodec {
 
             // Artist pictures exist at 750x750, not at the 640x640 used for album covers.
             ReleaseType.ARTIST -> image(
-                value.optString("picture").takeIf {
-                    it != "null"
-                },
+                value.optString("picture").takeIf { it != "null" },
                 "750x750"
             )
                 ?: image(value.optString("selectedAlbumCoverFallback").takeIf { it != "null" })
@@ -192,16 +182,12 @@ object JsonCodec {
             val data = entry.optJSONObject("data") ?: return@mapNotNull null
             when (entry.optString("itemType")) {
                 "FOLDER" -> Release(
-                    data.optString("id").ifBlank {
-                        entry.optString("trn").substringAfterLast(':')
-                    },
+                    data.optString("id").ifBlank { entry.optString("trn").substringAfterLast(':') },
                     entry.optString("name").ifBlank { data.optString("name") },
                     "",
                     subtitle = data.optInt("totalNumberOfItems").toString(),
                     type = ReleaseType.FOLDER
-                ).takeIf {
-                    it.id.isNotBlank()
-                }
+                ).takeIf { it.id.isNotBlank() }
 
                 "PLAYLIST" -> release(data, ReleaseType.PLAYLIST).takeIf { it.id.isNotBlank() }
 
@@ -226,9 +212,7 @@ object JsonCodec {
         val normalized = text.replace(Regex("""([+-]\d{2})(\d{2})$"""), "$1:$2")
         return listOf<(String) -> Long>(
             { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() },
-            {
-                java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
-            }
+            { java.time.LocalDateTime.parse(it).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
         ).firstNotNullOfOrNull { parse ->
             try {
                 parse(normalized)
@@ -240,8 +224,7 @@ object JsonCodec {
     }
 
     fun image(id: String?, size: String = "640x640"): String? = id?.takeIf {
-        it.isNotBlank() &&
-            it != "null"
+        it.isNotBlank() && it != "null"
     }?.let {
         if (it.startsWith("https://")) {
             it
@@ -273,9 +256,7 @@ object JsonCodec {
     }
 
     fun decodeTrack(value: JSONObject) = Track(
-        id = value.getString(
-            "id"
-        ),
+        id = value.getString("id"),
         title = value.getString("title"), artist = value.getString("artist"),
         album = value.optString("album"), albumId = value.optString("albumId"),
         artwork = value.optString("artwork").takeIf { it.isNotBlank() && it != "null" },
@@ -320,17 +301,13 @@ object JsonCodec {
 
     fun decodeRelease(json: JSONObject) = Release(
         json.getString("id"), json.getString("title"), json.getString("artist"),
-        json.optString("artwork").takeIf {
-            it.isNotBlank() && it != "null"
-        },
+        json.optString("artwork").takeIf { it.isNotBlank() && it != "null" },
         json.optString("subtitle"),
         ReleaseType.valueOf(json.getString("type")), json.optString("ownerId"),
         json.optJSONArray("tags")?.let { array ->
             (0 until array.length()).map(array::getString)
         }.orEmpty(),
-        json.optString(
-            "description"
-        ),
+        json.optString("description"),
         json.optString("artistId"), json.optBoolean("ai"), json.optBoolean("explicit")
     )
 

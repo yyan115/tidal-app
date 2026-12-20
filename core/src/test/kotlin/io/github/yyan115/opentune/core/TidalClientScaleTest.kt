@@ -36,41 +36,26 @@ class TidalClientScaleTest {
     @Before fun setUp() {
         server = MockWebServer()
         server.start()
-        client =
-            TidalClient(
-                {
-                    ClientIdentity("test-client", "test-secret")
-                },
-                Memory(
-                    Session(
-                        "access",
-                        "refresh",
-                        System.currentTimeMillis() + 3_600_000,
-                        "123",
-                        "IN"
-                    )
-                ),
-                apiBase = server.url("/v1/").toString(),
-                authBase = server.url("/oauth/").toString(),
-                apiBaseV2 = server.url("/v2/").toString()
-            )
+        client = TidalClient(
+            { ClientIdentity("test-client", "test-secret") },
+            Memory(
+                Session("access", "refresh", System.currentTimeMillis() + 3_600_000, "123", "IN")
+            ),
+            apiBase = server.url("/v1/").toString(),
+            authBase = server.url("/oauth/").toString(),
+            apiBaseV2 = server.url("/v2/").toString()
+        )
     }
 
     @After fun tearDown() {
         server.shutdown()
     }
 
-    private fun trackJson(id: Int) = JSONObject().put(
-        "id",
-        id
-    ).put(
+    private fun trackJson(id: Int) = JSONObject().put("id", id).put(
         "title",
         "Song $id"
     ).put("duration", 180).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
-    private fun albumJson(id: Int) = JSONObject().put(
-        "id",
-        id
-    ).put(
+    private fun albumJson(id: Int) = JSONObject().put("id", id).put(
         "title",
         "Album $id"
     ).put("artists", JSONArray().put(JSONObject().put("name", "Artist")))
@@ -97,9 +82,7 @@ class TidalClientScaleTest {
                 val page = all.drop(offset).take(limit).drop(skipPerPage.coerceAtMost(limit))
                 val body = JSONObject().put(
                     "items",
-                    JSONArray().apply {
-                        page.forEach { put(JSONObject().put("item", wrap(it))) }
-                    }
+                    JSONArray().apply { page.forEach { put(JSONObject().put("item", wrap(it))) } }
                 )
                 if (withTotal) body.put("totalNumberOfItems", all.size)
                 return MockResponse().setBody(body.toString())
@@ -121,9 +104,7 @@ class TidalClientScaleTest {
             assertEquals("requests for $size", requests(size, 100), offsets.size)
             assertEquals(
                 "offsets for $size",
-                (0 until requests(size, 100)).map {
-                    it * 100
-                },
+                (0 until requests(size, 100)).map { it * 100 },
                 offsets
             )
         }
@@ -178,9 +159,7 @@ class TidalClientScaleTest {
         // A new track goes to the top while the second page is asked, so the list shifts by one and the last track of the first page comes again.
         var calls = 0
         serve("favorites/tracks", {
-            if (++calls >=
-                2
-            ) {
+            if (++calls >= 2) {
                 listOf(1000) + (1..250).toList()
             } else {
                 (1..250).toList()
@@ -189,9 +168,7 @@ class TidalClientScaleTest {
         val loaded = runBlocking { client.allFavorites() }
         assertEquals(
             "A list must never hold one track twice, because a list on the screen is keyed by the id",
-            loaded.map {
-                it.id
-            }.distinct(),
+            loaded.map { it.id }.distinct(),
             loaded.map { it.id }
         )
     }

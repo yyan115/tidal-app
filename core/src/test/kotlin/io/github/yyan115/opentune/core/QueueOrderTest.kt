@@ -27,9 +27,7 @@ class QueueOrderTest {
         assertEquals(listOf("A", "X*", "Y*", "B", "C"), items.take(5))
         assertEquals(
             "The rest of the playlist keeps its order",
-            ('B'..'Z').map {
-                it.toString()
-            },
+            ('B'..'Z').map { it.toString() },
             items.drop(3)
         )
     }

@@ -29,13 +29,12 @@ class BackupTest {
             it.title == title
         }.forEach { app.library.deletePlaylist(it.id) }
         val tidalTrack = Track("424242", "Streamed Song", "Some Artist", "Some Album", "9")
-        val localTrack =
-            Track(
-                "local:backup-check",
-                "Imported",
-                "Me",
-                localUri = "content://example/imported.flac"
-            )
+        val localTrack = Track(
+            "local:backup-check",
+            "Imported",
+            "Me",
+            localUri = "content://example/imported.flac"
+        )
         val playlist = app.library.createPlaylist(title)
         app.library.addToPlaylist(playlist.id, tidalTrack)
         app.library.addToPlaylist(playlist.id, localTrack)
@@ -132,14 +131,10 @@ class BackupTest {
         try {
             BackupManager(app).restore(JSONObject("""{"format":"something-else"}"""))
             fail()
-        } catch (
-            _: IllegalArgumentException
-        ) { }
+        } catch (_: IllegalArgumentException) { }
         try {
             BackupManager(app).restore(JSONObject("""{"format":"opentune-backup","version":9}"""))
             fail()
-        } catch (
-            _: IllegalArgumentException
-        ) { }
+        } catch (_: IllegalArgumentException) { }
     }
 }

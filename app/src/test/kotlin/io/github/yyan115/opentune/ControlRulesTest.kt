@@ -12,8 +12,7 @@ import org.junit.Test
  */
 class ControlRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { file ->
-        file.extension ==
-            "kt"
+        file.extension == "kt"
     }.orEmpty().sortedBy { it.name }
 
     /** The content of every sheet: the text from the brace that opens the content of an `AppSheet` call to the brace that closes it, with its file. */
@@ -127,11 +126,10 @@ class ControlRulesTest {
     @Test fun aSectionTitleHasOneAction() {
         // A title with a word as its action and a second control after it mixes two kinds of control for sibling actions.
         val components = File("src/main/kotlin/io/github/yyan115/opentune/ui/Components.kt")
-        val declaration =
-            SourceText.find(
-                SourceText.code(components.readText()),
-                """fun\s+SectionTitle"""
-            ).single().squeezed
+        val declaration = SourceText.find(
+            SourceText.code(components.readText()),
+            """fun\s+SectionTitle"""
+        ).single().squeezed
         assertTrue(
             "A section title takes one action and no other control: $declaration",
             !declaration.contains("trailing")

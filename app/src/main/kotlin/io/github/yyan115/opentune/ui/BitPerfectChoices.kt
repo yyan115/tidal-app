@@ -48,9 +48,7 @@ fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: 
     }
     AppDialog(
         onDismissRequest = onCancel,
-        title = {
-            Text(stringResource(R.string.bitperfect_on_title))
-        },
+        title = { Text(stringResource(R.string.bitperfect_on_title)) },
         text = { Text(namesInBold(text)) },
         confirmButton = {
             DialogConfirm(onClick = onConfirm) { Text(stringResource(R.string.bitperfect_turn_on)) }
@@ -66,9 +64,7 @@ fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: 
 fun TurnOffBitPerfectDialog(wanted: ChangesAudio, onConfirm: () -> Unit, onCancel: () -> Unit) {
     AppDialog(
         onDismissRequest = onCancel,
-        title = {
-            Text(stringResource(R.string.bitperfect_off_title))
-        },
+        title = { Text(stringResource(R.string.bitperfect_off_title)) },
         text = { Text(namesInBold(wanted.explanation)) },
         confirmButton = {
             DialogConfirm(onClick = onConfirm) {
@@ -89,8 +85,7 @@ private fun namesInBold(@StringRes id: Int): AnnotatedString {
         append(text.toString())
         if (text is Spanned) {
             text.getSpans(0, text.length, StyleSpan::class.java).filter {
-                it.style ==
-                    Typeface.BOLD
+                it.style == Typeface.BOLD
             }
                 .forEach {
                     addStyle(

@@ -70,12 +70,10 @@ class PseudoLocaleTest {
     private lateinit var activity: Activity
     private lateinit var track: Track
     private val offenders = mutableListOf<String>()
-    private val data =
-        setOf(
-            "Night Walk", "Playback test", "Local audio checks", "Evening", "Night", "FLAC", "AAC",
-            "github.com/yyan115/tidal-app", io.github.yyan115.opentune.data.DownloadFiles.FOLDER
-        ) +
-            ThemePreviewActivity.SAMPLE_TEXT
+    private val data = setOf(
+        "Night Walk", "Playback test", "Local audio checks", "Evening", "Night", "FLAC", "AAC",
+        "github.com/yyan115/tidal-app", io.github.yyan115.opentune.data.DownloadFiles.FOLDER
+    ) + ThemePreviewActivity.SAMPLE_TEXT
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val app get() = context as OpenTuneApp
 
@@ -91,19 +89,16 @@ class PseudoLocaleTest {
         val file = File(app.filesDir, "playback-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        track =
-            Track(
-                "local:playback-test",
-                "Night Walk",
-                "Playback test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 24-bit · 96 kHz"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:playback-test",
+            "Night Walk",
+            "Playback test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 24-bit · 96 kHz"
+        )
         // Other tests leave titles in the library. They are data, so start from a library that holds only this test's data.
         app.library.localTracks().forEach { app.library.removeLocal(it.id) }
         app.library.playlists().forEach { app.library.deletePlaylist(it.id) }
@@ -198,9 +193,7 @@ class PseudoLocaleTest {
             R.string.playlist_add to "Add to playlist"
         )) {
             inWindow(name) {
-                compose.onNodeWithTag(
-                    "device-list"
-                ).performScrollToNode(
+                compose.onNodeWithTag("device-list").performScrollToNode(
                     hasContentDescription(s(R.string.track_options, "Night Walk"))
                 )
                 compose.onAllNodesWithContentDescription(
@@ -221,8 +214,7 @@ class PseudoLocaleTest {
 
         compose.runOnIdle { model.play(listOf(track)) }
         await("playback to start", 30_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         val screen = openWindow("Player") { compose.onNodeWithTag("mini-player").performClick() }
         sweep("Player")
@@ -260,9 +252,7 @@ class PseudoLocaleTest {
             R.string.settings_theme to "Appearance page",
             R.string.settings_licenses to "Licenses page"
         )) {
-            if (row ==
-                R.string.settings_repeats
-            ) {
+            if (row == R.string.settings_repeats) {
                 app.settings.update { it.copy(avoidRepeatMinutes = 1440) }
             }
             list.performScrollToNode(hasText(s(row)))
@@ -288,9 +278,7 @@ class PseudoLocaleTest {
             await("the settings list") {
                 compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
             }
-            if (row ==
-                R.string.settings_repeats
-            ) {
+            if (row == R.string.settings_repeats) {
                 app.settings.update { it.copy(avoidRepeatMinutes = 0) }
             }
         }
@@ -459,9 +447,7 @@ class PseudoLocaleTest {
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
             compose.waitForIdle()
             val deadline = System.currentTimeMillis() + 2_000
-            while (windows() > base &&
-                System.currentTimeMillis() < deadline
-            ) {
+            while (windows() > base && System.currentTimeMillis() < deadline) {
                 Thread.sleep(100)
                 compose.waitForIdle()
             }
@@ -476,8 +462,7 @@ class PseudoLocaleTest {
         val systemText = systemTexts()
         val texts = visibleTexts()
         texts.filter { text ->
-            !isPseudo(text) && text !in data && text !in systemText &&
-                letters(text, systemText)
+            !isPseudo(text) && text !in data && text !in systemText && letters(text, systemText)
         }
             .forEach { offenders += "$screen: \"$it\"" }
     }

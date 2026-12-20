@@ -6,26 +6,20 @@ package io.github.yyan115.opentune.data
  * folder, can name the listener and is only said to have changed.
  */
 object SettingsLog {
-    private val choices =
-        setOf(
-            "quality",
-            "mobileQuality",
-            "theme",
-            "normalization",
-            "equalizerLevels",
-            "equalizerCustom"
-        )
+    private val choices = setOf(
+        "quality",
+        "mobileQuality",
+        "theme",
+        "normalization",
+        "equalizerLevels",
+        "equalizerCustom"
+    )
 
     fun changes(before: Map<String, Any>, after: Map<String, Any>): List<String> =
-        after.keys.filter {
-            before[it] !=
-                after[it]
-        }.map { name ->
+        after.keys.filter { before[it] != after[it] }.map { name ->
             val old = before[name]
             val new = after.getValue(name)
-            if (new is String &&
-                name !in choices
-            ) {
+            if (new is String && name !in choices) {
                 "$name changed"
             } else {
                 "$name: ${shown(old)} to ${shown(new)}"

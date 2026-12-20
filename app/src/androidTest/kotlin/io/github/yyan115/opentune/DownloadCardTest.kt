@@ -48,16 +48,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DownloadCardTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
-    private val songs =
-        listOf(
-            Track(
-                "tidal:0",
-                "A Long Song Title That Does Not Fit On One Line Of The Card",
-                "Artist",
-                "Album"
-            )
-        ) +
-            (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
+    private val songs = listOf(
+        Track(
+            "tidal:0",
+            "A Long Song Title That Does Not Fit On One Line Of The Card",
+            "Artist",
+            "Album"
+        )
+    ) + (1..19).map { Track("tidal:$it", "Song $it", "Artist", "Album") }
     private var opened = 0
 
     /** A queue with the download that transfers at its head, then the downloads that wait, then the downloads that failed. */
@@ -70,15 +68,9 @@ class DownloadCardTest {
         val open = transferring + waiting
         return DownloadQueueState(
             songs.take(open + failed).mapIndexed { index, song ->
-                Download(
-                    song,
-                    failed =
-                        index >= open
-                )
+                Download(song, failed = index >= open)
             },
-            if (transferring ==
-                1
-            ) {
+            if (transferring == 1) {
                 DownloadTransfer(songs[0].id, percent)
             } else {
                 null
@@ -160,9 +152,7 @@ class DownloadCardTest {
 
     /** The words of the card for a queue of [queue]. */
     private fun words(transferring: Int, waiting: Int, failed: Int) = listOfNotNull(
-        if (transferring ==
-            1
-        ) {
+        if (transferring == 1) {
             "Downloading · 52%"
         } else if (waiting > 0) {
             "Queued · Wi-Fi only"
@@ -188,8 +178,7 @@ class DownloadCardTest {
                     val name = "$transferring transferring, $waiting waiting, $failed failed"
                     compose.runOnIdle {
                         shown.value = stateOf(queue(transferring, waiting, failed))
-                        opened =
-                            0
+                        opened = 0
                     }
                     compose.waitForIdle()
                     val empty = transferring + waiting + failed == 0
@@ -225,9 +214,7 @@ class DownloadCardTest {
         compose.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, 2f)
-            ) {
-                OpenTuneTheme(theme.value) { DownloadCard(state.downloads, true) { } }
-            }
+            ) { OpenTuneTheme(theme.value) { DownloadCard(state.downloads, true) { } } }
         }
         for (item in appThemes) {
             theme.value = item.id

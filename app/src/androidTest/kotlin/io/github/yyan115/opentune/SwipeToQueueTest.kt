@@ -55,17 +55,14 @@ class SwipeToQueueTest {
         val file = File(app.filesDir, "swipe-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val uri = Uri.fromFile(file).toString()
         playing = local("now", "Swipe Playing", uri)
-        tracks =
-            listOf(
-                local("a", "Swipe Alpha", uri),
-                local("b", "Swipe Beta", uri),
-                local("c", "Swipe Gamma", uri)
-            )
+        tracks = listOf(
+            local("a", "Swipe Alpha", uri),
+            local("b", "Swipe Beta", uri),
+            local("c", "Swipe Gamma", uri)
+        )
         (tracks + playing).forEach(app.library::save)
         compose.runOnIdle {
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }
@@ -73,8 +70,7 @@ class SwipeToQueueTest {
         compose.runOnIdle { model.play(listOf(playing)) }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 1 }
         compose.waitUntil(10_000) {
-            model.state.value.local.count { it.title.startsWith("Swipe ") } ==
-                4
+            model.state.value.local.count { it.title.startsWith("Swipe ") } == 4
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty()
@@ -97,9 +93,7 @@ class SwipeToQueueTest {
         val y = text.center.y
         val length = distance?.let { with(compose.density) { it.toPx() } }
         compose.onRoot().performTouchInput {
-            if (length ==
-                null
-            ) {
+            if (length == null) {
                 swipe(Offset(width * .03f, y), Offset(width * .97f, y), 500)
             } else {
                 swipe(Offset(text.left, y), Offset(text.left + length, y), 500)

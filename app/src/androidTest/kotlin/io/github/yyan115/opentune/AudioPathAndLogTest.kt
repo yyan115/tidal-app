@@ -46,12 +46,11 @@ class AudioPathAndLogTest {
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
-    private val track =
-        Track(
-            "2300001",
-            "A Title That The Log Must Not Hold",
-            "An Artist That The Log Must Not Hold"
-        )
+    private val track = Track(
+        "2300001",
+        "A Title That The Log Must Not Hold",
+        "An Artist That The Log Must Not Hold"
+    )
 
     private fun details(path: PlaybackPath?) {
         compose.setContent {
@@ -153,8 +152,7 @@ class AudioPathAndLogTest {
      */
     private fun loaded() = DebugLogState().also {
         it.header = DebugReport.header(app)
-        it.entries =
-            app.debugLog.entries()
+        it.entries = app.debugLog.entries()
     }
 
     @Test fun thePageLeavesSongNamesOutUntilTheListenerIncludesThem() {
@@ -204,9 +202,7 @@ class AudioPathAndLogTest {
         val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
         assertEquals(
             "shared text",
-            app.contentResolver.openInputStream(uri)!!.use {
-                it.readBytes().decodeToString()
-            }
+            app.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
         )
         file.delete()
     }

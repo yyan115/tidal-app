@@ -83,17 +83,10 @@ class BackupManager(private val app: OpenTuneApp) {
 
     /** Merges a backup into this install. Existing playlists with the same name receive only the tracks they lack. */
     fun restore(json: JSONObject): Summary {
-        if (json.optString("format") !=
-            "opentune-backup"
-        ) {
-            throw BackupException(
-                Problem.BACKUP_INVALID,
-                "This file is not an OpenTune backup."
-            )
+        if (json.optString("format") != "opentune-backup") {
+            throw BackupException(Problem.BACKUP_INVALID, "This file is not an OpenTune backup.")
         }
-        if (json.optInt("version") !in
-            1..1
-        ) {
+        if (json.optInt("version") !in 1..1) {
             throw BackupException(
                 Problem.BACKUP_TOO_NEW,
                 "This backup comes from a newer version of OpenTune."
@@ -133,10 +126,7 @@ class BackupManager(private val app: OpenTuneApp) {
         // The library keeps a name without the spaces around it.
         val title = entry.getString("title").trim()
         if (title.isEmpty()) {
-            throw BackupException(
-                Problem.BACKUP_INVALID,
-                "A playlist of this backup has no name."
-            )
+            throw BackupException(Problem.BACKUP_INVALID, "A playlist of this backup has no name.")
         }
         val tracks = entry.optJSONArray("tracks") ?: return title to emptyList()
         return title to
@@ -154,49 +144,33 @@ class BackupManager(private val app: OpenTuneApp) {
                     )
                 }.getOrDefault(fallback)
         return current.copy(
-            quality = quality(
-                "quality",
-                current.quality
-            ),
+            quality = quality("quality", current.quality),
             mobileQuality = quality("mobileQuality", current.mobileQuality),
             downloadOnWifi = values.optBoolean("downloadOnWifi", current.downloadOnWifi),
             theme = io.github.yyan115.opentune.ui.migrateTheme(
                 values.optString("theme", current.theme),
-                values.optString("colorTheme").ifBlank {
-                    null
-                }
+                values.optString("colorTheme").ifBlank { null }
             ),
-            normalization = values.optString(
-                "normalization",
-                current.normalization
-            ),
+            normalization = values.optString("normalization", current.normalization),
             equalizer = values.optBoolean("equalizer", current.equalizer),
-            equalizerLevels =
-                values.optJSONArray("equalizerLevels")?.let { array ->
-                    (0 until array.length()).map(array::getInt)
-                }
-                    ?: current.equalizerLevels,
-            bitPerfect = values.optBoolean(
-                "bitPerfect",
-                current.bitPerfect
-            ),
+            equalizerLevels = values.optJSONArray("equalizerLevels")?.let { array ->
+                (0 until array.length()).map(array::getInt)
+            }
+                ?: current.equalizerLevels,
+            bitPerfect = values.optBoolean("bitPerfect", current.bitPerfect),
             allowAiContent = values.optBoolean("allowAiContent", current.allowAiContent),
             downloadSaved = values.optBoolean(
                 "downloadSaved",
                 values.optBoolean("keepFavoritesOffline", current.downloadSaved)
             ),
             downloadPlayed = values.optBoolean("downloadPlayed", current.downloadPlayed),
-            scrobble = values.optBoolean(
-                "scrobble",
-                current.scrobble
-            ),
+            scrobble = values.optBoolean("scrobble", current.scrobble),
             scrobbleServer = values.optString("scrobbleServer", current.scrobbleServer),
             // A backup of an earlier version has none of the settings below, and the present values stay.
-            equalizerCustom =
-                values.optJSONArray("equalizerCustom")?.let { array ->
-                    (0 until array.length()).map(array::getInt)
-                }
-                    ?: current.equalizerCustom,
+            equalizerCustom = values.optJSONArray("equalizerCustom")?.let { array ->
+                (0 until array.length()).map(array::getInt)
+            }
+                ?: current.equalizerCustom,
             equalizerUsesCustom = values.optBoolean(
                 "equalizerUsesCustom",
                 current.equalizerUsesCustom
@@ -204,23 +178,15 @@ class BackupManager(private val app: OpenTuneApp) {
             autoplay = values.optBoolean("autoplay", current.autoplay),
             // A backup of an earlier version holds the window in hours.
             avoidRepeatMinutes = (
-                if (values.has(
-                        "avoidRepeatMinutes"
-                    )
-                ) {
-                    values.optInt(
-                        "avoidRepeatMinutes"
-                    )
+                if (values.has("avoidRepeatMinutes")) {
+                    values.optInt("avoidRepeatMinutes")
                 } else if (values.has("avoidRepeatHours")) {
                     RepeatWindow.fromHours(values.optInt("avoidRepeatHours"))
                 } else {
                     current.avoidRepeatMinutes
                 }
                 ).coerceIn(0, RepeatWindow.MAX_MINUTES),
-            visualizer = values.optBoolean(
-                "visualizer",
-                current.visualizer
-            ),
+            visualizer = values.optBoolean("visualizer", current.visualizer),
             checkUpdates = values.optBoolean("checkUpdates", current.checkUpdates)
         )
     }

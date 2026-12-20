@@ -33,8 +33,7 @@ class PreviewReadabilityTest {
                 val problems = Readability.problems(compose)
                 assertTrue(
                     "The $page page${if (lyrics) " with lyrics" else ""} is hard to read in " +
-                        "${theme.id}:\n" +
-                        problems.joinToString("\n"),
+                        "${theme.id}:\n" + problems.joinToString("\n"),
                     problems.isEmpty()
                 )
             } finally {

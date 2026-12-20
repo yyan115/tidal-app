@@ -65,18 +65,15 @@ class BitPerfectOutputProvider(
             C.ENCODING_PCM_16BIT -> 16
             else -> 0
         }
-        val control = if (songBits > 0 && !config.isOffload &&
-            !config.isTunneling
-        ) {
+        val control = if (songBits > 0 && !config.isOffload && !config.isTunneling) {
             control()
         } else {
             null
         }
         if (control != null && control.wanted()) awaitReleases()
         return when (
-            val request =
-                control?.request(config.sampleRate, config.channelMask, songBits)
-                    ?: BitPerfectRequest.Off
+            val request = control?.request(config.sampleRate, config.channelMask, songBits)
+                ?: BitPerfectRequest.Off
         ) {
             BitPerfectRequest.Off -> open(config, config.encoding, null)
 
@@ -112,9 +109,7 @@ class BitPerfectOutputProvider(
                 }
                 val output = try {
                     open(wanted, target, request.format)
-                } catch (
-                    error: AudioOutputProvider.InitializationException
-                ) {
+                } catch (error: AudioOutputProvider.InitializationException) {
                     events.bitPerfectFailed(
                         request.dac,
                         request.format,
@@ -123,9 +118,7 @@ class BitPerfectOutputProvider(
                     )
                     throw error
                 }
-                if (target ==
-                    config.encoding
-                ) {
+                if (target == config.encoding) {
                     output
                 } else {
                     ConvertingOutput(output, config.encoding, target, channels)
@@ -215,17 +208,13 @@ class ConvertingOutput(
     private fun stage(buffer: ByteBuffer) {
         val frames = buffer.remaining() / sourceFrame
         val size = frames * targetFrame
-        if (staged.capacity() <
-            size
-        ) {
+        if (staged.capacity() < size) {
             staged = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
         }
         staged.clear()
         val source = buffer.duplicate().order(buffer.order())
         val bits = if (to == C.ENCODING_PCM_24BIT) 24 else 32
-        if (from ==
-            C.ENCODING_PCM_FLOAT
-        ) {
+        if (from == C.ENCODING_PCM_FLOAT) {
             PcmConversion.floatToInteger(source, staged, frames * channels, bits)
         } else {
             PcmConversion.shortToInteger(source, staged, frames * channels, bits)

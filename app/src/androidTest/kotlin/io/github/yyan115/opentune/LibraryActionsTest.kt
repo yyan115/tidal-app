@@ -130,9 +130,7 @@ class LibraryActionsTest {
             screen.waitUntil(30_000) { queue == expectedQueue(name, hide = true) }
             assertTrue(
                 "No song of $name is marked: $queue",
-                queue.none {
-                    it == "203" || it == "205"
-                }
+                queue.none { it == "203" || it == "205" }
             )
         }
     }
@@ -186,8 +184,7 @@ class LibraryActionsTest {
         screen.waitUntil(30_000) { model.state.value.playback.track?.id == "502" }
         screen.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
         screen.waitUntil(30_000) {
-            queue == listOf("501", "503", "505") &&
-                model.state.value.playback.track?.id == "503"
+            queue == listOf("501", "503", "505") && model.state.value.playback.track?.id == "503"
         }
     }
 
@@ -199,8 +196,7 @@ class LibraryActionsTest {
             model.sync()
         }
         screen.waitUntil(30_000) {
-            model.state.value.favorites.map(Track::id).toSet() ==
-                setOf("701", "702")
+            model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702")
         }
         screen.onNode(hasText("Library") and hasClickAction()).performClick()
         screen.waitUntil(15_000) {
@@ -225,8 +221,7 @@ class LibraryActionsTest {
         fake.tracks.addAll(listOf(701, 702))
         screen.runOnIdle { model.sync() }
         screen.waitUntil(30_000) {
-            model.state.value.favorites.map(Track::id).toSet() ==
-                setOf("701", "702")
+            model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702")
         }
         screen.onNode(hasText("Library") and hasClickAction()).performClick()
         screen.waitUntil(15_000) {
@@ -285,8 +280,7 @@ class LibraryActionsTest {
             model.queue(mixed[1])
         }
         screen.waitUntil(10_000) {
-            model.state.value.message ==
-                "AI content is turned off in Settings"
+            model.state.value.message == "AI content is turned off in Settings"
         }
         assertEquals(listOf("501"), queue)
     }
@@ -298,8 +292,7 @@ class LibraryActionsTest {
             model.playTracks(listOf(mixed[1], mixed[3]), shuffle = false)
         }
         screen.waitUntil(10_000) {
-            model.state.value.message ==
-                "AI content is turned off in Settings"
+            model.state.value.message == "AI content is turned off in Settings"
         }
         assertEquals(emptyList<String>(), queue)
     }
@@ -322,9 +315,7 @@ class LibraryActionsTest {
             (301..420).toList(),
             made.value.toList()
         )
-        val sent = fake.forms.filter {
-            it.first.endsWith("/items")
-        }.map {
+        val sent = fake.forms.filter { it.first.endsWith("/items") }.map {
             it.second.substringAfter("trackIds=").substringBefore("&").let { ids ->
                 java.net.URLDecoder.decode(ids, "UTF-8").split(',').size
             }
@@ -337,10 +328,7 @@ class LibraryActionsTest {
         assertEquals(
             "The new playlist is on the screen",
             true,
-            model.state.value.playlists.any {
-                it.title ==
-                    "Road trip"
-            }
+            model.state.value.playlists.any { it.title == "Road trip" }
         )
     }
 
@@ -352,17 +340,13 @@ class LibraryActionsTest {
         screen.runOnIdle { model.saveQueueAsPlaylist("On the phone", PlaylistHome.Device) }
         // The playlist is made first and takes its songs one after the other, so the wait is for the last of them.
         screen.waitUntil(30_000) {
-            app.library.playlists().firstOrNull { it.title == "On the phone" }?.trackIds?.size ==
-                3
+            app.library.playlists().firstOrNull { it.title == "On the phone" }?.trackIds?.size == 3
         }
         val saved = app.library.playlists().single { it.title == "On the phone" }
         assertEquals(listOf("501", "502", "503"), saved.trackIds)
         assertTrue(
             "Nothing about playlists went to TIDAL",
-            fake.since(before).none {
-                it.contains("playlists") &&
-                    !it.startsWith("GET")
-            }
+            fake.since(before).none { it.contains("playlists") && !it.startsWith("GET") }
         )
         app.library.deletePlaylist(saved.id)
     }
@@ -371,29 +355,21 @@ class LibraryActionsTest {
         fake.playlists.add("a")
         screen.runOnIdle { model.sync() }
         screen.waitUntil(30_000) {
-            model.state.value.playlists.size == 1 &&
-                !model.state.value.syncing
+            model.state.value.playlists.size == 1 && !model.state.value.syncing
         }
         screen.runOnIdle { model.createFolder("Road") }
         screen.waitUntil(30_000) { fake.folders.values.contains("Road") }
         val folderId = fake.folders.entries.single().key
         screen.waitUntil(30_000) {
             model.state.value.folders["root"]?.any {
-                it.type ==
-                    ReleaseType.FOLDER &&
-                    it.title == "Road"
-            } ==
-                true
+                it.type == ReleaseType.FOLDER && it.title == "Road"
+            } == true
         }
         val playlist = model.state.value.playlists.single()
         screen.runOnIdle { model.moveToFolder(playlist, folderId) }
         screen.waitUntil(30_000) { fake.folderOf["a"] == folderId }
         screen.waitUntil(30_000) {
-            model.state.value.folders["root"]?.none {
-                it.type ==
-                    ReleaseType.PLAYLIST
-            } ==
-                true
+            model.state.value.folders["root"]?.none { it.type == ReleaseType.PLAYLIST } == true
         }
         val folder = model.state.value.folders["root"]!!.single { it.type == ReleaseType.FOLDER }
         screen.runOnIdle { model.deleteFolder(folder) }
@@ -404,11 +380,7 @@ class LibraryActionsTest {
             fake.folderOf["a"]
         )
         screen.waitUntil(30_000) {
-            model.state.value.folders["root"]?.any {
-                it.type ==
-                    ReleaseType.PLAYLIST
-            } ==
-                true &&
+            model.state.value.folders["root"]?.any { it.type == ReleaseType.PLAYLIST } == true &&
                 model.state.value.folders["root"]?.none { it.type == ReleaseType.FOLDER } == true
         }
     }
@@ -416,14 +388,12 @@ class LibraryActionsTest {
     @Test fun aFolderCanBeRenamed() {
         screen.runOnIdle { model.createFolder("Road") }
         screen.waitUntil(30_000) {
-            model.state.value.folders["root"]?.any { it.title == "Road" } ==
-                true
+            model.state.value.folders["root"]?.any { it.title == "Road" } == true
         }
         val folder = model.state.value.folders["root"]!!.single { it.title == "Road" }
         screen.runOnIdle { model.renameFolder(folder, "Trip") }
         screen.waitUntil(30_000) {
-            model.state.value.folders["root"]?.any { it.title == "Trip" } ==
-                true
+            model.state.value.folders["root"]?.any { it.title == "Trip" } == true
         }
         assertEquals(listOf("Trip"), fake.folders.values.toList())
     }

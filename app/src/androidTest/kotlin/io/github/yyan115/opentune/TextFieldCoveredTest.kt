@@ -51,13 +51,9 @@ class TextFieldCoveredTest {
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
-    private val handle =
-        SemanticsMatcher("the handle of a cursor") { node ->
-            node.config.any {
-                it.key.name ==
-                    "SelectionHandleInfo"
-            }
-        }
+    private val handle = SemanticsMatcher("the handle of a cursor") { node ->
+        node.config.any { it.key.name == "SelectionHandleInfo" }
+    }
     private fun handles() = compose.onAllNodes(handle).fetchSemanticsNodes().size
 
     @After fun close() {

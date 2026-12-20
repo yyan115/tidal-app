@@ -48,10 +48,7 @@ class PlayerFormatTest {
         compose.waitUntil(20_000) { model.state.value.playback.quality.isNotBlank() }
         val seen = CopyOnWriteArrayList<String>()
         val watch = CoroutineScope(Dispatchers.Main.immediate).launch {
-            model.state.collect {
-                seen +=
-                    it.playback.quality
-            }
+            model.state.collect { seen += it.playback.quality }
         }
         try {
             repeat(3) {

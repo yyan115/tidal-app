@@ -38,16 +38,15 @@ class DownloadMigrationTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
     private val directory get() = File(app.filesDir, "migration-test")
-    private val track =
-        Track(
-            "2100001",
-            "Migration Walk",
-            "Test Artist",
-            "Test Album",
-            trackNumber = 3,
-            localUri = "opentune-offline://${AudioSources.safeId("2100001")}",
-            quality = "FLAC"
-        )
+    private val track = Track(
+        "2100001",
+        "Migration Walk",
+        "Test Artist",
+        "Test Album",
+        trackNumber = 3,
+        localUri = "opentune-offline://${AudioSources.safeId("2100001")}",
+        quality = "FLAC"
+    )
     private lateinit var frames: ByteArray
 
     @Before fun buildOldDownload() {
@@ -59,15 +58,14 @@ class DownloadMigrationTest {
         File(directory, "seg1.m4s").writeBytes(segments.first)
         File(directory, "seg2.m4s").writeBytes(segments.second)
         val manifest = segments.manifest("${Uri.fromFile(directory)}/")
-        val stream =
-            StreamInfo(
-                dashManifest = manifest,
-                mimeType = MimeTypes.APPLICATION_MPD,
-                codec = "flac",
-                quality = "LOSSLESS",
-                bitDepth = 24,
-                sampleRate = 96000
-            )
+        val stream = StreamInfo(
+            dashManifest = manifest,
+            mimeType = MimeTypes.APPLICATION_MPD,
+            codec = "flac",
+            quality = "LOSSLESS",
+            bitDepth = 24,
+            sampleRate = 96000
+        )
         val item = MediaItem.Builder().setUri(
             app.sources.manifestUri(stream)
         ).setMimeType(MimeTypes.APPLICATION_MPD).build()
@@ -129,9 +127,7 @@ class DownloadMigrationTest {
         try {
             migration.move(track)
             fail("The move of a damaged download succeeded")
-        } catch (
-            _: Exception
-        ) { }
+        } catch (_: Exception) { }
         assertEquals(
             "The track still points to its segments",
             track.localUri,

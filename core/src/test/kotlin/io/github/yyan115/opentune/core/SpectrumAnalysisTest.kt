@@ -11,10 +11,7 @@ import org.junit.Test
 
 class SpectrumAnalysisTest {
     private fun tone(hz: Double, rate: Int, amplitude: Double) = FloatArray(Spectrum.SIZE) {
-        (
-            amplitude *
-                sin(2 * PI * hz * it / rate)
-            ).toFloat()
+        (amplitude * sin(2 * PI * hz * it / rate)).toFloat()
     }
 
     /** Noise whose power falls by 3 dB per octave, which is how music is spread over the pitches. */
@@ -27,11 +24,8 @@ class SpectrumAnalysisTest {
         val out = DoubleArray(size + warmUp)
         for (n in out.indices) {
             val white = random.nextGaussian()
-            val value =
-                feed[0] * white + feed[1] * x[0] + feed[2] * x[1] + feed[3] * x[2] -
-                    back[0] * y[0] -
-                    back[1] * y[1] -
-                    back[2] * y[2]
+            val value = feed[0] * white + feed[1] * x[0] + feed[2] * x[1] + feed[3] * x[2] -
+                back[0] * y[0] - back[1] * y[1] - back[2] * y[2]
             x[2] = x[1]
             x[1] = x[0]
             x[0] = white
@@ -58,8 +52,7 @@ class SpectrumAnalysisTest {
                         band,
                         level
                     ->
-                    mean[band] +=
-                        level / frames
+                    mean[band] += level / frames
                 }
             }
             val spread = mean.max() - mean.min()
@@ -84,9 +77,7 @@ class SpectrumAnalysisTest {
                 assertEquals(
                     "A tone at ${bandCentre(band, rate)} Hz at $rate Hz lights its own band most",
                     band,
-                    levels.indices.maxByOrNull {
-                        levels[it]
-                    }
+                    levels.indices.maxByOrNull { levels[it] }
                 )
             }
         }
@@ -97,10 +88,7 @@ class SpectrumAnalysisTest {
         val second = Spectrum.bands(tone(bandCentre(2, 48_000), 48_000, .5), 48_000)
         assertTrue(
             "The bars of two neighbouring bass bands must not be the same",
-            (0 until 8).any {
-                kotlin.math.abs(first[it] - second[it]) >
-                    .1f
-            }
+            (0 until 8).any { kotlin.math.abs(first[it] - second[it]) > .1f }
         )
     }
 

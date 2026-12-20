@@ -16,8 +16,7 @@ data class PartInfo(val quality: String, val length: Long)
  */
 class RangedDownload(
     private val http: OkHttpClient,
-    private val limit: Long = 2L * 1024 * 1024 *
-        1024
+    private val limit: Long = 2L * 1024 * 1024 * 1024
 ) {
     /**
      * Fetches [url] into [part]. [earlier] describes the part that is there, or is null. [describe] keeps what the part belongs to, [note] hears
@@ -34,38 +33,29 @@ class RangedDownload(
         stopped: () -> Boolean,
         progress: (Long, Long) -> Unit
     ): Long {
-        var have = if (earlier != null && earlier.quality == quality &&
-            part.exists()
-        ) {
+        var have = if (earlier != null && earlier.quality == quality && part.exists()) {
             part.length()
         } else {
             0L
         }
         if (have == 0L) part.delete()
         val request = Request.Builder().url(url).apply {
-            if (have >
-                0
-            ) {
+            if (have > 0) {
                 header("Range", "bytes=$have-")
             }
         }.build()
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException(
-                    "The audio download failed (HTTP ${response.code})."
-                )
+                throw IOException("The audio download failed (HTTP ${response.code}).")
             }
             val range = response.header("Content-Range")
-            val fits =
-                have > 0 && response.code == 206 &&
-                    range?.substringAfter("bytes ")?.substringBefore('-')?.toLongOrNull() == have &&
-                    range.substringAfter('/').toLongOrNull() == earlier?.length
+            val fits = have > 0 && response.code == 206 &&
+                range?.substringAfter("bytes ")?.substringBefore('-')?.toLongOrNull() == have &&
+                range.substringAfter('/').toLongOrNull() == earlier?.length
             val total = if (fits) {
                 earlier!!.length
             } else {
-                if (have >
-                    0
-                ) {
+                if (have > 0) {
                     note(
                         "download restarted: server sent ${response.code}${range?.let {
                             ", $it"
@@ -94,9 +84,7 @@ class RangedDownload(
                     output.fd.sync()
                 }
             }
-            if (written == 0L ||
-                (total > 0 && written != total)
-            ) {
+            if (written == 0L || (total > 0 && written != total)) {
                 throw IOException("The download was interrupted.")
             }
             return if (total > 0) total else written

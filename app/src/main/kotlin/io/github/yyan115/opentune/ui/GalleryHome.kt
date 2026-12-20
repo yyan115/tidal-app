@@ -67,11 +67,8 @@ fun ListenScreen(
     val current = state.playingTrack?.takeIf { !state.settings.offline || available(it) }
     // The card continues with the last track that may play. A track that TIDAL marks as AI-generated is passed over while AI content is not allowed.
     val aiAllowed = LocalAiGate.current.allowed
-    val hero =
-        current
-            ?: recent.firstOrNull {
-                !io.github.yyan115.opentune.core.AiContent.blocked(it, aiAllowed)
-            }
+    val hero = current
+        ?: recent.firstOrNull { !io.github.yyan115.opentune.core.AiContent.blocked(it, aiAllowed) }
     val heroTracks = recent.ifEmpty { listOfNotNull(hero) }
     val heroIndex = heroTracks.indexOfFirst { it.id == hero?.id }.coerceAtLeast(0)
     fun openHero() {
@@ -97,16 +94,12 @@ fun ListenScreen(
     // track once the played tracks are read. A list keeps the row in view where it is when a row comes above it, so Home opened below its top.
     // A list that stands at its top stays at its top when rows come above. One that the listener has scrolled stays where it is.
     val atTop by remember(list) {
-        derivedStateOf {
-            list.firstVisibleItemIndex == 0 &&
-                list.firstVisibleItemScrollOffset == 0
-        }
+        derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
     }
     val keepTop = atTop && !list.isScrollInProgress
     SideEffect { if (keepTop) list.requestScrollToItem(0) }
     PullToRefreshBox(
-        isRefreshing =
-            (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
+        isRefreshing = (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
         onRefresh = {
             if (online) {
                 pages.load(PageRoute.ForYou, true)
@@ -142,9 +135,7 @@ fun ListenScreen(
                     val playing = current?.id == hero.id && state.playback.playing
                     val buffering = current?.id == hero.id && state.playback.buffering
                     val toggle = {
-                        if (current?.id ==
-                            hero.id
-                        ) {
+                        if (current?.id == hero.id) {
                             vm.togglePlay()
                         } else {
                             vm.play(heroTracks, heroIndex)
@@ -154,9 +145,7 @@ fun ListenScreen(
                     // a window beside another app, shows the cover beside the title, so that the cover does not fill the screen and Home shows more.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val space = maxWidth.wholeDp()
-                        if (space >=
-                            MEDIUM_WIDTH
-                        ) {
+                        if (space >= MEDIUM_WIDTH) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -166,11 +155,7 @@ fun ListenScreen(
                                 val coverWidth = minOf(
                                     space * 0.4f,
                                     360.dp,
-                                    (
-                                        configuration.screenHeightDp *
-                                            0.35f *
-                                            1.5f
-                                        ).dp
+                                    (configuration.screenHeightDp * 0.35f * 1.5f).dp
                                 ).coerceAtLeast(160.dp)
                                 ListeningArtwork(
                                     hero,
@@ -226,9 +211,7 @@ fun ListenScreen(
                 }
                 // "Nothing played yet" is for a listener without any played track. One whose last tracks may
                 // not play has the list of them below.
-                else if (!(state.signedIn && !state.settings.offline) &&
-                    recent.isEmpty()
-                ) {
+                else if (!(state.signedIn && !state.settings.offline) && recent.isEmpty()) {
                     item {
                         EmptyState(
                             OpenTuneIcons.Album,
@@ -255,9 +238,7 @@ fun ListenScreen(
                         stringResource(R.string.home_saved_albums),
                         stringResource(R.string.action_view_all),
                         arrow = true,
-                        onAction = {
-                            onLibrary(1)
-                        }
+                        onAction = { onLibrary(1) }
                     )
                 }
                 item {
@@ -311,9 +292,7 @@ fun ListenScreen(
                     )
                 }
             }
-            if (hero != null && !state.signedIn &&
-                !state.settings.offline
-            ) {
+            if (hero != null && !state.signedIn && !state.settings.offline) {
                 item {
                     Spacer(Modifier.height(16.dp))
                     ConnectCard(onLogin)
@@ -322,9 +301,7 @@ fun ListenScreen(
             if (online && forYou?.page == null && home?.page == null) {
                 item(key = "pages-state") {
                     val error = forYou?.error ?: home?.error
-                    if (error !=
-                        null
-                    ) {
+                    if (error != null) {
                         ErrorCard(error) {
                             pages.load(PageRoute.ForYou, true)
                             pages.load(PageRoute.Home, true)
@@ -333,9 +310,7 @@ fun ListenScreen(
                         Box(
                             Modifier.fillMaxWidth().padding(32.dp),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Spinner(Modifier.size(24.dp), strokeWidth = 1.5.dp)
-                        }
+                        ) { Spinner(Modifier.size(24.dp), strokeWidth = 1.5.dp) }
                     }
                 }
             }
@@ -352,24 +327,19 @@ private fun PageData.tidied(mixesTitle: String): PageData {
     for (module in modules) {
         val previous = result.lastOrNull()
         if (module is CarouselModule && previous is CarouselModule &&
-            previous.title == module.title &&
-            previous.layout == module.layout
+            previous.title == module.title && previous.layout == module.layout
         ) {
-            result[result.lastIndex] =
-                previous.copy(
-                    items = previous.items + module.items,
-                    total =
-                        previous.total + module.total
-                )
+            result[result.lastIndex] = previous.copy(
+                items = previous.items + module.items,
+                total = previous.total + module.total
+            )
         } else {
             result += module
         }
     }
     return copy(
         modules = result.map { module ->
-            if (module is CarouselModule &&
-                module.title == "Custom mixes"
-            ) {
+            if (module is CarouselModule && module.title == "Custom mixes") {
                 module.copy(title = mixesTitle)
             } else {
                 module
@@ -389,12 +359,7 @@ private fun ListeningArtwork(
     Box(modifier.testTag("continue-cover").clickable(onClick = onClick)) {
         TrackArtwork(
             track,
-            stringResource(
-                R.string.player_artwork,
-                track.album.ifBlank {
-                    track.title
-                }
-            ),
+            stringResource(R.string.player_artwork, track.album.ifBlank { track.title }),
             Modifier.fillMaxWidth().aspectRatio(ratio)
         )
         if (quality.isNotBlank()) {
@@ -406,9 +371,7 @@ private fun ListeningArtwork(
                 val readout = SourceReadout.from(quality)
                 Text(
                     listOfNotNull(
-                        readout.codec.ifBlank {
-                            null
-                        },
+                        readout.codec.ifBlank { null },
                         readout.bitsText(),
                         readout.rateText()
                     ).joinToString(" · "),

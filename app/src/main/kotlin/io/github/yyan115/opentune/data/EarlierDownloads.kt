@@ -14,8 +14,7 @@ class EarlierDownloads(private val app: OpenTuneApp) {
     fun moveTo(list: DownloadList) {
         val manager = WorkManager.getInstance(app)
         val jobs = manager.getWorkInfosByTag(TAG).get().filter {
-            !it.state.isFinished ||
-                it.state == WorkInfo.State.FAILED
+            !it.state.isFinished || it.state == WorkInfo.State.FAILED
         }
         if (jobs.isEmpty()) return
         val songs = jobs.sortedBy { orderOf(it.tags) ?: Long.MAX_VALUE }.map { job ->
@@ -25,8 +24,7 @@ class EarlierDownloads(private val app: OpenTuneApp) {
         val count = list.add(
             songs.mapNotNull { (job, track) ->
                 track?.let {
-                    val failed =
-                        job.state == WorkInfo.State.FAILED
+                    val failed = job.state == WorkInfo.State.FAILED
                     Download(it, failed, if (failed) job.outputData.getString("error") else null)
                 }
             }

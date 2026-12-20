@@ -92,8 +92,7 @@ class OpenTuneAudioRenderer(
             SourceDepth.bits(format.sampleMimeType, format.pcmEncoding, format.initializationData)
         val needed = (sourceBits ?: 0) > 16
         if (!(needed && policy().floatAllowed)) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
-        requestedFloat =
-            mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+        requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
             mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) ==
             android.media.AudioFormat.ENCODING_PCM_FLOAT
         return mediaFormat

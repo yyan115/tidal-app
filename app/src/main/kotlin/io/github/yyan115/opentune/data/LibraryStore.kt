@@ -53,12 +53,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         if (oldVersion < 2) createCollectionTables(db)
         if (oldVersion < 3) {
             // Version 1 databases just received the new cache table above, which already has the column.
-            if (oldVersion ==
-                2
-            ) {
-                db.execSQL(
-                    "ALTER TABLE cloud_cache ADD COLUMN updated INTEGER NOT NULL DEFAULT 0"
-                )
+            if (oldVersion == 2) {
+                db.execSQL("ALTER TABLE cloud_cache ADD COLUMN updated INTEGER NOT NULL DEFAULT 0")
             }
             createHistoryTables(db)
         }
@@ -85,9 +81,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                     val inFolder = db.rawQuery(
                         "SELECT 1 FROM folder_tracks WHERE track_id=?",
                         arrayOf(track.id)
-                    ).use {
-                        it.moveToFirst()
-                    }
+                    ).use { it.moveToFirst() }
                     db.insertWithOnConflict(
                         "local_sources",
                         null,
@@ -144,9 +138,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun downloadTrackIdFor(key: String): String? = readableDatabase.rawQuery(
         "SELECT track_id FROM download_files WHERE key=?",
         arrayOf(key)
-    ).use {
-        if (it.moveToFirst()) it.getString(0) else null
-    }
+    ).use { if (it.moveToFirst()) it.getString(0) else null }
 
     /**
      * Joins a track of a file with the download that the file became. Version 0.8.1 and earlier listed such a file twice, once as a download and once as a file
@@ -266,8 +258,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         arrayOf(account, kind)
     ).use {
         if (it.moveToFirst()) {
-            System.currentTimeMillis() -
-                it.getLong(0)
+            System.currentTimeMillis() - it.getLong(0)
         } else {
             Long.MAX_VALUE
         }
@@ -309,9 +300,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     @Synchronized fun save(track: Track) {
         val previous = get(track.id)
-        val merged = if (previous?.localUri != null &&
-            track.localUri == null
-        ) {
+        val merged = if (previous?.localUri != null && track.localUri == null) {
             track.copy(localUri = previous.localUri, quality = previous.quality)
         } else {
             track
@@ -359,9 +348,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         val text = row.getString(0)
         return try {
             JsonCodec.decodeTrack(JSONObject(text))
-        } catch (
-            error: org.json.JSONException
-        ) {
+        } catch (error: org.json.JSONException) {
             //noinspection SilentCatch: the library is read often, and an entry that cannot be read is written the first time
             if (unreadable.add(text)) {
                 appContext.logFault(Fault.LIBRARY_UNREADABLE, "stored song", error)
@@ -387,17 +374,14 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     @Synchronized fun isFavorite(id: String): Boolean =
         readableDatabase.rawQuery("SELECT favorite FROM tracks WHERE id=?", arrayOf(id)).use {
-            it.moveToFirst() &&
-                it.getInt(0) == 1
+            it.moveToFirst() && it.getInt(0) == 1
         }
 
     @Synchronized fun setFavorite(track: Track, favorite: Boolean) {
         save(track)
         writableDatabase.update(
             "tracks",
-            ContentValues().apply {
-                put("favorite", if (favorite) 1 else 0)
-            },
+            ContentValues().apply { put("favorite", if (favorite) 1 else 0) },
             "id=?",
             arrayOf(track.id)
         )
@@ -412,9 +396,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             ids.forEach {
                 db.update(
                     "tracks",
-                    ContentValues().apply {
-                        put("favorite", 0)
-                    },
+                    ContentValues().apply { put("favorite", 0) },
                     "id=?",
                     arrayOf(it)
                 )
@@ -430,9 +412,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         save(track)
         writableDatabase.update(
             "tracks",
-            ContentValues().apply {
-                put("played", System.currentTimeMillis())
-            },
+            ContentValues().apply { put("played", System.currentTimeMillis()) },
             "id=?",
             arrayOf(track.id)
         )
@@ -465,9 +445,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     ).use {
         buildList {
             while (it.moveToNext()) {
-                track(it)?.let { track ->
-                    add(PlayCount(track, it.getInt(1), it.getLong(2)))
-                }
+                track(it)?.let { track -> add(PlayCount(track, it.getInt(1), it.getLong(2))) }
             }
         }
     }
@@ -489,9 +467,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     ).use {
         buildList {
             while (it.moveToNext()) {
-                track(it)?.let { track ->
-                    add(PlayEntry(track, it.getLong(1), it.getLong(2)))
-                }
+                track(it)?.let { track -> add(PlayEntry(track, it.getLong(1), it.getLong(2))) }
             }
         }
     }
@@ -503,9 +479,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             val known = readableDatabase.rawQuery(
                 "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
                 arrayOf(entry.track.id, entry.playedAt.toString())
-            ).use {
-                it.moveToFirst()
-            }
+            ).use { it.moveToFirst() }
             if (!known) {
                 recordPlay(entry.track, entry.listenedMs, entry.playedAt)
                 added++
@@ -518,9 +492,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         val ids = readableDatabase.rawQuery(
             "SELECT track_id FROM playlist_tracks WHERE playlist_id=? ORDER BY position",
             arrayOf(playlistId)
-        ).use {
-            buildList { while (it.moveToNext()) add(it.getString(0)) }
-        }.toMutableList()
+        ).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }.toMutableList()
         if (from !in ids.indices || to !in ids.indices || from == to) return
         ids.add(to, ids.removeAt(from))
         val db = writableDatabase
@@ -529,9 +501,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             ids.forEachIndexed { position, id ->
                 db.update(
                     "playlist_tracks",
-                    ContentValues().apply {
-                        put("position", position)
-                    },
+                    ContentValues().apply { put("position", position) },
                     "playlist_id=? AND track_id=?",
                     arrayOf(playlistId, id)
                 )
@@ -622,9 +592,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         val used = readableDatabase.rawQuery(
             "SELECT 1 FROM tracks WHERE payload LIKE ? LIMIT 1",
             arrayOf("%" + file.name + "%")
-        ).use {
-            it.moveToFirst()
-        }
+        ).use { it.moveToFirst() }
         if (!used) file.delete()
     }
 
@@ -691,12 +659,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 val ids = readableDatabase.rawQuery(
                     "SELECT track_id FROM playlist_tracks WHERE playlist_id=? ORDER BY position",
                     arrayOf(id)
-                ).use {
-                    buildList { while (it.moveToNext()) add(it.getString(0)) }
-                }
-                val cover = ids.asSequence().take(12).mapNotNull {
-                    get(it)?.artwork
-                }.firstOrNull()
+                ).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
+                val cover = ids.asSequence().take(12).mapNotNull { get(it)?.artwork }.firstOrNull()
                 add(LocalPlaylist(id, cursor.getString(1), ids, cover))
             }
         }
@@ -734,9 +698,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun playlistTracks(id: String): List<Track> = readableDatabase.rawQuery(
         "SELECT t.payload FROM tracks t JOIN playlist_tracks p ON t.id=p.track_id WHERE p.playlist_id=? ORDER BY p.position",
         arrayOf(id)
-    ).use {
-        buildList { while (it.moveToNext()) track(it)?.let(::add) }
-    }
+    ).use { buildList { while (it.moveToNext()) track(it)?.let(::add) } }
 
     @Synchronized fun deletePlaylist(id: String) {
         writableDatabase.delete("playlists", "id=?", arrayOf(id))
@@ -747,9 +709,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         require(title.isNotBlank())
         writableDatabase.update(
             "playlists",
-            ContentValues().apply {
-                put("title", title.trim().wellFormed())
-            },
+            ContentValues().apply { put("title", title.trim().wellFormed()) },
             "id=?",
             arrayOf(id)
         )
@@ -768,9 +728,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized private fun queryTracks(sql: String): List<Track> = readableDatabase.rawQuery(
         sql,
         null
-    ).use {
-        buildList { while (it.moveToNext()) track(it)?.let(::add) }
-    }
+    ).use { buildList { while (it.moveToNext()) track(it)?.let(::add) } }
 
     // Folders on the device that the listener chose, and the tracks that a scan found in each.
 
@@ -797,9 +755,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun addFolder(uri: String, name: String): LocalFolder {
         val id = java.security.MessageDigest.getInstance(
             "SHA-256"
-        ).digest(uri.toByteArray()).joinToString("") {
-            "%02x".format(it)
-        }.take(16)
+        ).digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
         writableDatabase.insertWithOnConflict(
             "local_folders",
             null,
@@ -825,24 +781,18 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun folderTrackIds(id: String): Set<String> = readableDatabase.rawQuery(
         "SELECT track_id FROM folder_tracks WHERE folder_id=?",
         arrayOf(id)
-    ).use { cursor ->
-        buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-    }
+    ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     private fun otherFolderTrackIds(id: String): Set<String> = readableDatabase.rawQuery(
         "SELECT track_id FROM folder_tracks WHERE folder_id<>?",
         arrayOf(id)
-    ).use { cursor ->
-        buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-    }
+    ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     /** The ids of every file that a folder holds. */
     @Synchronized fun folderFileIds(): Set<String> = readableDatabase.rawQuery(
         "SELECT DISTINCT track_id FROM folder_tracks",
         null
-    ).use { cursor ->
-        buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-    }
+    ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     /** The folder that holds a file, or null for a file that the listener added by hand. */
     @Synchronized fun folderOf(trackId: String): LocalFolder? = readableDatabase.rawQuery(
@@ -948,9 +898,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     private fun directTrackIds(): Set<String> = readableDatabase.rawQuery(
         "SELECT track_id FROM local_sources WHERE direct=1",
         null
-    ).use { cursor ->
-        buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
-    }
+    ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     /** The files that were read by an older version of the importer, or not read at all. */
     @Synchronized fun outdatedFiles(version: Int): List<Track> = readableDatabase.rawQuery(

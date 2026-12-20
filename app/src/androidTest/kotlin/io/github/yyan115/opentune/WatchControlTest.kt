@@ -89,8 +89,7 @@ class WatchControlTest {
 
     /** Waits until the watch shows this state. A song that still loads shows neither, and a person presses the button after that. */
     private fun shows(state: String, after: String) = await("$state $after") {
-        press("state") ==
-            state
+        press("state") == state
     }
 
     private fun allButtons() {

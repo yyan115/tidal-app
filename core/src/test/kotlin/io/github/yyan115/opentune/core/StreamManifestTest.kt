@@ -46,12 +46,11 @@ class StreamManifestTest {
     }
 
     @Test fun readsNamespacedDashWithoutFetchingItsUrls() {
-        val manifest =
-            """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period>""" +
-                """<AdaptationSet mimeType="audio/mp4">""" +
-                """<Representation id="audio" codecs="flac" audioSamplingRate="96000">""" +
-                """<BaseURL>https://audio.example/track/</BaseURL>""" +
-                """</Representation></AdaptationSet></Period></MPD>"""
+        val manifest = """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period>""" +
+            """<AdaptationSet mimeType="audio/mp4">""" +
+            """<Representation id="audio" codecs="flac" audioSamplingRate="96000">""" +
+            """<BaseURL>https://audio.example/track/</BaseURL>""" +
+            """</Representation></AdaptationSet></Period></MPD>"""
         val result = StreamManifest.parse(
             response(manifest, "application/dash+xml").put("sampleRate", 0)
         )

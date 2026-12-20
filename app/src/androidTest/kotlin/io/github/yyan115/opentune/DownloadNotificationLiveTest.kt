@@ -59,8 +59,7 @@ class DownloadNotificationLiveTest {
                 if (!extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) &&
                     extras.getInt(Notification.EXTRA_PROGRESS_MAX) == 100
                 ) {
-                    seen +=
-                        extras.getInt(Notification.EXTRA_PROGRESS)
+                    seen += extras.getInt(Notification.EXTRA_PROGRESS)
                 }
             }
             if (seen.size >= 3 && seen.max() >= 20) break

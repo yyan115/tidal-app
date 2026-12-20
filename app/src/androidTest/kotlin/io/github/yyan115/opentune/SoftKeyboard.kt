@@ -16,9 +16,7 @@ class SoftKeyboard : ExternalResource() {
 
     override fun after() {
         ScreenOverride.shell(
-            if (before.isEmpty() ||
-                before == "null"
-            ) {
+            if (before.isEmpty() || before == "null") {
                 "settings delete secure $SETTING"
             } else {
                 "settings put secure $SETTING $before"

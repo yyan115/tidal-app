@@ -32,9 +32,7 @@ class BitPerfectControlTest {
         }
         override fun offered(dac: Dac) = formats
         override fun prefer(dac: Dac, format: DacFormat): Boolean {
-            if (!refuses &&
-                !forgets
-            ) {
+            if (!refuses && !forgets) {
                 asked[dac.id] = format
             }
             return !refuses
@@ -134,9 +132,7 @@ class BitPerfectControlTest {
         )
         assertFalse(
             "A format that Android does not hold is never written down as confirmed",
-            notes.any {
-                it.startsWith("bit-perfect confirmed")
-            }
+            notes.any { it.startsWith("bit-perfect confirmed") }
         )
     }
 

@@ -87,9 +87,7 @@ class SpectrumTap {
 
     /** Reads the samples of [buffer] without changing it. */
     fun accept(buffer: ByteBuffer) {
-        if (encoding == C.ENCODING_INVALID || !AudioSpectrum.enabled ||
-            !buffer.hasRemaining()
-        ) {
+        if (encoding == C.ENCODING_INVALID || !AudioSpectrum.enabled || !buffer.hasRemaining()) {
             return
         }
         tap(buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN))
@@ -116,8 +114,7 @@ class SpectrumTap {
                                 ((buffer.get(position + 1).toInt() and 0xFF) shl 8) or
                                 (buffer.get(position).toInt() and 0xFF)
                             ).toFloat()
-                        ) /
-                        8388608f
+                        ) / 8388608f
 
                     C.ENCODING_PCM_32BIT -> buffer.getInt(position).toFloat() / 2147483648f
 
@@ -135,12 +132,11 @@ class SpectrumTap {
     }
 
     private companion object {
-        val SUPPORTED =
-            setOf(
-                C.ENCODING_PCM_16BIT,
-                C.ENCODING_PCM_24BIT,
-                C.ENCODING_PCM_32BIT,
-                C.ENCODING_PCM_FLOAT
-            )
+        val SUPPORTED = setOf(
+            C.ENCODING_PCM_16BIT,
+            C.ENCODING_PCM_24BIT,
+            C.ENCODING_PCM_32BIT,
+            C.ENCODING_PCM_FLOAT
+        )
     }
 }

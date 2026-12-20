@@ -60,9 +60,7 @@ fun OptionalPermissions(
     var linksHeld by remember { mutableStateOf(false) }
     var sentToTidal by rememberSaveable { mutableStateOf(false) }
     fun open(intent: Intent) {
-        if (openPage !=
-            null
-        ) {
+        if (openPage != null) {
             openPage(intent)
         } else {
             context.openOrLog(intent, "Android page ${intent.action}")
@@ -74,9 +72,7 @@ fun OptionalPermissions(
         // Back from the page of TIDAL. Android lets this app have the links only after TIDAL gave them up, and then its own page follows.
         if (sentToTidal && Build.VERSION.SDK_INT >= 31) {
             sentToTidal = false
-            if (!tidalHolds(context) &&
-                !AppLinks.allowed(context)
-            ) {
+            if (!tidalHolds(context) && !AppLinks.allowed(context)) {
                 open(AppLinks.settings(context.packageName))
             }
         }
@@ -95,17 +91,15 @@ fun OptionalPermissions(
             if (!granted && Build.VERSION.SDK_INT >= 33 &&
                 context.activity()?.shouldShowRequestPermissionRationale(
                     Manifest.permission.POST_NOTIFICATIONS
-                ) ==
-                false
+                ) == false
             ) {
                 notificationSettings()
             }
         }
     if (Permissions.notificationsApply()) {
-        val allowed =
-            remember(refresh) {
-                Permissions.granted(context, Manifest.permission.POST_NOTIFICATIONS)
-            }
+        val allowed = remember(refresh) {
+            Permissions.granted(context, Manifest.permission.POST_NOTIFICATIONS)
+        }
         PermissionRow(
             OpenTuneIcons.Notifications,
             stringResource(R.string.setup_notifications),
@@ -128,12 +122,8 @@ fun OptionalPermissions(
             stringResource(R.string.setup_app_links_text)
         ) {
             PermissionButton(allowed, "setup-links") {
-                if (Build.VERSION.SDK_INT >=
-                    31
-                ) {
-                    if (!allowed &&
-                        tidalHolds(context)
-                    ) {
+                if (Build.VERSION.SDK_INT >= 31) {
+                    if (!allowed && tidalHolds(context)) {
                         linksHeld = true
                     } else {
                         open(AppLinks.settings(context.packageName))
@@ -142,9 +132,7 @@ fun OptionalPermissions(
             }
         }
     }
-    if (linksHeld &&
-        Build.VERSION.SDK_INT >= 31
-    ) {
+    if (linksHeld && Build.VERSION.SDK_INT >= 31) {
         AppDialog(
             onDismissRequest = { linksHeld = false },
             title = { Text(stringResource(R.string.links_owned_title)) },
@@ -152,9 +140,7 @@ fun OptionalPermissions(
             text = {
                 Text(
                     stringResource(
-                        if (Build.VERSION.SDK_INT >=
-                            36
-                        ) {
+                        if (Build.VERSION.SDK_INT >= 36) {
                             R.string.links_owned_text_choice
                         } else {
                             R.string.links_owned_text_switch
@@ -220,7 +206,5 @@ fun PermissionsPage() {
         ).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.Start
-    ) {
-        OptionalPermissions()
-    }
+    ) { OptionalPermissions() }
 }

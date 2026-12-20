@@ -19,9 +19,7 @@ object FlacMp4 {
         tags: Map<String, String> = emptyMap(),
         picture: Picture? = null
     ): ByteArray {
-        if (initialization.size >
-            2 * 1024 * 1024
-        ) {
+        if (initialization.size > 2 * 1024 * 1024) {
             throw IOException("The audio initialization is too large.")
         }
         val top = boxes(initialization, 0, initialization.size)
@@ -34,15 +32,12 @@ object FlacMp4 {
         ) {
             throw IOException("The download is not a single audio track.")
         }
-        val stsd =
-            child(
-                initialization,
-                child(initialization, child(initialization, mdia, "minf"), "stbl"),
-                "stsd"
-            )
-        if (stsd.end - stsd.payload < 8 ||
-            uint32(initialization, stsd.payload + 4) != 1L
-        ) {
+        val stsd = child(
+            initialization,
+            child(initialization, child(initialization, mdia, "minf"), "stbl"),
+            "stsd"
+        )
+        if (stsd.end - stsd.payload < 8 || uint32(initialization, stsd.payload + 4) != 1L) {
             throw IOException("The download has multiple sample descriptions.")
         }
         val entry = boxes(initialization, stsd.payload + 8, stsd.end).singleOrNull()
@@ -54,9 +49,7 @@ object FlacMp4 {
             throw IOException("Unsupported audio sample entry.")
         }
         val config = only(boxes(initialization, entry.payload + 28, entry.end), "dfLa")
-        if (config.end - config.payload < 42 ||
-            uint32(initialization, config.payload) != 0L
-        ) {
+        if (config.end - config.payload < 42 || uint32(initialization, config.payload) != 0L) {
             throw IOException("Unsupported FLAC configuration.")
         }
         val metadata = initialization.copyOfRange(config.payload + 4, config.end)
@@ -69,19 +62,14 @@ object FlacMp4 {
                 ((metadata[position + 2].toInt() and 255) shl 8) or
                 (metadata[position + 3].toInt() and 255)
             if ((position == 0 && (type != 0 || length != 34)) || (position > 0 && type == 0) ||
-                type == 127 ||
-                length > metadata.size - position - 4
+                type == 127 || length > metadata.size - position - 4
             ) {
                 throw IOException("Invalid FLAC metadata block.")
             }
-            if ((tags.isEmpty() || type != 4) &&
-                (picture == null || type != 6)
-            ) {
-                blocks +=
-                    metadata.copyOfRange(position, position + length + 4).also {
-                        it[0] =
-                            type.toByte()
-                    }
+            if ((tags.isEmpty() || type != 4) && (picture == null || type != 6)) {
+                blocks += metadata.copyOfRange(position, position + length + 4).also {
+                    it[0] = type.toByte()
+                }
             }
             position += length + 4
         }
@@ -118,8 +106,7 @@ object FlacMp4 {
             (bytes.size ushr 16).toByte(),
             (bytes.size ushr 8).toByte(),
             bytes.size.toByte()
-        ) +
-            bytes
+        ) + bytes
     }
 
     private fun comments(tags: Map<String, String>): ByteArray {
@@ -144,8 +131,7 @@ object FlacMp4 {
             (bytes.size ushr 16).toByte(),
             (bytes.size ushr 8).toByte(),
             bytes.size.toByte()
-        ) +
-            bytes
+        ) + bytes
     }
 
     fun copyFrames(segment: InputStream, destination: OutputStream): Long {
@@ -166,9 +152,7 @@ object FlacMp4 {
                 size = extended.fold(0L) { n, byte -> (n shl 8) or (byte.toLong() and 255) }
                 headerSize = 16
             }
-            if (size != 0L &&
-                (size < headerSize || size > MAX_SEGMENT - consumed)
-            ) {
+            if (size != 0L && (size < headerSize || size > MAX_SEGMENT - consumed)) {
                 throw IOException("Invalid MP4 segment box size.")
             }
             val length = if (size == 0L) null else size - headerSize
@@ -176,21 +160,17 @@ object FlacMp4 {
                 if (length != null && length < 2) throw IOException("The audio segment is empty.")
                 val a = segment.read()
                 val b = segment.read()
-                if (a != 255 || b < 0 ||
-                    (b and 254) != 248
-                ) {
+                if (a != 255 || b < 0 || (b and 254) != 248) {
                     throw IOException("The audio segment does not start with a FLAC frame.")
                 }
                 destination.write(a)
                 destination.write(b)
-                copied +=
-                    2 +
-                    transfer(
-                        segment,
-                        destination,
-                        length?.minus(2),
-                        MAX_SEGMENT - consumed - headerSize - 2
-                    )
+                copied += 2 + transfer(
+                    segment,
+                    destination,
+                    length?.minus(2),
+                    MAX_SEGMENT - consumed - headerSize - 2
+                )
             } else {
                 transfer(segment, null, length, MAX_SEGMENT - consumed - headerSize)
             }
@@ -210,17 +190,13 @@ object FlacMp4 {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (length == null || total < length) {
-            val wanted = if (length ==
-                null
-            ) {
+            val wanted = if (length == null) {
                 buffer.size
             } else {
                 minOf(buffer.size.toLong(), length - total).toInt()
             }
             val count = input.read(buffer, 0, wanted)
-            if (count <
-                0
-            ) {
+            if (count < 0) {
                 if (length != null) throw EOFException("Truncated MP4 segment.")
                 break
             }
@@ -241,17 +217,14 @@ object FlacMp4 {
             var header = 8
             if (length == 1L) {
                 if (to - position < 16) throw IOException("Truncated MP4 box.")
-                length =
-                    (position + 8 until position + 16).fold(0L) { n, i ->
-                        (n shl 8) or
-                            (bytes[i].toLong() and 255)
-                    }
+                length = (position + 8 until position + 16).fold(0L) { n, i ->
+                    (n shl 8) or
+                        (bytes[i].toLong() and 255)
+                }
                 header = 16
             }
             if (length == 0L) length = (to - position).toLong()
-            if (length < header ||
-                length > to - position
-            ) {
+            if (length < header || length > to - position) {
                 throw IOException("Invalid MP4 box size.")
             }
             val end = position + length.toInt()
@@ -269,10 +242,7 @@ object FlacMp4 {
         String(bytes, start, size, Charsets.US_ASCII)
     private fun uint32(bytes: ByteArray, offset: Int): Long =
         (offset until offset + 4).fold(0L) { n, i ->
-            (
-                n shl
-                    8
-                ) or
+            (n shl 8) or
                 (bytes[i].toLong() and 255)
         }
     private fun readExactly(input: InputStream, bytes: ByteArray, offset: Int, length: Int) {

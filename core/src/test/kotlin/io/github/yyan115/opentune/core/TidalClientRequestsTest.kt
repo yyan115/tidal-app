@@ -34,24 +34,15 @@ class TidalClientRequestsTest {
     @Before fun setUp() {
         server = MockWebServer()
         server.start()
-        client =
-            TidalClient(
-                {
-                    ClientIdentity("test-client", "test-secret")
-                },
-                Memory(
-                    Session(
-                        "access",
-                        "refresh",
-                        System.currentTimeMillis() + 3_600_000,
-                        "123",
-                        "IN"
-                    )
-                ),
-                apiBase = server.url("/v1/").toString(),
-                authBase = server.url("/oauth/").toString(),
-                apiBaseV2 = server.url("/v2/").toString()
-            )
+        client = TidalClient(
+            { ClientIdentity("test-client", "test-secret") },
+            Memory(
+                Session("access", "refresh", System.currentTimeMillis() + 3_600_000, "123", "IN")
+            ),
+            apiBase = server.url("/v1/").toString(),
+            authBase = server.url("/oauth/").toString(),
+            apiBaseV2 = server.url("/v2/").toString()
+        )
     }
 
     @After fun tearDown() {
@@ -72,9 +63,8 @@ class TidalClientRequestsTest {
     private fun RecordedRequest.query(name: String) = requestUrl!!.queryParameter(name)
     private fun RecordedRequest.form() = body.readUtf8()
 
-    private val song =
-        """{"id":42,"title":"Song","duration":182,"artists":[""" +
-            """{"name":"First"}],"album":{"id":7,"title":"Album","cover":"a-b-c"}}"""
+    private val song = """{"id":42,"title":"Song","duration":182,"artists":[""" +
+        """{"name":"First"}],"album":{"id":7,"title":"Album","cover":"a-b-c"}}"""
     private fun items(vararg tracks: String) =
         """{"items":[${tracks.joinToString(",") { """{"item":$it}""" }}]}"""
 
@@ -199,9 +189,7 @@ class TidalClientRequestsTest {
             val error = try {
                 client.tracks(Release("9", "Title", "", null, type = type))
                 null
-            } catch (
-                error: IllegalArgumentException
-            ) {
+            } catch (error: IllegalArgumentException) {
                 error
             }
             assertTrue("$type has no list of tracks", error != null)
@@ -292,9 +280,7 @@ class TidalClientRequestsTest {
         val error = try {
             client.addToPlaylist("p1", listOf("1", "local:abc"))
             null
-        } catch (
-            error: IllegalArgumentException
-        ) {
+        } catch (error: IllegalArgumentException) {
             error
         }
         assertTrue(error != null)
@@ -326,9 +312,7 @@ class TidalClientRequestsTest {
         val error = try {
             client.removeFromPlaylist("p1", 4, "999")
             null
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             error
         }
         assertEquals(Problem.PLAYLIST_CHANGED, error!!.problem)
@@ -340,9 +324,7 @@ class TidalClientRequestsTest {
         val error = try {
             client.removeFromPlaylist("p1", 0, "42")
             null
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             error
         }
         assertEquals(Problem.REFRESH_PLAYLIST, error!!.problem)
@@ -370,9 +352,7 @@ class TidalClientRequestsTest {
         val error = try {
             client.moveInPlaylist("p1", 2, 6, "42")
             null
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             error
         }
         assertEquals(Problem.PLAYLIST_CHANGED, error!!.problem)

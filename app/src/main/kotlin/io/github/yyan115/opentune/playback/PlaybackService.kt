@@ -93,17 +93,13 @@ class PlaybackService : MediaLibraryService() {
     private var sleepAtTrackEnd = false
 
     /** The bit-perfect setting of Android 14 and later, or null on older versions. */
-    private val bitPerfect: BitPerfectControl? get() = if (Build.VERSION.SDK_INT >=
-        34
-    ) {
+    private val bitPerfect: BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34) {
         app.mixerPort?.let(::controlOf) ?: androidBitPerfect
     } else {
         null
     }
     private val androidBitPerfect: BitPerfectControl? by lazy {
-        if (Build.VERSION.SDK_INT >=
-            34
-        ) {
+        if (Build.VERSION.SDK_INT >= 34) {
             controlOf(AndroidMixerPort(audioManager) { mediaAttributes })
         } else {
             null
@@ -198,26 +194,22 @@ class PlaybackService : MediaLibraryService() {
             ).setNotificationIdProvider {
                 val number = notificationNumber.current
                 // A queue that is emptied and filled again in one step gets a new number while the notification before it still shows.
-                if (number !=
-                    shown
-                ) {
+                if (number != shown) {
                     getSystemService(android.app.NotificationManager::class.java).cancel(shown)
                 }
                 number.also { shown = it }
             }.build()
         )
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build changes. The song that failed starts again at once.
-        OutputPolicy.state =
-            OutputPolicyState(
-                PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
-                Build.FINGERPRINT
-            ).also { policy ->
-                policy.restore()
-                policy.onBlocked =
-                    { reason ->
-                        Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
-                    }
+        OutputPolicy.state = OutputPolicyState(
+            PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
+            Build.FINGERPRINT
+        ).also { policy ->
+            policy.restore()
+            policy.onBlocked = { reason ->
+                Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
+        }
         // The output keeps the depth of 24-bit audio and lets the visualizer see the audio. The audio itself does not change.
         val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
             override fun buildAudioSink(
@@ -234,9 +226,7 @@ class PlaybackService : MediaLibraryService() {
                         .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
                             BitPerfectOutputProvider(
                                 AudioTrackAudioOutputProvider.Builder(context).build(),
-                                {
-                                    bitPerfect
-                                },
+                                { bitPerfect },
                                 ::outputOpened,
                                 outputEvents
                             )
@@ -273,24 +263,18 @@ class PlaybackService : MediaLibraryService() {
                     it.javaClass ==
                         androidx.media3.exoplayer.audio.MediaCodecAudioRenderer::class.java
                 }
-                if (index >= 0 &&
-                    audioSink is OutputSink
-                ) {
-                    out[index] =
-                        OpenTuneAudioRenderer(
-                            context,
-                            androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(
-                                context
-                            ),
-                            mediaCodecSelector,
-                            enableDecoderFallback,
-                            eventHandler,
-                            eventListener,
-                            audioSink
-                        ).also {
-                            audioRenderer =
-                                it
-                        }
+                if (index >= 0 && audioSink is OutputSink) {
+                    out[index] = OpenTuneAudioRenderer(
+                        context,
+                        androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(
+                            context
+                        ),
+                        mediaCodecSelector,
+                        enableDecoderFallback,
+                        eventHandler,
+                        eventListener,
+                        audioSink
+                    ).also { audioRenderer = it }
                 }
             }
         }
@@ -325,9 +309,7 @@ class PlaybackService : MediaLibraryService() {
                 val track = mediaItem?.let(::trackOf)
                 if (track != null) {
                     scope.launch(Dispatchers.IO) {
-                        runCatching {
-                            app.library.played(track)
-                        }.onFailure {
+                        runCatching { app.library.played(track) }.onFailure {
                             app.debugLog.fault(
                                 Fault.LIBRARY_WRITE_FAILED,
                                 "recently played",
@@ -346,20 +328,15 @@ class PlaybackService : MediaLibraryService() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
                     playingSince = SystemClock.elapsedRealtime()
-                } else if (playingSince !=
-                    0L
-                ) {
+                } else if (playingSince != 0L) {
                     listenedMs += SystemClock.elapsedRealtime() - playingSince
-                    playingSince =
-                        0
+                    playingSince = 0
                 }
                 updateWidget()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) finishListening()
-                if (playbackState ==
-                    Player.STATE_READY
-                ) {
+                if (playbackState == Player.STATE_READY) {
                     retryJob?.cancel()
                     backoff.reset()
                     skipped = 0
@@ -380,9 +357,7 @@ class PlaybackService : MediaLibraryService() {
             override fun onPlayerError(error: PlaybackException) {
                 val song = player.currentMediaItem?.let(::loggedSong)
                 val failure = bitPerfectFailure ?: bitPerfectOutputFailed(error)
-                if (failure !=
-                    null
-                ) {
+                if (failure != null) {
                     bitPerfectFailure = null
                     bitPerfectFailed(failure, error, song)
                     return
@@ -415,23 +390,18 @@ class PlaybackService : MediaLibraryService() {
                     clearSleepTimer()
                 }
                 // The listener asked to play, so a failure after this starts with the shortest wait.
-                if (playWhenReady &&
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST
-                ) {
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                     backoff.reset()
                 }
             }
         })
-        app.sources.onGains =
-            { id ->
-                Handler(Looper.getMainLooper()).post {
-                    if (player.currentMediaItem?.mediaId ==
-                        id
-                    ) {
-                        applyNormalization()
-                    }
+        app.sources.onGains = { id ->
+            Handler(Looper.getMainLooper()).post {
+                if (player.currentMediaItem?.mediaId == id) {
+                    applyNormalization()
                 }
             }
+        }
         // Android keeps the setting of an earlier run of the app, which is removed before anything plays.
         bitPerfect?.release()
         bitPerfectWas = bitPerfectOn()
@@ -625,21 +595,14 @@ class PlaybackService : MediaLibraryService() {
                 ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
                     val result = SettableFuture.create<LibraryResult<ImmutableList<MediaItem>>>()
                     scope.launch {
-                        val items =
-                            carList("list ${parentId.substringBefore(':')}") {
-                                tree.children(parentId)
-                            }
+                        val items = carList("list ${parentId.substringBefore(':')}") {
+                            tree.children(parentId)
+                        }
                         val from = (page * pageSize).coerceAtMost(items.size)
                         result.set(
                             LibraryResult.ofItemList(
                                 ImmutableList.copyOf(
-                                    items.subList(
-                                        from,
-                                        (
-                                            from +
-                                                pageSize
-                                            ).coerceAtMost(items.size)
-                                    )
+                                    items.subList(from, (from + pageSize).coerceAtMost(items.size))
                                 ),
                                 params
                             )
@@ -658,9 +621,7 @@ class PlaybackService : MediaLibraryService() {
                         session.notifySearchResultChanged(
                             browser,
                             query,
-                            carList("search") {
-                                tree.search(query)
-                            }.size,
+                            carList("search") { tree.search(query) }.size,
                             params
                         )
                     }
@@ -682,13 +643,7 @@ class PlaybackService : MediaLibraryService() {
                         result.set(
                             LibraryResult.ofItemList(
                                 ImmutableList.copyOf(
-                                    items.subList(
-                                        from,
-                                        (
-                                            from +
-                                                pageSize
-                                            ).coerceAtMost(items.size)
-                                    )
+                                    items.subList(from, (from + pageSize).coerceAtMost(items.size))
                                 ),
                                 params
                             )
@@ -766,8 +721,7 @@ class PlaybackService : MediaLibraryService() {
                             mediaItems.flatMap { item ->
                                 val query = item.requestMetadata.searchQuery
                                 // A spoken request such as "play Nujabes" arrives as a search query.
-                                if ((query != null && item.mediaId.isBlank()) ||
-                                    (
+                                if ((query != null && item.mediaId.isBlank()) || (
                                         query != null && item.localConfiguration == null &&
                                             tree.item(item.mediaId) == null
                                         )
@@ -786,9 +740,7 @@ class PlaybackService : MediaLibraryService() {
                                 }
                             }
                         }
-                        if (controller.packageName !=
-                            packageName
-                        ) {
+                        if (controller.packageName != packageName) {
                             app.debugLog.add(
                                 Category.CTRL,
                                 "music requested by ${who(
@@ -815,9 +767,7 @@ class PlaybackService : MediaLibraryService() {
         val first = player.currentMediaItemIndex + 1 + player.leadingManual()
         if (count - first < 2) return
         val minutes = app.settings.state.value.avoidRepeatMinutes
-        val recent = if (minutes >
-            0
-        ) {
+        val recent = if (minutes > 0) {
             app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L)
         } else {
             emptySet()
@@ -827,11 +777,8 @@ class PlaybackService : MediaLibraryService() {
         app.debugLog.add(
             Category.QUEUE,
             "shuffle: ${upcoming.size} upcoming songs reordered" +
-                (if (held > 0) ", $held added by hand kept first" else "") +
-                (
-                    if (minutes >
-                        0
-                    ) {
+                (if (held > 0) ", $held added by hand kept first" else "") + (
+                    if (minutes > 0) {
                         ", ${upcoming.count {
                             it.mediaId in recent
                         }} played in the last $minutes min moved to end"
@@ -843,9 +790,7 @@ class PlaybackService : MediaLibraryService() {
         player.replaceMediaItems(
             first,
             count,
-            RepeatPolicy.deferRecent(upcoming.shuffled(), {
-                it.mediaId
-            }, recent)
+            RepeatPolicy.deferRecent(upcoming.shuffled(), { it.mediaId }, recent)
         )
     }
 
@@ -868,8 +813,7 @@ class PlaybackService : MediaLibraryService() {
         val current = player.currentMediaItemIndex
         val held = queue.subList(current + 1, current + 1 + player.leadingManual())
         val others = queue.filterIndexed { index, _ ->
-            index <= current ||
-                index > current + held.size
+            index <= current || index > current + held.size
         }
         val ranked = others.mapIndexed { index, item ->
             Triple(
@@ -895,9 +839,7 @@ class PlaybackService : MediaLibraryService() {
         val track = player.currentMediaItem?.let(::trackOf)
         WidgetState.write(
             this,
-            track?.let {
-                WidgetState.Snapshot(it.title, it.artist, player.isPlaying)
-            }
+            track?.let { WidgetState.Snapshot(it.title, it.artist, player.isPlaying) }
         )
         NowPlayingWidget.refresh(this)
         if (!reloadArtwork) return
@@ -951,9 +893,7 @@ class PlaybackService : MediaLibraryService() {
             removingAiItems = false
         }
         val removed = before - player.mediaItemCount
-        if (removed >
-            0
-        ) {
+        if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed AI songs removed: AI content off")
         }
     }
@@ -1102,12 +1042,11 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
-            bitPerfectFailure =
-                BitPerfectFailure(
-                    dac,
-                    io.github.yyan115.opentune.core.formatLabel(songBits, sampleRate),
-                    offered = false
-                )
+            bitPerfectFailure = BitPerfectFailure(
+                dac,
+                io.github.yyan115.opentune.core.formatLabel(songBits, sampleRate),
+                offered = false
+            )
         }
     }
 
@@ -1125,14 +1064,11 @@ class PlaybackService : MediaLibraryService() {
         val dac = connectedDac()
         app.debugLog.add(
             Category.AUDIO,
-            "bit-perfect setting ${if (on) "on" else "off"}: " +
-                if (dac !=
-                    null
-                ) {
-                    "output reopens for ${dac.productName}"
-                } else {
-                    "no USB DAC, output kept"
-                }
+            "bit-perfect setting ${if (on) "on" else "off"}: " + if (dac != null) {
+                "output reopens for ${dac.productName}"
+            } else {
+                "no USB DAC, output kept"
+            }
         )
         if (dac != null) restartOutput()
     }
@@ -1150,8 +1086,7 @@ class PlaybackService : MediaLibraryService() {
             app.debugLog.add(Category.AUDIO, "$name $change" + formats?.let { ": $it" }.orEmpty())
         }
         val kinds = devices.filter { it.isSink }.map { PlaybackPath.kind(it.type) }.filter {
-            it !=
-                OutputDevice.OTHER
+            it != OutputDevice.OTHER
         }.distinct()
         if (PlaybackPath.state.value != null) describeDevice()
         // A bit-perfect connection is set up when an output opens, so a USB device that comes or goes needs a new output.
@@ -1197,8 +1132,7 @@ class PlaybackService : MediaLibraryService() {
             it.copy(
                 outputBits = bitsOf(opened.encoding),
                 outputRate = opened.sampleRate,
-                bitPerfect =
-                    opened.bitPerfect != null
+                bitPerfect = opened.bitPerfect != null
             )
         }
         val item = audioRenderer?.song ?: player.currentMediaItem
@@ -1209,37 +1143,26 @@ class PlaybackService : MediaLibraryService() {
             val track = item?.let(::trackOf)
             val origin = when {
                 track == null -> null
-
                 track.isFile -> "local file"
-
-                app.library.get(track.id)?.onDevice ==
-                    true -> "download"
-
+                app.library.get(track.id)?.onDevice == true -> "download"
                 else -> "TIDAL"
             }
             val codec = track?.let {
                 app.sources.quality(it.id) ?: it.quality
             }?.substringBefore('·')?.trim()?.ifBlank { null }
-            val source =
-                listOfNotNull(
-                    codec,
-                    path.sourceBits?.let {
-                        "$it-bit"
-                    },
-                    "${kilohertz(opened.sampleRate)} kHz"
-                ).joinToString(" ") +
-                    origin?.let { " from $it" }.orEmpty()
+            val source = listOfNotNull(
+                codec,
+                path.sourceBits?.let { "$it-bit" },
+                "${kilohertz(opened.sampleRate)} kHz"
+            ).joinToString(" ") + origin?.let { " from $it" }.orEmpty()
             app.debugLog.add(
                 Category.AUDIO,
-                "output opened in ${opened.tookMs} ms: " +
-                    listOfNotNull(
-                        source,
-                        "sent as ${path.outputBits}-bit",
-                        if (path.bitPerfect) "bit-perfect" else "mixer",
-                        routed ?: path.device?.name?.lowercase()?.let {
-                            "$it (expected)"
-                        }
-                    ).joinToString(", "),
+                "output opened in ${opened.tookMs} ms: " + listOfNotNull(
+                    source,
+                    "sent as ${path.outputBits}-bit",
+                    if (path.bitPerfect) "bit-perfect" else "mixer",
+                    routed ?: path.device?.name?.lowercase()?.let { "$it (expected)" }
+                ).joinToString(", "),
                 item?.let(::loggedSong)
             )
         }
@@ -1256,18 +1179,14 @@ class PlaybackService : MediaLibraryService() {
     private fun outputReport(): String {
         val track = lastOutput?.output?.audioTrack() ?: return "no output details"
         val frames = synchronized(playedFrames) {
-            if (playedFrames.size >=
-                2
-            ) {
+            if (playedFrames.size >= 2) {
                 playedFrames.last() - playedFrames.first()
             } else {
                 null
             }
         }
         return listOfNotNull(
-            frames?.let {
-                "$it frames played in ${playedFrames.size - 1} s"
-            },
+            frames?.let { "$it frames played in ${playedFrames.size - 1} s" },
             OutputReads.report(track)
         ).joinToString(", ")
     }
@@ -1282,9 +1201,8 @@ class PlaybackService : MediaLibraryService() {
 
     /** An output that stands still while the player plays is opened again once for a song. If it stops again, playback pauses and the app says so. */
     private fun checkStalledOutput() {
-        val playing =
-            player.playWhenReady && player.playbackState == Player.STATE_READY &&
-                player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+        val playing = player.playWhenReady && player.playbackState == Player.STATE_READY &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
         val now = SystemClock.elapsedRealtime()
         // The position of the player, and not the one that the output reports, which wanders while the output stands still.
         stall.moved(player.currentPosition * 1_000, now)
@@ -1292,9 +1210,7 @@ class PlaybackService : MediaLibraryService() {
             lastOutput?.output?.audioTrack()?.let(OutputReads::playedFrames)?.let { frames ->
                 synchronized(playedFrames) {
                     playedFrames.addLast(frames)
-                    while (playedFrames.size >
-                        6
-                    ) {
+                    while (playedFrames.size > 6) {
                         playedFrames.removeFirst()
                     }
                 }
@@ -1312,9 +1228,7 @@ class PlaybackService : MediaLibraryService() {
             }
 
             StallPolicy.Action.GIVE_UP -> {
-                if (bitPerfect !=
-                    null
-                ) {
+                if (bitPerfect != null) {
                     app.debugLog.fault(
                         Fault.BIT_PERFECT_FAILED,
                         "${bitPerfect.label()} output stalled 5 s again $where",
@@ -1325,14 +1239,11 @@ class PlaybackService : MediaLibraryService() {
                     app.debugLog.fault(Fault.OUTPUT_STALLED_AGAIN, "5 s $where", song = song)
                 }
                 player.pause()
-                app.outputStopped.value =
-                    if (bitPerfect !=
-                        null
-                    ) {
-                        OutputStop.BitPerfect(bitPerfect.label())
-                    } else {
-                        OutputStop.Unresponsive
-                    }
+                app.outputStopped.value = if (bitPerfect != null) {
+                    OutputStop.BitPerfect(bitPerfect.label())
+                } else {
+                    OutputStop.Unresponsive
+                }
             }
         }
     }
@@ -1341,9 +1252,7 @@ class PlaybackService : MediaLibraryService() {
     private fun applyNormalization() {
         val mode = app.settings.state.value.normalization
         val track = player.currentMediaItem?.let(::trackOf)
-        if (mode == Normalization.OFF || track == null ||
-            bitPerfectOn()
-        ) {
+        if (mode == Normalization.OFF || track == null || bitPerfectOn()) {
             setVolume(1f, "off")
             return
         }
@@ -1352,9 +1261,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun setVolume(volume: Float, mode: String) {
-        if (volume !=
-            player.volume
-        ) {
+        if (volume != player.volume) {
             app.debugLog.add(
                 Category.AUDIO,
                 "volume ${"%.2f".format(java.util.Locale.ROOT, volume)}, normalization $mode"
@@ -1364,9 +1271,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun releaseEqualizer() {
-        runCatching {
-            equalizer?.release()
-        }.onFailure {
+        runCatching { equalizer?.release() }.onFailure {
             app.debugLog.add(Category.AUDIO, "equalizer not released: ${DebugLog.describe(it)}")
         }
     }
@@ -1412,8 +1317,7 @@ class PlaybackService : MediaLibraryService() {
             effect.enabled = true
         }.onFailure {
             app.debugLog.fault(Fault.EQUALIZER_FAILED, "session $sessionId", it)
-            equalizer =
-                null
+            equalizer = null
         }
     }
 
@@ -1425,13 +1329,12 @@ class PlaybackService : MediaLibraryService() {
                 val endsAt = System.currentTimeMillis() + minutes * 60_000L
                 extras.putLong(PlaybackCommands.EXTRA_ENDS_AT, endsAt)
                 app.debugLog.add(Category.APP, "sleep timer set to $minutes min")
-                sleepJob =
-                    scope.launch {
-                        delay(minutes * 60_000L)
-                        app.debugLog.add(Category.APP, "sleep timer ended: paused")
-                        player.pause()
-                        clearSleepTimer()
-                    }
+                sleepJob = scope.launch {
+                    delay(minutes * 60_000L)
+                    app.debugLog.add(Category.APP, "sleep timer ended: paused")
+                    player.pause()
+                    clearSleepTimer()
+                }
             }
 
             endOfTrack -> {
@@ -1465,9 +1368,7 @@ class PlaybackService : MediaLibraryService() {
     /** Stores the finished listen once it is long enough to count: 30 seconds, and half the track or four minutes. */
     private fun finishListening() {
         val track = listenedTrack ?: return
-        if (playingSince !=
-            0L
-        ) {
+        if (playingSince != 0L) {
             listenedMs += SystemClock.elapsedRealtime() - playingSince
             playingSince = 0
         }
@@ -1475,9 +1376,7 @@ class PlaybackService : MediaLibraryService() {
         val startedAt = listenStartedAt
         listenedTrack = null
         listenedMs = 0
-        val needed = if (track.durationMs >
-            0
-        ) {
+        val needed = if (track.durationMs > 0) {
             minOf(track.durationMs / 2, 240_000L).coerceAtLeast(30_000L)
         } else {
             30_000L
@@ -1489,9 +1388,7 @@ class PlaybackService : MediaLibraryService() {
             DebugLog.song(track)
         )
         scope.launch(Dispatchers.IO) {
-            runCatching {
-                app.library.recordPlay(track, listened, startedAt)
-            }.onFailure {
+            runCatching { app.library.recordPlay(track, listened, startedAt) }.onFailure {
                 app.debugLog.fault(
                     Fault.LIBRARY_WRITE_FAILED,
                     "play count",
@@ -1499,9 +1396,7 @@ class PlaybackService : MediaLibraryService() {
                     DebugLog.song(track)
                 )
             }
-            runCatching {
-                DownloadRequests.afterPlay(app, track)
-            }.onFailure {
+            runCatching { DownloadRequests.afterPlay(app, track) }.onFailure {
                 app.debugLog.fault(
                     Fault.DOWNLOAD_FAILED,
                     "not queued after play",
@@ -1569,9 +1464,7 @@ class PlaybackService : MediaLibraryService() {
         // A file that is gone stays gone, so another try cannot help.
         if (chain.any { it is java.io.FileNotFoundException }) return false
         chain.filterIsInstance<ServiceException>().firstOrNull()?.let {
-            return it.status ==
-                429 ||
-                it.status in 500..599
+            return it.status == 429 || it.status in 500..599
         }
         chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {
             return it.responseCode == 403 || it.responseCode == 429 || it.responseCode in 500..599
@@ -1613,15 +1506,14 @@ class PlaybackService : MediaLibraryService() {
 
     private fun saveQueue(wait: Boolean) {
         val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
-        val snapshot =
-            QueueSnapshot(
-                items.map { it.songRecord ?: "{}" },
-                items.map { it.isManual() },
-                player.currentMediaItemIndex.coerceAtLeast(0),
-                player.currentPosition.coerceAtLeast(0),
-                player.shuffleModeEnabled,
-                player.repeatMode
-            )
+        val snapshot = QueueSnapshot(
+            items.map { it.songRecord ?: "{}" },
+            items.map { it.isManual() },
+            player.currentMediaItemIndex.coerceAtLeast(0),
+            player.currentPosition.coerceAtLeast(0),
+            player.shuffleModeEnabled,
+            player.repeatMode
+        )
         val number = ++snapshotsTaken
         fun write() {
             synchronized(writeLock) {
@@ -1631,10 +1523,7 @@ class PlaybackService : MediaLibraryService() {
                     "queue",
                     snapshot.tracksJson()
                 ).putString("manual", snapshot.manualMarks())
-                    .putInt(
-                        "index",
-                        snapshot.index
-                    ).putLong(
+                    .putInt("index", snapshot.index).putLong(
                         "position",
                         snapshot.positionMs
                     ).putBoolean("shuffle", snapshot.shuffle).putInt("repeat", snapshot.repeat)
@@ -1651,9 +1540,7 @@ class PlaybackService : MediaLibraryService() {
         if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) {
             app.debugLog.add(
                 Category.PLAYER,
-                if (skipped >=
-                    MAX_SKIPPED
-                ) {
+                if (skipped >= MAX_SKIPPED) {
                     "playback stopped: $skipped songs in a row failed"
                 } else {
                     "playback stopped: no next song"

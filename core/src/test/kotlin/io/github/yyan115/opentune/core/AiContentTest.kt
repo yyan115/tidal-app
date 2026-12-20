@@ -13,13 +13,7 @@ class AiContentTest {
     private val album = Release("a1", "Human album", "Artist")
     private val machineAlbum = Release("a2", "Machine album", "Artist", ai = true)
     private fun songs(marks: String) = marks.mapIndexed { index, mark ->
-        Track(
-            "$index",
-            "Song $index",
-            "Artist",
-            ai =
-                mark == 'm'
-        )
+        Track("$index", "Song $index", "Artist", ai = mark == 'm')
     }
 
     @Test fun nothingIsBlockedWhileAiContentIsAllowed() {
@@ -131,9 +125,7 @@ class AiContentTest {
         assertFalse(
             "A copy that was saved before the mark existed reads as not marked",
             JsonCodec.decodeTrack(
-                JSONObject(JsonCodec.encodeTrack(human).toString()).apply {
-                    remove("ai")
-                }
+                JSONObject(JsonCodec.encodeTrack(human).toString()).apply { remove("ai") }
             ).ai
         )
     }

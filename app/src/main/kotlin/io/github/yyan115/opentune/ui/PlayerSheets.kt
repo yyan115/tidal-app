@@ -94,11 +94,7 @@ fun SleepTimerSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
             listOf(15, 30, 45, 60, 90).forEach { minutes ->
                 SettingRow(
                     OpenTuneIcons.Timer,
-                    pluralStringResource(
-                        R.plurals.sleep_minutes,
-                        minutes,
-                        minutes
-                    ),
+                    pluralStringResource(R.plurals.sleep_minutes, minutes, minutes),
                     onClick = {
                         vm.setSleepTimer(minutes)
                         onClose()
@@ -130,16 +126,15 @@ private const val VISIBLE_ENTRIES = 4.5f
 @Composable
 fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val info =
-        remember {
-            EqualizerInfo.read {
-                context.logFault(
-                    io.github.yyan115.opentune.data.Fault.EQUALIZER_FAILED,
-                    "bands not read",
-                    it
-                )
-            }
+    val info = remember {
+        EqualizerInfo.read {
+            context.logFault(
+                io.github.yyan115.opentune.data.Fault.EQUALIZER_FAILED,
+                "bands not read",
+                it
+            )
         }
+    }
     AppSheet(onDismissRequest = onClose) {
         Column(
             Modifier.navigationBarsPadding().verticalScroll(
@@ -172,17 +167,13 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 Switch(settings.equalizer, null)
             }
             val levels = List(info.bands) { settings.equalizerLevels.getOrNull(it) ?: 0 }
-            val presets =
-                listOf(stringResource(R.string.eq_flat) to List(info.bands) { 0 }) +
-                    info.presets.map { it.name to it.levels }
+            val presets = listOf(stringResource(R.string.eq_flat) to List(info.bands) { 0 }) +
+                info.presets.map { it.name to it.levels }
             val customName = stringResource(R.string.eq_custom)
             val chosen = if (settings.equalizerUsesCustom) {
                 customName
             } else {
-                presets.firstOrNull {
-                    it.second ==
-                        levels
-                }?.first
+                presets.firstOrNull { it.second == levels }?.first
                     ?: customName
             }
             var presetMenu by remember { mutableStateOf(false) }
@@ -199,8 +190,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
             val density = LocalDensity.current
             // The field is as inactive as the bands while the equalizer is off, and the list shows four and a half entries at a time, so that it opens below the field and the half entry shows that the list scrolls.
             ExposedDropdownMenuBox(presetMenu && settings.equalizer, {
-                presetMenu =
-                    it && settings.equalizer
+                presetMenu = it && settings.equalizer
             }, Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                 OutlinedTextField(
                     chosen,
@@ -212,9 +202,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                     enabled = settings.equalizer,
                     readOnly = true,
                     singleLine = true,
-                    label = {
-                        Text(stringResource(R.string.eq_preset))
-                    },
+                    label = { Text(stringResource(R.string.eq_preset)) },
                     trailingIcon = {
                         ExposedDropdownMenuDefaults.TrailingIcon(presetMenu && settings.equalizer)
                     }
@@ -222,18 +210,11 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 ExposedDropdownMenu(presetMenu && settings.equalizer, { presetMenu = false }) {
                     val scroll = rememberScrollState()
                     // The menu scrolls inside its own height, so the list gets a height of its own only when the height of an entry is known.
-                    val limit = if (entryHeight ==
-                        0
-                    ) {
+                    val limit = if (entryHeight == 0) {
                         Modifier
                     } else {
                         Modifier.heightIn(
-                            max = with(density) {
-                                (
-                                    entryHeight *
-                                        VISIBLE_ENTRIES
-                                    ).toDp()
-                            }
+                            max = with(density) { (entryHeight * VISIBLE_ENTRIES).toDp() }
                         ).verticalScroll(scroll)
                     }
                     Column(limit) {
@@ -245,8 +226,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                                         equalizerUsesCustom = false
                                     )
                                 )
-                                presetMenu =
-                                    false
+                                presetMenu = false
                             })
                         }
                         DropdownMenuItem(text = { Text(customName) }, onClick = {
@@ -261,34 +241,27 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                                     equalizerUsesCustom = true
                                 )
                             )
-                            presetMenu =
-                                false
+                            presetMenu = false
                         })
                     }
                 }
             }
             val label = MaterialTheme.typography.labelMedium
             val frequencies = info.centerHz.map { hz ->
-                if (hz >=
-                    1000
-                ) {
+                if (hz >= 1000) {
                     stringResource(R.string.unit_khz, (hz / 1000).toString())
                 } else {
                     stringResource(R.string.unit_hz, hz)
                 }
             }
             val gains = listOf(info.minLevel, info.maxLevel, 0).map {
-                stringResource(
-                    R.string.unit_db,
-                    it / 100f
-                )
+                stringResource(R.string.unit_db, it / 100f)
             }
             // The labels have the width of the widest one, whatever the size of the text, so that the sliders line up.
             val measurer = rememberTextMeasurer()
-            val frequencyWidth =
-                with(density) {
-                    frequencies.maxOf { measurer.measure(it, label).size.width }.toDp()
-                }
+            val frequencyWidth = with(density) {
+                frequencies.maxOf { measurer.measure(it, label).size.width }.toDp()
+            }
             val gainWidth =
                 with(density) { gains.maxOf { measurer.measure(it, label).size.width }.toDp() }
             levels.forEachIndexed { band, level ->
@@ -302,10 +275,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                     Slider(
                         level.toFloat(),
                         { value ->
-                            val moved = levels.toMutableList().also {
-                                it[band] =
-                                    value.toInt()
-                            }
+                            val moved = levels.toMutableList().also { it[band] = value.toInt() }
                             onChange(
                                 settings.copy(
                                     equalizerLevels = moved,
@@ -316,8 +286,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                         },
                         Modifier.weight(1f),
                         enabled = settings.equalizer,
-                        valueRange =
-                            info.minLevel.toFloat()..info.maxLevel.toFloat()
+                        valueRange = info.minLevel.toFloat()..info.maxLevel.toFloat()
                     )
                     Text(
                         stringResource(R.string.unit_db, level / 100f),

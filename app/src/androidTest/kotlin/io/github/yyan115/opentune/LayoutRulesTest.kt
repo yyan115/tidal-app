@@ -61,113 +61,95 @@ class LayoutRulesTest {
     }
 
     @Test fun theTagsBeforeTheFirstWordOfAWrappedTitleAreNoProblem() {
-        val found =
-            problems {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.width(120.dp)) {
-                        TaggedTitle(
-                            "Album number 1",
-                            explicit = true,
-                            ai = true,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
+        val found = problems {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.width(120.dp)) {
+                    TaggedTitle(
+                        "Album number 1",
+                        explicit = true,
+                        ai = true,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
+        }
         assertEquals(emptyList<String>(), found)
     }
 
     @Test fun aTagThatLiesOnTheWordsOfATitleIsFound() {
-        val found =
-            problems {
-                Box(Modifier.fillMaxSize()) {
-                    Text("The title of an album")
-                    Text("AI", Modifier.offset(x = 20.dp).testTag("ai-tag"))
-                }
+        val found = problems {
+            Box(Modifier.fillMaxSize()) {
+                Text("The title of an album")
+                Text("AI", Modifier.offset(x = 20.dp).testTag("ai-tag"))
             }
+        }
         assertTrue("An overlap is reported: $found", found.any { it.startsWith("overlap") })
     }
 
     @Test fun textThatLiesOnTextIsFound() {
-        val found =
-            problems {
-                Box(Modifier.fillMaxSize()) {
-                    Text("First line of the title")
-                    Text("Second line of the title")
-                }
+        val found = problems {
+            Box(Modifier.fillMaxSize()) {
+                Text("First line of the title")
+                Text("Second line of the title")
             }
+        }
         assertTrue("An overlap is reported: $found", found.any { it.startsWith("overlap") })
     }
 
     @Test fun textBeyondTheEdgeOfTheScreenIsFound() {
         // The text starts a short way before the right edge of the screen, whatever the width of the screen is.
-        val found =
-            problems {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    Text(
-                        "A text that starts near the right edge and runs beyond it",
-                        Modifier.offset(
-                            x =
-                                maxWidth - 60.dp
-                        ),
-                        softWrap = false
-                    )
-                }
+        val found = problems {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                Text(
+                    "A text that starts near the right edge and runs beyond it",
+                    Modifier.offset(x = maxWidth - 60.dp),
+                    softWrap = false
+                )
             }
+        }
         assertTrue(
             "A text outside the screen is reported: $found",
-            found.any {
-                it.startsWith("outside the screen")
-            }
+            found.any { it.startsWith("outside the screen") }
         )
     }
 
     @Test fun twoControlsOnTopOfEachOtherAreFound() {
-        val found =
-            problems {
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.size(60.dp).clickable { }) { Text("Save") }
-                    Box(Modifier.offset(x = 10.dp).size(60.dp).clickable { }) { Text("Share") }
-                }
+        val found = problems {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.size(60.dp).clickable { }) { Text("Save") }
+                Box(Modifier.offset(x = 10.dp).size(60.dp).clickable { }) { Text("Share") }
             }
+        }
         assertTrue(
             "Controls on each other are reported: $found",
-            found.any {
-                it.startsWith("controls on top of each other")
-            }
+            found.any { it.startsWith("controls on top of each other") }
         )
     }
 
     @Test fun textThatRunsPastTheBoxOfTheScreenIsFoundEvenWhenTheWindowIsLarger() {
-        val found =
-            problems {
-                Box(Modifier.size(150.dp).testTag("matrix-screen")) {
-                    Text(
-                        "A text that is much wider than the box that the screen is shown in",
-                        Modifier.wrapContentWidth(unbounded = true)
-                    )
-                }
+        val found = problems {
+            Box(Modifier.size(150.dp).testTag("matrix-screen")) {
+                Text(
+                    "A text that is much wider than the box that the screen is shown in",
+                    Modifier.wrapContentWidth(unbounded = true)
+                )
             }
+        }
         assertTrue(
             "A text past the box is reported: $found",
-            found.any {
-                it.startsWith("outside the screen")
-            }
+            found.any { it.startsWith("outside the screen") }
         )
     }
 
     @Test fun aControlWithNoNameIsFound() {
-        val found =
-            problems {
-                Box(Modifier.fillMaxSize()) {
-                    Icon(OpenTuneIcons.Close, null, Modifier.size(48.dp).clickable { })
-                }
+        val found = problems {
+            Box(Modifier.fillMaxSize()) {
+                Icon(OpenTuneIcons.Close, null, Modifier.size(48.dp).clickable { })
             }
+        }
         assertTrue(
             "A control without a name is reported: $found",
-            found.any {
-                it.startsWith("a control with no name")
-            }
+            found.any { it.startsWith("a control with no name") }
         )
     }
 }

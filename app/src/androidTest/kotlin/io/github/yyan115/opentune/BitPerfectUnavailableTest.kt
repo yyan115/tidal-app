@@ -139,24 +139,19 @@ class BitPerfectUnavailableTest {
         assertEquals(
             "Nothing was sent to the mixer: ${lines()}",
             0,
-            lines().count {
-                it.startsWith("output opened in ")
-            }
+            lines().count { it.startsWith("output opened in ") }
         )
         assertEquals(
             "One line says why: ${lines()}",
             1,
             lines().count {
-                it ==
-                    "${Fault.BIT_PERFECT_UNAVAILABLE.text}: no 16-bit 44.1 kHz format on Test DAC"
+                it == "${Fault.BIT_PERFECT_UNAVAILABLE.text}: no 16-bit 44.1 kHz format on Test DAC"
             }
         )
         assertEquals(
             "No other try is made: ${lines()}",
             0,
-            lines().count {
-                it.startsWith("bit-perfect output reopens")
-            }
+            lines().count { it.startsWith("bit-perfect output reopens") }
         )
         compose.onNodeWithText("View debug log").assertExists()
         compose.onNode(

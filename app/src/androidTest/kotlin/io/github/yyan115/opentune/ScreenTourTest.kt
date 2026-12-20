@@ -102,9 +102,7 @@ class ScreenTourTest {
         val file = File(app.filesDir, "tour.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val tracks = listOf(
             "Night Walk" to "Local audio checks",
             "Glass Rooms" to "Local audio checks",
@@ -116,9 +114,7 @@ class ScreenTourTest {
             Track(
                 "local:tour-$index",
                 title,
-                if (index <
-                    2
-                ) {
+                if (index < 2) {
                     "Harbour Lights"
                 } else {
                     "Maren Vale"
@@ -291,19 +287,16 @@ class ScreenTourTest {
         val file = File(app.filesDir, "music-clip.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "music-clip.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val track =
-            Track(
-                "local:music-clip",
-                "Harbour Lights",
-                "Maren Vale",
-                "Salt and Glass",
-                durationMs = 16_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 16-bit · 44.1 kHz"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track(
+            "local:music-clip",
+            "Harbour Lights",
+            "Maren Vale",
+            "Salt and Glass",
+            durationMs = 16_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 16-bit · 44.1 kHz"
+        )
         app.library.save(track)
         compose.runOnIdle {
             model.clearQueue()
@@ -343,9 +336,7 @@ class ScreenTourTest {
         val file = File(app.filesDir, "tour.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val tracks = listOf("Night Walk", "Glass Rooms", "Slow Tide").mapIndexed { index, title ->
             Track(
                 "local:tour-swipe-$index",
@@ -364,8 +355,7 @@ class ScreenTourTest {
         }
         try {
             compose.waitUntil(10_000) {
-                model.state.value.local.count { it.id.startsWith("local:tour-swipe") } ==
-                    3
+                model.state.value.local.count { it.id.startsWith("local:tour-swipe") } == 3
             }
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty()
@@ -395,9 +385,7 @@ class ScreenTourTest {
         val file = File(app.filesDir, "tour.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val tracks = listOf("Night Walk", "Glass Rooms", "Slow Tide").mapIndexed { index, title ->
             Track(
                 "local:tour-drag-$index",
@@ -428,12 +416,7 @@ class ScreenTourTest {
             // The finger stays down on the small player after the first move, so that the picture shows the player half way up.
             compose.onNodeWithTag("mini-player").performTouchInput {
                 down(center)
-                moveTo(
-                    androidx.compose.ui.geometry.Offset(
-                        center.x,
-                        center.y - height * .55f
-                    )
-                )
+                moveTo(androidx.compose.ui.geometry.Offset(center.x, center.y - height * .55f))
             }
             compose.waitForIdle()
             save("80-player-dragged-up")
@@ -467,13 +450,8 @@ class ScreenTourTest {
         for (theme in io.github.yyan115.opentune.ui.appThemes) {
             compose.runOnIdle { model.settings { it.copy(theme = theme.id) } }
             compose.waitForIdle()
-            if (compose.onAllNodesWithTag(
-                    "settings-list"
-                ).fetchSemanticsNodes().isEmpty()
-            ) {
-                compose.onNodeWithContentDescription(
-                    "Settings"
-                ).performClick()
+            if (compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithContentDescription("Settings").performClick()
             }
             compose.onNodeWithTag(
                 "settings-list"
@@ -499,8 +477,7 @@ class ScreenTourTest {
         app.library.localTracks().forEach { app.library.removeLocal(it.id) }
         app.library.playlists().forEach { app.library.deletePlaylist(it.id) }
         compose.waitUntil(10_000) {
-            model.state.value.local.isEmpty() &&
-                model.state.value.localPlaylists.isEmpty()
+            model.state.value.local.isEmpty() && model.state.value.localPlaylists.isEmpty()
         }
         picture("30-empty-device")
     }

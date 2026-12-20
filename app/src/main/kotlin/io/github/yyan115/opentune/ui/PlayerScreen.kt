@@ -91,14 +91,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     // The sheet shows its own copy while a row is dragged. The player gets one move when the row is dropped.
     LaunchedEffect(queue, dragged) {
-        if (dragged == null &&
-            entries.map { it.track.id } != queue.map { it.id }
-        ) {
+        if (dragged == null && entries.map { it.track.id } != queue.map { it.id }) {
             entries.clear()
-            queue.forEach {
-                entries +=
-                    QueueEntry(nextUid++, it)
-            }
+            queue.forEach { entries += QueueEntry(nextUid++, it) }
         }
     }
     LaunchedEffect(Unit) { if (current > 0) listState.scrollToItem((current - 1).coerceAtLeast(0)) }
@@ -117,17 +112,12 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         } else if (centre > viewport.viewportEndOffset - 72) {
             scope.launch { listState.scrollBy(18f) }
         }
-        val target =
-            items.firstOrNull {
-                it.key != uid && it.key is Long && centre >= it.offset &&
-                    centre <= it.offset + it.size
-            }
-                ?: return
-        val from = entries.indexOfFirst { it.uid == uid }
-        val to = entries.indexOfFirst {
-            it.uid ==
-                target.key
+        val target = items.firstOrNull {
+            it.key != uid && it.key is Long && centre >= it.offset && centre <= it.offset + it.size
         }
+            ?: return
+        val from = entries.indexOfFirst { it.uid == uid }
+        val to = entries.indexOfFirst { it.uid == target.key }
         if (from < 0 || to < 0) return
         entries.add(to, entries.removeAt(from))
         dragOffset += item.offset - target.offset
@@ -159,10 +149,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
             SectionTitle(
                 stringResource(R.string.queue_title),
                 if (queue.isNotEmpty()) stringResource(R.string.action_clear) else null,
-                onAction = {
-                    confirmClear =
-                        true
-                }
+                onAction = { confirmClear = true }
             )
             if (queue.isNotEmpty()) {
                 Row(
@@ -217,17 +204,14 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                 entries.forEachIndexed { index, entry ->
                     item(key = entry.uid) {
                         val track = entry.track
-                        val playing =
-                            (index == current && dragged == null) ||
-                                (dragged != null && entry.track === queue.getOrNull(current))
+                        val playing = (index == current && dragged == null) ||
+                            (dragged != null && entry.track === queue.getOrNull(current))
                         val lifted = dragged == entry.uid
                         val moveUp = stringResource(R.string.queue_move_up, track.title)
                         val moveDown = stringResource(R.string.queue_move_down, track.title)
                         val remove = stringResource(R.string.queue_remove, track.title)
                         val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-                            if (value != SwipeToDismissBoxValue.Settled &&
-                                dragged == null
-                            ) {
+                            if (value != SwipeToDismissBoxValue.Settled && dragged == null) {
                                 removeRow(entry.uid)
                                 true
                             } else {
@@ -240,8 +224,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                 if (lifted) 1f else 0f
                             ).graphicsLayer {
                                 if (lifted) {
-                                    translationY =
-                                        dragOffset
+                                    translationY = dragOffset
                                 }
                             },
                             // The cross sits on the side that the row uncovers, whichever way the row moves.
@@ -282,34 +265,24 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                         .semantics {
                                             customActions = listOf(
                                                 CustomAccessibilityAction(moveUp) {
-                                                    if (index >
-                                                        0
-                                                    ) {
+                                                    if (index > 0) {
                                                         entries.add(
                                                             index - 1,
                                                             entries.removeAt(index)
                                                         )
-                                                        vm.moveQueue(
-                                                            index,
-                                                            index - 1
-                                                        )
+                                                        vm.moveQueue(index, index - 1)
                                                         true
                                                     } else {
                                                         false
                                                     }
                                                 },
                                                 CustomAccessibilityAction(moveDown) {
-                                                    if (index <
-                                                        entries.lastIndex
-                                                    ) {
+                                                    if (index < entries.lastIndex) {
                                                         entries.add(
                                                             index + 1,
                                                             entries.removeAt(index)
                                                         )
-                                                        vm.moveQueue(
-                                                            index,
-                                                            index + 1
-                                                        )
+                                                        vm.moveQueue(index, index + 1)
                                                         true
                                                     } else {
                                                         false
@@ -328,8 +301,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                             track,
                                             null,
                                             Modifier.size(44.dp).graphicsLayer {
-                                                alpha =
-                                                    if (index < current) .5f else 1f
+                                                alpha = if (index < current) .5f else 1f
                                             }
                                         )
                                         if (playing) {
@@ -367,9 +339,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                                 MaterialTheme.colorScheme.primary
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface.copy(
-                                                    alpha = if (index <
-                                                        current
-                                                    ) {
+                                                    alpha = if (index < current) {
                                                         .6f
                                                     } else {
                                                         1f
@@ -382,9 +352,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (track.isFile) {
-                                                LocalBadge(
-                                                    Modifier.padding(end = 6.dp)
-                                                )
+                                                LocalBadge(Modifier.padding(end = 6.dp))
                                             }
                                             Text(
                                                 track.artist,
@@ -406,12 +374,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                                     dragged = entry.uid
                                                     dragStart =
                                                         entries.indexOfFirst { it.uid == entry.uid }
-                                                    dragOffset =
-                                                        0f
+                                                    dragOffset = 0f
                                                 },
-                                                onDragEnd = {
-                                                    drop()
-                                                },
+                                                onDragEnd = { drop() },
                                                 onDragCancel = { drop() },
                                                 onDrag = { change, amount ->
                                                     change.consume()
@@ -438,26 +403,18 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                 vm.saveQueueAsPlaylist(title, home)
                 save = false
             },
-            onClose = {
-                save =
-                    false
-            }
+            onClose = { save = false }
         )
     }
     if (confirmClear) {
         AppDialog(
-            onDismissRequest = {
-                confirmClear = false
-            },
-            title = {
-                Text(stringResource(R.string.queue_clear_title))
-            },
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.queue_clear_title)) },
             text = { Text(stringResource(R.string.queue_clear_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.clearQueue()
-                    confirmClear =
-                        false
+                    confirmClear = false
                 }) { Text(stringResource(R.string.action_clear)) }
             },
             dismissButton = {

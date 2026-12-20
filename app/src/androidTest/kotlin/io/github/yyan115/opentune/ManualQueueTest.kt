@@ -44,15 +44,12 @@ class ManualQueueTest {
         val file = File(app.filesDir, "queue-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val uri = Uri.fromFile(file).toString()
         playlist = ('A'..'H').map { local("list-$it", "Song $it", uri) }
         x = local("x", "Added X", uri)
         y = local("y", "Added Y", uri)
-        w =
-            local("w", "Play next W", uri)
+        w = local("w", "Play next W", uri)
         z = local("z", "Added Z", uri)
         (playlist + listOf(x, y, w, z)).forEach(app.library::save)
         compose.runOnIdle {
@@ -77,8 +74,7 @@ class ManualQueueTest {
 
     private fun titles() = model.state.value.playback.queue.map { it.title.removePrefix("Song ") }
     private fun waitForSize(size: Int) = compose.waitUntil(10_000) {
-        model.state.value.playback.queue.size ==
-            size
+        model.state.value.playback.queue.size == size
     }
 
     @Test fun addedTracksPlayBeforeTheRestOfThePlaylistAndPlayNextGoesAheadOfThem() {

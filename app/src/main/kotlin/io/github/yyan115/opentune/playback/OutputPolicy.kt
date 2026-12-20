@@ -26,10 +26,7 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
     /** Reads what an earlier run found. A result of another system build is forgotten. */
     fun restore() {
         val saved = store.read() ?: return
-        if (saved.startsWith(
-                "$build|"
-            )
-        ) {
+        if (saved.startsWith("$build|")) {
             blockedReason = saved.substringAfter('|')
         } else {
             store.write(null)
@@ -60,9 +57,7 @@ class PreferencesStore(private val preferences: SharedPreferences) : OutputPolic
     override fun read(): String? = preferences.getString(KEY, null)
     override fun write(value: String?) {
         preferences.edit().apply {
-            if (value ==
-                null
-            ) {
+            if (value == null) {
                 remove(KEY)
             } else {
                 putString(KEY, value)

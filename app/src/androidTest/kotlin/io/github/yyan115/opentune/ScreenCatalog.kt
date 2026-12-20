@@ -80,9 +80,7 @@ object Fixtures {
         "Song number $i with a title that is long enough to wrap",
         "Artist number $i",
         "Album number $i", "album$i", null, 215_000,
-        localUri = if (onDevice ||
-            file
-        ) {
+        localUri = if (onDevice || file) {
             "content://fixture/$i"
         } else {
             null
@@ -90,21 +88,15 @@ object Fixtures {
         quality = "FLAC · 16-bit · 44.1 kHz", artistId = "artist$i"
     )
     fun tracks(count: Int, onDevice: Int = 0, files: Boolean = false) = (1..count).map {
-        track(
-            it,
-            onDevice =
-                it <= onDevice,
-            file = files
-        )
+        track(it, onDevice = it <= onDevice, file = files)
     }
-    val playlist =
-        Release(
-            "fx-playlist",
-            "A playlist with a name that is long enough to wrap",
-            "TIDAL",
-            null,
-            type = ReleaseType.PLAYLIST
-        )
+    val playlist = Release(
+        "fx-playlist",
+        "A playlist with a name that is long enough to wrap",
+        "TIDAL",
+        null,
+        type = ReleaseType.PLAYLIST
+    )
     val albums = (1..6).map {
         Release("fx-album$it", "Album number $it", "Artist number $it", null)
     }
@@ -122,23 +114,20 @@ object ScreenCatalog {
 
     fun cases(): List<ScreenCase> = buildList {
         val songs = Fixtures.tracks(30)
-        val signed =
-            AppState(
-                signedIn = true,
-                settings = Settings(welcomeDone = true),
-                favorites = songs,
-                recent = songs.take(5),
-                albums = Fixtures.albums,
-                playlists = listOf(Fixtures.playlist)
-            )
+        val signed = AppState(
+            signedIn = true,
+            settings = Settings(welcomeDone = true),
+            favorites = songs,
+            recent = songs.take(5),
+            albums = Fixtures.albums,
+            playlists = listOf(Fixtures.playlist)
+        )
         val queueOf = { n: Int, shuffle: Boolean ->
             AppState(
                 settings = Settings(welcomeDone = true),
                 playback = PlaybackState(
                     queue = Fixtures.tracks(n),
-                    index = if (n >
-                        3
-                    ) {
+                    index = if (n > 3) {
                         2
                     } else {
                         0
@@ -205,48 +194,33 @@ object ScreenCatalog {
         // Every second song and album carries the mark of TIDAL for AI-generated music: with the tag alone, and greyed out while AI content is not allowed.
         val marked = signed.copy(
             favorites = songs.mapIndexed { index, song ->
-                song.copy(
-                    ai =
-                        index % 2 == 0,
-                    explicit = index % 4 == 0
-                )
+                song.copy(ai = index % 2 == 0, explicit = index % 4 == 0)
             }
         )
-        val markedResults =
-            AppState(
-                signedIn = true,
-                searchQuery = "number",
-                search = SearchResult(
-                    tracks = marked.favorites.take(8),
-                    albums = Fixtures.albums.mapIndexed {
-                            index,
-                            album
-                        ->
-                        album.copy(
-                            ai =
-                                index % 2 == 0
-                        )
-                    }
-                )
+        val markedResults = AppState(
+            signedIn = true,
+            searchQuery = "number",
+            search = SearchResult(
+                tracks = marked.favorites.take(8),
+                albums = Fixtures.albums.mapIndexed { index, album ->
+                    album.copy(ai = index % 2 == 0)
+                }
             )
+        )
         for (allowed in listOf(true, false)) {
             val name = if (allowed) "songs with the AI tag" else "songs that may not play"
             add(
                 ScreenCase("LibraryScreen", name) { vm ->
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalAiGate provides AiGate(allowed)
-                    ) {
-                        LibraryScreen(marked, vm, {}, {}, {}, 0, {})
-                    }
+                    ) { LibraryScreen(marked, vm, {}, {}, {}, 0, {}) }
                 }
             )
             add(
                 ScreenCase("SearchScreen", name) { vm ->
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalAiGate provides AiGate(allowed)
-                    ) {
-                        SearchScreen(markedResults, vm, {}, {})
-                    }
+                    ) { SearchScreen(markedResults, vm, {}, {}) }
                 }
             )
         }
@@ -260,9 +234,7 @@ object ScreenCatalog {
                             LocalPlaylist(
                                 "local:p1",
                                 "A playlist of files",
-                                Fixtures.tracks(3, files = true).map {
-                                    it.id
-                                }
+                                Fixtures.tracks(3, files = true).map { it.id }
                             )
                         )
                     ),
@@ -276,11 +248,7 @@ object ScreenCatalog {
             local = Fixtures.tracks(8, onDevice = 8).drop(5),
             downloads = DownloadQueueState(
                 queued.take(waiting + failed).mapIndexed { index, song ->
-                    Download(
-                        song,
-                        failed =
-                            index >= waiting
-                    )
+                    Download(song, failed = index >= waiting)
                 },
                 if (transfers) DownloadTransfer(queued[0].id, 40) else null
             )
@@ -292,9 +260,7 @@ object ScreenCatalog {
                 "downloads that wait" to queue(waiting = 2, failed = 0),
                 "failed downloads only" to queue(waiting = 0, failed = 2),
                 screen = "OnDeviceScreen",
-                content = { vm, s ->
-                    OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {})
-                }
+                content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }
             )
         )
         addAll(
@@ -327,12 +293,7 @@ object ScreenCatalog {
                         )
                     ),
                 screen = "DownloadQueuePage",
-                content = {
-                        vm,
-                        s
-                    ->
-                    DownloadQueuePage(s, vm)
-                }
+                content = { vm, s -> DownloadQueuePage(s, vm) }
             )
         )
         addAll(
@@ -384,15 +345,11 @@ object ScreenCatalog {
                 androidx.compose.runtime.remember {
                     OutputPolicyState().also {
                         it.block("The check failed.")
-                        OutputPolicy.state =
-                            it
+                        OutputPolicy.state = it
                     }
                 }
                 androidx.compose.runtime.DisposableEffect(Unit) {
-                    onDispose {
-                        OutputPolicy.state =
-                            before
-                    }
+                    onDispose { OutputPolicy.state = before }
                 }
                 val track = Fixtures.track(5).copy(quality = "FLAC · 24-bit · 96 kHz")
                 SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
@@ -428,12 +385,7 @@ object ScreenCatalog {
         add(
             ScreenCase("AddSongsSheet", "with songs") { vm ->
                 AddSongsSheet(
-                    Release(
-                        "local:p1",
-                        "A playlist of files",
-                        "",
-                        null
-                    ),
+                    Release("local:p1", "A playlist of files", "", null),
                     AppState(local = Fixtures.tracks(6, files = true)),
                     vm,
                     {
@@ -542,10 +494,8 @@ object ScreenCatalog {
                 DebugLogContent(
                     androidx.compose.runtime.remember {
                         DebugLogState().also {
-                            it.header =
-                                io.github.yyan115.opentune.data.DebugReport.header(app)
-                            it.entries =
-                                app.debugLog.entries()
+                            it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
+                            it.entries = app.debugLog.entries()
                         }
                     }
                 )
@@ -554,11 +504,7 @@ object ScreenCatalog {
         add(
             ScreenCase("TurnOnBitPerfectDialog", "both on") {
                 TurnOnBitPerfectDialog(
-                    Settings(
-                        welcomeDone = true,
-                        equalizer = true,
-                        normalization = "track"
-                    ),
+                    Settings(welcomeDone = true, equalizer = true, normalization = "track"),
                     {
                     },
                     {}
@@ -621,9 +567,7 @@ object ScreenCatalog {
             ScreenCase("StatisticsPage", "default") { vm ->
                 androidx.compose.foundation.layout.Box(
                     androidx.compose.ui.Modifier.statusBarsPadding()
-                ) {
-                    StatisticsPage(vm)
-                }
+                ) { StatisticsPage(vm) }
             }
         )
         // The licences are read before the pages are drawn, for the same reason as the log.
@@ -660,9 +604,7 @@ object ScreenCatalog {
                     NowPlayingScreen(
                         s,
                         vm,
-                        androidx.compose.runtime.remember {
-                            PlayerSheet(true, scope)
-                        },
+                        androidx.compose.runtime.remember { PlayerSheet(true, scope) },
                         {},
                         {},
                         {},

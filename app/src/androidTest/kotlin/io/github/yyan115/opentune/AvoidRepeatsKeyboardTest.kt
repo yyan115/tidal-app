@@ -44,9 +44,7 @@ class AvoidRepeatsKeyboardTest {
         compose.runOnUiThread {
             val view = compose.activity.window.decorView
             val insets = ViewCompat.getRootWindowInsets(view)
-            if (insets?.isVisible(WindowInsetsCompat.Type.ime()) ==
-                true
-            ) {
+            if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
                 top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             }
         }
@@ -79,8 +77,7 @@ class AvoidRepeatsKeyboardTest {
                     theme = "dark",
                     welcomeDone = true,
                     offline = false,
-                    avoidRepeatMinutes =
-                        2 * 1440
+                    avoidRepeatMinutes = 2 * 1440
                 )
             }
         }
@@ -104,9 +101,8 @@ class AvoidRepeatsKeyboardTest {
         }
         compose.waitForIdle()
         val top = settledKeyboardTop()
-        val shown =
-            fields.map { compose.onNodeWithTag(it) } +
-                compose.onNodeWithText("Time must not be empty")
+        val shown = fields.map { compose.onNodeWithTag(it) } +
+            compose.onNodeWithText("Time must not be empty")
         shown.forEach { node ->
             node.assertIsDisplayed()
             val bounds = node.fetchSemanticsNode().boundsInWindow

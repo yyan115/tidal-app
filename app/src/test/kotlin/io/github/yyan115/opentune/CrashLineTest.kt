@@ -21,11 +21,8 @@ class CrashLineTest {
         Thread {
             try {
                 error("The queue was empty")
-            } catch (
-                error: IllegalStateException
-            ) {
-                thrown =
-                    error
+            } catch (error: IllegalStateException) {
+                thrown = error
             }
         }.apply {
             start()

@@ -46,11 +46,10 @@ class BottomStripPagesTest {
             Thread.sleep(1200)
             compose.waitForIdle()
             scenario.onActivity { activity ->
-                height =
-                    ViewCompat.getRootWindowInsets(
-                        activity.window.decorView
-                    )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-                        ?: 0
+                height = ViewCompat.getRootWindowInsets(
+                    activity.window.decorView
+                )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
+                    ?: 0
             }
             val density = context.resources.displayMetrics.density
             // The three buttons need a bar of 48 dp. A smaller inset means that the phone shows no such bar and the test would prove nothing.
@@ -74,8 +73,7 @@ class BottomStripPagesTest {
         Thread.sleep(1500)
         for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) {
             problemOf(page, theme)?.let {
-                failures +=
-                    "$page in $theme with the phone at night=$night: $it"
+                failures += "$page in $theme with the phone at night=$night: $it"
             }
         }
         assertTrue(

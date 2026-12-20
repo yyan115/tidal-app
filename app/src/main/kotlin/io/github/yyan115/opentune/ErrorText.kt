@@ -51,10 +51,7 @@ fun Context.problemText(error: Throwable): String = when (error) {
     is ServiceException -> when (error.problem) {
         Problem.HTTP_OTHER,
         Problem.SCROBBLE_LISTEN_REJECTED,
-        Problem.SCROBBLE_CHECK_FAILED -> getString(
-            error.problem.textRes(),
-            error.status
-        )
+        Problem.SCROBBLE_CHECK_FAILED -> getString(error.problem.textRes(), error.status)
 
         else -> getString(error.problem.textRes())
     }
@@ -88,9 +85,7 @@ fun Context.downloadErrorText(code: String?): String {
     if (code != null && code.startsWith("problem:")) {
         val parts = code.removePrefix("problem:").split(":")
         val problem = Problem.entries.firstOrNull { it.name == parts[0] }
-        if (problem !=
-            null
-        ) {
+        if (problem != null) {
             return problemText(
                 ServiceException(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts[0], problem)
             )

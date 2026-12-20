@@ -15,9 +15,7 @@ class LyricsTest {
         val lines = LyricsParser.parseLrc(lrc)
         assertEquals(
             listOf(11_780L, 13_500L, 30_000L, 62_123L, 120_000L, 180_000L),
-            lines.map {
-                it.timeMs
-            }
+            lines.map { it.timeMs }
         )
         assertEquals("Chorus", lines[2].text)
         assertEquals("Chorus", lines[4].text)

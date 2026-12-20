@@ -10,23 +10,14 @@ class JsonCodecTest {
     @Test fun aTextKeepsItsSignsAndLosesTheHalvesOfSigns() {
         val moon = "🌙"
         val unreadable = Char(0xFFFD)
-        for (text in listOf(
-            "",
-            "Walk",
-            "Ночь 夜",
-            "$moon$moon",
-            "Walk $moon"
-        )) {
+        for (text in listOf("", "Walk", "Ночь 夜", "$moon$moon", "Walk $moon")) {
             assertEquals(text, text.wellFormed())
         }
         assertEquals("$unreadable", moon.take(1).wellFormed())
         assertEquals("$unreadable", moon.drop(1).wellFormed())
         assertEquals(
             "a${unreadable}b$moon$unreadable",
-            (
-                "a" + moon.take(1) + "b" + moon +
-                    moon.take(1)
-                ).wellFormed()
+            ("a" + moon.take(1) + "b" + moon + moon.take(1)).wellFormed()
         )
         assertEquals("$unreadable$unreadable", (moon.drop(1) + moon.take(1)).wellFormed())
         val stored = JsonCodec.storeTrack(Track("1", "Walk " + moon.take(1), "Artist"))
@@ -34,30 +25,28 @@ class JsonCodecTest {
     }
 
     @Test fun collectionCachePreservesPlaylistOwnershipAndTypes() {
-        val releases =
-            listOf(
-                Release(
-                    "playlist-42",
-                    "Evening",
-                    "Owner",
-                    "https://example.org/art.jpg",
-                    "12 tracks",
-                    ReleaseType.PLAYLIST,
-                    "account-7"
-                ),
-                Release("album-10", "Album", "Artist")
-            )
+        val releases = listOf(
+            Release(
+                "playlist-42",
+                "Evening",
+                "Owner",
+                "https://example.org/art.jpg",
+                "12 tracks",
+                ReleaseType.PLAYLIST,
+                "account-7"
+            ),
+            Release("album-10", "Album", "Artist")
+        )
         assertEquals(releases, JsonCodec.decodeReleases(JsonCodec.encodeReleases(releases)))
     }
 
     @Test fun preservesLocalTracksAndMetadataAcrossPersistence() {
-        val track =
-            Track(
-                "local:123", "Track \"one\"", "Artist", "Album",
-                artwork = "file:///private/art.jpg",
-                durationMs = 253000,
-                localUri = "content://documents/audio/42", quality = "FLAC", addedAt = 1700000000
-            )
+        val track = Track(
+            "local:123", "Track \"one\"", "Artist", "Album",
+            artwork = "file:///private/art.jpg",
+            durationMs = 253000,
+            localUri = "content://documents/audio/42", quality = "FLAC", addedAt = 1700000000
+        )
         assertEquals(listOf(track), JsonCodec.decodeTracks(JsonCodec.encodeTracks(listOf(track))))
     }
 

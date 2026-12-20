@@ -57,10 +57,7 @@ class MediaLibraryTest {
 
     private fun <T> read(block: () -> T): T {
         var value: T? = null
-        instrumentation.runOnMainSync {
-            value =
-                block()
-        }
+        instrumentation.runOnMainSync { value = block() }
         @Suppress("UNCHECKED_CAST")
         return value as T
     }
@@ -70,31 +67,27 @@ class MediaLibraryTest {
         instrumentation.context.assets.open("night-walk.flac").use { input ->
             file.outputStream().use(input::copyTo)
         }
-        track =
-            Track(
-                "local:browse-test",
-                "Night Walk",
-                "Playback test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString()
-            )
+        track = Track(
+            "local:browse-test",
+            "Night Walk",
+            "Playback test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString()
+        )
         app.library.save(track)
         app.library.played(track)
         // From Android 15 on, Android refuses audio focus to an app that is not on the screen and has no service in the foreground yet, which is
         // what this test is before it plays. The app is on the screen, as it is when the listener has opened it.
-        if (android.os.Build.VERSION.SDK_INT >=
-            35
-        ) {
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
             screen = androidx.test.core.app.ActivityScenario.launch(MainActivity::class.java)
         }
-        browser =
-            onMain {
-                MediaBrowser.Builder(
-                    context,
-                    SessionToken(context, ComponentName(context, PlaybackService::class.java))
-                ).buildAsync()
-            }
+        browser = onMain {
+            MediaBrowser.Builder(
+                context,
+                SessionToken(context, ComponentName(context, PlaybackService::class.java))
+            ).buildAsync()
+        }
     }
 
     @After fun disconnect() {
@@ -108,9 +101,7 @@ class MediaLibraryTest {
         val top = onMain { browser.getChildren(root.mediaId, 0, 50, null) }.ok()
         assertEquals(
             listOf("Recently played", "Tracks", "Albums", "Playlists", "On device"),
-            top.map {
-                it.mediaMetadata.title.toString()
-            }
+            top.map { it.mediaMetadata.title.toString() }
         )
         assertTrue(top.all { it.mediaMetadata.isBrowsable == true })
         val recent = onMain { browser.getChildren("recent", 0, 50, null) }.ok()
@@ -133,8 +124,7 @@ class MediaLibraryTest {
 
     @Test fun aTrackChosenInTheBrowserStartsPlaying() {
         val item = onMain { browser.getChildren("recent", 0, 50, null) }.ok().first {
-            songOf(it) ==
-                track.id
+            songOf(it) == track.id
         }
         instrumentation.runOnMainSync {
             browser.setMediaItem(item)
@@ -142,9 +132,7 @@ class MediaLibraryTest {
             browser.play()
         }
         val deadline = System.currentTimeMillis() + 25_000
-        while (System.currentTimeMillis() < deadline &&
-            !read { browser.isPlaying }
-        ) {
+        while (System.currentTimeMillis() < deadline && !read { browser.isPlaying }) {
             Thread.sleep(250)
         }
         assertTrue("Playback did not start", read { browser.isPlaying })
@@ -158,9 +146,7 @@ class MediaLibraryTest {
 
     @Test fun unknownFoldersAreEmpty() {
         assertTrue(
-            onMain {
-                browser.getChildren("album:does-not-exist", 0, 10, null)
-            }.ok().isEmpty()
+            onMain { browser.getChildren("album:does-not-exist", 0, 10, null) }.ok().isEmpty()
         )
     }
 }

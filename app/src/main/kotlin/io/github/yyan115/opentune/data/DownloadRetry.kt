@@ -44,8 +44,7 @@ object DownloadRetry {
 
     /** Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next try, or null when it has none left. */
     fun waitForAnother(trackId: String): Long? = failures.merge(trackId, 1, Int::plus)!!.takeIf {
-        it <
-            TRIES
+        it < TRIES
     }?.let { it * WAIT_SECONDS * 1_000 }
 
     fun forget(trackId: String) {

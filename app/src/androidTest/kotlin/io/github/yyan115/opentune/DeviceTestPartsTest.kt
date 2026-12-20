@@ -17,18 +17,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DeviceTestPartsTest {
     // A parameterized class, whose tests carry the name of their parameter, and plain classes.
-    private val classes =
-        listOf(
-            ScreenMatrixTest::class.java,
-            WideScreenTest::class.java,
-            FastScrollTest::class.java,
-            HomeTopTest::class.java
-        )
+    private val classes = listOf(
+        ScreenMatrixTest::class.java,
+        WideScreenTest::class.java,
+        FastScrollTest::class.java,
+        HomeTopTest::class.java
+    )
 
     private fun tests(description: Description): List<String> = if (description.isTest) {
-        listOf(DeviceTestParts.nameOf(description)).filter {
-            !it.startsWith("org.junit.")
-        }
+        listOf(DeviceTestParts.nameOf(description)).filter { !it.startsWith("org.junit.") }
     } else {
         description.children.flatMap(::tests)
     }
@@ -65,28 +62,19 @@ class DeviceTestPartsTest {
 
     @Test fun withoutAPartEveryTestRuns() = assertEquals(
         tests(null).sorted(),
-        tests(
-            DeviceTestParts(null, null) {
-                emptyMap()
-            }
-        ).sorted()
+        tests(DeviceTestParts(null, null) { emptyMap() }).sorted()
     )
 
     @Test fun theFileOfTheRepositoryGivesEveryTestAPartOfItsNumber() {
         val json = InstrumentationRegistry.getInstrumentation().context.assets.open(
             DeviceTestParts.FILE
-        ).bufferedReader().use {
-            JSONObject(it.readText())
-        }
+        ).bufferedReader().use { JSONObject(it.readText()) }
         val parts = json.getInt("parts")
         val versions = json.getJSONObject("versions")
         for (version in versions.keys()) {
             val tests = versions.getJSONObject(version)
             for (name in tests.keys()) {
-                assertTrue(
-                    "$name on Android $version",
-                    tests.getInt(name) in 1..parts
-                )
+                assertTrue("$name on Android $version", tests.getInt(name) in 1..parts)
             }
         }
     }

@@ -20,8 +20,7 @@ fun OpenTuneApp.faultLine(
     while (System.currentTimeMillis() < end) {
         debugLog.entries().lastOrNull {
             it.at >= since && it.category == DebugLog.Category.ERROR &&
-                (it.text == fault.text || it.text.startsWith("${fault.text}: ")) &&
-                holds(it.text)
+                (it.text == fault.text || it.text.startsWith("${fault.text}: ")) && holds(it.text)
         }
             ?.let { return it.text }
         Thread.sleep(100)

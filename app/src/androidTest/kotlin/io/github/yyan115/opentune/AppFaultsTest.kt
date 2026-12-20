@@ -89,13 +89,10 @@ class AppFaultsTest {
         screen.runOnIdle { model.settings { it.copy(offline = true) } }
         assertNull(runBlocking { app.updates.newer("0.0.1") })
         // The app looks for an update on its own when it starts, and offline mode breaks that off with another reason. The line of this check names the mode.
-        val line =
-            detailOf(
-                Fault.UPDATE_CHECK_FAILED,
-                app.faultLine(Fault.UPDATE_CHECK_FAILED, since) {
-                    it.contains("Offline mode")
-                }
-            )
+        val line = detailOf(
+            Fault.UPDATE_CHECK_FAILED,
+            app.faultLine(Fault.UPDATE_CHECK_FAILED, since) { it.contains("Offline mode") }
+        )
         assertTrue(line, line.startsWith("no answer: "))
     }
 
@@ -287,17 +284,14 @@ class AppFaultsTest {
             line.startsWith("main thread blocked for over 2000 ms at ") && line.contains("sleep")
         )
         val end = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < end &&
-            app.debugLog.entries().none {
-                it.at >= since &&
-                    it.text.startsWith("screen responding again after ")
+        while (System.currentTimeMillis() < end && app.debugLog.entries().none {
+                it.at >= since && it.text.startsWith("screen responding again after ")
             }
         ) {
             Thread.sleep(100)
         }
         val again = app.debugLog.entries().last {
-            it.at >= since &&
-                it.text.startsWith("screen responding again after ")
+            it.at >= since && it.text.startsWith("screen responding again after ")
         }.text
         val length = again.removePrefix(
             "screen responding again after "
@@ -309,17 +303,12 @@ class AppFaultsTest {
         val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
         val future = instrumentation.run {
             var built: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
-            runOnMainSync {
-                built =
-                    MediaController.Builder(app, token).buildAsync()
-            }
+            runOnMainSync { built = MediaController.Builder(app, token).buildAsync() }
             built!!
         }
         val controller = future.get(10, TimeUnit.SECONDS)
         try {
-            val broken = MediaItem.Builder().setMediaId(
-                "broken-song"
-            ).setSongRecord(
+            val broken = MediaItem.Builder().setMediaId("broken-song").setSongRecord(
                 "not a song"
             ).setMediaMetadata(MediaMetadata.Builder().setTitle("Broken").build()).build()
             instrumentation.runOnMainSync { controller.setMediaItem(broken) }

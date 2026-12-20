@@ -12,12 +12,8 @@ data class AudioFormatInfo(
     /** The label that the player shows, in the same form as the labels that TIDAL streams carry: "FLAC · 24-bit · 96.0 kHz". */
     val label: String get() = listOfNotNull(
         codec.takeIf(String::isNotBlank),
-        bitDepth?.let {
-            "$it-bit"
-        },
-        sampleRate?.let {
-            String.format(Locale.ROOT, "%.1f kHz", it / 1000.0)
-        },
+        bitDepth?.let { "$it-bit" },
+        sampleRate?.let { String.format(Locale.ROOT, "%.1f kHz", it / 1000.0) },
         bitrateKbps?.let { "$it kbps" }
     ).joinToString(" · ")
 }
@@ -45,11 +41,10 @@ object AudioHeaders {
         var position = 12
         while (position + 8 <= head.size) {
             val name = String(head, position, 4, Charsets.ISO_8859_1)
-            val size =
-                (head[position + 4].toInt() and 0xFF) or
-                    ((head[position + 5].toInt() and 0xFF) shl 8) or
-                    ((head[position + 6].toInt() and 0xFF) shl 16) or
-                    ((head[position + 7].toInt() and 0xFF) shl 24)
+            val size = (head[position + 4].toInt() and 0xFF) or
+                ((head[position + 5].toInt() and 0xFF) shl 8) or
+                ((head[position + 6].toInt() and 0xFF) shl 16) or
+                ((head[position + 7].toInt() and 0xFF) shl 24)
             if (name == "fmt " && position + 8 + 16 <= head.size) {
                 val at = position + 8
                 val rate =

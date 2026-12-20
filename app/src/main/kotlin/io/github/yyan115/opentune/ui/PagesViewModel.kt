@@ -46,8 +46,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<Map<String, PageUi>> = mutable.asStateFlow()
 
     private fun update(key: String, transform: (PageUi) -> PageUi) = mutable.update {
-        it +
-            (key to transform(it[key] ?: PageUi()))
+        it + (key to transform(it[key] ?: PageUi()))
     }
 
     fun load(route: PageRoute, force: Boolean = false) {
@@ -68,9 +67,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                     app.debugLog.readOrNull(
                         Fault.CACHE_UNREADABLE,
                         "page ${key.substringBefore(':')}"
-                    ) {
-                        PageCodec.parse(JSONObject(it))
-                    }
+                    ) { PageCodec.parse(JSONObject(it)) }
                 }
                     ?.let { page -> update(key) { it.copy(page = page) } }
             }
@@ -79,9 +76,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 update(key) {
                     it.copy(
                         loading = false,
-                        error = if (it.page ==
-                            null
-                        ) {
+                        error = if (it.page == null) {
                             app.getString(
                                 if (offline) {
                                     R.string.page_error_offline
@@ -115,9 +110,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 update(key) {
                     it.copy(
                         loading = false,
-                        error = if (it.page ==
-                            null
-                        ) {
+                        error = if (it.page == null) {
                             app.pageError(error)
                         } else {
                             null
@@ -136,8 +129,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         modules = page.modules.map { module ->
             val path = (module as? CarouselModule)?.dataPath
             if (module !is CarouselModule || module.layout != CarouselLayout.MIXES ||
-                path == null ||
-                module.items.size >= module.total
+                path == null || module.items.size >= module.total
             ) {
                 return@map module
             }
@@ -148,12 +140,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                         app.tidal.moduleItems(path, items.size),
                         module.layout,
                         ReleaseType.MIX
-                    ).filter { mix ->
-                        items.none {
-                            it.id ==
-                                mix.id
-                        }
-                    }
+                    ).filter { mix -> items.none { it.id == mix.id } }
                     if (next.isEmpty()) break
                     items += next
                 }
@@ -170,13 +157,12 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun loadMore(routeKey: String, module: PageModule) {
-        val path =
-            when (module) {
-                is CarouselModule -> module.dataPath
-                is TrackListModule -> module.dataPath
-                else -> null
-            }
-                ?: return
+        val path = when (module) {
+            is CarouselModule -> module.dataPath
+            is TrackListModule -> module.dataPath
+            else -> null
+        }
+            ?: return
         val entry = mutable.value[routeKey] ?: return
         if (module.id in entry.loadingMore) return
         update(routeKey) { it.copy(loadingMore = it.loadingMore + module.id) }
@@ -192,9 +178,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         update(routeKey) {
                             it.copy(
-                                moreReleases =
-                                    it.moreReleases +
-                                        (module.id to (it.moreReleases[module.id].orEmpty() + next))
+                                moreReleases = it.moreReleases +
+                                    (module.id to (it.moreReleases[module.id].orEmpty() + next))
                             )
                         }
                     }
@@ -204,9 +189,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                         val next = PageCodec.tracks(app.tidal.moduleItems(path, shown))
                         update(routeKey) {
                             it.copy(
-                                moreTracks =
-                                    it.moreTracks +
-                                        (module.id to (it.moreTracks[module.id].orEmpty() + next))
+                                moreTracks = it.moreTracks +
+                                    (module.id to (it.moreTracks[module.id].orEmpty() + next))
                             )
                         }
                     }

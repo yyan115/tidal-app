@@ -34,8 +34,7 @@ class OfflineExportTest {
             InstrumentationRegistry.getArguments().getString("existingDownload") == "true"
         )
         val track = app.library.localTracks().first {
-            it.localUri?.startsWith("opentune-offline:") ==
-                true &&
+            it.localUri?.startsWith("opentune-offline:") == true &&
                 it.quality.orEmpty().startsWith("FLAC")
         }
         val file = File(app.filesDir, "export-validation.flac")
@@ -63,8 +62,7 @@ class OfflineExportTest {
             )
         }
         compose.waitUntil(20_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(5_000) { model.position.value > 500 }

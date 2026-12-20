@@ -39,9 +39,7 @@ class SystemLog(private val app: OpenTuneApp) {
         app.registerComponentCallbacks(object : ComponentCallbacks2 {
             override fun onTrimMemory(level: Int) {
                 // The level that says that the app left the screen says nothing about memory.
-                if (level !=
-                    ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
-                ) {
+                if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
                     add("memory trim requested: level $level")
                 }
             }
@@ -74,9 +72,7 @@ class SystemLog(private val app: OpenTuneApp) {
     private fun watchScreens() =
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                if (screens++ ==
-                    0
-                ) {
+                if (screens++ == 0) {
                     add("app in foreground")
                     freezes.start()
                 }
@@ -84,9 +80,7 @@ class SystemLog(private val app: OpenTuneApp) {
 
             // A turn of the phone stops one screen and starts the next, which is no change.
             override fun onActivityStopped(activity: Activity) {
-                if (--screens == 0 &&
-                    !activity.isChangingConfigurations
-                ) {
+                if (--screens == 0 && !activity.isChangingConfigurations) {
                     add("app in background")
                     freezes.stop()
                 }
@@ -107,9 +101,7 @@ class SystemLog(private val app: OpenTuneApp) {
             app,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (intent.action ==
-                        PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
-                    ) {
+                    if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
                         add("battery saver ${DebugReport.onOff(power.isPowerSaveMode)}")
                     } else {
                         add("device idle ${DebugReport.onOff(power.isDeviceIdleMode)}")

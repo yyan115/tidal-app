@@ -70,11 +70,7 @@ class BrokenFilesTest {
             val playlist = app.library.createPlaylist("Damaged backup")
             songs.forEach { app.library.addToPlaylist(playlist.id, it) }
             songs.forEachIndexed { index, song ->
-                app.library.recordPlay(
-                    song,
-                    90_000,
-                    4_000_000_000_000L + index
-                )
+                app.library.recordPlay(song, 90_000, 4_000_000_000_000L + index)
             }
             app.settings.update {
                 it.copy(
@@ -96,9 +92,7 @@ class BrokenFilesTest {
                         themeFor(app.settings.state.value.theme, false)
                         JSONObject(BackupManager(app).toJson().toString())
                     } catch (refused: Exception) {
-                        if (refused !is JSONException &&
-                            refused !is BackupException
-                        ) {
+                        if (refused !is JSONException && refused !is BackupException) {
                             throw AssertionError(
                                 "${refused.javaClass.name} for ${text.take(1_500)}",
                                 refused
@@ -144,9 +138,8 @@ class BrokenFilesTest {
                     assertEquals(track.id, app.library.get(track.id)?.id)
                 } catch (refused: Exception) {
                     // MediaMetadataRetriever of Android refuses a file with one of these.
-                    val known =
-                        refused is IOException || refused is IllegalArgumentException ||
-                            refused.javaClass == RuntimeException::class.java
+                    val known = refused is IOException || refused is IllegalArgumentException ||
+                        refused.javaClass == RuntimeException::class.java
                     if (!known) {
                         throw AssertionError(
                             "${refused.javaClass.name}: ${refused.message}",

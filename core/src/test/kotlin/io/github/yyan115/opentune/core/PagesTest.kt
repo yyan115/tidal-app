@@ -15,9 +15,7 @@ class PagesTest {
         val page = fixture("home.json")
         assertEquals(
             listOf("CarouselModule", "TrackListModule", "CarouselModule"),
-            page.modules.map {
-                it::class.simpleName
-            }
+            page.modules.map { it::class.simpleName }
         )
         val playlists = page.modules[0] as CarouselModule
         assertEquals(CarouselLayout.PLAYLISTS, playlists.layout)
@@ -95,9 +93,7 @@ class PagesTest {
         assertEquals(
             "The list of credits is left out and the other lists stay",
             listOf("Top Tracks"),
-            modules.map {
-                it.title
-            }
+            modules.map { it.title }
         )
     }
 
@@ -126,17 +122,16 @@ class PagesTest {
     }
 
     @Test fun trackSurvivesEncodingWithItsNewFields() {
-        val original =
-            Track(
-                "1",
-                "A",
-                "B",
-                artistId = "7",
-                trackNumber = 4,
-                replayGain = -3.25,
-                peak = 0.9,
-                tags = listOf("LOSSLESS")
-            )
+        val original = Track(
+            "1",
+            "A",
+            "B",
+            artistId = "7",
+            trackNumber = 4,
+            replayGain = -3.25,
+            peak = 0.9,
+            tags = listOf("LOSSLESS")
+        )
         assertEquals(
             original.copy(addedAt = 0),
             JsonCodec.decodeTrack(JsonCodec.encodeTrack(original)).copy(addedAt = 0)
@@ -147,14 +142,11 @@ class PagesTest {
     }
 
     @Test fun releaseSurvivesEncoding() {
-        val original =
-            Release(
-                "1", "T", "A", "https://x/y.jpg", "2002", ReleaseType.MIX, "9",
-                listOf(
-                    "LOSSLESS"
-                ),
-                "d", "7"
-            )
+        val original = Release(
+            "1", "T", "A", "https://x/y.jpg", "2002", ReleaseType.MIX, "9",
+            listOf("LOSSLESS"),
+            "d", "7"
+        )
         assertEquals(
             listOf(original),
             JsonCodec.decodeReleases(JsonCodec.encodeReleases(listOf(original)))

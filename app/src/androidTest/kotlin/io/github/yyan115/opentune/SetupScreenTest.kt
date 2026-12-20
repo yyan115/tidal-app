@@ -58,36 +58,28 @@ class SetupScreenTest {
         show()
         // The links of TIDAL can be given to an app from Android 12, and notifications are asked for from Android 13.
         compose.onAllNodesWithText("Optional").assertCountEquals(
-            if (Build.VERSION.SDK_INT >=
-                31
-            ) {
+            if (Build.VERSION.SDK_INT >= 31) {
                 1
             } else {
                 0
             }
         )
         compose.onAllNodesWithText("App links").assertCountEquals(
-            if (Build.VERSION.SDK_INT >=
-                31
-            ) {
+            if (Build.VERSION.SDK_INT >= 31) {
                 1
             } else {
                 0
             }
         )
         compose.onAllNodesWithText("Notifications").assertCountEquals(
-            if (Build.VERSION.SDK_INT >=
-                33
-            ) {
+            if (Build.VERSION.SDK_INT >= 33) {
                 1
             } else {
                 0
             }
         )
         compose.onAllNodesWithText("Shows download progress").assertCountEquals(
-            if (Build.VERSION.SDK_INT >=
-                33
-            ) {
+            if (Build.VERSION.SDK_INT >= 33) {
                 1
             } else {
                 0

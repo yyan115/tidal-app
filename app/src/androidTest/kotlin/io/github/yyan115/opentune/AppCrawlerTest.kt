@@ -56,21 +56,18 @@ class AppCrawlerTest {
         val file = File(app.filesDir, "crawl-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "music-clip.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        tracks = (1..6).map {
+            Track(
+                "local:crawl-$it",
+                "Crawl Song $it",
+                "Crawl Artist",
+                "Crawl Album",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC"
+            )
         }
-        tracks =
-            (1..6).map {
-                Track(
-                    "local:crawl-$it",
-                    "Crawl Song $it",
-                    "Crawl Artist",
-                    "Crawl Album",
-                    durationMs = 30_000,
-                    localUri = Uri.fromFile(file).toString(),
-                    quality = "FLAC"
-                )
-            }
         tracks.forEach(app.library::save)
         compose.runOnIdle {
             model.settings {
@@ -96,13 +93,12 @@ class AppCrawlerTest {
     }
 
     /** Controls whose names say that they delete, sign out, change the storage, leave the app or take a long time are left alone. */
-    private val leftAlone =
-        listOf(
-            "clear", "stop", "remove", "delete", "sign", "connect", "cancel all", "reset", "erase",
-            "add files", "add folder", "choose", "change", "share", "export", "import", "backup",
-            "restore", "update", "licence", "github", "privacy", "rescan", "retry", "download",
-            "offline", "language", "close sheet", "drag handle"
-        )
+    private val leftAlone = listOf(
+        "clear", "stop", "remove", "delete", "sign", "connect", "cancel all", "reset", "erase",
+        "add files", "add folder", "choose", "change", "share", "export", "import", "backup",
+        "restore", "update", "licence", "github", "privacy", "rescan", "retry", "download",
+        "offline", "language", "close sheet", "drag handle"
+    )
 
     private fun nameOf(node: SemanticsNode) = node.config.getOrNull(
         SemanticsProperties.ContentDescription
@@ -118,20 +114,13 @@ class AppCrawlerTest {
         val texts = mutableListOf<Pair<Float, String>>()
         fun walk(node: SemanticsNode) {
             node.config.getOrNull(SemanticsProperties.TestTag)?.let {
-                if (it !=
-                    "mini-player"
-                ) {
+                if (it != "mini-player") {
                     tags += it
                 }
             }
-            if (node.layoutInfo.isPlaced &&
-                !node.boundsInRoot.isEmpty
-            ) {
-                node.config.getOrNull(SemanticsProperties.Text)?.joinToString {
-                    it.text
-                }?.takeIf {
-                    it.isNotBlank() &&
-                        !it.any(Char::isDigit)
+            if (node.layoutInfo.isPlaced && !node.boundsInRoot.isEmpty) {
+                node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }?.takeIf {
+                    it.isNotBlank() && !it.any(Char::isDigit)
                 }?.let { texts += node.boundsInRoot.top to it }
             }
             node.children.forEach(::walk)
@@ -165,16 +154,13 @@ class AppCrawlerTest {
         fun walk(node: SemanticsNode) {
             val role = node.config.getOrNull(SemanticsProperties.Role)
             if (node.config.contains(SemanticsActions.OnClick) && node.layoutInfo.isPlaced &&
-                !node.boundsInRoot.isEmpty &&
-                !Readability.isDisabled(node) &&
+                !node.boundsInRoot.isEmpty && !Readability.isDisabled(node) &&
                 Readability.insideItsParents(node) &&
                 role != Role.Switch && role != Role.Checkbox && role != Role.RadioButton &&
                 !node.config.contains(SemanticsActions.SetText)
             ) {
                 val name = nameOf(node)
-                if (name.isNotBlank() &&
-                    leftAlone.none { name.lowercase().contains(it) }
-                ) {
+                if (name.isNotBlank() && leftAlone.none { name.lowercase().contains(it) }) {
                     found.putIfAbsent(name, node.boundsInRoot.top)
                 }
             }
@@ -209,11 +195,10 @@ class AppCrawlerTest {
     private fun navigationHeight(): Int {
         var height = 0
         compose.runOnIdle {
-            height =
-                ViewCompat.getRootWindowInsets(
-                    compose.activity.window.decorView
-                )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-                    ?: 0
+            height = ViewCompat.getRootWindowInsets(
+                compose.activity.window.decorView
+            )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
+                ?: 0
         }
         return height
     }
@@ -239,9 +224,7 @@ class AppCrawlerTest {
                 bitmap.recycle()
             }
             // A sheet or a pop-up dims the screen behind it, so the contrast of the screen is read only when it has no window above it. The catalog reads the windows themselves.
-            if (roots().size ==
-                1
-            ) {
+            if (roots().size == 1) {
                 Readability.problems(compose).forEach { problems += "$path: $it" }
             }
             android.util.Log.i("AppCrawler", "screen $path -> $signatureNow")
@@ -260,9 +243,7 @@ class AppCrawlerTest {
                     // The Back key on the first screen would close the app, so it is not pressed there.
                     repeat(3) {
                         val now = signature()
-                        if (now != here &&
-                            now != rootSignature
-                        ) {
+                        if (now != here && now != rootSignature) {
                             back()
                         }
                     }
@@ -273,9 +254,7 @@ class AppCrawlerTest {
         // The screen that the app starts on is explored first, and what it offers leads to the others, including the menu that switches between the main screens.
         try {
             explore(0, "start")
-        } catch (
-            gone: IllegalStateException
-        ) {
+        } catch (gone: IllegalStateException) {
             android.util.Log.i("AppCrawler", "the app went away: ${gone.message?.take(80)}")
         }
         android.util.Log.i("AppCrawler", "${seen.size} screens, ${problems.size} problems")

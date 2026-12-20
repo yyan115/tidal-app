@@ -27,9 +27,7 @@ data class EqualizerInfo(
                     effect.usePreset(index.toShort())
                     Preset(
                         cleanName(effect.getPresetName(index.toShort())),
-                        (0 until bands).map {
-                            effect.getBandLevel(it.toShort()).toInt()
-                        }
+                        (0 until bands).map { effect.getBandLevel(it.toShort()).toInt() }
                     )
                 }
                 EqualizerInfo(

@@ -29,15 +29,12 @@ sourceSets.test {
 tasks.test {
     testLogging {
         events("failed", "skipped")
-        exceptionFormat =
-            org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
     // The run of the night sets these, and a result of other cases is no result for them.
     inputs.property(
         "generated",
-        listOf("GENERATED_SEED", "GENERATED_FACTOR").map {
-            System.getenv(it).orEmpty()
-        }
+        listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() }
     )
 }
 

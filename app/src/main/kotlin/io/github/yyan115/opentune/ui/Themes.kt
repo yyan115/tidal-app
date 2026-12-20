@@ -103,10 +103,7 @@ object AppFonts {
         TextStyle(
             fontFamily = it.display,
             fontWeight = it.displayWeight,
-            fontSize = (
-                size *
-                    it.displayScale
-                ).sp,
+            fontSize = (size * it.displayScale).sp,
             lineHeight = (line * it.displayScale).sp,
             letterSpacing = it.displayTracking
         )
@@ -130,12 +127,7 @@ class AppTheme(
         small = RoundedCornerShape(radius.dp),
         medium = RoundedCornerShape((radius + 4).dp),
         large = RoundedCornerShape((radius + 12).dp),
-        extraLarge = RoundedCornerShape(
-            (
-                radius +
-                    16
-                ).dp
-        )
+        extraLarge = RoundedCornerShape((radius + 16).dp)
     )
 }
 
@@ -188,8 +180,7 @@ private fun scheme(
         surfaceContainer = tone(.05f),
         surfaceContainerHigh = tone(.08f), surfaceContainerHighest = tone(.12f),
         outline = line?.let { lerp(bg, it, .8f) } ?: tone(.5f),
-        outlineVariant =
-            line?.let { lerp(bg, it, .32f) } ?: tone(.18f),
+        outlineVariant = line?.let { lerp(bg, it, .32f) } ?: tone(.18f),
         surfaceTint = primary,
         inverseSurface = fg, inverseOnSurface = bg, inversePrimary = primary
     )
@@ -363,12 +354,8 @@ fun themeFor(id: String, systemDark: Boolean): AppTheme = when (id) {
  * This gives the theme that looks closest. An id that is already a theme stays as it is.
  */
 fun migrateTheme(theme: String, palette: String?): String {
-    if (palette ==
-        null
-    ) {
-        return if (theme == SYSTEM_THEME ||
-            appThemes.any { it.id == theme }
-        ) {
+    if (palette == null) {
+        return if (theme == SYSTEM_THEME || appThemes.any { it.id == theme }) {
             theme
         } else {
             "dark"

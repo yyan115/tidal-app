@@ -39,8 +39,7 @@ class SystemBarsRulesTest {
             file.readLines().mapIndexedNotNull { i, line ->
                 if (Regex(
                         """(?<![A-Za-z])(BasicAlertDialog|AlertDialog|Dialog)\("""
-                    ).containsMatchIn(line) &&
-                    !line.trimStart().startsWith("//") &&
+                    ).containsMatchIn(line) && !line.trimStart().startsWith("//") &&
                     !line.contains("fun ")
                 ) {
                     "${file.name}:${i + 1}: ${line.trim()}"
@@ -67,10 +66,7 @@ class SystemBarsRulesTest {
 
     @Test fun theActivityAndThePreviewMakeTheNavigationBarTransparentAndTurnTheVeilOff() {
         for (path in listOf("MainActivity.kt", "preview/ThemePreviewActivity.kt")) {
-            val file = if (path.startsWith(
-                    "preview"
-                )
-            ) {
+            val file = if (path.startsWith("preview")) {
                 File("src/debug/kotlin/io/github/yyan115/opentune/$path")
             } else {
                 File(ui, path)
@@ -78,12 +74,11 @@ class SystemBarsRulesTest {
             val text = file.readText()
             assertTrue(
                 "$path asks for a transparent navigation bar",
-                text.contains("enableEdgeToEdge(") &&
-                    SourceText.holds(
-                        text,
-                        "navigationBarStyle = SystemBarStyle.auto(" +
-                            "android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)"
-                    )
+                text.contains("enableEdgeToEdge(") && SourceText.holds(
+                    text,
+                    "navigationBarStyle = SystemBarStyle.auto(" +
+                        "android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)"
+                )
             )
             assertTrue(
                 "$path turns the contrast veil off",

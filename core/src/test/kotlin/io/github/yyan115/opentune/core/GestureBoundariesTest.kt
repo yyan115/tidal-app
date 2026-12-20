@@ -14,10 +14,7 @@ class GestureBoundariesTest {
         assertFalse("A hair below halfway and slow closes", PlayerGestures.opens(0.4999f, 0f))
         assertTrue(
             "A flick just below the fling speed is decided by the place",
-            PlayerGestures.opens(
-                0.6f,
-                PlayerGestures.SHEET_FLING - 0.01f
-            )
+            PlayerGestures.opens(0.6f, PlayerGestures.SHEET_FLING - 0.01f)
         )
         assertFalse(PlayerGestures.opens(0.4f, -(PlayerGestures.SHEET_FLING - 0.01f)))
     }
@@ -32,11 +29,7 @@ class GestureBoundariesTest {
         assertEquals(
             PlayerGestures.Swipe.Stay,
             PlayerGestures.swipe(
-                -(
-                    PlayerGestures.SWIPE_DISTANCE *
-                        width -
-                        1f
-                    ),
+                -(PlayerGestures.SWIPE_DISTANCE * width - 1f),
                 0f,
                 width,
                 true,
@@ -61,11 +54,7 @@ class GestureBoundariesTest {
         assertEquals(
             PlayerGestures.Swipe.Stay,
             PlayerGestures.swipe(
-                -(
-                    PlayerGestures.SWIPE_MINIMUM *
-                        width -
-                        1f
-                    ),
+                -(PlayerGestures.SWIPE_MINIMUM * width - 1f),
                 -PlayerGestures.SWIPE_FLING * 2,
                 width,
                 true,
@@ -137,11 +126,10 @@ class GestureBoundariesTest {
     }
 
     @Test fun theValuesOfAStreamAreKept() {
-        val info =
-            StreamInfo(
-                "https://stream", "manifest", "audio/flac", "flac", "HI_RES",
-                24, 96_000, -6.5, 0.9, -7.5, 0.8
-            )
+        val info = StreamInfo(
+            "https://stream", "manifest", "audio/flac", "flac", "HI_RES",
+            24, 96_000, -6.5, 0.9, -7.5, 0.8
+        )
         assertEquals("https://stream", info.uri)
         assertEquals("HI_RES", info.quality)
         assertEquals(24, info.bitDepth)

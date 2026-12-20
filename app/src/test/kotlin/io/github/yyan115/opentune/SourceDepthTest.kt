@@ -15,10 +15,9 @@ class SourceDepthTest {
     private fun streamInfo(bits: Int, rate: Int = 96_000, channels: Int = 2): ByteArray {
         val info = ByteArray(34)
         // 20 bits sample rate, 3 bits channels - 1, 5 bits bits per sample - 1, then 36 bits for the number of samples.
-        val packed =
-            (rate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or
-                ((bits - 1).toLong() shl 36) or
-                1_000_000L
+        val packed = (rate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or
+            ((bits - 1).toLong() shl 36) or
+            1_000_000L
         for (i in 0 until 8) info[10 + i] = ((packed shr (56 - 8 * i)) and 0xFF).toByte()
         return info
     }
@@ -80,14 +79,7 @@ class SourceDepthTest {
     }
 
     @Test fun everyDepthThatFlacAllowsIsRead() {
-        for (bits in listOf(
-            8,
-            12,
-            16,
-            20,
-            24,
-            32
-        )) {
+        for (bits in listOf(8, 12, 16, 20, 24, 32)) {
             assertEquals(
                 bits,
                 SourceDepth.bits(

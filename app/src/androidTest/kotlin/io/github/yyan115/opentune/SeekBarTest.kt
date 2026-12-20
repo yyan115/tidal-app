@@ -50,11 +50,7 @@ class SeekBarTest {
 
     private fun centreOf(tag: String): Float =
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.let {
-            (
-                it.top +
-                    it.bottom
-                ) /
-                2f
+            (it.top + it.bottom) / 2f
         }
 
     @Test fun theDotIsOnTheMiddleOfTheLineAtTheStartInTheMiddleAndAtTheEnd() {

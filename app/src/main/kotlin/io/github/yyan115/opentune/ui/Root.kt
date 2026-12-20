@@ -143,20 +143,14 @@ fun OpenTuneRoot(
     val rail = landscape && !largeText
     // Without an account the app offers the music on the device, which has its own filter, so there is one place and no navigation.
     val destinations = if (state.signedIn) {
-        listOf(
-            Destination.Home,
-            Destination.Search,
-            Destination.Library,
-            Destination.Device
-        )
+        listOf(Destination.Home, Destination.Search, Destination.Library, Destination.Device)
     } else {
         listOf(Destination.Device)
     }
-    val destination =
-        Destination.entries.firstOrNull {
-            it.name == destinationName
-        }?.takeIf { it in destinations }
-            ?: destinations.first()
+    val destination = Destination.entries.firstOrNull {
+        it.name == destinationName
+    }?.takeIf { it in destinations }
+        ?: destinations.first()
     val settingsPageOpen = SettingsPage.entries.firstOrNull { it.name == settingsPage }
     // Each visit of the debug log starts anew, with song names left out.
     val debugLog = remember(settingsPageOpen == SettingsPage.DebugLog) { DebugLogState() }
@@ -192,9 +186,7 @@ fun OpenTuneRoot(
         settingsPage = null
         downloadQueue = false
     }
-    val select: (
-        Destination
-    ) -> Unit = {
+    val select: (Destination) -> Unit = {
         destinationName = it.name
         closeSettings()
         vm.closeAll()
@@ -219,9 +211,7 @@ fun OpenTuneRoot(
     val importAudio = { importer.launch(arrayOf("audio/*")) }
     val folderPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri !=
-                null
-            ) {
+            if (uri != null) {
                 vm.addDeviceFolder(uri)
             }
         }
@@ -235,8 +225,7 @@ fun OpenTuneRoot(
     val openRelease: (Release) -> Unit = { release ->
         closeSettings()
         nowPlaying = false
-        queue =
-            false
+        queue = false
         vm.open(release)
     }
     LaunchedEffect(state.message) {
@@ -295,14 +284,11 @@ fun OpenTuneRoot(
         }
     }
     BackHandler(
-        enabled =
-            state.detail != null || settings || downloadQueue || state.routes.isNotEmpty()
+        enabled = state.detail != null || settings || downloadQueue || state.routes.isNotEmpty()
     ) {
         if (downloadQueue) {
             downloadQueue = false
-        } else if (settingsPageOpen !=
-            null
-        ) {
+        } else if (settingsPageOpen != null) {
             settingsPage = settingsPageOpen.parent?.name
         } else if (settings) {
             closeSettings()
@@ -359,9 +345,7 @@ fun OpenTuneRoot(
                         val backButton = settings || inDetail || downloadQueue
                         Row(
                             Modifier.fillMaxWidth().padding(
-                                start = if (backButton ||
-                                    largeText
-                                ) {
+                                start = if (backButton || largeText) {
                                     8.dp
                                 } else {
                                     24.dp
@@ -374,9 +358,7 @@ fun OpenTuneRoot(
                                 IconButton(onClick = {
                                     if (downloadQueue) {
                                         downloadQueue = false
-                                    } else if (settingsPageOpen !=
-                                        null
-                                    ) {
+                                    } else if (settingsPageOpen != null) {
                                         settingsPage = settingsPageOpen.parent?.name
                                     } else if (settings) {
                                         closeSettings()
@@ -389,9 +371,7 @@ fun OpenTuneRoot(
                                         stringResource(R.string.action_back)
                                     )
                                 }
-                            } else if (largeText &&
-                                navigation
-                            ) {
+                            } else if (largeText && navigation) {
                                 IconButton(onClick = {
                                     navigationMenu = true
                                 }) { Icon(OpenTuneIcons.Menu, stringResource(R.string.nav_open)) }
@@ -419,8 +399,7 @@ fun OpenTuneRoot(
                                 state.detail?.takeIf { state.routes.isEmpty() }?.let { release ->
                                     if (vm.canEdit(release)) {
                                         IconButton(onClick = {
-                                            playlistTitle =
-                                                release.title
+                                            playlistTitle = release.title
                                             editPlaylist = true
                                         }) {
                                             Icon(
@@ -430,8 +409,7 @@ fun OpenTuneRoot(
                                         }
                                     }
                                     if (release.type == ReleaseType.PLAYLIST && state.signedIn &&
-                                        !release.isDevicePlaylist &&
-                                        !vm.canEdit(release)
+                                        !release.isDevicePlaylist && !vm.canEdit(release)
                                     ) {
                                         IconButton(onClick = { vm.favoritePlaylist(release) }) {
                                             val saved = state.playlists.any { it.id == release.id }
@@ -449,9 +427,7 @@ fun OpenTuneRoot(
                                             )
                                         }
                                     }
-                                    if (release.type == ReleaseType.ALBUM &&
-                                        state.signedIn
-                                    ) {
+                                    if (release.type == ReleaseType.ALBUM && state.signedIn) {
                                         IconButton(onClick = { vm.favoriteAlbum(release) }) {
                                             val saved = state.albums.any { it.id == release.id }
                                             Icon(
@@ -477,9 +453,7 @@ fun OpenTuneRoot(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                IconButton(onClick = {
-                                    settings = true
-                                }) {
+                                IconButton(onClick = { settings = true }) {
                                     Icon(
                                         OpenTuneIcons.Settings,
                                         stringResource(R.string.nav_settings),
@@ -491,13 +465,9 @@ fun OpenTuneRoot(
                         // The title line of a page that opens from another page has the height of a button, whether or not a button stands on it. So the title of
                         // every such page sits at the same place. The space that surrounds the text of a main page lies inside that height here.
                         val subPage = settingsPageOpen != null || downloadQueue
-                        val titleActions =
-                            settingsPageOpen == SettingsPage.Statistics ||
-                                settingsPageOpen == SettingsPage.DebugLog ||
-                                downloadQueue
-                        if (!inDetail || settings ||
-                            downloadQueue
-                        ) {
+                        val titleActions = settingsPageOpen == SettingsPage.Statistics ||
+                            settingsPageOpen == SettingsPage.DebugLog || downloadQueue
+                        if (!inDetail || settings || downloadQueue) {
                             Row(
                                 Modifier.fillMaxWidth().padding(
                                     start = 24.dp,
@@ -509,9 +479,7 @@ fun OpenTuneRoot(
                                     } else {
                                         6.dp
                                     },
-                                    bottom = if (subPage &&
-                                        !largeText
-                                    ) {
+                                    bottom = if (subPage && !largeText) {
                                         2.dp
                                     } else {
                                         14.dp
@@ -535,42 +503,30 @@ fun OpenTuneRoot(
                                         downloadQueue
                                     ) {
                                         AppFonts.title(30, 38)
-                                    } else if (destination ==
-                                        Destination.Home &&
-                                        !settings
-                                    ) {
+                                    } else if (destination == Destination.Home && !settings) {
                                         AppFonts.title(52, 58)
                                     } else {
                                         AppFonts.title(44, 50)
                                     }
                                 )
                                 // The explanation of the statistics sits on the line of the title.
-                                if (settingsPageOpen ==
-                                    SettingsPage.Statistics
-                                ) {
-                                    IconButton(onClick = {
-                                        statsInfo = true
-                                    }) {
+                                if (settingsPageOpen == SettingsPage.Statistics) {
+                                    IconButton(onClick = { statsInfo = true }) {
                                         Icon(
                                             OpenTuneIcons.Info,
                                             stringResource(R.string.stats_info_label)
                                         )
                                     }
                                 }
-                                if (settingsPageOpen ==
-                                    SettingsPage.DebugLog
-                                ) {
+                                if (settingsPageOpen == SettingsPage.DebugLog) {
                                     DebugLogActions(debugLog)
                                 }
                                 // The button is on the page whether or not a download waits, so that it does not appear when the list loads.
                                 if (downloadQueue) {
                                     TextButton(
                                         onClick = { cancelAllDownloads = true },
-                                        enabled =
-                                            state.downloads.waiting > 0
-                                    ) {
-                                        Text(stringResource(R.string.downloads_cancel_all))
-                                    }
+                                        enabled = state.downloads.waiting > 0
+                                    ) { Text(stringResource(R.string.downloads_cancel_all)) }
                                 }
                             }
                         }
@@ -582,23 +538,17 @@ fun OpenTuneRoot(
                         ),
                         bottomBar = {
                             Column {
-                                if (state.playback.track != null &&
-                                    !settings
-                                ) {
+                                if (state.playback.track != null && !settings) {
                                     MiniPlayer(
                                         state.playback, position, onOpen = {
                                             nowPlaying = true
                                         }, onPlay = vm::togglePlay, onNext = vm::next, onDismiss = {
                                             vm.stopPlayback()
-                                            nowPlaying =
-                                                false
+                                            nowPlaying = false
                                         },
                                         onPrevious = vm::previous,
                                         sheet = sheet,
-                                        onSheetReleased = {
-                                            nowPlaying =
-                                                it
-                                        },
+                                        onSheetReleased = { nowPlaying = it },
                                         onEnd = {
                                             sheetScope.launch {
                                                 snackbar.currentSnackbarData?.dismiss()
@@ -645,8 +595,7 @@ fun OpenTuneRoot(
                                             }, onPreview = vm::previewTheme)
 
                                         SettingsPage.Licenses -> LicencesPage {
-                                            settingsPage =
-                                                it.name
+                                            settingsPage = it.name
                                         }
 
                                         SettingsPage.Apache,
@@ -656,8 +605,7 @@ fun OpenTuneRoot(
                                         SettingsPage.Mono -> LicenceDocumentPage(settingsPageOpen)
 
                                         null -> SettingsScreen(state, vm, openLogin) {
-                                            settingsPage =
-                                                it.name
+                                            settingsPage = it.name
                                         }
                                     }
 
@@ -673,8 +621,7 @@ fun OpenTuneRoot(
                                             track,
                                             index
                                         ->
-                                        trackMenu =
-                                            track
+                                        trackMenu = track
                                         playlistPosition = index
                                     }, onAddSongs = { addSongs = true })
 
@@ -684,16 +631,12 @@ fun OpenTuneRoot(
                                         importAudio,
                                         openLogin,
                                         { filter ->
-                                            libraryFilter =
-                                                filter
+                                            libraryFilter = filter
                                             destinationName = Destination.Library.name
                                         },
                                         { destinationName = Destination.Device.name },
                                         openTrackMenu,
-                                        {
-                                            nowPlaying =
-                                                true
-                                        }
+                                        { nowPlaying = true }
                                     )
 
                                     destination == Destination.Search -> SearchScreen(
@@ -708,8 +651,7 @@ fun OpenTuneRoot(
                                         vm,
                                         openLogin,
                                         {
-                                            newPlaylistTrack =
-                                                null
+                                            newPlaylistTrack = null
                                             playlistTitle = ""
                                             newPlaylist = true
                                         },
@@ -726,8 +668,7 @@ fun OpenTuneRoot(
                                             addFolder,
                                             openLogin,
                                             {
-                                                newPlaylistTrack =
-                                                    null
+                                                newPlaylistTrack = null
                                                 playlistTitle = ""
                                                 newPlaylist = true
                                             },
@@ -753,9 +694,7 @@ fun OpenTuneRoot(
                 destinations.forEach { item ->
                     NavigationDrawerItem(
                         selected = destination == item,
-                        label = {
-                            Text(stringResource(item.title))
-                        },
+                        label = { Text(stringResource(item.title)) },
                         icon = { Icon(item.icon, null) },
                         modifier = Modifier.padding(horizontal = 12.dp),
                         onClick = {
@@ -770,13 +709,10 @@ fun OpenTuneRoot(
 
     // The sign-in finishes in the browser, so a spinner covers the screen while the app exchanges the answer.
     if (state.signingIn) SigningIn()
-    if ((nowPlaying || playerShown) &&
-        state.playback.track != null
-    ) {
+    if ((nowPlaying || playerShown) && state.playback.track != null) {
         NowPlayingScreen(
             state, vm, sheet, onClose = {
-                nowPlaying =
-                    false
+                nowPlaying = false
             }, onQueue = { queue = true }, onMenu = openTrackMenu,
             onDrawn = if (showPlayer) onPlayerShown else null, onDownload = { track ->
                 askPermissions()
@@ -846,8 +782,7 @@ fun OpenTuneRoot(
                     },
                     onClick = {
                         vm.favorite(track)
-                        trackMenu =
-                            null
+                        trackMenu = null
                     }
                 )
                 if (!blocked) {
@@ -856,8 +791,7 @@ fun OpenTuneRoot(
                         stringResource(R.string.track_play_next),
                         onClick = {
                             vm.queue(track, true)
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
@@ -867,8 +801,7 @@ fun OpenTuneRoot(
                         stringResource(R.string.track_add_queue),
                         onClick = {
                             vm.queue(track)
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
@@ -876,37 +809,30 @@ fun OpenTuneRoot(
                     OpenTuneIcons.PlaylistAdd,
                     stringResource(R.string.playlist_add),
                     onClick = {
-                        addToPlaylist =
-                            track
+                        addToPlaylist = track
                         trackMenu = null
                     }
                 )
                 state.detail?.takeIf { vm.canEdit(it) }?.let { release ->
                     playlistPosition?.let { position ->
-                        if (position >
-                            0
-                        ) {
+                        if (position > 0) {
                             SettingRow(
                                 OpenTuneIcons.ArrowUpward,
                                 stringResource(R.string.track_move_up),
                                 onClick = {
                                     vm.moveInPlaylist(release, position, -1)
-                                    trackMenu =
-                                        null
+                                    trackMenu = null
                                     playlistPosition = null
                                 }
                             )
                         }
-                        if (position <
-                            state.detailTracks.lastIndex
-                        ) {
+                        if (position < state.detailTracks.lastIndex) {
                             SettingRow(
                                 OpenTuneIcons.KeyboardArrowDown,
                                 stringResource(R.string.track_move_down),
                                 onClick = {
                                     vm.moveInPlaylist(release, position, 1)
-                                    trackMenu =
-                                        null
+                                    trackMenu = null
                                     playlistPosition = null
                                 }
                             )
@@ -917,15 +843,12 @@ fun OpenTuneRoot(
                             onClick = {
                                 vm.removeFromPlaylist(release, track, position)
                                 trackMenu = null
-                                playlistPosition =
-                                    null
+                                playlistPosition = null
                             }
                         )
                     }
                 }
-                if (!track.onDevice &&
-                    !blocked
-                ) {
+                if (!track.onDevice && !blocked) {
                     SettingRow(
                         OpenTuneIcons.Download,
                         stringResource(R.string.action_download),
@@ -936,9 +859,7 @@ fun OpenTuneRoot(
                         }
                     )
                 }
-                if (track.albumId.isNotBlank() &&
-                    !track.isFile
-                ) {
+                if (track.albumId.isNotBlank() && !track.isFile) {
                     SettingRow(
                         OpenTuneIcons.Album,
                         stringResource(R.string.track_go_album),
@@ -946,14 +867,11 @@ fun OpenTuneRoot(
                             openRelease(
                                 Release(track.albumId, track.album, track.artist, track.artwork)
                             )
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
-                if (track.artistId.isNotBlank() &&
-                    !track.isFile
-                ) {
+                if (track.artistId.isNotBlank() && !track.isFile) {
                     SettingRow(
                         OpenTuneIcons.Person,
                         stringResource(R.string.track_go_artist),
@@ -966,8 +884,7 @@ fun OpenTuneRoot(
                                     type = ReleaseType.ARTIST
                                 )
                             )
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
@@ -978,8 +895,7 @@ fun OpenTuneRoot(
                             stringResource(R.string.track_radio),
                             onClick = {
                                 vm.playTrackRadio(track)
-                                trackMenu =
-                                    null
+                                trackMenu = null
                             }
                         )
                     }
@@ -988,8 +904,7 @@ fun OpenTuneRoot(
                         stringResource(R.string.album_credits),
                         onClick = {
                             vm.showCredits("track", track.id, "${track.title} · ${track.artist}")
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
@@ -1010,30 +925,24 @@ fun OpenTuneRoot(
                                     resources.getString(R.string.track_share_title)
                                 )
                             )
-                            trackMenu =
-                                null
+                            trackMenu = null
                         }
                     )
                 }
                 val stored =
                     state.local.firstOrNull { it.id == track.id } ?: track.takeIf(Track::onDevice)
-                if (stored !=
-                    null
-                ) {
+                if (stored != null) {
                     SettingRow(
                         OpenTuneIcons.Info,
                         stringResource(R.string.track_details),
                         onClick = {
-                            detailsTrack =
-                                stored
+                            detailsTrack = stored
                             trackMenu = null
                         }
                     )
                 }
                 // A file that came with a folder returns at the next scan, so it leaves with its folder. A download or a file that was added by hand can be removed.
-                if (stored != null &&
-                    (!stored.isFile || stored.id !in state.folderFiles)
-                ) {
+                if (stored != null && (!stored.isFile || stored.id !in state.folderFiles)) {
                     SettingRow(
                         OpenTuneIcons.RemoveCircleOutline,
                         stringResource(
@@ -1044,22 +953,18 @@ fun OpenTuneRoot(
                             }
                         ),
                         onClick = {
-                            removeTrack =
-                                stored
+                            removeTrack = stored
                             trackMenu = null
                         }
                     )
                 }
                 // The menu of the full player can stop playback, and the action sits last in the menu, because a swipe on the small player now changes the track.
-                if (nowPlaying &&
-                    track.id == state.playback.track?.id
-                ) {
+                if (nowPlaying && track.id == state.playback.track?.id) {
                     SettingRow(
                         OpenTuneIcons.Close,
                         stringResource(R.string.player_stop),
                         onClick = {
-                            confirmStop =
-                                true
+                            confirmStop = true
                             trackMenu = null
                         }
                     )
@@ -1071,13 +976,9 @@ fun OpenTuneRoot(
         val cancellable = state.downloads.waiting
         // A download may finish while the question is open, and the question then has no subject.
         LaunchedEffect(cancellable) { if (cancellable == 0) cancelAllDownloads = false }
-        if (cancellable >
-            0
-        ) {
+        if (cancellable > 0) {
             AppDialog(
-                onDismissRequest = {
-                    cancelAllDownloads = false
-                },
+                onDismissRequest = { cancelAllDownloads = false },
                 title = {
                     Text(
                         pluralStringResource(
@@ -1091,8 +992,7 @@ fun OpenTuneRoot(
                 confirmButton = {
                     DialogConfirm(destructive = true, onClick = {
                         vm.cancelAllDownloads()
-                        cancelAllDownloads =
-                            false
+                        cancelAllDownloads = false
                     }) { Text(stringResource(R.string.downloads_cancel_all)) }
                 },
                 dismissButton = {
@@ -1125,15 +1025,11 @@ fun OpenTuneRoot(
             },
             text = when (stop) {
                 is OutputStop.BitPerfect -> (
-                    {
-                        Text(stringResource(R.string.bitperfect_failed_text, stop.label))
-                    }
+                    { Text(stringResource(R.string.bitperfect_failed_text, stop.label)) }
                     )
 
                 is OutputStop.BitPerfectUnavailable -> (
-                    {
-                        Text(stringResource(R.string.bitperfect_unavailable_text, stop.label))
-                    }
+                    { Text(stringResource(R.string.bitperfect_unavailable_text, stop.label)) }
                     )
 
                 OutputStop.Unresponsive -> null
@@ -1141,13 +1037,11 @@ fun OpenTuneRoot(
             confirmButton = {
                 DialogConfirm(onClick = {
                     app.outputStopped.value = null
-                    nowPlaying =
-                        false
+                    nowPlaying = false
                     queue = false
                     vm.closeAll()
                     settings = true
-                    settingsPage =
-                        SettingsPage.DebugLog.name
+                    settingsPage = SettingsPage.DebugLog.name
                     downloadQueue = false
                 }) { Text(stringResource(R.string.debug_log_view)) }
             },
@@ -1168,9 +1062,7 @@ fun OpenTuneRoot(
     }
     if (statsInfo) {
         AppDialog(
-            onDismissRequest = {
-                statsInfo = false
-            },
+            onDismissRequest = { statsInfo = false },
             text = { Text(stringResource(R.string.stats_info)) },
             confirmButton = {
                 DialogDismiss(onClick = {
@@ -1182,9 +1074,7 @@ fun OpenTuneRoot(
     state.update?.let { found ->
         AppDialog(
             onDismissRequest = vm::dismissUpdate,
-            title = {
-                Text(stringResource(R.string.update_title))
-            },
+            title = { Text(stringResource(R.string.update_title)) },
             text = { Text(stringResource(R.string.update_text, found.version)) },
             confirmButton = {
                 DialogConfirm(onClick = {
@@ -1204,10 +1094,7 @@ fun OpenTuneRoot(
     }
     detailsTrack?.let { listed ->
         val track = state.current(listed)
-        SourceDetailsSheet(track.quality.orEmpty(), track, vm) {
-            detailsTrack =
-                null
-        }
+        SourceDetailsSheet(track.quality.orEmpty(), track, vm) { detailsTrack = null }
     }
     state.video?.let { video -> VideoPlayerOverlay(video, state.settings.offline, vm::closeVideo) }
     state.credits?.let { credits ->
@@ -1219,8 +1106,7 @@ fun OpenTuneRoot(
     addToPlaylist?.let { track ->
         AddToPlaylistSheet(track, state, vm, onNew = {
             newPlaylistTrack = track
-            addToPlaylist =
-                null
+            addToPlaylist = null
             newPlaylist = true
         }) { addToPlaylist = null }
     }
@@ -1230,8 +1116,7 @@ fun OpenTuneRoot(
                 state.signedIn && !state.settings.offline && newPlaylistTrack?.isFile != true,
             onCreate = { name, home ->
                 vm.createPlaylist(name, home, newPlaylistTrack)
-                newPlaylist =
-                    false
+                newPlaylist = false
                 newPlaylistTrack = null
             },
             onClose = {
@@ -1241,20 +1126,12 @@ fun OpenTuneRoot(
         )
     }
     if (addSongs) {
-        state.detail?.let { release ->
-            AddSongsSheet(release, state, vm) {
-                addSongs =
-                    false
-            }
-        }
+        state.detail?.let { release -> AddSongsSheet(release, state, vm) { addSongs = false } }
     }
     if (editPlaylist) {
         state.detail?.let { release ->
             AppDialog(
-                onDismissRequest = {
-                    editPlaylist =
-                        false
-                },
+                onDismissRequest = { editPlaylist = false },
                 title = { Text(stringResource(R.string.playlist_edit)) },
                 text = {
                     Column {
@@ -1275,8 +1152,7 @@ fun OpenTuneRoot(
                 confirmButton = {
                     DialogConfirm(enabled = playlistTitle.isNotBlank(), onClick = {
                         vm.renamePlaylist(release, playlistTitle)
-                        editPlaylist =
-                            false
+                        editPlaylist = false
                         playlistTitle = ""
                     }) { Text(stringResource(R.string.action_save)) }
                 },
@@ -1291,17 +1167,13 @@ fun OpenTuneRoot(
     if (deletePlaylist) {
         state.detail?.let { release ->
             AppDialog(
-                onDismissRequest = {
-                    deletePlaylist =
-                        false
-                },
+                onDismissRequest = { deletePlaylist = false },
                 title = { Text(stringResource(R.string.playlist_delete_title, release.title)) },
                 text = { Text(stringResource(R.string.playlist_delete_text)) },
                 confirmButton = {
                     DialogConfirm(destructive = true, onClick = {
                         vm.deletePlaylist(release)
-                        deletePlaylist =
-                            false
+                        deletePlaylist = false
                     }) { Text(stringResource(R.string.action_delete)) }
                 },
                 dismissButton = {
@@ -1314,18 +1186,13 @@ fun OpenTuneRoot(
     }
     if (confirmStop) {
         AppDialog(
-            onDismissRequest = {
-                confirmStop = false
-            },
-            title = {
-                Text(stringResource(R.string.player_stop_title))
-            },
+            onDismissRequest = { confirmStop = false },
+            title = { Text(stringResource(R.string.player_stop_title)) },
             text = { Text(stringResource(R.string.player_stop_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.stopPlayback()
-                    nowPlaying =
-                        false
+                    nowPlaying = false
                     confirmStop = false
                 }) { Text(stringResource(R.string.player_stop_confirm)) }
             },
@@ -1338,9 +1205,7 @@ fun OpenTuneRoot(
     }
     removeTrack?.let { track ->
         AppDialog(
-            onDismissRequest = {
-                removeTrack = null
-            },
+            onDismissRequest = { removeTrack = null },
             title = { Text(stringResource(R.string.track_remove_title)) },
             text = {
                 Text(
@@ -1354,8 +1219,7 @@ fun OpenTuneRoot(
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.removeLocal(track)
-                    removeTrack =
-                        null
+                    removeTrack = null
                 }) { Text(stringResource(R.string.action_remove)) }
             },
             dismissButton = {

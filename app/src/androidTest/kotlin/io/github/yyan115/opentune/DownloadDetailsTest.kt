@@ -31,36 +31,30 @@ class DownloadDetailsTest {
             .targetContext.applicationContext as OpenTuneApp
     private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open(
         "night-walk.flac"
-    ).use {
-        it.readBytes()
-    }
+    ).use { it.readBytes() }
 
     private fun textOf(tag: String) = compose.onNodeWithTag(
         tag
-    ).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString {
-        it.text
-    }
+    ).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 
     @Test fun aDownloadShowsItsFileAndItsPlace() {
         val bytes = audio
         app.settings.update { it.copy(downloadFolder = "") }
-        val stored =
-            runBlocking {
-                app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") {
-                    it.write(bytes)
-                }
+        val stored = runBlocking {
+            app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") {
+                it.write(bytes)
             }
+        }
         try {
-            val track =
-                Track(
-                    "2300001",
-                    "Night Walk",
-                    "Artist",
-                    "Album",
-                    durationMs = 30_000,
-                    localUri = stored.uri.toString(),
-                    quality = "FLAC"
-                )
+            val track = Track(
+                "2300001",
+                "Night Walk",
+                "Artist",
+                "Album",
+                durationMs = 30_000,
+                localUri = stored.uri.toString(),
+                quality = "FLAC"
+            )
             compose.setContent {
                 OpenTuneTheme("dark") {
                     SourceDetailsSheet("FLAC · 16-bit · 44.1 kHz", track, null) { }
@@ -85,16 +79,15 @@ class DownloadDetailsTest {
     }
 
     @Test fun aDownloadOfAnEarlierVersionHasNoPlaceToShow() {
-        val track =
-            Track(
-                "2300002",
-                "Old",
-                "Artist",
-                "Album",
-                durationMs = 30_000,
-                localUri = "opentune-offline://2300002",
-                quality = "FLAC"
-            )
+        val track = Track(
+            "2300002",
+            "Old",
+            "Artist",
+            "Album",
+            durationMs = 30_000,
+            localUri = "opentune-offline://2300002",
+            quality = "FLAC"
+        )
         compose.setContent { OpenTuneTheme("dark") { SourceDetailsSheet("FLAC", track, null) { } } }
         compose.waitForIdle()
         compose.onAllNodesWithTag("source-location").assertCountEquals(0)

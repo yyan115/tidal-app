@@ -93,10 +93,9 @@ fun PageScreen(
     val entries by pages.state.collectAsStateWithLifecycle()
     val entry = entries[route.key] ?: PageUi()
     val scope = rememberCoroutineScope()
-    val context =
-        remember(state, vm, pages, scope, onMenu, route.title) {
-            PageContext(state, vm, pages, scope, onMenu, route.title)
-        }
+    val context = remember(state, vm, pages, scope, onMenu, route.title) {
+        PageContext(state, vm, pages, scope, onMenu, route.title)
+    }
     LaunchedEffect(route.key, state.signedIn, state.settings.offline) { pages.load(route) }
     val page = entry.page
     val list = rememberLazyListState()
@@ -104,9 +103,7 @@ fun PageScreen(
         pages.load(route, force = true)
     }, modifier = Modifier.fillMaxSize()) {
         // A mix or a radio is one long list of songs, like a playlist, so its scrollbar names the place of a song in the same way.
-        if (page?.showsEverySong() ==
-            true
-        ) {
+        if (page?.showsEverySong() == true) {
             FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::placeOfSong)
         }
         LazyColumn(
@@ -116,30 +113,23 @@ fun PageScreen(
         ) {
             if (page == null) {
                 item(key = "state") {
-                    if (entry.error !=
-                        null
-                    ) {
+                    if (entry.error != null) {
                         ErrorCard(entry.error) { pages.load(route, force = true) }
                     } else {
                         Box(
                             Modifier.fillMaxWidth().padding(64.dp),
                             contentAlignment = Alignment.Center
-                        ) {
-                            Spinner()
-                        }
+                        ) { Spinner() }
                     }
                 }
             } else {
                 val headerless = page.modules.none {
-                    it is ArtistHeader || it is AlbumHeader ||
-                        it is MixHeader
+                    it is ArtistHeader || it is AlbumHeader || it is MixHeader
                 }
                 if (headerless) {
                     item(key = "title") {
                         Text(
-                            page.title.ifBlank {
-                                route.title
-                            },
+                            page.title.ifBlank { route.title },
                             Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                             style = AppFonts.title(40, 46)
                         )
@@ -150,8 +140,7 @@ fun PageScreen(
                     entry,
                     route.key,
                     context,
-                    viewAll =
-                        headerless && page.modules.size == 1
+                    viewAll = headerless && page.modules.size == 1
                 )
                 if (page.modules.isEmpty()) {
                     item(key = "empty") {
@@ -202,8 +191,7 @@ fun LazyListScope.pageContent(
             is TrackListModule -> trackList(
                 module, entry, routeKey, ctx, key,
                 viewAll || page.showsEverySong(), names, covers = !module.numbered,
-                places =
-                    module.numbered || page.showsEverySong()
+                places = module.numbered || page.showsEverySong()
             )
         }
     }
@@ -233,9 +221,7 @@ private fun LazyListScope.carousel(
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        if (module.dataPath != null &&
-            items.size < module.total
-        ) {
+        if (module.dataPath != null && items.size < module.total) {
             item(key = "$key:more") { LoadMore(routeKey, module, entry, ctx) }
         }
     } else {
@@ -244,9 +230,7 @@ private fun LazyListScope.carousel(
                 val title = names.of(module.title)
                 SectionTitle(
                     title,
-                    module.showMore?.let {
-                        stringResource(R.string.action_view_all)
-                    },
+                    module.showMore?.let { stringResource(R.string.action_view_all) },
                     arrow = true
                 ) { module.showMore?.let { ctx.vm.openPage(PageRoute.path(it, title)) } }
                 LazyRow(
@@ -255,9 +239,7 @@ private fun LazyListScope.carousel(
                 ) {
                     itemsIndexed(items, key = { position, release ->
                         "${release.type}:${release.id}:$position"
-                    }) { _, release ->
-                        PageCard(release) { ctx.vm.open(release) }
-                    }
+                    }) { _, release -> PageCard(release) { ctx.vm.open(release) } }
                 }
             }
         }
@@ -291,17 +273,13 @@ private fun LazyListScope.trackList(
             val title = names.of(module.title)
             SectionTitle(
                 title,
-                if (!viewAll &&
-                    (module.showMore != null)
-                ) {
+                if (!viewAll && (module.showMore != null)) {
                     stringResource(R.string.action_view_all)
                 } else {
                     null
                 },
                 arrow = true
-            ) {
-                module.showMore?.let { ctx.vm.openPage(PageRoute.path(it, title)) }
-            }
+            ) { module.showMore?.let { ctx.vm.openPage(PageRoute.path(it, title)) } }
         }
     }
     val shown = if (viewAll || module.numbered) tracks else tracks.take(PREVIEW_TRACKS)
@@ -311,17 +289,13 @@ private fun LazyListScope.trackList(
         TrackRow(
             track,
             ctx.state.playback.track?.id == track.id,
-            onPlay = {
-                ctx.vm.play(tracks, position, ctx.source)
-            },
+            onPlay = { ctx.vm.play(tracks, position, ctx.source) },
             onMenu = { ctx.onMenu(track) },
             index = if (places) position else null,
             cover = covers
         )
     }
-    if (viewAll &&
-        module.hasMore(tracks.size)
-    ) {
+    if (viewAll && module.hasMore(tracks.size)) {
         item(key = "$key:more") { LoadMore(routeKey, module, entry, ctx) }
     }
 }
@@ -334,10 +308,7 @@ private fun LoadMore(routeKey: String, module: PageModule, entry: PageUi, ctx: P
         ctx.pages.loadMore(routeKey, module)
     }, enabled = !loading, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (loading) {
-            Spinner(
-                Modifier.size(18.dp),
-                strokeWidth = 1.5.dp
-            )
+            Spinner(Modifier.size(18.dp), strokeWidth = 1.5.dp)
         } else {
             Text(stringResource(R.string.action_load_more))
         }
@@ -413,9 +384,7 @@ fun PageCard(
     val width = if (fill) Modifier else Modifier.width(if (video) 220.dp else 152.dp)
     Column(modifier.then(width).opens(accessTo(release, onClick)).padding(4.dp)) {
         Box {
-            if (release.type ==
-                ReleaseType.ARTIST
-            ) {
+            if (release.type == ReleaseType.ARTIST) {
                 Artwork(
                     release.artwork,
                     null,
@@ -427,8 +396,7 @@ fun PageCard(
                     null,
                     Modifier.fillMaxWidth().aspectRatio(
                         if (video) {
-                            16f /
-                                9f
+                            16f / 9f
                         } else {
                             1f
                         }
@@ -483,9 +451,7 @@ fun PageCard(
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (release.type ==
-                    ReleaseType.MIX
-                ) {
+                maxLines = if (release.type == ReleaseType.MIX) {
                     2
                 } else {
                     1
@@ -500,13 +466,9 @@ fun PageCard(
 fun QualityBadges(tags: List<String>, modifier: Modifier = Modifier) {
     val labels = buildList {
         // Dolby Atmos mixes are not badged: TIDAL sends this client their stereo mix.
-        if ("HIRES_LOSSLESS" in
-            tags
-        ) {
+        if ("HIRES_LOSSLESS" in tags) {
             add(stringResource(R.string.badge_hires))
-        } else if (stringResource(R.string.badge_lossless) in
-            tags
-        ) {
+        } else if (stringResource(R.string.badge_lossless) in tags) {
             add(stringResource(R.string.badge_lossless))
         }
     }
@@ -542,12 +504,8 @@ private fun ExpandableText(text: String, source: String, modifier: Modifier = Mo
             maxLines = if (expanded) Int.MAX_VALUE else 4,
             overflow = TextOverflow.Ellipsis
         )
-        if (text.length >
-            220
-        ) {
-            TextButton(onClick = {
-                expanded = !expanded
-            }, contentPadding = PaddingValues(0.dp)) {
+        if (text.length > 220) {
+            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
                 Text(
                     if (expanded) {
                         stringResource(R.string.text_show_less)
@@ -557,9 +515,7 @@ private fun ExpandableText(text: String, source: String, modifier: Modifier = Mo
                 )
             }
         }
-        if (expanded &&
-            source.isNotBlank()
-        ) {
+        if (expanded && source.isNotBlank()) {
             Text(
                 stringResource(R.string.page_source, source),
                 style = MaterialTheme.typography.labelSmall,
@@ -597,9 +553,7 @@ private fun ArtistHeaderRow(
         )
         Text(header.artist.title, Modifier.padding(top = 18.dp), style = AppFonts.title(42, 48))
         TrackListActions(
-            onPlay = {
-                ctx.vm.playArtistTopTracks(header.artist.id)
-            },
+            onPlay = { ctx.vm.playArtistTopTracks(header.artist.id) },
             onShuffle = { ctx.vm.playArtistTopTracks(header.artist.id, shuffle = true) },
             modifier = Modifier.padding(top = 16.dp),
             shuffleLabel = stringResource(R.string.artist_shuffle)
@@ -678,13 +632,7 @@ private fun AlbumHeaderRow(
                 it > 0
             }?.let { pluralStringResource(R.plurals.track_count, it, it) },
             header.durationMs.takeIf { it > 0 }?.let {
-                stringResource(
-                    R.string.album_minutes,
-                    (
-                        it /
-                            60_000
-                        ).coerceAtLeast(1).toInt()
-                )
+                stringResource(R.string.album_minutes, (it / 60_000).coerceAtLeast(1).toInt())
             }
         ).joinToString(" · ")
         if (facts.isNotBlank()) {
@@ -696,9 +644,7 @@ private fun AlbumHeaderRow(
             )
         }
         QualityBadges(header.tags, Modifier.fillMaxWidth().padding(top = 10.dp))
-        TrackListActions(onPlay = {
-            playFromPage(ctx, routeKey, page, false)
-        }, onShuffle = {
+        TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp)) {
             DownloadAllButton(tracks = {
@@ -770,9 +716,7 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        TrackListActions(onPlay = {
-            playFromPage(ctx, routeKey, page, false)
-        }, onShuffle = {
+        TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp))
     }

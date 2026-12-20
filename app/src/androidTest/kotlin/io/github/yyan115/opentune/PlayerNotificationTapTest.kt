@@ -67,9 +67,7 @@ class PlayerNotificationTapTest {
     private fun tapTheSession() = send(sessionActivity())
 
     private fun send(tap: android.app.PendingIntent) {
-        val options = if (android.os.Build.VERSION.SDK_INT >=
-            34
-        ) {
+        val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
             android.app.ActivityOptions.makeBasic()
                 .setPendingIntentBackgroundActivityStartMode(
                     android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
@@ -104,18 +102,16 @@ class PlayerNotificationTapTest {
         val covered = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         private var content: android.view.View? = null
         private val listener = android.view.ViewTreeObserver.OnDrawListener {
-            covered +=
-                playerFills()
+            covered += playerFills()
         }
 
         private fun composed(view: android.view.View): List<android.view.View> =
-            listOfNotNull(view.takeIf { it is RootForTest }) +
-                (
-                    (view as? android.view.ViewGroup)?.let { group ->
-                        (0 until group.childCount).flatMap { composed(group.getChildAt(it)) }
-                    }
-                        ?: emptyList()
-                    )
+            listOfNotNull(view.takeIf { it is RootForTest }) + (
+                (view as? android.view.ViewGroup)?.let { group ->
+                    (0 until group.childCount).flatMap { composed(group.getChildAt(it)) }
+                }
+                    ?: emptyList()
+                )
 
         private fun nodes(node: SemanticsNode): Sequence<SemanticsNode> =
             sequenceOf(node) + node.children.asSequence().flatMap(::nodes)
@@ -124,21 +120,18 @@ class PlayerNotificationTapTest {
             android.view.inspector.WindowInspector.getGlobalWindowViews().flatMap(
                 ::composed
             ).any { view ->
-                view.isShown && view.height > 0 &&
-                    nodes(
-                        (view as RootForTest).semanticsOwner.unmergedRootSemanticsNode
-                    ).any { node ->
-                        node.config.getOrNull(SemanticsProperties.TestTag) == "player-container" &&
-                            node.positionInRoot.y <= 0.5f &&
-                            node.boundsInRoot.height >= view.height - 1
-                    }
+                view.isShown && view.height > 0 && nodes(
+                    (view as RootForTest).semanticsOwner.unmergedRootSemanticsNode
+                ).any { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag) == "player-container" &&
+                        node.positionInRoot.y <= 0.5f && node.boundsInRoot.height >= view.height - 1
+                }
             }
 
         fun start(activity: android.app.Activity) {
-            content =
-                activity.findViewById<android.view.View>(android.R.id.content).also {
-                    it.viewTreeObserver.addOnDrawListener(listener)
-                }
+            content = activity.findViewById<android.view.View>(android.R.id.content).also {
+                it.viewTreeObserver.addOnDrawListener(listener)
+            }
         }
         fun stop() {
             content?.viewTreeObserver?.removeOnDrawListener(listener)
@@ -178,9 +171,7 @@ class PlayerNotificationTapTest {
         compose.runOnUiThread { frames.stop() }
         assertTrue(
             "The frames after the tap, true where the full player filled the screen: ${frames.covered}",
-            frames.covered.all {
-                it
-            }
+            frames.covered.all { it }
         )
     }
 
@@ -197,8 +188,7 @@ class PlayerNotificationTapTest {
                 state: android.os.Bundle?
             ) {
                 if (activity is MainActivity) {
-                    opened =
-                        activity
+                    opened = activity
                     frames.start(activity)
                 }
             }
@@ -223,9 +213,7 @@ class PlayerNotificationTapTest {
             assertTrue("The app was drawn", frames.covered.isNotEmpty())
             assertTrue(
                 "The frames since the start, true where the full player filled the screen: ${frames.covered}",
-                frames.covered.all {
-                    it
-                }
+                frames.covered.all { it }
             )
         } finally {
             application.unregisterActivityLifecycleCallbacks(watcher)

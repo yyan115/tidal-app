@@ -83,9 +83,7 @@ class ScreenStateMechanismTest {
         var key by mutableStateOf("list")
         compose.setContent {
             Stack(key, setOf("list", "other")) {
-                if (it ==
-                    "list"
-                ) {
+                if (it == "list") {
                     Rows()
                 } else {
                     Text("Other")
@@ -105,9 +103,7 @@ class ScreenStateMechanismTest {
         var key by mutableStateOf("list")
         compose.setContent {
             Stack(key, setOf("list", "other")) {
-                if (it ==
-                    "list"
-                ) {
+                if (it == "list") {
                     Rows()
                 } else {
                     Text("Other")

@@ -45,8 +45,7 @@ private object MixerProbe {
 
     fun preferredRate(audio: AudioManager, media: AudioAttributes, device: AudioDeviceInfo): Int? =
         audio.getPreferredMixerAttributes(media, device)?.takeIf {
-            it.mixerBehavior ==
-                AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
         }?.format?.sampleRate
 }
 
@@ -135,17 +134,15 @@ class UsbDacPlaybackTest {
         )
         bitPerfectSong =
             song("usb-dac-16-48.flac", "local:usb-dac-16-48", "Sweep 48", "FLAC · 16-bit · 48 kHz")
-        mixerSong =
-            song(
-                "usb-dac-16-44.flac",
-                "local:usb-dac-16-44",
-                "Sweep 44",
-                "FLAC · 16-bit · 44.1 kHz"
-            )
+        mixerSong = song(
+            "usb-dac-16-44.flac",
+            "local:usb-dac-16-44",
+            "Sweep 44",
+            "FLAC · 16-bit · 44.1 kHz"
+        )
         listOf(bitPerfectSong, mixerSong).forEach(app.library::save)
         compose.waitUntil(10_000) {
-            model.state.value.local.count { it.id.startsWith("local:usb-dac-") } ==
-                2
+            model.state.value.local.count { it.id.startsWith("local:usb-dac-") } == 2
         }
         compose.runOnIdle {
             model.clearQueue()
@@ -176,8 +173,7 @@ class UsbDacPlaybackTest {
 
     private fun playsFor(ms: Long, within: Long = 20_000) {
         compose.waitUntil(within) {
-            model.position.value >= ms ||
-                model.state.value.playback.error != null ||
+            model.position.value >= ms || model.state.value.playback.error != null ||
                 app.outputStopped.value != null
         }
         assertNull(
@@ -221,8 +217,7 @@ class UsbDacPlaybackTest {
         assertTrue(
             lines().joinToString("\n"),
             entries().any {
-                it.text.startsWith("output opened in ") &&
-                    it.text.contains(", mixer, USB ")
+                it.text.startsWith("output opened in ") && it.text.contains(", mixer, USB ")
             }
         )
     }
@@ -259,8 +254,7 @@ class UsbDacPlaybackTest {
         assertTrue(
             "The song never plays through the mixer in place of bit-perfect output",
             entries().none {
-                it.text.contains("from local file") &&
-                    it.text.contains(", mixer, ") &&
+                it.text.contains("from local file") && it.text.contains(", mixer, ") &&
                     it.song?.id == bitPerfectSong.id
             }
         )
@@ -283,9 +277,7 @@ class UsbDacPlaybackTest {
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         // Android closes a clashing output while the app asks, so its line is written before the app hears the answer.
         compose.waitUntil(30_000) {
-            logged("bit-perfect confirmed by Android") +
-                logged(Fault.BIT_PERFECT_REFUSED.text) >=
-                1
+            logged("bit-perfect confirmed by Android") + logged(Fault.BIT_PERFECT_REFUSED.text) >= 1
         }
         val system = systemLog(since)
         val clash = system.lines().filter { it.contains("still active on output") }

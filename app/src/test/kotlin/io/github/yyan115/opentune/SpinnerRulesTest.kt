@@ -7,8 +7,7 @@ import org.junit.Test
 /** A spinner has a name for a screen reader, so a button that shows only a spinner while it works still has one. Every spinner is the one in Components. */
 class SpinnerRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
-        f.extension ==
-            "kt"
+        f.extension == "kt"
     }.orEmpty()
 
     private val raw = sources.filter { it.name != "Components.kt" }.flatMap { file ->

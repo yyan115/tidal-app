@@ -22,10 +22,7 @@ class ScreenCatalogTest {
         for (screen in listOf("DetailScreen", "SearchScreen", "CreditsSheet")) {
             assertTrue(
                 "$screen has a loading state: ${states[screen]}",
-                states[screen].orEmpty().any {
-                    it.contains("load") ||
-                        it.contains("search")
-                }
+                states[screen].orEmpty().any { it.contains("load") || it.contains("search") }
             )
         }
     }

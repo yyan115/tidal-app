@@ -22,9 +22,7 @@ object AppLinks {
     fun applies() = Build.VERSION.SDK_INT >= 31
 
     /** Whether the listener gave this app every address of TIDAL that it can open. */
-    fun allowed(context: Context): Boolean = if (Build.VERSION.SDK_INT >=
-        31
-    ) {
+    fun allowed(context: Context): Boolean = if (Build.VERSION.SDK_INT >= 31) {
         holds(context, context.packageName, all = true)
     } else {
         true
@@ -36,14 +34,12 @@ object AppLinks {
 
     @RequiresApi(31)
     private fun holds(context: Context, packageName: String, all: Boolean): Boolean = runCatching {
-        val state =
-            context.getSystemService(
-                DomainVerificationManager::class.java
-            ).getDomainVerificationUserState(packageName)
-                ?: return false
+        val state = context.getSystemService(
+            DomainVerificationManager::class.java
+        ).getDomainVerificationUserState(packageName)
+            ?: return false
         val held = state.hostToStateMap.filterValues {
-            it ==
-                DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
+            it == DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
                 it == DomainVerificationUserState.DOMAIN_STATE_VERIFIED
         }.keys
         state.isLinkHandlingAllowed &&

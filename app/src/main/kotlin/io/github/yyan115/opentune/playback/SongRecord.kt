@@ -14,8 +14,6 @@ val MediaItem.songRecord: String? get() = requestMetadata.extras?.getString(RECO
 
 fun MediaItem.Builder.setSongRecord(record: String): MediaItem.Builder = setRequestMetadata(
     MediaItem.RequestMetadata.Builder().setExtras(
-        Bundle().apply {
-            putString(RECORD, record)
-        }
+        Bundle().apply { putString(RECORD, record) }
     ).build()
 )

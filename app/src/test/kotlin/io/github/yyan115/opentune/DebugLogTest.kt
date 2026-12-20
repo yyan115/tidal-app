@@ -32,9 +32,7 @@ class DebugLogTest {
         assertTrue("Most of the limit is used, not ${file.length()}", file.length() > 8_000)
         assertEquals(
             "The lines that are kept follow each other",
-            (2_000 - kept.size until 2_000).map {
-                "Line $it"
-            },
+            (2_000 - kept.size until 2_000).map { "Line $it" },
             kept.map { it.text }
         )
     }
@@ -82,9 +80,7 @@ class DebugLogTest {
         listOf(
             "Anna", "Track.flac", "12345678", "abcdef", "anna@example.org", "media/42", "104.18",
             "192.168", "2606:4700", "6812", "4C:87", "SG"
-        ).forEach {
-            assertFalse("$it is in the file: $text", text.contains(it))
-        }
+        ).forEach { assertFalse("$it is in the file: $text", text.contains(it)) }
         assertTrue(text.contains("java.io.IOException"))
         assertTrue(text.contains("at io.github.yyan115.opentune.DebugLogTest"))
         assertEquals("A line for each entry", 6, text.trim().lines().size)
@@ -122,9 +118,7 @@ class DebugLogTest {
                 "song #1: now playing: chosen",
                 "song #3 (local file): now playing: chosen"
             ),
-            hidden.map {
-                it.substring(20)
-            }
+            hidden.map { it.substring(20) }
         )
         assertFalse(hidden.joinToString().contains("Red"))
         val shown = DebugLog.format(entries, names = true).drop(1).joinToString("\n")

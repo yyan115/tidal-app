@@ -25,8 +25,7 @@ import kotlinx.coroutines.withContext
 class DownloadMigration(private val app: OpenTuneApp) {
     /** The downloads that are still kept as segments. */
     fun pending(): List<Track> = app.library.localTracks().filter {
-        it.localUri?.startsWith("opentune-offline:") ==
-            true
+        it.localUri?.startsWith("opentune-offline:") == true
     }
 
     /** Moves one download. A failure leaves the download, its segments and the library as they were. */
@@ -45,9 +44,7 @@ class DownloadMigration(private val app: OpenTuneApp) {
             (app.library.get(track.id) ?: track).copy(localUri = stored.uri.toString())
         )
         app.library.recordDownloadFile(stored.key, track.id)
-        runCatching {
-            app.sources.removeOffline(track.id)
-        }.onFailure {
+        runCatching { app.sources.removeOffline(track.id) }.onFailure {
             app.debugLog.fault(
                 Fault.FILE_DELETE_FAILED,
                 "segments of a moved download",
@@ -104,19 +101,13 @@ class MigrateDownloadsWorker(context: Context, parameters: WorkerParameters) :
             "downloads"
         ).setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(applicationContext.getString(R.string.migrate_title)).setContentText(
-                if (total >
-                    0
-                ) {
+                if (total > 0) {
                     applicationContext.getString(R.string.migrate_text, position, total)
                 } else {
                     null
                 }
             )
-            .setProgress(
-                total,
-                position,
-                total == 0
-            ).setOngoing(
+            .setProgress(total, position, total == 0).setOngoing(
                 true
             ).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS).build()
         return ForegroundInfo(2090, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

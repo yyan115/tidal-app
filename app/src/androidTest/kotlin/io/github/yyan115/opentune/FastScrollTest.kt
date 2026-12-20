@@ -148,10 +148,7 @@ class FastScrollTest {
         compose.waitForIdle()
         assertTrue(
             "The bottom of the thumb is the end of the list",
-            state.layoutInfo.visibleItemsInfo.any {
-                it.index ==
-                    499
-            }
+            state.layoutInfo.visibleItemsInfo.any { it.index == 499 }
         )
         compose.onNodeWithTag("fast-scroll-label").assertDoesNotExist()
     }

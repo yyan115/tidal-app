@@ -42,35 +42,30 @@ class HomeTopTest {
 
     // The page of the listener takes a while, so that Home shows the other parts before it comes.
     private val tidal = FakeTidal().apply {
-        pages =
-            { path, _ -> mapOf("pages/for_you" to forYou, "pages/home" to general)[path] }
-        slow =
-            "pages/for_you" to 4_000L
+        pages = { path, _ -> mapOf("pages/for_you" to forYou, "pages/home" to general)[path] }
+        slow = "pages/for_you" to 4_000L
     }
 
-    private val opened =
-        TestRule { base, description ->
-            object : org.junit.runners.model.Statement() {
-                override fun evaluate() {
-                    app.settings.update {
-                        it.copy(welcomeDone = true, setupPending = false, offline = false)
-                    }
-                    // Nothing has played yet, so that the card comes only with the track that the test plays.
-                    app.library.clearHistory()
-                    // The rows of an earlier start are in the cache, so Home shows them at once, as it does at every start after the first. The cache
-                    // can hold the general page and not the page of the listener, whose rows then come above the general ones.
-                    app.library.clearCache(tidal.userId)
-                    if (description.methodName ==
-                        "homeOpensAtTheFirstRowOfThePageOfTheListener"
-                    ) {
-                        app.library.cache(tidal.userId, "page:${PageRoute.Home.key}", general)
-                    } else {
-                        app.library.cache(tidal.userId, "page:${PageRoute.ForYou.key}", forYou)
-                    }
-                    base.evaluate()
+    private val opened = TestRule { base, description ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                app.settings.update {
+                    it.copy(welcomeDone = true, setupPending = false, offline = false)
                 }
+                // Nothing has played yet, so that the card comes only with the track that the test plays.
+                app.library.clearHistory()
+                // The rows of an earlier start are in the cache, so Home shows them at once, as it does at every start after the first. The cache
+                // can hold the general page and not the page of the listener, whose rows then come above the general ones.
+                app.library.clearCache(tidal.userId)
+                if (description.methodName == "homeOpensAtTheFirstRowOfThePageOfTheListener") {
+                    app.library.cache(tidal.userId, "page:${PageRoute.Home.key}", general)
+                } else {
+                    app.library.cache(tidal.userId, "page:${PageRoute.ForYou.key}", forYou)
+                }
+                base.evaluate()
             }
         }
+    }
     private val screen = createAndroidComposeRule<MainActivity>()
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(
@@ -81,8 +76,7 @@ class HomeTopTest {
     @Test fun homeOpensAtTheCardOfTheLastTrack() {
         // The rows from the cache show, and TIDAL has not answered yet.
         screen.waitUntil(20_000) {
-            pages.state.value[PageRoute.ForYou.key]?.page != null &&
-                tidal.waiting.get() > 0
+            pages.state.value[PageRoute.ForYou.key]?.page != null && tidal.waiting.get() > 0
         }
         screen.waitForIdle()
         // The played tracks are read after the rows show.
@@ -98,8 +92,7 @@ class HomeTopTest {
     @Test fun homeOpensAtTheFirstRowOfThePageOfTheListener() {
         // The general rows from the cache show, and the page of the listener has not come yet.
         screen.waitUntil(20_000) {
-            pages.state.value[PageRoute.Home.key]?.page != null &&
-                tidal.waiting.get() > 0
+            pages.state.value[PageRoute.Home.key]?.page != null && tidal.waiting.get() > 0
         }
         screen.waitForIdle()
         screen.waitUntil(30_000) { pages.state.value[PageRoute.ForYou.key]?.page != null }
@@ -113,9 +106,7 @@ class HomeTopTest {
     private fun assertTrueWithin(message: String, check: () -> Boolean) {
         val end = System.currentTimeMillis() + 5_000
         while (!check()) {
-            if (System.currentTimeMillis() >
-                end
-            ) {
+            if (System.currentTimeMillis() > end) {
                 throw AssertionError(message)
             }
             Thread.sleep(100)

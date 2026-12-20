@@ -82,17 +82,14 @@ class StoppedOutputTest {
         val file = File(app.filesDir, "stopped.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val song =
-            Track(
-                "local:stopped",
-                "Stopped Output",
-                "Output test",
-                localUri = Uri.fromFile(file).toString(),
-                durationMs = 30_000
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        val song = Track(
+            "local:stopped",
+            "Stopped Output",
+            "Output test",
+            localUri = Uri.fromFile(file).toString(),
+            durationMs = 30_000
+        )
         app.library.save(song)
         compose.runOnIdle {
             model.stopPlayback()

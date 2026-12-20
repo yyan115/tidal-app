@@ -6,17 +6,16 @@ import org.junit.Test
 
 class LogCleanerTest {
     @Test fun removesWhatCouldNameTheListener() {
-        val secrets =
-            listOf(
-                "someone@example.org",
-                "Music/My Mix",
-                "secret-folder",
-                "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
-                "9f8e7d6c5b4a39281706f5e4d3c2b1a0f1e2d3c4",
-                "abc123",
-                "sessionid=42",
-                "17000000"
-            )
+        val secrets = listOf(
+            "someone@example.org",
+            "Music/My Mix",
+            "secret-folder",
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+            "9f8e7d6c5b4a39281706f5e4d3c2b1a0f1e2d3c4",
+            "abc123",
+            "sessionid=42",
+            "17000000"
+        )
         val lines = listOf(
             "Sign-in failed for someone@example.org",
             "open failed: /storage/emulated/0/Music/My Mix/song.flac (No such file)",

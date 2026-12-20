@@ -62,8 +62,7 @@ class CustomWindowTest {
         assertTrue(
             "The fields are in order, from left to right",
             boxes.zipWithNext().all { (a, b) ->
-                a.right <=
-                    b.left
+                a.right <= b.left
             }
         )
         tags.forEach { assertTrue("$it shows its digits", digitsAreWhole(it)) }
@@ -76,8 +75,7 @@ class CustomWindowTest {
         assertTrue(
             "The fields are in order, from top to bottom",
             boxes.zipWithNext().all { (a, b) ->
-                a.bottom <=
-                    b.top
+                a.bottom <= b.top
             }
         )
         tags.forEach { assertTrue("$it shows its digits", digitsAreWhole(it)) }

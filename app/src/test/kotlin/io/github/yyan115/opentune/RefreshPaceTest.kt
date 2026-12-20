@@ -24,19 +24,17 @@ class RefreshPaceTest {
                 clock += ms
                 library.value = minOf((clock / everyMs).toInt(), changes)
             }
-            val job =
-                launch {
-                    RefreshPace.follow(library, now = { clock }, wait = {
-                        pass(it)
-                        yield()
-                    }) {
-                        readings +=
-                            clock
-                        val state = library.value
-                        pass(readingMs)
-                        read = state
-                    }
+            val job = launch {
+                RefreshPace.follow(library, now = { clock }, wait = {
+                    pass(it)
+                    yield()
+                }) {
+                    readings += clock
+                    val state = library.value
+                    pass(readingMs)
+                    read = state
                 }
+            }
             // While nothing is read and nothing waits, the time passes by itself until the next change.
             while (read < changes) {
                 val before = clock
@@ -56,11 +54,7 @@ class RefreshPaceTest {
     }
 
     @Test fun theLastChangeIsAlwaysRead() {
-        for (readingMs in listOf(
-            1L,
-            300L,
-            3_000L
-        )) {
+        for (readingMs in listOf(1L, 300L, 3_000L)) {
             assertEquals(40, follow(changes = 40, everyMs = 250, readingMs = readingMs).second)
         }
     }

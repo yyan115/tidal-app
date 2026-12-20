@@ -29,8 +29,7 @@ object DacChoice {
         channelMask: Int,
         songBits: Int
     ): DacFormat? = offered.filter {
-        it.sampleRate == sampleRate && it.channelMask == channelMask &&
-            it.bits >= songBits
+        it.sampleRate == sampleRate && it.channelMask == channelMask && it.bits >= songBits
     }.minByOrNull { it.bits }
 }
 
@@ -43,9 +42,7 @@ object PcmConversion {
     fun floatToInteger(source: ByteBuffer, target: ByteBuffer, samples: Int, bits: Int) {
         repeat(samples) {
             val sample = source.float
-            if (bits ==
-                24
-            ) {
+            if (bits == 24) {
                 putThreeBytes(
                     target,
                     (sample * 8_388_608f).roundToInt().coerceIn(-8_388_608, 8_388_607)
@@ -70,17 +67,10 @@ object PcmConversion {
     }
 
     private fun putThreeBytes(target: ByteBuffer, value: Int) {
-        if (target.order() ==
-            java.nio.ByteOrder.LITTLE_ENDIAN
-        ) {
+        if (target.order() == java.nio.ByteOrder.LITTLE_ENDIAN) {
             target.put(value.toByte())
             target.put((value shr 8).toByte())
-            target.put(
-                (
-                    value shr
-                        16
-                    ).toByte()
-            )
+            target.put((value shr 16).toByte())
         } else {
             target.put((value shr 16).toByte())
             target.put((value shr 8).toByte())
@@ -99,9 +89,7 @@ class StallDetector(private val limitMs: Long = 5_000, private val stepUs: Long 
 
     @Synchronized fun moved(positionUs: Long, now: Long) {
         val last = position
-        if (last == null ||
-            kotlin.math.abs(positionUs - last) >= stepUs
-        ) {
+        if (last == null || kotlin.math.abs(positionUs - last) >= stepUs) {
             position = positionUs
             movedAt = now
         }
@@ -127,9 +115,7 @@ class StallPolicy {
     enum class Action { RESTART, GIVE_UP }
     private var restarted: String? = null
 
-    fun stalled(song: String): Action = if (song ==
-        restarted
-    ) {
+    fun stalled(song: String): Action = if (song == restarted) {
         Action.GIVE_UP
     } else {
         restarted = song

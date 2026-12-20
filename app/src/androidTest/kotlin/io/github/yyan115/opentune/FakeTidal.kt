@@ -82,9 +82,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         private fun asset(name: String) = JSONObject(
             InstrumentationRegistry.getInstrumentation().context.assets.open(
                 "live/$name"
-            ).bufferedReader().use {
-                it.readText()
-            }
+            ).bufferedReader().use { it.readText() }
         )
         val track: JSONObject by lazy {
             asset("favorites.json").getJSONArray("items").getJSONObject(0).getJSONObject("item")
@@ -124,10 +122,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 "data",
                 JSONObject().put("id", id).put(
                     "totalNumberOfItems",
-                    playlists.count {
-                        folderOf[it] ==
-                            id
-                    }
+                    playlists.count { folderOf[it] == id }
                 )
             )
 
@@ -165,19 +160,11 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             }
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()
-            if (url.encodedPath.startsWith(
-                    "/audio/"
-                )
-            ) {
+            if (url.encodedPath.startsWith("/audio/")) {
                 return audioFile(url.encodedPath.removePrefix("/audio/"))
             }
-            if (request.method == "GET" &&
-                path.startsWith("pages/")
-            ) {
-                pages(
-                    path,
-                    url.queryParameter("offset")?.toIntOrNull() ?: 0
-                )?.let {
+            if (request.method == "GET" && path.startsWith("pages/")) {
+                pages(path, url.queryParameter("offset")?.toIntOrNull() ?: 0)?.let {
                     return MockResponse().setBody(it)
                 }
             }
@@ -186,17 +173,11 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
                     manifest != null -> MockResponse().setBody(
                     JSONObject()
-                        .put(
-                            "assetPresentation",
-                            "FULL"
-                        ).put(
+                        .put("assetPresentation", "FULL").put(
                             "audioQuality",
                             "LOSSLESS"
                         ).put("bitDepth", 24).put("sampleRate", 96_000)
-                        .put(
-                            "manifestMimeType",
-                            "application/dash+xml"
-                        ).put(
+                        .put("manifestMimeType", "application/dash+xml").put(
                             "manifest",
                             java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())
                         ).toString()
@@ -218,9 +199,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
                 request.method == "GET" && path.matches(
                     Regex("albums/[0-9]+/tracks")
-                ) -> page(request, albumTracks.size) {
-                    track(albumTracks[it])
-                }
+                ) -> page(request, albumTracks.size) { track(albumTracks[it]) }
 
                 request.method == "GET" && path.matches(
                     Regex("albums/[0-9]+")
@@ -234,19 +213,15 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     JSONObject().put("userId", userId.toInt()).put("countryCode", "US").toString()
                 )
 
-                request.method == "GET" &&
-                    (
-                        path.matches(Regex("(tracks|artists)/[^/]+/radio")) ||
-                            path.matches(Regex("mixes/[^/]+/items")) ||
-                            path.matches(Regex("artists/[^/]+/toptracks"))
-                        ) ->
+                request.method == "GET" && (
+                    path.matches(Regex("(tracks|artists)/[^/]+/radio")) ||
+                        path.matches(Regex("mixes/[^/]+/items")) ||
+                        path.matches(Regex("artists/[^/]+/toptracks"))
+                    ) ->
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
 
                 request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
-                    MockResponse().addHeader(
-                        "ETag",
-                        "\"1\""
-                    ).setBody(
+                    MockResponse().addHeader("ETag", "\"1\"").setBody(
                         JSONObject().put(
                             "uuid",
                             path.substringAfter('/')
@@ -341,10 +316,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     val id = "made-${playlists.size + 1}"
                     playlists.add(0, id)
                     MockResponse().setBody(
-                        JSONObject().put(
-                            "uuid",
-                            id
-                        ).put(
+                        JSONObject().put("uuid", id).put(
                             "title",
                             java.net.URLDecoder.decode(
                                 request.body.readUtf8().substringAfter(
@@ -364,35 +336,25 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 request.method == "GET" && path == base + "favorites/albums" -> page(
                     request,
                     albums.size
-                ) {
-                    JSONObject().put("item", album(albums[it]))
-                }
+                ) { JSONObject().put("item", album(albums[it])) }
 
                 request.method == "GET" && path == base + "favorites/artists" -> page(
                     request,
                     artists.size
-                ) {
-                    JSONObject().put("item", artist(artists[it]))
-                }
+                ) { JSONObject().put("item", artist(artists[it])) }
 
                 request.method == "GET" && path == base + "playlistsAndFavoritePlaylists" -> page(
                     request,
                     playlists.size
-                ) {
-                    playlist(playlists[it])
-                }
+                ) { playlist(playlists[it]) }
 
                 request.method == "GET" && path == "my-collection/playlists/folders" -> {
                     val parent = url.queryParameter("folderId") ?: "root"
                     val entries = JSONArray()
-                    if (parent ==
-                        "root"
-                    ) {
+                    if (parent == "root") {
                         folders.keys.sorted().forEach { entries.put(folderEntry(it)) }
                     }
-                    playlists.filter {
-                        (folderOf[it] ?: "root") == parent
-                    }.forEach {
+                    playlists.filter { (folderOf[it] ?: "root") == parent }.forEach {
                         entries.put(
                             JSONObject().put(
                                 "itemType",
@@ -412,9 +374,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         val bytes = audio[name] ?: return MockResponse().setResponseCode(404)
         val response = MockResponse().setBody(okio.Buffer().write(bytes))
         val left = breaks[name] ?: 0
-        if (left >
-            0
-        ) {
+        if (left > 0) {
             breaks[name] = left - 1
             response.setSocketPolicy(
                 okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY
@@ -435,8 +395,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** The requests among [requests] that load a list of the library page by page. A look for changes asks for one item and is not one of them. */
     fun fullLoads(requests: List<String>) = requests.filter {
-        it.startsWith("GET users/$userId/") &&
-            !probe.containsMatchIn(it) &&
+        it.startsWith("GET users/$userId/") && !probe.containsMatchIn(it) &&
             it.contains("/favorites/")
     }
 
@@ -467,15 +426,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     session = null
                 }
             }
-            val client =
-                TidalClient(
-                    { ClientIdentity("test-client", "test-secret") },
-                    store,
-                    OkHttpClient(),
-                    apiBase = server.url("/v1/").toString(),
-                    authBase = server.url("/oauth/").toString(),
-                    apiBaseV2 = server.url("/v2/").toString()
-                )
+            val client = TidalClient(
+                { ClientIdentity("test-client", "test-secret") },
+                store,
+                OkHttpClient(),
+                apiBase = server.url("/v1/").toString(),
+                authBase = server.url("/oauth/").toString(),
+                apiBaseV2 = server.url("/v2/").toString()
+            )
             app.replaceTidal(client)
             try {
                 base.evaluate()

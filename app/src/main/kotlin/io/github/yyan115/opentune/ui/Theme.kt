@@ -68,22 +68,13 @@ fun themeTypography(fonts: ThemeFonts): Typography {
             fontWeight = weight,
             letterSpacing = tracking
         ),
-        titleMedium = base.titleMedium.copy(
-            fontFamily = body,
-            fontWeight = FontWeight.Medium
-        ),
+        titleMedium = base.titleMedium.copy(fontFamily = body, fontWeight = FontWeight.Medium),
         titleSmall = base.titleSmall.copy(fontFamily = body, fontWeight = FontWeight.Medium),
-        bodyLarge = base.bodyLarge.copy(
-            fontFamily = body
-        ),
+        bodyLarge = base.bodyLarge.copy(fontFamily = body),
         bodyMedium = base.bodyMedium.copy(fontFamily = body),
-        bodySmall = base.bodySmall.copy(
-            fontFamily = body
-        ),
+        bodySmall = base.bodySmall.copy(fontFamily = body),
         labelLarge = base.labelLarge.copy(fontFamily = body),
-        labelMedium = base.labelMedium.copy(
-            fontFamily = body
-        ),
+        labelMedium = base.labelMedium.copy(fontFamily = body),
         labelSmall = base.labelSmall.copy(fontFamily = body)
     )
 }

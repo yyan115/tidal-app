@@ -43,9 +43,7 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     AppDialog(
         onDismissRequest = onClose,
-        title = {
-            Text(stringResource(R.string.scrobble_title))
-        },
+        title = { Text(stringResource(R.string.scrobble_title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -58,10 +56,7 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                 )
                 Row(
                     Modifier.fillMaxWidth()
-                        .toggleable(enabled, role = Role.Switch, onValueChange = {
-                            enabled =
-                                it
-                        }),
+                        .toggleable(enabled, role = Role.Switch, onValueChange = { enabled = it }),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -78,9 +73,7 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                         result = null
                     },
                     Modifier.fillMaxWidth(),
-                    label = {
-                        Text(stringResource(R.string.scrobble_server))
-                    },
+                    label = { Text(stringResource(R.string.scrobble_server)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                 )
@@ -91,32 +84,23 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                         result = null
                     },
                     Modifier.fillMaxWidth(),
-                    label = {
-                        Text(stringResource(R.string.scrobble_token))
-                    },
+                    label = { Text(stringResource(R.string.scrobble_token)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    supportingText = {
-                        Text(stringResource(R.string.scrobble_token_hint))
-                    }
+                    supportingText = { Text(stringResource(R.string.scrobble_token_hint)) }
                 )
                 TextButton(
                     onClick = {
                         checking = true
                         scope.launch {
-                            result =
-                                vm.checkScrobbling(server, token)
+                            result = vm.checkScrobbling(server, token)
                             checking = false
                         }
                     },
-                    enabled =
-                        !checking && token.isNotBlank()
+                    enabled = !checking && token.isNotBlank()
                 ) {
                     if (checking) {
-                        Spinner(
-                            Modifier.size(16.dp),
-                            strokeWidth = 1.5.dp
-                        )
+                        Spinner(Modifier.size(16.dp), strokeWidth = 1.5.dp)
                     } else {
                         Text(stringResource(R.string.scrobble_check))
                     }

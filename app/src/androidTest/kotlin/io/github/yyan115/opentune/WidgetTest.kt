@@ -60,10 +60,9 @@ class WidgetTest {
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
             )
             root.layout(0, 0, width, height)
-            rendered =
-                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-                    root.draw(Canvas(it))
-                }
+            rendered = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+                root.draw(Canvas(it))
+            }
         }
         val folder = requireNotNull(context.getExternalFilesDir("live-screens")).apply { mkdirs() }
         FileOutputStream(File(folder, "widget.png")).use {

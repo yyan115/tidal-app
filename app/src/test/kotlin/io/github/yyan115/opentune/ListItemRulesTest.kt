@@ -10,8 +10,7 @@ import org.junit.Test
  */
 class ListItemRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
-        f.extension ==
-            "kt"
+        f.extension == "kt"
     }.orEmpty()
 
     @Test fun theSourcesAreFound() {

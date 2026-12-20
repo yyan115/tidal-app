@@ -101,19 +101,13 @@ class ListDesignTest {
                 {}
             )
         }
-        val sort =
-            centreX(
-                compose.onNode(
-                    hasContentDescription("Sort by", substring = true)
-                ).fetchSemanticsNode()
-            )
+        val sort = centreX(
+            compose.onNode(hasContentDescription("Sort by", substring = true)).fetchSemanticsNode()
+        )
         val download = bounds("download-all").center.x
-        val menu =
-            centreX(
-                compose.onNodeWithContentDescription(
-                    "Options for Design song 1"
-                ).fetchSemanticsNode()
-            )
+        val menu = centreX(
+            compose.onNodeWithContentDescription("Options for Design song 1").fetchSemanticsNode()
+        )
         assertEquals("The sort button stands above the Download icon", download, sort, 1f)
         assertEquals("The Download icon stands above the menu button of a row", menu, download, 1f)
         val shuffle = bounds("shuffle-all")
@@ -154,19 +148,13 @@ class ListDesignTest {
             )
         }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Design song 1"))
-        val sort =
-            centreX(
-                compose.onNode(
-                    hasContentDescription("Sort by", substring = true)
-                ).fetchSemanticsNode()
-            )
+        val sort = centreX(
+            compose.onNode(hasContentDescription("Sort by", substring = true)).fetchSemanticsNode()
+        )
         val shuffle = bounds("shuffle-all").center.x
-        val menu =
-            centreX(
-                compose.onNodeWithContentDescription(
-                    "Options for Design song 1"
-                ).fetchSemanticsNode()
-            )
+        val menu = centreX(
+            compose.onNodeWithContentDescription("Options for Design song 1").fetchSemanticsNode()
+        )
         assertEquals("The sort button stands above the Shuffle icon", shuffle, sort, 1f)
         assertEquals("The Shuffle icon stands above the menu button of a row", menu, shuffle, 1f)
         compose.onAllNodesWithTag("download-all").assertCountEquals(0)
@@ -190,8 +178,7 @@ class ListDesignTest {
 
     /** The middle of the first line of the text of [node], from the top of the screen. */
     private fun firstLineCentre(node: SemanticsNode): Float = layoutOf(node).let {
-        node.boundsInRoot.top +
-            (it.getLineTop(0) + it.getLineBottom(0)) / 2f
+        node.boundsInRoot.top + (it.getLineTop(0) + it.getLineBottom(0)) / 2f
     }
 
     private fun words(text: String) =
@@ -224,17 +211,16 @@ class ListDesignTest {
 
     private fun player(track: Track): @Composable (MainViewModel) -> Unit = { vm ->
         val scope = rememberCoroutineScope()
-        val state =
-            AppState(
-                settings = Settings(welcomeDone = true),
-                playback = PlaybackState(
-                    queue = listOf(track),
-                    index = 0,
-                    playing = true,
-                    duration = 200_000,
-                    quality = "FLAC · 16-bit · 44.1 kHz"
-                )
+        val state = AppState(
+            settings = Settings(welcomeDone = true),
+            playback = PlaybackState(
+                queue = listOf(track),
+                index = 0,
+                playing = true,
+                duration = 200_000,
+                quality = "FLAC · 16-bit · 44.1 kHz"
             )
+        )
         NowPlayingScreen(state, vm, remember { PlayerSheet(true, scope) }, {}, {}, {}, {})
     }
 
@@ -297,13 +283,7 @@ class ListDesignTest {
     @Test fun aRowWhoseTitleIsCutKeepsItsTagsAndStopsBeforeTheMenuButton() {
         show {
             TrackRow(
-                Track(
-                    "ai3",
-                    longTitle,
-                    "Marked artist",
-                    explicit = true,
-                    ai = true
-                ),
+                Track("ai3", longTitle, "Marked artist", explicit = true, ai = true),
                 onPlay = {
                 },
                 onMenu = {}
@@ -314,11 +294,9 @@ class ListDesignTest {
         assertTheTagStandsBefore(longTitle)
         assertTrue(
             "The title stops before the menu button",
-            words(longTitle).boundsInRoot.right <=
-                compose.onNodeWithContentDescription(
-                    "Options for $longTitle"
-                ).fetchSemanticsNode().boundsInRoot.left +
-                1f
+            words(longTitle).boundsInRoot.right <= compose.onNodeWithContentDescription(
+                "Options for $longTitle"
+            ).fetchSemanticsNode().boundsInRoot.left + 1f
         )
     }
 
@@ -359,12 +337,7 @@ class ListDesignTest {
                 listOf(false, true).forEach { marked ->
                     Box(Modifier.testTag("row-$marked")) {
                         TrackRow(
-                            Track(
-                                "row$marked",
-                                "A song $marked",
-                                "An artist",
-                                ai = marked
-                            ),
+                            Track("row$marked", "A song $marked", "An artist", ai = marked),
                             onPlay = {
                             },
                             onMenu = {}
@@ -426,9 +399,7 @@ class ListDesignTest {
         val tags = compose.onAllNodesWithTag(
             "ai-tag",
             useUnmergedTree = true
-        ).fetchSemanticsNodes().map {
-            it.boundsInRoot
-        }
+        ).fetchSemanticsNodes().map { it.boundsInRoot }
         titles.forEachIndexed { index, title ->
             val words = words(title).boundsInRoot
             assertTrue(

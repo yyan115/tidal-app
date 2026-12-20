@@ -32,14 +32,13 @@ object LiveAccount {
                     if (file.isFile) {
                         try {
                             val json = JSONObject(file.readText())
-                            supplied =
-                                Session(
-                                    json.getString("access_token"),
-                                    json.getString("refresh_token"),
-                                    (json.getDouble("expires_at") * 1000).toLong(),
-                                    json.getString("userId"),
-                                    json.getString("countryCode")
-                                )
+                            supplied = Session(
+                                json.getString("access_token"),
+                                json.getString("refresh_token"),
+                                (json.getDouble("expires_at") * 1000).toLong(),
+                                json.getString("userId"),
+                                json.getString("countryCode")
+                            )
                         } finally {
                             file.delete()
                         }
@@ -119,10 +118,7 @@ class AccountRestore(private val app: OpenTuneApp) {
             val json = JSONObject(journal.readText())
             json.keys().asSequence().associateWith { key ->
                 json.getJSONArray(key).let { array ->
-                    (
-                        0 until
-                            array.length()
-                        ).map(array::getString).toSet()
+                    (0 until array.length()).map(array::getString).toSet()
                 }
             }
         }.getOrNull()
@@ -142,42 +138,36 @@ class AccountRestore(private val app: OpenTuneApp) {
             changes("tracks").let { c ->
                 c.remove.forEach { id ->
                     runCatching { app.tidal.setFavorite(id, false) }.onFailure {
-                        failures +=
-                            "track $id"
+                        failures += "track $id"
                     }
                 }
                 c.add.forEach { id ->
                     runCatching { app.tidal.setFavorite(id, true) }.onFailure {
-                        failures +=
-                            "track $id"
+                        failures += "track $id"
                     }
                 }
             }
             changes("albums").let { c ->
                 c.remove.forEach { id ->
                     runCatching { app.tidal.setAlbumFavorite(id, false) }.onFailure {
-                        failures +=
-                            "album $id"
+                        failures += "album $id"
                     }
                 }
                 c.add.forEach { id ->
                     runCatching { app.tidal.setAlbumFavorite(id, true) }.onFailure {
-                        failures +=
-                            "album $id"
+                        failures += "album $id"
                     }
                 }
             }
             changes("artists").let { c ->
                 c.remove.forEach { id ->
                     runCatching { app.tidal.setArtistFollowed(id, false) }.onFailure {
-                        failures +=
-                            "artist $id"
+                        failures += "artist $id"
                     }
                 }
                 c.add.forEach { id ->
                     runCatching { app.tidal.setArtistFollowed(id, true) }.onFailure {
-                        failures +=
-                            "artist $id"
+                        failures += "artist $id"
                     }
                 }
             }
@@ -185,13 +175,11 @@ class AccountRestore(private val app: OpenTuneApp) {
             changes("playlists").let { c ->
                 c.remove.forEach { id ->
                     runCatching { app.tidal.deletePlaylist(id) }.onFailure {
-                        failures +=
-                            "playlist $id"
+                        failures += "playlist $id"
                     }
                 }
                 if (c.add.isNotEmpty()) {
-                    failures +=
-                        "playlists that were deleted and cannot come back: ${c.add}"
+                    failures += "playlists that were deleted and cannot come back: ${c.add}"
                 }
             }
         }
@@ -207,8 +195,7 @@ class AccountRestore(private val app: OpenTuneApp) {
     companion object {
         fun changes(before: Set<String>, now: Set<String>) = Changes(
             remove = now - before,
-            add =
-                before - now
+            add = before - now
         )
     }
 }

@@ -74,9 +74,7 @@ fun FolderRow(folder: Release, onOpen: () -> Unit, onRename: () -> Unit, onDelet
             )
         }
         Box {
-            IconButton(onClick = {
-                menu = true
-            }) {
+            IconButton(onClick = { menu = true }) {
                 Icon(
                     OpenTuneIcons.MoreVert,
                     stringResource(R.string.folder_options, folder.title),
@@ -87,15 +85,13 @@ fun FolderRow(folder: Release, onOpen: () -> Unit, onRename: () -> Unit, onDelet
                 DropdownMenuItem(text = {
                     Text(stringResource(R.string.action_rename))
                 }, onClick = {
-                    menu =
-                        false
+                    menu = false
                     onRename()
                 })
                 DropdownMenuItem(text = {
                     Text(stringResource(R.string.folder_delete))
                 }, onClick = {
-                    menu =
-                        false
+                    menu = false
                     onDelete()
                 })
             }
@@ -121,9 +117,7 @@ fun PlaylistRow(playlist: Release, canMove: Boolean, onMove: () -> Unit, onOpen:
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             Text(
-                playlist.artist.ifBlank {
-                    playlist.subtitle
-                },
+                playlist.artist.ifBlank { playlist.subtitle },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -160,8 +154,7 @@ fun NameDialog(
         title = { Text(title) },
         text = {
             OutlinedTextField(name, {
-                name =
-                    it
+                name = it
             }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true)
         },
         confirmButton = {
@@ -191,9 +184,7 @@ fun MoveToFolderDialog(
                 onPick(TidalClient.ROOT_FOLDER)
                 onClose()
             }) { Text(stringResource(R.string.folder_top_level)) }
-            folders.filter {
-                it.type == ReleaseType.FOLDER
-            }.forEach { folder ->
+            folders.filter { it.type == ReleaseType.FOLDER }.forEach { folder ->
                 TextButton(onClick = {
                     onPick(folder.id)
                     onClose()

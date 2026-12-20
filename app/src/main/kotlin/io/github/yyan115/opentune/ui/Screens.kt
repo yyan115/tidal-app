@@ -135,9 +135,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         R.string.label_artists,
         R.string.label_playlists,
         R.string.label_videos
-    ).map {
-        stringResource(it)
-    }
+    ).map { stringResource(it) }
     val context = PageContext(state, vm, pages, scope, onMenu, searchLabel)
     val online = state.signedIn && !state.settings.offline
     LaunchedEffect(online) { if (online) pages.load(PageRoute.Explore) }
@@ -155,9 +153,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     val songs = (local + if (state.settings.offline) emptyList() else result.tracks).distinctBy(
         Track::id
     )
-    val open: (
-        Release
-    ) -> Unit = { release ->
+    val open: (Release) -> Unit = { release ->
         vm.rememberSearch(query)
         keyboard?.hide()
         vm.open(release)
@@ -178,9 +174,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     }
                 },
                 singleLine = true, shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Search
-                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     keyboard?.hide()
                     vm.rememberSearch(query)
@@ -201,15 +195,11 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         Modifier.padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        state.recentSearches.forEach { LinkPill(it) { vm.search(it) } }
-                    }
+                    ) { state.recentSearches.forEach { LinkPill(it) { vm.search(it) } } }
                 }
             }
             val explore = entries[PageRoute.Explore.key]?.page
-            if (online &&
-                explore != null
-            ) {
+            if (online && explore != null) {
                 pageContent(
                     explore,
                     entries.getValue(PageRoute.Explore.key),
@@ -223,9 +213,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         OpenTuneIcons.Search,
                         stringResource(R.string.search_empty_title),
                         stringResource(
-                            if (state.signedIn &&
-                                !state.settings.offline
-                            ) {
+                            if (state.signedIn && !state.settings.offline) {
                                 R.string.search_prompt_tidal
                             } else {
                                 R.string.search_prompt_local
@@ -243,10 +231,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(tabTitles) { index, label ->
-                        FilterTab(filter == index, {
-                            filter =
-                                index
-                        }, label)
+                        FilterTab(filter == index, { filter = index }, label)
                     }
                 }
             }
@@ -256,9 +241,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                 }
             }
             state.searchError?.let { error -> item { ErrorCard(error, vm::retrySearch) } }
-            val play: (
-                Track
-            ) -> Unit = { track ->
+            val play: (Track) -> Unit = { track ->
                 keyboard?.hide()
                 vm.rememberSearch(query)
                 vm.play(songs, songs.indexOf(track), searchLabel)
@@ -289,26 +272,19 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         item {
                             SectionTitle(
                                 tabTitles[1],
-                                if (songs.size >
-                                    5
-                                ) {
+                                if (songs.size > 5) {
                                     stringResource(R.string.action_view_all)
                                 } else {
                                     null
                                 },
                                 arrow = true
-                            ) {
-                                filter =
-                                    1
-                            }
+                            ) { filter = 1 }
                         }
                         items(songs.take(5), key = { "top:${it.id}" }) { track ->
                             TrackRow(
                                 track,
                                 state.playback.track?.id == track.id,
-                                onPlay = {
-                                    play(track)
-                                },
+                                onPlay = { play(track) },
                                 onMenu = { onMenu(track) }
                             )
                         }
@@ -329,10 +305,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                                         title,
                                         stringResource(R.string.action_view_all),
                                         arrow = true
-                                    ) {
-                                        filter =
-                                            position + 2
-                                    }
+                                    ) { filter = position + 2 }
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 20.dp),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -346,9 +319,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         }
                     }
                     if (songs.isEmpty() && result.albums.isEmpty() && result.artists.isEmpty() &&
-                        result.playlists.isEmpty() &&
-                        result.videos.isEmpty() &&
-                        !state.searching &&
+                        result.playlists.isEmpty() && result.videos.isEmpty() && !state.searching &&
                         state.searchError == null
                     ) {
                         item {
@@ -376,15 +347,11 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         TrackRow(
                             track,
                             state.playback.track?.id == track.id,
-                            onPlay = {
-                                play(track)
-                            },
+                            onPlay = { play(track) },
                             onMenu = { onMenu(track) }
                         )
                     }
-                    if (songs.isEmpty() && !state.searching &&
-                        state.searchError == null
-                    ) {
+                    if (songs.isEmpty() && !state.searching && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -419,9 +386,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     items(releases, key = {
                         "${it.type}:${it.id}"
                     }) { release -> ReleaseRow(release) { open(release) } }
-                    if (releases.isEmpty() && !state.searching &&
-                        state.searchError == null
-                    ) {
+                    if (releases.isEmpty() && !state.searching && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -458,9 +423,7 @@ fun ReleaseRow(release: Release, onClick: () -> Unit) {
             release.artwork,
             null,
             Modifier.size(60.dp).then(
-                if (release.type ==
-                    ReleaseType.ARTIST
-                ) {
+                if (release.type == ReleaseType.ARTIST) {
                     Modifier.clip(androidx.compose.foundation.shape.CircleShape)
                 } else {
                     Modifier
@@ -476,9 +439,7 @@ fun ReleaseRow(release: Release, onClick: () -> Unit) {
                 maxLines = 2
             )
             Text(
-                release.artist.ifBlank {
-                    release.subtitle
-                },
+                release.artist.ifBlank { release.subtitle },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -500,9 +461,7 @@ private fun LazyListScope.releaseGrid(
             row.forEach { release ->
                 Column(
                     Modifier.weight(1f).opens(
-                        accessTo(release) {
-                            onOpen(release)
-                        }
+                        accessTo(release) { onOpen(release) }
                     ).padding(bottom = 6.dp)
                 ) {
                     Artwork(release.artwork, null, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -515,9 +474,7 @@ private fun LazyListScope.releaseGrid(
                         maxLines = 2
                     )
                     Text(
-                        release.artist.ifBlank {
-                            release.subtitle
-                        },
+                        release.artist.ifBlank { release.subtitle },
                         Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -571,19 +528,14 @@ fun LibraryScreen(
         R.string.label_artists,
         R.string.label_playlists,
         R.string.library_mixes
-    ).map {
-        stringResource(it)
-    }
+    ).map { stringResource(it) }
     // The player names the list that plays. The tab is named like the tabs beside it.
     val savedTracks = stringResource(R.string.library_saved_tracks)
     val mixes = remember { PageRoute.path("pages/my_collection_my_mixes") }
     val scope = rememberCoroutineScope()
     val context = PageContext(state, vm, pages, scope, onMenu, libraryTabs[4])
     LaunchedEffect(filter, state.signedIn, state.settings.offline) {
-        if (filter == 4 &&
-            state.signedIn &&
-            !state.settings.offline
-        ) {
+        if (filter == 4 && state.signedIn && !state.settings.offline) {
             pages.load(mixes)
         }
     }
@@ -597,15 +549,12 @@ fun LibraryScreen(
     var deleting by remember { mutableStateOf<Release?>(null) }
     var moving by remember { mutableStateOf<Release?>(null) }
     LaunchedEffect(filter, openFolder?.first, state.signedIn) {
-        if (filter == 3 &&
-            state.signedIn
-        ) {
+        if (filter == 3 && state.signedIn) {
             vm.loadFolder(openFolder?.first ?: TidalClient.ROOT_FOLDER)
         }
     }
     androidx.activity.compose.BackHandler(enabled = filter == 3 && openFolder != null) {
-        folderStack =
-            folderStack.dropLast(1)
+        folderStack = folderStack.dropLast(1)
     }
     if (newFolder) {
         NameDialog(
@@ -613,47 +562,31 @@ fun LibraryScreen(
             "",
             stringResource(R.string.action_create),
             vm::createFolder
-        ) {
-            newFolder =
-                false
-        }
+        ) { newFolder = false }
     }
     renaming?.let { folder ->
         NameDialog(
             stringResource(R.string.folder_rename),
             folder.title,
             stringResource(R.string.action_save),
-            {
-                vm.renameFolder(folder, it)
-            }
-        ) {
-            renaming =
-                null
-        }
+            { vm.renameFolder(folder, it) }
+        ) { renaming = null }
     }
     moving?.let { playlist ->
         MoveToFolderDialog(playlist, state.folders[TidalClient.ROOT_FOLDER].orEmpty(), {
             vm.moveToFolder(playlist, it)
-        }) {
-            moving =
-                null
-        }
+        }) { moving = null }
     }
     deleting?.let { folder ->
         AppDialog(
-            onDismissRequest = {
-                deleting = null
-            },
+            onDismissRequest = { deleting = null },
             title = { Text(stringResource(R.string.folder_delete_title, folder.title)) },
             text = { Text(stringResource(R.string.folder_delete_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.deleteFolder(folder)
-                    deleting =
-                        null
-                    if (openFolder?.first ==
-                        folder.id
-                    ) {
+                    deleting = null
+                    if (openFolder?.first == folder.id) {
                         folderStack = emptyList()
                     }
                 }) { Text(stringResource(R.string.action_delete)) }
@@ -673,9 +606,7 @@ fun LibraryScreen(
         LibrarySort.Title -> sortedBy { title(it).lowercase() }
 
         LibrarySort.Artist -> sortedWith(
-            compareBy({
-                artist(it).lowercase()
-            }, { title(it).lowercase() })
+            compareBy({ artist(it).lowercase() }, { title(it).lowercase() })
         )
     }
     // A pull down refreshes the library, as it does on Home. The same sync runs when the app starts and when the network returns.
@@ -694,14 +625,13 @@ fun LibraryScreen(
     val albumsById = remember(state.albums) { state.albums.associateBy(Release::id) }
     val titlesByKey =
         remember(state.artists, state.playlists, state.localPlaylists, state.folders) {
-            state.artists.associate { "artist:${it.id}" to it.title } +
-                (
-                    state.playlists + state.folders.values.flatten() +
-                        state.localPlaylists.map(::deviceRelease)
-                    ).associate {
-                    "${it.type}:${it.id}" to
-                        it.title
-                }
+            state.artists.associate { "artist:${it.id}" to it.title } + (
+                state.playlists + state.folders.values.flatten() +
+                    state.localPlaylists.map(::deviceRelease)
+                ).associate {
+                "${it.type}:${it.id}" to
+                    it.title
+            }
         }
     fun partOf(key: Any): String? = when (filter) {
         0 -> savedById[key]?.let { track ->
@@ -728,13 +658,12 @@ fun LibraryScreen(
         isRefreshing = state.syncing,
         onRefresh = refresh,
         modifier = Modifier.fillMaxSize().semantics {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(refreshLabel) {
-                        refresh()
-                        true
-                    }
-                )
+            customActions = listOf(
+                CustomAccessibilityAction(refreshLabel) {
+                    refresh()
+                    true
+                }
+            )
         }
     ) {
         FastScroller(list, Modifier.align(Alignment.TopEnd).zIndex(1f), ::partOf)
@@ -771,23 +700,17 @@ fun LibraryScreen(
                     ) {
                         OutlinedTextField(
                             text,
-                            {
-                                text = it
-                            },
+                            { text = it },
                             Modifier.weight(1f),
                             singleLine = true,
-                            placeholder = {
-                                Text(stringResource(R.string.library_filter))
-                            },
+                            placeholder = { Text(stringResource(R.string.library_filter)) },
                             leadingIcon = {
                                 Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp))
                             },
                             shape = MaterialTheme.shapes.large,
                             trailingIcon = {
                                 if (text.isNotEmpty()) {
-                                    IconButton(onClick = {
-                                        text = ""
-                                    }) {
+                                    IconButton(onClick = { text = "" }) {
                                         Icon(
                                             OpenTuneIcons.Close,
                                             stringResource(R.string.library_filter_clear),
@@ -799,9 +722,7 @@ fun LibraryScreen(
                         )
                         if (filter != 2) {
                             Box {
-                                IconButton(onClick = {
-                                    sortMenu = true
-                                }) {
+                                IconButton(onClick = { sortMenu = true }) {
                                     Icon(
                                         OpenTuneIcons.Sort,
                                         stringResource(
@@ -813,18 +734,13 @@ fun LibraryScreen(
                                 DropdownMenu(sortMenu, { sortMenu = false }) {
                                     LibrarySort.entries.forEach { option ->
                                         DropdownMenuItem(
-                                            text = {
-                                                Text(stringResource(option.label))
-                                            },
+                                            text = { Text(stringResource(option.label)) },
                                             onClick = {
-                                                sort =
-                                                    option
+                                                sort = option
                                                 sortMenu = false
                                             },
                                             trailingIcon = {
-                                                if (sort ==
-                                                    option
-                                                ) {
+                                                if (sort == option) {
                                                     Icon(
                                                         OpenTuneIcons.Check,
                                                         null,
@@ -855,13 +771,9 @@ fun LibraryScreen(
                         TrackListTitle(tracks.size, onShuffle = {
                             vm.playTracks(tracks, shuffle = true, source = savedTracks)
                         }) {
-                            if (state.signedIn &&
-                                !state.settings.offline
-                            ) {
+                            if (state.signedIn && !state.settings.offline) {
                                 DownloadAllButton(
-                                    tracks = {
-                                        tracks
-                                    },
+                                    tracks = { tracks },
                                     onDownload = vm::downloadAll,
                                     onTitle = true,
                                     enabled = io.github.yyan115.opentune.data.BulkDownload.pending(
@@ -876,15 +788,11 @@ fun LibraryScreen(
                         TrackRow(
                             track,
                             state.playback.track?.id == track.id,
-                            {
-                                vm.play(tracks, tracks.indexOf(track), savedTracks)
-                            },
+                            { vm.play(tracks, tracks.indexOf(track), savedTracks) },
                             { onMenu(track) }
                         )
                     }
-                    if (tracks.isEmpty() &&
-                        !state.syncing
-                    ) {
+                    if (tracks.isEmpty() && !state.syncing) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.FavoriteBorder,
@@ -898,9 +806,7 @@ fun LibraryScreen(
                                 } else {
                                     stringResource(R.string.library_try_filter)
                                 },
-                                if (state.signedIn ||
-                                    text.isNotBlank()
-                                ) {
+                                if (state.signedIn || text.isNotBlank()) {
                                     null
                                 } else {
                                     stringResource(R.string.action_connect_tidal)
@@ -916,9 +822,7 @@ fun LibraryScreen(
                         matches(it.title, it.artist)
                     }.ordered({ it.title }, { it.artist })
                     releaseGrid(albums, columns, vm::open)
-                    if (albums.isEmpty() &&
-                        !state.syncing
-                    ) {
+                    if (albums.isEmpty() && !state.syncing) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.Album,
@@ -932,9 +836,7 @@ fun LibraryScreen(
                                 } else {
                                     stringResource(R.string.library_try_filter)
                                 },
-                                if (!state.signedIn &&
-                                    text.isBlank()
-                                ) {
+                                if (!state.signedIn && text.isBlank()) {
                                     stringResource(R.string.action_connect_tidal)
                                 } else {
                                     null
@@ -950,9 +852,7 @@ fun LibraryScreen(
                         matches(it.title)
                     }.sortedBy { it.title.lowercase() }
                     items(artists, key = { "artist:${it.id}" }) { ReleaseRow(it) { vm.open(it) } }
-                    if (artists.isEmpty() &&
-                        !state.syncing
-                    ) {
+                    if (artists.isEmpty() && !state.syncing) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.Person,
@@ -966,9 +866,7 @@ fun LibraryScreen(
                                 } else {
                                     stringResource(R.string.library_try_filter)
                                 },
-                                if (!state.signedIn &&
-                                    text.isBlank()
-                                ) {
+                                if (!state.signedIn && text.isBlank()) {
                                     stringResource(R.string.action_connect_tidal)
                                 } else {
                                     null
@@ -981,24 +879,18 @@ fun LibraryScreen(
 
                 3 -> {
                     val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
-                    val listing =
-                        state.folders[folderId]
-                            ?: if (openFolder == null) state.playlists else emptyList()
+                    val listing = state.folders[folderId]
+                        ?: if (openFolder == null) state.playlists else emptyList()
                     // Playlists made on the device sit among the playlists of the account, in one list. They carry the Local mark.
                     val listed = (
-                        listing +
-                            if (openFolder ==
-                                null
-                            ) {
-                                state.localPlaylists.map(::deviceRelease)
-                            } else {
-                                emptyList()
-                            }
+                        listing + if (openFolder == null) {
+                            state.localPlaylists.map(::deviceRelease)
+                        } else {
+                            emptyList()
+                        }
                         )
                         .sortedWith(
-                            compareBy({
-                                it.type != ReleaseType.FOLDER
-                            }, { it.title.lowercase() })
+                            compareBy({ it.type != ReleaseType.FOLDER }, { it.title.lowercase() })
                         )
                     item(key = "playlist-actions") {
                         Row(
@@ -1017,9 +909,7 @@ fun LibraryScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (online &&
-                                openFolder == null
-                            ) {
+                            if (online && openFolder == null) {
                                 TuneOutlinedButton(onClick = {
                                     newFolder = true
                                 }, modifier = Modifier.weight(1f)) {
@@ -1052,12 +942,8 @@ fun LibraryScreen(
                     items(listed, key = { "${it.type}:${it.id}" }) { entry ->
                         when {
                             entry.type == ReleaseType.FOLDER -> FolderRow(entry, onOpen = {
-                                folderStack =
-                                    folderStack + (entry.id to entry.title)
-                            }, onRename = { renaming = entry }, onDelete = {
-                                deleting =
-                                    entry
-                            })
+                                folderStack = folderStack + (entry.id to entry.title)
+                            }, onRename = { renaming = entry }, onDelete = { deleting = entry })
 
                             entry.isDevicePlaylist -> PlaylistListRow(entry) { vm.open(entry) }
 
@@ -1068,9 +954,7 @@ fun LibraryScreen(
                     }
                     if (listed.isEmpty()) {
                         item(key = "playlists-empty") {
-                            if (openFolder !=
-                                null
-                            ) {
+                            if (openFolder != null) {
                                 Text(
                                     stringResource(R.string.folder_empty),
                                     Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
@@ -1171,9 +1055,7 @@ fun DetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val size = if (largeText) 120.dp else 248.dp
-                    if (release.isDevicePlaylist &&
-                        release.artwork == null
-                    ) {
+                    if (release.isDevicePlaylist && release.artwork == null) {
                         Surface(
                             Modifier.size(size),
                             shape = MaterialTheme.shapes.small,
@@ -1222,9 +1104,7 @@ fun DetailScreen(
                         )
                     }
                     TrackListActions(
-                        onPlay = {
-                            vm.play(state.detailTracks, 0, release.title)
-                        },
+                        onPlay = { vm.play(state.detailTracks, 0, release.title) },
                         onShuffle = {
                             vm.playTracks(
                                 state.detailTracks,
@@ -1259,9 +1139,7 @@ fun DetailScreen(
                 }
             }
             if (state.detailLoading) {
-                item {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp))
-                }
+                item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp)) }
             }
             state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
             // Every row has its place in the list. The songs of a playlist or a mix come from many albums, so each shows its cover as well.
@@ -1272,17 +1150,13 @@ fun DetailScreen(
                 TrackRow(
                     track,
                     state.playback.track?.id == track.id,
-                    {
-                        vm.play(state.detailTracks, index, release.title)
-                    },
+                    { vm.play(state.detailTracks, index, release.title) },
                     { onMenu(track, index) },
                     index,
                     cover = covers
                 )
             }
-            if (!state.detailLoading && state.detailTracks.isEmpty() &&
-                state.error == null
-            ) {
+            if (!state.detailLoading && state.detailTracks.isEmpty() && state.error == null) {
                 item {
                     EmptyState(
                         OpenTuneIcons.PlaylistPlay,
@@ -1292,9 +1166,7 @@ fun DetailScreen(
                 }
             }
             if (state.detailAlbums.isNotEmpty()) {
-                item {
-                    SectionTitle(stringResource(R.string.label_albums))
-                }
+                item { SectionTitle(stringResource(R.string.label_albums)) }
             }
             items(state.detailAlbums, key = Release::id) { ReleaseRow(it) { vm.open(it) } }
         }
@@ -1306,9 +1178,7 @@ fun DetailScreen(
 fun startLogin(context: android.content.Context, vm: MainViewModel) {
     try {
         val pending = vm.beginBrowserLogin()
-        CustomTabsIntent.Builder().setShowTitle(
-            true
-        ).setShareState(
+        CustomTabsIntent.Builder().setShowTitle(true).setShareState(
             CustomTabsIntent.SHARE_STATE_OFF
         ).build().launchUrl(context, Uri.parse(pending.authorizationUrl))
     } catch (error: Exception) {
@@ -1348,19 +1218,13 @@ fun SettingsScreen(
     var blockedByBitPerfect by remember { mutableStateOf<ChangesAudio?>(null) }
     val backup = androidx.activity.compose.rememberLauncherForActivityResult(
         CreateDocumentAtRoot("application/json")
-    ) { uri ->
-        uri?.let(vm::exportBackup)
-    }
+    ) { uri -> uri?.let(vm::exportBackup) }
     val restore = androidx.activity.compose.rememberLauncherForActivityResult(
         OpenDocumentAtRoot()
-    ) { uri ->
-        uri?.let(vm::importBackup)
-    }
+    ) { uri -> uri?.let(vm::importBackup) }
     val downloadFolder = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        uri?.let(vm::setDownloadFolder)
-    }
+    ) { uri -> uri?.let(vm::setDownloadFolder) }
     val settings = state.settings
     LazyColumn(
         Modifier.fillMaxSize().testTag("settings-list"),
@@ -1397,10 +1261,7 @@ fun SettingsScreen(
                     OpenTuneIcons.Wifi,
                     stringResource(R.string.settings_quality_wifi),
                     stringResource(settings.quality.labelRes()),
-                    {
-                        quality =
-                            true
-                    }
+                    { quality = true }
                 )
             }
             item {
@@ -1408,10 +1269,7 @@ fun SettingsScreen(
                     OpenTuneIcons.SignalCellularAlt,
                     stringResource(R.string.settings_quality_mobile),
                     stringResource(settings.mobileQuality.labelRes()),
-                    {
-                        mobile =
-                            true
-                    }
+                    { mobile = true }
                 )
             }
             item {
@@ -1419,9 +1277,7 @@ fun SettingsScreen(
                     OpenTuneIcons.Radio,
                     stringResource(R.string.settings_autoplay),
                     settings.autoplay,
-                    { value ->
-                        vm.settings { it.copy(autoplay = value) }
-                    },
+                    { value -> vm.settings { it.copy(autoplay = value) } },
                     stringResource(R.string.settings_autoplay_text)
                 )
             }
@@ -1430,9 +1286,7 @@ fun SettingsScreen(
                     OpenTuneIcons.AiTag,
                     stringResource(R.string.settings_allow_ai),
                     settings.allowAiContent,
-                    { value ->
-                        vm.settings { it.copy(allowAiContent = value) }
-                    }
+                    { value -> vm.settings { it.copy(allowAiContent = value) } }
                 )
             }
             item {
@@ -1448,8 +1302,7 @@ fun SettingsScreen(
                     ),
                     {
                         if (settings.usesBitPerfect()) {
-                            blockedByBitPerfect =
-                                ChangesAudio.NORMALIZATION
+                            blockedByBitPerfect = ChangesAudio.NORMALIZATION
                         } else {
                             normalization = true
                         }
@@ -1466,9 +1319,7 @@ fun SettingsScreen(
                     OpenTuneIcons.CloudOff,
                     stringResource(R.string.status_offline),
                     settings.offline,
-                    { value ->
-                        vm.settings { it.copy(offline = value) }
-                    }
+                    { value -> vm.settings { it.copy(offline = value) } }
                 )
             }
             item {
@@ -1480,9 +1331,7 @@ fun SettingsScreen(
                         if (value) {
                             mobileDataWarning = true
                         } else {
-                            vm.settings {
-                                it.copy(downloadOnWifi = true)
-                            }
+                            vm.settings { it.copy(downloadOnWifi = true) }
                         }
                     }
                 )
@@ -1508,17 +1357,13 @@ fun SettingsScreen(
                 OpenTuneIcons.Contrast,
                 stringResource(R.string.settings_theme),
                 stringResource(
-                    if (settings.theme ==
-                        SYSTEM_THEME
-                    ) {
+                    if (settings.theme == SYSTEM_THEME) {
                         R.string.theme_system
                     } else {
                         themeFor(settings.theme, false).nameRes
                     }
                 ),
-                {
-                    onOpenPage(SettingsPage.Appearance)
-                },
+                { onOpenPage(SettingsPage.Appearance) },
                 trailing = { Icon(OpenTuneIcons.ChevronRight, null) }
             )
         }
@@ -1528,9 +1373,7 @@ fun SettingsScreen(
                     OpenTuneIcons.Lock,
                     stringResource(R.string.setup_title),
                     stringResource(R.string.settings_permissions_text),
-                    onClick = {
-                        onOpenPage(SettingsPage.Permissions)
-                    },
+                    onClick = { onOpenPage(SettingsPage.Permissions) },
                     trailing = { Icon(OpenTuneIcons.ChevronRight, null) }
                 )
             }
@@ -1540,9 +1383,7 @@ fun SettingsScreen(
                 OpenTuneIcons.Refresh,
                 stringResource(R.string.settings_updates),
                 settings.checkUpdates,
-                { value ->
-                    vm.settings { it.copy(checkUpdates = value) }
-                },
+                { value -> vm.settings { it.copy(checkUpdates = value) } },
                 stringResource(R.string.settings_updates_text)
             )
         }
@@ -1557,9 +1398,7 @@ fun SettingsScreen(
                 OpenTuneIcons.SaveAlt,
                 stringResource(R.string.settings_backup),
                 stringResource(R.string.settings_backup_text),
-                {
-                    backup.launch("opentune-backup.json")
-                }
+                { backup.launch("opentune-backup.json") }
             )
         }
         item {
@@ -1572,10 +1411,7 @@ fun SettingsScreen(
                 OpenTuneIcons.RemoveCircleOutline,
                 stringResource(R.string.settings_clear_history),
                 stringResource(R.string.settings_clear_history_text),
-                {
-                    clearHistory =
-                        true
-                }
+                { clearHistory = true }
             )
         }
         item { SectionTitle(stringResource(R.string.settings_experimental)) }
@@ -1596,9 +1432,7 @@ fun SettingsScreen(
                 } else {
                     repeatWindowText(settings.avoidRepeatMinutes)
                 },
-                {
-                    onOpenPage(SettingsPage.Repeats)
-                },
+                { onOpenPage(SettingsPage.Repeats) },
                 trailing = { Icon(OpenTuneIcons.ChevronRight, null) }
             )
         }
@@ -1613,8 +1447,7 @@ fun SettingsScreen(
                     if (settings.usesBitPerfect()) {
                         blockedByBitPerfect = ChangesAudio.EQUALIZER
                     } else {
-                        equalizer =
-                            true
+                        equalizer = true
                     }
                 },
                 unavailable = if (settings.usesBitPerfect()) {
@@ -1636,39 +1469,28 @@ fun SettingsScreen(
                 } else {
                     stringResource(R.string.settings_off)
                 },
-                {
-                    scrobbling =
-                        true
-                }
+                { scrobbling = true }
             )
         }
-        if (android.os.Build.VERSION.SDK_INT >=
-            VISUALIZER_API
-        ) {
+        if (android.os.Build.VERSION.SDK_INT >= VISUALIZER_API) {
             item {
                 SwitchRow(
                     OpenTuneIcons.GraphicEq,
                     stringResource(R.string.settings_visualizer),
                     settings.visualizer,
-                    { value ->
-                        vm.settings { it.copy(visualizer = value) }
-                    },
+                    { value -> vm.settings { it.copy(visualizer = value) } },
                     stringResource(R.string.settings_visualizer_text)
                 )
             }
         }
-        if (android.os.Build.VERSION.SDK_INT >=
-            34
-        ) {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
             item {
                 SwitchRow(
                     OpenTuneIcons.Waves,
                     stringResource(R.string.settings_bitperfect),
                     settings.bitPerfect,
                     { value ->
-                        if (value &&
-                            settings.changingAudio().isNotEmpty()
-                        ) {
+                        if (value && settings.changingAudio().isNotEmpty()) {
                             bitPerfectWarning = true
                         } else {
                             vm.settings { it.copy(bitPerfect = value) }
@@ -1685,9 +1507,7 @@ fun SettingsScreen(
                     OpenTuneIcons.DownloadDone,
                     stringResource(R.string.settings_download_saved),
                     settings.downloadSaved,
-                    { value ->
-                        vm.settings { it.withDownloadSaved(value) }
-                    },
+                    { value -> vm.settings { it.withDownloadSaved(value) } },
                     stringResource(R.string.settings_download_saved_text)
                 )
             }
@@ -1700,9 +1520,7 @@ fun SettingsScreen(
                         if (value) {
                             playedWarning = true
                         } else {
-                            vm.settings {
-                                it.withDownloadPlayed(false)
-                            }
+                            vm.settings { it.withDownloadPlayed(false) }
                         }
                     },
                     stringResource(R.string.settings_download_played_text)
@@ -1715,10 +1533,7 @@ fun SettingsScreen(
                 OpenTuneIcons.Info,
                 stringResource(R.string.settings_version),
                 if (AppVersion.isPrerelease(BuildConfig.VERSION_NAME)) {
-                    stringResource(
-                        R.string.settings_version_prerelease,
-                        BuildConfig.VERSION_NAME
-                    )
+                    stringResource(R.string.settings_version_prerelease, BuildConfig.VERSION_NAME)
                 } else {
                     BuildConfig.VERSION_NAME
                 }
@@ -1756,9 +1571,7 @@ fun SettingsScreen(
             SettingRow(
                 OpenTuneIcons.Description,
                 stringResource(R.string.settings_licenses),
-                onClick = {
-                    onOpenPage(SettingsPage.Licenses)
-                },
+                onClick = { onOpenPage(SettingsPage.Licenses) },
                 trailing = { Icon(OpenTuneIcons.ChevronRight, null) }
             )
         }
@@ -1766,20 +1579,14 @@ fun SettingsScreen(
     if (normalization) {
         NormalizationDialog(settings.normalization, { value ->
             vm.settings { it.copy(normalization = value) }
-        }) {
-            normalization =
-                false
-        }
+        }) { normalization = false }
     }
     if (equalizer) EqualizerSheet(settings, { next -> vm.settings { next } }) { equalizer = false }
     if (bitPerfectWarning) {
         TurnOnBitPerfectDialog(settings, onConfirm = {
             bitPerfectWarning = false
             vm.settings { it.withBitPerfect() }
-        }, onCancel = {
-            bitPerfectWarning =
-                false
-        })
+        }, onCancel = { bitPerfectWarning = false })
     }
     blockedByBitPerfect?.let { wanted ->
         TurnOffBitPerfectDialog(wanted, onConfirm = {
@@ -1791,9 +1598,7 @@ fun SettingsScreen(
     if (scrobbling) ScrobbleDialog(settings, vm) { scrobbling = false }
     if (changeFolder) {
         AppDialog(
-            onDismissRequest = {
-                changeFolder = false
-            },
+            onDismissRequest = { changeFolder = false },
             title = { Text(stringResource(R.string.settings_download_folder_change_title)) },
             text = { Text(stringResource(R.string.settings_download_folder_change_text)) },
             confirmButton = {
@@ -1811,16 +1616,13 @@ fun SettingsScreen(
     }
     if (playedWarning) {
         AppDialog(
-            onDismissRequest = {
-                playedWarning = false
-            },
+            onDismissRequest = { playedWarning = false },
             title = { Text(stringResource(R.string.download_played_title)) },
             text = { Text(stringResource(R.string.download_played_text)) },
             confirmButton = {
                 DialogConfirm(onClick = {
                     vm.settings { it.withDownloadPlayed(true) }
-                    playedWarning =
-                        false
+                    playedWarning = false
                 }) { Text(stringResource(R.string.download_played_enable)) }
             },
             dismissButton = {
@@ -1832,16 +1634,13 @@ fun SettingsScreen(
     }
     if (mobileDataWarning) {
         AppDialog(
-            onDismissRequest = {
-                mobileDataWarning = false
-            },
+            onDismissRequest = { mobileDataWarning = false },
             title = { Text(stringResource(R.string.mobile_downloads_title)) },
             text = { Text(stringResource(R.string.mobile_downloads_text)) },
             confirmButton = {
                 DialogConfirm(onClick = {
                     vm.settings { it.copy(downloadOnWifi = false) }
-                    mobileDataWarning =
-                        false
+                    mobileDataWarning = false
                 }) { Text(stringResource(R.string.mobile_downloads_allow)) }
             },
             dismissButton = {
@@ -1853,16 +1652,13 @@ fun SettingsScreen(
     }
     if (clearHistory) {
         AppDialog(
-            onDismissRequest = {
-                clearHistory = false
-            },
+            onDismissRequest = { clearHistory = false },
             title = { Text(stringResource(R.string.history_clear_title)) },
             text = { Text(stringResource(R.string.history_clear_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.clearListeningHistory()
-                    clearHistory =
-                        false
+                    clearHistory = false
                 }) { Text(stringResource(R.string.action_clear)) }
             },
             dismissButton = {
@@ -1872,9 +1668,7 @@ fun SettingsScreen(
             }
         )
     }
-    if (quality ||
-        mobile
-    ) {
+    if (quality || mobile) {
         AppDialog(
             onDismissRequest = {
                 quality = false
@@ -1895,9 +1689,7 @@ fun SettingsScreen(
                         Row(
                             Modifier.fillMaxWidth().clickable {
                                 if (mobile) {
-                                    vm.settings {
-                                        it.copy(mobileQuality = value)
-                                    }
+                                    vm.settings { it.copy(mobileQuality = value) }
                                 } else {
                                     vm.settings { it.copy(quality = value) }
                                 }
@@ -1910,8 +1702,7 @@ fun SettingsScreen(
                                 if (mobile) {
                                     settings.mobileQuality == value
                                 } else {
-                                    settings.quality ==
-                                        value
+                                    settings.quality == value
                                 },
                                 onClick = null
                             )
@@ -1928,24 +1719,18 @@ fun SettingsScreen(
     }
     if (signOut) {
         AppDialog(
-            onDismissRequest = {
-                signOut = false
-            },
-            title = {
-                Text(stringResource(R.string.signout_title))
-            },
+            onDismissRequest = { signOut = false },
+            title = { Text(stringResource(R.string.signout_title)) },
             text = { Text(stringResource(R.string.signout_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.signOut()
-                    signOut =
-                        false
+                    signOut = false
                 }) { Text(stringResource(R.string.signout_confirm)) }
             },
             dismissButton = {
                 DialogDismiss(onClick = {
-                    signOut =
-                        false
+                    signOut = false
                 }) { Text(stringResource(R.string.action_cancel)) }
             }
         )

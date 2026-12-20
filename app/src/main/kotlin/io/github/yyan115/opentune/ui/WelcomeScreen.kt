@@ -66,22 +66,16 @@ fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
             Spacer(Modifier.weight(1f))
             TuneButton(
                 onClick = onSignIn,
-                modifier = Modifier.widthIn(
-                    max = MAX_CONTENT_WIDTH
-                ).fillMaxWidth().padding(
+                modifier = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth().padding(
                     horizontal = 16.dp
                 ).heightIn(min = 52.dp).testTag("welcome-sign-in")
-            ) {
-                Text(stringResource(R.string.login_button))
-            }
+            ) { Text(stringResource(R.string.login_button)) }
             TextButton(
                 onClick = onLocalOnly,
                 modifier = Modifier.padding(
                     top = 8.dp
                 ).heightIn(min = 48.dp).testTag("welcome-local")
-            ) {
-                Text(stringResource(R.string.welcome_local))
-            }
+            ) { Text(stringResource(R.string.welcome_local)) }
             // One sentence for each line, both in the largest size at which the longer one fits.
             WelcomeNote(
                 listOf(
@@ -110,8 +104,7 @@ private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
                             base.copy(fontSize = size.sp),
                             maxLines = 1,
                             softWrap = false
-                        ).size.width <=
-                            width
+                        ).size.width <= width
                     }
                 }
                 ?: 8f

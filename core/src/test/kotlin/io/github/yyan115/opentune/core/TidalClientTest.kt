@@ -29,16 +29,15 @@ class TidalClientTest {
     @Before fun setUp() {
         server = MockWebServer()
         server.start()
-        store =
-            MemoryStore(
-                Session(
-                    "access-before",
-                    "refresh-before",
-                    System.currentTimeMillis() + 3_600_000,
-                    "123",
-                    "IN"
-                )
+        store = MemoryStore(
+            Session(
+                "access-before",
+                "refresh-before",
+                System.currentTimeMillis() + 3_600_000,
+                "123",
+                "IN"
             )
+        )
         client = TidalClient(
             { ClientIdentity("test-client", "test-secret") },
             store,
@@ -93,10 +92,7 @@ class TidalClientTest {
         )
         assertTrue(
             "Each probe asks for one item only",
-            paths.all {
-                it.requestUrl!!.queryParameter("limit") ==
-                    "1"
-            }
+            paths.all { it.requestUrl!!.queryParameter("limit") == "1" }
         )
     }
 
@@ -239,9 +235,7 @@ class TidalClientTest {
         try {
             client.stream("42", AudioQuality.LOSSLESS)
             fail("Lossy audio was accepted for a lossless request")
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(406, error.status)
             assertTrue(error.message.orEmpty().contains("lossless"))
         }
@@ -273,9 +267,7 @@ class TidalClientTest {
             runBlocking { client.stream("42", quality) }
             fail("Lossy audio was accepted for a song that offers lossless")
             error("unreachable")
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             error
         }
     }
@@ -329,22 +321,20 @@ class TidalClientTest {
             "LOSSLESS" to listOf("LOSSLESS"),
             "HI_RES_LOSSLESS" to listOf("LOSSLESS", "HIRES_LOSSLESS")
         )) {
-            val error =
-                refused(
-                    AudioQuality.LOSSLESS,
-                    MockResponse().setBody(trackResponse(offer.first, offer.second))
-                )
+            val error = refused(
+                AudioQuality.LOSSLESS,
+                MockResponse().setBody(trackResponse(offer.first, offer.second))
+            )
             assertEquals(406, error.status)
             assertEquals(Problem.LOSSY_AUDIO, error.problem)
         }
     }
 
     @Test fun aHiResSongThatGetsALossyAnswerStillFails() {
-        val error =
-            refused(
-                AudioQuality.HI_RES_LOSSLESS,
-                MockResponse().setBody(trackResponse("HI_RES_LOSSLESS", listOf("HIRES_LOSSLESS")))
-            )
+        val error = refused(
+            AudioQuality.HI_RES_LOSSLESS,
+            MockResponse().setBody(trackResponse("HI_RES_LOSSLESS", listOf("HIRES_LOSSLESS")))
+        )
         assertEquals(Problem.LOSSY_AUDIO, error.problem)
     }
 
@@ -478,9 +468,7 @@ class TidalClientTest {
         try {
             client.removeFromPlaylist("playlist", 3, "42")
             fail("Stale position was deleted")
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(409, error.status)
         }
         assertEquals(2, server.requestCount)
@@ -540,9 +528,7 @@ class TidalClientTest {
         assertEquals("Song 250", tracks.last().title)
         assertEquals(
             listOf("0", "100", "200"),
-            List(3) {
-                server.takeRequest().requestUrl!!.queryParameter("offset")
-            }
+            List(3) { server.takeRequest().requestUrl!!.queryParameter("offset") }
         )
     }
 
@@ -633,9 +619,7 @@ class TidalClientTest {
             try {
                 client.completePkce(login, callback)
                 fail("Untrusted callback accepted")
-            } catch (
-                error: ServiceException
-            ) {
+            } catch (error: ServiceException) {
                 assertFalse(error.message.orEmpty().contains("private-code"))
             }
         }
@@ -645,9 +629,7 @@ class TidalClientTest {
                 "tidal://login/auth?code=private-code&state=${login.state}"
             )
             fail("Expired request accepted")
-        } catch (
-            _: ServiceException
-        ) { }
+        } catch (_: ServiceException) { }
         assertEquals(0, server.requestCount)
     }
 
@@ -725,9 +707,7 @@ class TidalClientTest {
         try {
             client.addToPlaylist("playlist", listOf("local:file"))
             fail("A local file was uploaded")
-        } catch (
-            _: IllegalArgumentException
-        ) { }
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun aRemovedTrackIsNotReportedAsAnExpiredSession() = runBlocking {
@@ -739,9 +719,7 @@ class TidalClientTest {
         try {
             client.stream("1", AudioQuality.LOSSLESS)
             fail("A removed track played")
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(Problem.TRACK_UNAVAILABLE, error.problem)
         }
         assertEquals("A new sign-in is not tried for a removed track", 1, server.requestCount)
@@ -755,9 +733,7 @@ class TidalClientTest {
             apiBase = server.url("/v1/").toString(),
             authBase = server.url("/oauth/").toString(),
             apiBaseV2 = server.url("/v2/").toString(),
-            locale = {
-                language
-            }
+            locale = { language }
         )
         server.enqueue(MockResponse().setBody("""{"id":"x","title":"T","rows":[]}"""))
         translated.page("pages/home")
@@ -815,17 +791,13 @@ class TidalClientTest {
         try {
             StreamManifest.parseVideo(response("""{"urls":["http://video.example/a.m3u8"]}"""))
             fail("Plain HTTP accepted")
-        } catch (
-            _: ServiceException
-        ) { }
+        } catch (_: ServiceException) { }
         try {
             StreamManifest.parseVideo(
                 response("""{"urls":["https://v.example/a"],"encryptionType":"AES"}""")
             )
             fail("Protected video accepted")
-        } catch (
-            _: ProtectedStreamException
-        ) { }
+        } catch (_: ProtectedStreamException) { }
     }
 
     @Test fun playlistFoldersListFoldersAndPlaylistsAcrossPages() = runBlocking {
@@ -844,9 +816,7 @@ class TidalClientTest {
         val entries = client.playlistFolder()
         assertEquals(
             listOf(ReleaseType.FOLDER, ReleaseType.PLAYLIST, ReleaseType.PLAYLIST),
-            entries.map {
-                it.type
-            }
+            entries.map { it.type }
         )
         assertEquals(listOf("f1", "p1", "p2"), entries.map { it.id })
         assertEquals("3", entries[0].subtitle)

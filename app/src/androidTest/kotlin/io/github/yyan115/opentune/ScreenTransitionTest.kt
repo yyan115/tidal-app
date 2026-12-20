@@ -89,9 +89,7 @@ class ScreenTransitionTest {
                 "loaded" to AppState(signedIn = true, favorites = songs)
             ),
             listOf("Shuffle play", "Download all tracks")
-        ) { vm, s ->
-            LibraryScreen(s, vm, {}, {}, {}, 0, {})
-        },
+        ) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },
         Sequence(
             "SearchScreen searching to results",
             listOf(
@@ -104,12 +102,7 @@ class ScreenTransitionTest {
                     )
             ),
             listOf("text field")
-        ) {
-                vm,
-                s
-            ->
-            SearchScreen(s, vm, {}, {})
-        },
+        ) { vm, s -> SearchScreen(s, vm, {}, {}) },
         Sequence(
             "SearchScreen searching to no result",
             listOf(
@@ -140,9 +133,7 @@ class ScreenTransitionTest {
                 "none" to CreditsUi("An album", loading = false)
             ),
             listOf("Credits")
-        ) { _, s ->
-            CreditsSheet(s, {}, {})
-        }
+        ) { _, s -> CreditsSheet(s, {}, {}) }
     )
 
     /** What the screen shows above the list: each named control or title with where it is. */
@@ -150,9 +141,8 @@ class ScreenTransitionTest {
         compose.waitForIdle()
         val found = LinkedHashMap<String, Rect>()
         fun walk(node: SemanticsNode) {
-            val clickable =
-                node.config.contains(SemanticsActions.OnClick) ||
-                    node.config.contains(SemanticsActions.SetText)
+            val clickable = node.config.contains(SemanticsActions.OnClick) ||
+                node.config.contains(SemanticsActions.SetText)
             val name = node.config.getOrNull(
                 SemanticsProperties.ContentDescription
             )?.joinToString().orEmpty().ifBlank {
@@ -169,9 +159,7 @@ class ScreenTransitionTest {
             }
             // A title is a text that no finger touches, and it too must stay where it is.
             if (!clickable && node.config.contains(SemanticsProperties.Text) &&
-                node.layoutInfo.isPlaced &&
-                !node.boundsInRoot.isEmpty &&
-                name.isNotBlank()
+                node.layoutInfo.isPlaced && !node.boundsInRoot.isEmpty && name.isNotBlank()
             ) {
                 found.putIfAbsent(name, node.boundsInRoot)
             }
@@ -223,16 +211,12 @@ class ScreenTransitionTest {
                     ?: find(after, it)?.bottom
             }.maxOrNull()
             for (name in typed.stable) {
-                if (find(before, name) ==
-                    null
-                ) {
+                if (find(before, name) == null) {
                     problems +=
                         "${sequence.name}: \"$name\" is not on the screen while it is $fromName, " +
                         "only ${before.keys.take(10)} are"
                 }
-                if (find(after, name) ==
-                    null
-                ) {
+                if (find(after, name) == null) {
                     problems +=
                         "${sequence.name}: \"$name\" is not on the screen once it is ${step.first}"
                 }
@@ -255,25 +239,19 @@ class ScreenTransitionTest {
                         it.value
                 }
                 for ((name, rect) in before) {
-                    if (rect.bottom <= zoneBottom + 1f &&
-                        plain(name) !in afterPlain
-                    ) {
+                    if (rect.bottom <= zoneBottom + 1f && plain(name) !in afterPlain) {
                         problems +=
                             "${sequence.name}: \"$name\" is above the list and vanishes when the data arrives"
                     }
                 }
                 for ((name, rect) in after) {
-                    if (rect.bottom <= zoneBottom + 1f &&
-                        plain(name) !in beforePlain
-                    ) {
+                    if (rect.bottom <= zoneBottom + 1f && plain(name) !in beforePlain) {
                         problems +=
                             "${sequence.name}: \"$name\" is above the list and appears when the data arrives"
                     }
                 }
                 for ((name, rect) in before) {
-                    if (rect.bottom <= zoneBottom + 1f &&
-                        name !in after
-                    ) {
+                    if (rect.bottom <= zoneBottom + 1f && name !in after) {
                         afterPlain[plain(name)]?.let { now ->
                             if (kotlin.math.abs(now.top - rect.top) > 2f ||
                                 kotlin.math.abs(now.left - rect.left) > 2f
@@ -300,31 +278,24 @@ class ScreenTransitionTest {
 
     @Test fun theCheckFindsAControlThatAppearsWhenTheDataArrives() {
         // The old page showed Download only after the songs were there. This page does it on purpose, to prove that the check sees it.
-        val flashing =
-            Sequence(
-                "a page that flashes",
-                listOf("loading" to false, "loaded" to true),
-                listOf("Play")
-            ) {
-                    _,
-                    loaded: Boolean
-                ->
-                androidx.compose.foundation.layout.Row {
+        val flashing = Sequence(
+            "a page that flashes",
+            listOf("loading" to false, "loaded" to true),
+            listOf("Play")
+        ) { _, loaded: Boolean ->
+            androidx.compose.foundation.layout.Row {
+                androidx.compose.material3.Button({
+                }) { androidx.compose.material3.Text("Play") }
+                if (loaded) {
                     androidx.compose.material3.Button({
-                    }) { androidx.compose.material3.Text("Play") }
-                    if (loaded) {
-                        androidx.compose.material3.Button({
-                        }) { androidx.compose.material3.Text("Download") }
-                    }
+                    }) { androidx.compose.material3.Text("Download") }
                 }
             }
+        }
         val problems = check(flashing)
         assertTrue(
             "The check reports it: $problems",
-            problems.any {
-                it.contains("\"Download\"") &&
-                    it.contains("appears")
-            }
+            problems.any { it.contains("\"Download\"") && it.contains("appears") }
         )
     }
 }

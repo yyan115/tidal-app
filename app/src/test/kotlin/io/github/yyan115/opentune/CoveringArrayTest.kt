@@ -6,15 +6,12 @@ import org.junit.Test
 
 /** The set of phone settings that the screen tests use covers every combination of any few settings, with far fewer runs than all combinations. */
 class CoveringArrayTest {
-    private val settings =
-        listOf(
-            List(12) {
-                "theme$it"
-            },
-            listOf("1.0", "1.3", "2.0"),
-            listOf("small", "normal", "large", "tablet"),
-            listOf("ltr", "rtl")
-        )
+    private val settings = listOf(
+        List(12) { "theme$it" },
+        listOf("1.0", "1.3", "2.0"),
+        listOf("small", "normal", "large", "tablet"),
+        listOf("ltr", "rtl")
+    )
 
     private fun tuples(rows: List<List<String>>, strength: Int): Set<List<Pair<Int, String>>> {
         val covered = HashSet<List<Pair<Int, String>>>()
@@ -32,9 +29,7 @@ class CoveringArrayTest {
     private fun everyTuple(strength: Int): Int {
         var total = 0
         fun combos(from: Int, picked: List<Int>) {
-            if (picked.size ==
-                strength
-            ) {
+            if (picked.size == strength) {
                 total += picked.fold(1) { product, i -> product * settings[i].size }
                 return
             }
@@ -66,12 +61,7 @@ class CoveringArrayTest {
     @Test fun everyValueOfEverySettingIsUsed() {
         val rows = CoveringArray.generate(settings, strength = 2)
         for ((index, values) in settings.withIndex()) {
-            assertEquals(
-                values.toSet(),
-                rows.map {
-                    it[index]
-                }.toSet()
-            )
+            assertEquals(values.toSet(), rows.map { it[index] }.toSet())
         }
     }
 }

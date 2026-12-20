@@ -112,17 +112,16 @@ fun SwipeToQueueBox(
     Box(
         modifier.fillMaxWidth().onSizeChanged { width = it.width }.clipToBounds()
             .semantics {
-                customActions =
-                    listOf(
-                        CustomAccessibilityAction(playNext) {
-                            onPlayNext()
-                            true
-                        },
-                        CustomAccessibilityAction(addToQueue) {
-                            onAddToQueue()
-                            true
-                        }
-                    )
+                customActions = listOf(
+                    CustomAccessibilityAction(playNext) {
+                        onPlayNext()
+                        true
+                    },
+                    CustomAccessibilityAction(addToQueue) {
+                        onAddToQueue()
+                        true
+                    }
+                )
             }
     ) {
         // The buttons exist only while the row has moved, so that they are not part of a list that stands still.
@@ -156,9 +155,7 @@ fun SwipeToQueueBox(
         }
         val guard: (() -> Unit) -> (() -> Unit) = { action ->
             {
-                if (state.targetValue !=
-                    SwipeValue.Closed
-                ) {
+                if (state.targetValue != SwipeValue.Closed) {
                     close()
                 } else {
                     action()
@@ -184,9 +181,7 @@ private fun SwipeAction(
     onClick: () -> Unit
 ) {
     Column(
-        Modifier.width(
-            ActionWidth
-        ).fillMaxHeight().background(
+        Modifier.width(ActionWidth).fillMaxHeight().background(
             container
         ).clickable(onClick = onClick).padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

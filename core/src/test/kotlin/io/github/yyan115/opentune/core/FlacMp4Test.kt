@@ -23,10 +23,7 @@ class FlacMp4Test {
         val streamInfo = ByteArray(34) { (it * 3).toByte() }
         val header = FlacMp4.flacHeader(
             initialization(streamInfo),
-            linkedMapOf(
-                "TITLE" to "夜の散歩",
-                "ARTIST" to "Original recording"
-            )
+            linkedMapOf("TITLE" to "夜の散歩", "ARTIST" to "Original recording")
         )
         assertEquals(0, header[4].toInt())
         assertArrayEquals(streamInfo, header.copyOfRange(8, 42))
@@ -99,10 +96,8 @@ class FlacMp4Test {
     @Test fun copiesOnlyFlacFramesFromMp4MediaBoxes() {
         val first = byteArrayOf(255.toByte(), 248.toByte(), 1, 2, 3, 4)
         val second = byteArrayOf(255.toByte(), 249.toByte(), 5, 6, 7)
-        val segment =
-            box("styp", ByteArray(8)) + box("moof", ByteArray(12)) + box("mdat", first) +
-                box("free", ByteArray(3)) +
-                box("mdat", second)
+        val segment = box("styp", ByteArray(8)) + box("moof", ByteArray(12)) + box("mdat", first) +
+            box("free", ByteArray(3)) + box("mdat", second)
         val output = ByteArrayOutputStream()
         assertEquals(11L, FlacMp4.copyFrames(ByteArrayInputStream(segment), output))
         assertArrayEquals(first + second, output.toByteArray())
@@ -110,11 +105,9 @@ class FlacMp4Test {
 
     @Test fun supportsExtendedAndEndOfStreamMediaBoxes() {
         val frame = byteArrayOf(255.toByte(), 248.toByte(), 9, 8, 7)
-        val extended =
-            ByteBuffer.allocate(
-                16
-            ).putInt(1).put("mdat".toByteArray()).putLong(16L + frame.size).array() +
-                frame
+        val extended = ByteBuffer.allocate(
+            16
+        ).putInt(1).put("mdat".toByteArray()).putLong(16L + frame.size).array() + frame
         val unbounded = ByteBuffer.allocate(8).putInt(0).put("mdat".toByteArray()).array() + frame
         for (segment in listOf(extended, unbounded)) {
             val output = ByteArrayOutputStream()

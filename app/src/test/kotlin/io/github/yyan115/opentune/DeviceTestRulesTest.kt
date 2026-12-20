@@ -10,23 +10,18 @@ import org.junit.Test
 class DeviceTestRulesTest {
     private val tests = File(
         "src/androidTest/kotlin/io/github/yyan115/opentune"
-    ).walkTopDown().filter {
-        it.extension ==
-            "kt"
-    }.toList()
+    ).walkTopDown().filter { it.extension == "kt" }.toList()
 
     /** A call that puts a song or a playlist into the library of the app. */
-    private val adds =
-        Regex(
-            """library\.(save|saveAll|played|setFavorite|recordPlay|addToPlaylist|createPlaylist|importPlays)\(|importer\.import|addDeviceFolder|folders\.(add|scan)|(model|vm)\.(import|addToPlaylist|createPlaylist|toggleFavorite)\("""
-        )
+    private val adds = Regex(
+        """library\.(save|saveAll|played|setFavorite|recordPlay|addToPlaylist|createPlaylist|importPlays)\(|importer\.import|addDeviceFolder|folders\.(add|scan)|(model|vm)\.(import|addToPlaylist|createPlaylist|toggleFavorite)\("""
+    )
 
     @Test fun aDeviceTestThatAddsToTheLibraryTakesItOutAgain() {
         assertTrue("The device tests are not found from ${File(".").absolutePath}", tests.size > 20)
         val leaving = tests.filter { file ->
             file.readText().let {
-                adds.containsMatchIn(SourceText.squeeze(it)) &&
-                    "LibraryCleanup()" !in it
+                adds.containsMatchIn(SourceText.squeeze(it)) && "LibraryCleanup()" !in it
             }
         }.map { it.name }
         assertEquals(

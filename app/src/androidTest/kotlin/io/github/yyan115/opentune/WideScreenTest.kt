@@ -46,9 +46,8 @@ class WideScreenTest {
             tag,
             useUnmergedTree = true
         ).fetchSemanticsNode().boundsInRoot
-        val centred =
-            kotlin.math.abs((bounds.left - root.left) - (root.right - bounds.right)) <
-                root.width * 0.02f
+        val centred = kotlin.math.abs((bounds.left - root.left) - (root.right - bounds.right)) <
+            root.width * 0.02f
         return bounds.width / root.width to centred
     }
 
@@ -84,12 +83,11 @@ class WideScreenTest {
     @Test fun theTopOfAPlaylistKeepsTheWidthOfAPhone() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val songs = (1..3).map { Track("wide$it", "Song $it", "Artist") }
-        val state =
-            AppState(
-                settings = Settings(welcomeDone = true, offline = true),
-                detail = Release("p1", "Playlist", "Owner", type = ReleaseType.PLAYLIST),
-                detailTracks = songs
-            )
+        val state = AppState(
+            settings = Settings(welcomeDone = true, offline = true),
+            detail = Release("p1", "Playlist", "Owner", type = ReleaseType.PLAYLIST),
+            detailTracks = songs
+        )
         show { DetailScreen(state, model, { _, _ -> }) }
         check("detail-header")
     }

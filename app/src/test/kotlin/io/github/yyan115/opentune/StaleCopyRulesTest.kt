@@ -11,14 +11,11 @@ import org.junit.Test
  */
 class StaleCopyRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
-        f.extension ==
-            "kt" &&
-            f.name !in setOf("MainViewModel.kt", "CurrentTrack.kt")
+        f.extension == "kt" && f.name !in setOf("MainViewModel.kt", "CurrentTrack.kt")
     }.orEmpty()
 
     // A use of the copy that the rule allows is its id and a test for null, wherever the line breaks.
-    private val copy =
-        Regex("""playback\.track\b(?!\s*\?\s*\.\s*id|\s*(?:!=|==)\s*null)""")
+    private val copy = Regex("""playback\.track\b(?!\s*\?\s*\.\s*id|\s*(?:!=|==)\s*null)""")
     private val bypass =
         Regex("""val\s+player\s*=\s*state\.playback\s*;?\s*val\s+track\s*=\s*player\.track""")
 

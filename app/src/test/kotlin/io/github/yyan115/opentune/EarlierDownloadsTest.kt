@@ -9,13 +9,12 @@ import org.junit.Test
 /** The jobs of version 0.8.4 carry their song and their place in the queue as tags. The words of the tags are the ones that version wrote. */
 @UnstableApi
 class EarlierDownloadsTest {
-    private val tags =
-        setOf(
-            "audio-download",
-            "track:77640617",
-            "order:0000001797000000123",
-            "io.github.yyan115.opentune.data.DownloadWorker"
-        )
+    private val tags = setOf(
+        "audio-download",
+        "track:77640617",
+        "order:0000001797000000123",
+        "io.github.yyan115.opentune.data.DownloadWorker"
+    )
 
     @Test fun theSongAndThePlaceAreReadFromTheTags() {
         assertEquals("77640617", EarlierDownloads.trackIdOf(tags))

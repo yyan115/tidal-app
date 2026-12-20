@@ -135,53 +135,50 @@ fun Artwork(
     val address = if (large && !offline && !largeFailed) ArtworkSize.large(uri) else uri
     // The picture that is in memory for the address stands in while a load runs, so a cover drawn again at another size, as after a fold or a turn
     // of the phone, keeps its picture and never shows the empty tile.
-    val request =
-        remember(address, offline, context, attempt) {
-            ImageRequest.Builder(
-                context
-            ).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
-                .crossfade(
-                    true
-                ).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
-                .listener(onError = { r, result ->
-                    // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
-                    if (address != uri &&
-                        r.data == address
-                    ) {
-                        largeFailed = true
-                        attempt++
-                    } else {
-                        failures++
-                    }
-                    android.util.Log.w(
-                        "OpenTune",
-                        "Cover ${r.data.toString().takeLast(
-                            36
-                        )} failed: ${result.throwable.javaClass.simpleName}"
+    val request = remember(address, offline, context, attempt) {
+        ImageRequest.Builder(
+            context
+        ).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
+            .crossfade(
+                true
+            ).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
+            .listener(onError = { r, result ->
+                // A cover may have no larger copy. The standard copy is then requested at once, and the failure does not start the retry schedule.
+                if (address != uri && r.data == address) {
+                    largeFailed = true
+                    attempt++
+                } else {
+                    failures++
+                }
+                android.util.Log.w(
+                    "OpenTune",
+                    "Cover ${r.data.toString().takeLast(
+                        36
+                    )} failed: ${result.throwable.javaClass.simpleName}"
+                )
+                // A list may hold many covers, so only the cover of the player goes into the log.
+                logAs?.let { song ->
+                    context.logLine(
+                        DebugLog.Category.PLAYER,
+                        "player cover failed after ${android.os.SystemClock.elapsedRealtime() - requested} ms: ${result.throwable.javaClass.simpleName}",
+                        song
                     )
-                    // A list may hold many covers, so only the cover of the player goes into the log.
-                    logAs?.let { song ->
-                        context.logLine(
-                            DebugLog.Category.PLAYER,
-                            "player cover failed after ${android.os.SystemClock.elapsedRealtime() - requested} ms: ${result.throwable.javaClass.simpleName}",
-                            song
-                        )
-                    }
-                }, onSuccess = { _, result ->
-                    failures = 0
-                    // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
-                    logAs?.let { song ->
-                        context.logLine(
-                            DebugLog.Category.PLAYER,
-                            "player cover from ${result.dataSource.name.lowercase().replace(
-                                '_',
-                                ' '
-                            )} after ${android.os.SystemClock.elapsedRealtime() - requested} ms",
-                            song
-                        )
-                    }
-                }).build()
-        }
+                }
+            }, onSuccess = { _, result ->
+                failures = 0
+                // The cover of the player says where its picture came from and how long it took, so that a cover that showed the empty tile names why.
+                logAs?.let { song ->
+                    context.logLine(
+                        DebugLog.Category.PLAYER,
+                        "player cover from ${result.dataSource.name.lowercase().replace(
+                            '_',
+                            ' '
+                        )} after ${android.os.SystemClock.elapsedRealtime() - requested} ms",
+                        song
+                    )
+                }
+            }).build()
+    }
     LaunchedEffect(epoch) {
         if (failures > 0) {
             failures = 0
@@ -190,9 +187,7 @@ fun Artwork(
     }
     LaunchedEffect(failures) {
         val failed = failures
-        if (failed in 1..ArtworkRetryDelays.size &&
-            !offline
-        ) {
+        if (failed in 1..ArtworkRetryDelays.size && !offline) {
             delay(ArtworkRetryDelays[failed - 1])
             attempt++
         }
@@ -202,9 +197,7 @@ fun Artwork(
         modifier.clip(
             MaterialTheme.shapes.small
         ).background(placeholderBrush(placeholderSeed)).then(
-            if (description !=
-                null
-            ) {
+            if (description != null) {
                 Modifier.semantics { contentDescription = description }
             } else {
                 Modifier
@@ -212,9 +205,7 @@ fun Artwork(
         ),
         contentAlignment = Alignment.Center
     ) {
-        if (placeholderSeed !=
-            null
-        ) {
+        if (placeholderSeed != null) {
             Icon(
                 OpenTuneIcons.MusicNote,
                 null,
@@ -230,16 +221,9 @@ fun Artwork(
             )
         }
         // A new key makes a new image painter, which loads again. A changed request alone does not always restart a load.
-        if (uri !=
-            null
-        ) {
+        if (uri != null) {
             key(attempt) {
-                AsyncImage(
-                    request,
-                    null,
-                    Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                AsyncImage(request, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
         }
     }
@@ -257,13 +241,7 @@ private fun placeholderBrush(seed: String?): Brush {
         listOf(
             Color.hsv(hue.toFloat(), if (dark) .38f else .22f, value),
             Color.hsv(
-                (
-                    (
-                        hue +
-                            48
-                        ) %
-                        360
-                    ).toFloat(),
+                ((hue + 48) % 360).toFloat(),
                 if (dark) .5f else .3f,
                 if (dark) .22f else .78f
             )
@@ -283,9 +261,7 @@ fun TrackArtwork(
     track.artwork,
     description,
     modifier,
-    if (track.isFile &&
-        track.artwork == null
-    ) {
+    if (track.isFile && track.artwork == null) {
         track.album.ifBlank { track.artist.ifBlank { track.title } }
     } else {
         null
@@ -332,10 +308,7 @@ fun ExplicitBadge(modifier: Modifier = Modifier) {
     val spoken = stringResource(R.string.label_explicit)
     Tag(
         stringResource(R.string.label_explicit_mark),
-        modifier.testTag("explicit-tag").semantics {
-            contentDescription =
-                spoken
-        }
+        modifier.testTag("explicit-tag").semantics { contentDescription = spoken }
     )
 }
 
@@ -382,17 +355,14 @@ fun TaggedTitle(
         val limit = constraints.maxWidth
         val firstWord = measurer.measure(text.trim().substringBefore(' '), measured).size.width
         // A first word that has no room beside the tags would be broken in two, so the tags then take a line of their own.
-        val above =
-            maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit &&
-                firstWord <= limit
+        val above = maxLines > 1 && constraints.hasBoundedWidth && room + firstWord > limit &&
+            firstWord <= limit
         // One line stands beside the tags. More lines indent only the first one. In a layout from the right to the left, Android does not keep the
         // indent on the side of the tags for words of the other direction, so the whole title stands beside them there.
         val beside = !above && (maxLines == 1 || layoutDirection == LayoutDirection.Rtl)
         val indented = !beside && !above
         val shown = if (indented) {
-            style.copy(
-                textIndent = TextIndent(firstLine = room.toSp())
-            )
+            style.copy(textIndent = TextIndent(firstLine = room.toSp()))
         } else {
             style
         }
@@ -437,23 +407,20 @@ fun TaggedTitle(
             0
         } else {
             (
-                (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f -
-                    marks.height / 2f
+                (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f - marks.height / 2f
                 ).roundToInt().coerceAtLeast(0)
         }
         layout(width, maxOf(titleTop + title.height, markTop + marks.height)) {
             val start = if (layoutDirection == LayoutDirection.Rtl) width - block else 0
             title.place(start + if (beside && !leftward) room else 0, titleTop)
             marks.place(
-                start +
-                    if (!leftward) {
-                        0
-                    } else if (beside) {
-                        title.width + TagGap.roundToPx()
-                    } else {
-                        block -
-                            marks.width
-                    },
+                start + if (!leftward) {
+                    0
+                } else if (beside) {
+                    title.width + TagGap.roundToPx()
+                } else {
+                    block - marks.width
+                },
                 markTop
             )
         }
@@ -588,9 +555,7 @@ fun EmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
-        if (action !=
-            null
-        ) {
+        if (action != null) {
             TuneTonalButton(onClick = onAction, modifier = Modifier.padding(top = 24.dp)) {
                 Text(action)
             }
@@ -611,9 +576,7 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 style = MaterialTheme.typography.bodyMedium
             )
-            if (onRetry !=
-                null
-            ) {
+            if (onRetry != null) {
                 TextButton(onClick = onRetry) {
                     Text(
                         stringResource(R.string.action_retry),
@@ -637,8 +600,7 @@ fun TrackRow(
     onPlay: () -> Unit,
     onMenu: () -> Unit,
     index: Int? = null,
-    cover: Boolean = index ==
-        null,
+    cover: Boolean = index == null,
     swipeToQueue: Boolean = true
 ) {
     // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its menu stays, because saving and sharing still work.
@@ -648,15 +610,11 @@ fun TrackRow(
         return
     }
     val queue = LocalQueueTrack.current
-    if (!swipeToQueue ||
-        queue == null
-    ) {
+    if (!swipeToQueue || queue == null) {
         TrackRowContent(track, playing, onPlay, onMenu, index, cover)
         return
     }
-    SwipeToQueueBox(onPlayNext = {
-        queue(track, true)
-    }, onAddToQueue = {
+    SwipeToQueueBox(onPlayNext = { queue(track, true) }, onAddToQueue = {
         queue(track, false)
     }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, cover) }
 }
@@ -674,17 +632,13 @@ private fun TrackRowContent(
     // The menu button keeps its full strength, because it still works.
     val grey = if (blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(
-        Modifier.fillMaxWidth().clickable(
-            onClick = onPlay
-        ).notAvailableIf(
+        Modifier.fillMaxWidth().clickable(onClick = onPlay).notAvailableIf(
             blocked,
             stringResource(R.string.notify_ai_off)
         ).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (index !=
-            null
-        ) {
+        if (index != null) {
             Text(
                 "%02d".format(index + 1),
                 grey.widthIn(min = 32.dp),
@@ -775,9 +729,7 @@ fun TrackListActions(
             onClick = onShuffle,
             modifier = Modifier.testTag("shuffle-all"),
             enabled = enabled
-        ) {
-            Icon(OpenTuneIcons.Shuffle, shuffleLabel)
-        }
+        ) { Icon(OpenTuneIcons.Shuffle, shuffleLabel) }
         trailing()
     }
 }
@@ -807,8 +759,7 @@ fun TrackListTitle(
             stringResource(R.string.album_shuffle),
             onShuffle,
             Modifier.testTag("shuffle-all"),
-            enabled =
-                count > 1
+            enabled = count > 1
         )
         trailing()
     }
@@ -848,9 +799,7 @@ fun ReleaseCard(release: Release, onClick: () -> Unit) {
             maxLines = 2
         )
         Text(
-            release.artist.ifBlank {
-                release.subtitle
-            },
+            release.artist.ifBlank { release.subtitle },
             Modifier.padding(top = 3.dp),
             fontFamily = AppFonts.body,
             fontSize = 10.sp,
@@ -878,18 +827,14 @@ fun SettingRow(
     val grey = if (unavailable != null) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(
         Modifier.fillMaxWidth().then(
-            if (onClick !=
-                null
-            ) {
+            if (onClick != null) {
                 Modifier.clickable(onClick = onClick)
             } else {
                 Modifier
             }
         )
             .then(
-                if (unavailable !=
-                    null
-                ) {
+                if (unavailable != null) {
                     Modifier.semantics {
                         disabled()
                         stateDescription = unavailable
@@ -910,9 +855,7 @@ fun SettingRow(
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
             Text(title, grey, style = MaterialTheme.typography.bodyMedium)
             val line = unavailable ?: subtitle
-            if (line !=
-                null
-            ) {
+            if (line != null) {
                 Text(
                     line,
                     Modifier.padding(top = 3.dp),
@@ -950,9 +893,7 @@ fun SwitchRow(
         )
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle !=
-                null
-            ) {
+            if (subtitle != null) {
                 Text(
                     subtitle,
                     Modifier.padding(top = 3.dp),
@@ -976,8 +917,7 @@ fun UpperLabel(
         modifier,
         fontFamily = AppFonts.body,
         fontSize = size,
-        lineHeight =
-            size * 1.6f,
+        lineHeight = size * 1.6f,
         letterSpacing = 1.5.sp,
         fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant

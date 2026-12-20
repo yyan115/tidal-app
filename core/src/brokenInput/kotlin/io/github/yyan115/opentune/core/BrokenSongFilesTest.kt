@@ -20,21 +20,19 @@ class BrokenSongFilesTest {
         write(text.toByteArray(Charsets.US_ASCII))
 
     /** The first block of a FLAC file: 4096 samples a block, 96 kHz, two channels, 24 bits. */
-    private val streamInfo =
-        bytes {
-            little(0x00100010)
-            write(ByteArray(6))
-            write(byteArrayOf(0x17, 0x70, 0x03, 0x70))
-            write(ByteArray(20))
-        }
-    private val flac =
-        bytes {
-            ascii("fLaC")
-            write(0x80)
-            write(byteArrayOf(0, 0, 34))
-            write(streamInfo)
-            write(ByteArray(20))
-        }
+    private val streamInfo = bytes {
+        little(0x00100010)
+        write(ByteArray(6))
+        write(byteArrayOf(0x17, 0x70, 0x03, 0x70))
+        write(ByteArray(20))
+    }
+    private val flac = bytes {
+        ascii("fLaC")
+        write(0x80)
+        write(byteArrayOf(0, 0, 34))
+        write(streamInfo)
+        write(ByteArray(20))
+    }
     private val wav = bytes {
         ascii("RIFF")
         little(1_000)
@@ -71,16 +69,14 @@ class BrokenSongFilesTest {
                 ascii("iso6")
                 big(0)
             }
-        ) +
-            box(
-                "moov",
-                box("mvhd", ByteArray(20)),
-                box("trak", box("mdia", handler, box("minf", box("stbl", descriptions))))
-            )
+        ) + box(
+            "moov",
+            box("mvhd", ByteArray(20)),
+            box("trak", box("mdia", handler, box("minf", box("stbl", descriptions))))
+        )
     }
-    private val segment =
-        box("moof", box("mfhd", ByteArray(8))) +
-            box("mdat", byteArrayOf(0xFF.toByte(), 0xF8.toByte()), ByteArray(60) { it.toByte() })
+    private val segment = box("moof", box("mfhd", ByteArray(8))) +
+        box("mdat", byteArrayOf(0xFF.toByte(), 0xF8.toByte()), ByteArray(60) { it.toByte() })
 
     @Test fun theUndamagedFilesAreRead() {
         assertEquals(AudioFormatInfo("FLAC", 24, 96_000), AudioHeaders.flac(flac))

@@ -44,21 +44,18 @@ class BottomStripSheetsTest {
         val file = File(app.filesDir, "strip-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "cover-a1.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        tracks = (1..4).map {
+            Track(
+                "local:strip-$it",
+                "Strip Song $it",
+                "Strip test",
+                "Local audio checks",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC"
+            )
         }
-        tracks =
-            (1..4).map {
-                Track(
-                    "local:strip-$it",
-                    "Strip Song $it",
-                    "Strip test",
-                    "Local audio checks",
-                    durationMs = 30_000,
-                    localUri = Uri.fromFile(file).toString(),
-                    quality = "FLAC"
-                )
-            }
         tracks.forEach(app.library::save)
         compose.runOnIdle {
             model.settings {
@@ -79,11 +76,10 @@ class BottomStripSheetsTest {
         compose.waitForIdle()
         var height = 0
         compose.runOnIdle {
-            height =
-                ViewCompat.getRootWindowInsets(
-                    compose.activity.window.decorView
-                )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-                    ?: 0
+            height = ViewCompat.getRootWindowInsets(
+                compose.activity.window.decorView
+            )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
+                ?: 0
         }
         val density = compose.activity.resources.displayMetrics.density
         org.junit.Assume.assumeTrue(
@@ -160,8 +156,7 @@ class BottomStripSheetsTest {
         // The audio details and the timer.
         compose.onNodeWithContentDescription("Audio details").performClick()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Audio details").fetchSemanticsNodes().size >
-                1 ||
+            compose.onAllNodesWithText("Audio details").fetchSemanticsNodes().size > 1 ||
                 compose.onAllNodesWithTag(
                     "source-origin",
                     useUnmergedTree = true

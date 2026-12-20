@@ -89,9 +89,7 @@ fun SetupScreen(folder: String, onFolderPicked: (Uri) -> Unit, onContinue: () ->
                     modifier = Modifier.fillMaxWidth().padding(
                         horizontal = 24.dp
                     ).heightIn(min = 52.dp).testTag("setup-continue")
-                ) {
-                    Text(stringResource(R.string.setup_continue))
-                }
+                ) { Text(stringResource(R.string.setup_continue)) }
             }
         }
     }

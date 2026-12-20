@@ -149,27 +149,25 @@ fun MiniPlayer(
 ) {
     val track = state.track ?: return
     val stop = stringResource(R.string.player_stop)
-    val change =
-        ChangeTrack(
-            hasNext = state.nextIndex >= 0,
-            hasPrevious = state.index > 0,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onEnd = onEnd,
-            onStart = onStart
-        )
+    val change = ChangeTrack(
+        hasNext = state.nextIndex >= 0,
+        hasPrevious = state.index > 0,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onEnd = onEnd,
+        onStart = onStart
+    )
     val drag = rememberDraggableState { sheet?.dragBy(it) }
     SwipeToChangeTrack(
         track.id,
         change,
         Modifier.testTag("mini-player").semantics {
-            customActions =
-                listOf(
-                    CustomAccessibilityAction(stop) {
-                        onDismiss()
-                        true
-                    }
-                )
+            customActions = listOf(
+                CustomAccessibilityAction(stop) {
+                    onDismiss()
+                    true
+                }
+            )
         }
             .draggable(drag, Orientation.Vertical, enabled = sheet != null, onDragStarted = {
                 sheet?.dragStarted()
@@ -208,9 +206,7 @@ fun MiniPlayer(
                         Text(
                             if (state.noConnection) {
                                 stringResource(R.string.error_no_connection)
-                            } else if (state.error !=
-                                null
-                            ) {
+                            } else if (state.error != null) {
                                 stringResource(R.string.player_stopped)
                             } else {
                                 track.artist
@@ -221,9 +217,7 @@ fun MiniPlayer(
                             lineHeight = 15.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (state.error !=
-                                null
-                            ) {
+                            color = if (state.error != null) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -231,15 +225,12 @@ fun MiniPlayer(
                         )
                     }
                     // The button carries the name of its action while the spinner shows, the same as the large play button.
-                    val action =
-                        stringResource(
-                            if (state.playing) R.string.player_pause else R.string.player_play
-                        )
+                    val action = stringResource(
+                        if (state.playing) R.string.player_pause else R.string.player_play
+                    )
                     IconButton(
                         onClick = onPlay,
-                        Modifier.semantics {
-                            contentDescription = action
-                        }
+                        Modifier.semantics { contentDescription = action }
                     ) {
                         if (state.buffering) {
                             Spinner(Modifier.size(18.dp), strokeWidth = 1.5.dp)
@@ -254,9 +245,7 @@ fun MiniPlayer(
                 }
                 LinearProgressIndicator(
                     progress = {
-                        if (state.duration >
-                            0
-                        ) {
+                        if (state.duration > 0) {
                             (position.value.toFloat() / state.duration).coerceIn(0f, 1f)
                         } else {
                             0f
@@ -324,8 +313,7 @@ fun NowPlayingScreen(
     }
     val changeTrack = ChangeTrack(
         hasNext = state.playback.nextIndex >= 0,
-        hasPrevious =
-            state.playback.index > 0,
+        hasPrevious = state.playback.index > 0,
         onNext = vm::next,
         onPrevious = vm::previous,
         onEnd = { say(atEnd) },
@@ -362,16 +350,14 @@ fun NowPlayingScreen(
         LaunchedEffect(light) {
             withFrameNanos { }
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars =
-                    light
+                isAppearanceLightStatusBars = light
                 isAppearanceLightNavigationBars = light
             }
         }
         // The player slides over the screen as a whole. It follows a finger that drags it down, and it moves back when the finger lifts too early.
         Surface(
             Modifier.fillMaxSize().testTag("player-container").graphicsLayer {
-                translationY =
-                    size.height * (1f - sheet.progress)
+                translationY = size.height * (1f - sheet.progress)
             }
                 .draggable(drag, Orientation.Vertical, onDragStarted = {
                     sheet.dragStarted()
@@ -424,9 +410,7 @@ fun NowPlayingScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = {
-                            onMenu(track)
-                        }) {
+                        IconButton(onClick = { onMenu(track) }) {
                             Icon(
                                 OpenTuneIcons.MoreHoriz,
                                 stringResource(R.string.player_track_options),
@@ -462,8 +446,7 @@ fun NowPlayingScreen(
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 PlayerHeading(track, true, onAlbum, onArtist)
                                 GalleryControls(state, vm, onQueue, onDownload, { source = true }, {
-                                    lyrics =
-                                        !lyrics
+                                    lyrics = !lyrics
                                 }, lyrics, { timer = true }, true)
                             }
                         }
@@ -494,8 +477,7 @@ fun NowPlayingScreen(
                                 )
                             }
                             GalleryControls(state, vm, onQueue, onDownload, { source = true }, {
-                                lyrics =
-                                    !lyrics
+                                lyrics = !lyrics
                             }, lyrics, { timer = true }, true)
                         }
                     } else {
@@ -525,8 +507,7 @@ fun NowPlayingScreen(
                                 }
                             }
                             GalleryControls(state, vm, onQueue, onDownload, { source = true }, {
-                                lyrics =
-                                    !lyrics
+                                lyrics = !lyrics
                             }, lyrics, { timer = true }, dense)
                         }
                     }
@@ -537,9 +518,7 @@ fun NowPlayingScreen(
         }
     }
     if (source) {
-        SourceDetailsSheet(state.playback.quality, state.playingTrack, vm) {
-            source = false
-        }
+        SourceDetailsSheet(state.playback.quality, state.playingTrack, vm) { source = false }
     }
     if (timer) SleepTimerSheet(state, vm) { timer = false }
 }
@@ -565,9 +544,7 @@ private fun PlayerHeading(
                     Modifier.clickable(
                         role = Role.Button,
                         onClickLabel = stringResource(R.string.track_go_album)
-                    ) {
-                        onAlbum(track)
-                    }
+                    ) { onAlbum(track) }
                 } else {
                     Modifier
                 }
@@ -578,9 +555,7 @@ private fun PlayerHeading(
         Modifier.clickable(
             role = Role.Button,
             onClickLabel = stringResource(R.string.track_go_artist)
-        ) {
-            onArtist(track)
-        }
+        ) { onArtist(track) }
     } else {
         Modifier
     }
@@ -644,10 +619,9 @@ private fun GalleryControls(
     val track = state.playingTrack ?: return
     val largeText = LocalDensity.current.fontScale > 1.3f
     val sourceDetails = stringResource(R.string.player_source_details)
-    val lyricsDescription =
-        stringResource(
-            if (lyricsActive) R.string.player_hide_lyrics else R.string.player_show_lyrics
-        )
+    val lyricsDescription = stringResource(
+        if (lyricsActive) R.string.player_hide_lyrics else R.string.player_show_lyrics
+    )
     val timerOn = state.sleepEndsAt > 0 || state.sleepAtTrackEnd
     val timerDescription =
         stringResource(if (timerOn) R.string.player_timer_on else R.string.player_timer_set)
@@ -677,8 +651,7 @@ private fun GalleryControls(
     ) {
         Row(
             Modifier.weight(1f).heightIn(min = 44.dp).clickable(onClick = onSource).semantics {
-                contentDescription =
-                    sourceDetails
+                contentDescription = sourceDetails
             },
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -690,9 +663,7 @@ private fun GalleryControls(
                         if (player.quality.isBlank()) {
                             stringResource(R.string.source_label)
                         } else {
-                            format.codec.ifBlank {
-                                stringResource(R.string.source_not_reported)
-                            }
+                            format.codec.ifBlank { stringResource(R.string.source_not_reported) }
                         },
                         fontFamily = AppFonts.body,
                         fontSize = 10.sp,
@@ -714,9 +685,7 @@ private fun GalleryControls(
                     if (player.quality.isBlank()) {
                         stringResource(R.string.source_label)
                     } else {
-                        format.codec.ifBlank {
-                            stringResource(R.string.source_not_reported)
-                        }
+                        format.codec.ifBlank { stringResource(R.string.source_not_reported) }
                     },
                     fontFamily = AppFonts.body,
                     fontSize = 10.sp,
@@ -764,9 +733,7 @@ private fun GalleryControls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconToggleButton(player.shuffle, onCheckedChange = {
-            vm.toggleShuffle()
-        }) {
+        IconToggleButton(player.shuffle, onCheckedChange = { vm.toggleShuffle() }) {
             Icon(
                 OpenTuneIcons.Shuffle,
                 stringResource(R.string.player_shuffle),
@@ -793,9 +760,7 @@ private fun GalleryControls(
             vm.toggleRepeat()
         }) {
             Icon(
-                if (player.repeat ==
-                    Player.REPEAT_MODE_ONE
-                ) {
+                if (player.repeat == Player.REPEAT_MODE_ONE) {
                     OpenTuneIcons.RepeatOne
                 } else {
                     OpenTuneIcons.Repeat
@@ -808,9 +773,7 @@ private fun GalleryControls(
                     }
                 ),
                 Modifier.size(20.dp),
-                tint = if (player.repeat !=
-                    Player.REPEAT_MODE_OFF
-                ) {
+                tint = if (player.repeat != Player.REPEAT_MODE_OFF) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -840,10 +803,7 @@ private fun GalleryControls(
             } else if (state.sleepAtTrackEnd) {
                 stringResource(R.string.player_timer_end)
             } else {
-                stringResource(
-                    R.string.player_timer_minutes,
-                    remaining ?: 0
-                )
+                stringResource(R.string.player_timer_minutes, remaining ?: 0)
             },
             timerDescription,
             if (timerOn) accent else muted,
@@ -878,17 +838,13 @@ private fun PlayerArtwork(
                 track,
                 description,
                 Modifier.fillMaxSize().graphicsLayer {
-                    alpha =
-                        if (visualizer) VISUALIZER_COVER_ALPHA else 1f
+                    alpha = if (visualizer) VISUALIZER_COVER_ALPHA else 1f
                 },
                 large = true,
                 logged = true
             )
             if (visualizer) {
-                SpectrumBars(
-                    playing,
-                    Modifier.matchParentSize().padding(12.dp).testTag("spectrum")
-                )
+                SpectrumBars(playing, Modifier.matchParentSize().padding(12.dp).testTag("spectrum"))
             }
         }
     }
@@ -964,27 +920,19 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
             endY = size.height
         )
         for (slotIndex in 0 until slots) {
-            val band = if (slotIndex <
-                SPECTRUM_BANDS
-            ) {
+            val band = if (slotIndex < SPECTRUM_BANDS) {
                 SPECTRUM_BANDS - 1 - slotIndex
             } else {
                 slotIndex - SPECTRUM_BANDS
             }
             val x = slotIndex * slot + (slot - barWidth) / 2
             val height = (
-                reach * smoother.levels[band].coerceIn(
-                    0f,
-                    1f
-                )
+                reach * smoother.levels[band].coerceIn(0f, 1f)
                 ).coerceAtLeast(1.5.dp.toPx())
             drawRoundRect(
                 brush,
                 androidx.compose.ui.geometry.Offset(x, middle - height),
-                androidx.compose.ui.geometry.Size(
-                    barWidth,
-                    height * 2
-                ),
+                androidx.compose.ui.geometry.Size(barWidth, height * 2),
                 androidx.compose.ui.geometry.CornerRadius(barWidth / 2)
             )
             val peak = maxOf(height, reach * smoother.peaks[band].coerceIn(0f, 1f))
@@ -1002,10 +950,7 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
                 )
                 drawRoundRect(
                     markerColor,
-                    androidx.compose.ui.geometry.Offset(
-                        x,
-                        middle + peak + markerGap
-                    ),
+                    androidx.compose.ui.geometry.Offset(x, middle + peak + markerGap),
                     markerSize,
                     corner
                 )
@@ -1026,14 +971,8 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
         inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
     )
     Slider(
-        value = seeking ?: position.toFloat().coerceIn(
-            0f,
-            duration.coerceAtLeast(1).toFloat()
-        ),
-        onValueChange = {
-            seeking =
-                it
-        },
+        value = seeking ?: position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
+        onValueChange = { seeking = it },
         valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = duration > 0,
         onValueChangeFinished = {
             seeking?.let { onSeek(it.toLong()) }
@@ -1043,9 +982,7 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
         thumb = {
             Box(Modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(
-                        8.dp
-                    ).clip(
+                    Modifier.size(8.dp).clip(
                         CircleShape
                     ).background(MaterialTheme.colorScheme.primary).testTag("seek-thumb")
                 )
@@ -1095,9 +1032,7 @@ private fun PlayerAction(
             min = 52.dp
         ).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .then(
-                if (description !=
-                    null
-                ) {
+                if (description != null) {
                     Modifier.semantics { contentDescription = description }
                 } else {
                     Modifier
@@ -1107,11 +1042,7 @@ private fun PlayerAction(
         verticalArrangement = Arrangement.Center
     ) {
         if (busy) {
-            Spinner(
-                Modifier.size(20.dp),
-                strokeWidth = 1.5.dp,
-                color = shown
-            )
+            Spinner(Modifier.size(20.dp), strokeWidth = 1.5.dp, color = shown)
         } else {
             Icon(icon, null, Modifier.size(22.dp), tint = shown)
         }
@@ -1165,8 +1096,7 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
         ),
         muted,
         modifier,
-        enabled =
-            !downloaded && !pending,
+        enabled = !downloaded && !pending,
         busy = pending
     ) { onDownload(track) }
 }

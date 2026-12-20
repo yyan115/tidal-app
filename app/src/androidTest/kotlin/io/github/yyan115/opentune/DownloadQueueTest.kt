@@ -93,9 +93,7 @@ class DownloadQueueTest {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }
         // The system may open an activity for a tap on a notification. A test that sends the same intent has to ask for that.
-        val options = if (android.os.Build.VERSION.SDK_INT >=
-            34
-        ) {
+        val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
             android.app.ActivityOptions.makeBasic()
                 .setPendingIntentBackgroundActivityStartMode(
                     android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
@@ -244,9 +242,7 @@ class DownloadQueueTest {
     /** The rows of the page are read as they come near the screen, so the far end of a long queue has to arrive as well. */
     @Test fun aLongQueueShowsEveryPartOfItself() {
         app.downloads.list.add(
-            (1..2_000).map {
-                Download(Track("22100$it", "Long $it", "Queue Artist"))
-            }
+            (1..2_000).map { Download(Track("22100$it", "Long $it", "Queue Artist")) }
         )
         openTheQueue()
         compose.waitUntil(10_000) { model.state.value.downloads.waiting == 2_001 }

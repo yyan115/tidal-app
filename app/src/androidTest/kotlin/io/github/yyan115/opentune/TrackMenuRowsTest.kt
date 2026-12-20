@@ -92,9 +92,7 @@ class TrackMenuRowsTest {
                     compose.onNodeWithTag("device-list").performScrollToNode(hasText(title))
                 }.isSuccess
             }
-        } catch (
-            failure: androidx.compose.ui.test.ComposeTimeoutException
-        ) {
+        } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
             screenshot("menu-list-without-${title.replace(' ', '-')}")
             throw failure
         }
@@ -105,9 +103,7 @@ class TrackMenuRowsTest {
 
     private fun rows(present: List<Int>, absent: List<Int>) {
         for (id in present) {
-            compose.onAllNodes(
-                hasText(text(id)) and hasClickAction()
-            ).assertCountEquals(1)
+            compose.onAllNodes(hasText(text(id)) and hasClickAction()).assertCountEquals(1)
         }
         for (id in absent) compose.onAllNodesWithText(text(id)).assertCountEquals(0)
     }
@@ -116,20 +112,17 @@ class TrackMenuRowsTest {
         val file = File(app.filesDir, "menu-marked.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val track =
-            Track(
-                "local:menu-marked",
-                "Menu Marked",
-                "Menu Artist",
-                "Menu Album",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC",
-                ai = true
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track(
+            "local:menu-marked",
+            "Menu Marked",
+            "Menu Artist",
+            "Menu Album",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC",
+            ai = true
+        )
         app.library.save(track)
         saved += track.id
         compose.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
@@ -154,20 +147,17 @@ class TrackMenuRowsTest {
         val file = File(app.filesDir, "menu-marked.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val track =
-            Track(
-                "local:menu-marked",
-                "Menu Marked",
-                "Menu Artist",
-                "Menu Album",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC",
-                ai = true
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track(
+            "local:menu-marked",
+            "Menu Marked",
+            "Menu Artist",
+            "Menu Album",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC",
+            ai = true
+        )
         app.library.save(track)
         saved += track.id
         openMenuOf("Menu Marked")
@@ -188,19 +178,16 @@ class TrackMenuRowsTest {
         val file = File(app.filesDir, "menu-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val track =
-            Track(
-                "local:menu-file",
-                "Menu File",
-                "Menu Artist",
-                "Menu Album",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        val track = Track(
+            "local:menu-file",
+            "Menu File",
+            "Menu Artist",
+            "Menu Album",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC"
+        )
         app.library.save(track)
         saved += track.id
         openMenuOf("Menu File")
@@ -229,19 +216,16 @@ class TrackMenuRowsTest {
         app.settings.update { it.copy(downloadFolder = "") }
         val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use {
-            it.readBytes()
-        }
+        ).use { it.readBytes() }
         val stored = app.downloadFiles.create("Menu Download test.flac", "audio/flac") {
             it.write(bytes)
         }
         downloadUri = stored.uri
-        val track =
-            Track(
-                "2300020", "Menu Download", "Menu Artist", "Menu Album",
-                albumId = "98", artistId = "99",
-                durationMs = 30_000, localUri = stored.uri.toString(), quality = "FLAC"
-            )
+        val track = Track(
+            "2300020", "Menu Download", "Menu Artist", "Menu Album",
+            albumId = "98", artistId = "99",
+            durationMs = 30_000, localUri = stored.uri.toString(), quality = "FLAC"
+        )
         app.library.save(track)
         saved += track.id
         openMenuOf("Menu Download")

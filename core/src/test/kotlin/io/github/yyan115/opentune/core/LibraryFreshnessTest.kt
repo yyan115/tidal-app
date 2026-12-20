@@ -43,10 +43,7 @@ class LibraryFreshnessTest {
     @Test fun theAppLooksAgainOnlyAfterTheWaitThatFollowsAFailedLoad() {
         assertTrue(LibraryFreshness.mayLook(null, 1_000L))
         assertTrue(
-            !LibraryFreshness.mayLook(
-                1_000L,
-                1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS - 1
-            )
+            !LibraryFreshness.mayLook(1_000L, 1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS - 1)
         )
         assertTrue(
             LibraryFreshness.mayLook(1_000L, 1_000L + LibraryFreshness.RETRY_AFTER_FAILURE_MS)

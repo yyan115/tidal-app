@@ -32,9 +32,7 @@ class DownloadFilesTest {
             .targetContext.applicationContext as OpenTuneApp
     private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open(
         "night-walk.flac"
-    ).use {
-        it.readBytes()
-    }
+    ).use { it.readBytes() }
 
     @Test fun aFileIsWrittenToTheDownloadFolderReadBackAndRemoved() = runBlocking {
         val bytes = audio
@@ -45,9 +43,7 @@ class DownloadFilesTest {
             assertTrue(app.downloadFiles.readable(stored.uri))
             assertArrayEquals(
                 bytes,
-                app.contentResolver.openInputStream(stored.uri)!!.use {
-                    it.readBytes()
-                }
+                app.contentResolver.openInputStream(stored.uri)!!.use { it.readBytes() }
             )
             assertTrue(
                 "The key is the key that a scan of the music folder gives",
@@ -70,18 +66,14 @@ class DownloadFilesTest {
                 throw IOException("The write failed")
             }
             fail("The failure was swallowed")
-        } catch (
-            _: IOException
-        ) { }
+        } catch (_: IOException) { }
         app.contentResolver.query(
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
             arrayOf(MediaStore.Audio.Media._ID),
             "${MediaStore.Audio.Media.DISPLAY_NAME}=?",
             arrayOf(name),
             null
-        )!!.use {
-            assertEquals(0, it.count)
-        }
+        )!!.use { assertEquals(0, it.count) }
     }
 
     @Test fun twoFilesWithTheSameNameBothStay() = runBlocking {
@@ -101,14 +93,13 @@ class DownloadFilesTest {
     }
 
     @Test fun aDownloadWhoseFileIsGoneBecomesAStreamAgain() = runBlocking {
-        val track =
-            Track(
-                "2000001",
-                "Gone",
-                "Nobody",
-                localUri = "file:///sdcard/Music/OpenTune/gone-for-good.flac",
-                quality = "FLAC"
-            )
+        val track = Track(
+            "2000001",
+            "Gone",
+            "Nobody",
+            localUri = "file:///sdcard/Music/OpenTune/gone-for-good.flac",
+            quality = "FLAC"
+        )
         app.library.save(track)
         app.library.recordDownloadFile("gone-key", track.id)
         app.settings.update { it.copy(offline = true) }
@@ -116,9 +107,7 @@ class DownloadFilesTest {
             try {
                 app.sources.resolve(track)
                 fail("The missing file was played")
-            } catch (
-                error: ServiceException
-            ) {
+            } catch (error: ServiceException) {
                 assertEquals(Problem.NOT_AVAILABLE_OFFLINE, error.problem)
             }
         } finally {

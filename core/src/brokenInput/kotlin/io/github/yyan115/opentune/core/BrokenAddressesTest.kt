@@ -11,15 +11,14 @@ import org.junit.Test
 
 /** Addresses that other apps hand to this one. An address that is no link of TIDAL is refused, and no address stops the app. */
 class BrokenAddressesTest {
-    private val links =
-        arrayOf(
-            "https://tidal.com/browse/track/77646169",
-            "https://listen.tidal.com/album/77646168/track/77646169",
-            "http://www.tidal.com/artist/7804/u",
-            "https://tidal.com/playlist/1b418bb8-90a7-4f87-901d-707993838346",
-            "https://tidal.com/mix/0013a4b5c6d7e8f9",
-            "https://tidal.com/browse/video/1234?play=true#top"
-        )
+    private val links = arrayOf(
+        "https://tidal.com/browse/track/77646169",
+        "https://listen.tidal.com/album/77646168/track/77646169",
+        "http://www.tidal.com/artist/7804/u",
+        "https://tidal.com/playlist/1b418bb8-90a7-4f87-901d-707993838346",
+        "https://tidal.com/mix/0013a4b5c6d7e8f9",
+        "https://tidal.com/browse/video/1234?play=true#top"
+    )
 
     @Test fun aLinkIsReadOrRefused() = runBlocking<Unit> {
         checkAll(
@@ -28,20 +27,14 @@ class BrokenAddressesTest {
         ) { address ->
             val link = try {
                 TidalLink.parse(address)
-            } catch (
-                error: Throwable
-            ) {
+            } catch (error: Throwable) {
                 throw AssertionError("${error.javaClass.name} for $address", error)
             }
             // What is read is a link again when it is written in the plain form, so the number holds nothing but the number.
-            if (link !=
-                null
-            ) {
+            if (link != null) {
                 assertEquals(
                     link,
-                    TidalLink.parse(
-                        "https://tidal.com/${link.type.name.lowercase()}/${link.id}"
-                    )
+                    TidalLink.parse("https://tidal.com/${link.type.name.lowercase()}/${link.id}")
                 )
             }
         }
@@ -68,9 +61,7 @@ class BrokenAddressesTest {
         ) { address ->
             try {
                 if (SignInCallback.supported(address)) SignInCallback.parameters(address)
-            } catch (
-                error: Throwable
-            ) {
+            } catch (error: Throwable) {
                 throw AssertionError("${error.javaClass.name} for $address", error)
             }
         }

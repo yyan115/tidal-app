@@ -36,10 +36,9 @@ class ScreenRulesTest {
 
     /** A state made with the constructor is not saved, so a screen that leaves would forget where the list was. */
     @Test fun everyListAndScrollStateIsOneThatIsSaved() {
-        val constructors =
-            Regex(
-                """(?<![A-Za-z])(LazyListState|LazyGridState|ScrollState|PagerState|LazyStaggeredGridState)\("""
-            )
+        val constructors = Regex(
+            """(?<![A-Za-z])(LazyListState|LazyGridState|ScrollState|PagerState|LazyStaggeredGridState)\("""
+        )
         val found = sources.flatMap { file ->
             code(file).filter {
                 constructors.containsMatchIn(it.second)

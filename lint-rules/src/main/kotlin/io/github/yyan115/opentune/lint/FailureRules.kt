@@ -56,8 +56,7 @@ class FailureRules :
                 when (nameOf(node)) {
                     "runCatching" -> checkRunCatching(context, node)
 
-                    "add" -> if (inDebugLog(node) &&
-                        node.valueArguments.any {
+                    "add" -> if (inDebugLog(node) && node.valueArguments.any {
                             it !is org.jetbrains.uast.ULiteralExpression &&
                                 it.asSourceString().endsWith("ERROR")
                         }
@@ -81,16 +80,14 @@ class FailureRules :
         var element: UElement = call
         while (true) {
             // Parentheses around a part of the chain are steps of the tree of their own, and are passed over.
-            val parent =
-                org.jetbrains.uast.skipParenthesizedExprUp(
-                    element.uastParent
-                ) as? UQualifiedReferenceExpression
-                    ?: break
-            val selector =
-                parent.selector.let {
-                    if (it is UParenthesizedExpression) it.expression else it
-                } as? UCallExpression
-                    ?: break
+            val parent = org.jetbrains.uast.skipParenthesizedExprUp(
+                element.uastParent
+            ) as? UQualifiedReferenceExpression
+                ?: break
+            val selector = parent.selector.let {
+                if (it is UParenthesizedExpression) it.expression else it
+            } as? UCallExpression
+                ?: break
             // The call stands behind the name of its package, as in kotlin.runCatching { }. Its chain goes on after that.
             if (selector.sourcePsi == call.sourcePsi) {
                 element = parent
@@ -131,20 +128,14 @@ class FailureRules :
                     if (it is UParenthesizedExpression) it.expression else it
                 }
                     .let { if (it is UQualifiedReferenceExpression) it.selector else it }
-                val made =
-                    thrown is UCallExpression &&
-                        (
-                            thrown.resolve()?.isConstructor == true ||
-                                nameOf(thrown)?.firstOrNull()?.isUpperCase() == true
-                            )
-                val passed =
-                    caught != null &&
-                        Regex(
-                            """\b${Regex.escape(caught)}\b"""
-                        ).containsMatchIn(thrown.sourcePsi?.text.orEmpty())
-                if (made && !passed &&
-                    !reasonBefore(node)
-                ) {
+                val made = thrown is UCallExpression && (
+                    thrown.resolve()?.isConstructor == true ||
+                        nameOf(thrown)?.firstOrNull()?.isUpperCase() == true
+                    )
+                val passed = caught != null && Regex(
+                    """\b${Regex.escape(caught)}\b"""
+                ).containsMatchIn(thrown.sourcePsi?.text.orEmpty())
+                if (made && !passed && !reasonBefore(node)) {
                     context.report(
                         LOST_CAUSE,
                         node,
@@ -168,8 +159,7 @@ class FailureRules :
         )
         val sameLine = text.substring(lineStart + 1, start)
         return Regex("""//noinspection ${LOST_CAUSE.id}:""").let {
-            it.containsMatchIn(previous) ||
-                it.containsMatchIn(sameLine)
+            it.containsMatchIn(previous) || it.containsMatchIn(sameLine)
         }
     }
 
@@ -235,10 +225,9 @@ class FailureRules :
             element.body.expressions.let { clauses ->
                 clauses.any {
                     (it as? USwitchClauseExpressionWithBody)?.caseValues?.isEmpty() == true
-                } &&
-                    clauses.all { clause ->
-                        handles((clause as? USwitchClauseExpressionWithBody)?.body)
-                    }
+                } && clauses.all { clause ->
+                    handles((clause as? USwitchClauseExpressionWithBody)?.body)
+                }
             }
 
         is UTryExpression -> handles(element.tryClause) || handles(element.finallyClause)

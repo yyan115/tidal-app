@@ -12,8 +12,7 @@ object BottomStrip {
     /** Switches the phone to the three-button navigation, which draws a bar of its own, and returns what was set before. */
     fun useThreeButtons(): String {
         val before = shell("cmd overlay list android").lines().firstOrNull {
-            it.startsWith("[x]") &&
-                it.contains("navbar")
+            it.startsWith("[x]") && it.contains("navbar")
         }?.substringAfter("[x] ")?.trim().orEmpty()
         shell(
             "cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"
@@ -41,15 +40,13 @@ object BottomStrip {
         for (y in from until to) {
             bitmap.getPixels(row, 0, width, 0, 0, width, 1)
             for (pixel in row) {
-                val key =
-                    (Color.red(pixel) shr 2 shl 16) or (Color.green(pixel) shr 2 shl 8) or
-                        (Color.blue(pixel) shr 2)
+                val key = (Color.red(pixel) shr 2 shl 16) or (Color.green(pixel) shr 2 shl 8) or
+                    (Color.blue(pixel) shr 2)
                 val entry = counts.getOrPut(key) { IntArray(4) }
                 entry[0]++
                 entry[1] += Color.red(pixel)
                 entry[2] += Color.green(pixel)
-                entry[3] +=
-                    Color.blue(pixel)
+                entry[3] += Color.blue(pixel)
             }
         }
         val best = counts.values.maxByOrNull { it[0] } ?: return Color.TRANSPARENT
@@ -62,15 +59,12 @@ object BottomStrip {
         val top = bitmap.height - navigationHeight
         val strip = dominant(bitmap, top, bitmap.height)
         val above = dominant(bitmap, top - 24, top - 2)
-        val gap =
-            maxOf(
-                Math.abs(Color.red(strip) - Color.red(above)),
-                Math.abs(Color.green(strip) - Color.green(above)),
-                Math.abs(Color.blue(strip) - Color.blue(above))
-            )
-        return if (gap >
-            tolerance
-        ) {
+        val gap = maxOf(
+            Math.abs(Color.red(strip) - Color.red(above)),
+            Math.abs(Color.green(strip) - Color.green(above)),
+            Math.abs(Color.blue(strip) - Color.blue(above))
+        )
+        return if (gap > tolerance) {
             "the strip behind the buttons is #%06X and the screen above it is #%06X".format(
                 strip and 0xFFFFFF,
                 above and 0xFFFFFF

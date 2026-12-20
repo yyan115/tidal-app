@@ -20,15 +20,12 @@ object PlaybackFailures {
             return true
         }
         return causes.any {
-            it is UnknownHostException || it is SocketTimeoutException ||
-                it is SocketException
+            it is UnknownHostException || it is SocketTimeoutException || it is SocketException
         }
     }
 
     fun isNoConnection(error: PlaybackException): Boolean = isNoConnection(
         error.errorCode,
-        generateSequence<Throwable>(error) {
-            it.cause
-        }.toList()
+        generateSequence<Throwable>(error) { it.cause }.toList()
     )
 }

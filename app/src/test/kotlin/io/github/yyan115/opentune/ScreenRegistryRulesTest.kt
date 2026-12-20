@@ -8,8 +8,7 @@ import org.junit.Test
 /** A screen that is added to the app has to be rendered by the catalog, or named in the registry with what checks it instead. */
 class ScreenRegistryRulesTest {
     private val sources = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles { f ->
-        f.extension ==
-            "kt"
+        f.extension == "kt"
     }.orEmpty()
     private val screens = sources.flatMap { file ->
         file.readLines().mapNotNull {
@@ -38,10 +37,7 @@ class ScreenRegistryRulesTest {
 
     @Test fun everyReasonSaysWhatChecksTheScreenInstead() {
         for ((name, reason) in ScreenRegistry.elsewhere) {
-            assertTrue(
-                "$name needs a reason",
-                reason.length > 20
-            )
+            assertTrue("$name needs a reason", reason.length > 20)
         }
     }
 

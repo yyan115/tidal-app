@@ -98,8 +98,7 @@ class AudioSources(private val app: OpenTuneApp) {
         val manager = app.getSystemService(ConnectivityManager::class.java)
         return manager.getNetworkCapabilities(
             manager.activeNetwork
-        )?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ==
-            true
+        )?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
     suspend fun resolve(track: Track): MediaItem {
@@ -157,9 +156,7 @@ class AudioSources(private val app: OpenTuneApp) {
             manifestUri(stream)
         ).setMimeType(MimeTypes.APPLICATION_MPD).build()
         androidx.media3.exoplayer.dash.offline.DashDownloader.Factory(downloadSource()).setExecutor(
-            java.util.concurrent.Executor {
-                it.run()
-            }
+            java.util.concurrent.Executor { it.run() }
         ).create(item).remove()
         check(offlineFile(id).delete()) { "The download record could not be removed." }
         qualities.remove(id)
@@ -226,30 +223,20 @@ class AudioSources(private val app: OpenTuneApp) {
             app.debugLog.readOrNull(
                 io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE,
                 "download record"
-            ) {
-                JSONObject(file.readText()).optString("requested").ifBlank { null }
-            }
+            ) { JSONObject(file.readText()).optString("requested").ifBlank { null } }
         }
 
     fun readOffline(id: String): StreamInfo {
         val json = JSONObject(offlineFile(id).readText())
         return StreamInfo(
             json.optString("uri").takeIf { it.isNotBlank() && it != "null" },
-            json.optString("manifest").takeIf {
-                it.isNotBlank() && it != "null"
-            },
+            json.optString("manifest").takeIf { it.isNotBlank() && it != "null" },
             json.getString("mime"),
-            json.getString(
-                "codec"
-            ),
+            json.getString("codec"),
             json.getString("quality"), json.optInt("bitDepth"), json.optInt("sampleRate"),
-            json.optDouble("trackGain", Double.NaN).takeIf {
-                !it.isNaN()
-            },
+            json.optDouble("trackGain", Double.NaN).takeIf { !it.isNaN() },
             json.optDouble("trackPeak", Double.NaN).takeIf { !it.isNaN() },
-            json.optDouble("albumGain", Double.NaN).takeIf {
-                !it.isNaN()
-            },
+            json.optDouble("albumGain", Double.NaN).takeIf { !it.isNaN() },
             json.optDouble("albumPeak", Double.NaN).takeIf { !it.isNaN() }
         )
     }

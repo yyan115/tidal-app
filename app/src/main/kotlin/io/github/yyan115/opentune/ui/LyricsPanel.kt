@@ -62,10 +62,7 @@ fun LyricsPanel(state: AppState, vm: MainViewModel, modifier: Modifier = Modifie
             )
 
             state.lyricsStatus == LyricsStatus.Ready && lyrics != null -> if (lyrics.synced) {
-                SyncedLyrics(
-                    lyrics,
-                    vm::seek
-                )
+                SyncedLyrics(lyrics, vm::seek)
             } else {
                 PlainLyrics(lyrics)
             }
@@ -84,9 +81,7 @@ fun LyricsPanel(state: AppState, vm: MainViewModel, modifier: Modifier = Modifie
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (state.lyricsStatus ==
-                    LyricsStatus.Error
-                ) {
+                if (state.lyricsStatus == LyricsStatus.Error) {
                     TextButton(onClick = vm::retryLyrics) {
                         Text(stringResource(R.string.action_retry))
                     }
@@ -106,20 +101,16 @@ private fun SyncedLyrics(lyrics: Lyrics, onSeek: (Long) -> Unit) {
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect {
             if (it is DragInteraction.Start) {
-                pausedUntil =
-                    System.currentTimeMillis() + MANUAL_SCROLL_PAUSE_MS
+                pausedUntil = System.currentTimeMillis() + MANUAL_SCROLL_PAUSE_MS
             }
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val offset =
-            with(androidx.compose.ui.platform.LocalDensity.current) {
-                -(maxHeight * 0.3f).roundToPx()
-            }
+        val offset = with(androidx.compose.ui.platform.LocalDensity.current) {
+            -(maxHeight * 0.3f).roundToPx()
+        }
         LaunchedEffect(current) {
-            if (current >= 0 &&
-                System.currentTimeMillis() >= pausedUntil
-            ) {
+            if (current >= 0 && System.currentTimeMillis() >= pausedUntil) {
                 listState.animateScrollToItem(current, offset)
             }
         }
@@ -131,8 +122,7 @@ private fun SyncedLyrics(lyrics: Lyrics, onSeek: (Long) -> Unit) {
                 Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(
-                    top =
-                        maxHeight * 0.3f,
+                    top = maxHeight * 0.3f,
                     bottom = maxHeight * 0.6f,
                     start = 8.dp,
                     end = 8.dp
@@ -146,17 +136,13 @@ private fun SyncedLyrics(lyrics: Lyrics, onSeek: (Long) -> Unit) {
                         if (active) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                alpha = .7f
-                            )
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f)
                         },
                         label = "line-color"
                     )
                     val scale by animateFloatAsState(if (active) 1f else .82f, label = "line-scale")
                     Text(
-                        line.text.ifBlank {
-                            "♪"
-                        },
+                        line.text.ifBlank { "♪" },
                         Modifier.fillMaxWidth().clickable {
                             onSeek(line.timeMs)
                         }.padding(vertical = 9.dp)

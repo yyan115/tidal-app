@@ -76,9 +76,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                 var failed = false
                 try {
                     scan(folder, job)
-                } catch (
-                    cancelled: CancellationException
-                ) {
+                } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     app.debugLog.fault(Fault.FOLDER_SCAN_FAILED, null, error)
@@ -102,8 +100,7 @@ class LocalFolders(private val app: OpenTuneApp) {
         if (jobs.remove(id, job)) {
             mutable.update {
                 if (failed) {
-                    it +
-                        (id to ScanState(running = false, failed = true))
+                    it + (id to ScanState(running = false, failed = true))
                 } else {
                     it - id
                 }
@@ -148,10 +145,9 @@ class LocalFolders(private val app: OpenTuneApp) {
             // A file that a download became is a track already, so a scan of the music folder does not add it a second time.
             if (app.library.isDownloadFile(key)) continue
             val known = app.library.sourceFor(key)
-            val current =
-                known != null && app.library.get(known.trackId) != null &&
-                    known.version >= LocalImporter.VERSION &&
-                    known.modified == entry.modified && known.size == entry.size
+            val current = known != null && app.library.get(known.trackId) != null &&
+                known.version >= LocalImporter.VERSION &&
+                known.modified == entry.modified && known.size == entry.size
             val id = if (current) {
                 known!!.trackId
             } else {
@@ -176,21 +172,15 @@ class LocalFolders(private val app: OpenTuneApp) {
                     null
                 }
             }
-            if (id !=
-                null
-            ) {
+            if (id != null) {
                 seen += id
-            } else if (known != null &&
-                app.library.get(known.trackId) != null
-            ) {
+            } else if (known != null && app.library.get(known.trackId) != null) {
                 seen += known.trackId
             }
             if (seen.size % 10 == 0) progress(folder.id, job, seen.size)
         }
         // A folder that answers with nothing while it held music before is not trusted. The card may be missing, and the listener may not have emptied it.
-        if (seen.isEmpty() &&
-            app.library.folderTrackIds(folder.id).isNotEmpty()
-        ) {
+        if (seen.isEmpty() && app.library.folderTrackIds(folder.id).isNotEmpty()) {
             throw java.io.IOException("The folder is empty. Its files were kept.")
         }
         if (scanner.failed.isNotEmpty()) {
@@ -215,9 +205,7 @@ class LocalFolders(private val app: OpenTuneApp) {
             null,
             null,
             null
-        )?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        }
+        )?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.onFailure {
         app.debugLog.add(DebugLog.Category.APP, "folder name unreadable: ${DebugLog.describe(it)}")
     }.getOrNull()

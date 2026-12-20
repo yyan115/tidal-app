@@ -44,10 +44,7 @@ class StreamGuard(
         ) {
             return Verdict.Mismatch(
                 "The decoder returned float samples that cannot be valid."
-            ).also {
-                verdict =
-                    it
-            }
+            ).also { verdict = it }
         }
         if (lastBytes >= 0 && presentationUs > lastUs) {
             val coveredUs = presentationUs - lastUs
@@ -60,15 +57,10 @@ class StreamGuard(
         lastBytes = bytes
         lastUs = presentationUs
         // Two steps that agree pass. Two that disagree, and more of them than agree, fail. One odd step, as after a seek, decides nothing.
-        if (bad >= 2 &&
-            bad > good
-        ) {
-            verdict =
-                Verdict.Mismatch(
-                    "The buffers hold ${"%.1f".format(
-                        lastRatio
-                    )} times the bytes that the time covers."
-                )
+        if (bad >= 2 && bad > good) {
+            verdict = Verdict.Mismatch(
+                "The buffers hold ${"%.1f".format(lastRatio)} times the bytes that the time covers."
+            )
         } else if (good >= 2 && good > bad) {
             verdict = Verdict.Ok
         }

@@ -7,12 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalFilesTest {
-    private val direct =
-        "content://com.android.externalstorage.documents/document/" +
-            "primary%3AMusic%2FAlbums%2FNight%20Walk.flac"
-    private val viaTree =
-        "content://com.android.externalstorage.documents/tree/primary%3AMusic/" +
-            "document/primary%3AMusic%2FAlbums%2FNight%20Walk.flac"
+    private val direct = "content://com.android.externalstorage.documents/document/" +
+        "primary%3AMusic%2FAlbums%2FNight%20Walk.flac"
+    private val viaTree = "content://com.android.externalstorage.documents/tree/primary%3AMusic/" +
+        "document/primary%3AMusic%2FAlbums%2FNight%20Walk.flac"
 
     @Test fun theSameFileHasOneKeyWhateverTheRoute() {
         assertEquals(DocumentKey.of(direct), DocumentKey.of(viaTree))
@@ -28,10 +26,9 @@ class LocalFilesTest {
                 DocumentKey.of(direct.replace("Night%20Walk", "Glass%20Rooms"))
         )
         assertFalse(
-            DocumentKey.of(direct) ==
-                DocumentKey.of(
-                    direct.replace("com.android.externalstorage.documents", "com.example.provider")
-                )
+            DocumentKey.of(direct) == DocumentKey.of(
+                direct.replace("com.android.externalstorage.documents", "com.example.provider")
+            )
         )
     }
 
@@ -95,8 +92,7 @@ class LocalFilesTest {
         val rate = 48_000
         head[24] = rate.toByte()
         head[25] = (rate ushr 8).toByte()
-        head[26] =
-            (rate ushr 16).toByte()
+        head[26] = (rate ushr 16).toByte()
         head[34] = 24
         val info = AudioHeaders.wav(head)!!
         assertEquals("WAV · 24-bit · 48.0 kHz", info.label)
@@ -122,9 +118,7 @@ class RepeatPolicyTest {
     @Test fun recentTracksGoToTheEndAndKeepTheirOrder() {
         assertEquals(
             listOf("a", "c", "b", "d"),
-            RepeatPolicy.deferRecent(ids, {
-                it
-            }, setOf("b", "d"))
+            RepeatPolicy.deferRecent(ids, { it }, setOf("b", "d"))
         )
         assertEquals(ids, RepeatPolicy.deferRecent(ids, { it }, emptySet()))
     }
@@ -137,10 +131,7 @@ class RepeatPolicyTest {
 
 class SpectrumTest {
     private fun tone(hz: Double, rate: Int, amplitude: Double = 1.0) = FloatArray(Spectrum.SIZE) {
-        (
-            amplitude *
-                kotlin.math.sin(2 * Math.PI * hz * it / rate)
-            ).toFloat()
+        (amplitude * kotlin.math.sin(2 * Math.PI * hz * it / rate)).toFloat()
     }
 
     @Test fun silenceGivesNoLevel() {

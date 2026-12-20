@@ -47,8 +47,7 @@ class SpectrumSmootherTest {
         val random = java.util.Random(3)
         repeat(600) {
             smoother.update(FloatArray(4) { random.nextFloat() }, frame)
-            for (i in 0 until
-                4) {
+            for (i in 0 until 4) {
                 assertTrue(smoother.peaks[i] >= smoother.levels[i])
             }
         }

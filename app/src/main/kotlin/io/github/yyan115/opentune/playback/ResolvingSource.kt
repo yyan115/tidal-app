@@ -48,14 +48,13 @@ class ResolvingSource(
             owner.launch {
                 try {
                     val encoded = original.songRecord
-                    val track =
-                        encoded?.let { JsonCodec.decodeTrack(JSONObject(it)) }
-                            ?: app.library.get(original.mediaId)
-                            ?: throw ServiceException(
-                                0,
-                                "This track is no longer in the library.",
-                                Problem.TRACK_MISSING
-                            )
+                    val track = encoded?.let { JsonCodec.decodeTrack(JSONObject(it)) }
+                        ?: app.library.get(original.mediaId)
+                        ?: throw ServiceException(
+                            0,
+                            "This track is no longer in the library.",
+                            Problem.TRACK_MISSING
+                        )
                     // The listener's marks on the queue item, such as a track added by hand, stay on the item that the player holds once it is resolved.
                     // So does its record of the song, so that the queue reads the same before and after.
                     val resolved = app.sources.resolve(track).buildUpon().apply {
@@ -70,13 +69,12 @@ class ResolvingSource(
                         app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
                     handler.post {
                         if (scope === owner) {
-                            val factory =
-                                DefaultMediaSourceFactory(
-                                    app.sources.dataSource(
-                                        app.settings.state.value.offline || offlineCopy ||
-                                            track.localUri?.startsWith("opentune-offline:") == true
-                                    )
+                            val factory = DefaultMediaSourceFactory(
+                                app.sources.dataSource(
+                                    app.settings.state.value.offline || offlineCopy ||
+                                        track.localUri?.startsWith("opentune-offline:") == true
                                 )
+                            )
                             drmProvider?.let(factory::setDrmSessionManagerProvider)
                             factory.setLoadErrorHandlingPolicy(
                                 loadPolicy
@@ -91,14 +89,11 @@ class ResolvingSource(
                 } catch (error: Exception) {
                     //noinspection SilentCatch: the failure is passed on to the player by maybeThrowSourceInfoRefreshError, which writes it to the log
                     handler.post {
-                        if (scope ===
-                            owner
-                        ) {
-                            failure =
-                                IOException(
-                                    error.message ?: "The audio could not be loaded.",
-                                    error
-                                )
+                        if (scope === owner) {
+                            failure = IOException(
+                                error.message ?: "The audio could not be loaded.",
+                                error
+                            )
                         }
                     }
                 }
@@ -139,16 +134,10 @@ class OpenTuneSourceFactory(private val app: OpenTuneApp) : MediaSource.Factory 
     private var loadPolicy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null
     override fun setDrmSessionManagerProvider(
         provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider
-    ): MediaSource.Factory = apply {
-        drmProvider =
-            provider
-    }
+    ): MediaSource.Factory = apply { drmProvider = provider }
     override fun setLoadErrorHandlingPolicy(
         policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-    ): MediaSource.Factory = apply {
-        loadPolicy =
-            policy
-    }
+    ): MediaSource.Factory = apply { loadPolicy = policy }
     override fun createMediaSource(mediaItem: MediaItem): MediaSource =
         ResolvingSource(app, mediaItem, drmProvider, loadPolicy)
     override fun getSupportedTypes(): IntArray =

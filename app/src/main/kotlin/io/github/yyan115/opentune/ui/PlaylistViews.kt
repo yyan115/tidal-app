@@ -78,9 +78,7 @@ fun PlaylistListRow(
         ).padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (playlist.isDevicePlaylist &&
-            playlist.artwork == null
-        ) {
+        if (playlist.isDevicePlaylist && playlist.artwork == null) {
             Surface(
                 Modifier.size(56.dp),
                 shape = MaterialTheme.shapes.small,
@@ -116,9 +114,7 @@ fun PlaylistListRow(
                     )
                 } else {
                     Text(
-                        playlist.artist.ifBlank {
-                            playlist.subtitle
-                        },
+                        playlist.artist.ifBlank { playlist.subtitle },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -148,14 +144,10 @@ fun NewPlaylistDialog(
     }
     AppDialog(
         onDismissRequest = onClose,
-        title = {
-            Text(stringResource(R.string.playlist_new))
-        },
+        title = { Text(stringResource(R.string.playlist_new)) },
         text = {
             Column {
-                OutlinedTextField(name, {
-                    name = it
-                }, Modifier.fillMaxWidth(), label = {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = {
                     Text(stringResource(R.string.field_name))
                 }, singleLine = true)
                 if (accountAvailable) {
@@ -170,9 +162,7 @@ fun NewPlaylistDialog(
                             home = PlaylistHome.Device
                         }, label = { Text(stringResource(R.string.label_local)) })
                     }
-                    if (home ==
-                        PlaylistHome.Device
-                    ) {
+                    if (home == PlaylistHome.Device) {
                         Text(
                             stringResource(R.string.playlist_home_device_text),
                             Modifier.padding(top = 8.dp),
@@ -225,9 +215,7 @@ fun AddToPlaylistSheet(
                     onClick = onNew
                 )
             }
-            items(playlists, key = {
-                it.id
-            }) { playlist ->
+            items(playlists, key = { it.id }) { playlist ->
                 PlaylistListRow(playlist, trailing = {}) {
                     vm.addToPlaylist(playlist, track)
                     onClose()
@@ -270,18 +258,14 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
             emptyList()
         } else {
             state.local.filter {
-                it.title.contains(text, true) ||
-                    it.artist.contains(text, true) ||
+                it.title.contains(text, true) || it.artist.contains(text, true) ||
                     it.album.contains(text, true)
             }
         }
     }
     val results = (
         if (text.isBlank()) state.favorites + state.local else local + remote
-        ).distinctBy(Track::id).filter {
-        playlist.isDevicePlaylist ||
-            !it.isFile
-    }
+        ).distinctBy(Track::id).filter { playlist.isDevicePlaylist || !it.isFile }
     AppSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             Text(
@@ -290,9 +274,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                 style = MaterialTheme.typography.titleLarge
             )
             OutlinedTextField(
-                text, {
-                    text = it
-                },
+                text, { text = it },
                 Modifier.fillMaxWidth().padding(
                     horizontal = 24.dp,
                     vertical = 8.dp
@@ -309,12 +291,8 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                     }
                 },
                 shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Search
-                ),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                })
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() })
             )
             if (text.isBlank()) {
                 UpperLabel(

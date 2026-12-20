@@ -65,9 +65,7 @@ class DeviceTestParts internal constructor(
             if (version == null || parts == null) return emptyMap()
             val json = InstrumentationRegistry.getInstrumentation().context.assets.open(
                 FILE
-            ).bufferedReader().use {
-                JSONObject(it.readText())
-            }
+            ).bufferedReader().use { JSONObject(it.readText()) }
             if (json.getInt("parts") != parts) return emptyMap()
             val tests = json.getJSONObject("versions").optJSONObject(version) ?: return emptyMap()
             return tests.keys().asSequence().associateWith { tests.getInt(it) }

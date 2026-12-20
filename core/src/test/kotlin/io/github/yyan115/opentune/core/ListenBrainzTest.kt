@@ -21,10 +21,9 @@ class ListenBrainzTest {
     @Before fun setUp() {
         server = MockWebServer()
         server.start()
-        client =
-            ListenBrainzClient(OkHttpClient(), {
-                server.url("/").toString().trimEnd('/') + "/"
-            }, { token }, "1.2.3")
+        client = ListenBrainzClient(OkHttpClient(), {
+            server.url("/").toString().trimEnd('/') + "/"
+        }, { token }, "1.2.3")
     }
 
     @After fun tearDown() {
@@ -79,18 +78,14 @@ class ListenBrainzTest {
         try {
             client.submit(listOf(client.listenJson(Listen(1, "A", "T", "", 0))))
             fail()
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(401, error.status)
         }
         server.enqueue(MockResponse().setResponseCode(503))
         try {
             client.submit(listOf(client.listenJson(Listen(1, "A", "T", "", 0))))
             fail()
-        } catch (
-            _: IOException
-        ) { }
+        } catch (_: IOException) { }
     }
 
     @Test fun validationReportsTheUserOrNull() {
@@ -105,9 +100,7 @@ class ListenBrainzTest {
         try {
             client.validate()
             fail()
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(401, error.status)
         }
         assertEquals(0, server.requestCount)
@@ -118,9 +111,7 @@ class ListenBrainzTest {
         try {
             broken.validate()
             fail()
-        } catch (
-            error: ServiceException
-        ) {
+        } catch (error: ServiceException) {
             assertEquals(400, error.status)
         }
     }

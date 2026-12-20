@@ -23,9 +23,7 @@ class DeviceTestRuleOrderTest {
             val orders = rule.findAll(SourceText.squeeze(file.readText())).map {
                 it.groupValues[1].ifEmpty { "-1" }.toInt()
             }.toList()
-            orders.groupingBy {
-                it
-            }.eachCount().filter {
+            orders.groupingBy { it }.eachCount().filter {
                 it.value > 1
             }.keys.takeIf { it.isNotEmpty() }?.let { "${file.name}: $it" }
         }

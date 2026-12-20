@@ -39,9 +39,7 @@ class ClosedKeyboard : ExternalResource() {
             // A keyboard that was asked for a moment ago is not shown yet, so it counts as closed once it stays away.
             if (open) {
                 closedSince = 0
-            } else if (closedSince ==
-                0L
-            ) {
+            } else if (closedSince == 0L) {
                 closedSince = now
             } else if (now - closedSince >= SETTLE_MS) {
                 return

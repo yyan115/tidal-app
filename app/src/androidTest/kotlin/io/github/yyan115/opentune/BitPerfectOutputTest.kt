@@ -51,12 +51,9 @@ class BitPerfectOutputTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             runCatching {
                 val base = AudioTrackAudioOutputProvider.Builder(context).build()
-                val control =
-                    BitPerfectControl(
-                        MadeUpDac(DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO))
-                    ) {
-                        true
-                    }
+                val control = BitPerfectControl(
+                    MadeUpDac(DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO))
+                ) { true }
                 val provider = BitPerfectOutputProvider(base, { control }, { opened = it.encoding })
                 val format = Format.Builder().setSampleMimeType(
                     MimeTypes.AUDIO_RAW
@@ -72,9 +69,7 @@ class BitPerfectOutputTest {
                     val track =
                         ((output as ConvertingOutput).device as AudioTrackAudioOutput).audioTrack
                     assertEquals(
-                        if (bits ==
-                            24
-                        ) {
+                        if (bits == 24) {
                             AudioFormat.ENCODING_PCM_24BIT_PACKED
                         } else {
                             AudioFormat.ENCODING_PCM_32BIT

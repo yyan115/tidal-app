@@ -40,8 +40,7 @@ class DownloadListTest {
         "Artist",
         "Album",
         durationMs = 200_000,
-        explicit =
-            index % 2 == 0,
+        explicit = index % 2 == 0,
         addedAt = 1_700_000_000_000L + index
     )
     private fun songs(range: IntRange) = range.map { Download(song(it)) }
@@ -103,9 +102,7 @@ class DownloadListTest {
         assertEquals((501..550).map { "s$it" }, list.rows(500, 50).map { it.track.id })
         assertEquals(
             "The end of the queue",
-            (1_191..1_200).map {
-                "s$it"
-            },
+            (1_191..1_200).map { "s$it" },
             list.rows(1_190, 50).map { it.track.id }
         )
         assertEquals(emptyList<Download>(), list.rows(1_200, 50))

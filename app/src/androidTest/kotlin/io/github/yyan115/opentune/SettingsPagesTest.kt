@@ -72,9 +72,8 @@ class SettingsPagesTest {
     private fun bringToTop(text: String) {
         scrollTo(text)
         val list = compose.onNodeWithTag("settings-list")
-        val distance =
-            compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top -
-                list.fetchSemanticsNode().boundsInRoot.top
+        val distance = compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top -
+            list.fetchSemanticsNode().boundsInRoot.top
         list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, distance) }
         compose.waitForIdle()
     }
@@ -112,23 +111,17 @@ class SettingsPagesTest {
         assertEquals(
             "The titles start at the same height: $places",
             1,
-            places.values.map {
-                it.top
-            }.toSet().size
+            places.values.map { it.top }.toSet().size
         )
         assertEquals(
             "The titles are as tall as each other: $places",
             1,
-            places.values.map {
-                it.height
-            }.toSet().size
+            places.values.map { it.height }.toSet().size
         )
         assertEquals(
             "The titles start at the same distance from the edge: $places",
             1,
-            places.values.map {
-                it.left
-            }.toSet().size
+            places.values.map { it.left }.toSet().size
         )
     }
 
@@ -207,9 +200,7 @@ class SettingsPagesTest {
             "Time must not be empty",
             "Time must be at least 1 minute",
             "Time must be 365 days or less"
-        ).forEach {
-            compose.onAllNodesWithText(it).assertCountEquals(0)
-        }
+        ).forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
         field("repeats-days").performTextReplacement("")
         field("repeats-hours").performTextReplacement("")
         field("repeats-minutes").performTextReplacement("")
@@ -223,9 +214,7 @@ class SettingsPagesTest {
             "Time must not be empty",
             "Time must be at least 1 minute",
             "Time must be 365 days or less"
-        ).forEach {
-            compose.onAllNodesWithText(it).assertCountEquals(0)
-        }
+        ).forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
     }
 
     @Test fun aTimeInMinutesAlone() {

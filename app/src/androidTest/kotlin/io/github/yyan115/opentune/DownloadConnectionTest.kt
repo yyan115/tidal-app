@@ -75,8 +75,7 @@ class DownloadConnectionTest {
 
     /** The lines of the debug log about downloads and errors since [from]. */
     private fun logged(from: Long) = app.debugLog.entries().filter {
-        it.at >= from &&
-            it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR)
+        it.at >= from && it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR)
     }.map { it.text }
 
     @Test fun aDownloadWhoseConnectionBrokeOffRunsAgainAndSucceeds() {
@@ -86,9 +85,7 @@ class DownloadConnectionTest {
         assertTrue("${logged(from)}", saved)
         val file = app.contentResolver.openInputStream(
             Uri.parse(app.library.get(track.id)!!.localUri)
-        )!!.use {
-            it.readBytes()
-        }
+        )!!.use { it.readBytes() }
         assertArrayEquals(
             "The file holds the whole audio",
             segments.frames,
@@ -133,9 +130,7 @@ class DownloadConnectionTest {
         assertEquals(
             "The first segment arrived once, the second try does not fetch it again: ${tidal.log}",
             1,
-            tidal.log.count {
-                it.endsWith("/seg1.m4s")
-            }
+            tidal.log.count { it.endsWith("/seg1.m4s") }
         )
         assertEquals(
             "The second try goes on with the stream of the first: ${tidal.log}",
@@ -168,9 +163,7 @@ class DownloadConnectionTest {
             assertEquals(
                 "The song had all its tries",
                 DownloadRetry.TRIES - 1,
-                logged(from).count {
-                    it.startsWith("download interrupted at ")
-                }
+                logged(from).count { it.startsWith("download interrupted at ") }
             )
             assertEquals(
                 "A failed download leaves nothing behind",

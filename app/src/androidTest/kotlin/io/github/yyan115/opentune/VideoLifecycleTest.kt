@@ -20,8 +20,7 @@ class VideoLifecycleTest {
     @Test fun thePlayerPausesWhenTheActivityStopsAndPlaysOnWhileItIsOnlyPaused() {
         lateinit var player: ExoPlayer
         compose.runOnUiThread {
-            player =
-                ExoPlayer.Builder(compose.activity).build().apply { playWhenReady = true }
+            player = ExoPlayer.Builder(compose.activity).build().apply { playWhenReady = true }
         }
         try {
             compose.setContent { PauseWhileStopped(player) }

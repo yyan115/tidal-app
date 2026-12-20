@@ -68,8 +68,7 @@ fun SwipeToChangeTrack(
         modifier.onSizeChanged { width = it.width.coerceAtLeast(1) }
             .graphicsLayer {
                 translationX = offset.value
-                alpha =
-                    1f - .6f * (abs(offset.value) / width).coerceIn(0f, 1f)
+                alpha = 1f - .6f * (abs(offset.value) / width).coerceIn(0f, 1f)
             }
             .draggable(
                 rememberDraggableState { delta ->

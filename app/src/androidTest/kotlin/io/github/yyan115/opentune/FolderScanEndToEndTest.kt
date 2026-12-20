@@ -47,9 +47,7 @@ class FolderScanEndToEndTest {
         it.parentFile!!.mkdirs()
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            it.outputStream().use(input::copyTo)
-        }
+        ).use { input -> it.outputStream().use(input::copyTo) }
     }
 
     @Before fun buildTheTree() {
@@ -107,20 +105,13 @@ class FolderScanEndToEndTest {
         assertTrue(found.all { it.quality!!.startsWith("FLAC · 24-bit · 96.0 kHz") })
         assertTrue(
             "The files of the album take its cover",
-            found.filter {
-                fileName(it).startsWith("0")
-            }.all {
-                it.artwork !=
-                    null &&
-                    File(Uri.parse(it.artwork).path!!).isFile
+            found.filter { fileName(it).startsWith("0") }.all {
+                it.artwork != null && File(Uri.parse(it.artwork).path!!).isFile
             }
         )
         assertNull(
             "A file in a folder without a cover has none",
-            found.first {
-                fileName(it) ==
-                    "Solo.flac"
-            }.artwork
+            found.first { fileName(it) == "Solo.flac" }.artwork
         )
         assertEquals(3, app.library.folders().first { it.id == folder.id }.trackCount)
     }

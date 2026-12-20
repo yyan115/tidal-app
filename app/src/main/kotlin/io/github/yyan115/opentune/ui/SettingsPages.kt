@@ -124,9 +124,7 @@ private const val SCROLL_TRIES = 30
 private suspend fun BringIntoViewRequester.broughtIntoView(): Boolean = try {
     bringIntoView()
     true
-} catch (
-    cancelled: CancellationException
-) {
+} catch (cancelled: CancellationException) {
     //noinspection SilentCatch: a scroll that another one replaced is no failure, and the caller starts it again
     currentCoroutineContext().ensureActive()
     false
@@ -155,8 +153,7 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
         total() != null -> null
 
         (days.toLongOrNull() ?: 0) * 1440 + (hours.toLongOrNull() ?: 0) * 60 +
-            (mins.toLongOrNull() ?: 0) <=
-            0L -> R.string.repeats_error_zero
+            (mins.toLongOrNull() ?: 0) <= 0L -> R.string.repeats_error_zero
 
         else -> R.string.repeats_error_large
     }
@@ -213,14 +210,10 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
             }, R.string.repeats_hours, "repeats-hours", Modifier.fillMaxWidth().padding(top = 8.dp))
             Field(
                 mins,
-                {
-                    mins = it
-                },
+                { mins = it },
                 R.string.repeats_minutes,
                 "repeats-minutes",
-                Modifier.fillMaxWidth().padding(
-                    top = 8.dp
-                )
+                Modifier.fillMaxWidth().padding(top = 8.dp)
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,9 +228,7 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
                 }, R.string.repeats_minutes, "repeats-minutes", Modifier.weight(1f))
             }
         }
-        if (error !=
-            null
-        ) {
+        if (error != null) {
             Text(
                 stringResource(error),
                 Modifier.padding(top = 4.dp),
@@ -265,13 +256,11 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
             delay(30_000)
-            value =
-                System.currentTimeMillis()
+            value = System.currentTimeMillis()
         }
     }
     val excluded by produceState<List<MainViewModel.ExcludedTrack>?>(null, minutes, revision, now) {
-        value =
-            vm.excludedTracks(minutes)
+        value = vm.excludedTracks(minutes)
     }
     val dateFormat =
         remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -316,9 +305,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
             ) {
                 RadioButton(!custom && minutes == window, onClick = null)
                 Text(
-                    if (window ==
-                        0
-                    ) {
+                    if (window == 0) {
                         stringResource(R.string.settings_off)
                     } else {
                         repeatWindowText(window)
@@ -335,9 +322,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                 ).selectable(custom, role = Role.RadioButton) {
                     if (!custom) {
                         custom = true
-                        if (minutes ==
-                            0
-                        ) {
+                        if (minutes == 0) {
                             vm.settings { it.copy(avoidRepeatMinutes = 2 * 1440) }
                         }
                     }
@@ -355,9 +340,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
         if (custom) {
             item {
                 CustomWindow(
-                    if (minutes >
-                        0
-                    ) {
+                    if (minutes > 0) {
                         minutes
                     } else {
                         2 * 1440
@@ -460,9 +443,7 @@ fun StatisticsPage(vm: MainViewModel) {
             ranges.forEachIndexed { index, (value, label) ->
                 SegmentedButton(
                     days == value,
-                    {
-                        days = value
-                    },
+                    { days = value },
                     SegmentedButtonDefaults.itemShape(index, ranges.size),
                     icon = {},
                     colors = SegmentedButtonDefaults.colors(
@@ -520,9 +501,7 @@ fun StatisticsLists(stats: ListeningStats) {
             tabs.forEachIndexed { index, label ->
                 SegmentedButton(
                     tab == index,
-                    {
-                        tab = index
-                    },
+                    { tab = index },
                     SegmentedButtonDefaults.itemShape(index, tabs.size),
                     icon = {},
                     colors = SegmentedButtonDefaults.colors(
@@ -530,21 +509,15 @@ fun StatisticsLists(stats: ListeningStats) {
                         activeContentColor = MaterialTheme.colorScheme.onPrimary,
                         activeBorderColor = MaterialTheme.colorScheme.primary
                     )
-                ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.weight(1f).fillMaxWidth().testTag("stats-list"),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            if (tab ==
-                0
-            ) {
-                itemsIndexed(stats.tracks, key = { _, entry ->
-                    entry.track.id
-                }) { index, entry ->
+            if (tab == 0) {
+                itemsIndexed(stats.tracks, key = { _, entry -> entry.track.id }) { index, entry ->
                     StatisticsRow(
                         index + 1,
                         entry.track.title,
@@ -586,9 +559,7 @@ private fun StatisticsRow(
             )
             Column(Modifier.weight(1f)) {
                 TaggedTitle(name, explicit, ai, MaterialTheme.typography.bodyMedium, maxLines = 1)
-                if (artist !=
-                    null
-                ) {
+                if (artist != null) {
                     Text(
                         artist,
                         style = MaterialTheme.typography.bodySmall,

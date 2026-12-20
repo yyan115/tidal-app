@@ -40,9 +40,7 @@ class RangedDownloadTest {
                 val range = request.getHeader("Range")
                 ranges += range
                 val start = range?.removePrefix("bytes=")?.removeSuffix("-")?.toIntOrNull()
-                val response = if (start != null &&
-                    honoursRanges
-                ) {
+                val response = if (start != null && honoursRanges) {
                     MockResponse().setResponseCode(206)
                         .setHeader(
                             "Content-Range",
@@ -51,12 +49,9 @@ class RangedDownloadTest {
                 } else {
                     MockResponse().setBody(Buffer().write(file))
                 }
-                if (breaks >
-                    0
-                ) {
+                if (breaks > 0) {
                     breaks--
-                    response.socketPolicy =
-                        SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY
+                    response.socketPolicy = SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY
                 }
                 return response
             }
@@ -102,9 +97,7 @@ class RangedDownloadTest {
         assertArrayEquals("The part is not appended to a whole file", file, part().readBytes())
         assertTrue(
             notes.toString(),
-            notes.any {
-                it.startsWith("download restarted: server sent 200")
-            }
+            notes.any { it.startsWith("download restarted: server sent 200") }
         )
     }
 

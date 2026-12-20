@@ -85,9 +85,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private suspend fun download(turn: Downloads.Turn) {
         val track = turn.track
         // The song may have arrived another way while it waited.
-        if (track.onDevice ||
-            app.library.get(track.id)?.onDevice == true
-        ) {
+        if (track.onDevice || app.library.get(track.id)?.onDevice == true) {
             app.downloads.list.remove(track.id)
             return
         }
@@ -127,13 +125,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             } else {
                 partial.dropSegments()
                 val stream = freshStream(track, wanted, partial)
-                if (stream.dashManifest !=
-                    null
-                ) {
+                if (stream.dashManifest != null) {
                     downloadSegments(turn, stream)
                 } else {
-                    stored =
-                        downloadFile(turn, stream, partial)
+                    stored = downloadFile(turn, stream, partial)
                 }
             }
             if (stored == null) {
@@ -142,10 +137,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
                 stored = app.downloadFiles.create(spec.fileName, spec.mimeType) { output ->
                     app.exporter.writeDash(track, output, cover) { percent ->
-                        progress(
-                            turn,
-                            SEGMENT_SHARE + percent * (100 - SEGMENT_SHARE) / 100
-                        )
+                        progress(turn, SEGMENT_SHARE + percent * (100 - SEGMENT_SHARE) / 100)
                     }
                 }
             }
@@ -170,9 +162,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         } catch (error: Exception) {
             // A file in the download folder is only kept once it is whole. What arrived from TIDAL is kept for the next try.
             stored?.let {
-                runCatching {
-                    app.downloadFiles.delete(it.uri)
-                }.onFailure { failed ->
+                runCatching { app.downloadFiles.delete(it.uri) }.onFailure { failed ->
                     app.debugLog.fault(
                         Fault.FILE_DELETE_FAILED,
                         "unfinished download file",
@@ -189,9 +179,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 note(
                     track,
                     "download stopped by Android at $lastProgress%, kept for the next try" +
-                        if (android.os.Build.VERSION.SDK_INT >=
-                            31
-                        ) {
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
                             ": stop reason $stopReason"
                         } else {
                             ""
@@ -224,9 +212,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 error,
                 DebugLog.song(track)
             )
-            runCatching {
-                partial.drop()
-            }.onFailure {
+            runCatching { partial.drop() }.onFailure {
                 app.debugLog.fault(
                     Fault.FILE_DELETE_FAILED,
                     "partial download",
@@ -249,9 +235,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             track,
             "download started: asked ${DebugReport.quality(wanted)}, got ${stream.qualityLabel}"
         )
-        if (stream.dashManifest !=
-            null
-        ) {
+        if (stream.dashManifest != null) {
             partial.dropPart()
             app.sources.saveOffline(track.id, stream, requested = wanted.name)
         }
@@ -268,9 +252,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             app.sources.manifestUri(stream)
         ).setMimeType(MimeTypes.APPLICATION_MPD).build()
         val downloader = DashDownloader.Factory(app.sources.downloadSource()).setExecutor(
-            java.util.concurrent.Executor {
-                it.run()
-            }
+            java.util.concurrent.Executor { it.run() }
         ).create(item)
         turn.interrupt = downloader::cancel
         try {
@@ -308,9 +290,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             { note(track, it) },
             { halted(turn) }
         ) { written, total ->
-            if (total >
-                0
-            ) {
+            if (total > 0) {
                 progress(turn, (written * SEGMENT_SHARE / total).toInt())
             }
         }
@@ -319,9 +299,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         val stored = app.downloadFiles.create(
             app.exporter.fileName(track, if (flac) "flac" else "m4a"),
             if (flac) "audio/flac" else "audio/mp4"
-        ) { output ->
-            part.inputStream().use { it.copyTo(output) }
-        }
+        ) { output -> part.inputStream().use { it.copyTo(output) } }
         partial.dropPart()
         return stored
     }
@@ -334,13 +312,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         inForeground = try {
             setForeground(notification(track, 0))
             true
-        } catch (
-            error: kotlinx.coroutines.CancellationException
-        ) {
+        } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             app.debugLog.add(
                 DebugLog.Category.DL,
                 "download runs without a notification: ${DebugLog.describe(error)}"
@@ -358,9 +332,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             if (percent < 100) PartialDownload.keepProgress(app, turn.track.id, percent)
             // The notification follows the download. Android drops updates that come too fast, so it changes about once a second.
             val now = android.os.SystemClock.elapsedRealtime()
-            if (inForeground &&
-                (percent == 100 || now - lastNotified >= 900)
-            ) {
+            if (inForeground && (percent == 100 || now - lastNotified >= 900)) {
                 lastNotified = now
                 setForegroundAsync(notification(turn.track, percent))
             }
@@ -399,13 +371,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 track?.title?.ifBlank { null }
                     ?: applicationContext.getString(R.string.download_preparing)
             ).setContentText(
-                if (percent >
-                    0
-                ) {
-                    applicationContext.getString(
-                        R.string.download_notification_progress,
-                        percent
-                    )
+                if (percent > 0) {
+                    applicationContext.getString(R.string.download_notification_progress, percent)
                 } else {
                     applicationContext.getString(R.string.download_notification_text)
                 }
@@ -417,9 +384,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             ).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
             .setContentIntent(openQueue())
             .apply {
-                if (track !=
-                    null
-                ) {
+                if (track != null) {
                     addAction(
                         Notification.Action.Builder(
                             android.graphics.drawable.Icon.createWithResource(

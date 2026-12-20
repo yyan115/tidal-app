@@ -50,9 +50,7 @@ class ScreenMatrixTest(private val screen: String) {
             CoveringArray.generate(settings(), argument("matrixStrength", 2))
         }
         private fun settings(): List<List<Any>> = listOf(
-            appThemes.map {
-                it.id
-            },
+            appThemes.map { it.id },
             listOf(1.0f, 1.3f, 2.0f),
             listOf(Size("small", 320, 568), Size("normal", 393, 852), Size("wide", 600, 960)),
             listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)
@@ -95,11 +93,8 @@ class ScreenMatrixTest(private val screen: String) {
                                     size.width.dp,
                                     size.height.dp
                                 ).testTag("matrix-screen"),
-                                color =
-                                    MaterialTheme.colorScheme.background
-                            ) {
-                                now.case.content(model)
-                            }
+                                color = MaterialTheme.colorScheme.background
+                            ) { now.case.content(model) }
                         }
                     }
                 }
@@ -111,38 +106,29 @@ class ScreenMatrixTest(private val screen: String) {
             for ((rowIndex, row) in rows.withIndex()) {
                 if ((rowIndex + caseIndex) % stride != offset) continue
                 val size = row[2] as Size
-                val where =
-                    "${case.screen} (${case.state}) in ${row[0]}, text ${row[1]}x, " +
-                        "${size.name} screen, " +
-                        "${if (row[3] == LayoutDirection.Rtl) "right to left" else "left to right"}"
+                val where = "${case.screen} (${case.state}) in ${row[0]}, text ${row[1]}x, " +
+                    "${size.name} screen, " +
+                    "${if (row[3] == LayoutDirection.Rtl) "right to left" else "left to right"}"
                 renders++
                 shown.value = Shown(case, row, renders)
                 compose.waitForIdle()
                 try {
                     val layout = LayoutRules.problems(compose)
                     val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
-                    val contrast = if (rowIndex % 6 ==
-                        0
-                    ) {
+                    val contrast = if (rowIndex % 6 == 0) {
                         Readability.problems(compose, keepProblems = name.takeIf { saved < 12 })
                     } else {
                         emptyList()
                     }
                     // The first few screens that break a rule are kept as pictures, so that the report can be read against what was on the screen.
-                    if ((layout.isNotEmpty() || contrast.isNotEmpty()) &&
-                        saved < 12
-                    ) {
+                    if ((layout.isNotEmpty() || contrast.isNotEmpty()) && saved < 12) {
                         saved++
                         if (contrast.isEmpty()) Readability.problems(compose, keep = name)
                     }
                     layout.forEach { failures += "$where: $it" }
-                    contrast.forEach {
-                        failures +=
-                            "$where: $it"
-                    }
+                    contrast.forEach { failures += "$where: $it" }
                 } catch (error: Throwable) {
-                    failures +=
-                        "$where: the rules could not run: " +
+                    failures += "$where: the rules could not run: " +
                         "${error.javaClass.simpleName} ${error.message?.take(120)}"
                 }
             }
@@ -159,18 +145,14 @@ class ScreenMatrixTest(private val screen: String) {
                 "a control with no name",
                 "controls on top of each other",
                 "has contrast"
-            ).firstOrNull {
-                rest.contains(it)
-            }
+            ).firstOrNull { rest.contains(it) }
                 ?: rest.take(30)
         }
         val groups = failures.distinct().groupBy { it.substringBefore(" (") + " / " + kind(it) }
         failures.distinct().forEach { android.util.Log.w("ScreenMatrix", it) }
         assertTrue(
             "$renders renders, ${failures.size} problems in ${groups.size} groups:\n" +
-                groups.entries.sortedByDescending {
-                    it.value.size
-                }.joinToString("\n") {
+                groups.entries.sortedByDescending { it.value.size }.joinToString("\n") {
                     "${it.value.size} x ${it.key}, for example: ${it.value.first().take(260)}"
                 },
             failures.isEmpty()

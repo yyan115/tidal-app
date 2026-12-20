@@ -46,8 +46,7 @@ class BitPerfectSwitchTest {
     }
 
     private fun opened(since: Long) = app.debugLog.entries().count {
-        it.at >= since &&
-            it.text.startsWith("output opened in ")
+        it.at >= since && it.text.startsWith("output opened in ")
     }
 
     @Test fun theSwitchReopensTheOutputOnlyForAConnectedUsbDac() {
@@ -55,9 +54,7 @@ class BitPerfectSwitchTest {
         val file = File(app.filesDir, "switch.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         val song = Track(
             "local:switch",
             "Switch Walk",
@@ -90,14 +87,10 @@ class BitPerfectSwitchTest {
         for (on in listOf(true, false)) {
             val since = System.currentTimeMillis()
             screen.runOnIdle { model.settings { it.copy(bitPerfect = on) } }
-            val expected =
-                "bit-perfect setting ${if (on) "on" else "off"}: " +
-                    if (dac) "output reopens for " else "no USB DAC, output kept"
+            val expected = "bit-perfect setting ${if (on) "on" else "off"}: " +
+                if (dac) "output reopens for " else "no USB DAC, output kept"
             screen.waitUntil(10_000) {
-                app.debugLog.entries().any {
-                    it.at >= since &&
-                        it.text.startsWith(expected)
-                }
+                app.debugLog.entries().any { it.at >= since && it.text.startsWith(expected) }
             }
             // An output that opens again shows within a second. Two seconds pass, so that one that was not expected shows too.
             Thread.sleep(2_000)

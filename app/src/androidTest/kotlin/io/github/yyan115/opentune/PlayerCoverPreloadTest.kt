@@ -38,9 +38,7 @@ class PlayerCoverPreloadTest {
         val audio = File(app.filesDir, "preload-$number.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            audio.outputStream().use(input::copyTo)
-        }
+        ).use { input -> audio.outputStream().use(input::copyTo) }
         val cover = File(app.filesDir, "preload-cover-$number.png")
         cover.outputStream().use {
             Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {

@@ -34,9 +34,7 @@ object WidgetState {
 
     fun write(context: Context, snapshot: Snapshot?) {
         preferences(context).edit().apply {
-            if (snapshot ==
-                null
-            ) {
+            if (snapshot == null) {
                 clear()
             } else {
                 putString("title", snapshot.title)
@@ -57,17 +55,13 @@ object WidgetState {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= ARTWORK_SIZE) sample *= 2
-        val bitmap =
-            BitmapFactory.decodeByteArray(
-                bytes,
-                0,
-                bytes.size,
-                BitmapFactory.Options().apply {
-                    inSampleSize =
-                        sample
-                }
-            )
-                ?: return
+        val bitmap = BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        )
+            ?: return
         target.outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it)
         }
@@ -119,9 +113,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                 setTextViewText(
                     R.id.widget_artist,
                     snapshot?.artist?.ifBlank { null }
-                        ?: if (snapshot ==
-                            null
-                        ) {
+                        ?: if (snapshot == null) {
                             context.getString(R.string.widget_nothing_playing)
                         } else {
                             ""
@@ -133,9 +125,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     ?: setImageViewResource(R.id.widget_artwork, R.drawable.ic_launcher_foreground)
                 setImageViewResource(
                     R.id.widget_play,
-                    if (snapshot?.playing ==
-                        true
-                    ) {
+                    if (snapshot?.playing == true) {
                         R.drawable.ic_widget_pause
                     } else {
                         R.drawable.ic_widget_play

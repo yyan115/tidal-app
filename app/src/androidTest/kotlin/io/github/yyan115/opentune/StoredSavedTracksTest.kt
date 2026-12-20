@@ -30,19 +30,18 @@ class StoredSavedTracksTest {
             .targetContext.applicationContext as OpenTuneApp
 
     /** Titles of signs that take one to four bytes, so that the parts of a long list end in the middle of any of them. */
-    private val songs =
-        List(10_000) {
-            Track(
-                "55$it",
-                "Ночь 夜 🌙 $it",
-                "Artist $it",
-                "Album",
-                "7",
-                artwork = "https://example.com/$it.jpg",
-                durationMs = 200_000,
-                addedAt = 5
-            )
-        }
+    private val songs = List(10_000) {
+        Track(
+            "55$it",
+            "Ночь 夜 🌙 $it",
+            "Artist $it",
+            "Album",
+            "7",
+            artwork = "https://example.com/$it.jpg",
+            durationMs = 200_000,
+            addedAt = 5
+        )
+    }
 
     /** Another test of the fake account may have left its lists. */
     @Before @After
@@ -73,9 +72,7 @@ class StoredSavedTracksTest {
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             val end = System.currentTimeMillis() + 20_000
             var shown = 0
-            while (shown != songs.size &&
-                System.currentTimeMillis() < end
-            ) {
+            while (shown != songs.size && System.currentTimeMillis() < end) {
                 screen.onActivity {
                     shown =
                         ViewModelProvider(it)[MainViewModel::class.java].state.value.favorites.size

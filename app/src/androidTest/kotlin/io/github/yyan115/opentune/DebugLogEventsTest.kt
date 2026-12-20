@@ -54,9 +54,7 @@ class DebugLogEventsTest {
         val file = File(app.filesDir, "events-$number.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         Track(
             "240000$number",
             "Quiet Name $number",
@@ -192,14 +190,13 @@ class DebugLogEventsTest {
     }
 
     @Test fun aSongThatCannotPlayIsAnErrorWithTheDecisionThatFollows() {
-        val gone =
-            Track(
-                "local:gone",
-                "Gone",
-                "Nobody",
-                localUri = Uri.fromFile(File(app.filesDir, "not-there.flac")).toString(),
-                durationMs = 30_000
-            )
+        val gone = Track(
+            "local:gone",
+            "Gone",
+            "Nobody",
+            localUri = Uri.fromFile(File(app.filesDir, "not-there.flac")).toString(),
+            durationMs = 30_000
+        )
         app.library.save(gone)
         compose.runOnIdle { model.play(listOf(gone)) }
         written(
@@ -264,9 +261,8 @@ class DebugLogEventsTest {
             shell("dumpsys battery reset")
         }
         // The emulator has Wi-Fi and mobile data. Android uses the Wi-Fi when it found the internet through it, and mobile data when it did not.
-        val found =
-            networkKind()
-                ?: throw AssertionError("The phone has no network that reaches the internet")
+        val found = networkKind()
+            ?: throw AssertionError("The phone has no network that reaches the internet")
         val wifi = wifiName()
         val lost = try {
             shell("svc wifi disable")
@@ -277,8 +273,7 @@ class DebugLogEventsTest {
             restoreNetwork(found, wifi)
         }
         fun back() = lines().any {
-            it.category == Category.NET && it.at >= lost &&
-                it.text.startsWith("network: $found")
+            it.category == Category.NET && it.at >= lost && it.text.startsWith("network: $found")
         }
         val until = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < until && !back()) Thread.sleep(200)
@@ -349,9 +344,7 @@ class DebugLogEventsTest {
         try {
             // The client of the app writes a failed request with its host alone. A client that counts the server as TIDAL writes the path as well.
             val tidal = OkHttpClient.Builder().addInterceptor(
-                RequestLog({
-                    app.debugLog
-                }, service = { true })
+                RequestLog({ app.debugLog }, service = { true })
             ).retryOnConnectionFailure(false).build()
             fun get(client: OkHttpClient, path: String) = runCatching {
                 client.newCall(Request.Builder().url(server.url(path)).build()).execute().close()

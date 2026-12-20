@@ -25,8 +25,7 @@ object Generated {
     /** The setting of a test with [times] cases on the PC and a tenth of them on Android. */
     fun cases(times: Int) = PropTestConfig(
         seed = seed,
-        iterations =
-            (if (android) (times / 10).coerceAtLeast(1) else times) * factor
+        iterations = (if (android) (times / 10).coerceAtLeast(1) else times) * factor
     )
 
     /** The setting of a test that runs on Android only. */
@@ -38,18 +37,16 @@ object Generated {
  * change a few places: a value of another kind, a missing field, a number out of range, a text that ends early.
  */
 object Broken {
-    private val texts =
-        listOf(
-            "", " ", "null", "0", "-1", "true", "[]", "{}",
-            Char(0).toString(),
-            Char(0xD83D).toString(), "ﷺ עברית", "../../etc", "https://", "https://[",
-            "%zz", "NaN", "1e999", "2026-13-45T99:99", "x".repeat(9_000)
-        )
-    private val numbers =
-        listOf<Any>(
-            0, -1, 1, Int.MAX_VALUE, Int.MIN_VALUE, Long.MAX_VALUE, Long.MIN_VALUE,
-            0.5, 1e300, -1e300
-        )
+    private val texts = listOf(
+        "", " ", "null", "0", "-1", "true", "[]", "{}",
+        Char(0).toString(),
+        Char(0xD83D).toString(), "ﷺ עברית", "../../etc", "https://", "https://[",
+        "%zz", "NaN", "1e999", "2026-13-45T99:99", "x".repeat(9_000)
+    )
+    private val numbers = listOf<Any>(
+        0, -1, 1, Int.MAX_VALUE, Int.MIN_VALUE, Long.MAX_VALUE, Long.MIN_VALUE,
+        0.5, 1e300, -1e300
+    )
 
     private fun value(random: Random): Any? = when (random.nextInt(7)) {
         0 -> null
@@ -73,9 +70,7 @@ object Broken {
         null -> "null"
 
         is Map<*, *> -> tree.entries.joinToString(",", "{", "}") { (name, value) ->
-            quote(name.toString()) +
-                ":" +
-                text(value)
+            quote(name.toString()) + ":" + text(value)
         }
 
         is List<*> -> tree.joinToString(",", "[", "]") { text(it) }
@@ -90,9 +85,7 @@ object Broken {
     private fun quote(text: String) = buildString {
         append('"')
         for (sign in text) {
-            if (sign == '"' || sign.code == BACKSLASH ||
-                sign < ' '
-            ) {
+            if (sign == '"' || sign.code == BACKSLASH || sign < ' ') {
                 append(Char(BACKSLASH)).append("u%04x".format(sign.code))
             } else {
                 append(sign)
@@ -101,12 +94,11 @@ object Broken {
         append('"')
     }
 
-    private fun size(tree: Any?): Int = 1 +
-        when (tree) {
-            is Map<*, *> -> tree.values.sumOf(::size)
-            is List<*> -> tree.sumOf(::size)
-            else -> 0
-        }
+    private fun size(tree: Any?): Int = 1 + when (tree) {
+        is Map<*, *> -> tree.values.sumOf(::size)
+        is List<*> -> tree.sumOf(::size)
+        else -> 0
+    }
 
     /** [tree] with the value at [place] changed. The values are counted from the outside in, and the outermost one has the place 0. */
     private fun change(tree: Any?, place: Int, random: Random): Any? {
@@ -116,17 +108,12 @@ object Broken {
             val changed = LinkedHashMap<Any?, Any?>()
             for ((name, value) in tree) {
                 val inside = size(value)
-                if (left in
-                    0 until inside
-                ) {
-                    if (left > 0 ||
-                        random.nextInt(3) > 0
-                    ) {
+                if (left in 0 until inside) {
+                    if (left > 0 || random.nextInt(3) > 0) {
                         changed[name] = change(value, left, random)
                     }
                 } else {
-                    changed[name] =
-                        value
+                    changed[name] = value
                 }
                 left -= inside
             }
@@ -136,18 +123,11 @@ object Broken {
             val changed = mutableListOf<Any?>()
             for (value in tree) {
                 val inside = size(value)
-                if (left in
-                    0 until inside
-                ) {
-                    if (left > 0 ||
-                        random.nextInt(3) > 0
-                    ) {
+                if (left in 0 until inside) {
+                    if (left > 0 || random.nextInt(3) > 0) {
                         changed += change(value, left, random)
                     } else {
-                        repeat(random.nextInt(4)) {
-                            changed +=
-                                value
-                        }
+                        repeat(random.nextInt(4)) { changed += value }
                     }
                 } else {
                     changed += value
@@ -171,8 +151,7 @@ object Broken {
         }
 
         2 -> random.nextInt(text.length + 1).let {
-            text.take(it) + texts.random(random) +
-                text.drop(it)
+            text.take(it) + texts.random(random) + text.drop(it)
         }
 
         3 -> "<html><body>503 Service Unavailable</body></html>"
@@ -208,15 +187,13 @@ object Broken {
                 1 -> bytes[from] = random.nextInt().toByte()
 
                 2 -> for (at in from until minOf(from + 4, bytes.size)) {
-                    bytes[at] =
-                        if (random.nextBoolean()) 0xFF.toByte() else 0x7F
+                    bytes[at] = if (random.nextBoolean()) 0xFF.toByte() else 0x7F
                 }
 
                 3 -> for (at in from until minOf(from + 4, bytes.size)) bytes[at] = 0
 
                 else ->
-                    bytes =
-                        bytes.copyOf(from) + random.nextBytes(random.nextInt(40)) +
+                    bytes = bytes.copyOf(from) + random.nextBytes(random.nextInt(40)) +
                         bytes.copyOfRange(from, bytes.size)
             }
         }

@@ -79,19 +79,16 @@ class LocalPlaybackTest {
         val file = File(app.filesDir, "playback-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        track =
-            Track(
-                "local:playback-test",
-                "Night Walk",
-                "Playback test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 24-bit · 96 kHz"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:playback-test",
+            "Night Walk",
+            "Playback test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 24-bit · 96 kHz"
+        )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
         // The player keeps the shuffle setting between tests, so every test starts with shuffle off.
@@ -105,8 +102,7 @@ class LocalPlaybackTest {
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Night Walk"))
         compose.onNodeWithText("Night Walk").performClick()
         compose.waitUntil(25_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         assertTrue("FLAC did not begin playing", model.state.value.playback.playing)
@@ -241,8 +237,7 @@ class LocalPlaybackTest {
             model.play(listOf(gone, track.copy(id = "local:after-gone", title = "After Gone")))
         }
         compose.waitUntil(20_000) {
-            model.state.value.playback.index == 1 &&
-                model.state.value.playback.playing
+            model.state.value.playback.index == 1 && model.state.value.playback.playing
         }
         assertEquals("After Gone", model.state.value.playback.track?.title)
         compose.runOnIdle { model.stopPlayback() }
@@ -258,8 +253,7 @@ class LocalPlaybackTest {
         }
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(20_000) {
-            model.state.value.playback.index == 2 &&
-                model.state.value.playback.error != null
+            model.state.value.playback.index == 2 && model.state.value.playback.error != null
         }
         assertFalse(model.state.value.playback.playing)
         compose.runOnIdle { model.stopPlayback() }
@@ -277,8 +271,7 @@ class LocalPlaybackTest {
         }
         compose.runOnIdle { model.play(earlier) }
         compose.waitUntil(30_000) {
-            model.state.value.playback.index == 5 &&
-                model.state.value.playback.error != null
+            model.state.value.playback.index == 5 && model.state.value.playback.error != null
         }
         // The listener then chooses a new queue, whose first song cannot play either. It is skipped, as in any queue.
         val gone = track.copy(
@@ -292,8 +285,7 @@ class LocalPlaybackTest {
             )
         }
         compose.waitUntil(20_000) {
-            model.state.value.playback.index == 1 &&
-                model.state.value.playback.playing
+            model.state.value.playback.index == 1 && model.state.value.playback.playing
         }
         assertEquals("After Gone New", model.state.value.playback.track?.title)
         compose.runOnIdle { model.stopPlayback() }
@@ -305,8 +297,7 @@ class LocalPlaybackTest {
             model.play(listOf(track))
         }
         compose.waitUntil(15_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         assertTrue(model.state.value.playback.playing)
@@ -319,8 +310,7 @@ class LocalPlaybackTest {
     @Test fun sourceDetailsReportThePlayingFlacFormat() {
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(5_000) { model.position.value > 500 }
@@ -350,10 +340,7 @@ class LocalPlaybackTest {
         val playlist = app.library.playlists().first { it.title == "Evening" }
         app.library.addToPlaylist(playlist.id, track)
         compose.waitUntil(5_000) {
-            model.state.value.localPlaylists.any {
-                it.id == playlist.id &&
-                    it.trackIds.size == 1
-            }
+            model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 }
         }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Evening"))
         compose.onNodeWithText("Evening").performClick()
@@ -374,10 +361,7 @@ class LocalPlaybackTest {
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) {
-            app.library.playlists().any {
-                it.title == "Evening" &&
-                    it.trackIds == listOf(track.id)
-            }
+            app.library.playlists().any { it.title == "Evening" && it.trackIds == listOf(track.id) }
         }
         val playlist = app.library.playlists().single { it.title == "Evening" }
         assertEquals(track.id, app.library.playlistTracks(playlist.id).single().id)
@@ -435,8 +419,7 @@ class LocalPlaybackTest {
         compose.waitUntil(5_000) {
             ViewModelProvider(
                 compose.activity
-            )[MainViewModel::class.java].state.value.settings.theme ==
-                chosen
+            )[MainViewModel::class.java].state.value.settings.theme == chosen
         }
         screenshot("settings-dark")
     }
@@ -576,9 +559,7 @@ class LocalPlaybackTest {
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File) ?: File(app.getExternalFilesDir(null), "screenshots")
-            ).apply {
-            mkdirs()
-        }
+            ).apply { mkdirs() }
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
@@ -595,9 +576,7 @@ class LocalPlaybackTest {
         if (!file.exists()) {
             InstrumentationRegistry.getInstrumentation().context.assets.open(
                 "cover-a1.flac"
-            ).use { input ->
-                file.outputStream().use(input::copyTo)
-            }
+            ).use { input -> file.outputStream().use(input::copyTo) }
         }
         return track.copy(id = id, title = title, localUri = Uri.fromFile(file).toString())
     }
@@ -661,10 +640,7 @@ class LocalPlaybackTest {
         compose.waitUntil(5_000) { model.state.value.playback.queue.size == 13 }
         assertEquals(
             "Next Up",
-            model.state.value.playback.queue[
-                model.state.value.playback.index +
-                    1
-            ].title
+            model.state.value.playback.queue[model.state.value.playback.index + 1].title
         )
         compose.runOnIdle { model.toggleShuffle() }
         // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns off, and the other tracks come back in order.
@@ -728,10 +704,7 @@ class LocalPlaybackTest {
             )
             assertTrue(
                 "The tap sees the music, not silence",
-                samples.any {
-                    kotlin.math.abs(it) >
-                        0.001f
-                }
+                samples.any { kotlin.math.abs(it) > 0.001f }
             )
             val bands = io.github.yyan115.opentune.core.Spectrum.bands(
                 samples,

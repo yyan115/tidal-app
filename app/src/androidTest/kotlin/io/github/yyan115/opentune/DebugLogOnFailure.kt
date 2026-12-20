@@ -18,9 +18,7 @@ class DebugLogOnFailure : RunListener() {
     override fun testRunStarted(description: Description) {
         val arguments = InstrumentationRegistry.getArguments()
         for (name in listOf("GENERATED_SEED", "GENERATED_FACTOR")) {
-            arguments.getString(name)?.let {
-                System.setProperty(name, it)
-            }
+            arguments.getString(name)?.let { System.setProperty(name, it) }
         }
     }
 
@@ -29,10 +27,9 @@ class DebugLogOnFailure : RunListener() {
     }
 
     override fun testFailure(failure: Failure) {
-        val app =
-            InstrumentationRegistry.getInstrumentation()
-                .targetContext.applicationContext as? OpenTuneApp
-                ?: return
+        val app = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as? OpenTuneApp
+            ?: return
         val lines = runCatching {
             DebugLog.format(app.debugLog.entries().filter { it.at >= startedAt }, names = false)
         }

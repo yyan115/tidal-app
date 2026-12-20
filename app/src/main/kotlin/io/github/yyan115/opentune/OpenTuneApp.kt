@@ -48,9 +48,7 @@ class OpenTuneApp : Application() {
             .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
             .addInterceptor { chain ->
                 if (settings.state.value.offline) {
-                    throw java.io.IOException(
-                        "Offline mode is enabled"
-                    )
+                    throw java.io.IOException("Offline mode is enabled")
                 }
                 chain.proceed(chain.request())
             }.build()
@@ -88,9 +86,7 @@ class OpenTuneApp : Application() {
         Thread({
             try {
                 io.github.yyan115.opentune.data.DebugReport.recordExits(this)
-            } catch (
-                error: RuntimeException
-            ) {
+            } catch (error: RuntimeException) {
                 debugLog.add(
                     DebugLog.Category.APP,
                     "exit reasons unreadable: ${DebugLog.describe(error)}"
@@ -99,9 +95,7 @@ class OpenTuneApp : Application() {
         }, "exit-reasons").start()
         try {
             io.github.yyan115.opentune.data.SystemLog(this).start()
-        } catch (
-            error: RuntimeException
-        ) {
+        } catch (error: RuntimeException) {
             debugLog.add(
                 DebugLog.Category.APP,
                 "system events not watched: ${DebugLog.describe(error)}"
@@ -115,9 +109,7 @@ class OpenTuneApp : Application() {
                     networkEpoch.value += 1
                 }
             })
-        } catch (
-            error: RuntimeException
-        ) {
+        } catch (error: RuntimeException) {
             debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}")
         }
         downloads.start()

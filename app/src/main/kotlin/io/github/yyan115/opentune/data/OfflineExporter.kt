@@ -46,18 +46,13 @@ class OfflineExporter(private val app: OpenTuneApp) {
             8,
             java.util.concurrent.TimeUnit.SECONDS
         ).build().newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful ||
-                response.body.contentLength() > MAX_COVER_BYTES
-            ) {
+            if (!response.isSuccessful || response.body.contentLength() > MAX_COVER_BYTES) {
                 return null
             }
-            val type =
-                response.body.contentType()?.let { "${it.type}/${it.subtype}" }?.takeIf {
-                    it ==
-                        "image/jpeg" ||
-                        it == "image/png"
-                }
-                    ?: return null
+            val type = response.body.contentType()?.let { "${it.type}/${it.subtype}" }?.takeIf {
+                it == "image/jpeg" || it == "image/png"
+            }
+                ?: return null
             val bytes = response.body.bytes()
             if (bytes.size > MAX_COVER_BYTES) null else FlacMp4.Picture(type, bytes)
         }
@@ -92,9 +87,7 @@ class OfflineExporter(private val app: OpenTuneApp) {
             Uri.parse(app.sources.manifestUri(stream)),
             ByteArrayInputStream(xml.toByteArray())
         )
-        if (manifest.dynamic ||
-            manifest.periodCount != 1
-        ) {
+        if (manifest.dynamic || manifest.periodCount != 1) {
             throw IOException("This download cannot be exported as one audio file.")
         }
         val representation =
@@ -104,21 +97,16 @@ class OfflineExporter(private val app: OpenTuneApp) {
         if (representation.format.drmInitData != null) throw ProtectedStreamException()
         val index = representation.index ?: throw IOException("The download has no segment index.")
         val count = index.getSegmentCount(manifest.getPeriodDurationUs(0))
-        if (count !in
-            1..100_000
-        ) {
+        if (count !in 1..100_000) {
             throw IOException("The download has an unsupported segment index.")
         }
         val base = representation.baseUrls.first().url
-        val initialization =
-            representation.initializationUri
-                ?: throw IOException("The download has no audio initialization segment.")
+        val initialization = representation.initializationUri
+            ?: throw IOException("The download has no audio initialization segment.")
         val ranges = sequence {
             yield(initialization)
             for (number in index.firstSegmentNum until index.firstSegmentNum + count) {
-                yield(
-                    index.getSegmentUrl(number)
-                )
+                yield(index.getSegmentUrl(number))
             }
         }
         val flac = stream.codec.contains("flac", true)
@@ -148,9 +136,7 @@ class OfflineExporter(private val app: OpenTuneApp) {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            if (output.size() + count >
-                2 * 1024 * 1024
-            ) {
+            if (output.size() + count > 2 * 1024 * 1024) {
                 throw IOException("The audio initialization is too large.")
             }
             output.write(buffer, 0, count)

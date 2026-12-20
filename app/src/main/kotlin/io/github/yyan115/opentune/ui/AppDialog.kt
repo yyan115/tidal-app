@@ -51,9 +51,7 @@ fun AppDialog(
         ) {
             Column(Modifier.padding(24.dp)) {
                 // The title has the size of the headline of the theme, which is the size that Material gives to the title of a dialog.
-                if (title !=
-                    null
-                ) {
+                if (title != null) {
                     CompositionLocalProvider(
                         LocalContentColor provides MaterialTheme.colorScheme.onSurface
                     ) {
@@ -67,15 +65,11 @@ fun AppDialog(
                     Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
                         CompositionLocalProvider(
                             LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
-                        ) {
-                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
-                        }
+                        ) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() } }
                     }
                 }
                 // With two actions the second one is drawn with an outline, so that the two read as a choice. A single action is a plain button.
-                if (confirmButton != null ||
-                    dismissButton != null
-                ) {
+                if (confirmButton != null || dismissButton != null) {
                     CompositionLocalProvider(
                         LocalDialogChoice provides (confirmButton != null && dismissButton != null)
                     ) {

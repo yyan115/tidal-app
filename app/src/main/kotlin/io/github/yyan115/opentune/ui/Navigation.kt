@@ -58,9 +58,7 @@ fun OpenTuneRail(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         destinations.forEach { destination ->
-            val color = if (selected ==
-                destination
-            ) {
+            val color = if (selected == destination) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -71,9 +69,7 @@ fun OpenTuneRail(
                 ).testTag("nav-${destination.tag}").selectable(
                     selected == destination,
                     role = Role.Tab,
-                    onClick = {
-                        onSelect(destination)
-                    }
+                    onClick = { onSelect(destination) }
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center

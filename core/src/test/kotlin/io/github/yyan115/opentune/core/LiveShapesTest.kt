@@ -40,8 +40,7 @@ class LiveShapesTest {
 
     @Test fun theTopTracksOfAnArtistAreCompleteTracks() {
         val top = page("artist.json").modules.filterIsInstance<TrackListModule>().single {
-            it.title ==
-                "Top Tracks"
+            it.title == "Top Tracks"
         }
         assertEquals(300, top.total)
         for (track in top.tracks) {
@@ -62,15 +61,12 @@ class LiveShapesTest {
 
     @Test fun theAlbumListsOfAnArtistPageAreAlbumsWithTheirCovers() {
         val featured = page("artist.json").modules.filterIsInstance<CarouselModule>().single {
-            it.title ==
-                "Featured Albums"
+            it.title == "Featured Albums"
         }
         assertEquals(18, featured.total)
         assertTrue(
             featured.items.all {
-                it.type == ReleaseType.ALBUM && it.id.isNotBlank() &&
-                    it.artwork != null &&
-                    !it.ai
+                it.type == ReleaseType.ALBUM && it.id.isNotBlank() && it.artwork != null && !it.ai
             }
         )
     }
@@ -89,11 +85,8 @@ class LiveShapesTest {
         assertTrue(
             "Every section has a label or is a header",
             modules.all {
-                it.title.isNotBlank() ||
-                    it is ArtistHeader ||
-                    it is AlbumHeader ||
-                    it is MixHeader ||
-                    it is TrackListModule
+                it.title.isNotBlank() || it is ArtistHeader || it is AlbumHeader ||
+                    it is MixHeader || it is TrackListModule
             }
         )
     }

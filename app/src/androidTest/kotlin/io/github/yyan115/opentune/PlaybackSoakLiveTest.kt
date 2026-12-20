@@ -50,9 +50,7 @@ class PlaybackSoakLiveTest {
             controller.clearMediaItems()
         }
         val end = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < end &&
-            onMain { controller.mediaItemCount } > 0
-        ) {
+        while (System.currentTimeMillis() < end && onMain { controller.mediaItemCount } > 0) {
             Thread.sleep(200)
         }
         onMain { controller.release() }
@@ -76,13 +74,12 @@ class PlaybackSoakLiveTest {
     }
 
     private fun longHiResTrack(): Track {
-        val candidates =
-            listOf(
-                "Pink Floyd Comfortably Numb",
-                "Miles Davis So What",
-                "Eagles Hotel California",
-                "Led Zeppelin Stairway to Heaven"
-            )
+        val candidates = listOf(
+            "Pink Floyd Comfortably Numb",
+            "Miles Davis So What",
+            "Eagles Hotel California",
+            "Led Zeppelin Stairway to Heaven"
+        )
         var best: Track? = null
         for (query in candidates) {
             compose.runOnIdle { model.search(query) }
@@ -150,20 +147,15 @@ class PlaybackSoakLiveTest {
                     stallStart = now
                     stalls++
                 }
-                if (!buffering &&
-                    stalled
-                ) {
+                if (!buffering && stalled) {
                     stalled = false
-                    val d =
-                        now - stallStart
+                    val d = now - stallStart
                     stallTotal += d
                     if (d > longestStall) longestStall = d
                 }
                 if (ahead > maxAhead) maxAhead = ahead
             }
-            if (now % 10_000 <
-                500
-            ) {
+            if (now % 10_000 < 500) {
                 samples.append(
                     "t=${now / 1000}s state=$state ahead=${ahead / 1000}s position=${position / 1000}s\n"
                 )
@@ -171,11 +163,10 @@ class PlaybackSoakLiveTest {
             Thread.sleep(400)
         }
         val quality = model.state.value.playback.quality
-        val report =
-            "track=${track.title} (${track.durationMs / 1000}s, tags=${track.tags}) " +
-                "quality=$quality " +
-                "firstAudio=${firstAudio}ms stalls=$stalls stallTotal=${stallTotal}ms " +
-                "longestStall=${longestStall}ms maxBufferedAhead=${maxAhead / 1000}s\n$samples"
+        val report = "track=${track.title} (${track.durationMs / 1000}s, tags=${track.tags}) " +
+            "quality=$quality " +
+            "firstAudio=${firstAudio}ms stalls=$stalls stallTotal=${stallTotal}ms " +
+            "longestStall=${longestStall}ms maxBufferedAhead=${maxAhead / 1000}s\n$samples"
         val directory = (
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
                 ?: File(app.getExternalFilesDir(null), "reports")
@@ -235,9 +226,7 @@ class PlaybackSoakLiveTest {
             }
             fun until(what: String, timeoutMs: Long, condition: (Snapshot) -> Boolean): Snapshot {
                 val end = System.currentTimeMillis() + timeoutMs
-                while (System.currentTimeMillis() <
-                    end
-                ) {
+                while (System.currentTimeMillis() < end) {
                     val now = snapshot()
                     if (condition(now)) return now
                     Thread.sleep(300)
@@ -250,9 +239,7 @@ class PlaybackSoakLiveTest {
             network(false)
             var interrupted = false
             val outageEnd = System.currentTimeMillis() + 20_000
-            while (System.currentTimeMillis() <
-                outageEnd
-            ) {
+            while (System.currentTimeMillis() < outageEnd) {
                 val now = snapshot()
                 if (!now.playing) interrupted = true
                 Thread.sleep(300)

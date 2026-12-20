@@ -33,13 +33,12 @@ class LibraryStoreTest {
         val name = "migration-test.db"
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
-        val track =
-            Track(
-                "local:migration",
-                "Original track",
-                "Original artist",
-                localUri = "content://original/audio/1"
-            )
+        val track = Track(
+            "local:migration",
+            "Original track",
+            "Original artist",
+            localUri = "content://original/audio/1"
+        )
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             old.execSQL(
                 "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"
@@ -78,12 +77,11 @@ class LibraryStoreTest {
         context.deleteDatabase(name)
         try {
             withStore(name) { store ->
-                val tracks =
-                    listOf(
-                        Track("1", "First", "Artist"),
-                        Track("2", "Second", "Artist"),
-                        Track("3", "Third", "Artist")
-                    )
+                val tracks = listOf(
+                    Track("1", "First", "Artist"),
+                    Track("2", "Second", "Artist"),
+                    Track("3", "Third", "Artist")
+                )
                 tracks.forEach { store.setFavorite(it, true) }
                 store.clearFavorites(listOf("1", "3", "unknown"))
                 assertEquals(listOf("2"), store.favorites().map(Track::id))
@@ -361,11 +359,7 @@ class LibraryStoreTest {
                 val now = System.currentTimeMillis()
                 store.recordPlay(one, 60_000, now - 2 * hour)
                 store.recordPlay(two, 60_000, now - hour)
-                store.recordPlay(
-                    one,
-                    60_000,
-                    now - 30 * hour
-                )
+                store.recordPlay(one, 60_000, now - 30 * hour)
                 assertEquals(
                     "The latest play of each track within the window, the latest first",
                     listOf("2" to now - hour, "1" to now - 2 * hour),
@@ -382,9 +376,7 @@ class LibraryStoreTest {
                 assertEquals(
                     "A new play starts the window again",
                     listOf("1", "2"),
-                    store.excludedSince(now - 24 * hour).map {
-                        it.first
-                    }
+                    store.excludedSince(now - 24 * hour).map { it.first }
                 )
                 store.allowAgain("2", now + 1)
                 store.clearHistory()
@@ -437,13 +429,12 @@ class LibraryStoreTest {
         context.deleteDatabase(name)
         try {
             withStore(name) { store ->
-                val track =
-                    Track(
-                        "5",
-                        "Five",
-                        "Artist",
-                        localUri = "content://media/external_primary/audio/media/5"
-                    )
+                val track = Track(
+                    "5",
+                    "Five",
+                    "Artist",
+                    localUri = "content://media/external_primary/audio/media/5"
+                )
                 store.save(track)
                 store.recordDownloadFile("authority|primary:Music/OpenTune/Artist - Five.flac", "5")
                 assertTrue(

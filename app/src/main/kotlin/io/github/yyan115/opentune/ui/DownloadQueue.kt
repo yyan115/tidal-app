@@ -57,9 +57,7 @@ data class DownloadQueueState(
     /** The queue of [downloads], for a caller that has all of them. */
     constructor(downloads: List<Download>, transfer: DownloadTransfer? = null) :
         this(
-            downloads.count {
-                !it.failed
-            },
+            downloads.count { !it.failed },
             downloads.count { it.failed },
             downloads.firstOrNull { !it.failed },
             downloads,
@@ -90,9 +88,7 @@ private fun DownloadQueueState.percent(download: Download): Int = when {
 /** The status of a download that waits, in the words that the card and the page of the queue share. While another one runs, it waits for its turn and not for Wi-Fi. */
 @Composable
 private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String = stringResource(
-    if (onWifiOnly &&
-        transfer == null
-    ) {
+    if (onWifiOnly && transfer == null) {
         R.string.download_queued_wifi
     } else {
         R.string.download_queued
@@ -112,10 +108,7 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
     val status = listOfNotNull(
         first?.let {
             if (queue.transfers(it)) {
-                stringResource(
-                    R.string.download_current_status,
-                    percent
-                )
+                stringResource(R.string.download_current_status, percent)
             } else {
                 queue.waitingStatus(onWifiOnly)
             }
@@ -155,16 +148,10 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
                 Icon(OpenTuneIcons.ChevronRight, null)
             }
             // The bar belongs to a download. It shows while the download waits for its turn too, so the card keeps its height when the transfer starts.
-            if (first !=
-                null
-            ) {
+            if (first != null) {
                 LinearProgressIndicator(
-                    progress = {
-                        percent / 100f
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(
-                        top = 14.dp
-                    ),
+                    progress = { percent / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
                     drawStopIndicator = {
                     }
                 )
@@ -256,31 +243,21 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (download?.failed ==
-                        true
-                    ) {
+                    if (download?.failed == true) {
                         TextButton(onClick = {
                             vm.download(download.track)
                         }) { Text(stringResource(R.string.action_retry)) }
                     } else {
-                        IconButton(onClick = {
-                            track?.let(vm::cancelDownload)
-                        }) {
+                        IconButton(onClick = { track?.let(vm::cancelDownload) }) {
                             Icon(OpenTuneIcons.Close, stringResource(R.string.download_cancel))
                         }
                     }
                 }
                 // A download that waits for its next try keeps the bar of how far it came.
-                if (transferring ||
-                    percent > 0
-                ) {
+                if (transferring || percent > 0) {
                     LinearProgressIndicator(
-                        progress = {
-                            percent / 100f
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(
-                            top = 12.dp
-                        ),
+                        progress = { percent / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         drawStopIndicator = {
                         }
                     )
@@ -288,16 +265,12 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
             }
         }
         // Only a failed download stays in the list, so this is the only case where there is something to clear.
-        if (queue.failed >
-            0
-        ) {
+        if (queue.failed > 0) {
             item {
                 TextButton(
                     onClick = vm::clearDownloadHistory,
                     modifier = Modifier.padding(horizontal = 16.dp)
-                ) {
-                    Text(stringResource(R.string.downloads_clear))
-                }
+                ) { Text(stringResource(R.string.downloads_clear)) }
             }
         }
     }

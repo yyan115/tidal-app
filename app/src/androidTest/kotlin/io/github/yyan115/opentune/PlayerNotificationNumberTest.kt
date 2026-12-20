@@ -51,22 +51,20 @@ class PlayerNotificationNumberTest {
             file.outputStream().use(input::copyTo)
         }
         songs = (1..2).map { number ->
-            val song =
-                Track(
-                    "local:notification-number-$number",
-                    "Number Walk $number",
-                    "Player test",
-                    localUri = Uri.fromFile(file).toString(),
-                    durationMs = 30_000
-                )
+            val song = Track(
+                "local:notification-number-$number",
+                "Number Walk $number",
+                "Player test",
+                localUri = Uri.fromFile(file).toString(),
+                durationMs = 30_000
+            )
             app.library.save(song)
             MediaItem.Builder().setMediaId(song.id).build()
         }
-        player =
-            MediaController.Builder(
-                app,
-                SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            ).buildAsync().get(20, TimeUnit.SECONDS)
+        player = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync().get(20, TimeUnit.SECONDS)
     }
 
     @After fun release() {
@@ -101,8 +99,7 @@ class PlayerNotificationNumberTest {
 
     private fun notifications(): List<StatusBarNotification> =
         app.getSystemService(NotificationManager::class.java).activeNotifications.filter {
-            it.notification.category ==
-                "transport"
+            it.notification.category == "transport"
         }
 
     // Fixes: Playback stopping by itself just after it starts on Android 13 and 14
@@ -138,8 +135,7 @@ class PlayerNotificationNumberTest {
             player.play()
         }
         await("the second song") {
-            player.isPlaying &&
-                player.currentMediaItem?.mediaId == songs[1].mediaId
+            player.isPlaying && player.currentMediaItem?.mediaId == songs[1].mediaId
         }
         Thread.sleep(1_000)
         assertEquals(1, notifications().size)

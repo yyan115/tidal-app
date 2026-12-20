@@ -83,10 +83,9 @@ fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
     val context = LocalContext.current
     val appName = stringResource(R.string.brand_name)
     val entries by produceState<List<LicenceEntry>?>(null) {
-        value =
-            withContext(Dispatchers.IO) {
-                licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName)
-            }
+        value = withContext(Dispatchers.IO) {
+            licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName)
+        }
     }
     LicencesContent(entries, onOpen)
 }
@@ -109,11 +108,7 @@ fun LicencesContent(entries: List<LicenceEntry>?, onOpen: (SettingsPage) -> Unit
                     if (entry.project.isEmpty()) {
                         licence
                     } else {
-                        stringResource(
-                            R.string.licenses_entry,
-                            entry.project,
-                            licence
-                        )
+                        stringResource(R.string.licenses_entry, entry.project, licence)
                     },
                     { onOpen(entry.page) },
                     trailing = { Icon(OpenTuneIcons.ChevronRight, null) }
@@ -129,8 +124,7 @@ fun LicenceDocumentPage(page: SettingsPage) {
     val context = LocalContext.current
     val file = LicenceDocuments.getValue(page)
     val text by produceState<String?>(null, file) {
-        value =
-            withContext(Dispatchers.IO) { licenceAsset(context, file) }
+        value = withContext(Dispatchers.IO) { licenceAsset(context, file) }
     }
     LicenceDocumentContent(text)
 }

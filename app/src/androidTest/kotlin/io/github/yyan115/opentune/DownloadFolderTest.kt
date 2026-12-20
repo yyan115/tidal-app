@@ -27,9 +27,7 @@ class DownloadFolderTest {
             .targetContext.applicationContext as OpenTuneApp
     private val audio get() = InstrumentationRegistry.getInstrumentation().context.assets.open(
         "night-walk.flac"
-    ).use {
-        it.readBytes()
-    }
+    ).use { it.readBytes() }
     private val authority get() = "${app.packageName}.testdocuments"
     private val directory get() = java.io.File(app.filesDir, "documents-test/download-test")
     private val tree: Uri get() = DocumentsContract.buildTreeDocumentUri(
@@ -56,17 +54,13 @@ class DownloadFolderTest {
         val stored = app.downloadFiles.create(
             "OpenTune folder test - Night Walk.flac",
             "audio/flac"
-        ) {
-            it.write(bytes)
-        }
+        ) { it.write(bytes) }
         try {
             assertEquals("The file is in the picked folder", authority, stored.uri.authority)
             assertTrue(app.downloadFiles.readable(stored.uri))
             assertArrayEquals(
                 bytes,
-                app.contentResolver.openInputStream(stored.uri)!!.use {
-                    it.readBytes()
-                }
+                app.contentResolver.openInputStream(stored.uri)!!.use { it.readBytes() }
             )
             assertEquals(
                 "The key is the key that a scan of the folder gives",
@@ -92,9 +86,7 @@ class DownloadFolderTest {
                 throw java.io.IOException("The write failed")
             }
             fail("The failure was swallowed")
-        } catch (
-            _: java.io.IOException
-        ) { }
+        } catch (_: java.io.IOException) { }
         val children = app.contentResolver.query(
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, "root/download-test"),
             arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
@@ -106,9 +98,7 @@ class DownloadFolderTest {
         }
         assertFalse(
             "A file of the failed write is left: $children",
-            children.any {
-                it.startsWith("OpenTune folder test - Failed")
-            }
+            children.any { it.startsWith("OpenTune folder test - Failed") }
         )
     }
 
@@ -142,10 +132,9 @@ class DownloadFolderTest {
         try {
             assertTrue(
                 "The old download is still where it was",
-                old.uri.authority == "media" ||
-                    old.key.startsWith(
-                        "com.android.externalstorage.documents|primary:Music/OpenTune/"
-                    )
+                old.uri.authority == "media" || old.key.startsWith(
+                    "com.android.externalstorage.documents|primary:Music/OpenTune/"
+                )
             )
             assertTrue("The old download can still be read", app.downloadFiles.readable(old.uri))
             assertTrue("The new download can be read", app.downloadFiles.readable(new.uri))
@@ -165,9 +154,7 @@ class DownloadFolderTest {
                 it.write(1)
             }
             fail("A file was written to a folder that is gone")
-        } catch (
-            _: DownloadFolderUnavailableException
-        ) { }
+        } catch (_: DownloadFolderUnavailableException) { }
         assertEquals(
             "folder",
             io.github.yyan115.opentune.downloadErrorCode(DownloadFolderUnavailableException())

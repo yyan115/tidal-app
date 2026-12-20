@@ -57,9 +57,7 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
                 name,
                 Base64.encodeToString(result, Base64.NO_WRAP)
             ).commit()
-        ) {
-            "The account session could not be saved."
-        }
+        ) { "The account session could not be saved." }
     }
 
     /** A stored value: its text, nothing stored, or a value that cannot be read at the moment. */
@@ -143,8 +141,7 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
 
     @Synchronized override fun clear() {
         preferences.edit().remove("session").apply()
-        cachedSession =
-            null
+        cachedSession = null
         sessionLoaded = true
     }
 
@@ -186,9 +183,7 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
     fun scrobbleToken(): String? = readEncrypted("scrobble_token")?.takeIf(String::isNotBlank)
     fun setScrobbleToken(token: String) {
         if (token.isBlank()) {
-            preferences.edit().remove(
-                "scrobble_token"
-            ).apply()
+            preferences.edit().remove("scrobble_token").apply()
         } else {
             writeEncrypted("scrobble_token", token.trim())
         }

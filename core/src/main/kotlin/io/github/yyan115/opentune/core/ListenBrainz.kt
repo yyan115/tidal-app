@@ -71,10 +71,7 @@ class ListenBrainzClient(
     /** Shows the current track on the listener's profile. A failure is not worth a retry. */
     fun playingNow(artist: String, title: String, album: String, durationMs: Long) {
         post(
-            JSONObject().put(
-                "listen_type",
-                "playing_now"
-            ).put(
+            JSONObject().put("listen_type", "playing_now").put(
                 "payload",
                 JSONArray().put(
                     JSONObject().put(
@@ -92,9 +89,7 @@ class ListenBrainzClient(
         post(
             JSONObject().put(
                 "listen_type",
-                if (listens.size ==
-                    1
-                ) {
+                if (listens.size == 1) {
                     "single"
                 } else {
                     "import"
@@ -157,9 +152,7 @@ class ListenBrainzClient(
     private fun url(path: String) = (server().trim().trimEnd('/') + "/" + path).let {
         try {
             it.toHttpUrl()
-        } catch (
-            error: IllegalArgumentException
-        ) {
+        } catch (error: IllegalArgumentException) {
             throw ServiceException(
                 400,
                 "The server address is not valid.",

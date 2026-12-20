@@ -50,15 +50,13 @@ data class Settings(
     /** Turns the download of saved tracks on or off. Turning it on turns the download of played tracks off. */
     fun withDownloadSaved(on: Boolean) = copy(
         downloadSaved = on,
-        downloadPlayed =
-            downloadPlayed && !on
+        downloadPlayed = downloadPlayed && !on
     )
 
     /** Turns the download of played tracks on or off. Turning it on turns the download of saved tracks off. */
     fun withDownloadPlayed(on: Boolean) = copy(
         downloadPlayed = on,
-        downloadSaved =
-            downloadSaved && !on
+        downloadSaved = downloadSaved && !on
     )
 }
 
@@ -75,38 +73,25 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
     }.getOrDefault(fallback)
     private val mutable = MutableStateFlow(
         Settings(
-            quality = quality(
-                "quality",
-                AudioQuality.LOSSLESS
-            ),
+            quality = quality("quality", AudioQuality.LOSSLESS),
             mobileQuality = quality("mobileQuality", AudioQuality.LOSSLESS),
-            downloadOnWifi = preferences.getBoolean(
-                "downloadOnWifi",
-                true
-            ),
+            downloadOnWifi = preferences.getBoolean("downloadOnWifi", true),
             offline = preferences.getBoolean("offline", false),
             theme = io.github.yyan115.opentune.ui.migrateTheme(
                 preferences.getString("theme", io.github.yyan115.opentune.ui.SYSTEM_THEME)
                     ?: io.github.yyan115.opentune.ui.SYSTEM_THEME,
                 preferences.getString("colorTheme", null)
             ),
-            normalization = preferences.getString(
-                "normalization",
-                "off"
-            ) ?: "off",
+            normalization = preferences.getString("normalization", "off") ?: "off",
             equalizer = preferences.getBoolean("equalizer", false),
             equalizerLevels = preferences.getString(
                 "equalizerLevels",
                 ""
-            ).orEmpty().split(',').mapNotNull {
-                it.trim().toIntOrNull()
-            },
+            ).orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() },
             equalizerCustom = preferences.getString(
                 "equalizerCustom",
                 ""
-            ).orEmpty().split(',').mapNotNull {
-                it.trim().toIntOrNull()
-            },
+            ).orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() },
             equalizerUsesCustom = preferences.getBoolean("equalizerUsesCustom", false),
             bitPerfect = preferences.getBoolean("bitPerfect", false),
             allowAiContent = preferences.getBoolean("allowAiContent", true),
@@ -117,37 +102,21 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
             ),
             downloadPlayed = preferences.getBoolean("downloadPlayed", false),
             scrobble = preferences.getBoolean("scrobble", false),
-            scrobbleServer =
-                preferences.getString("scrobbleServer", "https://api.listenbrainz.org")
-                    ?: "https://api.listenbrainz.org",
-            welcomeDone = preferences.getBoolean(
-                "welcomeDone",
-                false
-            ),
+            scrobbleServer = preferences.getString("scrobbleServer", "https://api.listenbrainz.org")
+                ?: "https://api.listenbrainz.org",
+            welcomeDone = preferences.getBoolean("welcomeDone", false),
             autoplay = preferences.getBoolean("autoplay", true),
-            avoidRepeatMinutes = if (preferences.contains(
-                    "avoidRepeatMinutes"
-                )
-            ) {
-                preferences.getInt(
-                    "avoidRepeatMinutes",
-                    0
-                )
+            avoidRepeatMinutes = if (preferences.contains("avoidRepeatMinutes")) {
+                preferences.getInt("avoidRepeatMinutes", 0)
             } else {
                 io.github.yyan115.opentune.data.RepeatWindow.fromHours(
                     preferences.getInt("avoidRepeatHours", 0)
                 )
             },
             visualizer = preferences.getBoolean("visualizer", false),
-            checkUpdates = preferences.getBoolean(
-                "checkUpdates",
-                true
-            ),
+            checkUpdates = preferences.getBoolean("checkUpdates", true),
             setupPending = preferences.getBoolean("setupPending", false),
-            setupShown = preferences.getBoolean(
-                "setupShown",
-                false
-            ),
+            setupShown = preferences.getBoolean("setupShown", false),
             downloadFolder = preferences.getString("downloadFolder", "").orEmpty()
         ).exclusive()
     )
@@ -190,9 +159,7 @@ class AppSettings(context: Context, private val changed: (List<String>) -> Unit 
 }
 
 /** Settings that arrive from storage or a backup may have both automatic downloads on. The download of saved tracks stays. */
-private fun Settings.exclusive() = if (downloadSaved &&
-    downloadPlayed
-) {
+private fun Settings.exclusive() = if (downloadSaved && downloadPlayed) {
     copy(downloadPlayed = false)
 } else {
     this

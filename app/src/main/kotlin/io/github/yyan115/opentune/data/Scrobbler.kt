@@ -29,12 +29,10 @@ class Scrobbler(private val app: OpenTuneApp) {
 
     /** A file without an artist tag has nothing worth sending. */
     private fun sendable(track: Track) = !(
-        track.isFile &&
-            (
-                track.artist.isBlank() ||
-                    track.artist ==
-                    app.getString(io.github.yyan115.opentune.R.string.import_unknown_artist)
-                )
+        track.isFile && (
+            track.artist.isBlank() || track.artist ==
+                app.getString(io.github.yyan115.opentune.R.string.import_unknown_artist)
+            )
         )
 
     suspend fun playingNow(track: Track) {
@@ -57,15 +55,14 @@ class Scrobbler(private val app: OpenTuneApp) {
     suspend fun listened(track: Track, startedAtMs: Long) {
         if (!enabled || !sendable(track)) return
         val queued = withContext(Dispatchers.IO) {
-            val listen =
-                Listen(
-                    startedAtMs / 1000,
-                    track.artist,
-                    track.title,
-                    track.album,
-                    track.durationMs,
-                    track.trackNumber
-                )
+            val listen = Listen(
+                startedAtMs / 1000,
+                track.artist,
+                track.title,
+                track.album,
+                track.durationMs,
+                track.trackNumber
+            )
             runCatching {
                 app.library.queueScrobble(listen.listenedAt, client.listenJson(listen).toString())
             }
@@ -95,9 +92,7 @@ class Scrobbler(private val app: OpenTuneApp) {
                     }, client::submit, app.library::scrobblesSent) { error, dropped ->
                         app.debugLog.fault(
                             Fault.SCROBBLE_FAILED,
-                            if (dropped >
-                                0
-                            ) {
+                            if (dropped > 0) {
                                 "$dropped listens refused for good and removed"
                             } else {
                                 "queued listens wait for the next upload"
@@ -109,11 +104,7 @@ class Scrobbler(private val app: OpenTuneApp) {
                     if (it is kotlinx.coroutines.CancellationException) {
                         throw it
                     } else {
-                        app.debugLog.fault(
-                            Fault.SCROBBLE_FAILED,
-                            "queued listens not sent",
-                            it
-                        )
+                        app.debugLog.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", it)
                     }
                 }
             }

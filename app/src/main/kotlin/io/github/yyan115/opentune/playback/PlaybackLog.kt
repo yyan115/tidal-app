@@ -185,22 +185,14 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
         )
         log.add(
             AUDIO,
-            "input format: " +
-                listOfNotNull(
-                    format.sampleMimeType,
-                    bits?.let {
-                        "$it-bit"
-                    },
-                    rate?.let { "$it Hz" },
-                    format.channelCount.takeIf {
-                        it != Format.NO_VALUE
-                    }?.let { "$it channels" },
-                    format.bitrate.takeIf {
-                        it !=
-                            Format.NO_VALUE
-                    }?.let { "${it / 1000} kbps" },
-                    format.containerMimeType?.let { "in $it" }
-                ).joinToString(", "),
+            "input format: " + listOfNotNull(
+                format.sampleMimeType,
+                bits?.let { "$it-bit" },
+                rate?.let { "$it Hz" },
+                format.channelCount.takeIf { it != Format.NO_VALUE }?.let { "$it channels" },
+                format.bitrate.takeIf { it != Format.NO_VALUE }?.let { "${it / 1000} kbps" },
+                format.containerMimeType?.let { "in $it" }
+            ).joinToString(", "),
             song(eventTime)
         )
     }
@@ -249,17 +241,10 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
 
     companion object {
         /** A position in a song as the log writes it, such as 1:28.4. */
-        fun time(ms: Long) = if (ms ==
-            C.TIME_UNSET
-        ) {
+        fun time(ms: Long) = if (ms == C.TIME_UNSET) {
             "?"
         } else {
-            String.format(
-                Locale.ROOT,
-                "%d:%04.1f",
-                ms / 60_000,
-                ms % 60_000 / 1000.0
-            )
+            String.format(Locale.ROOT, "%d:%04.1f", ms / 60_000, ms % 60_000 / 1000.0)
         }
 
         /** The words for a command of a controller, or null for one that only reads. */

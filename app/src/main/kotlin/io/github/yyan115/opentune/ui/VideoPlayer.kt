@@ -95,9 +95,7 @@ fun PauseWhileStopped(player: Player) {
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, player) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event ==
-                androidx.lifecycle.Lifecycle.Event.ON_STOP
-            ) {
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
                 player.pause()
             }
         }
@@ -141,8 +139,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                 playing = isPlaying
             }
             override fun onPlayerError(failure: PlaybackException) {
-                error =
-                    resources.getString(R.string.video_error_play)
+                error = resources.getString(R.string.video_error_play)
             }
         }
         player.addListener(listener)
@@ -154,8 +151,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
     PauseWhileStopped(player)
     DisposableEffect(activity) {
         val listener = Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
-            inPip =
-                it.isInPictureInPictureMode
+            inPip = it.isInPictureInPictureMode
         }
         activity?.addOnPictureInPictureModeChangedListener(listener)
         onDispose { activity?.removeOnPictureInPictureModeChangedListener(listener) }
@@ -171,8 +167,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
                 player.setMediaItem(MediaItem.fromUri(url))
                 player.prepare()
-                player.playWhenReady =
-                    true
+                player.playWhenReady = true
             }
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
@@ -181,26 +176,22 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                 "music video",
                 failure
             )
-            error =
-                if (failure is io.github.yyan115.opentune.core.ServiceException) {
-                    context.problemText(failure)
-                } else {
-                    resources.getString(R.string.video_error_load)
-                }
+            error = if (failure is io.github.yyan115.opentune.core.ServiceException) {
+                context.problemText(failure)
+            } else {
+                resources.getString(R.string.video_error_load)
+            }
         }
     }
     LaunchedEffect(player) {
         while (true) {
             position = player.currentPosition.coerceAtLeast(0)
-            duration =
-                player.duration.takeIf { it > 0 } ?: 0
+            duration = player.duration.takeIf { it > 0 } ?: 0
             delay(500)
         }
     }
     LaunchedEffect(controls, playing, inPip) {
-        if (controls && playing &&
-            !inPip
-        ) {
+        if (controls && playing && !inPip) {
             delay(3_500)
             controls = false
         }
@@ -209,22 +200,16 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).testTag("video-player").semantics {
-            stateDescription =
-                "position=$position playing=$playing"
+            stateDescription = "position=$position playing=$playing"
         }.clickable(
             indication = null,
             interactionSource = remember {
                 androidx.compose.foundation.interaction.MutableInteractionSource()
             }
-        ) {
-            controls =
-                !controls
-        }
+        ) { controls = !controls }
     ) {
         ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (!playing && error == null &&
-            position == 0L
-        ) {
+        if (!playing && error == null && position == 0L) {
             Spinner(Modifier.align(Alignment.Center), color = Color.White)
         }
         error?.let {
@@ -260,12 +245,8 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
-                    if (activity !=
-                        null
-                    ) {
-                        IconButton(onClick = {
-                            activity.enterVideoPip()
-                        }) {
+                    if (activity != null) {
+                        IconButton(onClick = { activity.enterVideoPip() }) {
                             Icon(
                                 OpenTuneIcons.Fullscreen,
                                 stringResource(R.string.video_pip),
@@ -275,9 +256,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                     }
                 }
                 IconButton(
-                    onClick = {
-                        if (playing) player.pause() else player.play()
-                    },
+                    onClick = { if (playing) player.pause() else player.play() },
                     modifier = Modifier.align(Alignment.Center).size(72.dp)
                         .semantics { contentDescription = if (playing) pauseLabel else playLabel }
                 ) {
@@ -297,8 +276,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                         position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
                         {
                             player.seekTo(it.toLong())
-                            position =
-                                it.toLong()
+                            position = it.toLong()
                         },
                         valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                         enabled = duration > 0

@@ -35,14 +35,13 @@ class SettingsRowsTest {
 
     private fun openSettings() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        scenario =
-            ActivityScenario.launch<android.app.Activity>(
-                Intent().setClassName(
-                    context.packageName,
-                    "io.github.yyan115.opentune.preview.ThemePreviewActivity"
-                )
-                    .putExtra("page", "settings").putExtra("theme", "dark")
+        scenario = ActivityScenario.launch<android.app.Activity>(
+            Intent().setClassName(
+                context.packageName,
+                "io.github.yyan115.opentune.preview.ThemePreviewActivity"
             )
+                .putExtra("page", "settings").putExtra("theme", "dark")
+        )
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }

@@ -53,13 +53,10 @@ class EmptyPlayer : ExternalResource() {
         val app = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
         val errors = app.debugLog.entries().filter {
-            it.at >= started &&
-                "ERROR_CODE_FAILED_RUNTIME_CHECK" in it.text
+            it.at >= started && "ERROR_CODE_FAILED_RUNTIME_CHECK" in it.text
         }.map { it.text }
         if (errors.isNotEmpty()) {
-            throw AssertionError(
-                "The player had an error inside itself during the test: $errors"
-            )
+            throw AssertionError("The player had an error inside itself during the test: $errors")
         }
     }
 }

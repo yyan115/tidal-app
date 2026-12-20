@@ -59,9 +59,7 @@ class ListenUploadTest {
     @Test fun aBatchThatIsRefusedForGoodIsRemovedAndTheNextBatchIsSent() {
         val queue = Queue(4)
         flush(queue) { attempt ->
-            if (attempt ==
-                1
-            ) {
+            if (attempt == 1) {
                 ServiceException(400, "The server rejected the listen.")
             } else {
                 null

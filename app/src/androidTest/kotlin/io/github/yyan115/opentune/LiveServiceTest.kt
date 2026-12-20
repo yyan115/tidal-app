@@ -60,8 +60,7 @@ class LiveServiceTest {
             app.tidal.addToPlaylist(playlist.id, track.id)
             assertEquals(track.id, app.tidal.allTracks(playlist).single().id)
             val second = app.tidal.search("Nujabes Reflection Eternal").tracks.first {
-                it.id !=
-                    track.id
+                it.id != track.id
             }
             app.tidal.addToPlaylist(playlist.id, second.id)
             assertEquals(listOf(track.id, second.id), app.tidal.allTracks(playlist).map { it.id })
@@ -72,8 +71,7 @@ class LiveServiceTest {
             app.tidal.renamePlaylist(playlist.id, "OpenTune renamed check")
             assertTrue(
                 app.tidal.allPlaylists().any {
-                    it.id == playlist.id &&
-                        it.title == "OpenTune renamed check"
+                    it.id == playlist.id && it.title == "OpenTune renamed check"
                 }
             )
             app.tidal.removeFromPlaylist(playlist.id, 0, track.id)
@@ -96,9 +94,7 @@ class LiveServiceTest {
             assertTrue(app.tidal.allPlaylists().none { it.id == id })
         } finally {
             if (alreadySaved) {
-                runCatching {
-                    app.tidal.setPlaylistFavorite(id, true)
-                }
+                runCatching { app.tidal.setPlaylistFavorite(id, true) }
             } else {
                 runCatching { app.tidal.setPlaylistFavorite(id, false) }
             }
@@ -122,8 +118,7 @@ class LiveServiceTest {
             app.tidal.renameFolder(folder.id, "OpenTune renamed $suffix")
             assertTrue(
                 app.tidal.playlistFolder().any {
-                    it.id == folder.id &&
-                        it.title == "OpenTune renamed $suffix"
+                    it.id == folder.id && it.title == "OpenTune renamed $suffix"
                 }
             )
             app.tidal.moveToFolder(
@@ -148,22 +143,18 @@ class LiveServiceTest {
             compose.runOnIdle { model.settings { it.copy(offline = true) } }
             app.library.setFavorite(track, wasSaved)
             compose.waitUntil(5_000) {
-                model.state.value.favorites.any { it.id == track.id } ==
-                    wasSaved
+                model.state.value.favorites.any { it.id == track.id } == wasSaved
             }
             compose.runOnIdle { model.favorite(track) }
             compose.waitUntil(5_000) {
-                app.library.pendingFavorites(accountId)[track.id] ==
-                    !wasSaved
+                app.library.pendingFavorites(accountId)[track.id] == !wasSaved
             }
             compose.waitUntil(5_000) {
-                model.state.value.favorites.any { it.id == track.id } ==
-                    !wasSaved
+                model.state.value.favorites.any { it.id == track.id } == !wasSaved
             }
             compose.runOnIdle { model.settings { it.copy(offline = false) } }
             compose.waitUntil(30_000) {
-                app.library.pendingFavorites(accountId).isEmpty() &&
-                    !model.state.value.syncing
+                app.library.pendingFavorites(accountId).isEmpty() && !model.state.value.syncing
             }
             assertEquals(!wasSaved, app.tidal.allFavorites().any { it.id == track.id })
         } finally {
@@ -185,9 +176,7 @@ class LiveServiceTest {
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
                     command
                 )
-            ).use {
-                it.readBytes()
-            }
+            ).use { it.readBytes() }
         }
         compose.runOnIdle {
             model.settings { it.copy(offline = false) }
@@ -204,8 +193,7 @@ class LiveServiceTest {
             compose.waitUntil(20_000) {
                 manager.getNetworkCapabilities(
                     manager.activeNetwork
-                )?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ==
-                    true
+                )?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             }
             // Reconnection also starts library sync. It must not hide the failed search or its retry action.
             compose.onNodeWithTag("nav-search").performClick()
@@ -220,9 +208,8 @@ class LiveServiceTest {
     }
 
     @Test fun losslessStreamDownloadsAndPlaysWithoutAnAccount() = runBlocking {
-        val query =
-            InstrumentationRegistry.getArguments().getString("liveQuery")
-                ?: "Norah Jones Don't Know Why"
+        val query = InstrumentationRegistry.getArguments().getString("liveQuery")
+            ?: "Norah Jones Don't Know Why"
         val track = app.tidal.search(query).tracks.first()
         compose.runOnIdle {
             model.clearQueue()
@@ -237,13 +224,11 @@ class LiveServiceTest {
             model.play(listOf(track))
         }
         compose.waitUntil(30_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(10_000) {
-            model.position.value > 500 &&
-                model.state.value.playback.quality.startsWith("FLAC")
+            model.position.value > 500 && model.state.value.playback.quality.startsWith("FLAC")
         }
         assertTrue(model.state.value.playback.duration > 30_000)
         compose.runOnIdle { model.download(track) }
@@ -265,8 +250,7 @@ class LiveServiceTest {
         // The queue metadata predates the download; resolution must still find the saved copy.
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(20_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(5_000) { model.position.value > 500 }

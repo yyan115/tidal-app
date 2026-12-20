@@ -59,15 +59,11 @@ fun DownloadAllButton(
             onClick = start,
             modifier = modifier.testTag("download-all"),
             enabled = enabled
-        ) {
-            Icon(OpenTuneIcons.Download, stringResource(R.string.album_download_all))
-        }
+        ) { Icon(OpenTuneIcons.Download, stringResource(R.string.album_download_all)) }
     }
     pending?.let { list ->
         AppDialog(
-            onDismissRequest = {
-                pending = null
-            },
+            onDismissRequest = { pending = null },
             title = {
                 Text(pluralStringResource(R.plurals.download_all_title, list.size, list.size))
             },

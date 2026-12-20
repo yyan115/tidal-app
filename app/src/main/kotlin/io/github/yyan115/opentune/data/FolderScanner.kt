@@ -27,35 +27,31 @@ fun interface TreeReader {
 class DocumentTreeReader(private val context: Context, private val tree: Uri) : TreeReader {
     override fun children(parentId: String): List<TreeEntry> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        val columns =
-            arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-                DocumentsContract.Document.COLUMN_SIZE
-            )
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
         val result = mutableListOf<TreeEntry>()
         // A provider that is not available, such as a card that was removed, answers with nothing at all. That differs from an empty folder.
         val cursor = try {
             context.contentResolver.query(children, columns, null, null, null)
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             throw IOException("The folder could not be read.", error)
         }
         cursor?.use {
             while (it.moveToNext()) {
                 val mime = it.getString(2)
-                result +=
-                    TreeEntry(
-                        it.getString(0),
-                        it.getString(1).orEmpty(),
-                        mime,
-                        mime == DocumentsContract.Document.MIME_TYPE_DIR,
-                        if (it.isNull(3)) 0 else it.getLong(3),
-                        if (it.isNull(4)) 0 else it.getLong(4)
-                    )
+                result += TreeEntry(
+                    it.getString(0),
+                    it.getString(1).orEmpty(),
+                    mime,
+                    mime == DocumentsContract.Document.MIME_TYPE_DIR,
+                    if (it.isNull(3)) 0 else it.getLong(3),
+                    if (it.isNull(4)) 0 else it.getLong(4)
+                )
             }
         } ?: throw IOException("The folder is not available.")
         return result
@@ -87,37 +83,26 @@ class FolderScanner(
             val (folder, depth) = pending.removeLast()
             val entries = try {
                 reader.children(folder).sortedBy { it.name.lowercase() }
-            } catch (
-                error: IOException
-            ) {
+            } catch (error: IOException) {
                 //noinspection SilentCatch: the folder scan writes the count and the causes of the unreadable folders to the log
-                if (folder ==
-                    rootId
-                ) {
+                if (folder == rootId) {
                     throw error
                 } else {
                     failed += folder
-                    causes +=
-                        error.javaClass.simpleName
+                    causes += error.javaClass.simpleName
                     continue
                 }
             }
             // The stack is last in, first out. Folders go on in reverse so that the walk reads them in name order.
             for (entry in entries.asReversed()) {
-                if (entry.isDirectory && depth < maxDepth &&
-                    !entry.name.startsWith(".")
-                ) {
+                if (entry.isDirectory && depth < maxDepth && !entry.name.startsWith(".")) {
                     pending.addLast(entry.documentId to depth + 1)
                 }
             }
             val cover = entries.firstOrNull { !it.isDirectory && isCover(it) }
             for (entry in entries) {
-                if (!entry.isDirectory &&
-                    isAudio(entry)
-                ) {
-                    if (++found >
-                        maxFiles
-                    ) {
+                if (!entry.isDirectory && isAudio(entry)) {
+                    if (++found > maxFiles) {
                         return@sequence
                     }
                     yield(ScannedFile(entry, cover))
@@ -127,11 +112,10 @@ class FolderScanner(
     }
 
     companion object {
-        private val EXTENSIONS =
-            setOf(
-                "flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff",
-                "alac", "wma", "ape", "wv", "mka"
-            )
+        private val EXTENSIONS = setOf(
+            "flac", "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff",
+            "alac", "wma", "ape", "wv", "mka"
+        )
         private val COVER_NAMES = setOf("cover", "folder", "front", "album", "albumart", "artwork")
         private val COVER_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
 

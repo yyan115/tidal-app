@@ -12,13 +12,12 @@ class ScreenStackTest {
     private val destinations = listOf("home", "search", "library", "device")
     private val settingsPages = listOf<SettingsPage?>(null) + SettingsPage.entries
     private val details = listOf<String?>(null, "local:1")
-    private val pageLists =
-        listOf(
-            emptyList(),
-            listOf("artist/1"),
-            listOf("artist/1", "album/2"),
-            listOf("artist/1", "album/2", "artist/1")
-        )
+    private val pageLists = listOf(
+        emptyList(),
+        listOf("artist/1"),
+        listOf("artist/1", "album/2"),
+        listOf("artist/1", "album/2", "artist/1")
+    )
 
     private fun everyCombination(
         check: (
@@ -36,14 +35,7 @@ class ScreenStackTest {
                     for (downloads in listOf(false, true)) {
                         for (detail in details) {
                             for (pages in pageLists) {
-                                check(
-                                    destination,
-                                    settingsOpen,
-                                    page,
-                                    downloads,
-                                    detail,
-                                    pages
-                                )
+                                check(destination, settingsOpen, page, downloads, detail, pages)
                             }
                         }
                     }
@@ -119,9 +111,7 @@ class ScreenStackTest {
         ->
         val onStack = ScreenStack.onStack(destination, false, page, downloads, detail, pages)
         assertFalse(
-            "Settings is closed, but ${onStack.filter {
-                it.startsWith("settings")
-            }} is kept",
+            "Settings is closed, but ${onStack.filter { it.startsWith("settings") }} is kept",
             onStack.any { it.startsWith("settings") }
         )
     }

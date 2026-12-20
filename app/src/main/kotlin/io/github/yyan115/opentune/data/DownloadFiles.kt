@@ -32,11 +32,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
         withContext(Dispatchers.IO) {
             val folder = app.settings.state.value.downloadFolder
             if (DownloadFolder.isDefault(folder)) {
-                createInMediaStore(
-                    name,
-                    mime,
-                    write
-                )
+                createInMediaStore(name, mime, write)
             } else {
                 createInPickedFolder(Uri.parse(folder), name, mime, write)
             }
@@ -75,20 +71,15 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 tree,
                 DocumentsContract.getTreeDocumentId(tree)
             )
-        } catch (
-            error: IllegalArgumentException
-        ) {
+        } catch (error: IllegalArgumentException) {
             throw DownloadFolderUnavailableException(error)
         }
         // The provider adds a number to a name that is taken, and its own key is read from the address that it returns.
         val uri = try {
             DocumentsContract.createDocument(resolver, parent, mime, name)
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             if (error !is SecurityException && error !is IllegalArgumentException &&
-                error !is java.io.FileNotFoundException &&
-                error !is UnsupportedOperationException
+                error !is java.io.FileNotFoundException && error !is UnsupportedOperationException
             ) {
                 throw error
             }
@@ -107,9 +98,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 ).use { write(it) }
             return Stored(uri, DocumentKey.of(uri.toString()))
         } catch (error: Exception) {
-            runCatching {
-                DocumentsContract.deleteDocument(resolver, uri)
-            }.onFailure {
+            runCatching { DocumentsContract.deleteDocument(resolver, uri) }.onFailure {
                 app.debugLog.fault(
                     Fault.FILE_DELETE_FAILED,
                     "unfinished file in the picked folder",
@@ -132,12 +121,11 @@ class DownloadFiles(private val app: OpenTuneApp) {
             put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
-        val uri =
-            resolver.insert(
-                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-                values
-            )
-                ?: throw IOException("The audio file could not be created.")
+        val uri = resolver.insert(
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            values
+        )
+            ?: throw IOException("The audio file could not be created.")
         try {
             (
                 resolver.openOutputStream(uri, "w")
@@ -145,29 +133,22 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 ).use { write(it) }
             resolver.update(
                 uri,
-                ContentValues().apply {
-                    put(MediaStore.Audio.Media.IS_PENDING, 0)
-                },
+                ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) },
                 null,
                 null
             )
             // The system adds a number to a name that is taken, so the name that was kept is read back.
-            val kept =
-                resolver.query(
-                    uri,
-                    arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
-                    null,
-                    null,
-                    null
-                )?.use {
-                    if (it.moveToFirst()) it.getString(0) else null
-                }
-                    ?: name
+            val kept = resolver.query(
+                uri,
+                arrayOf(MediaStore.Audio.Media.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { if (it.moveToFirst()) it.getString(0) else null }
+                ?: name
             return Stored(uri, keyOf(kept))
         } catch (error: Exception) {
-            runCatching {
-                resolver.delete(uri, null, null)
-            }.onFailure {
+            runCatching { resolver.delete(uri, null, null) }.onFailure {
                 app.debugLog.fault(
                     Fault.FILE_DELETE_FAILED,
                     "unfinished file in Music/OpenTune",
@@ -180,9 +161,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     /** Removes the file. Returns false when Android does not let the app remove it, as with a file of an earlier install. */
     fun delete(uri: Uri): Boolean = withDownloadFile(uri, missing = true) {
-        if (uri.scheme ==
-            "file"
-        ) {
+        if (uri.scheme == "file") {
             File(uri.path.orEmpty()).let { !it.exists() || (ours(it) && it.delete()) }
         } else if (DocumentsContract.isDocumentUri(app, uri)) {
             DocumentsContract.deleteDocument(app.contentResolver, uri)
@@ -200,9 +179,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
                 "OpenTune"
             )
-        ).any {
-            path.startsWith(it.canonicalPath + "/")
-        }
+        ).any { path.startsWith(it.canonicalPath + "/") }
     }
 
     /** Whether the file can be read now. A file that the listener removed, or that a new install cannot open, cannot. */

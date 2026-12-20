@@ -67,9 +67,7 @@ fun FastScroller(
     // The thumb follows the finger while it is dragged, and the list follows the thumb.
     var dragged by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(state.isScrollInProgress, dragging) {
-        if (state.isScrollInProgress ||
-            dragging
-        ) {
+        if (state.isScrollInProgress || dragging) {
             shown = true
         } else {
             delay(HIDE_AFTER_MS)
@@ -105,9 +103,7 @@ fun FastScroller(
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
             Box(
-                Modifier.offset {
-                    IntOffset(0, top)
-                }.size(
+                Modifier.offset { IntOffset(0, top) }.size(
                     TOUCH_WIDTH,
                     THUMB_HEIGHT
                 ).testTag("fast-scroll-thumb").pointerInput(position.long) {
@@ -134,9 +130,7 @@ fun FastScroller(
                     color = if (dragging) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                            alpha = 0.6f
-                        )
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     }
                 ) {
                 }
@@ -151,16 +145,8 @@ fun FastScroller(
                     Alignment.TopEnd
                 ).wrapContentWidth(Alignment.End, unbounded = true).offset {
                     IntOffset(
-                        -with(density) {
-                            (
-                                TOUCH_WIDTH +
-                                    4.dp
-                                ).roundToPx()
-                        },
-                        (
-                            top + with(density) { THUMB_HEIGHT.toPx() } / 2 -
-                                bubble / 2
-                            ).roundToInt()
+                        -with(density) { (TOUCH_WIDTH + 4.dp).roundToPx() },
+                        (top + with(density) { THUMB_HEIGHT.toPx() } / 2 - bubble / 2).roundToInt()
                     )
                 }
                     .widthIn(min = BUBBLE_SIZE).testTag("fast-scroll-label"),
@@ -211,18 +197,13 @@ data class ListPosition(
         fun of(state: LazyListState): ListPosition = of(
             state.layoutInfo.totalItemsCount,
             state.layoutInfo.viewportSize.height,
-            state.layoutInfo.visibleItemsInfo.map {
-                it.size
-            },
+            state.layoutInfo.visibleItemsInfo.map { it.size },
             state.firstVisibleItemIndex,
             state.firstVisibleItemScrollOffset,
             // A row that is more than half above the list cannot be read, so the bubble names the one below it.
             state.layoutInfo.run {
                 (
-                    visibleItemsInfo.firstOrNull {
-                        it.offset + it.size / 2 >=
-                            viewportStartOffset
-                    }
+                    visibleItemsInfo.firstOrNull { it.offset + it.size / 2 >= viewportStartOffset }
                         ?: visibleItemsInfo.lastOrNull()
                     )?.key
             }

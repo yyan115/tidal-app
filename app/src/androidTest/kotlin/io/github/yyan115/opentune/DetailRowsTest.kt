@@ -41,13 +41,12 @@ class DetailRowsTest {
 
     private fun show(type: ReleaseType) {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        val state =
-            mutableStateOf(
-                AppState(
-                    detail = Release("list-1", "Jungle Classics", "TIDAL", null, type = type),
-                    detailTracks = songs
-                )
+        val state = mutableStateOf(
+            AppState(
+                detail = Release("list-1", "Jungle Classics", "TIDAL", null, type = type),
+                detailTracks = songs
             )
+        )
         compose.setContent {
             OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) }
         }

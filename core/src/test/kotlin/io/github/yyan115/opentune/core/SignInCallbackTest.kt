@@ -28,9 +28,7 @@ class SignInCallbackTest {
             "tidal://login/auth?code=test#fragment",
             "http://tidal.com/android/login/auth?code=test",
             "https://tidal.com.attacker.example/android/login/auth?code=test"
-        ).forEach {
-            assertFalse(it, SignInCallback.supported(it))
-        }
+        ).forEach { assertFalse(it, SignInCallback.supported(it)) }
     }
 
     @Test fun decodesParametersOnceAndPreservesDuplicatesForRejection() {

@@ -34,15 +34,13 @@ object DebugReport {
         val settings = app.settings.state.value
         val audio = app.getSystemService(AudioManager::class.java)
         val outputs = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
-            device(it.type, it.productName) !=
-                null
+            device(it.type, it.productName) != null
         }
         return listOf(
             "OpenTune ${BuildConfig.VERSION_NAME} · ${source(app)}",
             "${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL} · " +
                 "Android ${Build.VERSION.RELEASE} " +
-                "(API ${Build.VERSION.SDK_INT}, build ${Build.ID}) · " +
-                "${network(app)}",
+                "(API ${Build.VERSION.SDK_INT}, build ${Build.ID}) · " + "${network(app)}",
             "Quality ${quality(settings.quality)}, mobile ${quality(settings.mobileQuality)} · " +
                 "bit-perfect ${onOff(
                     settings.bitPerfect
@@ -54,10 +52,9 @@ object DebugReport {
                 outputs.mapNotNull { device(it.type, it.productName) }.distinct()
                     .ifEmpty { listOf("none") }.joinToString(" · ")
             }"
-        ) +
-            outputs.filter {
-                PlaybackPath.kind(it.type) == OutputDevice.USB
-            }.map { "${device(it.type, it.productName)}: ${formatsOf(audio, it.id)}" }
+        ) + outputs.filter {
+            PlaybackPath.kind(it.type) == OutputDevice.USB
+        }.map { "${device(it.type, it.productName)}: ${formatsOf(audio, it.id)}" }
     }
 
     /** Battery use, background limits, battery saver and Data Saver: what decides whether downloads and playback may run in the background. */
@@ -116,9 +113,8 @@ object DebugReport {
      * itself reports. The two differ when Android leaves out a format that the device has.
      */
     fun formatsOf(audio: AudioManager, id: Int): String {
-        val info =
-            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
-                ?: return "gone"
+        val info = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
+            ?: return "gone"
         val reported =
             "device reports ${info.sampleRates.toList().sorted().ifEmpty {
                 null
@@ -128,9 +124,7 @@ object DebugReport {
                         null
                     }?.joinToString("/") { "$it-bit" }
                         ?: "any depth"
-                    ) +
-                ", " +
-                (
+                    ) + ", " + (
                     info.channelCounts.toList().distinct().sorted().ifEmpty {
                         null
                     }?.joinToString("/") { "$it ch" }
@@ -186,9 +180,7 @@ object DebugReport {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val capabilities = try {
             connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-        } catch (
-            error: SecurityException
-        ) {
+        } catch (error: SecurityException) {
             //noinspection SilentCatch: the text names the failure in place of the network, and goes into the log and the report
             return "network unreadable: ${error.javaClass.simpleName}"
         }
@@ -218,9 +210,7 @@ object DebugReport {
     /** Which app installed this one. A package of an installer says nothing about the listener. */
     private fun source(context: Context): String {
         val installer = try {
-            if (Build.VERSION.SDK_INT >=
-                30
-            ) {
+            if (Build.VERSION.SDK_INT >= 30) {
                 context.packageManager.getInstallSourceInfo(
                     context.packageName
                 ).installingPackageName
@@ -261,22 +251,16 @@ object DebugReport {
         val seen = store.getLong("exit", 0)
         val exits = app.getSystemService(
             ActivityManager::class.java
-        ).getHistoricalProcessExitReasons(null, 0, 8).filter {
-            it.timestamp >
-                seen
-        }
+        ).getHistoricalProcessExitReasons(null, 0, 8).filter { it.timestamp > seen }
         if (exits.isEmpty()) return
         exits.asReversed().forEach { exit ->
-            val earlier =
-                EarlierExit(
-                    exit.reason,
-                    exit.timestamp,
-                    exit.description,
-                    exit.status,
-                    exit.importance
-                ) {
-                    traceOf(exit)
-                }
+            val earlier = EarlierExit(
+                exit.reason,
+                exit.timestamp,
+                exit.description,
+                exit.status,
+                exit.importance
+            ) { traceOf(exit) }
             val (fault, details) = exitLine(earlier)
             if (fault != null) {
                 app.debugLog.fault(fault, details)
@@ -312,16 +296,12 @@ object DebugReport {
             else -> null
         }
         val moment = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).apply {
-            timeZone =
-                zone
+            timeZone = zone
         }.format(java.util.Date(exit.timestamp))
-        val traced =
-            exit.reason == ApplicationExitInfo.REASON_ANR ||
-                exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+        val traced = exit.reason == ApplicationExitInfo.REASON_ANR ||
+            exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
         val details = listOfNotNull(
-            exitReason(exit.reason).takeIf {
-                fault == null
-            },
+            exitReason(exit.reason).takeIf { fault == null },
             "on $moment",
             exit.description?.takeIf { it.isNotBlank() }?.let { "\"$it\"" },
             "status ${exit.status}".takeIf {
@@ -339,9 +319,7 @@ object DebugReport {
         if (Build.VERSION.SDK_INT < 31) return null
         return try {
             exit.traceInputStream?.bufferedReader()?.use { it.readText() } ?: NO_TRACE
-        } catch (
-            error: java.io.IOException
-        ) {
+        } catch (error: java.io.IOException) {
             //noinspection SilentCatch: the fault line of the earlier run names the failure in place of the trace
             "$UNREADABLE${error.javaClass.simpleName}"
         }
@@ -357,10 +335,9 @@ object DebugReport {
         val lines = trace.lines()
         val start = lines.indexOfFirst { it.startsWith("\"main\"") }
         if (start < 0) return "trace without a main thread"
-        return "main thread: " +
-            lines.drop(start).takeWhile {
-                it.isNotBlank()
-            }.take(MAIN_THREAD_LINES).joinToString(" | ") { it.trim() }
+        return "main thread: " + lines.drop(start).takeWhile {
+            it.isNotBlank()
+        }.take(MAIN_THREAD_LINES).joinToString(" | ") { it.trim() }
     }
 
     private const val NO_TRACE = "\u0000no trace"

@@ -104,9 +104,7 @@ class EqualizerSheetTest {
         val sliders = compose.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             useUnmergedTree = true
-        ).fetchSemanticsNodes().map {
-            it.boundsInRoot
-        }
+        ).fetchSemanticsNodes().map { it.boundsInRoot }
         assertTrue(
             "The sliders start at the same place",
             sliders.map { it.left }.distinct().size == 1 &&
@@ -124,11 +122,7 @@ class EqualizerSheetTest {
     @Test fun theMenuOpensBelowTheFieldAtOnceTheFirstTime() {
         assumeTrue(
             "This device has no equalizer with enough presets",
-            EqualizerInfo.read {}.let {
-                it !=
-                    null &&
-                    it.presets.size >= 6
-            }
+            EqualizerInfo.read {}.let { it != null && it.presets.size >= 6 }
         )
         compose.setContent {
             OpenTuneTheme("dark") {
@@ -155,10 +149,7 @@ class EqualizerSheetTest {
         assertTrue("The menu was on the screen in the first frames", tops.isNotEmpty())
         assertTrue(
             "The menu is below the field from its first frame: the field ends at ${field.bottom} and the menu starts at $tops",
-            tops.all {
-                it >=
-                    field.bottom - 8f
-            }
+            tops.all { it >= field.bottom - 8f }
         )
     }
 

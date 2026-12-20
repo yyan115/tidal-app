@@ -59,12 +59,11 @@ class OutputFormatTableTest {
     )
     private val tracks = mutableMapOf<String, Track>()
 
-    private fun canDecode(mime: String?) = mime == null ||
-        android.media.MediaCodecList(
-            android.media.MediaCodecList.REGULAR_CODECS
-        ).codecInfos.any { info ->
-            !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
-        }
+    private fun canDecode(mime: String?) = mime == null || android.media.MediaCodecList(
+        android.media.MediaCodecList.REGULAR_CODECS
+    ).codecInfos.any { info ->
+        !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+    }
 
     @Before fun prepare() {
         compose.runOnIdle {
@@ -86,19 +85,16 @@ class OutputFormatTableTest {
             val file = File(app.filesDir, "table-${row.asset}")
             InstrumentationRegistry.getInstrumentation().context.assets.open(
                 row.asset
-            ).use { input ->
-                file.outputStream().use(input::copyTo)
-            }
-            val track =
-                Track(
-                    "local:table-${row.asset}",
-                    row.asset,
-                    "Format table",
-                    "Local audio checks",
-                    durationMs = 1_500,
-                    localUri = Uri.fromFile(file).toString(),
-                    quality = "test"
-                )
+            ).use { input -> file.outputStream().use(input::copyTo) }
+            val track = Track(
+                "local:table-${row.asset}",
+                row.asset,
+                "Format table",
+                "Local audio checks",
+                durationMs = 1_500,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "test"
+            )
             app.library.save(track)
             tracks[row.asset] = track
         }
@@ -116,8 +112,7 @@ class OutputFormatTableTest {
         compose.runOnIdle { model.play(listOf(track), 0, "", shuffle = false) }
         // A song of more than 16 bits waits for the check of the guard first, so the song must be heard before the output is read.
         compose.waitUntil(20_000) {
-            model.state.value.playback.playing &&
-                OutputFormat.opened > opened &&
+            model.state.value.playback.playing && OutputFormat.opened > opened &&
                 model.position.value > 200
         }
     }
@@ -129,23 +124,14 @@ class OutputFormatTableTest {
             play(tracks.getValue(row.asset))
             val encoding = OutputFormat.encoding
             val allowed = if (row.highResolution) {
-                setOf(
-                    C.ENCODING_PCM_FLOAT,
-                    C.ENCODING_PCM_24BIT,
-                    C.ENCODING_PCM_32BIT
-                )
+                setOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT)
             } else {
                 setOf(C.ENCODING_PCM_16BIT)
             }
-            if (encoding !in
-                allowed
-            ) {
-                failures +=
-                    "${row.asset}: the output uses encoding $encoding, allowed are $allowed"
+            if (encoding !in allowed) {
+                failures += "${row.asset}: the output uses encoding $encoding, allowed are $allowed"
             }
-            if (OutputFormat.sampleRate !=
-                row.rate
-            ) {
+            if (OutputFormat.sampleRate != row.rate) {
                 failures +=
                     "${row.asset}: the output runs at ${OutputFormat.sampleRate} Hz and not at ${row.rate} Hz"
             }
@@ -174,8 +160,7 @@ class OutputFormatTableTest {
         // This is what the guard does when the buffers of a decoder do not fit.
         OutputPolicy.state.block("The test says that the output failed.")
         compose.waitUntil(20_000) {
-            OutputFormat.opened > opened &&
-                model.state.value.playback.playing &&
+            OutputFormat.opened > opened && model.state.value.playback.playing &&
                 model.state.value.playback.track?.id == song.id
         }
         assertEquals(

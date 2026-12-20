@@ -32,9 +32,7 @@ class BrowseTree(private val app: OpenTuneApp) {
 
         id in TOP -> folder(id, topTitle(id))
 
-        id.startsWith(
-            "album:"
-        ) || id.startsWith(
+        id.startsWith("album:") || id.startsWith(
             "playlist:"
         ) || id.startsWith("lp:") -> folder(id, id.substringAfter(':'))
 
@@ -60,8 +58,7 @@ class BrowseTree(private val app: OpenTuneApp) {
                     it.trackIds.size
                 )
             )
-        } +
-            releases("playlists", "playlist")
+        } + releases("playlists", "playlist")
 
         else -> songsOf(parentId).map { listed(parentId, it) }
     }
@@ -90,10 +87,7 @@ class BrowseTree(private val app: OpenTuneApp) {
                         app.tidal.allTracks(Release(id, "", "", type = ReleaseType.ALBUM))
                     }
                 } else {
-                    app.library.localTracks().filter {
-                        it.albumId ==
-                            id
-                    }
+                    app.library.localTracks().filter { it.albumId == id }
                 }
             )
         }
@@ -193,9 +187,7 @@ class BrowseTree(private val app: OpenTuneApp) {
             app.debugLog.readOrNull(
                 io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE,
                 "car $kind"
-            ) {
-                JsonCodec.decodeTracks(it)
-            }
+            ) { JsonCodec.decodeTracks(it) }
         }.orEmpty()
 
     private fun releases(kind: String, prefix: String): List<MediaItem> =
@@ -203,9 +195,7 @@ class BrowseTree(private val app: OpenTuneApp) {
             app.debugLog.readOrNull(
                 io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE,
                 "car $kind"
-            ) {
-                JsonCodec.decodeReleases(it)
-            }
+            ) { JsonCodec.decodeReleases(it) }
         }.orEmpty().map {
             folder("$prefix:${it.id}", it.title, it.artist.ifBlank { null }, it.artwork)
         }
@@ -226,9 +216,7 @@ class BrowseTree(private val app: OpenTuneApp) {
         subtitle: String? = null,
         artwork: String? = null
     ) = MediaItem.Builder().setMediaId(id).setMediaMetadata(
-        MediaMetadata.Builder().setTitle(
-            title
-        ).setSubtitle(
+        MediaMetadata.Builder().setTitle(title).setSubtitle(
             subtitle
         ).setArtworkUri(artwork?.let(Uri::parse)).setIsBrowsable(true).setIsPlayable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
@@ -244,9 +232,7 @@ class BrowseTree(private val app: OpenTuneApp) {
             val rest = id.removePrefix(ENTRY)
             // A list id never holds the separator, and the id of a file may, so the first one splits.
             val at = rest.indexOf(SEPARATOR)
-            return if (at <= 0 ||
-                at == rest.length - 1
-            ) {
+            return if (at <= 0 || at == rest.length - 1) {
                 null
             } else {
                 rest.substring(0, at) to rest.substring(at + 1)

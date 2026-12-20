@@ -41,9 +41,7 @@ class DownloadAllTest {
             "Song $it",
             "Artist",
             "Album",
-            localUri = if (it <=
-                onDevice
-            ) {
+            localUri = if (it <= onDevice) {
                 "content://stored/$it"
             } else {
                 null
@@ -59,8 +57,7 @@ class DownloadAllTest {
                         io.github.yyan115.opentune.ui.AiGate(aiAllowed)
                 ) {
                     DownloadAllButton(tracks = { tracks }, onDownload = { list ->
-                        started +=
-                            list.map(Track::id)
+                        started += list.map(Track::id)
                     }, onTitle = onTitle)
                 }
             }
@@ -105,9 +102,7 @@ class DownloadAllTest {
     @Test fun songsThatMayNotPlayAreLeftOutOfTheDownload() {
         // Every third song is marked as AI-generated: 4 of 12.
         val list = songs(12).mapIndexed { index, song ->
-            if (index % 3 ==
-                0
-            ) {
+            if (index % 3 == 0) {
                 song.copy(ai = true)
             } else {
                 song
@@ -122,9 +117,7 @@ class DownloadAllTest {
 
     @Test fun markedSongsAreDownloadedWhileAiContentIsAllowed() {
         val list = songs(6).mapIndexed { index, song ->
-            if (index % 3 ==
-                0
-            ) {
+            if (index % 3 == 0) {
                 song.copy(ai = true)
             } else {
                 song
@@ -173,18 +166,16 @@ class DownloadAllTest {
 
     @Test fun theButtonIsOnThePageFromTheFirstFrameAndDoesNotMoveWhenTheSongsArrive() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        val release =
-            Release(
-                "tidal-playlist",
-                "Pop hits",
-                "TIDAL",
-                null,
-                type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
-            )
-        val state =
-            mutableStateOf(
-                AppState(detail = release, detailTracks = emptyList(), detailLoading = true)
-            )
+        val release = Release(
+            "tidal-playlist",
+            "Pop hits",
+            "TIDAL",
+            null,
+            type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
+        )
+        val state = mutableStateOf(
+            AppState(detail = release, detailTracks = emptyList(), detailLoading = true)
+        )
         compose.setContent {
             OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) }
         }
@@ -195,8 +186,7 @@ class DownloadAllTest {
         val loading = compose.onNodeWithTag("download-all").fetchSemanticsNode().boundsInRoot
         val play = compose.onNodeWithText("Play").fetchSemanticsNode().boundsInRoot
         compose.runOnIdle {
-            state.value =
-                state.value.copy(detailTracks = songs(12), detailLoading = false)
+            state.value = state.value.copy(detailTracks = songs(12), detailLoading = false)
         }
         compose.waitForIdle()
         compose.onNodeWithTag("download-all").assertIsEnabled()
@@ -214,19 +204,18 @@ class DownloadAllTest {
 
     @Test fun theButtonStaysAndIsDisabledWhenEverySongIsOnTheDevice() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        val state =
-            mutableStateOf(
-                AppState(
-                    detail = Release(
-                        "tidal-playlist",
-                        "Pop hits",
-                        "TIDAL",
-                        null,
-                        type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
-                    ),
-                    detailTracks = songs(3, onDevice = 3)
-                )
+        val state = mutableStateOf(
+            AppState(
+                detail = Release(
+                    "tidal-playlist",
+                    "Pop hits",
+                    "TIDAL",
+                    null,
+                    type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
+                ),
+                detailTracks = songs(3, onDevice = 3)
             )
+        )
         compose.setContent {
             OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) }
         }

@@ -17,13 +17,10 @@ class FavoriteSyncTest {
 
     private suspend fun upload(
         outcome: Outcome,
-        active: () -> Boolean = {
-            true
-        },
+        active: () -> Boolean = { true },
         send: suspend (String, Boolean) -> Unit
     ) = FavoriteSync.upload(changes, active, send, { id, _ -> outcome.sent += id }, { id, _, _ ->
-        outcome.rejected +=
-            id
+        outcome.rejected += id
     })
 
     @Test fun everyChangeIsSentInOrder() = runBlocking {
@@ -36,9 +33,7 @@ class FavoriteSyncTest {
     @Test fun aChangeThatTheServiceRefusesDoesNotStopTheChangesAfterIt() = runBlocking {
         val outcome = Outcome()
         upload(outcome) { id, _ ->
-            if (id ==
-                "b"
-            ) {
+            if (id == "b") {
                 throw ServiceException(404, "The track does not exist.")
             }
         }
@@ -50,9 +45,7 @@ class FavoriteSyncTest {
         val outcome = Outcome()
         val failure = runCatching {
             upload(outcome) { id, _ ->
-                if (id ==
-                    "b"
-                ) {
+                if (id == "b") {
                     throw ServiceException(503, "The service is busy.")
                 }
             }
@@ -66,9 +59,7 @@ class FavoriteSyncTest {
         val outcome = Outcome()
         val failure = runCatching {
             upload(outcome) { id, _ ->
-                if (id ==
-                    "a"
-                ) {
+                if (id == "a") {
                     throw IOException("offline")
                 }
             }
@@ -84,24 +75,10 @@ class FavoriteSyncTest {
     }
 
     @Test fun onlyAClientErrorThatCannotPassByCountsAsRefused() {
-        for (status in listOf(
-            400,
-            403,
-            404,
-            409,
-            422
-        )) {
+        for (status in listOf(400, 403, 404, 409, 422)) {
             assertTrue("$status", ServiceException(status, "").refused)
         }
-        for (status in listOf(
-            401,
-            408,
-            429,
-            500,
-            502,
-            503,
-            0
-        )) {
+        for (status in listOf(401, 408, 429, 500, 502, 503, 0)) {
             assertFalse("$status", ServiceException(status, "").refused)
         }
     }

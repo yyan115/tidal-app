@@ -50,8 +50,7 @@ class OutputSinkStreamsTest {
                     check(input == null) {
                         "A stream starts while the output still has a part of a buffer to take"
                     }
-                    received.streams +=
-                        ByteArrayOutputStream()
+                    received.streams += ByteArrayOutputStream()
                     null
                 }
 
@@ -62,9 +61,7 @@ class OutputSinkStreamsTest {
                     }
                     val part = ByteArray(
                         if (open) minOf(buffer.remaining(), random.nextInt(9_000)) else 0
-                    ).also {
-                        buffer.get(it)
-                    }
+                    ).also { buffer.get(it) }
                     received.streams.last().write(part)
                     unplayed += part.size
                     input = buffer.takeIf { it.hasRemaining() }
@@ -78,8 +75,7 @@ class OutputSinkStreamsTest {
 
                 "flush", "reset" -> {
                     received.lost += unplayed + (input?.remaining() ?: 0)
-                    unplayed =
-                        0
+                    unplayed = 0
                     input = null
                     null
                 }
@@ -121,8 +117,7 @@ class OutputSinkStreamsTest {
     }
     private class Song(val kind: Kind, val buffers: List<ByteArray>) {
         val bytes get() = buffers.fold(ByteArray(0)) { all, next ->
-            all +
-                next
+            all + next
         }
     }
 
@@ -201,13 +196,7 @@ class OutputSinkStreamsTest {
         }
         assertEquals(
             "$name: the time jumps between the songs",
-            queue.dropLast(1).runningFold(0) {
-                    sum,
-                    song
-                ->
-                sum +
-                    song.bytes.size
-            }.drop(1),
+            queue.dropLast(1).runningFold(0) { sum, song -> sum + song.bytes.size }.drop(1),
             f.received.jumps
         )
     }

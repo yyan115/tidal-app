@@ -42,14 +42,13 @@ class CarControlTest {
             instrumentation.context.assets.open("night-walk.flac").use { input ->
                 file.outputStream().use(input::copyTo)
             }
-            val track =
-                Track(
-                    id,
-                    title,
-                    "Car test",
-                    localUri = Uri.fromFile(file).toString(),
-                    durationMs = 30_000
-                )
+            val track = Track(
+                id,
+                title,
+                "Car test",
+                localUri = Uri.fromFile(file).toString(),
+                durationMs = 30_000
+            )
             app.library.save(track)
             app.library.played(track)
         }
@@ -81,8 +80,7 @@ class CarControlTest {
     private fun playing(id: String): Boolean {
         var result = false
         instrumentation.runOnMainSync {
-            result =
-                player.isPlaying && player.currentMediaItem?.mediaId == id
+            result = player.isPlaying && player.currentMediaItem?.mediaId == id
         }
         return result
     }
@@ -110,10 +108,8 @@ class CarControlTest {
         var queue = emptyList<String>()
         var index = -1
         instrumentation.runOnMainSync {
-            queue =
-                (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
-            index =
-                player.currentMediaItemIndex
+            queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+            index = player.currentMediaItemIndex
         }
         assertEquals("The queue is the list the song was picked from, in its order", list, queue)
         assertEquals("The picked song plays first", list.indexOf("local:car-picked"), index)

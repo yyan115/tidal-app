@@ -35,19 +35,14 @@ class LocalCoverTest {
         val file = File(app.filesDir, "cover-check-$asset.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "$asset.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         files += file
         return Uri.fromFile(file)
     }
 
     private fun import(asset: String): Track = runBlocking {
         app.importer.import(copy(asset), direct = true)
-    }.also {
-        tracks +=
-            it
-    }
+    }.also { tracks += it }
     private fun coverFile(track: Track) = File(Uri.parse(track.artwork).path!!)
 
     @Before fun startClean() {

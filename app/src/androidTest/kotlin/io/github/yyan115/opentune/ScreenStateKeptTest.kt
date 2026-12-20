@@ -132,13 +132,12 @@ class ScreenStateKeptTest {
     @Test fun aPlaylistAtItsEndKeepsItsPlaceWhileSettingsIsOpenOverIt() {
         val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
         (1..60).forEach { number ->
-            val track =
-                Track(
-                    "local:long-$number",
-                    "Long track %02d".format(number),
-                    "Artist",
-                    localUri = "file:///missing/long-$number.flac"
-                )
+            val track = Track(
+                "local:long-$number",
+                "Long track %02d".format(number),
+                "Artist",
+                localUri = "file:///missing/long-$number.flac"
+            )
             app.library.save(track)
             app.library.addToPlaylist(playlist.id, track)
         }
@@ -158,13 +157,12 @@ class ScreenStateKeptTest {
     @Test fun aPlaylistKeepsItsPlaceWhileSettingsIsOpenOverIt() {
         val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
         (1..60).forEach { number ->
-            val track =
-                Track(
-                    "local:long-$number",
-                    "Long track %02d".format(number),
-                    "Artist",
-                    localUri = "file:///missing/long-$number.flac"
-                )
+            val track = Track(
+                "local:long-$number",
+                "Long track %02d".format(number),
+                "Artist",
+                localUri = "file:///missing/long-$number.flac"
+            )
             app.library.save(track)
             app.library.addToPlaylist(playlist.id, track)
         }

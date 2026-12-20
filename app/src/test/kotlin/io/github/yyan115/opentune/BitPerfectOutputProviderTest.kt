@@ -56,11 +56,7 @@ class BitPerfectOutputProviderTest {
     private val output: AudioOutput = Proxy.newProxyInstance(
         AudioOutput::class.java.classLoader,
         arrayOf(AudioOutput::class.java)
-    ) {
-            _,
-            method,
-            _
-        ->
+    ) { _, method, _ ->
         when (method.returnType) {
             java.lang.Boolean.TYPE -> false
             Integer.TYPE -> 0
@@ -73,11 +69,7 @@ class BitPerfectOutputProviderTest {
     private val base: AudioOutputProvider = Proxy.newProxyInstance(
         AudioOutputProvider::class.java.classLoader,
         arrayOf(AudioOutputProvider::class.java)
-    ) {
-            _,
-            method,
-            _
-        ->
+    ) { _, method, _ ->
         when (method.name) {
             "hasPendingReleases" -> releasing()
 
@@ -99,13 +91,8 @@ class BitPerfectOutputProviderTest {
 
     private fun provider(port: Port, limitMs: Long = 1_000) = BitPerfectOutputProvider(
         base,
-        {
-            BitPerfectControl(port) { true }
-        },
-        {
-            opened +=
-                it
-        },
+        { BitPerfectControl(port) { true } },
+        { opened += it },
         object : BitPerfectOutputProvider.Events {
             override fun releasesAwaited(ms: Long, released: Boolean) {
                 waits += ms to released
@@ -116,12 +103,10 @@ class BitPerfectOutputProviderTest {
                 reason: String,
                 cause: Throwable?
             ) {
-                failures +=
-                    "${format.bits}-bit ${format.sampleRate}: $reason"
+                failures += "${format.bits}-bit ${format.sampleRate}: $reason"
             }
             override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
-                failures +=
-                    "$songBits-bit $sampleRate: no format"
+                failures += "$songBits-bit $sampleRate: no format"
             }
         },
         limitMs
@@ -163,9 +148,7 @@ class BitPerfectOutputProviderTest {
                 Port(listOf(DacFormat(48_000, 16, stereo)), refuses = true)
             ).getAudioOutput(config())
             fail("A refused format opened an output")
-        } catch (
-            expected: AudioOutputProvider.InitializationException
-        ) {
+        } catch (expected: AudioOutputProvider.InitializationException) {
             assertTrue(expected.cause?.message.orEmpty().contains("refused"))
         }
         assertEquals(
@@ -183,9 +166,7 @@ class BitPerfectOutputProviderTest {
                 Port(listOf(DacFormat(96_000, 24, stereo)))
             ).getAudioOutput(config(C.ENCODING_PCM_FLOAT, 96_000))
             fail("The output opened")
-        } catch (
-            expected: AudioOutputProvider.InitializationException
-        ) { }
+        } catch (expected: AudioOutputProvider.InitializationException) { }
         assertEquals(1, opens)
         assertEquals(listOf("24-bit 96000: the output did not open"), failures)
     }
@@ -204,9 +185,7 @@ class BitPerfectOutputProviderTest {
                 Port(listOf(DacFormat(96_000, 24, stereo)))
             ).getAudioOutput(config(C.ENCODING_PCM_16BIT, 44_100))
             fail("The song opened an output through the mixer")
-        } catch (
-            expected: AudioOutputProvider.InitializationException
-        ) {
+        } catch (expected: AudioOutputProvider.InitializationException) {
             assertTrue(
                 expected.cause is io.github.yyan115.opentune.playback.BitPerfectUnavailableException
             )

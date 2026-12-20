@@ -40,16 +40,12 @@ data class Track(
  */
 object DeviceOrder {
     private fun Track.albumOwner() = albumArtist.ifBlank { artist }.lowercase()
-    val byAlbum: Comparator<Track> =
-        compareBy({
-            it.album.lowercase()
-        }, { it.albumOwner() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
-    val byArtist: Comparator<Track> =
-        compareBy({
-            it.artist.lowercase()
-        }, {
-            it.album.lowercase()
-        }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
+    val byAlbum: Comparator<Track> = compareBy({
+        it.album.lowercase()
+    }, { it.albumOwner() }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
+    val byArtist: Comparator<Track> = compareBy({ it.artist.lowercase() }, {
+        it.album.lowercase()
+    }, { it.discNumber }, { it.trackNumber }, { it.title.lowercase() })
 }
 
 /** Files and playlists made on the device have ids that start with this prefix. TIDAL ids are numbers or UUIDs. */

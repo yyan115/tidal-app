@@ -39,17 +39,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class ThemePreviewActivity : ComponentActivity() {
     companion object {
         /** The names and lines of the sample music. Tests know them as data, not as interface text. */
-        val SAMPLE_TEXT =
-            setOf(
-                "Night Walk", "Glass Rooms", "Slow Tide", "Paper Sun", "Harbour Lights",
-                "Maren Vale", "Oskar Lind", "Maren Vale, Oskar Lind", "Late Hours",
-                "Salt and Glass", "Example", "Lanterns on the water, slow and wide",
-                "Every window has a different tide", "Walk with me past the closing shops",
-                "Where the evening hums and never stops", "Hold the quiet, let the city fade",
-                "Night walk, night walk, all the way home",
-                "Streetlight stories, written in chalk",
-                "Footsteps keeping time on the stone", "FLAC"
-            )
+        val SAMPLE_TEXT = setOf(
+            "Night Walk", "Glass Rooms", "Slow Tide", "Paper Sun", "Harbour Lights",
+            "Maren Vale", "Oskar Lind", "Maren Vale, Oskar Lind", "Late Hours",
+            "Salt and Glass", "Example", "Lanterns on the water, slow and wide",
+            "Every window has a different tide", "Walk with me past the closing shops",
+            "Where the evening hums and never stops", "Hold the quiet, let the city fade",
+            "Night walk, night walk, all the way home",
+            "Streetlight stories, written in chalk",
+            "Footsteps keeping time on the stone", "FLAC"
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,11 +114,10 @@ class ThemePreviewActivity : ComponentActivity() {
                 257000
             )
         )
-        val albums =
-            listOf(
-                Release("preview:late-hours", "Late Hours", "Harbour Lights", lateHours),
-                Release("preview:salt-and-glass", "Salt and Glass", "Maren Vale", saltAndGlass)
-            )
+        val albums = listOf(
+            Release("preview:late-hours", "Late Hours", "Harbour Lights", lateHours),
+            Release("preview:salt-and-glass", "Salt and Glass", "Maren Vale", saltAndGlass)
+        )
         val page = intent.getStringExtra("page")
         val lyrics = intent.getBooleanExtra("lyrics", false)
         val sampleLyrics = Lyrics(
@@ -136,43 +134,36 @@ class ThemePreviewActivity : ComponentActivity() {
             "",
             "Example"
         )
-        val state =
-            AppState(
-                signedIn = true, settings = Settings(theme = themeId, welcomeDone = true),
-                recent = tracks.take(3), favorites = tracks, albums = albums,
-                searchQuery = if (page ==
-                    "search"
-                ) {
-                    "Harbour Lights"
-                } else {
-                    ""
-                },
-                search = SearchResult(tracks = listOf(tracks[0]), albums = listOf(albums[0])),
-                playback = PlaybackState(
-                    queue = tracks,
-                    index = 0,
-                    nextIndex = 1,
-                    duration = tracks[0].durationMs,
-                    quality = "FLAC · 24-bit · 192 kHz"
-                ),
-                detail = if (page ==
-                    "album"
-                ) {
-                    albums[0]
-                } else {
-                    null
-                },
-                detailTracks = if (page ==
-                    "album"
-                ) {
-                    tracks.take(1)
-                } else {
-                    emptyList()
-                },
-                lyrics = if (lyrics) sampleLyrics else null,
-                lyricsStatus = if (lyrics) LyricsStatus.Ready else LyricsStatus.Idle,
-                lyricsTrackId = tracks[0].id
-            )
+        val state = AppState(
+            signedIn = true, settings = Settings(theme = themeId, welcomeDone = true),
+            recent = tracks.take(3), favorites = tracks, albums = albums,
+            searchQuery = if (page == "search") {
+                "Harbour Lights"
+            } else {
+                ""
+            },
+            search = SearchResult(tracks = listOf(tracks[0]), albums = listOf(albums[0])),
+            playback = PlaybackState(
+                queue = tracks,
+                index = 0,
+                nextIndex = 1,
+                duration = tracks[0].durationMs,
+                quality = "FLAC · 24-bit · 192 kHz"
+            ),
+            detail = if (page == "album") {
+                albums[0]
+            } else {
+                null
+            },
+            detailTracks = if (page == "album") {
+                tracks.take(1)
+            } else {
+                emptyList()
+            },
+            lyrics = if (lyrics) sampleLyrics else null,
+            lyricsStatus = if (lyrics) LyricsStatus.Ready else LyricsStatus.Idle,
+            lyricsTrackId = tracks[0].id
+        )
         // The bar at the side of a wide screen has no surface of its own and lies on the window, which has the colour of the theme in the app too.
         window.setBackgroundDrawable(
             android.graphics.drawable.ColorDrawable(
@@ -186,9 +177,7 @@ class ThemePreviewActivity : ComponentActivity() {
                 }
                 // The page has no surface of its own, because the app draws it inside its root.
                 // The preview gives it the background of the theme.
-                else if (page ==
-                    "appearance"
-                ) {
+                else if (page == "appearance") {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         AppearancePage(Settings(theme = themeId, welcomeDone = true), {})
                     }

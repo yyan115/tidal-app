@@ -22,10 +22,7 @@ object CoveringArray {
                         return
                     }
                     for (v in settings[picked[at]].indices) {
-                        values(
-                            at + 1,
-                            chosen + (picked[at] to v)
-                        )
+                        values(at + 1, chosen + (picked[at] to v))
                     }
                 }
                 values(0, emptyList())
@@ -38,9 +35,7 @@ object CoveringArray {
         fun gain(row: IntArray): Int {
             var count = 0
             fun walk(from: Int, picked: List<Int>) {
-                if (picked.size ==
-                    strength
-                ) {
+                if (picked.size == strength) {
                     if (picked.map { it to row[it] } in missing) count++
                     return
                 }
@@ -51,9 +46,7 @@ object CoveringArray {
         }
         fun cover(row: IntArray) {
             fun walk(from: Int, picked: List<Int>) {
-                if (picked.size ==
-                    strength
-                ) {
+                if (picked.size == strength) {
                     missing.remove(picked.map { it to row[it] })
                     return
                 }

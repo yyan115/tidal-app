@@ -41,9 +41,7 @@ data class PlaybackPath(
             attributes: android.media.AudioAttributes,
             failed: (Throwable) -> Unit
         ): AudioDeviceInfo? = runCatching {
-            if (Build.VERSION.SDK_INT >=
-                33
-            ) {
+            if (Build.VERSION.SDK_INT >= 33) {
                 audio.getAudioDevicesForAttributes(attributes).firstOrNull()
             }
             // Before Android 13 the app is not told. Android prefers a device that was plugged in or

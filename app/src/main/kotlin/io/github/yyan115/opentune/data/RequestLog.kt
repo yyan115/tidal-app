@@ -28,9 +28,7 @@ class RequestLog(
                     "${request.method} ${shape(url)} answered ${response.code} in ${took()} ms" +
                         response.header("Retry-After")?.let { ", wait $it s" }.orEmpty()
                 )
-            } else if (response.code >=
-                400
-            ) {
+            } else if (response.code >= 400) {
                 log().add(DebugLog.Category.NET, "${url.host} answered ${response.code}")
             }
             return response

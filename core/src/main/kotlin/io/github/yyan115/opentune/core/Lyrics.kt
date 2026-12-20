@@ -22,9 +22,7 @@ data class Lyrics(
         var found = -1
         while (low <= high) {
             val middle = (low + high) ushr 1
-            if (lines[middle].timeMs <=
-                positionMs
-            ) {
+            if (lines[middle].timeMs <= positionMs) {
                 found = middle
                 low = middle + 1
             } else {
@@ -44,9 +42,7 @@ object LyricsParser {
         return Lyrics(
             lines,
             plain.ifBlank { lines.joinToString("\n") { it.text } },
-            json.optString("lyricsProvider").takeIf {
-                it != "null"
-            }.orEmpty(),
+            json.optString("lyricsProvider").takeIf { it != "null" }.orEmpty(),
             json.optBoolean("isRightToLeft")
         )
     }
@@ -64,12 +60,8 @@ object LyricsParser {
                 val fraction = match.groupValues[3]
                 val millis = when (fraction.length) {
                     0 -> 0L
-
                     1 -> fraction.toLong() * 100
-
-                    2 -> fraction.toLong() *
-                        10
-
+                    2 -> fraction.toLong() * 10
                     else -> fraction.take(3).toLong()
                 }
                 result.add(LyricLine(minutes * 60_000 + seconds * 1000 + millis, content))
@@ -94,8 +86,7 @@ object CreditsParser {
                             Contributor(
                                 it,
                                 person.opt("id")?.toString()?.takeIf { id ->
-                                    id !=
-                                        "null"
+                                    id != "null"
                                 }.orEmpty()
                             )
                         }
@@ -124,9 +115,7 @@ object LyricsCodec {
 
     fun decode(value: String): Lyrics = JSONObject(value).let { json ->
         val array = json.optJSONArray("lines")
-        val lines = if (array ==
-            null
-        ) {
+        val lines = if (array == null) {
             emptyList()
         } else {
             (0 until array.length()).map { index ->

@@ -37,9 +37,7 @@ class LocalImporterTest {
         file = File(app.filesDir, "importer-check.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         uri = Uri.fromFile(file)
     }
 
@@ -77,10 +75,7 @@ class LocalImporterTest {
             assertEquals("The file gives back the downloaded track", downloaded.id, result.id)
             assertFalse(
                 "No second track of the file exists",
-                app.library.localTracks().any {
-                    it.localUri ==
-                        uri.toString()
-                }
+                app.library.localTracks().any { it.localUri == uri.toString() }
             )
             assertNull("The file is not known as a file that was added", app.library.sourceFor(key))
         } finally {
@@ -112,9 +107,7 @@ class LocalImporterTest {
             assertEquals(
                 "The playlist holds the download in the place of the file",
                 listOf(downloaded.id),
-                app.library.playlistTracks(playlist.id).map {
-                    it.id
-                }
+                app.library.playlistTracks(playlist.id).map { it.id }
             )
             assertEquals("A second run finds nothing", 0, app.library.mergeFilesIntoDownloads())
         } finally {

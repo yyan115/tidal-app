@@ -39,11 +39,10 @@ class PlayQueueRulesTest {
     private lateinit var player: MediaController
 
     @Before fun connect() {
-        player =
-            MediaController.Builder(
-                app,
-                SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            ).buildAsync().get(20, TimeUnit.SECONDS)
+        player = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync().get(20, TimeUnit.SECONDS)
     }
 
     @After fun release() {
@@ -82,9 +81,7 @@ class PlayQueueRulesTest {
     }
 
     private fun Player.state() = State(
-        List(mediaItemCount) {
-            getMediaItemAt(it).mediaId
-        },
+        List(mediaItemCount) { getMediaItemAt(it).mediaId },
         currentMediaItemIndex,
         manualMarks()
     )
@@ -104,8 +101,7 @@ class PlayQueueRulesTest {
                 val inService = checkNotNull(PlaybackService.openSession).player
                 shown = player.state()
                 held = inService.state()
-                sameShuffle =
-                    player.shuffleModeEnabled == inService.shuffleModeEnabled
+                sameShuffle = player.shuffleModeEnabled == inService.shuffleModeEnabled
             }
             if (sameShuffle && shown == held) return checkNotNull(shown)
             check(System.currentTimeMillis() < end) {
@@ -121,16 +117,8 @@ class PlayQueueRulesTest {
         // The same song may stand in a queue twice, so the numbers repeat.
         checkAll(
             Generated.onAndroid(60),
-            Arb.list(
-                arbitrary {
-                    it.random.nextInt(SONGS)
-                },
-                1..15
-            ),
-            Arb.list(
-                steps,
-                1..20
-            )
+            Arb.list(arbitrary { it.random.nextInt(SONGS) }, 1..15),
+            Arb.list(steps, 1..20)
         ) { songs, series ->
             main {
                 player.shuffleModeEnabled = false
@@ -160,9 +148,7 @@ class PlayQueueRulesTest {
                         val after = state()
                         assertEquals(
                             where,
-                            before.songs.toMutableList().apply {
-                                add(at, "q${step.song}")
-                            },
+                            before.songs.toMutableList().apply { add(at, "q${step.song}") },
                             after.songs
                         )
                         assertEquals(where, before.current, after.current)
@@ -175,9 +161,7 @@ class PlayQueueRulesTest {
                         val after = state()
                         assertEquals(
                             where,
-                            before.songs.toMutableList().apply {
-                                removeAt(at)
-                            },
+                            before.songs.toMutableList().apply { removeAt(at) },
                             after.songs
                         )
                         if (at != before.current) assertEquals(where, before.playing, after.playing)
@@ -191,9 +175,7 @@ class PlayQueueRulesTest {
                         val after = state()
                         assertEquals(
                             where,
-                            before.songs.toMutableList().apply {
-                                add(to, removeAt(from))
-                            },
+                            before.songs.toMutableList().apply { add(to, removeAt(from)) },
                             after.songs
                         )
                         assertEquals(where, before.playing, after.playing)
@@ -218,9 +200,8 @@ class PlayQueueRulesTest {
                         assertEquals(where, before.songs.sorted(), after.songs.sorted())
                         assertEquals(where, before.playing, after.playing)
                         if (on) {
-                            val held =
-                                before.current + 1 +
-                                    QueueOrder.leadingManual(before.manual, before.current)
+                            val held = before.current + 1 +
+                                QueueOrder.leadingManual(before.manual, before.current)
                             assertEquals(
                                 "The songs up to the last one that was added by hand keep their places, $where",
                                 before.songs.take(held),
@@ -239,8 +220,7 @@ class PlayQueueRulesTest {
                                         after.songs
                                     )
                                 }
-                                ordered =
-                                    null
+                                ordered = null
                             }
                         }
                     }

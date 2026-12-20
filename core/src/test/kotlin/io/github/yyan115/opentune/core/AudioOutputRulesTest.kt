@@ -14,22 +14,20 @@ class AudioOutputRulesTest {
     private val rates = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000)
 
     /** What DACs offer: every set of depths, at every run of rates from the lowest up to a highest one. */
-    private val dacs: List<List<DacFormat>> =
-        listOf(
-            listOf(16),
-            listOf(24),
-            listOf(32),
-            listOf(16, 24),
-            listOf(16, 32),
-            listOf(24, 32),
-            listOf(16, 24, 32)
-        )
-            .flatMap { depths ->
-                (1..rates.size).map { upTo ->
-                    rates.take(upTo).flatMap { rate -> depths.map { DacFormat(rate, it, stereo) } }
-                }
-            } +
-            listOf(emptyList())
+    private val dacs: List<List<DacFormat>> = listOf(
+        listOf(16),
+        listOf(24),
+        listOf(32),
+        listOf(16, 24),
+        listOf(16, 32),
+        listOf(24, 32),
+        listOf(16, 24, 32)
+    )
+        .flatMap { depths ->
+            (1..rates.size).map { upTo ->
+                rates.take(upTo).flatMap { rate -> depths.map { DacFormat(rate, it, stereo) } }
+            }
+        } + listOf(emptyList())
 
     @Test fun everySongOnEveryDacGetsItsOwnRateAndEveryBitOrNothing() {
         var chosen = 0
@@ -39,12 +37,9 @@ class AudioOutputRulesTest {
                     for (channels in listOf(stereo, mono)) {
                         val format = DacChoice.choose(dac, rate, channels, bits)
                         val possible = dac.filter {
-                            it.sampleRate == rate && it.channelMask == channels &&
-                                it.bits >= bits
+                            it.sampleRate == rate && it.channelMask == channels && it.bits >= bits
                         }
-                        if (format ==
-                            null
-                        ) {
+                        if (format == null) {
                             assertTrue(
                                 "$rate/$bits was refused although the DAC offers $possible",
                                 possible.isEmpty()
@@ -58,9 +53,7 @@ class AudioOutputRulesTest {
                         assertTrue("No bit of the song is cut", format.bits >= bits)
                         assertEquals(
                             "The narrowest format that holds the song",
-                            possible.minOf {
-                                it.bits
-                            },
+                            possible.minOf { it.bits },
                             format.bits
                         )
                     }
@@ -77,9 +70,7 @@ class AudioOutputRulesTest {
 
     private fun buffer(bytes: Int) = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN)
 
-    private fun read(buffer: ByteBuffer, bits: Int): Int = if (bits ==
-        32
-    ) {
+    private fun read(buffer: ByteBuffer, bits: Int): Int = if (bits == 32) {
         buffer.int
     } else {
         (buffer.get().toInt() and 255) or
@@ -106,9 +97,7 @@ class AudioOutputRulesTest {
             packed.flip()
             wide.flip()
             for (value in start until start + step) {
-                if (read(packed, 24) !=
-                    value
-                ) {
+                if (read(packed, 24) != value) {
                     wrong++
                 }
                 if (read(wide, 32) != value shl 8) wrong++
@@ -162,16 +151,15 @@ class AudioOutputRulesTest {
     @Test fun aStoppedOutputWhosePositionWandersIsNoticed() {
         val detector = StallDetector(5_000)
         detector.reset(0)
-        val wandering =
-            listOf(
-                9_646_922L,
-                9_350_057L,
-                9_552_711L,
-                9_883_990L,
-                9_687_811L,
-                9_405_635L,
-                9_883_000L
-            )
+        val wandering = listOf(
+            9_646_922L,
+            9_350_057L,
+            9_552_711L,
+            9_883_990L,
+            9_687_811L,
+            9_405_635L,
+            9_883_000L
+        )
         wandering.forEachIndexed { second, position -> detector.moved(position, second * 1_000L) }
         assertTrue(detector.stalled(playing = true, now = 6_000))
     }
@@ -188,10 +176,7 @@ class AudioOutputRulesTest {
             detector.moved(10_000_000L + second * 500_000L, 9_000L + second * 1_000L)
             assertFalse(
                 "Half speed at second $second",
-                detector.stalled(
-                    true,
-                    9_000L + second * 1_000L
-                )
+                detector.stalled(true, 9_000L + second * 1_000L)
             )
         }
     }

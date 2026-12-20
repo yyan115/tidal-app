@@ -80,9 +80,7 @@ class DownloadList(private val library: LibraryStore) {
     private fun waits(db: SQLiteDatabase, trackId: String) = db.rawQuery(
         "SELECT 1 FROM download_queue WHERE track_id=? AND failed=0",
         arrayOf(trackId)
-    ).use {
-        it.moveToFirst()
-    }
+    ).use { it.moveToFirst() }
 
     /** How many downloads wait, with the one that runs, and how many failed. */
     fun waiting(): Int = count(failed = 0)
@@ -102,8 +100,7 @@ class DownloadList(private val library: LibraryStore) {
             "download_queue",
             "track_id=? AND failed=0",
             arrayOf(trackId)
-        ) >
-            0
+        ) > 0
         ).also { if (it) changed() }
 
     /** Keeps the download as failed, for the reason with the code [error]. */

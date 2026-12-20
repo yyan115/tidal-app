@@ -79,10 +79,8 @@ class LibrarySyncTest {
     ) {
         screen.waitUntil(30_000) {
             fake.log.any {
-                it.contains("playlistsAndFavoritePlaylists") &&
-                    it.contains("limit=50")
-            } &&
-                !model.state.value.syncing
+                it.contains("playlistsAndFavoritePlaylists") && it.contains("limit=50")
+            } && !model.state.value.syncing
         }
         fake.tracks.addAll(tracks.toList())
         fake.albums.addAll(albums)
@@ -121,16 +119,13 @@ class LibrarySyncTest {
         assertEquals(
             "Saved tracks come newest first, as TIDAL sends them",
             (1..250).map(Int::toString),
-            saved.map {
-                it.id
-            }
+            saved.map { it.id }
         )
         assertEquals(3, model.state.value.albums.size)
         assertEquals(2, model.state.value.artists.size)
         assertEquals(2, model.state.value.playlists.size)
         val pages = fake.fullLoads(fake.log.toList()).filter {
-            it.contains("/favorites/tracks") &&
-                it.contains("offset=")
+            it.contains("/favorites/tracks") && it.contains("offset=")
         }
         assertTrue(
             "The saved tracks came in pages of a hundred: ${pages.map {
@@ -140,9 +135,7 @@ class LibrarySyncTest {
         )
         assertNotNull(
             "A listener with an account is signed in",
-            model.state.value.signedIn.takeIf {
-                it
-            }
+            model.state.value.signedIn.takeIf { it }
         )
     }
 
@@ -225,8 +218,7 @@ class LibrarySyncTest {
             model.favoriteAlbum(io.github.yyan115.opentune.core.Release("55", "Album 55", "Artist"))
         }
         screen.waitUntil(30_000) {
-            fake.albums.contains(55) &&
-                model.state.value.albums.any { it.id == "55" }
+            fake.albums.contains(55) && model.state.value.albums.any { it.id == "55" }
         }
         assertEquals("The new album is the first one", "55", model.state.value.albums.first().id)
         quiet()
@@ -241,8 +233,7 @@ class LibrarySyncTest {
             model.favoriteAlbum(io.github.yyan115.opentune.core.Release("55", "Album 55", "Artist"))
         }
         screen.waitUntil(30_000) {
-            !fake.albums.contains(55) &&
-                model.state.value.albums.none { it.id == "55" }
+            !fake.albums.contains(55) && model.state.value.albums.none { it.id == "55" }
         }
     }
 
@@ -256,8 +247,7 @@ class LibrarySyncTest {
         )
         screen.runOnIdle { model.toggleFollow(artist) }
         screen.waitUntil(30_000) {
-            fake.artists.contains(31) &&
-                model.state.value.artists.any { it.id == "31" }
+            fake.artists.contains(31) && model.state.value.artists.any { it.id == "31" }
         }
         quiet()
         val mark = fake.log.size
@@ -269,8 +259,7 @@ class LibrarySyncTest {
         )
         screen.runOnIdle { model.toggleFollow(artist) }
         screen.waitUntil(30_000) {
-            !fake.artists.contains(31) &&
-                model.state.value.artists.none { it.id == "31" }
+            !fake.artists.contains(31) && model.state.value.artists.none { it.id == "31" }
         }
     }
 
@@ -291,8 +280,7 @@ class LibrarySyncTest {
         val made = model.state.value.playlists.first { it.id.startsWith("made-") }
         screen.runOnIdle { model.deletePlaylist(made) }
         screen.waitUntil(30_000) {
-            fake.playlists == listOf("a") &&
-                model.state.value.playlists.size == 1
+            fake.playlists == listOf("a") && model.state.value.playlists.size == 1
         }
         quiet()
         val second = fake.log.size

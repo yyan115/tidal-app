@@ -231,11 +231,7 @@ class OutputSinkTest {
             val expected = ofTheDecoder.array().copyOf()
             assertTrue(
                 "The buffer belongs to the output once it was handed over",
-                f.sink.handleBuffer(
-                    ofTheDecoder,
-                    before * stepUs,
-                    1
-                )
+                f.sink.handleBuffer(ofTheDecoder, before * stepUs, 1)
             )
             assertEquals("Nothing of it is left to hand over", 0, ofTheDecoder.remaining())
             // The decoder is flushed and its memory gets other contents, or is gone.
@@ -257,13 +253,7 @@ class OutputSinkTest {
         // Buffers of changing sizes arrive whole and in order, whatever the copy before them held.
         val sizes = listOf(4_096, 16_384, 1_024, 16_384, 8)
         sizes.forEachIndexed { index, size ->
-            assertTrue(
-                f.sink.handleBuffer(
-                    buffer(size, index),
-                    index * stepUs,
-                    1
-                )
-            )
+            assertTrue(f.sink.handleBuffer(buffer(size, index), index * stepUs, 1))
         }
         assertEquals(sizes, f.integerRecorder.buffers.map { it.size })
         sizes.forEachIndexed { index, size ->

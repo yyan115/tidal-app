@@ -59,19 +59,16 @@ class PlayerLayoutTest {
         val file = File(app.filesDir, "layout-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        track =
-            Track(
-                "local:layout-test",
-                "Layout Check",
-                "Test Artist",
-                "Layout Album",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 24-bit · 96 kHz"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:layout-test",
+            "Layout Check",
+            "Test Artist",
+            "Layout Album",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 24-bit · 96 kHz"
+        )
         next = track.copy(id = "local:layout-next", title = "Layout Next")
         app.library.save(track)
         app.library.save(next)
@@ -114,10 +111,7 @@ class PlayerLayoutTest {
             Screen(
                 (screen.width * scale).toInt(),
                 (screen.height * scale).toInt(),
-                (
-                    screen.density *
-                        scale
-                    ).toInt(),
+                (screen.density * scale).toInt(),
                 screen.name
             ).also { shell("wm size ${it.width}x${it.height}") }
         }
@@ -127,9 +121,8 @@ class PlayerLayoutTest {
 
     /** The size that the display runs with now: the override when one is set, otherwise the physical size. */
     private fun displaySize(): Pair<Int, Int> {
-        val line =
-            shellOutput("wm size").lines().lastOrNull { it.contains("size:") }
-                ?: throw AssertionError("The display size is unknown")
+        val line = shellOutput("wm size").lines().lastOrNull { it.contains("size:") }
+            ?: throw AssertionError("The display size is unknown")
         val (width, height) = Regex("(\\d+)x(\\d+)").find(line)!!.destructured
         return width.toInt() to height.toInt()
     }
@@ -147,14 +140,12 @@ class PlayerLayoutTest {
                 // The log cuts a line of more than about four thousand characters, so the stack of each thread is written on its own, in parts.
                 for ((thread, stack) in Thread.getAllStackTraces()) {
                     if (thread.name != "main" && !thread.name.startsWith("Time-limited") &&
-                        !thread.name.contains("Compose") &&
-                        !thread.name.startsWith("androidx")
+                        !thread.name.contains("Compose") && !thread.name.startsWith("androidx")
                     ) {
                         continue
                     }
-                    val text =
-                        "${thread.name} (${thread.state})\n" +
-                            stack.joinToString("\n") { "    at $it" }
+                    val text = "${thread.name} (${thread.state})\n" +
+                        stack.joinToString("\n") { "    at $it" }
                     text.chunked(3_000).forEachIndexed { index, part ->
                         android.util.Log.e(
                             "PlayerLayoutTest",
@@ -218,9 +209,7 @@ class PlayerLayoutTest {
                             listOfNotNull(
                                 node.config.getOrNull(
                                     androidx.compose.ui.semantics.SemanticsProperties.Text
-                                )?.joinToString {
-                                    it.text
-                                }
+                                )?.joinToString { it.text }
                             )
                         }.filter { it.isNotBlank() }
                 }.getOrNull()
@@ -233,17 +222,12 @@ class PlayerLayoutTest {
             // The window of the player receives the system insets a moment after it opens, so the layout is measured until it has settled.
             var layout = measure(queue)
             val settleEnd = System.currentTimeMillis() + 10_000
-            while (!layout.fits &&
-                System.currentTimeMillis() < settleEnd
-            ) {
+            while (!layout.fits && System.currentTimeMillis() < settleEnd) {
                 Thread.sleep(250)
-                layout =
-                    runCatching { measure(queue) }.getOrDefault(layout)
+                layout = runCatching { measure(queue) }.getOrDefault(layout)
             }
             screenshot("player-${screen.name}")
-            if (layout.gap !in
-                0f..24f
-            ) {
+            if (layout.gap !in 0f..24f) {
                 failures +=
                     "${screen.name}: the bottom row ends ${"%.0f".format(
                         layout.gap
@@ -283,11 +267,10 @@ class PlayerLayoutTest {
             @Suppress("DEPRECATION")
             compose.activity.windowManager.defaultDisplay.getRealMetrics(it)
         }
-        val navigation =
-            ViewCompat.getRootWindowInsets(
-                compose.activity.window.decorView
-            )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-                ?: 0
+        val navigation = ViewCompat.getRootWindowInsets(
+            compose.activity.window.decorView
+        )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
+            ?: 0
         val bottom = queue.fetchSemanticsNode().boundsInWindow.bottom
         // The title also appears on the screens behind the player, and all of them lie below the player's own title.
         val heading = compose.onAllNodesWithText("Layout Check").fetchSemanticsNodes().minByOrNull {
@@ -297,9 +280,7 @@ class PlayerLayoutTest {
         val transportTop = compose.onAllNodes(
             hasContentDescription(compose.activity.getString(R.string.player_pause)) or
                 hasContentDescription(compose.activity.getString(R.string.player_play))
-        ).fetchSemanticsNodes().minOf {
-            it.boundsInWindow.top
-        }
+        ).fetchSemanticsNodes().minOf { it.boundsInWindow.top }
         return Layout(
             (metrics.heightPixels - navigation - bottom) / metrics.density,
             heading,
@@ -335,21 +316,18 @@ class PlayerLayoutTest {
     private fun activityDisplay(): String? {
         var result: String? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            result =
-                ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(
-                    Stage.RESUMED
-                ).firstOrNull()
-                    ?.resources?.displayMetrics?.let {
-                        "${it.widthPixels}x${it.heightPixels} at ${it.densityDpi} dpi"
-                    }
+            result = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(
+                Stage.RESUMED
+            ).firstOrNull()
+                ?.resources?.displayMetrics?.let {
+                    "${it.widthPixels}x${it.heightPixels} at ${it.densityDpi} dpi"
+                }
         }
         return result
     }
 
     private fun resumedActivityUses(screen: Screen) = activityDisplay().let {
-        it != null &&
-            it.startsWith("${screen.width}x") &&
-            it.endsWith("at ${screen.density} dpi")
+        it != null && it.startsWith("${screen.width}x") && it.endsWith("at ${screen.density} dpi")
     }
 
     private fun playerOpen() = compose.onAllNodesWithText(

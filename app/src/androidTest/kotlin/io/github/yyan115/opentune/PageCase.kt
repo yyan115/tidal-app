@@ -27,21 +27,19 @@ object PageFixtures {
     fun songs(count: Int) = (1..count).map {
         Track("page-song-$it", "Page song $it", "Page artist", "Page album", "album1")
     }
-    private val release =
-        Release(
-            "page-release",
-            "A title that is long enough to wrap onto a second line",
-            "TIDAL",
-            null
-        )
-    val mixHeader =
-        MixHeader(
-            "header",
-            "",
-            release.copy(type = ReleaseType.MIX),
-            "Songs inspired by your listening",
-            "A mix that TIDAL made"
-        )
+    private val release = Release(
+        "page-release",
+        "A title that is long enough to wrap onto a second line",
+        "TIDAL",
+        null
+    )
+    val mixHeader = MixHeader(
+        "header",
+        "",
+        release.copy(type = ReleaseType.MIX),
+        "Songs inspired by your listening",
+        "A mix that TIDAL made"
+    )
     val artistHeader =
         ArtistHeader("header", "", release.copy(type = ReleaseType.ARTIST), "", "", "")
 
@@ -58,9 +56,7 @@ object PageFixtures {
         "list",
         title,
         songs(count).mapIndexed { index, song ->
-            if (machineEvery > 0 &&
-                (index + 1) % machineEvery == 0
-            ) {
+            if (machineEvery > 0 && (index + 1) % machineEvery == 0) {
                 song.copy(ai = true)
             } else {
                 song
@@ -84,10 +80,9 @@ fun PageCase(
 ) {
     val pages: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val scope = rememberCoroutineScope()
-    val context =
-        remember(vm, pages, scope, settings) {
-            PageContext(AppState(settings = settings), vm, pages, scope, {}, "Page")
-        }
+    val context = remember(vm, pages, scope, settings) {
+        PageContext(AppState(settings = settings), vm, pages, scope, {}, "Page")
+    }
     LazyColumn(Modifier.testTag("page-list")) {
         pageContent(page, PageUi(page = page), "catalog", context, viewAll = false)
     }

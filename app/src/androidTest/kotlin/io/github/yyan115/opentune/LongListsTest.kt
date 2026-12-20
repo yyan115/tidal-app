@@ -75,19 +75,15 @@ class LongListsTest(private val size: Int) {
 
     private fun held(): Long {
         Runtime.getRuntime().gc()
-        return Runtime.getRuntime().let {
-            it.totalMemory() -
-                it.freeMemory()
-        }
+        return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
     }
 
     @Before fun begin() {
         // Every check runs the small sizes, and the run of the night all of them, see scripts/run_device_tests.sh.
-        val sizes =
-            InstrumentationRegistry.getArguments().getString("listSizes")?.split(",")?.map {
-                it.trim().toInt()
-            }
-                ?: sizes()
+        val sizes = InstrumentationRegistry.getArguments().getString("listSizes")?.split(",")?.map {
+            it.trim().toInt()
+        }
+            ?: sizes()
         assumeTrue("This size runs in the nightly run", size in sizes)
         tidal.logs = { false }
         compose.runOnIdle {
@@ -118,8 +114,7 @@ class LongListsTest(private val size: Int) {
         if (started == 0L) return
         val growth = (most - before) / 1024
         val freezes = app.debugLog.entries().filter {
-            it.at >= started &&
-                "main thread blocked" in it.text
+            it.at >= started && "main thread blocked" in it.text
         }.map { it.text }
         assertEquals("The screen froze with $size songs", emptyList<String>(), freezes)
         val allowed = MAX_GROWTH_MB * 1024L + size * MAX_GROWTH_KB_PER_SONG
@@ -138,9 +133,7 @@ class LongListsTest(private val size: Int) {
         } else {
             compose.onNodeWithTag(
                 "fast-scroll"
-            ).performSemanticsAction(SemanticsActions.SetProgress) {
-                it(1f)
-            }
+            ).performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
         }
     }
 
@@ -153,13 +146,9 @@ class LongListsTest(private val size: Int) {
         // The app looks for changes by itself when it opens, and a call that comes while it does is passed over.
         step("load the saved tracks", 2_000 + pages() * MAX_LOAD_MS_PER_PAGE, {}) {
             (
-                model.state.value.favorites.count {
-                    it.title.startsWith("Song ")
-                } == size
+                model.state.value.favorites.count { it.title.startsWith("Song ") } == size
                 ).also { loaded ->
-                if (!loaded &&
-                    !model.state.value.syncing
-                ) {
+                if (!loaded && !model.state.value.syncing) {
                     model.sync()
                 }
             }
@@ -175,17 +164,9 @@ class LongListsTest(private val size: Int) {
         }) { shown("Song 1") }
         step("take a song out", act = {
             compose.runOnIdle {
-                model.favorite(
-                    model.state.value.favorites.first {
-                        it.title ==
-                            "Song 1"
-                    }
-                )
+                model.favorite(model.state.value.favorites.first { it.title == "Song 1" })
             }
-        }) {
-            model.state.value.favorites.none { it.title == "Song 1" } &&
-                1 !in tidal.tracks
-        }
+        }) { model.state.value.favorites.none { it.title == "Song 1" } && 1 !in tidal.tracks }
     }
 
     @Test fun aPlaylist() {
@@ -196,9 +177,7 @@ class LongListsTest(private val size: Int) {
                     Release("long", "Long playlist", "Listener", type = ReleaseType.PLAYLIST)
                 )
             }
-        }) {
-            model.state.value.detailTracks.size == size
-        }
+        }) { model.state.value.detailTracks.size == size }
         // On a small screen the first song is below the cover and the buttons of the playlist.
         step("show the first song", act = {
             compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Song 1"))
@@ -208,15 +187,9 @@ class LongListsTest(private val size: Int) {
         }) { shown("Song $size") }
         step("play the last song", act = {
             compose.runOnIdle {
-                model.play(
-                    model.state.value.detailTracks,
-                    size - 1,
-                    "Long playlist"
-                )
+                model.play(model.state.value.detailTracks, size - 1, "Long playlist")
             }
-        }) {
-            model.state.value.playback.let { it.queue.size == size && it.index == size - 1 }
-        }
+        }) { model.state.value.playback.let { it.queue.size == size && it.index == size - 1 } }
         compose.runOnIdle {
             model.stopPlayback()
             model.closeDetail()
@@ -234,13 +207,7 @@ class LongListsTest(private val size: Int) {
                 ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).put(
                     "RIFF".toByteArray()
                 ).putInt(36 + data).put("WAVEfmt ".toByteArray()).putInt(16)
-                    .putShort(
-                        1
-                    ).putShort(
-                        1
-                    ).putInt(
-                        rate
-                    ).putInt(
+                    .putShort(1).putShort(1).putInt(rate).putInt(
                         rate * 2
                     ).putShort(2).putShort(16).put("data".toByteArray()).putInt(data).array()
             )
@@ -259,14 +226,12 @@ class LongListsTest(private val size: Int) {
                 "Scale Artist",
                 "Scale Album",
                 "album-8",
-                durationMs =
-                    SONG_SECONDS * 1_000L,
+                durationMs = SONG_SECONDS * 1_000L,
                 localUri = Uri.fromFile(file).toString()
             )
         }
         step("play a list", act = { compose.runOnIdle { model.play(songs) } }) {
-            ids() ==
-                songs.map { it.id }
+            ids() == songs.map { it.id }
         }
         compose.waitUntil(20_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.togglePlay() }
@@ -279,27 +244,20 @@ class LongListsTest(private val size: Int) {
         }) { shown("Queued $size") }
         step("add a song", act = {
             compose.runOnIdle { model.queue(Track("700", "Added", "Scale Artist")) }
-        }) {
-            ids().getOrNull(1) ==
-                "700"
-        }
+        }) { ids().getOrNull(1) == "700" }
         step("move the song to the end", act = { compose.runOnIdle { model.moveQueue(1, size) } }) {
-            ids().last() ==
-                "700"
+            ids().last() == "700"
         }
         step("remove the song", act = { compose.runOnIdle { model.removeQueue(size) } }) {
-            ids() ==
-                songs.map { it.id }
+            ids() == songs.map { it.id }
         }
         step("shuffle", act = { compose.runOnIdle { model.toggleShuffle() } }) {
-            model.state.value.playback.shuffle &&
-                (size == 8 || ids() != songs.map { it.id })
+            model.state.value.playback.shuffle && (size == 8 || ids() != songs.map { it.id })
         }
         assertEquals("No song is lost or doubled", songs.map { it.id }.toSet(), ids().toSet())
         assertEquals(size, ids().size)
         step("put the order back", act = { compose.runOnIdle { model.toggleShuffle() } }) {
-            !model.state.value.playback.shuffle &&
-                ids() == songs.map { it.id }
+            !model.state.value.playback.shuffle && ids() == songs.map { it.id }
         }
         step("empty the queue", act = {
             compose.runOnIdle { model.stopPlayback() }

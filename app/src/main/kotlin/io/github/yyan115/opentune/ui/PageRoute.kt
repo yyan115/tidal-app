@@ -6,10 +6,9 @@ data class PageRoute(
     val query: Map<String, String> = emptyMap(),
     val title: String = ""
 ) {
-    val key: String get() = path +
-        query.entries.sortedBy {
-            it.key
-        }.joinToString("&", if (query.isEmpty()) "" else "?") { "${it.key}=${it.value}" }
+    val key: String get() = path + query.entries.sortedBy {
+        it.key
+    }.joinToString("&", if (query.isEmpty()) "" else "?") { "${it.key}=${it.value}" }
 
     companion object {
         fun artist(id: String, title: String = "") =

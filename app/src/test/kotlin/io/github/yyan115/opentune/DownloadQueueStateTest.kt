@@ -31,15 +31,12 @@ class DownloadQueueStateTest {
             for (waiting in 0..3) {
                 for (failed in 0..2) {
                     // The failed downloads are the oldest of the queue, so the queue has to look past them for the download it names.
-                    val downloads =
-                        List(failed) { download(it, failed = true) } +
-                            List(transferring + waiting) { download(failed + it) }
+                    val downloads = List(failed) { download(it, failed = true) } +
+                        List(transferring + waiting) { download(failed + it) }
                     val name = "$transferring transferring, $waiting waiting, $failed failed"
                     val queue = DownloadQueueState(
                         downloads,
-                        if (transferring ==
-                            1
-                        ) {
+                        if (transferring == 1) {
                             DownloadTransfer("t$failed", 40)
                         } else {
                             null

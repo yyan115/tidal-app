@@ -28,9 +28,7 @@ object SourceDepth {
         containerRate: Int,
         initializationData: List<ByteArray>
     ): Int? {
-        val fromFlac = if (mimeType ==
-            MimeTypes.AUDIO_FLAC
-        ) {
+        val fromFlac = if (mimeType == MimeTypes.AUDIO_FLAC) {
             initializationData.firstNotNullOfOrNull(::flacRate)
         } else {
             null
@@ -53,8 +51,7 @@ object SourceDepth {
     private fun flacBits(data: ByteArray): Int? {
         val start = when {
             data.size >= 42 && data[0] == 0x66.toByte() && data[1] == 0x4C.toByte() &&
-                data[2] == 0x61.toByte() &&
-                data[3] == 0x43.toByte() -> 8
+                data[2] == 0x61.toByte() && data[3] == 0x43.toByte() -> 8
 
             data.size == 34 -> 0
 
@@ -67,8 +64,7 @@ object SourceDepth {
 
     private fun flacStart(data: ByteArray): Int? = when {
         data.size >= 42 && data[0] == 0x66.toByte() && data[1] == 0x4C.toByte() &&
-            data[2] == 0x61.toByte() &&
-            data[3] == 0x43.toByte() -> 8
+            data[2] == 0x61.toByte() && data[3] == 0x43.toByte() -> 8
 
         data.size == 34 -> 0
 
@@ -77,17 +73,14 @@ object SourceDepth {
 
     private fun flacRate(data: ByteArray): Int? {
         val start = flacStart(data) ?: return null
-        val rate =
-            ((data[start + 10].toInt() and 0xFF) shl 12) or
-                ((data[start + 11].toInt() and 0xFF) shl 4) or
-                ((data[start + 12].toInt() and 0xF0) ushr 4)
+        val rate = ((data[start + 10].toInt() and 0xFF) shl 12) or
+            ((data[start + 11].toInt() and 0xFF) shl 4) or
+            ((data[start + 12].toInt() and 0xF0) ushr 4)
         return rate.takeIf { it > 0 }
     }
 
     /** The cookie of ALAC: 4 bytes frame length, 1 byte compatible version, then the bit depth. */
-    private fun alacBits(data: ByteArray): Int? = if (data.size >=
-        24
-    ) {
+    private fun alacBits(data: ByteArray): Int? = if (data.size >= 24) {
         data[5].toInt() and 0xFF
     } else {
         null

@@ -85,25 +85,22 @@ fun DebugLogContent(state: DebugLogState) {
     val lines = state.lines
     Column(Modifier.fillMaxSize().testTag("debug-log")) {
         SwitchRow(OpenTuneIcons.MusicNote, stringResource(R.string.debug_log_names), state.names, {
-            state.names =
-                it
+            state.names = it
         })
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (lines == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else {
-            val list =
-                rememberLazyListState(
-                    initialFirstVisibleItemIndex = (lines.size - 1).coerceAtLeast(0)
-                )
+            val list = rememberLazyListState(
+                initialFirstVisibleItemIndex = (lines.size - 1).coerceAtLeast(0)
+            )
             // A line that wraps is indented, so that the next time is easy to find.
-            val style =
-                TextStyle(
-                    fontFamily = AppFonts.mono,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp,
-                    textIndent = TextIndent(restLine = 20.sp)
-                )
+            val style = TextStyle(
+                fontFamily = AppFonts.mono,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                textIndent = TextIndent(restLine = 20.sp)
+            )
             SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     Modifier.fillMaxSize().testTag("debug-log-text"),
@@ -112,9 +109,7 @@ fun DebugLogContent(state: DebugLogState) {
                 ) {
                     items(lines.size) {
                         Text(
-                            lines[it].ifEmpty {
-                                " "
-                            },
+                            lines[it].ifEmpty { " " },
                             style = style,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -148,16 +143,13 @@ fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String
 fun DebugLogActions(state: DebugLogState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val name =
-        remember {
-            "opentune-log-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.txt"
-        }
+    val name = remember {
+        "opentune-log-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.txt"
+    }
     val ready = state.entries != null
     val save = rememberLauncherForActivityResult(CreateDocumentAtRoot("text/plain")) { uri ->
         val lines = state.lines ?: return@rememberLauncherForActivityResult
-        if (uri !=
-            null
-        ) {
+        if (uri != null) {
             scope.launch(Dispatchers.IO) { saveLog(context, uri, DebugReport.text(lines)) }
         }
     }

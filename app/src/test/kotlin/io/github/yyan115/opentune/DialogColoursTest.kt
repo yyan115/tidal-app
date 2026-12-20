@@ -20,11 +20,8 @@ class DialogColoursTest {
             val scheme = theme.scheme
             fun check(name: String, foreground: Color, background: Color, minimum: Double) {
                 val ratio = contrast(foreground, background)
-                if (ratio <
-                    minimum
-                ) {
-                    failures +=
-                        "${theme.id}: $name is %.2f, below %.1f".format(ratio, minimum)
+                if (ratio < minimum) {
+                    failures += "${theme.id}: $name is %.2f, below %.1f".format(ratio, minimum)
                 }
             }
             check("the title on the dialog", scheme.onSurface, scheme.surfaceContainerHigh, 7.0)

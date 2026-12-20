@@ -22,17 +22,15 @@ class LogStyleRulesTest {
             """(?:if \([^)]*\)\s*)?"((?:[^"\\]|\\.)*)""""
     )
     private val faultCall = Regex("""\.fault\(\s*Fault\.\w+,\s*"((?:[^"\\]|\\.)*)"""")
-    private val acronyms =
-        listOf(
-            "TIDAL", "USB", "AI", "GET", "POST", "PUT", "DELETE", "Android", "Wi-Fi", "Data Saver"
-        )
-    private val banned =
-        listOf(
-            "the usual way", " so ", "asked by a button", "which can pass", "which stays",
-            "the app says so", "please", "!", "Android asks", "trying the song again",
-            "will run again", "{song}", "DebugLog.SONG", "the listener", "for a moment",
-            "of Android"
-        )
+    private val acronyms = listOf(
+        "TIDAL", "USB", "AI", "GET", "POST", "PUT", "DELETE", "Android", "Wi-Fi", "Data Saver"
+    )
+    private val banned = listOf(
+        "the usual way", " so ", "asked by a button", "which can pass", "which stays",
+        "the app says so", "please", "!", "Android asks", "trying the song again",
+        "will run again", "{song}", "DebugLog.SONG", "the listener", "for a moment",
+        "of Android"
+    )
 
     private data class Line(val where: String, val words: String)
 
@@ -78,8 +76,7 @@ class LogStyleRulesTest {
 
     @Test fun theFixedWordsOfALineAreShort() {
         val wrong = lines().filter {
-            it.words.replace(Regex("""\$\{[^}]*\}|\$\w+"""), "").length >
-                90
+            it.words.replace(Regex("""\$\{[^}]*\}|\$\w+"""), "").length > 90
         }
         assertTrue("These lines are too long: $wrong", wrong.isEmpty())
     }
@@ -88,8 +85,7 @@ class LogStyleRulesTest {
         val wrong = Fault.entries.filter { fault ->
             val first = fault.text.first()
             !(first.isLowerCase() || first.isDigit() || acronyms.any(fault.text::startsWith)) ||
-                fault.text.endsWith(".") ||
-                fault.text.length > 45 ||
+                fault.text.endsWith(".") || fault.text.length > 45 ||
                 banned.any(fault.text::contains)
         }
         assertTrue("These faults break the style: $wrong", wrong.isEmpty())

@@ -20,26 +20,22 @@ class FlacSegments(asset: String = "night-walk.flac") {
         var last = false
         while (!last) {
             last = flac[position].toInt() and 0x80 != 0
-            position +=
-                4 +
-                (
-                    ((flac[position + 1].toInt() and 255) shl 16) or
-                        ((flac[position + 2].toInt() and 255) shl 8) or
-                        (flac[position + 3].toInt() and 255)
-                    )
+            position += 4 + (
+                ((flac[position + 1].toInt() and 255) shl 16) or
+                    ((flac[position + 2].toInt() and 255) shl 8) or
+                    (flac[position + 3].toInt() and 255)
+                )
         }
         frames = flac.copyOfRange(position, flac.size)
         val config = box("dfLa", ByteArray(4) + byteArrayOf(0, 0, 0, 34) + flac.copyOfRange(8, 42))
         val entry = box("fLaC", ByteArray(28) + config)
         val stsd = box("stsd", ByteArray(4) + byteArrayOf(0, 0, 0, 1) + entry)
         val handler = box("hdlr", ByteArray(8) + "soun".toByteArray() + ByteArray(4))
-        initialization =
-            box("ftyp", "iso6".toByteArray()) +
+        initialization = box("ftyp", "iso6".toByteArray()) +
             box("moov", box("trak", box("mdia", handler + box("minf", box("stbl", stsd)))))
         // The second segment starts at a frame header, as the segments of a real download do.
         val split = (frames.size / 2 until frames.size - 1).first {
-            frames[it] == 0xFF.toByte() &&
-                (frames[it + 1].toInt() and 0xFE) == 0xF8
+            frames[it] == 0xFF.toByte() && (frames[it + 1].toInt() and 0xFE) == 0xF8
         }
         first = segment(frames.copyOfRange(0, split))
         second = segment(frames.copyOfRange(split, frames.size))

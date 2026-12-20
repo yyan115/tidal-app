@@ -92,8 +92,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(incomingSearch) {
                 incomingSearch?.let {
                     model.playFromSearch(it)
-                    incomingSearch =
-                        null
+                    incomingSearch = null
                 }
             }
             LaunchedEffect(incomingCallback) {
@@ -119,12 +118,11 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            val queueTrack =
-                remember(model) {
-                    { track: io.github.yyan115.opentune.core.Track, next: Boolean ->
-                        model.queue(track, next)
-                    }
+            val queueTrack = remember(model) {
+                { track: io.github.yyan115.opentune.core.Track, next: Boolean ->
+                    model.queue(track, next)
                 }
+            }
             OpenTuneTheme(themeId) {
                 CompositionLocalProvider(
                     LocalOfflineMode provides state.settings.offline,
@@ -140,10 +138,7 @@ class MainActivity : ComponentActivity() {
                         model,
                         state,
                         showDownloadQueue = incomingDownloadQueue,
-                        onDownloadQueueShown = {
-                            incomingDownloadQueue =
-                                false
-                        },
+                        onDownloadQueueShown = { incomingDownloadQueue = false },
                         showPlayer = incomingPlayer,
                         onPlayerShown = { incomingPlayer = false },
                         link = incomingLink,
@@ -159,8 +154,7 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
         if (androidx.lifecycle.ViewModelProvider(
                 this
-            )[MainViewModel::class.java].state.value.video !=
-            null
+            )[MainViewModel::class.java].state.value.video != null
         ) {
             enterVideoPip()
         }
@@ -205,19 +199,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun acceptIntent(incoming: Intent) {
-        if (incoming.action ==
-            "android.media.action.MEDIA_PLAY_FROM_SEARCH"
-        ) {
-            incomingSearch =
-                incoming.getStringExtra(android.app.SearchManager.QUERY)
+        if (incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH") {
+            incomingSearch = incoming.getStringExtra(android.app.SearchManager.QUERY)
         }
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.dataString?.takeIf(SignInCallback::supported)?.let { incomingCallback = it }
             // A link of TIDAL is taken once. The activity keeps the intent that it had, as nothing needs the link again.
             incoming.dataString?.let(TidalLink::parse)?.let {
                 incomingLink = it
-                incoming.data =
-                    null
+                incoming.data = null
                 return
             }
             // Keep the launch action intact so lifecycle observers can identify this activity.
@@ -247,8 +237,7 @@ class MainActivity : ComponentActivity() {
         findViewById<android.view.View>(
             android.R.id.content
         ).viewTreeObserver.addOnPreDrawListener {
-            !incomingPlayer ||
-                android.os.SystemClock.uptimeMillis() > drawnAgainBy
+            !incomingPlayer || android.os.SystemClock.uptimeMillis() > drawnAgainBy
         }
     }
 }

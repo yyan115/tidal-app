@@ -46,14 +46,13 @@ class PlayerUnreachableTest {
         instrumentation.context.assets.open("night-walk.flac").use { input ->
             file.outputStream().use(input::copyTo)
         }
-        val song =
-            Track(
-                "local:unreachable",
-                "Unreachable Walk",
-                "Player test",
-                localUri = Uri.fromFile(file).toString(),
-                durationMs = 30_000
-            )
+        val song = Track(
+            "local:unreachable",
+            "Unreachable Walk",
+            "Player test",
+            localUri = Uri.fromFile(file).toString(),
+            durationMs = 30_000
+        )
         app.library.save(song)
         val controller = MediaController.Builder(
             app,
@@ -81,8 +80,7 @@ class PlayerUnreachableTest {
     @Suppress("DEPRECATION")
     private fun running() =
         app.getSystemService(ActivityManager::class.java).getRunningServices(100).any {
-            it.service ==
-                service
+            it.service == service
         }
 
     @Test fun aScreenThatCannotReachThePlayerIsWritten() {
@@ -104,11 +102,10 @@ class PlayerUnreachableTest {
                 Thread.sleep(100)
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                val line =
-                    detailOf(
-                        Fault.PLAYER_UNREACHABLE,
-                        app.faultLine(Fault.PLAYER_UNREACHABLE, since)
-                    )
+                val line = detailOf(
+                    Fault.PLAYER_UNREACHABLE,
+                    app.faultLine(Fault.PLAYER_UNREACHABLE, since)
+                )
                 assertTrue(
                     line,
                     line.contains("SessionToken") || line.contains("Security") ||

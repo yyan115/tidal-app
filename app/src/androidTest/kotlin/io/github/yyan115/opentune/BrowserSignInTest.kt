@@ -70,8 +70,7 @@ class BrowserSignInTest {
             model.completeBrowserLogin("tidal://login/auth?code=abc123&state=${login.state}")
         }
         screen.waitUntil(30_000) {
-            model.state.value.signedIn &&
-                model.state.value.favorites.size == 3
+            model.state.value.signedIn && model.state.value.favorites.size == 3
         }
         val exchange = fake.forms.single { it.first == "/oauth/token" }.second
         assertTrue(
@@ -85,9 +84,7 @@ class BrowserSignInTest {
         assertNull("The sign-in is no longer pending", app.sessions.pendingPkce())
         assertTrue(
             "The library of the account was asked for",
-            fake.log.any {
-                it.contains("users/${fake.userId}/favorites/tracks")
-            }
+            fake.log.any { it.contains("users/${fake.userId}/favorites/tracks") }
         )
         assertTrue(
             "The permissions page follows the first sign-in",
@@ -104,9 +101,7 @@ class BrowserSignInTest {
         assertFalse(model.state.value.signedIn)
         assertTrue(
             "TIDAL was not asked for a token",
-            fake.forms.none {
-                it.first == "/oauth/token"
-            }
+            fake.forms.none { it.first == "/oauth/token" }
         )
     }
 

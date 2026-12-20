@@ -43,12 +43,8 @@ class AppDialogTest {
         compose.setContent {
             OpenTuneTheme(themeId) {
                 AppDialog(
-                    onDismissRequest = {
-                        dismissed++
-                    },
-                    title = {
-                        Text("Delete playlist")
-                    },
+                    onDismissRequest = { dismissed++ },
+                    title = { Text("Delete playlist") },
                     text = { Text("The playlist is removed. The tracks stay in the library.") },
                     confirmButton = {
                         DialogConfirm(onClick = {
@@ -92,9 +88,7 @@ class AppDialogTest {
                             }
                         }
                     },
-                    confirmButton = {
-                        DialogConfirm(onClick = {}) { Text("Save") }
-                    },
+                    confirmButton = { DialogConfirm(onClick = {}) { Text("Save") } },
                     dismissButton = { DialogDismiss(onClick = {}) { Text("Cancel") } }
                 )
             }
@@ -128,13 +122,9 @@ class AppDialogTest {
                 AppDialog(
                     onDismissRequest = {
                     },
-                    title = {
-                        Text("Download played tracks")
-                    },
+                    title = { Text("Download played tracks") },
                     text = { Text("Every track that plays is downloaded.") },
-                    confirmButton = {
-                        DialogConfirm(onClick = {}) { Text("Enable") }
-                    },
+                    confirmButton = { DialogConfirm(onClick = {}) { Text("Enable") } },
                     dismissButton = { DialogDismiss(onClick = {}) { Text("Cancel") } }
                 )
             }
@@ -170,17 +160,11 @@ class AppDialogTest {
                     title = { Text("Title") },
                     text = { Text("Text") },
                     confirmButton = if (both) {
-                        (
-                            {
-                                DialogConfirm(onClick = {}) { Text("Enable") }
-                            }
-                            )
+                        ({ DialogConfirm(onClick = {}) { Text("Enable") } })
                     } else {
                         null
                     },
-                    dismissButton = {
-                        DialogDismiss(onClick = {}) { Text("Cancel") }
-                    }
+                    dismissButton = { DialogDismiss(onClick = {}) { Text("Cancel") } }
                 )
             }
         }

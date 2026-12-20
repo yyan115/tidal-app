@@ -14,9 +14,7 @@ object SavedTracks {
     ): List<Track> {
         val listed = account.mapTo(HashSet(), Track::id)
         return (
-            device.filterNot {
-                it.id in listed
-            } + account
+            device.filterNot { it.id in listed } + account
             ).filter { pending[it.id] != false }.distinctBy(Track::id)
     }
 

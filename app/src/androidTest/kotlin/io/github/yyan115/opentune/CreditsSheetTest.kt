@@ -45,12 +45,11 @@ class CreditsSheetTest {
         ui = CreditsUi("Some album", loading = false, error = "TIDAL could not be reached")
         compose.waitForIdle()
         assertEquals("With an error", loading, height(), 1f)
-        ui =
-            CreditsUi(
-                "Some album",
-                loading = false,
-                credits = listOf(Credit("Producer", listOf(Contributor("Someone", "1"))))
-            )
+        ui = CreditsUi(
+            "Some album",
+            loading = false,
+            credits = listOf(Credit("Producer", listOf(Contributor("Someone", "1"))))
+        )
         compose.waitForIdle()
         assertEquals("With a credit", loading, height(), 1f)
         compose.onNodeWithText("Someone").assertIsDisplayed()
@@ -85,14 +84,11 @@ class CreditsSheetTest {
     }
 
     @Test fun theHeaderStaysWhileTheCreditsScrollAndHasRoomBelowIt() {
-        val credits =
-            CreditsUi(
-                "Some album",
-                loading = false,
-                credits = (1..30).map {
-                    Credit("Role $it", listOf(Contributor("Person $it", "$it")))
-                }
-            )
+        val credits = CreditsUi(
+            "Some album",
+            loading = false,
+            credits = (1..30).map { Credit("Role $it", listOf(Contributor("Person $it", "$it"))) }
+        )
         compose.setContent { OpenTuneTheme("dark") { CreditsSheet(credits, {}, {}) } }
         compose.waitForIdle()
         val albumBottom = compose.onNodeWithText(

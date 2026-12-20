@@ -82,9 +82,7 @@ class AppearancePageTest {
             }
             compose.waitForIdle()
             compose.onAllNodesWithText(names[index]).onFirst().assertExists()
-            if (appThemes[index].id in
-                setOf("cyberpunk", "paper", "gold")
-            ) {
+            if (appThemes[index].id in setOf("cyberpunk", "paper", "gold")) {
                 screenshot("appearance-${appThemes[index].id}")
             }
         }

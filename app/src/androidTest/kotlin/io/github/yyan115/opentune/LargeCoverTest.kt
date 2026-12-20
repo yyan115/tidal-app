@@ -44,9 +44,7 @@ class LargeCoverTest {
                 return object : Fetcher {
                     override suspend fun fetch(): FetchResult {
                         requested += data.toString()
-                        if (!largeExists &&
-                            data.toString() == large
-                        ) {
+                        if (!largeExists && data.toString() == large) {
                             throw IOException("The large copy does not exist")
                         }
                         return ImageFetchResult(
@@ -59,9 +57,7 @@ class LargeCoverTest {
             }
         }
         SingletonImageLoader.setUnsafe(
-            ImageLoader.Builder(context).components {
-                add(factory)
-            }.build()
+            ImageLoader.Builder(context).components { add(factory) }.build()
         )
     }
 

@@ -19,9 +19,7 @@ object StreamManifest {
         }
         val bytes = try {
             Base64.getDecoder().decode(response.getString("manifest"))
-        } catch (
-            error: IllegalArgumentException
-        ) {
+        } catch (error: IllegalArgumentException) {
             throw ServiceException(
                 502,
                 "The stream manifest is invalid.",
@@ -84,9 +82,7 @@ object StreamManifest {
                     )) {
                         try {
                             setFeature(feature, on)
-                        } catch (
-                            unsupported: javax.xml.parsers.ParserConfigurationException
-                        ) {
+                        } catch (unsupported: javax.xml.parsers.ParserConfigurationException) {
                             //noinspection SilentCatch: the manifest check and the entity resolver hold without the feature, see above
                         }
                     }
@@ -99,9 +95,7 @@ object StreamManifest {
                 // The parser of Android answers some damaged texts with a RuntimeException in place of a SAXException.
                 val document = try {
                     builder.parse(InputSource(StringReader(manifest)))
-                } catch (
-                    error: Exception
-                ) {
+                } catch (error: Exception) {
                     throw ServiceException(
                         502,
                         "The stream manifest is invalid.",
@@ -109,9 +103,7 @@ object StreamManifest {
                         error
                     )
                 }
-                if (document.getElementsByTagNameNS("*", "ContentProtection").length >
-                    0
-                ) {
+                if (document.getElementsByTagNameNS("*", "ContentProtection").length > 0) {
                     throw ProtectedStreamException()
                 }
                 val nodes = document.getElementsByTagNameNS("*", "Representation")
@@ -123,14 +115,11 @@ object StreamManifest {
                 }
                 StreamInfo(
                     dashManifest = manifest, mimeType = "application/dash+xml",
-                    codec = codec.ifBlank {
-                        "unknown"
-                    },
+                    codec = codec.ifBlank { "unknown" },
                     quality = quality, bitDepth = bitDepth,
-                    sampleRate =
-                        sampleRate.takeIf { it > 0 }
-                            ?: representation?.getAttribute("audioSamplingRate")?.toIntOrNull()
-                            ?: 0,
+                    sampleRate = sampleRate.takeIf { it > 0 }
+                        ?: representation?.getAttribute("audioSamplingRate")?.toIntOrNull()
+                        ?: 0,
                     trackGain = trackGain, trackPeak = trackPeak,
                     albumGain = albumGain, albumPeak = albumPeak
                 )
@@ -156,9 +145,7 @@ object StreamManifest {
         }
         val bytes = try {
             Base64.getDecoder().decode(response.getString("manifest"))
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             throw ServiceException(
                 502,
                 "The video manifest is invalid.",
@@ -168,9 +155,7 @@ object StreamManifest {
         }
         val data = try {
             JSONObject(bytes.toString(Charsets.UTF_8))
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             throw ServiceException(
                 502,
                 "The video manifest is invalid.",
@@ -188,9 +173,7 @@ object StreamManifest {
     fun requireHttps(value: String) {
         val uri = try {
             URI(value)
-        } catch (
-            error: java.net.URISyntaxException
-        ) {
+        } catch (error: java.net.URISyntaxException) {
             throw ServiceException(
                 502,
                 "The service returned an unreadable audio URL.",

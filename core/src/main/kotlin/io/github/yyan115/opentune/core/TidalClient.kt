@@ -53,9 +53,7 @@ class TidalClient(
     fun beginPkce(): PkceLogin {
         fun random(size: Int): String =
             java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
-                ByteArray(size).also {
-                    java.security.SecureRandom().nextBytes(it)
-                }
+                ByteArray(size).also { java.security.SecureRandom().nextBytes(it) }
             )
         val verifier = random(32)
         val state = random(24)
@@ -87,9 +85,7 @@ class TidalClient(
     }
 
     suspend fun completePkce(login: PkceLogin, redirect: String) {
-        if (System.currentTimeMillis() >=
-            login.expiresAt
-        ) {
+        if (System.currentTimeMillis() >= login.expiresAt) {
             throw ServiceException(
                 401,
                 "This sign-in expired. Start again.",
@@ -119,23 +115,19 @@ class TidalClient(
                 Problem.SIGN_IN_OTHER_ATTEMPT
             )
         }
-        if (parameters.containsKey(
-                "error"
-            )
-        ) {
+        if (parameters.containsKey("error")) {
             throw ServiceException(
                 401,
                 "Sign-in was cancelled or declined on TIDAL. Start a new sign-in.",
                 Problem.SIGN_IN_DECLINED
             )
         }
-        val code =
-            parameters["code"]?.singleOrNull()?.takeIf(String::isNotBlank)
-                ?: throw ServiceException(
-                    400,
-                    "TIDAL did not return an authorization code.",
-                    Problem.SIGN_IN_NO_CODE
-                )
+        val code = parameters["code"]?.singleOrNull()?.takeIf(String::isNotBlank)
+            ?: throw ServiceException(
+                400,
+                "TIDAL did not return an authorization code.",
+                Problem.SIGN_IN_NO_CODE
+            )
         val expectedGeneration = generation.get()
         val response = try {
             withContext(Dispatchers.IO) {
@@ -238,20 +230,14 @@ class TidalClient(
     private suspend fun favoriteAlbumsPage(offset: Int) = page(
         request(
             "users/${userId()}/favorites/albums",
-            mapOf(
-                "limit" to "100",
-                "offset" to "$offset"
-            )
+            mapOf("limit" to "100", "offset" to "$offset")
         )
     ) { JsonCodec.release(it, ReleaseType.ALBUM) }
 
     private suspend fun playlistsPage(offset: Int) = page(
         request(
             "users/${userId()}/playlistsAndFavoritePlaylists",
-            mapOf(
-                "limit" to "50",
-                "offset" to "$offset"
-            )
+            mapOf("limit" to "50", "offset" to "$offset")
         )
     ) {
         JsonCodec.release(it.optJSONObject("playlist") ?: it, ReleaseType.PLAYLIST)
@@ -355,17 +341,13 @@ class TidalClient(
             val before = result.size
             next.items.filterTo(result) { key == null || seen.add(key(it)) }
             empty = if (result.size == before) empty + 1 else 0
-            val last = if (next.total >=
-                0
-            ) {
+            val last = if (next.total >= 0) {
                 next.total - offset <= pageSize
             } else {
                 next.items.size < pageSize
             }
             // A wrong count would ask for pages without end, so a long row of pages with nothing new ends the list as well, and so does a length that no list of TIDAL has.
-            if (last || empty == MAX_EMPTY_PAGES ||
-                offset / pageSize >= MAX_PAGES - 1
-            ) {
+            if (last || empty == MAX_EMPTY_PAGES || offset / pageSize >= MAX_PAGES - 1) {
                 return result
             }
             offset += pageSize
@@ -398,9 +380,7 @@ class TidalClient(
             // When the answer about the song cannot be read, the song counts as offered, and the failure of that answer goes with the message.
             val offered = try {
                 offersLossless(id)
-            } catch (
-                error: kotlinx.coroutines.CancellationException
-            ) {
+            } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
                 throw lossy(error)
@@ -448,10 +428,7 @@ class TidalClient(
         request(
             "users/${userId()}/playlists",
             method = "POST",
-            form = mapOf(
-                "title" to title,
-                "description" to ""
-            )
+            form = mapOf("title" to title, "description" to "")
         ),
         ReleaseType.PLAYLIST
     ).copy(ownerId = userId())
@@ -466,13 +443,12 @@ class TidalClient(
         }
         if (trackIds.isEmpty()) return
         val metadata = request("playlists/$playlistId")
-        val etag =
-            etags["playlists/$playlistId"]
-                ?: throw ServiceException(
-                    409,
-                    "Refresh this playlist before editing it.",
-                    Problem.REFRESH_PLAYLIST
-                )
+        val etag = etags["playlists/$playlistId"]
+            ?: throw ServiceException(
+                409,
+                "Refresh this playlist before editing it.",
+                Problem.REFRESH_PLAYLIST
+            )
         request(
             "playlists/$playlistId/items",
             method = "POST",
@@ -488,25 +464,16 @@ class TidalClient(
 
     suspend fun removeFromPlaylist(playlistId: String, index: Int, expectedTrackId: String) {
         request("playlists/$playlistId")
-        val etag =
-            etags["playlists/$playlistId"]
-                ?: throw ServiceException(
-                    409,
-                    "Refresh this playlist before editing it.",
-                    Problem.REFRESH_PLAYLIST
-                )
-        val item = JsonCodec.items(
-            request(
-                "playlists/$playlistId/items",
-                mapOf(
-                    "limit" to "1",
-                    "offset" to "$index"
-                )
+        val etag = etags["playlists/$playlistId"]
+            ?: throw ServiceException(
+                409,
+                "Refresh this playlist before editing it.",
+                Problem.REFRESH_PLAYLIST
             )
+        val item = JsonCodec.items(
+            request("playlists/$playlistId/items", mapOf("limit" to "1", "offset" to "$index"))
         ).singleOrNull()
-        if (item == null ||
-            JsonCodec.track(item).id != expectedTrackId
-        ) {
+        if (item == null || JsonCodec.track(item).id != expectedTrackId) {
             throw ServiceException(
                 409,
                 "This playlist changed elsewhere. Refresh it before editing again.",
@@ -519,25 +486,16 @@ class TidalClient(
     /** Moves the track at [from] to position [to]. The track is checked first so a playlist that changed elsewhere is not edited by mistake. */
     suspend fun moveInPlaylist(playlistId: String, from: Int, to: Int, expectedTrackId: String) {
         request("playlists/$playlistId")
-        val etag =
-            etags["playlists/$playlistId"]
-                ?: throw ServiceException(
-                    409,
-                    "Refresh this playlist before editing it.",
-                    Problem.REFRESH_PLAYLIST
-                )
-        val item = JsonCodec.items(
-            request(
-                "playlists/$playlistId/items",
-                mapOf(
-                    "limit" to "1",
-                    "offset" to "$from"
-                )
+        val etag = etags["playlists/$playlistId"]
+            ?: throw ServiceException(
+                409,
+                "Refresh this playlist before editing it.",
+                Problem.REFRESH_PLAYLIST
             )
+        val item = JsonCodec.items(
+            request("playlists/$playlistId/items", mapOf("limit" to "1", "offset" to "$from"))
         ).singleOrNull()
-        if (item == null ||
-            JsonCodec.track(item).id != expectedTrackId
-        ) {
+        if (item == null || JsonCodec.track(item).id != expectedTrackId) {
             throw ServiceException(
                 409,
                 "This playlist changed elsewhere. Refresh it before editing again.",
@@ -595,10 +553,7 @@ class TidalClient(
     suspend fun renameFolder(folderId: String, name: String) {
         request(
             "my-collection/playlists/folders/rename",
-            mapOf(
-                "trn" to "trn:folder:$folderId",
-                "name" to name.trim()
-            ),
+            mapOf("trn" to "trn:folder:$folderId", "name" to name.trim()),
             method = "PUT",
             base = apiBaseV2
         )
@@ -617,10 +572,7 @@ class TidalClient(
     suspend fun moveToFolder(playlistId: String, folderId: String) {
         request(
             "my-collection/playlists/folders/move",
-            mapOf(
-                "folderId" to folderId,
-                "trns" to "trn:playlist:$playlistId"
-            ),
+            mapOf("folderId" to folderId, "trns" to "trn:playlist:$playlistId"),
             method = "PUT",
             base = apiBaseV2
         )
@@ -690,10 +642,7 @@ class TidalClient(
         CreditsParser.parse(request("${if (kind == "album") "albums" else "tracks"}/$id/credits"))
 
     suspend fun pageJson(path: String, query: Map<String, String> = emptyMap()): JSONObject =
-        request(
-            path,
-            pageParameters + query
-        )
+        request(path, pageParameters + query)
 
     suspend fun page(path: String, query: Map<String, String> = emptyMap()): PageData =
         PageCodec.parse(pageJson(path, query))
@@ -720,10 +669,7 @@ class TidalClient(
         page(
             request(
                 "users/${userId()}/favorites/artists",
-                mapOf(
-                    "limit" to "100",
-                    "offset" to "$offset"
-                )
+                mapOf("limit" to "100", "offset" to "$offset")
             )
         ) { JsonCodec.release(it, ReleaseType.ARTIST) }
     }
@@ -759,9 +705,7 @@ class TidalClient(
 
     private fun saveSession(session: Session, expectedGeneration: Long) =
         synchronized(accountLock) {
-            if (generation.get() !=
-                expectedGeneration
-            ) {
+            if (generation.get() != expectedGeneration) {
                 throw kotlinx.coroutines.CancellationException("Account changed")
             }
             sessions.write(session)
@@ -776,16 +720,11 @@ class TidalClient(
                 ).header("Authorization", "Bearer ${pending.accessToken}").build()
             ).execute().use { result ->
                 if (!result.isSuccessful) {
-                    throw ServiceException(
-                        result.code,
-                        errorMessage(result.code)
-                    )
+                    throw ServiceException(result.code, errorMessage(result.code))
                 }
                 try {
                     JSONObject(result.body.string())
-                } catch (
-                    error: Exception
-                ) {
+                } catch (error: Exception) {
                     throw ServiceException(
                         502,
                         "TIDAL returned an unreadable account response.",
@@ -840,9 +779,7 @@ class TidalClient(
             }
         } catch (error: OAuthException) {
             // TIDAL refused the app and not the session. The listener stays signed in, so that a new version can restore access.
-            if (error.code in
-                setOf("invalid_client", "unauthorized_client")
-            ) {
+            if (error.code in setOf("invalid_client", "unauthorized_client")) {
                 throw ServiceException(
                     401,
                     "TIDAL no longer accepts this version of OpenTune. Update the app and try again.",
@@ -871,9 +808,7 @@ class TidalClient(
         val requestGeneration = generation.get()
         for (attempt in 0..1) {
             currentCoroutineContext().ensureActive()
-            if (generation.get() !=
-                requestGeneration
-            ) {
+            if (generation.get() != requestGeneration) {
                 throw kotlinx.coroutines.CancellationException("Account changed")
             }
             val token = accessToken(force = attempt == 1)
@@ -890,17 +825,13 @@ class TidalClient(
                 }
                 val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
                     .header("Accept", "application/json").apply {
-                        if (match !=
-                            null
-                        ) {
+                        if (match != null) {
                             header("If-None-Match", match)
                         }
                     }.method(
                         method,
                         body
-                            ?: if (method in
-                                setOf("POST", "PUT")
-                            ) {
+                            ?: if (method in setOf("POST", "PUT")) {
                                 ByteArray(0).toRequestBody(null)
                             } else {
                                 null
@@ -912,15 +843,11 @@ class TidalClient(
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (generation.get() !=
-                requestGeneration
-            ) {
+            if (generation.get() != requestGeneration) {
                 throw kotlinx.coroutines.CancellationException("Account changed")
             }
             // A track that was removed answers with 401 and a sub status that says so. A new sign-in does not bring it back.
-            if (result.first == 401 &&
-                unavailableAsset(result.second)
-            ) {
+            if (result.first == 401 && unavailableAsset(result.second)) {
                 throw ServiceException(
                     404,
                     "This track is not available.",
@@ -928,15 +855,11 @@ class TidalClient(
                 )
             }
             if (result.first == 401 && attempt == 0) continue
-            if (result.first !in
-                200..299
-            ) {
+            if (result.first !in 200..299) {
                 throw ServiceException(result.first, errorMessage(result.first))
             }
             result.third?.let { etags[path] = it }
-            if (method !=
-                "GET"
-            ) {
+            if (method != "GET") {
                 sessions.read()?.userId?.let {
                     LibraryFreshness.listChangedBy(path, it)
                 }?.let { onLibraryWritten?.invoke(it) }
@@ -945,20 +868,12 @@ class TidalClient(
                 JSONObject()
             } else {
                 try {
-                    if (result.second.trimStart().startsWith(
-                            "["
-                        )
-                    ) {
-                        JSONObject().put(
-                            "items",
-                            org.json.JSONArray(result.second)
-                        )
+                    if (result.second.trimStart().startsWith("[")) {
+                        JSONObject().put("items", org.json.JSONArray(result.second))
                     } else {
                         JSONObject(result.second)
                     }
-                } catch (
-                    error: Exception
-                ) {
+                } catch (error: Exception) {
                     throw ServiceException(
                         502,
                         "TIDAL returned an unreadable response.",
@@ -1001,9 +916,7 @@ class TidalClient(
     private fun tokenSession(response: JSONObject, previous: Session? = null) = Session(
         // The token goes into the header of each request, which holds printable signs only.
         accessToken = response.getString("access_token").also { token ->
-            if (token.isEmpty() ||
-                token.any { it !in '!'..'~' }
-            ) {
+            if (token.isEmpty() || token.any { it !in '!'..'~' }) {
                 throw ServiceException(
                     502,
                     "TIDAL returned an unreadable account response.",

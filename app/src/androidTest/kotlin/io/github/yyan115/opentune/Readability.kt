@@ -20,14 +20,12 @@ import kotlin.math.pow
 object Readability {
     private fun luminance(color: Int): Double {
         fun channel(value: Int): Double {
-            val c =
-                value / 255.0
+            val c = value / 255.0
             return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
         }
         return 0.2126 * channel(
             (color shr 16) and 0xFF
-        ) + 0.7152 * channel((color shr 8) and 0xFF) +
-            0.0722 * channel(color and 0xFF)
+        ) + 0.7152 * channel((color shr 8) and 0xFF) + 0.0722 * channel(color and 0xFF)
     }
 
     fun contrast(first: Int, second: Int): Double {
@@ -40,8 +38,7 @@ object Readability {
     internal fun insideItsParents(node: androidx.compose.ui.semantics.SemanticsNode): Boolean {
         val centre = node.boundsInRoot.center
         return generateSequence(node.parent) { it.parent }.all { parent ->
-            parent.boundsInRoot.isEmpty ||
-                parent.boundsInRoot.contains(centre)
+            parent.boundsInRoot.isEmpty || parent.boundsInRoot.contains(centre)
         }
     }
 
@@ -103,8 +100,7 @@ object Readability {
     internal fun toastShows(): Boolean =
         BottomStrip.shell("dumpsys window windows").lineSequence().any {
             "Window #" in
-                it &&
-                "Toast" in it
+                it && "Toast" in it
         }
 
     private fun problemsOnce(
@@ -119,15 +115,11 @@ object Readability {
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
         fun save(name: String) {
             val output = InstrumentationRegistry.getArguments()
-                .getString(
-                    "additionalTestOutputDir"
-                )
+                .getString("additionalTestOutputDir")
             val directory = (
                 output?.let { java.io.File(it) }
                     ?: instrumentation.targetContext.getExternalFilesDir("readability")!!
-                ).apply {
-                mkdirs()
-            }
+                ).apply { mkdirs() }
             java.io.File(directory, "$name.png").outputStream().use {
                 bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
             }
@@ -137,8 +129,7 @@ object Readability {
         val nodes = roots.fetchSemanticsNodes().map { it }
         // A window that is created later lies above the earlier ones. A dialog that fills the screen hides what is under it, so only it and the windows above it are looked at.
         val top = nodes.indexOfLast { root ->
-            hasDialog(root) &&
-                root.size.width >= bitmap.width * 0.95f &&
+            hasDialog(root) && root.size.width >= bitmap.width * 0.95f &&
                 root.size.height >= bitmap.height * 0.95f
         }.coerceAtLeast(0)
         // A picture of the screen is several megabytes, and a long run of tests would fill the memory of the test process if they stayed.
@@ -162,9 +153,7 @@ object Readability {
         // A list keeps items that it measured for a scroll but did not place, and they are not on the screen.
         if (!node.layoutInfo.isPlaced || node.config.contains(
                 SemanticsProperties.InvisibleToUser
-            ) ||
-            isDisabled(node) ||
-            !insideItsParents(node)
+            ) || isDisabled(node) || !insideItsParents(node)
         ) {
             return null
         }
@@ -174,9 +163,7 @@ object Readability {
             it.text
         }.orEmpty()
         // The text is an argument and no part of the format, because a text with a percent sign, such as "64%", would be read as a format.
-        return if (ratio < minimum &&
-            text.isNotBlank()
-        ) {
+        return if (ratio < minimum && text.isNotBlank()) {
             "\"%s\" has contrast %.1f (text #%06X on #%06X) at %s %s shown %s"
                 .format(
                     text.take(40),
@@ -226,9 +213,7 @@ object Readability {
     ): Pair<Int, Int>? {
         // The bounds in the window are cut to what shows. A text that something covers or that a list cuts off has no picture to look at.
         val shown = node.boundsInRoot
-        if (shown.width < node.size.width * 0.9f ||
-            shown.height < node.size.height * 0.9f
-        ) {
+        if (shown.width < node.size.width * 0.9f || shown.height < node.size.height * 0.9f) {
             return null
         }
         val origin = node.positionOnScreen
@@ -259,16 +244,11 @@ object Readability {
         val visibleWidth = minOf(bounds.right, bitmap.width.toFloat()) - maxOf(bounds.left, 0f)
         val visibleHeight = minOf(bounds.bottom, bitmap.height.toFloat()) - maxOf(bounds.top, 0f)
         if (visibleWidth < bounds.width * 0.9f || visibleHeight < bounds.height * 0.9f) return null
-        if (bounds.bottom - maxOf(bounds.top, statusBar.toFloat()) <
-            bounds.height * 0.5f
-        ) {
+        if (bounds.bottom - maxOf(bounds.top, statusBar.toFloat()) < bounds.height * 0.5f) {
             return null
         }
         val left = bounds.left.toInt().coerceIn(0, bitmap.width - 1)
-        val top = maxOf(bounds.top.toInt(), statusBar).coerceIn(
-            0,
-            bitmap.height - 1
-        )
+        val top = maxOf(bounds.top.toInt(), statusBar).coerceIn(0, bitmap.height - 1)
         val right = bounds.right.toInt().coerceIn(left + 1, bitmap.width)
         val bottom = bounds.bottom.toInt().coerceIn(top + 1, bitmap.height)
         if (right - left < 4 || bottom - top < 4) return null

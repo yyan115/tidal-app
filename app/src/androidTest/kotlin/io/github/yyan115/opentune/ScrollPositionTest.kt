@@ -44,8 +44,7 @@ class ScrollPositionTest {
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }
         }
         compose.waitUntil(15_000) {
-            model.state.value.localPlaylists.count { it.title.startsWith("Scroll ") } ==
-                titles.size
+            model.state.value.localPlaylists.count { it.title.startsWith("Scroll ") } == titles.size
         }
     }
 

@@ -34,9 +34,7 @@ class FolderScannerTest {
         )
         assertEquals(
             listOf("r1", "a2", "a1", "b1", "bb1"),
-            scanner.audioFiles("root").map {
-                it.entry.documentId
-            }.toList()
+            scanner.audioFiles("root").map { it.entry.documentId }.toList()
         )
     }
 
@@ -73,9 +71,7 @@ class FolderScannerTest {
         )
         assertEquals(
             emptyList<String>(),
-            deep.audioFiles("root").map {
-                it.entry.documentId
-            }.toList()
+            deep.audioFiles("root").map { it.entry.documentId }.toList()
         )
         val many =
             FolderScanner(reader("root" to (1..10).map { file("$it", "$it.flac") }), maxFiles = 4)
@@ -103,9 +99,7 @@ class FolderScannerTest {
         val scanner = FolderScanner(reader)
         assertEquals(
             listOf("r1", "o1"),
-            scanner.audioFiles("root").map {
-                it.entry.documentId
-            }.toList()
+            scanner.audioFiles("root").map { it.entry.documentId }.toList()
         )
         assertEquals(listOf("gone"), scanner.failed)
     }
@@ -115,9 +109,7 @@ class FolderScannerTest {
         try {
             scanner.audioFiles("root").toList()
             fail("A root that cannot be read must not look like an empty folder")
-        } catch (
-            _: IOException
-        ) { }
+        } catch (_: IOException) { }
     }
 
     @Test fun eachFileCarriesTheCoverOfItsOwnFolder() {

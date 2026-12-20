@@ -54,9 +54,7 @@ class PlayerGesturesTest {
         val file = File(app.filesDir, "gestures-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         tracks = listOf("First", "Second", "Third").mapIndexed { index, title ->
             Track(
                 "local:gesture-$index",
@@ -76,8 +74,7 @@ class PlayerGesturesTest {
         }
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.queue.size == 3 &&
-                model.state.value.playback.playing
+            model.state.value.playback.queue.size == 3 && model.state.value.playback.playing
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
@@ -176,8 +173,7 @@ class PlayerGesturesTest {
 
     @Test fun theMenuOfATrackInAListHasNoStopAction() {
         compose.waitUntil(10_000) {
-            model.state.value.local.count { it.id.startsWith("local:gesture-") } ==
-                3
+            model.state.value.local.count { it.id.startsWith("local:gesture-") } == 3
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("device-list").fetchSemanticsNodes().isNotEmpty()
@@ -247,15 +243,12 @@ class PlayerGesturesTest {
             } else {
                 emptyList()
             }
-            ) +
-            node.children.flatMap(::rows)
+            ) + node.children.flatMap(::rows)
         // The menu is a window of its own, over the full player.
         val menu = compose.onAllNodes(isRoot()).fetchSemanticsNodes().first { root ->
             rows(root).any {
-                it.config[text].joinToString { t -> t.text } ==
-                    "Stop playback"
-            } &&
-                rows(root).none { it.config[text].joinToString { t -> t.text } == "Lyrics" }
+                it.config[text].joinToString { t -> t.text } == "Stop playback"
+            } && rows(root).none { it.config[text].joinToString { t -> t.text } == "Lyrics" }
         }
         val rows = rows(menu)
         val lowest = rows.maxByOrNull { it.boundsInRoot.top }!!

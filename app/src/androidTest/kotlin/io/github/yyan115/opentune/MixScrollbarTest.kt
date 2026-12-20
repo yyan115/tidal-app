@@ -32,8 +32,7 @@ class MixScrollbarTest {
 
     @get:Rule(order = -2)
     val tidal = FakeTidal().apply {
-        pages =
-            { path, _ -> if (path == "pages/mix") radio(songs) else null }
+        pages = { path, _ -> if (path == "pages/mix") radio(songs) else null }
     }
 
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -74,12 +73,7 @@ class MixScrollbarTest {
         val height = compose.onNodeWithTag("fast-scroll").fetchSemanticsNode().size.height.toFloat()
         compose.onNodeWithTag("fast-scroll-thumb").performTouchInput {
             down(center)
-            moveBy(
-                Offset(
-                    0f,
-                    height / 2
-                )
-            )
+            moveBy(Offset(0f, height / 2))
         }
         compose.waitForIdle()
         val place = compose.onAllNodes(
@@ -97,11 +91,8 @@ class MixScrollbarTest {
         fun middle(number: Int) = compose.onAllNodes(
             hasText("%02d".format(number)),
             useUnmergedTree = true
-        ).fetchSemanticsNodes().first {
-            it.layoutInfo.isPlaced
-        }.let {
-            it.positionInRoot.y +
-                it.size.height / 2f
+        ).fetchSemanticsNodes().first { it.layoutInfo.isPlaced }.let {
+            it.positionInRoot.y + it.size.height / 2f
         }
         val row = middle(place + 2) - middle(place + 1)
         assertTrue(

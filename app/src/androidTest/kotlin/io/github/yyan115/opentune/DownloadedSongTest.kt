@@ -45,26 +45,23 @@ class DownloadedSongTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private val streamed =
-        Track(
-            "2300040",
-            "Finished Download",
-            "Download Artist",
-            "Download Album",
-            albumId = "41",
-            artistId = "42",
-            durationMs = 30_000,
-            quality = "FLAC · 16-bit · 44.1 kHz"
-        )
+    private val streamed = Track(
+        "2300040",
+        "Finished Download",
+        "Download Artist",
+        "Download Album",
+        albumId = "41",
+        artistId = "42",
+        durationMs = 30_000,
+        quality = "FLAC · 16-bit · 44.1 kHz"
+    )
     private lateinit var file: File
 
     @Before fun queueTheSongBeforeItsDownloadFinishes() {
         file = File(app.filesDir, "downloaded-song-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         compose.runOnIdle {
             model.settings {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
@@ -84,19 +81,15 @@ class DownloadedSongTest {
     }
 
     /** The Download row of the menu. The button of the player behind the menu has a description, and the row has none. */
-    private val downloadRow =
-        hasText("Download") and hasClickAction() and
-            SemanticsMatcher.keyNotDefined(
-                androidx.compose.ui.semantics.SemanticsProperties.ContentDescription
-            )
+    private val downloadRow = hasText("Download") and hasClickAction() and
+        SemanticsMatcher.keyNotDefined(
+            androidx.compose.ui.semantics.SemanticsProperties.ContentDescription
+        )
 
     private fun finishTheDownload() {
         app.library.save(streamed.copy(localUri = Uri.fromFile(file).toString()))
         compose.waitUntil(10_000) {
-            model.state.value.local.any {
-                it.id == streamed.id &&
-                    it.onDevice
-            }
+            model.state.value.local.any { it.id == streamed.id && it.onDevice }
         }
     }
 

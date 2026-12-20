@@ -19,8 +19,7 @@ class StreamGuardTest {
         guard: StreamGuard,
         count: Int,
         from: Int = 0,
-        bytes: Int = frames *
-            frameBytes
+        bytes: Int = frames * frameBytes
     ): Verdict {
         var verdict: Verdict = Verdict.Pending
         for (i in from until from + count) verdict = guard.add(bytes, i * bufferUs)

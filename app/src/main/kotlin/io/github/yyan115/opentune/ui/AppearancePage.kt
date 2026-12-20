@@ -79,9 +79,7 @@ fun AppearancePage(
     run {
         val theme = themeFor(shown, systemDark)
         val name = stringResource(
-            if (shown ==
-                SYSTEM_THEME
-            ) {
+            if (shown == SYSTEM_THEME) {
                 R.string.theme_system
             } else {
                 theme.nameRes
@@ -95,13 +93,7 @@ fun AppearancePage(
                     pager,
                     Modifier.fillMaxSize().testTag("theme-pager"),
                     contentPadding = PaddingValues(
-                        horizontal = (
-                            (
-                                maxWidth -
-                                    width
-                                ) /
-                                2
-                            ).coerceAtLeast(0.dp)
+                        horizontal = ((maxWidth - width) / 2).coerceAtLeast(0.dp)
                     ),
                     pageSpacing = 12.dp,
                     verticalAlignment = Alignment.CenterVertically
@@ -114,8 +106,7 @@ fun AppearancePage(
                             ThemePreview(
                                 ids[page],
                                 systemDark,
-                                selected =
-                                    settings.theme == ids[page]
+                                selected = settings.theme == ids[page]
                             )
                         }
                     }
@@ -166,9 +157,7 @@ private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
     OpenTuneTheme(id) {
         val scheme = MaterialTheme.colorScheme
         Surface(
-            Modifier.fillMaxSize().clearAndSetSemantics {
-                contentDescription = name
-            },
+            Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = name },
             color = scheme.background,
             contentColor = scheme.onBackground,
             shape = RoundedCornerShape(22.dp),
@@ -205,9 +194,7 @@ private fun ThemePreview(id: String, systemDark: Boolean, selected: Boolean) {
                             duration = 186_000,
                             nextIndex = 1
                         ),
-                        remember {
-                            mutableStateOf(64_000L)
-                        },
+                        remember { mutableStateOf(64_000L) },
                         {},
                         {},
                         {}

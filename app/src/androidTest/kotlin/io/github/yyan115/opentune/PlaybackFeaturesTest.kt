@@ -49,20 +49,17 @@ class PlaybackFeaturesTest {
         val file = File(app.filesDir, "features-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        track =
-            Track(
-                "local:features-test",
-                "Night Walk",
-                "Playback test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 24-bit · 96 kHz",
-                replayGain = -6.0
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:features-test",
+            "Night Walk",
+            "Playback test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC · 24-bit · 96 kHz",
+            replayGain = -6.0
+        )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
     }
@@ -70,8 +67,7 @@ class PlaybackFeaturesTest {
     private fun startPlaying() {
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(25_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
     }
@@ -94,13 +90,11 @@ class PlaybackFeaturesTest {
         startPlaying()
         compose.runOnIdle { model.setSleepTimer(15) }
         compose.waitUntil(10_000) {
-            model.state.value.sleepEndsAt >
-                System.currentTimeMillis() + 14 * 60_000
+            model.state.value.sleepEndsAt > System.currentTimeMillis() + 14 * 60_000
         }
         compose.runOnIdle { model.setSleepTimer(0) }
         compose.waitUntil(10_000) {
-            model.state.value.sleepEndsAt == 0L &&
-                !model.state.value.sleepAtTrackEnd
+            model.state.value.sleepEndsAt == 0L && !model.state.value.sleepAtTrackEnd
         }
         compose.runOnIdle { model.setSleepTimer(0, endOfTrack = true) }
         compose.waitUntil(10_000) { model.state.value.sleepAtTrackEnd }
@@ -137,9 +131,7 @@ class PlaybackFeaturesTest {
                 it.copy(
                     equalizer = true,
                     equalizerLevels = List(info.bands) {
-                        if (it ==
-                            0
-                        ) {
+                        if (it == 0) {
                             info.maxLevel
                         } else {
                             0

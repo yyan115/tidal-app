@@ -10,14 +10,13 @@ class MixRowTest {
         """{"id":"$id","title":"$title","subTitle":"$subtitle","shortSubtitle":"Created by TIDAL",
         "mixType":"DAILY_MIX","images":{"MEDIUM":{"url":"https://resources.tidal.com/images/$id/640x640.jpg"}}}"""
 
-    private val page =
-        JSONObject(
-            """{"title":"For you","rows":[{"modules":[{"id":"m","type":"MIX_LIST","title":"Custom mixes",
+    private val page = JSONObject(
+        """{"title":"For you","rows":[{"modules":[{"id":"m","type":"MIX_LIST","title":"Custom mixes",
         "pagedList":{"dataApiPath":"pages/data/mixes","limit":6,"offset":0,"totalNumberOfItems":8,"items":[
         ${(1..6).joinToString(",") {
-                mix("mix$it", "My Mix $it", "Artist $it, Artist ${it + 10} and more")
-            }}]}}]}]}"""
-        )
+            mix("mix$it", "My Mix $it", "Artist $it, Artist ${it + 10} and more")
+        }}]}}]}]}"""
+    )
 
     @Test fun aMixShowsItsArtistsAndNotTheShortSubtitleThatEveryMixShares() {
         val row = PageCodec.parse(page).modules.single() as CarouselModule

@@ -55,17 +55,14 @@ class SavedTimeTest {
                     session = null
                 }
             }
-            val client =
-                TidalClient(
-                    {
-                        ClientIdentity("test-client", "test-secret")
-                    },
-                    sessions,
-                    OkHttpClient(),
-                    apiBase = server.url("/v1/").toString(),
-                    authBase = server.url("/oauth/").toString(),
-                    apiBaseV2 = server.url("/v2/").toString()
-                )
+            val client = TidalClient(
+                { ClientIdentity("test-client", "test-secret") },
+                sessions,
+                OkHttpClient(),
+                apiBase = server.url("/v1/").toString(),
+                authBase = server.url("/oauth/").toString(),
+                apiBaseV2 = server.url("/v2/").toString()
+            )
             val saved = kotlinx.coroutines.runBlocking { client.favorites() }.single()
             assertEquals(
                 java.time.Instant.parse("2026-11-19T07:05:30.375Z").toEpochMilli(),

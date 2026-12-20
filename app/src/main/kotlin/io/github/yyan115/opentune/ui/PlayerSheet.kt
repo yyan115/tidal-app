@@ -35,9 +35,7 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
 
     /** The finger moved by [delta] pixels, which is positive downward. */
     fun dragBy(delta: Float) {
-        if (height >
-            0f
-        ) {
+        if (height > 0f) {
             progress = (progress - delta / height).coerceIn(0f, 1f)
         }
     }
@@ -63,21 +61,14 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     private fun moveTo(to: Float, velocity: Float) {
         target = to
         animation?.cancel()
-        animation =
-            scope.launch {
-                animate(
-                    progress,
-                    to,
-                    velocity,
-                    spring(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.002f)
-                ) {
-                        value,
-                        _
-                    ->
-                    progress =
-                        value
-                }
-            }
+        animation = scope.launch {
+            animate(
+                progress,
+                to,
+                velocity,
+                spring(dampingRatio = 1f, stiffness = 420f, visibilityThreshold = 0.002f)
+            ) { value, _ -> progress = value }
+        }
     }
 
     /** Follows the open state of the app. Nothing moves when the player already goes there. */

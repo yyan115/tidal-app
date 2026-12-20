@@ -77,9 +77,7 @@ class TidalFaultsTest {
         val file = java.io.File(app.filesDir, "fault-$id.flac")
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open(
             "usb-dac-16-44.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         return Track(
             id,
             title,
@@ -178,8 +176,7 @@ class TidalFaultsTest {
         val line = line(Fault.LOAD_FAILED)
         assertTrue(line, line.startsWith("from localhost: ") && line.contains("Response code: 404"))
         val entry = app.debugLog.entries().last {
-            it.at >= since &&
-                it.text.startsWith(Fault.LOAD_FAILED.text)
+            it.at >= since && it.text.startsWith(Fault.LOAD_FAILED.text)
         }
         assertTrue("The line belongs to its song", entry.song?.id == "2200404")
     }
@@ -193,8 +190,7 @@ class TidalFaultsTest {
         val line = line(Fault.LYRICS_FAILED)
         assertTrue(line, line.contains("500"))
         val entry = app.debugLog.entries().last {
-            it.at >= since &&
-                it.text.startsWith(Fault.LYRICS_FAILED.text)
+            it.at >= since && it.text.startsWith(Fault.LYRICS_FAILED.text)
         }
         assertTrue("The line belongs to its song", entry.song?.id == song.id)
     }

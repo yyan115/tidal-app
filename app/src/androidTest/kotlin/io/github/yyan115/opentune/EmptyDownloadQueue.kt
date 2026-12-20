@@ -25,9 +25,7 @@ class EmptyDownloadQueue : ExternalResource() {
         WorkManager.getInstance(app).cancelUniqueWork(Downloads.WORK).result.get()
         // A job that was stopped in the middle of a song ends on its own thread.
         val end = System.currentTimeMillis() + 10_000
-        while (app.downloads.transfer.value != null &&
-            System.currentTimeMillis() < end
-        ) {
+        while (app.downloads.transfer.value != null && System.currentTimeMillis() < end) {
             Thread.sleep(20)
         }
     }

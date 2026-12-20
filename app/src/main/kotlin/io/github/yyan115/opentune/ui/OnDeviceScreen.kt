@@ -85,8 +85,7 @@ fun OnDeviceScreen(
         }
         val matching = source.filter {
             text.isBlank() || it.title.contains(text.trim(), true) ||
-                it.artist.contains(text.trim(), true) ||
-                it.album.contains(text.trim(), true)
+                it.artist.contains(text.trim(), true) || it.album.contains(text.trim(), true)
         }
         when (sort) {
             DeviceSort.Recent -> matching
@@ -100,9 +99,7 @@ fun OnDeviceScreen(
         R.string.device_filter_all,
         R.string.device_filter_downloads,
         R.string.device_filter_files
-    ).map {
-        stringResource(it)
-    }
+    ).map { stringResource(it) }
     val list = rememberLazyListState()
     val byId = remember(state.local) { state.local.associateBy(Track::id) }
 
@@ -157,9 +154,7 @@ fun OnDeviceScreen(
             }
             if (!state.signedIn) item { ConnectCard(onLogin) }
             // The queue of downloads has one entry in this list, the card. A tap opens the queue.
-            if (state.downloads.size >
-                0
-            ) {
+            if (state.downloads.size > 0) {
                 item(key = "download-card") {
                     DownloadCard(state.downloads, state.settings.downloadOnWifi, onOpenQueue)
                 }
@@ -209,9 +204,7 @@ fun OnDeviceScreen(
                                     )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (scan?.failed ==
-                                    true
-                                ) {
+                                color = if (scan?.failed == true) {
                                     MaterialTheme.colorScheme.error
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -220,8 +213,7 @@ fun OnDeviceScreen(
                         }
                         IconButton(
                             onClick = { vm.rescanDeviceFolder(folder.id) },
-                            enabled =
-                                scan?.running != true
+                            enabled = scan?.running != true
                         ) {
                             Icon(
                                 OpenTuneIcons.Refresh,
@@ -229,9 +221,7 @@ fun OnDeviceScreen(
                                 Modifier.size(20.dp)
                             )
                         }
-                        IconButton(onClick = {
-                            removing = folder
-                        }) {
+                        IconButton(onClick = { removing = folder }) {
                             Icon(
                                 OpenTuneIcons.RemoveCircleOutline,
                                 stringResource(R.string.device_folder_remove, folder.name),
@@ -252,9 +242,7 @@ fun OnDeviceScreen(
                         onAction = onNewPlaylist
                     )
                 }
-                items(state.localPlaylists, key = {
-                    "playlist:${it.id}"
-                }) { playlist ->
+                items(state.localPlaylists, key = { "playlist:${it.id}" }) { playlist ->
                     PlaylistListRow(deviceRelease(playlist)) { vm.open(deviceRelease(playlist)) }
                 }
             }
@@ -302,23 +290,17 @@ fun OnDeviceScreen(
                     ) {
                         OutlinedTextField(
                             text,
-                            {
-                                text = it
-                            },
+                            { text = it },
                             Modifier.weight(1f),
                             singleLine = true,
-                            placeholder = {
-                                Text(stringResource(R.string.library_filter))
-                            },
+                            placeholder = { Text(stringResource(R.string.library_filter)) },
                             leadingIcon = {
                                 Icon(OpenTuneIcons.Search, null, Modifier.size(18.dp))
                             },
                             shape = MaterialTheme.shapes.large,
                             trailingIcon = {
                                 if (text.isNotEmpty()) {
-                                    IconButton(onClick = {
-                                        text = ""
-                                    }) {
+                                    IconButton(onClick = { text = "" }) {
                                         Icon(
                                             OpenTuneIcons.Close,
                                             stringResource(R.string.library_filter_clear),
@@ -329,9 +311,7 @@ fun OnDeviceScreen(
                             }
                         )
                         Box {
-                            IconButton(onClick = {
-                                sortMenu = true
-                            }) {
+                            IconButton(onClick = { sortMenu = true }) {
                                 Icon(
                                     OpenTuneIcons.Sort,
                                     stringResource(
@@ -343,18 +323,13 @@ fun OnDeviceScreen(
                             DropdownMenu(sortMenu, { sortMenu = false }) {
                                 DeviceSort.entries.forEach { option ->
                                     DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(option.label))
-                                        },
+                                        text = { Text(stringResource(option.label)) },
                                         onClick = {
-                                            sort =
-                                                option
+                                            sort = option
                                             sortMenu = false
                                         },
                                         trailingIcon = {
-                                            if (sort ==
-                                                option
-                                            ) {
+                                            if (sort == option) {
                                                 Icon(
                                                     OpenTuneIcons.Check,
                                                     null,
@@ -377,9 +352,7 @@ fun OnDeviceScreen(
                     TrackRow(
                         track,
                         state.playback.track?.id == track.id,
-                        {
-                            vm.play(shown, shown.indexOf(track), sourceLabel)
-                        },
+                        { vm.play(shown, shown.indexOf(track), sourceLabel) },
                         { onMenu(track) }
                     )
                 }
@@ -398,16 +371,13 @@ fun OnDeviceScreen(
     }
     removing?.let { folder ->
         AppDialog(
-            onDismissRequest = {
-                removing = null
-            },
+            onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.device_folder_remove_title, folder.name)) },
             text = { Text(stringResource(R.string.device_folder_remove_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.removeDeviceFolder(folder.id)
-                    removing =
-                        null
+                    removing = null
                 }) { Text(stringResource(R.string.action_remove)) }
             },
             dismissButton = {

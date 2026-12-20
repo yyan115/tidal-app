@@ -78,15 +78,13 @@ class MixesRowTest {
             (
                 pages.state.value[PageRoute.ForYou.key]?.page?.modules
                     ?.singleOrNull() as? CarouselModule
-                )?.items?.size ==
-                count
+                )?.items?.size == count
         }
         val home = androidx.compose.ui.test.hasTestTag("home-list")
-        val row =
-            androidx.compose.ui.test.hasScrollToIndexAction() and
-                androidx.compose.ui.test.hasAnyChild(
-                    androidx.compose.ui.test.hasText("My Mix", substring = true)
-                )
+        val row = androidx.compose.ui.test.hasScrollToIndexAction() and
+            androidx.compose.ui.test.hasAnyChild(
+                androidx.compose.ui.test.hasText("My Mix", substring = true)
+            )
         screen.waitUntil(10_000) { screen.onAllNodes(home).fetchSemanticsNodes().isNotEmpty() }
         // The page arrives in the view model first, and the list of the screen gets its rows with the next frames.
         screen.waitUntil(10_000) {
@@ -115,8 +113,7 @@ class MixesRowTest {
             (
                 pages.state.value[PageRoute.ForYou.key]?.page?.modules
                     ?.singleOrNull() as? CarouselModule
-                )?.items?.size ==
-                8
+                )?.items?.size == 8
         }
         val row =
             pages.state.value[PageRoute.ForYou.key]!!.page!!.modules.single() as CarouselModule

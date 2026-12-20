@@ -10,9 +10,7 @@ import org.json.JSONObject
  */
 object ContractShapes {
     fun kinds(value: JSONObject): Map<String, Set<String>> =
-        mutableMapOf<String, MutableSet<String>>().also {
-            collect(value, "", it)
-        }
+        mutableMapOf<String, MutableSet<String>>().also { collect(value, "", it) }
 
     private fun collect(value: Any?, path: String, out: MutableMap<String, MutableSet<String>>) {
         when (value) {
@@ -50,8 +48,7 @@ object ContractShapes {
 
                 wanted.intersect(found).isEmpty() && wanted != setOf("null") &&
                     found != setOf("null") ->
-                    broken +=
-                        "$name: the field $path was $wanted and is now $found"
+                    broken += "$name: the field $path was $wanted and is now $found"
             }
         }
         return broken to after.keys.filter { it !in before }.map { "$name: new field $it" }

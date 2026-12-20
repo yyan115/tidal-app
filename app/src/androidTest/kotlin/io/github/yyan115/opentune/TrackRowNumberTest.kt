@@ -24,14 +24,13 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class TrackRowNumberTest {
     @get:Rule val compose = createComposeRule()
-    private val track =
-        Track(
-            "tidal:1",
-            "A Song With A Rather Long Title To Share The Row",
-            "Artist",
-            "Album",
-            durationMs = 200_000
-        )
+    private val track = Track(
+        "tidal:1",
+        "A Song With A Rather Long Title To Share The Row",
+        "Artist",
+        "Album",
+        durationMs = 200_000
+    )
 
     private fun check(index: Int, fontScale: Float) {
         compose.setContent {
@@ -54,11 +53,7 @@ class TrackRowNumberTest {
         assertTrue("$label has a layout", layouts.isNotEmpty())
         assertTrue(
             "$label is on one line and not cut off at scale $fontScale",
-            layouts.all {
-                it.lineCount ==
-                    1 &&
-                    it.getLineRight(0) <= it.size.width + 1f
-            }
+            layouts.all { it.lineCount == 1 && it.getLineRight(0) <= it.size.width + 1f }
         )
     }
 

@@ -46,9 +46,7 @@ class QueueSavingTest {
         val file = File(app.filesDir, "save-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        ).use { input -> file.outputStream().use(input::copyTo) }
         return Uri.fromFile(file).toString()
     }
 
@@ -63,8 +61,7 @@ class QueueSavingTest {
         val list = tracks(4, uri())
         compose.runOnIdle { model.play(list) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.queue.size == 4 &&
-                model.state.value.playback.playing
+            model.state.value.playback.queue.size == 4 && model.state.value.playback.playing
         }
         compose.runOnIdle {
             model.queue(list[0].copy(id = "local:save-extra", title = "Saved Extra"))

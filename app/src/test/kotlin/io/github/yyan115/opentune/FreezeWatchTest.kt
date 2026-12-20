@@ -63,11 +63,10 @@ class FreezeWatchTest {
     }
 
     @Test fun thePlaceIsTheTopOfTheStack() {
-        val stack =
-            arrayOf(
-                StackTraceElement("a.b.Screen", "draw", "Screen.kt", 12),
-                StackTraceElement("a.b.Looper", "loop", "Looper.kt", 3)
-            )
+        val stack = arrayOf(
+            StackTraceElement("a.b.Screen", "draw", "Screen.kt", 12),
+            StackTraceElement("a.b.Looper", "loop", "Looper.kt", 3)
+        )
         assertEquals("Screen.draw:12 < Looper.loop:3", FreezeWatch.place(stack))
         assertEquals("no stack", FreezeWatch.place(emptyArray()))
     }

@@ -29,14 +29,11 @@ class PageRulesTest {
         MixHeader("header", "", release.copy(type = ReleaseType.MIX), "Songs for you", "")
     private val artist =
         ArtistHeader("header", "", release.copy(type = ReleaseType.ARTIST), "", "", "")
-    private val album =
-        AlbumHeader(
-            "header", "",
-            release.copy(
-                type = ReleaseType.ALBUM
-            ),
-            "Artist", "7", "", "", 10, 0, emptyList(), "", "", false
-        )
+    private val album = AlbumHeader(
+        "header", "",
+        release.copy(type = ReleaseType.ALBUM),
+        "Artist", "7", "", "", 10, 0, emptyList(), "", "", false
+    )
     private fun list(
         count: Int,
         title: String = "",
@@ -48,14 +45,7 @@ class PageRulesTest {
     private fun page(vararg modules: PageModule) = PageData("p", "Page", modules.toList())
 
     @Test fun aMixPageShowsEverySong() {
-        for (count in listOf(
-            0,
-            1,
-            5,
-            6,
-            50,
-            100
-        )) {
+        for (count in listOf(0, 1, 5, 6, 50, 100)) {
             assertTrue("$count songs", page(mix, list(count)).showsEverySong())
         }
     }

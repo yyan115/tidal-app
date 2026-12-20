@@ -14,9 +14,8 @@ class SourceTextTest {
     }
 
     @Test fun commentsAreRemovedAndStringsAreKept() {
-        val text =
-            "val a = 1 // note\nval url = \"https://example.org\" /* more\n" +
-                "lines */ val b = '/'\n"
+        val text = "val a = 1 // note\nval url = \"https://example.org\" /* more\n" +
+            "lines */ val b = '/'\n"
         val code = SourceText.code(text)
         assertFalse(code.contains("note"))
         assertFalse(code.contains("more"))

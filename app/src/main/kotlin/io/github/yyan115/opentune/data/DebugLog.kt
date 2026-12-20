@@ -29,10 +29,7 @@ class DebugLog(
 
     // One thread writes, so that a screen or the player never waits for the storage.
     private val writer = Executors.newSingleThreadExecutor {
-        Thread(it, "debug-log").apply {
-            isDaemon =
-                true
-        }
+        Thread(it, "debug-log").apply { isDaemon = true }
     }
     private var size = -1L
     private var lost = 0
@@ -61,9 +58,7 @@ class DebugLog(
      */
     private fun keep(entry: Entry) {
         try {
-            if (lost >
-                0
-            ) {
+            if (lost > 0) {
                 write(entry(Category.APP, "$lost log lines lost: $lostCause", null))
                 lost = 0
             }
@@ -84,13 +79,9 @@ class DebugLog(
     fun crash(error: Throwable) {
         try {
             writer.submit(
-                Callable {
-                    keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null))
-                }
+                Callable { keep(entry(Category.ERROR, faultText(Fault.CRASH, null, error), null)) }
             ).get()
-        } catch (
-            interrupted: InterruptedException
-        ) {
+        } catch (interrupted: InterruptedException) {
             //noinspection SilentCatch: the app ends right after this, and the interrupt is passed on
             Thread.currentThread().interrupt()
         } catch (failed: java.util.concurrent.ExecutionException) {
@@ -105,9 +96,7 @@ class DebugLog(
         category,
         now(),
         flat(LogCleaner.clean(flat(text))),
-        song?.let {
-            Song(flat(it.id), flat(it.name))
-        }
+        song?.let { Song(flat(it.id), flat(it.name)) }
     )
 
     private fun flat(text: String) = text.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
@@ -117,15 +106,13 @@ class DebugLog(
     private fun write(entry: Entry) {
         file.parentFile?.mkdirs()
         if (size < 0) size = if (file.exists()) file.length() else 0
-        val line =
-            listOfNotNull(
-                entry.category.name,
-                entry.at.toString(),
-                entry.text,
-                entry.song?.id,
-                entry.song?.name
-            ).joinToString("\t") +
-                "\n"
+        val line = listOfNotNull(
+            entry.category.name,
+            entry.at.toString(),
+            entry.text,
+            entry.song?.id,
+            entry.song?.name
+        ).joinToString("\t") + "\n"
         file.appendText(line)
         size += line.toByteArray().size
         // The file is cut back in steps, not at every line.
@@ -157,9 +144,7 @@ class DebugLog(
 
         fun faultText(fault: Fault, detail: String?, cause: Throwable?): String = listOfNotNull(
             fault.text,
-            detail?.takeIf {
-                it.isNotBlank()
-            },
+            detail?.takeIf { it.isNotBlank() },
             cause?.let(::describe)
         ).joinToString(": ")
 
@@ -171,14 +156,12 @@ class DebugLog(
             val chain = generateSequence(error) { it.cause }.take(4).toList()
             // The status of an answer of a service is the fact that the message of the exception, which is written for the listener, leaves out.
             val causes = chain.joinToString(" > ") { cause ->
-                cause.javaClass.name +
-                    (
-                        (cause as? io.github.yyan115.opentune.core.ServiceException)?.let {
-                            " HTTP ${it.status}"
-                        }
-                            ?: ""
-                        ) +
-                    (cause.message?.let { " ($it)" } ?: "")
+                cause.javaClass.name + (
+                    (cause as? io.github.yyan115.opentune.core.ServiceException)?.let {
+                        " HTTP ${it.status}"
+                    }
+                        ?: ""
+                    ) + (cause.message?.let { " ($it)" } ?: "")
             }
             val frames = chain.last().stackTrace.take(6).joinToString(" ") {
                 "at ${it.className}.${it.methodName}:${it.lineNumber}"

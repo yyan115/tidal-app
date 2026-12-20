@@ -20,11 +20,7 @@ class TestDocumentsProvider : DocumentsProvider() {
     private val base get() = File(context!!.filesDir, "documents-test")
 
     private fun fileOf(id: String): File {
-        if (File(
-                base,
-                ".offline"
-            ).exists()
-        ) {
+        if (File(base, ".offline").exists()) {
             throw FileNotFoundException("The storage is not available")
         }
         val file = File(base, id.removePrefix(ROOT).trimStart('/'))
@@ -52,18 +48,13 @@ class TestDocumentsProvider : DocumentsProvider() {
     private fun MatrixCursor.add(file: File) {
         newRow().add(Document.COLUMN_DOCUMENT_ID, idOf(file)).add(
             Document.COLUMN_DISPLAY_NAME,
-            if (file ==
-                base
-            ) {
+            if (file == base) {
                 "Test library"
             } else {
                 file.name
             }
         )
-            .add(
-                Document.COLUMN_MIME_TYPE,
-                mimeOf(file)
-            ).add(
+            .add(Document.COLUMN_MIME_TYPE, mimeOf(file)).add(
                 Document.COLUMN_FLAGS,
                 flagsOf(file)
             ).add(
@@ -76,10 +67,7 @@ class TestDocumentsProvider : DocumentsProvider() {
 
     override fun queryRoots(projection: Array<out String>?): Cursor =
         MatrixCursor(projection ?: arrayOf(Root.COLUMN_ROOT_ID)).apply {
-            newRow().add(
-                Root.COLUMN_ROOT_ID,
-                ROOT
-            ).add(
+            newRow().add(Root.COLUMN_ROOT_ID, ROOT).add(
                 Root.COLUMN_DOCUMENT_ID,
                 ROOT
             ).add(Root.COLUMN_TITLE, "Test library").add(Root.COLUMN_FLAGS, 0)
@@ -113,14 +101,11 @@ class TestDocumentsProvider : DocumentsProvider() {
         var number = 1
         // A name that is taken gets a number, as on a device.
         while (file.exists()) {
-            file =
-                File(
-                    parent,
-                    displayName.substringBeforeLast('.') + " (${number++})" +
-                        displayName.substringAfterLast('.', "").let {
-                            if (it.isEmpty()) "" else ".$it"
-                        }
-                )
+            file = File(
+                parent,
+                displayName.substringBeforeLast('.') + " (${number++})" +
+                    displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            )
         }
         if (mimeType == Document.MIME_TYPE_DIR) file.mkdirs() else file.createNewFile()
         return idOf(file)
@@ -135,14 +120,13 @@ class TestDocumentsProvider : DocumentsProvider() {
 
     companion object {
         const val ROOT = "root"
-        private val DEFAULT_COLUMNS =
-            arrayOf(
-                Document.COLUMN_DOCUMENT_ID,
-                Document.COLUMN_DISPLAY_NAME,
-                Document.COLUMN_MIME_TYPE,
-                Document.COLUMN_FLAGS,
-                Document.COLUMN_SIZE,
-                Document.COLUMN_LAST_MODIFIED
-            )
+        private val DEFAULT_COLUMNS = arrayOf(
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_FLAGS,
+            Document.COLUMN_SIZE,
+            Document.COLUMN_LAST_MODIFIED
+        )
     }
 }

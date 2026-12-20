@@ -160,28 +160,24 @@ data class AppState(
 @UnstableApi
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val app = application as OpenTuneApp
-    private val ui =
-        MutableStateFlow(
-            AppState(
-                signedIn = app.tidal.signedIn,
-                settings = app.settings.state.value,
-                pkceLogin = app.sessions.pendingPkce(),
-                recentSearches = application.getSharedPreferences(
-                    "search",
-                    Application.MODE_PRIVATE
-                ).getString("recent", null)
-                    ?.let {
-                        app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "recent searches") {
-                            org.json.JSONArray(it).let { array ->
-                                (
-                                    0 until
-                                        array.length()
-                                    ).map(array::getString)
-                            }
+    private val ui = MutableStateFlow(
+        AppState(
+            signedIn = app.tidal.signedIn,
+            settings = app.settings.state.value,
+            pkceLogin = app.sessions.pendingPkce(),
+            recentSearches = application.getSharedPreferences(
+                "search",
+                Application.MODE_PRIVATE
+            ).getString("recent", null)
+                ?.let {
+                    app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "recent searches") {
+                        org.json.JSONArray(it).let { array ->
+                            (0 until array.length()).map(array::getString)
                         }
-                    }.orEmpty()
-            )
+                    }
+                }.orEmpty()
         )
+    )
     val state = ui.asStateFlow()
     private val clock = MutableStateFlow(0L)
 
@@ -250,9 +246,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     override fun onEvents(player: Player, events: Player.Events) {
                         // The queue is read again only when it changed. A change of position or of the play state leaves it as it is.
                         updatePlayback(
-                            rebuildQueue =
-                                events.contains(Player.EVENT_TIMELINE_CHANGED) ||
-                                    ui.value.playback.queue.size != player.mediaItemCount
+                            rebuildQueue = events.contains(Player.EVENT_TIMELINE_CHANGED) ||
+                                ui.value.playback.queue.size != player.mediaItemCount
                         )
                         if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) &&
                             player.playbackState == Player.STATE_ENDED
@@ -262,12 +257,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     override fun onPlayerError(error: PlaybackException) {
                         val cause = generateSequence<Throwable>(error) { it.cause }.last()
-                        val unreadable =
-                            ui.value.playback.track?.isFile == true &&
-                                generateSequence<Throwable>(error) { it.cause }.any {
-                                    it is java.io.FileNotFoundException ||
-                                        it is SecurityException
-                                }
+                        val unreadable = ui.value.playback.track?.isFile == true &&
+                            generateSequence<Throwable>(error) { it.cause }.any {
+                                it is java.io.FileNotFoundException || it is SecurityException
+                            }
                         val noConnection = !unreadable && PlaybackFailures.isNoConnection(error)
                         ui.update {
                             it.copy(
@@ -310,10 +303,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             playback = it.playback.copy(
                                 quality = qualityOf(it.playback.track, it.local),
-                                duration =
-                                    player.duration.takeIf { d -> d > 0 }
-                                        ?: it.playback.track?.durationMs
-                                        ?: 0
+                                duration = player.duration.takeIf { d -> d > 0 }
+                                    ?: it.playback.track?.durationMs
+                                    ?: 0
                             )
                         )
                     }
@@ -329,8 +321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // A download whose file the listener removed is a stream again. Downloads that an earlier version kept as segments move into the download folder.
         viewModelScope.launch(Dispatchers.IO) {
             app.library.localTracks().filter {
-                it.isDownload &&
-                    it.localUri?.startsWith("opentune-offline:") == false
+                it.isDownload && it.localUri?.startsWith("opentune-offline:") == false
             }
                 .filter {
                     !app.downloadFiles.readable(Uri.parse(it.localUri.orEmpty()))
@@ -360,9 +351,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     viewModelScope.launch {
                         app.updates.newer(
                             io.github.yyan115.opentune.BuildConfig.VERSION_NAME
-                        )?.let { found ->
-                            ui.update { it.copy(update = found) }
-                        }
+                        )?.let { found -> ui.update { it.copy(update = found) } }
                     }
                 }
             }
@@ -371,9 +360,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // The queue can change faster than it is read. Only the newest change is read then, and always the same few rows.
             combine(
                 app.downloads.list.changes,
-                ui.map {
-                    it.playback.track?.id
-                }.distinctUntilChanged()
+                ui.map { it.playback.track?.id }.distinctUntilChanged()
             ) { revision, playing ->
                 revision to
                     playing
@@ -405,16 +392,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             combine(
                 query.debounce(350).distinctUntilChanged(),
-                app.settings.state.map {
-                    it.offline
-                }.distinctUntilChanged(),
-                ui.map {
-                    it.signedIn
-                }.distinctUntilChanged(),
+                app.settings.state.map { it.offline }.distinctUntilChanged(),
+                ui.map { it.signedIn }.distinctUntilChanged(),
                 searchRetry
-            ) { text, offline, signedIn, _ ->
-                Triple(text, offline, signedIn)
-            }
+            ) { text, offline, signedIn, _ -> Triple(text, offline, signedIn) }
                 .collectLatest { (text, offline, signedIn) ->
                     ui.update { it.copy(searchQuery = text, searchError = null) }
                     if (text.isBlank() || !signedIn || offline) {
@@ -424,9 +405,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         try {
                             val result = app.tidal.search(text)
                             ui.update { it.copy(search = result, searching = false) }
-                        } catch (
-                            error: Exception
-                        ) {
+                        } catch (error: Exception) {
                             logged(error, Fault.SEARCH_FAILED)
                             ui.update {
                                 it.copy(searching = false, searchError = userMessage(error))
@@ -437,8 +416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         try {
             connectivity.registerDefaultNetworkCallback(networkCallback)
-            networkCallbackRegistered =
-                true
+            networkCallbackRegistered = true
         } catch (error: SecurityException) {
             // Local playback also works with network access disabled.
             app.debugLog.add(
@@ -463,21 +441,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.library.cache(account, "playlists")
             )
         }
-        val cachedRoot =
-            withContext(Dispatchers.IO) {
-                app.library.cache(account, "folder:${TidalClient.ROOT_FOLDER}")
-            }
+        val cachedRoot = withContext(Dispatchers.IO) {
+            app.library.cache(account, "folder:${TidalClient.ROOT_FOLDER}")
+        }
         cachedRoot?.let { value ->
             app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folders") {
                 JsonCodec.decodeReleases(value)
             }
         }?.let { list ->
-            ui.update {
-                it.copy(
-                    folders =
-                        it.folders + (TidalClient.ROOT_FOLDER to list)
-                )
-            }
+            ui.update { it.copy(folders = it.folders + (TidalClient.ROOT_FOLDER to list)) }
         }
         val cachedArtists = withContext(Dispatchers.IO) { app.library.cache(account, "artists") }
         cachedArtists?.let { value ->
@@ -486,12 +458,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }?.let { list -> ui.update { it.copy(artists = list) } }
         if (account != app.tidal.accountId) return
-        cloudFavorites =
-            cached.first?.let {
-                app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "favorites") {
-                    JsonCodec.decodeTracks(it)
-                }
-            }.orEmpty()
+        cloudFavorites = cached.first?.let {
+            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "favorites") {
+                JsonCodec.decodeTracks(it)
+            }
+        }.orEmpty()
         val albums = cached.second?.let { value ->
             app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "albums") {
                 JsonCodec.decodeReleases(value)
@@ -600,8 +571,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         syncJob?.cancel()
         detailJob?.cancel()
         app.tidal.signOut()
-        cloudFavorites =
-            emptyList()
+        cloudFavorites = emptyList()
         // The offline switch belongs to the account, so it cannot stay on once the account is gone.
         app.settings.update { it.copy(offline = false) }
         ui.update {
@@ -633,9 +603,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val now = try {
                 app.tidal.probeLibrary(setOf(list))
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.LIBRARY_SYNC_FAILED, "change check of $list")
                 return@launch
             }
@@ -654,9 +622,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val now = try {
                 app.tidal.probeLibrary()
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.LIBRARY_SYNC_FAILED, "change check")
                 return@launch
             }
@@ -686,15 +652,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 favoriteSyncLock.withLock {
                     drainFavorites(account)
                     // The probe is taken after the changes of the listener were sent and before the library is loaded, so that a change during the load shows at the next look.
-                    before =
-                        try {
-                            app.tidal.probeLibrary()
-                        } catch (
-                            error: Exception
-                        ) {
-                            logged(error, Fault.LIBRARY_SYNC_FAILED, "change check before a sync")
-                            null
-                        }
+                    before = try {
+                        app.tidal.probeLibrary()
+                    } catch (error: Exception) {
+                        logged(error, Fault.LIBRARY_SYNC_FAILED, "change check before a sync")
+                        null
+                    }
                     cloudFavorites = app.tidal.allFavorites()
                     withContext(Dispatchers.IO) {
                         app.library.cache(
@@ -772,15 +735,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (link.type) {
                 TidalLink.Type.TRACK -> {
                     val track = app.tidal.track(link.id)
-                    val album =
-                        Release(
-                            track.albumId,
-                            track.album,
-                            track.artist,
-                            track.artwork,
-                            type = ReleaseType.ALBUM,
-                            artistId = track.artistId
-                        )
+                    val album = Release(
+                        track.albumId,
+                        track.album,
+                        track.artist,
+                        track.artwork,
+                        type = ReleaseType.ALBUM,
+                        artistId = track.artistId
+                    )
                     val songs = if (album.id.isBlank()) emptyList() else app.tidal.allTracks(album)
                     awaitPlayer()
                     if (album.id.isNotBlank()) {
@@ -788,9 +750,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         open(album)
                     }
                     val index = songs.indexOfFirst { it.id == track.id }
-                    if (index >=
-                        0
-                    ) {
+                    if (index >= 0) {
                         play(songs, index, album.title)
                     } else {
                         play(listOf(track), 0, track.title)
@@ -829,9 +789,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             ReleaseType.VIDEO -> ui.update { it.copy(video = release) }
 
-            ReleaseType.ALBUM -> if (app.tidal.signedIn &&
-                !ui.value.settings.offline
-            ) {
+            ReleaseType.ALBUM -> if (app.tidal.signedIn && !ui.value.settings.offline) {
                 pushRoute(PageRoute.album(release.id, release.title))
             } else {
                 openDetail(release)
@@ -847,9 +805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(video = null) }
     }
     private fun pushRoute(route: PageRoute) = ui.update { state ->
-        if (state.routes.lastOrNull()?.key ==
-            route.key
-        ) {
+        if (state.routes.lastOrNull()?.key == route.key) {
             state
         } else {
             state.copy(routes = state.routes + route, error = null)
@@ -883,16 +839,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             app.debugLog.readOrNull(
                                 Fault.CACHE_UNREADABLE,
                                 "${release.type.name.lowercase()} songs"
-                            ) {
-                                JsonCodec.decodeTracks(it)
-                            }
+                            ) { JsonCodec.decodeTracks(it) }
                         }
                         val saved = app.library.localTracks()
                         val byId = saved.associateBy(Track::id)
                         cached?.mapNotNull { byId[it.id] }
                             ?: saved.filter {
-                                release.type == ReleaseType.ALBUM &&
-                                    it.albumId == release.id
+                                release.type == ReleaseType.ALBUM && it.albumId == release.id
                             }
                     }
 
@@ -911,9 +864,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val albums = app.tidal.artistAlbums(release.id)
                     ui.update { it.copy(detailAlbums = albums) }
                 }
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.DETAIL_LOAD_FAILED, release.type.name.lowercase())
                 ui.update { it.copy(detailLoading = false, error = userMessage(error)) }
             }
@@ -948,39 +899,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tracks = AiContent.playable(list, aiAllowed)
         preferences.edit().putString("source", source).apply()
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
-        val player =
-            controller
-                ?: run {
-                    app.debugLog.add(Category.QUEUE, "play request dropped: player not connected")
-                    notify(app.getString(R.string.notify_service_starting))
-                    return
-                }
+        val player = controller
+            ?: run {
+                app.debugLog.add(Category.QUEUE, "play request dropped: player not connected")
+                notify(app.getString(R.string.notify_service_starting))
+                return
+            }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
         app.debugLog.add(
             Category.QUEUE,
-            "new queue: ${tracks.size} songs" +
-                (
-                    if (tracks.size <
-                        list.size
-                    ) {
-                        ", ${list.size - tracks.size} AI songs left out"
-                    } else {
-                        ""
-                    }
-                    ) +
-                ", starting with this song",
+            "new queue: ${tracks.size} songs" + (
+                if (tracks.size < list.size) {
+                    ", ${list.size - tracks.size} AI songs left out"
+                } else {
+                    ""
+                }
+                ) + ", starting with this song",
             DebugLog.song(list[start])
         )
-        if (shuffle != null &&
-            player.shuffleModeEnabled != shuffle
-        ) {
+        if (shuffle != null && player.shuffleModeEnabled != shuffle) {
             player.shuffleModeEnabled = shuffle
         }
         val shuffled = shuffle ?: player.shuffleModeEnabled
         // With shuffle on, the chosen track plays first and every other track is still to come, so that all of them take part.
         val queue = if (shuffled) {
-            listOf(tracks[start]) +
-                tracks.filterIndexed { position, _ -> position != start }
+            listOf(tracks[start]) + tracks.filterIndexed { position, _ -> position != start }
         } else {
             tracks
         }
@@ -997,9 +940,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun reshuffleOnceApplied(player: Player, size: Int, firstId: String) {
         val listener = object : Player.Listener {
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                if (player.mediaItemCount != size ||
-                    player.getMediaItemAt(0).mediaId != firstId
-                ) {
+                if (player.mediaItemCount != size || player.getMediaItemAt(0).mediaId != firstId) {
                     return
                 }
                 player.removeListener(this)
@@ -1022,9 +963,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 player.pause()
             } else {
                 if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
-                if (player.playerError != null ||
-                    player.playbackState == Player.STATE_IDLE
-                ) {
+                if (player.playerError != null || player.playbackState == Player.STATE_IDLE) {
                     player.prepare()
                 }
                 player.play()
@@ -1059,9 +998,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun previous() {
         controller?.let {
-            if (it.currentPosition >
-                3000
-            ) {
+            if (it.currentPosition > 3000) {
                 it.seekTo(0)
             } else {
                 it.seekToPreviousMediaItem()
@@ -1104,9 +1041,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun moveQueue(from: Int, to: Int) {
         controller?.let {
-            if (to in
-                0 until it.mediaItemCount
-            ) {
+            if (to in 0 until it.mediaItemCount) {
                 it.moveMediaItem(from, to)
             }
         }
@@ -1156,9 +1091,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!track.isFile && app.tidal.signedIn && !ui.value.settings.offline) {
             try {
                 favoriteSyncLock.withLock { drainFavorites(account) }
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.TIDAL_ACTION_FAILED, "favorite not sent", DebugLog.song(track))
                 notify(app.getString(R.string.notify_saved_local_failed, userMessage(error)))
             }
@@ -1174,31 +1107,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var refused = 0
             FavoriteSync.upload(
                 changes,
-                active = {
-                    account == app.tidal.accountId &&
-                        !ui.value.settings.offline
-                },
+                active = { account == app.tidal.accountId && !ui.value.settings.offline },
                 send = { id, favorite -> app.tidal.setFavorite(id, favorite) },
                 sent = { id, favorite ->
-                    val track =
-                        withContext(Dispatchers.IO) {
-                            app.library.favoriteSynced(account, id, favorite)
-                            app.library.get(id)
+                    val track = withContext(Dispatchers.IO) {
+                        app.library.favoriteSynced(account, id, favorite)
+                        app.library.get(id)
+                    }
+                    if (account == app.tidal.accountId) {
+                        cloudFavorites = if (favorite && track != null) {
+                            (listOf(track) + cloudFavorites).distinctBy(Track::id)
+                        } else {
+                            cloudFavorites.filterNot { it.id == id }
                         }
-                    if (account ==
-                        app.tidal.accountId
-                    ) {
-                        cloudFavorites =
-                            if (favorite &&
-                                track != null
-                            ) {
-                                (listOf(track) + cloudFavorites).distinctBy(Track::id)
-                            } else {
-                                cloudFavorites.filterNot {
-                                    it.id ==
-                                        id
-                                }
-                            }
                     }
                 },
                 rejected = { id, favorite, answer ->
@@ -1221,9 +1142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
             if (account != app.tidal.accountId || ui.value.settings.offline) return
-            if (refused >
-                0
-            ) {
+            if (refused > 0) {
                 notify(
                     app.resources.getQuantityString(
                         R.plurals.notify_favorites_refused,
@@ -1262,9 +1181,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
                 useDownloadFolder(tree, announce)
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.DOWNLOAD_FOLDER_UNUSABLE, "folder not taken")
                 notify(app.getString(R.string.notify_download_folder_unusable))
             }
@@ -1283,9 +1200,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addDeviceFolder(tree: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
             app.folders.add(tree)
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.FOLDER_SCAN_FAILED, "folder not added")
             notify(app.getString(R.string.notify_folder_failed))
         }
@@ -1293,10 +1208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeDeviceFolder(id: String) =
         viewModelScope.launch(Dispatchers.IO) { app.folders.remove(id) }
     fun rescanDeviceFolder(id: String) = viewModelScope.launch(Dispatchers.IO) {
-        app.library.folders().firstOrNull {
-            it.id ==
-                id
-        }?.let(app.folders::rescan)
+        app.library.folders().firstOrNull { it.id == id }?.let(app.folders::rescan)
     }
 
     fun import(uris: List<Uri>) = viewModelScope.launch {
@@ -1310,22 +1222,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 // A file that a download became comes back as the downloaded track, which has the id of the TIDAL song and not the id of a file.
                 if (app.importer.import(uri, direct = true).isFile) imported++ else alreadyThere++
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.IMPORT_FAILED, "file added by hand")
                 notify(app.getString(R.string.notify_import_failed))
             }
         }
-        if (imported >
-            0
-        ) {
+        if (imported > 0) {
             notify(
-                app.resources.getQuantityString(
-                    R.plurals.notify_files_added,
-                    imported,
-                    imported
-                )
+                app.resources.getQuantityString(R.plurals.notify_files_added, imported, imported)
             )
         } else if (alreadyThere > 0) {
             notify(app.getString(R.string.notify_already_local))
@@ -1381,9 +1285,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun notifyQueued() = notify(
         app.getString(
-            if (ui.value.settings.downloadOnWifi &&
-                !app.sources.wifi()
-            ) {
+            if (ui.value.settings.downloadOnWifi && !app.sources.wifi()) {
                 R.string.notify_download_queued_wifi
             } else {
                 R.string.notify_download_queued
@@ -1414,8 +1316,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             controller?.let { player ->
                 if (track.isFile) {
                     (player.mediaItemCount - 1 downTo 0).filter {
-                        player.getMediaItemAt(it).mediaId ==
-                            track.id
+                        player.getMediaItemAt(it).mediaId == track.id
                     }.forEach(player::removeMediaItem)
                 } else if (player.currentMediaItem?.mediaId == track.id) {
                     player.stop()
@@ -1423,16 +1324,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             withContext(Dispatchers.IO) {
                 app.downloads.cancel(track.id)
-                if (track.localUri?.startsWith("opentune-offline:") ==
-                    true
-                ) {
+                if (track.localUri?.startsWith("opentune-offline:") == true) {
                     app.sources.removeOffline(track.id)
                 }
                 // The file of a download lies in the download folder. A file that Android does not let the app
                 // remove stays, and the track leaves the library.
-                else if (track.isDownload &&
-                    track.localUri != null
-                ) {
+                else if (track.isDownload && track.localUri != null) {
                     app.downloadFiles.delete(Uri.parse(track.localUri))
                 }
                 app.library.removeLocal(track.id)
@@ -1494,8 +1391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadLyrics() {
         val track = ui.value.playback.track ?: return
         val current = ui.value
-        if (current.lyricsTrackId == track.id &&
-            current.lyricsStatus in
+        if (current.lyricsTrackId == track.id && current.lyricsStatus in
             setOf(LyricsStatus.Ready, LyricsStatus.None, LyricsStatus.Loading)
         ) {
             return
@@ -1523,13 +1419,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
             }
-            val knownMissing = track.id in missingLyrics ||
-                (
-                    cached == "" &&
-                        withContext(Dispatchers.IO) {
-                            app.library.cacheAge("shared", "lyrics:${track.id}")
-                        } < MISSING_LYRICS_MS
-                    )
+            val knownMissing = track.id in missingLyrics || (
+                cached == "" && withContext(Dispatchers.IO) {
+                    app.library.cacheAge("shared", "lyrics:${track.id}")
+                } < MISSING_LYRICS_MS
+                )
             if (knownMissing) {
                 ui.update { it.copy(lyricsStatus = LyricsStatus.None) }
                 return@launch
@@ -1552,9 +1446,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.update {
                     it.copy(
                         lyrics = lyrics,
-                        lyricsStatus = if (lyrics ==
-                            null
-                        ) {
+                        lyricsStatus = if (lyrics == null) {
                             LyricsStatus.None
                         } else {
                             LyricsStatus.Ready
@@ -1573,18 +1465,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val text = query.trim()
         if (text.isEmpty()) return@launch
         val local = withContext(Dispatchers.IO) {
-            (
-                app.library.localTracks() +
-                    app.library.favorites() +
-                    app.library.recent()
-                ).filter {
+            (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
                 it.title.contains(text, true) || it.artist.contains(text, true) ||
                     it.album.contains(text, true)
             }
         }
-        val remote = if (app.tidal.signedIn &&
-            !ui.value.settings.offline
-        ) {
+        val remote = if (app.tidal.signedIn && !ui.value.settings.offline) {
             runCatching { app.tidal.search(text).tracks }.getOrElse {
                 if (it is CancellationException) throw it
                 app.debugLog.fault(Fault.SEARCH_FAILED, "voice request", it)
@@ -1617,9 +1503,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settings {
             it.copy(
                 scrobble = enabled,
-                scrobbleServer = server.trim().ifBlank {
-                    "https://api.listenbrainz.org"
-                }
+                scrobbleServer = server.trim().ifBlank { "https://api.listenbrainz.org" }
             )
         }
         if (enabled) viewModelScope.launch { app.scrobbler.flush() }
@@ -1634,14 +1518,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
             ?: app.getString(R.string.error_scrobble_token_rejected)
-    } catch (
-        error: ServiceException
-    ) {
+    } catch (error: ServiceException) {
         app.debugLog.fault(Fault.SCROBBLE_FAILED, "login check", error)
         app.problemText(error)
-    } catch (
-        error: java.io.IOException
-    ) {
+    } catch (error: java.io.IOException) {
         app.debugLog.fault(Fault.SCROBBLE_FAILED, "login check", error)
         app.getString(R.string.scrobble_unreachable)
     }
@@ -1689,9 +1569,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.write(text.toByteArray())
             }
             notify(app.getString(R.string.notify_backup_saved))
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.BACKUP_FAILED)
             notify(app.getString(R.string.notify_backup_failed))
         }
@@ -1794,9 +1672,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     },
                     "autoplay"
                 )
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 app.debugLog.fault(Fault.AUTOPLAY_FAILED, null, error)
                 return@launch
@@ -1820,9 +1696,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The ids of the tracks that played within the window of the avoid repeats setting. Empty when the setting is off. */
     private suspend fun recentlyPlayed(): Set<String> {
         val minutes = ui.value.settings.avoidRepeatMinutes
-        return if (minutes <=
-            0
-        ) {
+        return if (minutes <= 0) {
             emptySet()
         } else {
             withContext(Dispatchers.IO) {
@@ -1836,26 +1710,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val kept = RepeatPolicy.dropRecent(tracks, Track::id, recentlyPlayed())
         app.debugLog.add(
             Category.QUEUE,
-            "$source: ${kept.size} songs" +
-                if (kept.size <
-                    tracks.size
-                ) {
-                    ", ${tracks.size - kept.size} played lately left out"
-                } else {
-                    ""
-                }
+            "$source: ${kept.size} songs" + if (kept.size < tracks.size) {
+                ", ${tracks.size - kept.size} played lately left out"
+            } else {
+                ""
+            }
         )
         return kept
     }
 
     fun playTrackRadio(track: Track) = accountAction {
-        val radio =
-            fresh(
-                playable(app.tidal.trackRadio(track.id)).filterNot {
-                    it.id == track.id
-                },
-                "track radio"
-            )
+        val radio = fresh(
+            playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id },
+            "track radio"
+        )
         if (radio.isEmpty()) {
             notify(app.getString(R.string.notify_no_radio_track))
         } else {
@@ -1869,9 +1737,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playArtistTopTracks(artistId: String, shuffle: Boolean = false) = accountAction {
         val tracks = playable(app.tidal.artistTopTracks(artistId))
         if (tracks.isEmpty()) {
-            notify(
-                app.getString(R.string.notify_artist_empty)
-            )
+            notify(app.getString(R.string.notify_artist_empty))
         } else {
             playTracks(tracks, shuffle)
         }
@@ -1879,9 +1745,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playMix(mixId: String, shuffle: Boolean = false) = accountAction {
         val tracks = playable(app.tidal.mixTracks(mixId))
         if (tracks.isEmpty()) {
-            notify(
-                app.getString(R.string.notify_mix_empty)
-            )
+            notify(app.getString(R.string.notify_mix_empty))
         } else {
             playTracks(tracks, shuffle)
         }
@@ -1908,9 +1772,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
         if (ui.value.folders[id] == null) {
-            withContext(Dispatchers.IO) {
-                app.library.cache(account, "folder:$id")
-            }?.let {
+            withContext(Dispatchers.IO) { app.library.cache(account, "folder:$id") }?.let {
                 app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folder") {
                     JsonCodec.decodeReleases(it)
                 }
@@ -1972,8 +1834,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val next = if (following) {
             ui.value.artists.filterNot { it.id == artist.id }
         } else {
-            listOf(artist) +
-                ui.value.artists
+            listOf(artist) + ui.value.artists
         }
         ui.update { it.copy(artists = next) }
         withContext(Dispatchers.IO) {
@@ -2002,10 +1863,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val queue = ui.value.playback.queue
             if (title.isBlank() || queue.isEmpty()) return@launch
             try {
-                val onAccount =
-                    home == PlaylistHome.Account && app.tidal.signedIn &&
-                        !ui.value.settings.offline &&
-                        queue.none(Track::isFile)
+                val onAccount = home == PlaylistHome.Account && app.tidal.signedIn &&
+                    !ui.value.settings.offline && queue.none(Track::isFile)
                 val name = if (onAccount) {
                     val playlist = app.tidal.createPlaylist(title.trim())
                     ui.update { it.copy(playlists = it.playlists + playlist) }
@@ -2026,9 +1885,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         name
                     )
                 )
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.PLAYLIST_SAVE_FAILED, "queue as a playlist")
                 notify(app.getString(R.string.notify_playlist_not_saved))
             }
@@ -2043,10 +1900,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A queue item for [track], which the player reports back. The track is known, so a long queue is not read from its texts on the main thread. */
     private fun queueItem(track: Track, manual: Boolean = false): MediaItem =
         app.sources.unresolved(track, manual).also { item ->
-            item.songRecord?.let {
-                decodedTracks[it] =
-                    track
-            }
+            item.songRecord?.let { decodedTracks[it] = track }
         }
 
     private fun updatePlayback(rebuildQueue: Boolean = true) {
@@ -2065,9 +1919,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") {
                             JsonCodec.decodeTrack(JSONObject(text))
                         }.also {
-                            if (it ==
-                                null
-                            ) {
+                            if (it == null) {
                                 undecodable += text
                             } else {
                                 decodedTracks[text] = it
@@ -2090,8 +1942,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 playback = it.playback.copy(
                     queue = queue, index = player.currentMediaItemIndex.coerceAtLeast(0),
                     playing = player.isPlaying,
-                    buffering =
-                        player.playbackState == Player.STATE_BUFFERING,
+                    buffering = player.playbackState == Player.STATE_BUFFERING,
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode, quality = quality,
                     nextIndex = player.nextMediaItemIndex, known = true,
@@ -2100,8 +1951,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         it.playback.error
                     },
-                    noConnection =
-                        player.playerError != null && it.playback.noConnection
+                    noConnection = player.playerError != null && it.playback.noConnection
                 )
             )
         }
@@ -2136,10 +1986,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         PlaybackQuality.of(
             app.sources.quality(it.id),
             it.quality,
-            local.firstOrNull { saved ->
-                saved.id ==
-                    it.id
-            }?.quality
+            local.firstOrNull { saved -> saved.id == it.id }?.quality
         )
     }.orEmpty()
 
@@ -2159,9 +2006,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.shuffleModeEnabled = shuffle
             val manual = QueueOrder.decode(preferences.getString("manual", null), tracks.size)
             it.setMediaItems(
-                tracks.mapIndexed { place, track ->
-                    queueItem(track, manual[place])
-                },
+                tracks.mapIndexed { place, track -> queueItem(track, manual[place]) },
                 index,
                 position
             )
@@ -2176,21 +2021,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun canEdit(release: Release): Boolean = release.type == ReleaseType.PLAYLIST &&
-        (
-            release.isDevicePlaylist ||
-                (
-                    app.tidal.signedIn && release.ownerId.isNotBlank() &&
-                        release.ownerId == app.tidal.accountId
-                    )
+    fun canEdit(release: Release): Boolean = release.type == ReleaseType.PLAYLIST && (
+        release.isDevicePlaylist || (
+            app.tidal.signedIn && release.ownerId.isNotBlank() &&
+                release.ownerId == app.tidal.accountId
             )
+        )
 
     /** Searches TIDAL for tracks, for the sheet that adds songs to a playlist. A failed search finds nothing. */
     suspend fun searchTracks(text: String): List<Track> = try {
         app.tidal.search(text).tracks
-    } catch (
-        error: Exception
-    ) {
+    } catch (error: Exception) {
         logged(error, Fault.SEARCH_FAILED, "songs to add")
         emptyList()
     }
@@ -2208,9 +2049,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             app.library.addToPlaylist(playlist.id, track)
                         }
                     } else {
-                        if (!app.tidal.signedIn ||
-                            ui.value.settings.offline
-                        ) {
+                        if (!app.tidal.signedIn || ui.value.settings.offline) {
                             notify(app.getString(R.string.notify_account_change))
                             return@withLock
                         }
@@ -2219,9 +2058,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (ui.value.detail?.id == playlist.id) openDetail(playlist)
                 if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
-            } catch (
-                error: Exception
-            ) {
+            } catch (error: Exception) {
                 logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not added", DebugLog.song(track))
                 notify(userMessage(error))
             }
@@ -2229,9 +2066,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Creates a playlist on the account or on the device and puts [initialTrack] in it. */
     fun createPlaylist(title: String, home: PlaylistHome, initialTrack: Track? = null) {
-        if (home == PlaylistHome.Account && app.tidal.signedIn &&
-            initialTrack?.isFile != true
-        ) {
+        if (home == PlaylistHome.Account && app.tidal.signedIn && initialTrack?.isFile != true) {
             createCloudPlaylist(title, initialTrack)
         } else {
             createPlaylist(title, initialTrack)
@@ -2263,9 +2098,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     detail = renamed,
                     playlists = it.playlists.map { playlist ->
-                        if (playlist.id ==
-                            release.id
-                        ) {
+                        if (playlist.id == release.id) {
                             renamed
                         } else {
                             playlist
@@ -2273,9 +2106,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 )
             }
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not renamed")
             notify(userMessage(error))
         }
@@ -2290,9 +2121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.tidal.removeFromPlaylist(release.id, index, track.id)
             }
             open(release)
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not removed", DebugLog.song(track))
             notify(userMessage(error))
         }
@@ -2301,9 +2130,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun moveInPlaylist(release: Release, position: Int, delta: Int) = viewModelScope.launch {
         val tracks = ui.value.detailTracks
         val target = position + delta
-        if (!canEdit(release) || position !in tracks.indices ||
-            target !in tracks.indices
-        ) {
+        if (!canEdit(release) || position !in tracks.indices || target !in tracks.indices) {
             return@launch
         }
         try {
@@ -2315,9 +2142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.tidal.moveInPlaylist(release.id, position, target, tracks[position].id)
             }
             openDetail(release)
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not moved")
             notify(userMessage(error))
         }
@@ -2333,16 +2158,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             ui.update {
                 it.copy(
-                    playlists = it.playlists.filterNot { playlist ->
-                        playlist.id ==
-                            release.id
-                    }
+                    playlists = it.playlists.filterNot { playlist -> playlist.id == release.id }
                 )
             }
             closeDetail()
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not deleted")
             notify(userMessage(error))
         }
@@ -2354,10 +2174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update {
             it.copy(
                 albums = if (saved) {
-                    it.albums.filterNot { album ->
-                        album.id ==
-                            release.id
-                    }
+                    it.albums.filterNot { album -> album.id == release.id }
                 } else {
                     listOf(release) + it.albums
                 }
@@ -2371,10 +2188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update {
             it.copy(
                 playlists = if (saved) {
-                    it.playlists.filterNot { playlist ->
-                        playlist.id ==
-                            release.id
-                    }
+                    it.playlists.filterNot { playlist -> playlist.id == release.id }
                 } else {
                     listOf(release) + it.playlists
                 }
@@ -2383,17 +2197,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun accountAction(action: suspend () -> Unit) = viewModelScope.launch {
-        if (!app.tidal.signedIn ||
-            ui.value.settings.offline
-        ) {
+        if (!app.tidal.signedIn || ui.value.settings.offline) {
             notify(app.getString(R.string.notify_account_change))
             return@launch
         }
         try {
             action()
-        } catch (
-            error: Exception
-        ) {
+        } catch (error: Exception) {
             if (error is CancellationException) throw error
             app.debugLog.fault(Fault.TIDAL_ACTION_FAILED, null, error)
             notify(userMessage(error))

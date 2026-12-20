@@ -84,8 +84,7 @@ class LibraryArtworkLiveTest {
             Thread.sleep(500)
         }
         val missing = urls.filter { url ->
-            loader.memoryCache?.keys?.any { it.key.contains(url) } !=
-                true
+            loader.memoryCache?.keys?.any { it.key.contains(url) } != true
         }
         assertTrue(
             "Covers still missing 60 s after the network returned: ${missing.map {

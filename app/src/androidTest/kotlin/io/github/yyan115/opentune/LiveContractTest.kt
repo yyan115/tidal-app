@@ -35,15 +35,13 @@ class LiveContractTest {
     private val http = OkHttpClient()
     private val capture get() = InstrumentationRegistry.getArguments().getString(
         "captureFixtures"
-    ) ==
-        "true"
+    ) == "true"
     private val folder get() = File(app.getExternalFilesDir(null), "capture").apply { mkdirs() }
 
     private fun get(path: String): JSONObject {
         val session = requireNotNull(app.sessions.read())
-        val url =
-            "https://api.tidal.com/v1/$path" + (if (path.contains("?")) "&" else "?") +
-                "countryCode=${session.country}"
+        val url = "https://api.tidal.com/v1/$path" + (if (path.contains("?")) "&" else "?") +
+            "countryCode=${session.country}"
         http.newCall(
             Request.Builder().url(
                 url
@@ -57,9 +55,7 @@ class LiveContractTest {
     private fun fixture(name: String) = JSONObject(
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "live/$name"
-        ).bufferedReader().use {
-            it.readText()
-        }
+        ).bufferedReader().use { it.readText() }
     )
 
     /** The differences that break the fake: what the fixture has and the live answer lacks, and a field that changed kind. */
@@ -94,15 +90,13 @@ class LiveContractTest {
         for ((name, live) in answers) {
             differences(name, live).let {
                 broken += it.first
-                added +=
-                    it.second
+                added += it.second
             }
         }
         println("CONTRACT new fields (not a failure): ${added.take(40)}")
         assertTrue(
             "TIDAL changed its answers. Refresh the fixtures with " +
-                "scripts/refresh_fixtures.sh and look at the fake:\n" +
-                broken.joinToString("\n"),
+                "scripts/refresh_fixtures.sh and look at the fake:\n" + broken.joinToString("\n"),
             broken.isEmpty()
         )
     }
@@ -130,15 +124,10 @@ class LiveContractTest {
             playlists.get("totalNumberOfItems") is Number && playlists.get("items") is JSONArray
         )
         val first = playlists.getJSONArray("items").optJSONObject(0)
-        if (first !=
-            null
-        ) {
+        if (first != null) {
             assertTrue(
                 "A playlist names the time of its last change, which the look for changes reads",
-                (
-                    first.optJSONObject("playlist")
-                        ?: first
-                    ).has("lastUpdated")
+                (first.optJSONObject("playlist") ?: first).has("lastUpdated")
             )
         }
     }

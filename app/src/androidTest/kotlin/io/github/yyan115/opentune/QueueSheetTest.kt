@@ -56,21 +56,18 @@ class QueueSheetTest {
         val file = File(app.filesDir, "queue-sheet-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        tracks = (1..30).map {
+            Track(
+                "local:sheet-$it",
+                "Sheet Song $it",
+                "Queue sheet test",
+                "Local audio checks",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC"
+            )
         }
-        tracks =
-            (1..30).map {
-                Track(
-                    "local:sheet-$it",
-                    "Sheet Song $it",
-                    "Queue sheet test",
-                    "Local audio checks",
-                    durationMs = 30_000,
-                    localUri = Uri.fromFile(file).toString(),
-                    quality = "FLAC"
-                )
-            }
         tracks.forEach(app.library::save)
         compose.runOnIdle {
             model.settings {
@@ -87,8 +84,7 @@ class QueueSheetTest {
     private fun play(count: Int, shuffle: Boolean = false) {
         compose.runOnIdle { model.play(tracks.take(count), 0, "Test list", shuffle = shuffle) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.queue.size == count &&
-                model.state.value.playback.playing
+            model.state.value.playback.queue.size == count && model.state.value.playback.playing
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
@@ -184,11 +180,7 @@ class QueueSheetTest {
                 (
                     "Shuffled in ${theme.id} is #%06X, secondary text is #%06X " +
                         "and an action is #%06X"
-                    ).format(
-                    text and 0xFFFFFF,
-                    secondary and 0xFFFFFF,
-                    action and 0xFFFFFF
-                ),
+                    ).format(text and 0xFFFFFF, secondary and 0xFFFFFF, action and 0xFFFFFF),
                 Readability.distance(text, secondary) < Readability.distance(text, action)
             )
         }
@@ -200,8 +192,7 @@ class QueueSheetTest {
     @Test fun theTitleAndTheToolsStayAtTheTopWhileTheSongsScroll() {
         compose.runOnIdle { model.play(tracks, 20, "Test list", shuffle = false) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.queue.size == 30 &&
-                model.state.value.playback.playing
+            model.state.value.playback.queue.size == 30 && model.state.value.playback.playing
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
@@ -223,14 +214,7 @@ class QueueSheetTest {
         val top = sheetTop()
         assertTrue("The sheet opens full at once: top at $top of $screen", top < screen * 0.25f)
         compose.onNodeWithContentDescription("Drag handle").performTouchInput {
-            swipe(
-                center,
-                center.copy(
-                    y =
-                        center.y + screen * 0.5f
-                ),
-                400
-            )
+            swipe(center, center.copy(y = center.y + screen * 0.5f), 400)
         }
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("queue-sheet").fetchSemanticsNodes().isEmpty()
@@ -240,8 +224,7 @@ class QueueSheetTest {
     @Test fun theQueueIsOnePlainListWithNoNamesForItsParts() {
         compose.runOnIdle { model.play(tracks.take(6), 0, "Test list", shuffle = false) }
         compose.waitUntil(15_000) {
-            model.state.value.playback.queue.size == 6 &&
-                model.state.value.playback.playing
+            model.state.value.playback.queue.size == 6 && model.state.value.playback.playing
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
@@ -267,10 +250,7 @@ class QueueSheetTest {
         )
         fun top(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().map {
             it.positionOnScreen.y
-        }.filter {
-            it >
-                sheetTop()
-        }.min()
+        }.filter { it > sheetTop() }.min()
         assertTrue(
             "The added songs are listed before the rest",
             top("Sheet Song 11") < top("Sheet Song 12") &&
@@ -302,9 +282,7 @@ class QueueSheetTest {
         val toTheRight = compose.onAllNodesWithTag(
             "queue-remove-icon",
             useUnmergedTree = true
-        ).fetchSemanticsNodes().map {
-            it.boundsInRoot
-        }.first {
+        ).fetchSemanticsNodes().map { it.boundsInRoot }.first {
             it.center.y in
                 rowBounds.top..rowBounds.bottom
         }

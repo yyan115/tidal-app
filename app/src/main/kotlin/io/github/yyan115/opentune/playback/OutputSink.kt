@@ -98,9 +98,7 @@ class OutputSink(
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val stream = Waiting(audioSinkConfig, floatExpected, sourceBits)
         waiting = stream
-        if (held.isEmpty() &&
-            (outputFor(stream) === current || !current.hasPendingData())
-        ) {
+        if (held.isEmpty() && (outputFor(stream) === current || !current.hasPendingData())) {
             startWaiting()
         }
     }
@@ -123,18 +121,15 @@ class OutputSink(
         waiting = null
         val format = stream.config.format
         dropping = false
-        guard =
-            if (stream.floatExpected &&
-                current === float
-            ) {
-                StreamGuard(
-                    frameBytes(format),
-                    format.sampleRate,
-                    format.pcmEncoding == C.ENCODING_PCM_FLOAT
-                )
-            } else {
-                null
-            }
+        guard = if (stream.floatExpected && current === float) {
+            StreamGuard(
+                frameBytes(format),
+                format.sampleRate,
+                format.pcmEncoding == C.ENCODING_PCM_FLOAT
+            )
+        } else {
+            null
+        }
         verdict = if (guard == null) StreamGuard.Verdict.Ok else StreamGuard.Verdict.Pending
         tap.configure(format)
         configured(stream.sourceBits, format.pcmEncoding)
@@ -145,9 +140,7 @@ class OutputSink(
     /** [startWaiting] where the player expects no error of a configuration, but one of an output that does not open. */
     private fun startWaitingWithData(): Boolean = try {
         startWaiting()
-    } catch (
-        error: AudioSink.ConfigurationException
-    ) {
+    } catch (error: AudioSink.ConfigurationException) {
         throw AudioSink.InitializationException(
             error.message ?: "The output does not take the format.",
             0,
@@ -188,13 +181,8 @@ class OutputSink(
     ): ByteBuffer {
         val size = buffer.remaining()
         val copy = (
-            spare?.takeIf {
-                it.capacity() >= size
-            } ?: ByteBuffer.allocateDirect(size)
-            ).also {
-            spare =
-                null
-        }
+            spare?.takeIf { it.capacity() >= size } ?: ByteBuffer.allocateDirect(size)
+            ).also { spare = null }
         copy.clear()
         copy.order(ByteOrder.LITTLE_ENDIAN)
         copy.put(buffer.duplicate())
@@ -232,12 +220,7 @@ class OutputSink(
                 tap.accept(next.data)
                 next.seen = true
             }
-            if (!current.handleBuffer(
-                    next.data,
-                    next.presentationUs,
-                    next.accessUnits
-                )
-            ) {
+            if (!current.handleBuffer(next.data, next.presentationUs, next.accessUnits)) {
                 return false
             }
             held.removeFirst()
@@ -278,8 +261,7 @@ class OutputSink(
         dropping = false
         jump = false
         waiting = null
-        guard =
-            null
+        guard = null
         verdict = StreamGuard.Verdict.Ok
         outputs.forEach { it.reset() }
     }
@@ -306,9 +288,7 @@ class OutputSink(
         // A short stream ends before the guard decided. Without proof of a fault it plays.
         try {
             if (!startWaitingWithData()) return
-            if (verdict ==
-                StreamGuard.Verdict.Pending
-            ) {
+            if (verdict == StreamGuard.Verdict.Pending) {
                 decide(guard?.end() ?: StreamGuard.Verdict.Ok)
             }
             deliverHeld()
@@ -318,9 +298,7 @@ class OutputSink(
                 error.audioTrackState,
                 error.format,
                 error.isRecoverable
-            ).apply {
-                initCause(error)
-            }
+            ).apply { initCause(error) }
         }
         if (held.isEmpty()) current.playToEndOfStream()
     }
@@ -373,8 +351,7 @@ class OutputSink(
         const val SAMPLES_TO_CHECK = 512
         fun highResolution(encoding: Int) =
             encoding == C.ENCODING_PCM_24BIT || encoding == C.ENCODING_PCM_32BIT ||
-                encoding == C.ENCODING_PCM_FLOAT ||
-                encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN ||
+                encoding == C.ENCODING_PCM_FLOAT || encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN ||
                 encoding == C.ENCODING_PCM_32BIT_BIG_ENDIAN
         fun bytesPerSample(encoding: Int) = when (encoding) {
             C.ENCODING_PCM_8BIT -> 1

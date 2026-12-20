@@ -15,9 +15,7 @@ object Permissions {
 
     /** The permissions that apply and that the listener has not allowed. */
     fun missing(context: Context): Array<String> = buildList {
-        if (notificationsApply() &&
-            !granted(context, Manifest.permission.POST_NOTIFICATIONS)
-        ) {
+        if (notificationsApply() && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) {
             add(Manifest.permission.POST_NOTIFICATIONS)
         }
     }.toTypedArray()

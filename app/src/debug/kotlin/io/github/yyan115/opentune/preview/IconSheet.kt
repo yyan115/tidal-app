@@ -33,12 +33,11 @@ import io.github.yyan115.opentune.ui.UpperLabel
 @Composable
 fun IconSheet() {
     val context = LocalContext.current
-    val launcher =
-        remember {
-            context.packageManager.getApplicationIcon(
-                context.packageName
-            ).toBitmap(240, 240).asImageBitmap()
-        }
+    val launcher = remember {
+        context.packageManager.getApplicationIcon(
+            context.packageName
+        ).toBitmap(240, 240).asImageBitmap()
+    }
     val icons = listOf(
         "Listen" to OpenTuneIcons.Headphones, "Search" to OpenTuneIcons.Search,
         "Library" to OpenTuneIcons.LibraryMusic,

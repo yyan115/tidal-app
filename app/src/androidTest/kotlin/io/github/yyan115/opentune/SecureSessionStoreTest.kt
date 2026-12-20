@@ -35,9 +35,7 @@ class SecureSessionStoreTest {
 
     @After fun restoreTheSessionOfTheApp() {
         preferences.edit().apply {
-            if (saved ==
-                null
-            ) {
+            if (saved == null) {
                 remove("session")
             } else {
                 putString("session", saved)
@@ -53,10 +51,9 @@ class SecureSessionStoreTest {
     @Test fun aKeystoreThatFailsForAMomentKeepsTheSession() {
         SecureSessionStore(context) { key }.write(session)
         var failing = true
-        val store =
-            SecureSessionStore(context) {
-                if (failing) throw ProviderException("Keystore operation failed") else key
-            }
+        val store = SecureSessionStore(context) {
+            if (failing) throw ProviderException("Keystore operation failed") else key
+        }
         assertNull("The session cannot be read while the keystore fails", store.read())
         assertNotNull("The stored session is kept", preferences.getString("session", null))
         failing = false

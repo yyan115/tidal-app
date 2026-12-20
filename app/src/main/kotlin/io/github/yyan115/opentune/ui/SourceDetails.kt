@@ -93,11 +93,7 @@ private fun mediaStoreLocation(
         null
     )?.use {
         if (it.moveToFirst()) {
-            DocumentKey.fromPath(
-                "primary",
-                it.getString(0).orEmpty(),
-                it.getString(1).orEmpty()
-            )
+            DocumentKey.fromPath("primary", it.getString(0).orEmpty(), it.getString(1).orEmpty())
         } else {
             null
         }
@@ -115,9 +111,7 @@ private class FileFacts(
 )
 
 @Composable
-private fun volumeName(volume: String): String = if (volume ==
-    "primary"
-) {
+private fun volumeName(volume: String): String = if (volume == "primary") {
     stringResource(R.string.volume_internal)
 } else {
     stringResource(R.string.volume_card)
@@ -152,9 +146,7 @@ fun SourceDetailsSheet(
                     null,
                     null
                 )?.use {
-                    if (it.moveToFirst() &&
-                        !it.isNull(0)
-                    ) {
+                    if (it.moveToFirst() && !it.isNull(0)) {
                         it.getLong(0)
                     } else {
                         null
@@ -168,9 +160,7 @@ fun SourceDetailsSheet(
                     )
                 }.getOrNull()
             FileFacts(
-                parsed?.let {
-                    it.folders.joinToString(" › ")
-                },
+                parsed?.let { it.folders.joinToString(" › ") },
                 parsed?.fileName,
                 if (track.isFile) vm?.app?.library?.folderOf(track.id)?.name else null,
                 size
@@ -194,9 +184,7 @@ fun SourceDetailsSheet(
                 style = MaterialTheme.typography.headlineMedium
             )
             val rows = buildList {
-                if (track !=
-                    null
-                ) {
+                if (track != null) {
                     add(
                         Triple(
                             "source-origin",
@@ -215,14 +203,10 @@ fun SourceDetailsSheet(
                     Triple(
                         "source-codec",
                         stringResource(R.string.source_codec),
-                        source.codec.ifBlank {
-                            notReported
-                        }
+                        source.codec.ifBlank { notReported }
                     )
                 )
-                if (source.bits != null || source.bitrate == null ||
-                    track?.isFile != true
-                ) {
+                if (source.bits != null || source.bitrate == null || track?.isFile != true) {
                     add(
                         Triple(
                             "source-bits",
@@ -240,8 +224,7 @@ fun SourceDetailsSheet(
                 )
                 // A phone that failed the check of the 24-bit output plays such a song at 16-bit, and the sheet says why.
                 val blocked = source.bits?.toIntOrNull()?.takeIf {
-                    it > 16 &&
-                        !OutputPolicy.state.floatAllowed
+                    it > 16 && !OutputPolicy.state.floatAllowed
                 }?.let { stringResource(R.string.source_output_blocked, it) }
                 if (path != null) {
                     addAll(pathRows(path, blocked))
@@ -258,9 +241,7 @@ fun SourceDetailsSheet(
                         add(Triple("source-file", stringResource(R.string.source_file), it))
                     }
                     val where = listOfNotNull(
-                        volume?.let {
-                            volumeName(it)
-                        },
+                        volume?.let { volumeName(it) },
                         facts?.location?.takeIf(String::isNotBlank)
                     ).joinToString(" › ")
                     if (where.isNotBlank()) {
@@ -291,9 +272,7 @@ fun SourceDetailsSheet(
                         )
                     }
                 }
-                if (track != null && track.onDevice &&
-                    track.durationMs > 0
-                ) {
+                if (track != null && track.onDevice && track.durationMs > 0) {
                     add(
                         Triple(
                             "source-duration",
@@ -302,9 +281,7 @@ fun SourceDetailsSheet(
                         )
                     )
                 }
-                if (track != null &&
-                    track.onDevice
-                ) {
+                if (track != null && track.onDevice) {
                     add(
                         Triple(
                             "source-added",
@@ -364,16 +341,12 @@ fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, 
         val output = path.outputBits
         if (output != null) {
             val from = path.sourceBits
-            val sent = if (from != null &&
-                from > output
-            ) {
+            val sent = if (from != null && from > output) {
                 stringResource(R.string.source_reduced, output, from)
             } else {
                 listOfNotNull(
                     stringResource(R.string.unit_bits, output.toString()),
-                    path.outputRate?.let {
-                        stringResource(R.string.unit_khz, kilohertz(it))
-                    }
+                    path.outputRate?.let { stringResource(R.string.unit_khz, kilohertz(it)) }
                 ).joinToString(" · ")
             }
             add(
@@ -400,9 +373,7 @@ fun pathRows(path: PlaybackPath, blocked: String?): List<Triple<String, String, 
             else -> path.deviceName
         }
         if (device.isNotBlank()) {
-            add(
-                Triple("source-device", stringResource(R.string.source_device), device)
-            )
+            add(Triple("source-device", stringResource(R.string.source_device), device))
         }
         if (path.formats.isNotEmpty()) {
             val depths = path.formats.map { it.bits }.distinct().sorted().joinToString(", ")

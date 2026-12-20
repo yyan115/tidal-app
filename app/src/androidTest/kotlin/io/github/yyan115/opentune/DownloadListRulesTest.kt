@@ -59,8 +59,7 @@ class DownloadListRulesTest {
         "s$index",
         "Song $index",
         "Artist",
-        addedAt =
-            1_700_000_000_000L + index
+        addedAt = 1_700_000_000_000L + index
     )
 
     @Test fun theQueueHoldsWhatASimpleListWouldHold() = runBlocking<Unit> {
@@ -75,9 +74,7 @@ class DownloadListRulesTest {
                         var taken = 0
                         for (song in step.songs.map(::song)) {
                             if (expected.none {
-                                    it.track.id ==
-                                        song.id &&
-                                        !it.failed
+                                    it.track.id == song.id && !it.failed
                                 }
                             ) {
                                 expected =
@@ -89,16 +86,13 @@ class DownloadListRulesTest {
                     }
 
                     is Fail -> {
-                        expected =
-                            expected.map {
-                                if (it.track.id ==
-                                    "s${step.song}"
-                                ) {
-                                    it.copy(failed = true, error = "interrupted")
-                                } else {
-                                    it
-                                }
+                        expected = expected.map {
+                            if (it.track.id == "s${step.song}") {
+                                it.copy(failed = true, error = "interrupted")
+                            } else {
+                                it
                             }
+                        }
                         list.fail("s${step.song}", "interrupted")
                     }
 
@@ -110,8 +104,7 @@ class DownloadListRulesTest {
 
                     Finish -> expected.firstOrNull { !it.failed }?.let { first ->
                         list.remove(checkNotNull(list.next()).track.id)
-                        expected =
-                            expected - first
+                        expected = expected - first
                     }
 
                     RemoveWaiting -> {

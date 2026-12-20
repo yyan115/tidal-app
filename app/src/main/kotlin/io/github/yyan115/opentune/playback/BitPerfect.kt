@@ -81,21 +81,16 @@ class BitPerfectControl(
         val dac = if (on) ask("name the playing device", null) { port.playing() } else null
         val format = dac?.let {
             DacChoice.choose(
-                ask("list the formats of ${it.name}", emptyList()) {
-                    port.offered(it)
-                },
+                ask("list the formats of ${it.name}", emptyList()) { port.offered(it) },
                 sampleRate,
                 channelMask,
                 songBits
             )
         }
         ask("list the USB devices", emptyList()) { port.connected() }.filter {
-            it.id != dac?.id ||
-                format == null
+            it.id != dac?.id || format == null
         }.forEach(::clearIfHeld)
-        if (dac ==
-            null
-        ) {
+        if (dac == null) {
             if (on) note("bit-perfect off: no USB DAC plays")
             return BitPerfectRequest.Off
         }
@@ -116,9 +111,7 @@ class BitPerfectControl(
             return BitPerfectRequest.Refused(dac, format, "Android refused the format")
         }
         val held = ask("read the held format", null) { port.preferred(dac) }
-        if (held !=
-            format
-        ) {
+        if (held != format) {
             return BitPerfectRequest.Refused(
                 dac,
                 format,
@@ -160,8 +153,7 @@ class AndroidMixerPort(
     private fun bitPerfect(dac: Dac): List<AudioMixerAttributes> {
         val device = device(dac) ?: return emptyList()
         return audio.getSupportedMixerAttributes(device).filter {
-            it.mixerBehavior ==
-                AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
         }
     }
 

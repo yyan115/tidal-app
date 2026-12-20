@@ -66,16 +66,12 @@ class PagesLiveTest {
         val forYou = pages.state.value.getValue(PageRoute.ForYou.key).page!!
         assertTrue(
             "For you has mixes",
-            forYou.modules.any {
-                it is CarouselModule &&
-                    it.layout == CarouselLayout.MIXES
-            }
+            forYou.modules.any { it is CarouselModule && it.layout == CarouselLayout.MIXES }
         )
         assertTrue(
             "Home has tracks or albums",
             pages.state.value.getValue(PageRoute.Home.key).page!!.modules.any {
-                it is TrackListModule ||
-                    it is CarouselModule
+                it is TrackListModule || it is CarouselModule
             }
         )
         settle()
@@ -84,8 +80,7 @@ class PagesLiveTest {
         compose.waitUntil(30_000) { pages.state.value[PageRoute.Explore.key]?.page != null }
         assertTrue(
             pages.state.value.getValue(PageRoute.Explore.key).page!!.modules.any {
-                it is LinksModule &&
-                    it.cloud
+                it is LinksModule && it.cloud
             }
         )
         settle()
@@ -168,8 +163,7 @@ class PagesLiveTest {
         val artist = pages.state.value.getValue(artistKey).page!!
         assertTrue(
             artist.modules.any {
-                it is ArtistHeader && it.bio.isNotBlank() &&
-                    !it.bio.contains("wimpLink")
+                it is ArtistHeader && it.bio.isNotBlank() && !it.bio.contains("wimpLink")
             }
         )
         settle()
@@ -182,8 +176,7 @@ class PagesLiveTest {
             model.play(listOf(lyricTrack))
         }
         compose.waitUntil(30_000) {
-            model.state.value.playback.playing ||
-                model.state.value.playback.error != null
+            model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
         compose.onNodeWithTag("mini-player").performClick()
@@ -210,8 +203,7 @@ class PagesLiveTest {
         val video = pages.state.value.getValue(
             key
         ).page!!.modules.filterIsInstance<CarouselModule>().first {
-            it.layout ==
-                CarouselLayout.VIDEOS
+            it.layout == CarouselLayout.VIDEOS
         }.items.first()
         compose.runOnIdle { model.open(video) }
         try {
@@ -220,24 +212,18 @@ class PagesLiveTest {
                     "Pause video"
                 ).fetchSemanticsNodes().isNotEmpty()
             }
-        } catch (
-            timeout: Throwable
-        ) {
+        } catch (timeout: Throwable) {
             LiveAccount.screenshot("video-timeout")
             throw timeout
         }
-        fun videoPosition() = Regex(
-            "position=(\\d+)"
-        ).find(
+        fun videoPosition() = Regex("position=(\\d+)").find(
             compose.onNodeWithTag(
                 "video-player"
             ).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         )!!.groupValues[1].toLong()
         try {
             compose.waitUntil(30_000) { videoPosition() > 3_000 }
-        } catch (
-            timeout: Throwable
-        ) {
+        } catch (timeout: Throwable) {
             LiveAccount.screenshot("video-stalled")
             throw timeout
         }
@@ -263,8 +249,7 @@ class PagesLiveTest {
             compose.runOnIdle { model.loadFolder() }
             compose.waitUntil(30_000) {
                 model.state.value.folders[TidalClient.ROOT_FOLDER].orEmpty().any {
-                    it.id ==
-                        folder.id
+                    it.id == folder.id
                 }
             }
             compose.onNodeWithTag("nav-library").performClick()
@@ -293,17 +278,15 @@ class PagesLiveTest {
     @Test fun mixPageAndTrackRadioPlay() {
         compose.runOnIdle { model.settings { it.copy(offline = false) } }
         compose.waitUntil(45_000) {
-            pages.state.value[PageRoute.ForYou.key]?.page != null ||
-                run {
-                    pages.load(PageRoute.ForYou)
-                    false
-                }
+            pages.state.value[PageRoute.ForYou.key]?.page != null || run {
+                pages.load(PageRoute.ForYou)
+                false
+            }
         }
         val mix = pages.state.value.getValue(
             PageRoute.ForYou.key
         ).page!!.modules.filterIsInstance<CarouselModule>().first {
-            it.layout ==
-                CarouselLayout.MIXES
+            it.layout == CarouselLayout.MIXES
         }.items.first()
         compose.runOnIdle { model.open(mix) }
         val key = PageRoute.mix(mix.id).key

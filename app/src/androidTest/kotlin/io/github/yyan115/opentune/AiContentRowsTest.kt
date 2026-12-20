@@ -41,21 +41,12 @@ class AiContentRowsTest {
 
     // Songs 2 and 4 are marked, songs 1 and 3 are not.
     private val songs = (1..4).map {
-        Track(
-            "$it",
-            "Row song $it",
-            "Row artist",
-            "Album",
-            "album",
-            ai =
-                it % 2 == 0
-        )
+        Track("$it", "Row song $it", "Row artist", "Album", "album", ai = it % 2 == 0)
     }
-    private val albums =
-        listOf(
-            Release("a1", "Plain album", "Row artist"),
-            Release("a2", "Marked album", "Row artist", ai = true)
-        )
+    private val albums = listOf(
+        Release("a1", "Plain album", "Row artist"),
+        Release("a2", "Marked album", "Row artist", ai = true)
+    )
     private val played = mutableListOf<String>()
     private val menus = mutableListOf<String>()
     private val queued = mutableListOf<String>()
@@ -75,15 +66,11 @@ class AiContentRowsTest {
                     LazyColumn(Modifier.testTag("rows")) {
                         items(songs, key = Track::id) { track ->
                             TrackRow(track, onPlay = {
-                                played +=
-                                    track.id
+                                played += track.id
                             }, onMenu = { menus += track.id })
                         }
                         items(albums, key = Release::id) { release ->
-                            PageCard(release) {
-                                opened +=
-                                    release.id
-                            }
+                            PageCard(release) { opened += release.id }
                         }
                     }
                 }

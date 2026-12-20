@@ -22,11 +22,10 @@ import org.junit.Test
  */
 @UnstableApi
 class BitPerfectRuleTest {
-    private val rates =
-        listOf(
-            8_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800,
-            384_000
-        )
+    private val rates = listOf(
+        8_000, 22_050, 32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800,
+        384_000
+    )
     private val masks = listOf(4, 12)
     private val dac = Dac(3, "DAC")
 
@@ -34,9 +33,7 @@ class BitPerfectRuleTest {
     private enum class Answer { KEEPS, REFUSES, FORGETS, DOES_NOT_OPEN }
 
     private data class Song(val rate: Int, val bits: Int, val mask: Int) {
-        val encoding get() = if (bits ==
-            24
-        ) {
+        val encoding get() = if (bits == 24) {
             C.ENCODING_PCM_FLOAT
         } else {
             C.ENCODING_PCM_16BIT
@@ -50,9 +47,7 @@ class BitPerfectRuleTest {
         override fun playing() = dac
         override fun offered(dac: Dac) = device.formats
         override fun prefer(dac: Dac, format: DacFormat): Boolean {
-            if (device.answer !=
-                Answer.FORGETS
-            ) {
+            if (device.answer != Answer.FORGETS) {
                 held = format
             }
             return device.answer != Answer.REFUSES
@@ -66,11 +61,7 @@ class BitPerfectRuleTest {
     private val output = Proxy.newProxyInstance(
         AudioOutput::class.java.classLoader,
         arrayOf(AudioOutput::class.java)
-    ) {
-            _,
-            method,
-            _
-        ->
+    ) { _, method, _ ->
         when (method.returnType) {
             java.lang.Boolean.TYPE -> false
             Integer.TYPE -> 0
@@ -88,19 +79,13 @@ class BitPerfectRuleTest {
         val base = Proxy.newProxyInstance(
             AudioOutputProvider::class.java.classLoader,
             arrayOf(AudioOutputProvider::class.java)
-        ) {
-                _,
-                method,
-                arguments
-            ->
+        ) { _, method, arguments ->
             when (method.name) {
                 "hasPendingReleases" -> false
 
                 "getAudioOutput" -> {
                     tried += (arguments[0] as AudioOutputProvider.OutputConfig).encoding
-                    if (device.answer ==
-                        Answer.DOES_NOT_OPEN
-                    ) {
+                    if (device.answer == Answer.DOES_NOT_OPEN) {
                         throw AudioOutputProvider.InitializationException()
                     }
                     output
@@ -109,42 +94,33 @@ class BitPerfectRuleTest {
                 else -> null
             }
         } as AudioOutputProvider
-        val provider =
-            BitPerfectOutputProvider(
-                base,
-                { BitPerfectControl(Port(device, dac)) { true } },
-                {
-                    opened +=
-                        it
-                },
-                object : BitPerfectOutputProvider.Events {
-                    override fun bitPerfectFailed(
-                        dac: Dac,
-                        format: DacFormat,
-                        reason: String,
-                        cause: Throwable?
-                    ) {
+        val provider = BitPerfectOutputProvider(
+            base,
+            { BitPerfectControl(Port(device, dac)) { true } },
+            { opened += it },
+            object : BitPerfectOutputProvider.Events {
+                override fun bitPerfectFailed(
+                    dac: Dac,
+                    format: DacFormat,
+                    reason: String,
+                    cause: Throwable?
+                ) {
+                    reports++
+                }
+                override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
+                    if (songBits == song.bits && sampleRate == song.rate) {
                         reports++
                     }
-                    override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
-                        if (songBits ==
-                            song.bits &&
-                            sampleRate == song.rate
-                        ) {
-                            reports++
-                        }
-                    }
                 }
-            )
+            }
+        )
         val config = AudioOutputProvider.OutputConfig.Builder().setEncoding(
             song.encoding
         ).setSampleRate(song.rate).setChannelMask(song.mask).setBufferSize(19_200).build()
         val stopped = try {
             provider.getAudioOutput(config)
             false
-        } catch (
-            expected: AudioOutputProvider.InitializationException
-        ) {
+        } catch (expected: AudioOutputProvider.InitializationException) {
             true
         }
         if (stopped) {
@@ -181,17 +157,11 @@ class BitPerfectRuleTest {
         // A device without any format, the one of the reporter, which lacks 44.1 kHz, and generated ones with a few formats up to all of them.
         val named = listOf(
             emptyList(),
-            every.filter {
-                it.sampleRate >= 48_000 &&
-                    it.channelMask == 12
-            },
+            every.filter { it.sampleRate >= 48_000 && it.channelMask == 12 },
             every
         )
         return (
-            named +
-                List(count) {
-                    every.shuffled(random).take(random.nextInt(0, every.size + 1))
-                }
+            named + List(count) { every.shuffled(random).take(random.nextInt(0, every.size + 1)) }
             ).flatMap { formats -> Answer.entries.map { Device(formats, it) } }
     }
 
@@ -217,9 +187,7 @@ class BitPerfectRuleTest {
         val playing = devices(250).filter { it.answer == Answer.KEEPS }.sumOf { device ->
             songs.count { song ->
                 device.formats.any {
-                    it.sampleRate ==
-                        song.rate &&
-                        it.channelMask == song.mask &&
+                    it.sampleRate == song.rate && it.channelMask == song.mask &&
                         it.bits >= song.bits
                 }
             }

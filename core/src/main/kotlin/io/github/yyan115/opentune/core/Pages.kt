@@ -109,8 +109,7 @@ object PageCodec {
         val title = json.optString("title").takeIf { it != "null" }.orEmpty()
         val paged = json.optJSONObject("pagedList")
         val showMore = json.optJSONObject("showMore")?.optString("apiPath")?.takeIf {
-            it.isNotBlank() &&
-                it != "null"
+            it.isNotBlank() && it != "null"
         }
         val dataPath = paged?.optString("dataApiPath")?.takeIf { it.isNotBlank() && it != "null" }
         val total = paged?.optInt("totalNumberOfItems", -1) ?: -1
@@ -126,9 +125,7 @@ object PageCodec {
                     items,
                     showMore,
                     dataPath,
-                    if (total >=
-                        0
-                    ) {
+                    if (total >= 0) {
                         total
                     } else {
                         items.size
@@ -159,13 +156,10 @@ object PageCodec {
                         id,
                         title,
                         tracks,
-                        numbered =
-                            type == "ALBUM_ITEMS",
+                        numbered = type == "ALBUM_ITEMS",
                         showMore = showMore,
                         dataPath = dataPath,
-                        total = if (total >=
-                            0
-                        ) {
+                        total = if (total >= 0) {
                             total
                         } else {
                             tracks.size
@@ -176,9 +170,7 @@ object PageCodec {
 
             "PAGE_LINKS_CLOUD", "PAGE_LINKS" -> {
                 val items = paged?.optJSONArray("items")
-                val links = if (items ==
-                    null
-                ) {
+                val links = if (items == null) {
                     emptyList()
                 } else {
                     (0 until items.length()).mapNotNull { index ->
@@ -192,12 +184,7 @@ object PageCodec {
                 if (links.isEmpty()) {
                     null
                 } else {
-                    LinksModule(
-                        id,
-                        title,
-                        links,
-                        type == "PAGE_LINKS_CLOUD"
-                    )
+                    LinksModule(id, title, links, type == "PAGE_LINKS_CLOUD")
                 }
             }
 
@@ -212,10 +199,7 @@ object PageCodec {
                     (
                         json.optJSONObject("artistMix")?.optString("id")
                             ?: json.optJSONObject("mixes")?.optString("ARTIST_MIX")
-                        ).orEmpty().takeIf {
-                        it !=
-                            "null"
-                    }.orEmpty()
+                        ).orEmpty().takeIf { it != "null" }.orEmpty()
                 )
             }
 
@@ -224,20 +208,12 @@ object PageCodec {
                 val review = json.optJSONObject("review")
                 AlbumHeader(
                     id, title, release, release.artist, release.artistId,
-                    album.optString("releaseDate").takeIf {
-                        it !=
-                            "null"
-                    }.orEmpty(),
-                    album.optString("copyright").takeIf {
-                        it != "null"
-                    }.orEmpty(),
+                    album.optString("releaseDate").takeIf { it != "null" }.orEmpty(),
+                    album.optString("copyright").takeIf { it != "null" }.orEmpty(),
                     album.optInt("numberOfTracks"),
                     album.optLong("duration") * 1000,
                     release.tags, plainText(review?.optString("text")),
-                    review?.optString("source")?.takeIf {
-                        it !=
-                            "null"
-                    }.orEmpty(),
+                    review?.optString("source")?.takeIf { it != "null" }.orEmpty(),
                     album.optBoolean("explicit")
                 )
             }
@@ -247,10 +223,7 @@ object PageCodec {
                     id,
                     title,
                     JsonCodec.release(mix, ReleaseType.MIX),
-                    mix.optString("subTitle").takeIf {
-                        it !=
-                            "null"
-                    }.orEmpty(),
+                    mix.optString("subTitle").takeIf { it != "null" }.orEmpty(),
                     mix.optString("description").takeIf { it != "null" }.orEmpty()
                 )
             }
@@ -270,9 +243,7 @@ object PageCodec {
             val element = array.optJSONObject(index) ?: return@mapNotNull null
             val wrapped = element.has("item") && element.has("type")
             val body = if (wrapped) {
-                element.optJSONObject(
-                    "item"
-                ) ?: return@mapNotNull null
+                element.optJSONObject("item") ?: return@mapNotNull null
             } else {
                 element
             }
@@ -292,14 +263,13 @@ object PageCodec {
         }
     }
 
-    fun tracks(paged: JSONObject?): List<Track> = if (paged ==
-        null
-    ) {
+    fun tracks(paged: JSONObject?): List<Track> = if (paged == null) {
         emptyList()
     } else {
         JsonCodec.items(paged).mapNotNull { item ->
-            if (item.has("id") && item.has("title") &&
-                (item.has("duration") || item.has("artists"))
+            if (item.has(
+                    "id"
+                ) && item.has("title") && (item.has("duration") || item.has("artists"))
             ) {
                 JsonCodec.track(item)
             } else {

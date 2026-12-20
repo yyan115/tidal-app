@@ -50,9 +50,7 @@ class TidalLinksDialogTest {
         compose.onNodeWithTag("setup-links").performClick()
         compose.onNodeWithText(
             text(
-                if (Build.VERSION.SDK_INT >=
-                    36
-                ) {
+                if (Build.VERSION.SDK_INT >= 36) {
                     R.string.links_owned_text_choice
                 } else {
                     R.string.links_owned_text_switch

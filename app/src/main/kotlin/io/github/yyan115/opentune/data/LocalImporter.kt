@@ -46,24 +46,22 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             known?.direct == true -> Uri.parse(previous.localUri)
             else -> uri
         }
-        val filename =
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME),
-                null,
-                null,
-                null
-            )?.use {
-                if (it.moveToFirst()) it.getString(0) else null
-            } ?: context.getString(R.string.import_default_title)
+        val filename = context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null
+        )?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: context.getString(R.string.import_default_title)
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
-            val duration =
-                retriever.extractMetadata(
-                    MediaMetadataRetriever.METADATA_KEY_DURATION
-                )?.toLongOrNull()
-                    ?: 0
+            val duration = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_DURATION
+            )?.toLongOrNull()
+                ?: 0
             val format = readFormat(uri, retriever, size, duration)
             val art =
                 retriever.embeddedPicture?.let(::storeEmbeddedCover) ?: cover?.let(::copyCover)
@@ -83,39 +81,27 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 album = retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_ALBUM
                 ).orEmpty(),
-                artwork =
-                    art ?: previous?.artwork?.takeIf {
-                        File(Uri.parse(it).path.orEmpty()).exists()
-                    },
-                durationMs = duration, localUri = address.toString(),
-                quality = format.label.ifBlank {
-                    null
+                artwork = art ?: previous?.artwork?.takeIf {
+                    File(Uri.parse(it).path.orEmpty()).exists()
                 },
+                durationMs = duration, localUri = address.toString(),
+                quality = format.label.ifBlank { null },
                 addedAt = previous?.addedAt ?: System.currentTimeMillis(),
-                trackNumber =
-                    retriever.extractMetadata(
-                        MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER
-                    )?.substringBefore('/')?.trim()?.toIntOrNull()
-                        ?: 0,
-                discNumber =
-                    retriever.extractMetadata(
-                        MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER
-                    )?.substringBefore('/')?.trim()?.toIntOrNull()
-                        ?: 0,
+                trackNumber = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER
+                )?.substringBefore('/')?.trim()?.toIntOrNull()
+                    ?: 0,
+                discNumber = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER
+                )?.substringBefore('/')?.trim()?.toIntOrNull()
+                    ?: 0,
                 albumArtist = retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST
                 )?.trim().orEmpty()
             )
             library.save(track)
             library.recordSource(
-                LocalSource(
-                    key,
-                    id,
-                    modified,
-                    size,
-                    VERSION,
-                    direct || known?.direct == true
-                )
+                LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
             )
             track
         } finally {
@@ -137,10 +123,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         var rate: Int? = null
         var bitrate = retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_BITRATE
-        )?.toIntOrNull()?.let {
-            it /
-                1000
-        }
+        )?.toIntOrNull()?.let { it / 1000 }
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(context, uri, null)
@@ -148,14 +131,10 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 val track = extractor.getTrackFormat(0)
                 track.getString(MediaFormat.KEY_MIME)?.let { mime = it }
                 if (track.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                    rate =
-                        track.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    rate = track.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 }
-                if (bitrate == null &&
-                    track.containsKey(MediaFormat.KEY_BIT_RATE)
-                ) {
-                    bitrate =
-                        track.getInteger(MediaFormat.KEY_BIT_RATE) / 1000
+                if (bitrate == null && track.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                    bitrate = track.getInteger(MediaFormat.KEY_BIT_RATE) / 1000
                 }
             }
         } catch (error: Exception) {
@@ -168,33 +147,23 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         } finally {
             extractor.release()
         }
-        if (rate == null &&
-            Build.VERSION.SDK_INT >= 31
-        ) {
-            rate =
-                retriever.extractMetadata(
-                    MediaMetadataRetriever.METADATA_KEY_SAMPLERATE
-                )?.toIntOrNull()
+        if (rate == null && Build.VERSION.SDK_INT >= 31) {
+            rate = retriever.extractMetadata(
+                MediaMetadataRetriever.METADATA_KEY_SAMPLERATE
+            )?.toIntOrNull()
         }
         val codec = codecName(mime)
-        val bits = if (codec in LOSSLESS &&
-            Build.VERSION.SDK_INT >= 31
-        ) {
+        val bits = if (codec in LOSSLESS && Build.VERSION.SDK_INT >= 31) {
             retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE
-            )?.toIntOrNull()?.takeIf {
-                it >
-                    0
-            }
+            )?.toIntOrNull()?.takeIf { it > 0 }
         } else {
             null
         }
         return AudioFormatInfo(codec, bits, rate, bitrate ?: averageKbps(size, durationMs))
     }
 
-    private fun averageKbps(size: Long, durationMs: Long): Int? = if (size > 0 &&
-        durationMs > 0
-    ) {
+    private fun averageKbps(size: Long, durationMs: Long): Int? = if (size > 0 && durationMs > 0) {
         (size * 8 / durationMs).toInt()
     } else {
         null
@@ -204,13 +173,9 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         context.contentResolver.openInputStream(uri)?.use { input ->
             val buffer = ByteArray(count)
             var read = 0
-            while (read <
-                count
-            ) {
+            while (read < count) {
                 val n = input.read(buffer, read, count - read)
-                if (n <
-                    0
-                ) {
+                if (n < 0) {
                     break
                 }
                 read += n

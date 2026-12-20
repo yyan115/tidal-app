@@ -49,16 +49,13 @@ object Spectrum {
                 bit = bit shr 1
             }
             j = j xor bit
-            if (i <
-                j
-            ) {
+            if (i < j) {
                 val a = re[i]
                 re[i] = re[j]
                 re[j] = a
                 val b = im[i]
                 im[i] = im[j]
-                im[j] =
-                    b
+                im[j] = b
             }
         }
         var length = 2
@@ -133,9 +130,8 @@ class SpectrumAnalyzer {
                 val fraction = position - index
                 sum += power[index] * (1f - fraction) + power[index + 1] * fraction
             }
-            val db =
-                10f * log10((sum / points).coerceAtLeast(1e-12f)) +
-                    Spectrum.TILT_DB_PER_OCTAVE * log2(sqrt(from * to) / Spectrum.TILT_REFERENCE_HZ)
+            val db = 10f * log10((sum / points).coerceAtLeast(1e-12f)) +
+                Spectrum.TILT_DB_PER_OCTAVE * log2(sqrt(from * to) / Spectrum.TILT_REFERENCE_HZ)
             into[band] =
                 ((db - Spectrum.FLOOR_DB) / (Spectrum.CEILING_DB - Spectrum.FLOOR_DB)).coerceIn(
                     0f,
@@ -169,22 +165,17 @@ class SpectrumSmoother(val count: Int = 32) {
         for (i in 0 until count) {
             val target = fresh?.get(i) ?: 0f
             val level = levels[i]
-            levels[i] =
-                if (target >
-                    level
-                ) {
-                    level + (target - level) * rise
-                } else {
-                    level * fall + target * (1f - fall)
-                }
+            levels[i] = if (target > level) {
+                level + (target - level) * rise
+            } else {
+                level * fall + target * (1f - fall)
+            }
             if (levels[i] >= peaks[i]) {
                 peaks[i] = levels[i]
                 hold[i] = HOLD_SECONDS
             } else {
                 hold[i] -= step
-                if (hold[i] <=
-                    0f
-                ) {
+                if (hold[i] <= 0f) {
                     peaks[i] = maxOf(levels[i], peaks[i] - PEAK_FALL_PER_SECOND * step)
                 }
             }

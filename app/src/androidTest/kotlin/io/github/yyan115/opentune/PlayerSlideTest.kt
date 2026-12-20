@@ -45,19 +45,16 @@ class PlayerSlideTest {
         val file = File(app.filesDir, "player-slide-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
-        ).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        track =
-            Track(
-                "local:slide-test",
-                "Slide Song",
-                "Slide test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC"
-            )
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        track = Track(
+            "local:slide-test",
+            "Slide Song",
+            "Slide test",
+            "Local audio checks",
+            durationMs = 30_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "FLAC"
+        )
         app.library.save(track)
         compose.runOnIdle {
             model.settings {
@@ -91,12 +88,7 @@ class PlayerSlideTest {
         // The finger goes up by a fifth of the screen twice. The player follows, and the cover keeps its size because the player is not stretched.
         compose.onNodeWithTag("mini-player").performTouchInput {
             down(center)
-            moveBy(
-                Offset(
-                    0f,
-                    -screen * .2f
-                )
-            )
+            moveBy(Offset(0f, -screen * .2f))
             moveBy(Offset(0f, -screen * .2f))
         }
         compose.waitUntil(5_000) {

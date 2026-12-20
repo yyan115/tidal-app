@@ -27,9 +27,7 @@ class BrokenAnswersTest {
             // A list that never ends is found by the number of its requests.
             check(++requests <= MAX_REQUESTS) { "The client asked $requests times for one list" }
             val body = if (chain.request().url.encodedPath.endsWith("/token")) token else answer
-            Response.Builder().request(
-                chain.request()
-            ).protocol(
+            Response.Builder().request(chain.request()).protocol(
                 Protocol.HTTP_1_1
             ).code(200).message("OK").body(body.toResponseBody(json)).build()
         }
@@ -50,11 +48,7 @@ class BrokenAnswersTest {
     }, Sessions(Session("access", "refresh", expiresAt, "1", "US")), http)
 
     private fun fixture(name: String): Any? = Broken.tree(
-        JSONObject(
-            checkNotNull(javaClass.getResource("/fixtures/$name")) {
-                name
-            }.readText()
-        )
+        JSONObject(checkNotNull(javaClass.getResource("/fixtures/$name")) { name }.readText())
     )
 
     private fun inside(tree: Any?, vararg path: Any): Any? = path.fold(tree) { value, step ->
@@ -129,11 +123,7 @@ class BrokenAnswersTest {
             "explore.json",
             "artist.json"
         )) {
-            broken(
-                1_000,
-                fixture(page),
-                page to { it.page("pages/any") }
-            )
+            broken(1_000, fixture(page), page to { it.page("pages/any") })
         }
     }
 
@@ -234,10 +224,7 @@ class BrokenAnswersTest {
                 Generated.cases(3_000),
                 Broken.answers(direct),
                 Broken.texts(dash, Broken.text(direct))
-            ) {
-                    files,
-                    texts
-                ->
+            ) { files, texts ->
                 for ((type, manifest) in listOf(
                     "application/vnd.tidal.bts" to files,
                     "application/vnd.tidal.bts" to texts,
@@ -246,9 +233,7 @@ class BrokenAnswersTest {
                     answer = Broken.text(playback(type, manifest))
                     requests = 0
                     for ((name, read) in reads) {
-                        Broken.readOrRefuse({
-                            "$name, $type: $manifest"
-                        }) { read(client()) }
+                        Broken.readOrRefuse({ "$name, $type: $manifest" }) { read(client()) }
                     }
                 }
             }
