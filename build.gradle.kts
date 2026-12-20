@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.spotless)
+    alias(libs.plugins.kover) apply false
 }
 
 // The format of the Kotlin code is checked with ktlint. "./gradlew spotlessApply" formats the

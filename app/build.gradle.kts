@@ -1,6 +1,10 @@
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kover)
 }
 val releaseVersion = rootProject.file("VERSION").readText().trim()
 val versionParts = releaseVersion.split('.').map(String::toInt)
@@ -166,6 +170,29 @@ android {
     }
 }
 kotlin { jvmToolchain(21) }
+// Kover counts the lines of this module that the unit tests run. These are the tests of
+// :app:testDebugUnitTest, which run on the build machine. The tests of the device are not part of
+// it, because Kover cannot measure tests that run on a device, so most of the screens count as not
+// run. The floor is the share of the day it was set, rounded down to a whole percent. The build
+// fails below it, and .github/limits.json lets it only go up.
+kover {
+    reports {
+        filters {
+            excludes {
+                // The Android Gradle plugin writes BuildConfig from the build settings, so no
+                // author wrote a line of it.
+                classes("io.github.yyan115.opentune.BuildConfig")
+            }
+        }
+        variant("debug") {
+            verify {
+                rule {
+                    minBound(10, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                }
+            }
+        }
+    }
+}
 dependencies {
     // The rules of this project for the code, such as that no caught error goes unlogged. Lint
     // checks them with its own.
