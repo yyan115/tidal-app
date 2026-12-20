@@ -52,7 +52,7 @@ class BackupManager(private val app: OpenTuneApp) {
             val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
             writer.write(
                 JSONObject().put("title", playlist.title)
-                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeTrack))).toString()
+                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeBackupTrack))).toString()
             )
         }
         writer.write("],\"plays\":[")
@@ -63,7 +63,7 @@ class BackupManager(private val app: OpenTuneApp) {
                 writer.write(if (first) "\n" else ",\n")
                 first = false
                 writer.write(
-                    JSONObject().put("track", JsonCodec.encodeTrack(play.track))
+                    JSONObject().put("track", JsonCodec.encodeBackupTrack(play.track))
                         .put(
                             "playedAt",
                             play.playedAt
@@ -198,7 +198,7 @@ class BackupManager(private val app: OpenTuneApp) {
                         while (reader.hasNext()) {
                             val entry = objectOf(reader)
                             group += LibraryStore.PlayEntry(
-                                JsonCodec.decodeTrack(entry.getJSONObject("track")),
+                                JsonCodec.decodeBackupTrack(entry.getJSONObject("track")),
                                 entry.getLong("playedAt"),
                                 entry.getLong("listenedMs")
                             )
@@ -313,7 +313,7 @@ class BackupManager(private val app: OpenTuneApp) {
         }
         val tracks = entry.optJSONArray("tracks") ?: return title to emptyList()
         return title to
-            (0 until tracks.length()).map { JsonCodec.decodeTrack(tracks.getJSONObject(it)) }
+            (0 until tracks.length()).map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
     }
 
     /** The settings of a backup. What it does not name stays as it is in [current]. */

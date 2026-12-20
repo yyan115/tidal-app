@@ -11,6 +11,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -197,6 +198,57 @@ class BackupTest {
             }.forEach { app.library.deletePlaylist(it.id) }
             app.library.writableDatabase.delete("plays", "played_at=?", arrayOf("1500000000001"))
         }
+    }
+
+    // Fixes: Songs shown as downloaded after restoring a backup
+    @Test fun aBackupHoldsNoAddressOfAFileAndARestoreChangesNoDownload() {
+        val title = "Addresses check"
+        app.library.playlists().filter {
+            it.title == title
+        }.forEach { app.library.deletePlaylist(it.id) }
+        val address = "content://example/downloads/909001.flac"
+        val downloaded = Track("909001", "Downloaded song", "Some Artist", "Album", "9")
+            .copy(localUri = address, quality = "LOSSLESS")
+        val absent = Track("909002", "Absent song", "Some Artist", "Album", "9")
+        val playlist = app.library.createPlaylist(title)
+        listOf(downloaded, absent).forEach { app.library.addToPlaylist(playlist.id, it) }
+        app.library.recordPlay(downloaded, 90_000, 1_700_000_000_001)
+        app.library.recordPlay(absent, 90_000, 1_700_000_000_002)
+
+        val text = BackupManager(app).text()
+        assertFalse("A backup holds no address of a file", text.contains("localUri"))
+        assertFalse(text.contains("example/downloads"))
+
+        // A backup of an earlier version holds the addresses that its phone had.
+        val earlier = JSONObject(text)
+        val elsewhere = "content://another.phone/downloads/"
+        fun withAddress(track: JSONObject) {
+            track.put(
+                "localUri",
+                elsewhere + track.getString("id")
+            ).put("quality", "HIRES_LOSSLESS")
+        }
+        val playlists = earlier.getJSONArray("playlists")
+        for (index in 0 until playlists.length()) {
+            val tracks = playlists.getJSONObject(index).getJSONArray("tracks")
+            for (position in 0 until tracks.length()) withAddress(tracks.getJSONObject(position))
+        }
+        val plays = earlier.getJSONArray("plays")
+        for (index in 0 until plays.length()) {
+            withAddress(plays.getJSONObject(index).getJSONObject("track"))
+        }
+
+        app.library.deletePlaylist(playlist.id)
+        app.library.writableDatabase.delete("tracks", "id=?", arrayOf(absent.id))
+        BackupManager(app).restore(earlier.toString())
+
+        val kept = app.library.get(downloaded.id)!!
+        assertEquals("A restore keeps the address of a song that is here", address, kept.localUri)
+        assertEquals("LOSSLESS", kept.quality)
+        val missing = app.library.get(absent.id)!!
+        assertEquals("A restore puts no song on the device", null, missing.localUri)
+        assertFalse(missing.onDevice)
+        assertEquals(null, missing.quality)
     }
 
     @Test fun theSettingsOfPlaybackAndTheEqualizerSurviveABackupAndRestore() {

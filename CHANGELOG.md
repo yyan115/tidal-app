@@ -13,6 +13,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Artist added twice after two quick taps on Follow
 - Crash when the library cannot be changed, for example with full storage
 - Backup holding only the newest 5,000 plays
+- Songs shown as downloaded after restoring a backup
 
 ## [0.8.5] - 2026-12-20
 

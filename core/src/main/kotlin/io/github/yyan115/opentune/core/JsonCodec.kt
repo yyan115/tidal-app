@@ -288,6 +288,19 @@ object JsonCodec {
         ai = value.optBoolean("ai")
     )
 
+    /**
+     * [track] as a backup keeps it. The address of the downloaded file and its quality belong to
+     * this device alone, so they are left out.
+     */
+    fun encodeBackupTrack(track: Track) = encodeTrack(track.copy(localUri = null, quality = null))
+
+    /**
+     * A track of a backup. A backup of an earlier version holds the address of a file of the phone
+     * that made it, and that address means nothing here, so it is dropped.
+     */
+    fun decodeBackupTrack(value: JSONObject) =
+        decodeTrack(value).copy(localUri = null, quality = null)
+
     /** [track] as the text that the device stores. */
     fun storeTrack(track: Track): String = encodeTrack(track).toString().wellFormed()
 

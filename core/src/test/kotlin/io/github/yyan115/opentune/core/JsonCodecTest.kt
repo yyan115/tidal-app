@@ -24,6 +24,41 @@ class JsonCodecTest {
         assertEquals("Walk $unreadable", JsonCodec.decodeTrack(JSONObject(stored)).title)
     }
 
+    private val downloaded = Track(
+        "42",
+        "Walk",
+        "Artist",
+        "Album",
+        "7",
+        durationMs = 180_000,
+        localUri = "content://example.provider/tree/downloads/42.flac",
+        quality = "HIRES_LOSSLESS",
+        tags = listOf("HIRES_LOSSLESS")
+    )
+
+    // Fixes: Songs shown as downloaded after restoring a backup
+    @Test fun aTrackOfABackupHasNoAddressOfAFileOnTheDevice() {
+        val written = JsonCodec.encodeBackupTrack(downloaded)
+        assertFalse(written.has("localUri"))
+        assertFalse(written.has("quality"))
+        assertFalse(written.toString().contains("example.provider"))
+        assertEquals(
+            downloaded.copy(localUri = null, quality = null),
+            JsonCodec.decodeBackupTrack(written)
+        )
+    }
+
+    // Fixes: Songs shown as downloaded after restoring a backup
+    @Test fun aBackupOfAnEarlierVersionIsReadWithoutTheAddressesOfFiles() {
+        val earlier = JsonCodec.encodeTrack(downloaded)
+        assertEquals(downloaded.localUri, earlier.getString("localUri"))
+        val read = JsonCodec.decodeBackupTrack(earlier)
+        assertEquals(null, read.localUri)
+        assertEquals(null, read.quality)
+        assertFalse(read.onDevice)
+        assertEquals(downloaded.copy(localUri = null, quality = null), read)
+    }
+
     @Test fun collectionCachePreservesPlaylistOwnershipAndTypes() {
         val releases = listOf(
             Release(
