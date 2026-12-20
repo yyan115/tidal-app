@@ -41,10 +41,12 @@ import io.github.yyan115.opentune.core.RepeatPolicy
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.SearchResult
 import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.core.Switches
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.withSaved
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Download
@@ -228,6 +230,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val missingLyrics = mutableSetOf<String>()
     private var cloudFavorites = emptyList<Track>()
     private val favoriteSyncLock = Mutex()
+
+    // The taps on Follow, on the hearts and on the saves of albums and playlists. A tap is carried
+    // out only after the tap before it on the same item.
+    private val switches = Switches()
     private var collectionReady = false
     private var updateChecked = false
     private val themePreview = MutableStateFlow<String?>(null)
@@ -1108,24 +1114,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun favorite(track: Track) = viewModelScope.launch {
-        val previous = ui.value.favorites.any { it.id == track.id }
         val account = app.tidal.accountId
-        try {
-            withContext(Dispatchers.IO) {
-                app.library.setFavorite(track, !previous)
-                if (!track.isFile) app.library.queueFavorite(account, track.id, !previous)
+        val saved = switches.flip(
+            "track:${track.id}",
+            { ui.value.favorites.any { it.id == track.id } }
+        ) { save ->
+            try {
+                withContext(Dispatchers.IO) {
+                    app.library.setFavorite(track, save)
+                    if (!track.isFile) app.library.queueFavorite(account, track.id, save)
+                }
+            } catch (error: Exception) {
+                logged(error, Fault.LIBRARY_WRITE_FAILED, "favorite", DebugLog.song(track))
+                notify(app.getString(R.string.notify_track_not_saved))
+                return@flip null
             }
-        } catch (error: Exception) {
-            logged(error, Fault.LIBRARY_WRITE_FAILED, "favorite", DebugLog.song(track))
-            notify(app.getString(R.string.notify_track_not_saved))
-            return@launch
-        }
-        cloudFavorites =
-            if (previous) cloudFavorites.filterNot { it.id == track.id } else cloudFavorites
-        refreshLocal()
+            if (!save) cloudFavorites = cloudFavorites.filterNot { it.id == track.id }
+            refreshLocal()
+            save
+        } ?: return@launch
         // The download of saved tracks starts with the save. A track that was saved earlier, or in
         // another app, is not downloaded.
-        if (!previous && !track.isFile && ui.value.settings.downloadSaved &&
+        if (saved && !track.isFile && ui.value.settings.downloadSaved &&
             DownloadRequests.hasRoom(app)
         ) {
             download(track, quiet = true)
@@ -1908,16 +1918,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleFollow(artist: Release) = accountAction {
-        val following = ui.value.artists.any { it.id == artist.id }
-        app.tidal.setArtistFollowed(artist.id, !following)
-        val next = if (following) {
-            ui.value.artists.filterNot { it.id == artist.id }
-        } else {
-            listOf(artist) + ui.value.artists
-        }
-        ui.update { it.copy(artists = next) }
-        withContext(Dispatchers.IO) {
-            app.library.cache(app.tidal.accountId, "artists", JsonCodec.encodeReleases(next))
+        switches.flip("follow:${artist.id}", {
+            ui.value.artists.any { it.id == artist.id }
+        }) { follow ->
+            app.tidal.setArtistFollowed(artist.id, follow)
+            ui.update { it.copy(artists = it.artists.withSaved(artist, follow, Release::id)) }
+            val next = ui.value.artists
+            withContext(Dispatchers.IO) {
+                app.library.cache(app.tidal.accountId, "artists", JsonCodec.encodeReleases(next))
+            }
         }
     }
 
@@ -2267,30 +2276,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun favoriteAlbum(release: Release) = accountAction {
-        val saved = ui.value.albums.any { it.id == release.id }
-        app.tidal.setAlbumFavorite(release.id, !saved)
-        ui.update {
-            it.copy(
-                albums = if (saved) {
-                    it.albums.filterNot { album -> album.id == release.id }
-                } else {
-                    listOf(release) + it.albums
-                }
-            )
+        switches.flip("album:${release.id}", {
+            ui.value.albums.any { it.id == release.id }
+        }) { save ->
+            app.tidal.setAlbumFavorite(release.id, save)
+            ui.update { it.copy(albums = it.albums.withSaved(release, save, Release::id)) }
         }
     }
 
     fun favoritePlaylist(release: Release) = accountAction {
-        val saved = ui.value.playlists.any { it.id == release.id }
-        app.tidal.setPlaylistFavorite(release.id, !saved)
-        ui.update {
-            it.copy(
-                playlists = if (saved) {
-                    it.playlists.filterNot { playlist -> playlist.id == release.id }
-                } else {
-                    listOf(release) + it.playlists
-                }
-            )
+        switches.flip(
+            "playlist:${release.id}",
+            { ui.value.playlists.any { it.id == release.id } }
+        ) { save ->
+            app.tidal.setPlaylistFavorite(release.id, save)
+            ui.update { it.copy(playlists = it.playlists.withSaved(release, save, Release::id)) }
         }
     }
 

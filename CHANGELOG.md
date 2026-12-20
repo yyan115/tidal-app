@@ -10,6 +10,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Fade-in at the start of a song on Bit-perfect USB output
 - Song saved after its download was cancelled at the last moment
 - Crash on Check in the scrobbling settings
+- Artist added twice after two quick taps on Follow
 
 ## [0.8.5] - 2026-12-20
 
