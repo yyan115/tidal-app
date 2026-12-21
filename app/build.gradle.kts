@@ -181,7 +181,8 @@ android {
                     "OUTPUT_WALK_SEED",
                     "CONNECTION_WALK_LENGTH",
                     "CONNECTION_WALK_RUNS",
-                    "CONNECTION_WALK_SEED"
+                    "CONNECTION_WALK_SEED",
+                    "PLAYER_WALK_LENGTH"
                 ).map {
                     System.getenv(it).orEmpty()
                 }
