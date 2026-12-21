@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.QueueOrder
+import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.skipBack
 import java.nio.file.Files
 import org.junit.After
@@ -67,4 +69,15 @@ abstract class PlayerBase {
         step("shuffle $on", Effect.SHUFFLE, queue = null) { player.shuffleModeEnabled = on }
 
     protected fun repeat(mode: Int) = step("repeat $mode") { player.repeatMode = mode }
+
+    protected fun addNext(number: Int): Step {
+        val queue = ids().toMutableList()
+        val at = QueueOrder.insertIndex(
+            h.player.manualMarks(),
+            h.player.currentMediaItemIndex,
+            true
+        )
+        queue.add(at, song(number).id)
+        return step("play next song $number", Effect.MOVES, queue) { add(song(number), true) }
+    }
 }
