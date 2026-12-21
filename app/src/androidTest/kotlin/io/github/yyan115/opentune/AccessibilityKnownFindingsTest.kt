@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,14 +54,21 @@ class AccessibilityKnownFindingsTest {
             it.screen == known.screen && it.state == known.state
         }
         shown.value = {
-            CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, known.scale)
-            ) {
-                OpenTuneTheme(appThemes.first().id) {
-                    Surface(
-                        Modifier.size(known.width.dp, known.height.dp).testTag("matrix-screen"),
-                        color = MaterialTheme.colorScheme.background
-                    ) { case.content(model) }
+            // The entry names a setting in dp. A window that is smaller than the setting makes
+            // the dp smaller in the same measure, so that the layout is the one that the entry
+            // names on every screen, and the finding does not depend on the screen of the run.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val fit = minOf(1f, maxWidth.value / known.width, maxHeight.value / known.height)
+                CompositionLocalProvider(
+                    LocalDensity provides Density(LocalDensity.current.density * fit, known.scale)
+                ) {
+                    OpenTuneTheme(appThemes.first().id) {
+                        Surface(
+                            Modifier.size(known.width.dp, known.height.dp)
+                                .testTag("matrix-screen"),
+                            color = MaterialTheme.colorScheme.background
+                        ) { case.content(model) }
+                    }
                 }
             }
         }

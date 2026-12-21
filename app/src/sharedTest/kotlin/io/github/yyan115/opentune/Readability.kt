@@ -141,6 +141,7 @@ object Readability {
         if (keep != null) save(keep)
         val roots = compose.onAllNodes(isRoot(), useUnmergedTree = true)
         val nodes = roots.fetchSemanticsNodes().map { it }
+        val navigationBar = SystemBars.bottom(compose)
         // A window that is created later lies above the earlier ones. A dialog that fills the
         // screen hides what is under it, so only it and the windows above it are looked at.
         val top = nodes.indexOfLast { root ->
@@ -152,7 +153,7 @@ object Readability {
         return try {
             (top until nodes.size).flatMap { index ->
                 texts(roots[index].fetchSemanticsNode()).mapNotNull { node ->
-                    problemOf(node, bitmap, minimum)
+                    problemOf(node, bitmap, minimum, navigationBar = navigationBar)
                 }
             }
                 .also { if (it.isNotEmpty() && keepProblems != null) save(keepProblems) }
@@ -166,7 +167,8 @@ object Readability {
         bitmap: android.graphics.Bitmap,
         minimum: Double,
         origin: Offset = node.positionOnScreen,
-        statusBar: Int = statusBarHeight
+        statusBar: Int = statusBarHeight,
+        navigationBar: Int = 0
     ): String? {
         // A list keeps items that it measured for a scroll but did not place, and they are not on
         // the screen.
@@ -176,7 +178,8 @@ object Readability {
         ) {
             return null
         }
-        val (foreground, background) = coloursOf(node, bitmap, origin, statusBar) ?: return null
+        val (foreground, background) =
+            coloursOf(node, bitmap, origin, statusBar, navigationBar) ?: return null
         val ratio = contrast(foreground, background)
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString {
             it.text
@@ -237,7 +240,8 @@ object Readability {
         node: androidx.compose.ui.semantics.SemanticsNode,
         bitmap: android.graphics.Bitmap,
         origin: Offset = node.positionOnScreen,
-        statusBar: Int = statusBarHeight
+        statusBar: Int = statusBarHeight,
+        navigationBar: Int = 0
     ): Pair<Int, Int>? {
         // The bounds in the window are cut to what shows. A text that something covers or that a
         // list cuts off has no picture to look at.
@@ -251,13 +255,15 @@ object Readability {
             origin.x + node.size.width,
             origin.y + node.size.height
         )
-        return coloursIn(bitmap, bounds, statusBar)
+        return coloursIn(bitmap, bounds, statusBar, navigationBar)
     }
 
     /**
      * The status bar belongs to the system and is drawn over the app. Its icons, which are white in
      * a dark theme, are no part of a text under it. The rows of the matrix start at the top of the
-     * screen, so a text there reaches under the bar, and only what lies below it is looked at.
+     * screen, so a text there reaches under the bar, and only what lies below it is looked at. The
+     * bar at the bottom, such as the three buttons of the navigation, is the same: it is drawn over
+     * the app, in a colour of its own.
      */
     private val statusBarHeight get() = Resources.getSystem().getDimensionPixelSize(
         Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android")
@@ -265,26 +271,31 @@ object Readability {
 
     /**
      * The colour of the text and the colour behind it inside [bounds] of the picture, below the
-     * first [statusBar] pixel rows, or null when too little of the text is on the screen to look
-     * at. The colour of the text is the colour that is farthest from the background.
+     * first [statusBar] pixel rows and above the last [navigationBar] pixel rows, or null when too
+     * little of the text is on the screen to look at. The colour of the text is the colour that is
+     * farthest from the background.
      */
     internal fun coloursIn(
         bitmap: android.graphics.Bitmap,
         bounds: androidx.compose.ui.geometry.Rect,
-        statusBar: Int
+        statusBar: Int,
+        navigationBar: Int = 0
     ): Pair<Int, Int>? {
         // A text that a list has composed ahead, outside the screen, or that the screen cuts off,
         // has no picture to look at.
         val visibleWidth = minOf(bounds.right, bitmap.width.toFloat()) - maxOf(bounds.left, 0f)
         val visibleHeight = minOf(bounds.bottom, bitmap.height.toFloat()) - maxOf(bounds.top, 0f)
         if (visibleWidth < bounds.width * 0.9f || visibleHeight < bounds.height * 0.9f) return null
-        if (bounds.bottom - maxOf(bounds.top, statusBar.toFloat()) < bounds.height * 0.5f) {
+        val lastRow = (bitmap.height - navigationBar).toFloat()
+        if (minOf(bounds.bottom, lastRow) - maxOf(bounds.top, statusBar.toFloat()) <
+            bounds.height * 0.5f
+        ) {
             return null
         }
         val left = bounds.left.toInt().coerceIn(0, bitmap.width - 1)
         val top = maxOf(bounds.top.toInt(), statusBar).coerceIn(0, bitmap.height - 1)
         val right = bounds.right.toInt().coerceIn(left + 1, bitmap.width)
-        val bottom = bounds.bottom.toInt().coerceIn(top + 1, bitmap.height)
+        val bottom = minOf(bounds.bottom, lastRow).toInt().coerceIn(top + 1, bitmap.height)
         if (right - left < 4 || bottom - top < 4) return null
         val width = right - left
         val height = bottom - top
@@ -298,6 +309,10 @@ object Readability {
         val foreground =
             pixels.maxByOrNull { kotlin.math.abs(luminance(it) - luminance(background)) }
                 ?: background
+        // A bar of the system cut the box, and what is left of it shows one colour: the letters lie
+        // in the part under the bar, so the text cannot be judged here.
+        val cut = statusBar > bounds.top || lastRow < bounds.bottom
+        if (cut && distance(foreground, background) < 4) return null
         return foreground to background
     }
 }

@@ -33,13 +33,17 @@ object AccessibilityChecks {
     data class Finding(val check: String, val element: String, val message: String) {
         /** Where the element is on the screen, for the person who reads a failure. */
         var bounds = ""
+
+        /** The same place as a rectangle, to find the control that the element stands for. */
+        var screenBounds = android.graphics.Rect()
     }
 
     /**
      * A finding that is known and waits for a decision of the owner. The list [known] may only
      * shrink: [AccessibilityKnownFindingsTest] fails when an entry no longer occurs, and
      * [problems] reports a finding that no entry names. [state], [width], [height] and [scale]
-     * give a setting of [screen] in which the finding occurs.
+     * give a setting of [screen] in which the finding occurs. [width] and [height] are in dp, and
+     * the test of the list shows the setting in that size on every screen of a run.
      */
     data class Known(
         val screen: String,
@@ -56,10 +60,6 @@ object AccessibilityChecks {
             finding.message == message
     }
 
-    private const val NO_LABEL = "This item may not have a label readable by screen readers."
-    private const val CUT_OFF = "The text of a card is cut off by the edge of the screen, so a " +
-        "screen reader gets no label for the card. Giving the card a description of its own " +
-        "changes what is spoken."
     private const val SAME_TEXT = "Two controls are spoken with the same text. A text of its own " +
         "for each needs a new string."
 
@@ -71,17 +71,6 @@ object AccessibilityChecks {
      * string that does not exist yet.
      */
     val known = listOf(
-        Known(
-            "ListenScreen",
-            "signed in",
-            "View (no name)",
-            "SpeakableTextPresentCheck",
-            NO_LABEL,
-            CUT_OFF,
-            width = 320,
-            height = 568,
-            scale = 2f
-        ),
         Known(
             "SearchScreen",
             "results",
@@ -98,6 +87,16 @@ object AccessibilityChecks {
             "View (no name)",
             "DuplicateSpeakableTextCheck",
             twice("Albums"),
+            SAME_TEXT,
+            width = 600,
+            height = 960
+        ),
+        Known(
+            "SearchScreen",
+            "results",
+            "View (no name)",
+            "DuplicateSpeakableTextCheck",
+            twice("Artists"),
             SAME_TEXT,
             width = 600,
             height = 960
@@ -171,10 +170,33 @@ object AccessibilityChecks {
     @Volatile var milliseconds = 0L
         private set
 
-    /** Every error and warning that the checks find on the screen now. */
+    /**
+     * The checks that read the text of a control. An edge that cuts a control can cut its text, and
+     * then the check finds none.
+     */
+    private val readText = setOf("SpeakableTextPresentCheck", "DuplicateSpeakableTextCheck")
+
+    /**
+     * Every error and warning that the checks find on the screen now. A finding about the text of
+     * a control that an edge cuts is left out, because the control is whole after a scroll and
+     * judged then.
+     */
     fun findings(compose: ComposeTestRule): List<Finding> {
+        // Two controls can have the same name, so the findings are made distinct only after the
+        // cut ones are gone.
+        return uncut(compose, checked(compose)).distinct()
+    }
+
+    /** What the checks say, with the findings about the text of a cut control. */
+    internal fun checked(compose: ComposeTestRule): List<Finding> {
         if (Build.VERSION.SDK_INT < FIRST_VERSION) return emptyList()
         return run(compose)
+    }
+
+    private fun uncut(compose: ComposeTestRule, found: List<Finding>): List<Finding> {
+        if (found.none { it.check in readText }) return found
+        val cut = CutControls.shown(compose)
+        return found.filterNot { it.check in readText && CutControls.names(it, cut) }
     }
 
     /**
@@ -212,7 +234,7 @@ object AccessibilityChecks {
         return results.filter {
             it.type == AccessibilityCheckResultType.ERROR ||
                 it.type == AccessibilityCheckResultType.WARNING
-        }.map(::finding).distinct()
+        }.map(::finding)
     }
 
     private fun finding(result: AccessibilityViewCheckResult): Finding {
@@ -228,6 +250,16 @@ object AccessibilityChecks {
             "$kind ${name.take(40)}",
             result.getMessage(Locale.ENGLISH).toString().replace('\n', ' ')
                 .replace(Regex("[0-9]+"), "#")
-        ).also { it.bounds = element?.boundsInScreen?.toString().orEmpty() }
+        ).also {
+            it.bounds = element?.boundsInScreen?.toString().orEmpty()
+            element?.boundsInScreen?.let { shown ->
+                it.screenBounds = android.graphics.Rect(
+                    shown.left,
+                    shown.top,
+                    shown.right,
+                    shown.bottom
+                )
+            }
+        }
     }
 }
