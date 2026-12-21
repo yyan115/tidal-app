@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.widget.RemoteViews
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.wellFormed
 import java.io.File
 
 /**
@@ -39,8 +40,8 @@ object WidgetState {
             if (snapshot == null) {
                 clear()
             } else {
-                putString("title", snapshot.title)
-                putString("artist", snapshot.artist)
+                putString("title", snapshot.title.wellFormed())
+                putString("artist", snapshot.artist.wellFormed())
                 putBoolean("playing", snapshot.playing)
             }
         }.apply()

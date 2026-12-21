@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.wellFormed
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -53,7 +54,8 @@ class BackupManager(private val app: OpenTuneApp) {
             val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
             writer.write(
                 JSONObject().put("title", playlist.title)
-                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeBackupTrack))).toString()
+                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeBackupTrack)))
+                    .toString().wellFormed()
             )
         }
         writer.write("],\"plays\":[")
@@ -68,7 +70,7 @@ class BackupManager(private val app: OpenTuneApp) {
                         .put(
                             "playedAt",
                             play.playedAt
-                        ).put("listenedMs", play.listenedMs).toString()
+                        ).put("listenedMs", play.listenedMs).toString().wellFormed()
                 )
             }
             page = app.library.playsAfter(page.last, PLAY_PAGE)

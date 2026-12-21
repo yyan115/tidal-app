@@ -15,9 +15,11 @@ data class QueueSnapshot(
 ) {
     /**
      * The queue as one JSON array. The texts of the tracks are used as they are, so that a long
-     * queue is not decoded and encoded again.
+     * queue is not decoded and encoded again. A half of a sign in a title becomes the sign for an
+     * unreadable one, as in every other text that the device stores.
      */
-    fun tracksJson(): String = tracks.joinToString(separator = ",", prefix = "[", postfix = "]")
+    fun tracksJson(): String =
+        tracks.joinToString(separator = ",", prefix = "[", postfix = "]").wellFormed()
 
     /** The marks of the queue as text, in the form that [QueueOrder.decode] reads. */
     fun manualMarks(): String = QueueOrder.encode(manual)

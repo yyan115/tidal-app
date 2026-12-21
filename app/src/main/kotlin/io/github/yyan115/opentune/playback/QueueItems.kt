@@ -13,7 +13,7 @@ import io.github.yyan115.opentune.core.Track
 fun trackMetadata(track: Track, manual: Boolean = false): MediaItem.Builder =
     MediaItem.Builder().setMediaId(track.id)
         .setSongRecord(
-            JsonCodec.encodeTrack(track).toString()
+            JsonCodec.storeTrack(track)
         ).setMediaMetadata(
             MediaMetadata.Builder().setTitle(
                 track.title
