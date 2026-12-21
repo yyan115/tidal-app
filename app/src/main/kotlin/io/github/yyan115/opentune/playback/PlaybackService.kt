@@ -162,11 +162,15 @@ class PlaybackService : MediaLibraryService() {
     private fun streamSong(): DebugLog.Song? =
         (audioRenderer?.song ?: player.currentMediaItem)?.let(::loggedSong)
 
-    /**
-     * The queue as it was before shuffle turned on, so that turning it off puts the tracks back in
-     * order.
-     */
-    private var orderBeforeShuffle: List<MediaItem> = emptyList()
+    private val shuffled by lazy {
+        ShuffledQueue(
+            player,
+            scope,
+            { app.settings.state.value.avoidRepeatMinutes },
+            app.library::playedSince,
+            { app.debugLog.add(Category.QUEUE, it) }
+        )
+    }
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) =
@@ -238,103 +242,39 @@ class PlaybackService : MediaLibraryService() {
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
         }
-        // The output keeps the depth of 24-bit audio and lets the visualizer see the audio. The
-        // audio itself does not change.
-        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
-            override fun buildAudioSink(
-                context: android.content.Context,
-                enableFloatOutput: Boolean,
-                enableAudioTrackPlaybackParams: Boolean
-            ): androidx.media3.exoplayer.audio.AudioSink {
-                AudioSpectrum.sinks++
-                fun output(floatSamples: Boolean): androidx.media3.exoplayer.audio.AudioSink {
-                    val opened = OpenedOutputs()
-                    val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                        .setEnableFloatOutput(floatSamples)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                        .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
-                            BitPerfectOutputProvider(
-                                AudioTrackAudioOutputProvider.Builder(context).build(),
-                                { bitPerfect },
-                                {
-                                    opened.opened(it.bitPerfect != null)
-                                    outputOpened(it)
-                                },
-                                outputEvents
-                            )
-                        ) {
-                            override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
-                                app.audioOutputs(super.getAudioOutput(config))
-                        })
-                        .build()
-                    return LeadInSink(sink, opened)
-                }
-                return OutputSink(output(true), output(false), configured = ::streamConfigured)
-            }
-
-            // The renderer of the phone's decoder asks for float samples for every song. Ours asks
-            // only for the songs that need them.
-            override fun buildAudioRenderers(
-                context: android.content.Context,
-                extensionRendererMode: Int,
-                mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
-                enableDecoderFallback: Boolean,
-                audioSink: androidx.media3.exoplayer.audio.AudioSink,
-                eventHandler: Handler,
-                eventListener: androidx.media3.exoplayer.audio.AudioRendererEventListener,
-                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>
-            ) {
-                super.buildAudioRenderers(
-                    context,
-                    extensionRendererMode,
-                    mediaCodecSelector,
-                    enableDecoderFallback,
-                    audioSink,
-                    eventHandler,
-                    eventListener,
-                    out
-                )
-                val index = out.indexOfFirst {
-                    it.javaClass ==
-                        androidx.media3.exoplayer.audio.MediaCodecAudioRenderer::class.java
-                }
-                if (index >= 0 && audioSink is OutputSink) {
-                    out[index] = OpenTuneAudioRenderer(
-                        context,
-                        androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(
-                            context
-                        ),
-                        mediaCodecSelector,
-                        enableDecoderFallback,
-                        eventHandler,
-                        eventListener,
-                        audioSink
-                    ).also { audioRenderer = it }
-                }
-            }
-        }
-        player = ExoPlayer.Builder(this, renderers)
-            .setLoadControl(streamingLoadControl())
-            .setMediaSourceFactory(OpenTuneSourceFactory(app))
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(
-                    C.USAGE_MEDIA
-                ).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-                true
-            )
-            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
-        // Shuffle reorders the queue itself, so that the queue shows what plays next and "play
-        // next" and reordering do what they say. The player's own shuffle order stays the natural
-        // order.
-        player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
+        val renderers = OpenTuneRenderers(
+            this,
+            { context, floatSamples, enableAudioTrackPlaybackParams ->
+                val opened = OpenedOutputs()
+                val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(floatSamples)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
+                        BitPerfectOutputProvider(
+                            AudioTrackAudioOutputProvider.Builder(context).build(),
+                            { bitPerfect },
+                            {
+                                opened.opened(it.bitPerfect != null)
+                                outputOpened(it)
+                            },
+                            outputEvents
+                        )
+                    ) {
+                        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
+                            app.audioOutputs(super.getAudioOutput(config))
+                    })
+                    .build()
+                LeadInSink(sink, opened)
+            },
+            ::streamConfigured,
+            rendererBuilt = { audioRenderer = it }
+        )
+        player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
+        player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addListener(AutoplayListener(app, player, scope))
         resumption = QueueResumption(app, player, scope)
         player.addListener(object : Player.Listener {
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-                if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder()
-            }
-
             // A queue can come from the app, from a car, from a headset or from the last session.
             // Whatever its origin, it holds no track that the listener does not allow.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -605,7 +545,7 @@ class PlaybackService : MediaLibraryService() {
                             args.getBoolean(PlaybackCommands.ARG_END_OF_TRACK, false)
                         )
 
-                        PlaybackCommands.Reshuffle.customAction -> shuffleUpcoming()
+                        PlaybackCommands.Reshuffle.customAction -> shuffled.shuffleUpcoming()
 
                         PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
 
@@ -797,102 +737,6 @@ class PlaybackService : MediaLibraryService() {
                     }
             }
         ).setSessionActivity(activity).build().also { openSession = it }
-    }
-
-    /**
-     * Puts the tracks after the current one in random order. The tracks before it and the current
-     * one stay where they are, and so do the tracks that the listener added by hand, which play
-     * first in the order of adding.
-     *
-     * The tracks that played lately go to the end. The library is read off the main thread for
-     * them, because it holds its lock during a long write. The queue is read again when the answer
-     * is there, as the listener can have changed it.
-     */
-    private fun shuffleUpcoming() {
-        val minutes = app.settings.state.value.avoidRepeatMinutes
-        if (minutes <= 0) {
-            reorderUpcoming(emptySet(), minutes)
-            return
-        }
-        val shuffleOn = player.shuffleModeEnabled
-        scope.launch {
-            val recent = withContext(Dispatchers.IO) {
-                app.library.playedSince(System.currentTimeMillis() - minutes * 60_000L)
-            }
-            // The listener can turn shuffle off while the library is read.
-            if (shuffleOn && !player.shuffleModeEnabled) return@launch
-            reorderUpcoming(recent, minutes)
-        }
-    }
-
-    private fun reorderUpcoming(recent: Set<String>, minutes: Int) {
-        val count = player.mediaItemCount
-        orderBeforeShuffle = (0 until count).map(player::getMediaItemAt)
-        val first = player.currentMediaItemIndex + 1 + player.leadingManual()
-        if (count - first < 2) return
-        val upcoming = orderBeforeShuffle.subList(first, count)
-        val held = first - player.currentMediaItemIndex - 1
-        app.debugLog.add(
-            Category.QUEUE,
-            "shuffle: ${upcoming.size} upcoming songs reordered" +
-                (if (held > 0) ", $held added by hand kept first" else "") + (
-                    if (minutes > 0) {
-                        ", ${upcoming.count {
-                            it.mediaId in recent
-                        }} played in the last $minutes min moved to end"
-                    } else {
-                        ""
-                    }
-                    )
-        )
-        player.replaceMediaItems(
-            first,
-            count,
-            RepeatPolicy.deferRecent(upcoming.shuffled(), { it.mediaId }, recent)
-        )
-    }
-
-    /**
-     * Puts the queue back in the order it had before shuffle turned on. The current track keeps
-     * playing. A track that was added after shuffle turned on follows the tracks that were there
-     * before, except for the tracks that the listener added by hand, which keep their place right
-     * after the current track.
-     */
-    private fun restoreOrder() {
-        val original = orderBeforeShuffle
-        orderBeforeShuffle = emptyList()
-        val count = player.mediaItemCount
-        if (original.isEmpty() || count == 0) return
-        app.debugLog.add(Category.QUEUE, "shuffle off: original order restored")
-        val positions = HashMap<String, ArrayDeque<Int>>()
-        original.forEachIndexed { position, item ->
-            positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position)
-        }
-        val queue = (0 until count).map(player::getMediaItemAt)
-        val current = player.currentMediaItemIndex
-        val held = queue.subList(current + 1, current + 1 + player.leadingManual())
-        val others = queue.filterIndexed { index, _ ->
-            index <= current || index > current + held.size
-        }
-        val ranked = others.mapIndexed { index, item ->
-            Triple(
-                index,
-                item,
-                positions[item.mediaId]?.removeFirstOrNull() ?: (original.size + index)
-            )
-        }.sortedBy { it.third }
-        val at = ranked.indexOfFirst { it.first == current }
-        if (at < 0) return
-        // The media session hears of both changes after the second one, and it reads the place of
-        // the current track then. The part before the current track goes first, so that the queue
-        // of each change is long enough to hold that place. The other way round, the session
-        // stopped the app.
-        player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
-        player.replaceMediaItems(
-            at + 1,
-            player.mediaItemCount,
-            held + ranked.drop(at + 1).map { it.second }
-        )
     }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
@@ -1540,17 +1384,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Lossless tracks run at several megabits per second, and the default limit of 12.5 MB holds
-     * only 11 to 20 seconds of them. The player keeps up to 90 seconds or 64 MB ahead and starts a
-     * track after one second of audio.
-     */
-    private fun streamingLoadControl() = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(40_000, 90_000, 1_000, 3_000)
-        .setTargetBufferBytes(64 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .build()
-
-    /**
      * A lost connection or an overloaded server passes by, and an expired stream address is
      * replaced when the player prepares again. Other failures, such as a track that no longer
      * exists, do not pass.
@@ -1608,35 +1441,26 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun saveQueue(wait: Boolean) {
-        val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
-        val snapshot = QueueSnapshot(
-            items.map { it.songRecord ?: "{}" },
-            items.map { it.isManual() },
-            player.currentMediaItemIndex.coerceAtLeast(0),
-            player.currentPosition.coerceAtLeast(0),
-            player.shuffleModeEnabled,
-            player.repeatMode
-        )
+        val snapshot = player.queueSnapshot()
         val number = ++snapshotsTaken
         fun write() {
             synchronized(writeLock) {
                 if (number <= snapshotsWritten) return
                 snapshotsWritten = number
-                val editor = playbackPreferences.edit().putString(
-                    "queue",
-                    snapshot.tracksJson()
-                ).putString("manual", snapshot.manualMarks())
-                    .putInt("index", snapshot.index).putLong(
-                        "position",
-                        snapshot.positionMs
-                    ).putBoolean("shuffle", snapshot.shuffle).putInt("repeat", snapshot.repeat)
+                val editor = playbackPreferences.edit().putQueue(snapshot)
                 if (wait) editor.commit() else editor.apply()
             }
         }
         // The texts of the tracks are written as they are, off the main thread, so that a queue of
         // thousands of tracks does not stall the player. An empty queue is written at once, because
         // the service may stop a moment after the queue was emptied.
-        if (wait || items.isEmpty()) write() else scope.launch(Dispatchers.Default) { write() }
+        if (wait ||
+            snapshot.tracks.isEmpty()
+        ) {
+            write()
+        } else {
+            scope.launch(Dispatchers.Default) { write() }
+        }
     }
 
     /**

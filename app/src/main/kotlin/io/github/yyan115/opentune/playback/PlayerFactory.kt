@@ -1,0 +1,132 @@
+package io.github.yyan115.opentune.playback
+
+import android.content.Context
+import android.os.Handler
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.util.Clock
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ShuffleOrder
+
+/**
+ * The renderers of the player. The output keeps the depth of 24-bit audio and lets the visualizer
+ * see the audio. The audio itself does not change.
+ *
+ * [output] makes one output of the platform: [floatSamples] says whether it sends floating point
+ * samples. [configured] hears of every stream that the output configures, and [rendererBuilt] gets
+ * the audio renderer that the player uses. [adapters] makes the factory of the decoders of the
+ * phone.
+ */
+@UnstableApi
+class OpenTuneRenderers(
+    context: Context,
+    private val output: (
+        context: Context,
+        floatSamples: Boolean,
+        enableAudioTrackPlaybackParams: Boolean
+    ) -> AudioSink,
+    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
+    private val rendererBuilt: (OpenTuneAudioRenderer) -> Unit = {},
+    private val adapters: (Context) -> MediaCodecAdapter.Factory = {
+        DefaultMediaCodecAdapterFactory(it)
+    }
+) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioTrackPlaybackParams: Boolean
+    ): AudioSink {
+        AudioSpectrum.sinks++
+        return OutputSink(
+            output(context, true, enableAudioTrackPlaybackParams),
+            output(context, false, enableAudioTrackPlaybackParams),
+            configured = configured
+        )
+    }
+
+    // The renderer of the phone's decoder asks for float samples for every song. Ours asks
+    // only for the songs that need them.
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: java.util.ArrayList<Renderer>
+    ) {
+        super.buildAudioRenderers(
+            context,
+            extensionRendererMode,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out
+        )
+        val index = out.indexOfFirst { it.javaClass == MediaCodecAudioRenderer::class.java }
+        if (index >= 0 && audioSink is OutputSink) {
+            out[index] = OpenTuneAudioRenderer(
+                context,
+                adapters(context),
+                mediaCodecSelector,
+                enableDecoderFallback,
+                eventHandler,
+                eventListener,
+                audioSink
+            ).also(rendererBuilt)
+        }
+    }
+}
+
+/**
+ * The player of the app. The playback service and the tests of the player build it here, so that
+ * both run the same player. [clock] is the clock of the player, which tests replace.
+ */
+@UnstableApi
+fun buildOpenTunePlayer(
+    context: Context,
+    renderers: RenderersFactory,
+    sources: MediaSource.Factory,
+    clock: Clock = Clock.DEFAULT
+): ExoPlayer = ExoPlayer.Builder(context, renderers)
+    .setClock(clock)
+    .setLoadControl(streamingLoadControl())
+    .setMediaSourceFactory(sources)
+    .setAudioAttributes(
+        AudioAttributes.Builder().setUsage(
+            C.USAGE_MEDIA
+        ).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+        true
+    )
+    .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().also {
+        // Shuffle reorders the queue itself (see [ShuffledQueue]). The player's own shuffle order
+        // stays the natural order.
+        it.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
+    }
+
+/**
+ * Lossless tracks run at several megabits per second, and the default limit of 12.5 MB holds
+ * only 11 to 20 seconds of them. The player keeps up to 90 seconds or 64 MB ahead and starts a
+ * track after one second of audio.
+ */
+@UnstableApi
+private fun streamingLoadControl() = DefaultLoadControl.Builder()
+    .setBufferDurationsMs(40_000, 90_000, 1_000, 3_000)
+    .setTargetBufferBytes(64 * 1024 * 1024)
+    .setPrioritizeTimeOverSizeThresholds(true)
+    .build()
