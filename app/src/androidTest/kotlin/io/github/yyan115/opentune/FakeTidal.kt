@@ -91,6 +91,16 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      */
     @Volatile var manifest: String? = null
 
+    /**
+     * The manifest for a track by its id, for tests whose songs have streams of their own. It
+     * answers when [manifest] is null. The files of such a stream are served from a folder named
+     * by the id, with the content of the file of the same name in [audio].
+     */
+    @Volatile var manifestFor: ((String) -> String?)? = null
+
+    private fun manifestOf(path: String) =
+        manifest ?: manifestFor?.invoke(path.substringAfter("tracks/").substringBefore('/'))
+
     /** What the answer for a stream says: FULL, or PREVIEW for a clip of 30 seconds. */
     @Volatile var presentation = "FULL"
     val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
@@ -216,7 +226,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             return when {
                 request.method == "GET" &&
                     path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
-                    manifest != null -> MockResponse().setBody(
+                    manifestOf(path) != null -> MockResponse().setBody(
                     JSONObject()
                         .put("assetPresentation", presentation).put(
                             "audioQuality",
@@ -224,7 +234,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                         ).put("bitDepth", 24).put("sampleRate", 96_000)
                         .put("manifestMimeType", "application/dash+xml").put(
                             "manifest",
-                            java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())
+                            java.util.Base64.getEncoder()
+                                .encodeToString(manifestOf(path)!!.toByteArray())
                         ).toString()
                 )
 
@@ -430,7 +441,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     }
 
     private fun audioFile(name: String): MockResponse {
-        val bytes = audio[name] ?: return MockResponse().setResponseCode(404)
+        val bytes = audio[name] ?: audio[name.substringAfterLast('/')]
+            ?: return MockResponse().setResponseCode(404)
         val response = MockResponse().setBody(okio.Buffer().write(bytes))
         val left = breaks[name] ?: 0
         if (left > 0) {
