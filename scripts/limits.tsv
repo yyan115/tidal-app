@@ -150,15 +150,15 @@ app/src/main/kotlin/io/github/yyan115/opentune/OpenTuneApp.kt	time	readTimeout(4
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	const	MAX_DEPTH = 8	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	range	1..1	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	coerce	coerceIn(0, RepeatWindow.MAX_MINUTES)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/BulkDownload.kt	const	CONFIRM_ABOVE = 10	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	compare	line.split(SEPARATOR, limit = 2).takeIf { it.size == 2	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	cut	takeLast(LIMIT)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	const	LIMIT = 100	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	const	limit = 2 * 1024 * 1024	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	compare	if (parts.size < 3	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	compare	val song = if (parts.size >= 5	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	cut	take(4)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	cut	take(6)	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/data/BulkDownload.kt	const	CONFIRM_ABOVE = 10	1	tested	LimitsDataTest#aDownloadOfMoreThanTenSongsAsksFirst
+app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	compare	line.split(SEPARATOR, limit = 2).takeIf { it.size == 2	1	tested	LimitsDataTest#aNameWithATabKeepsItsWholeTextAndALineWithoutOneIsPassedOver
+app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	cut	takeLast(LIMIT)	1	tested	LimitsDataTest#theRecordOfCutFilesKeepsTheLatestHundred
+app/src/main/kotlin/io/github/yyan115/opentune/data/CutFileRecord.kt	const	LIMIT = 100	1	tested	LimitsDataTest#theRecordOfCutFilesKeepsTheLatestHundred
+app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	const	limit = 2 * 1024 * 1024	1	tested	LimitsDataTest#theLogKeepsNothingAtASizeOfZeroAndNeverMoreThanATenthAboveItsLimit
+app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	compare	if (parts.size < 3	1	tested	LimitsDataTest#aLineOfTheLogNeedsThreePartsAndHasASongFromFive
+app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	compare	val song = if (parts.size >= 5	1	tested	LimitsDataTest#aLineOfTheLogNeedsThreePartsAndHasASongFromFive
+app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	cut	take(4)	1	tested	LimitsDataTest#aFailureIsDescribedThroughItsFirstFourCauses
+app/src/main/kotlin/io/github/yyan115/opentune/data/DebugLog.kt	cut	take(6)	1	tested	LimitsDataTest#aFailureIsDescribedThroughItsFirstSixFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	sdk	if (Build.VERSION.SDK_INT < 34	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	sdk	if (Build.VERSION.SDK_INT >= 30	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	sdk	if (Build.VERSION.SDK_INT < 30	1	exempt	version
@@ -170,11 +170,11 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadList.kt	cut	chunked(
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadList.kt	sql	LIMIT 1	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadList.kt	const	CHUNK = 500	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRequests.kt	const	MIN_FREE_BYTES_FOR_AUTOMATIC_DOWNLOAD = 2L * 1024 * 1024 * 1024	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	const	TRIES = 5	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	const	WAIT_SECONDS = 10L	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	is ServiceException -> error.status == 408	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	is ServiceException -> error.status == 408 || error.status == 429	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	-> error.status == 408 || error.status == 429 || error.status >= 500	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	const	TRIES = 5	1	tested	LimitsDataTest#aSongHasFiveTriesWithAWaitOfTenSecondsMoreAfterEach
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	const	WAIT_SECONDS = 10L	1	tested	LimitsDataTest#aSongHasFiveTriesWithAWaitOfTenSecondsMoreAfterEach
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	is ServiceException -> error.status == 408	1	tested	LimitsDataTest#aFailureOfTheServicePassesForRequestTimeoutRateLimitAndFromFiveHundred
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	is ServiceException -> error.status == 408 || error.status == 429	1	tested	LimitsDataTest#aFailureOfTheServicePassesForRequestTimeoutRateLimitAndFromFiveHundred
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadRetry.kt	compare	-> error.status == 408 || error.status == 429 || error.status >= 500	1	tested	LimitsDataTest#aFailureOfTheServicePassesForRequestTimeoutRateLimitAndFromFiveHundred
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	const	SEGMENT_SHARE = 85	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	const	NOTIFICATION_ID = 2100	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	table	setOf(401, 403, 404, 410)	1	exempt	service
@@ -184,12 +184,12 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	coerce	coe
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	compare	if (percent < 100	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	compare	if (inForeground && (percent == 100	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadWorker.kt	compare	if (inForeground && (percent == 100 || now - lastNotified >= 900	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxDepth = 24	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxFiles = 200_000	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxDepth = 24	1	tested	LimitsDataTest#aScanReadsFolders24LevelsBelowTheRoot
+app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxFiles = 200_000	1	tested	LimitsDataTest#aScanFindsTwoHundredThousandFilesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	coerce	coerceIn(10, 250)	1	exempt	internal
-app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	LIMIT_MS = 2_000L	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	FRAMES = 8	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	cut	take(FRAMES)	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	LIMIT_MS = 2_000L	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopEightFrames
+app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	FRAMES = 8	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopEightFrames
+app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	cut	take(FRAMES)	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopEightFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	CACHE_PART = 400_000	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	PLAY_PAGE = 500	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	LIBRARY_VERSION = 8	1	exempt	storage
@@ -224,15 +224,15 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	range	1..
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	buffer	ByteArray(8192)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	compare	if (output.size() + count > 2	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	const	MAX_NAME_SIGNS = 160	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	GATHER_MS = 200L	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	SHARE = 10	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	MAX_WAIT_MS = 5_000L	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	coerce	coerceIn(0, MAX_WAIT_MS)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	const	MAX_DAYS = 365	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	const	MAX_MINUTES = MAX_DAYS * 24 * 60	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	table	listOf(0, 60, 360, 1440, 10_080)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	range	1..MAX_MINUTES	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	coerce	coerceIn(0, MAX_MINUTES.toLong())	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	GATHER_MS = 200L	1	tested	LimitsDataTest#changesAreGatheredForTwoHundredMillisecondsBeforeAReading
+app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	SHARE = 10	1	tested	LimitsDataTest#aReadingWaitsNineTimesAsLongAsItTookButNoMoreThanFiveSeconds
+app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	const	MAX_WAIT_MS = 5_000L	1	tested	LimitsDataTest#aReadingWaitsNineTimesAsLongAsItTookButNoMoreThanFiveSeconds
+app/src/main/kotlin/io/github/yyan115/opentune/data/RefreshPace.kt	coerce	coerceIn(0, MAX_WAIT_MS)	1	tested	LimitsDataTest#aReadingWaitsNineTimesAsLongAsItTookButNoMoreThanFiveSeconds
+app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	const	MAX_DAYS = 365	1	tested	LimitsDataTest#aWindowHasOneMinuteToThreeHundredSixtyFiveDays,LimitsDataTest#aWindowInHoursFromAnEarlierVersionIsHeldAtThreeHundredSixtyFiveDays
+app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	const	MAX_MINUTES = MAX_DAYS * 24 * 60	1	tested	LimitsDataTest#aWindowHasOneMinuteToThreeHundredSixtyFiveDays,LimitsDataTest#aWindowInHoursFromAnEarlierVersionIsHeldAtThreeHundredSixtyFiveDays
+app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	table	listOf(0, 60, 360, 1440, 10_080)	1	tested	LimitsDataTest#everyPresetIsOffOrAWindowThatIsAllowed
+app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	range	1..MAX_MINUTES	1	tested	LimitsDataTest#aWindowHasOneMinuteToThreeHundredSixtyFiveDays,LimitsDataTest#aWindowInHoursFromAnEarlierVersionIsHeldAtThreeHundredSixtyFiveDays
+app/src/main/kotlin/io/github/yyan115/opentune/data/RepeatWindow.kt	coerce	coerceIn(0, MAX_MINUTES.toLong())	1	tested	LimitsDataTest#aWindowHasOneMinuteToThreeHundredSixtyFiveDays,LimitsDataTest#aWindowInHoursFromAnEarlierVersionIsHeldAtThreeHundredSixtyFiveDays
 app/src/main/kotlin/io/github/yyan115/opentune/data/RequestLog.kt	compare	} else if (response.code >= 400	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/SecureSessionStore.kt	compare	require(bytes.size > 28	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/UnsavedFiles.kt	compare	line.split(SEPARATOR, limit = 2).takeIf { it.size == 2	1	exempt	code
@@ -246,7 +246,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	buffer	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	range	0 until Spectrum.SIZE	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	coerce	coerceAtLeast(1)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	coerce	coerceAtLeast(1)	2	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/BitPerfectOutput.kt	const	releaseLimitMs = 1_000	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/playback/BitPerfectOutput.kt	const	releaseLimitMs = 1_000	1	tested	LimitsPlaybackTest#theOutputWaitsForEarlierOutputsNoLongerThanItsLimit
 app/src/main/kotlin/io/github/yyan115/opentune/playback/BitPerfectOutput.kt	time	sleep(RELEASE_POLL_MS)	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/playback/BitPerfectOutput.kt	const	RELEASE_POLL_MS = 5L	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/playback/BrowseTree.kt	cut	take(MAX_SEARCH_RESULTS)	1	exempt	service
@@ -255,13 +255,13 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/BrowseTree.kt	const	MAX_
 app/src/main/kotlin/io/github/yyan115/opentune/playback/BrowseTree.kt	const	MAX_SEARCH_RESULTS = 30	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/LeadInSink.kt	const	LEAD_US = 20_000L	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ManualQueue.kt	const	RESTART_AFTER_MS = 3000	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/NotificationNumber.kt	const	LAST = FIRST + 99	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/playback/NotificationNumber.kt	const	LAST = FIRST + 99	1	tested	LimitsPlaybackTest#theNotificationNumbersGoThroughOneHundredAndStartAgain
 app/src/main/kotlin/io/github/yyan115/opentune/playback/NowPlayingWidget.kt	const	ARTWORK_SIZE = 192	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt	compare	val needed = (SourceDepth.bits(format) ?: 0) > 16	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt	const	SONGS_KEPT = 8	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	bound	minOf(view.remaining(), SAMPLES_TO_CHECK)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	const	SAMPLES_TO_CHECK = 512	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	coerce	coerceAtLeast(1)	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	bound	minOf(view.remaining(), SAMPLES_TO_CHECK)	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
+app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	const	SAMPLES_TO_CHECK = 512	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
+app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	coerce	coerceAtLeast(1)	1	tested	OutputSinkLimitTest#aStreamWithoutAChannelCountIsCheckedAsOneChannel
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackPath.kt	sdk	if (Build.VERSION.SDK_INT >= 33	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	if (Build.VERSION.SDK_INT >= 34	1	exempt	service
@@ -287,19 +287,19 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	co
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	2	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ResolvingSource.kt	const	LOAD_RETRIES = 8	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ShuffledQueue.kt	compare	if (count - first < 2	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	(bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size == 34	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	2	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size == 34	2	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	private fun alacBits(data: ByteArray): Int? = if (data.size >= 24	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	range	LOW..HIGH	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	compare	if (bad >= 2	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	compare	} else if (good >= 2	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	LOW = 0.88	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	HIGH = 1.12	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MIN_COVERED_US = 2_000L	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MAX_SAMPLE = 64f	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	(bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16	1	tested	LimitsPlaybackTest#aSongOfMoreThanSixteenBitsIsHighResolution
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size == 34	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	2	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size == 34	2	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	private fun alacBits(data: ByteArray): Int? = if (data.size >= 24	1	tested	LimitsPlaybackTest#anAlacCookieNeedsTwentyFourBytes
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	range	LOW..HIGH	1	tested	LimitsPlaybackTest#aBufferHoldsEightyEightToOneHundredTwelvePercentOfTheBytesOfItsTime
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	compare	if (bad >= 2	1	tested	LimitsPlaybackTest#twoStepsThatAgreeDecideAndOneStepDecidesNothing
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	compare	} else if (good >= 2	1	tested	LimitsPlaybackTest#twoStepsThatAgreeDecideAndOneStepDecidesNothing
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	LOW = 0.88	1	tested	LimitsPlaybackTest#aBufferHoldsEightyEightToOneHundredTwelvePercentOfTheBytesOfItsTime
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	HIGH = 1.12	1	tested	LimitsPlaybackTest#aBufferHoldsEightyEightToOneHundredTwelvePercentOfTheBytesOfItsTime
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MIN_COVERED_US = 2_000L	1	tested	LimitsPlaybackTest#aStepOfLessThanTwoMillisecondsIsNotCounted
+app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MAX_SAMPLE = 64f	1	tested	LimitsPlaybackTest#aFloatSampleOfSixtyFourOrLessIsValid
 app/src/main/kotlin/io/github/yyan115/opentune/playback/VideoPlayback.kt	sdk	private val androidBitPerfect = if (Build.VERSION.SDK_INT >= 34	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/playback/VideoPlayback.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/AppLinks.kt	sdk	fun applies() = Build.VERSION.SDK_INT >= 31	1	exempt	version
