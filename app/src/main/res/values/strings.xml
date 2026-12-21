@@ -235,7 +235,6 @@
     <string name="track_share">Share link</string>
     <string name="track_share_title">Share track</string>
     <string name="track_remove_local">Remove download</string>
-    <string name="track_unreadable">This audio file is no longer readable</string>
     <string name="track_remove_title">Remove this track?</string>
     <string name="track_remove_local_text">The file stays where it is. Only its entry in the library is removed.</string>
     <string name="track_remove_download_text">The downloaded copy is removed from this device</string>
@@ -266,7 +265,6 @@
     <string name="player_track_options">Track options</string>
     <string name="player_artwork">Artwork for %1$s</string>
     <string name="player_next_in_queue">Next in queue</string>
-    <string name="player_open_queue">Open queue</string>
     <string name="player_source_details">Audio details</string>
     <string name="player_shuffle">Shuffle</string>
     <string name="player_previous">Previous track</string>
@@ -411,7 +409,6 @@
     <string name="login_progress">Signing in</string>
     <string name="settings_account">Account</string>
     <string name="settings_connected">Connected to TIDAL</string>
-    <string name="settings_playback">Playback</string>
     <string name="settings_quality_wifi">Wi-Fi audio quality</string>
     <string name="settings_quality_mobile">Mobile audio quality</string>
     <string name="settings_off">Off</string>
@@ -459,7 +456,6 @@
     <string name="appearance_in_use">In use</string>
     <string name="licenses_space">Space Grotesk</string>
     <string name="licenses_mono">JetBrains Mono</string>
-    <string name="settings_listening">Listening</string>
     <string name="settings_data">Data</string>
     <string name="settings_autoplay">Autoplay</string>
     <string name="settings_autoplay_text">Continue with similar music when the queue ends</string>
