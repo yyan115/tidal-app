@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      seed:
+        description: The seed of the order of the test classes and of the generated cases, such as the number of an earlier run, to repeat what that run did. The number of this run when it is left out.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -106,6 +111,8 @@ jobs:
         timeout-minutes: 115
         env:
           FULL_MATRIX: '1'
+          # The classes of the tests run in an order that this seed gives, and the log of the job prints it.
+          SEED: ${{ inputs.seed || github.run_id }}
           SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
         with:
           api-level: ${{ matrix.api }}
@@ -141,6 +148,23 @@ jobs:
             app/build/outputs/connected_android_test_additional_output/
             shard-results/
             logcat/
+      # The result of every test of this job, in a small file that the run keeps for 90 days (see scripts/flaky_record.py).
+      - name: Record the result of every test
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+          JOB: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json shard-results --android "$ANDROID" --screen "$SCREEN" --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-android-${{ matrix.api }}-${{ matrix.screen.size }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
 
   # Every song of a long download queue, from the fake service into the download folder, at each size of DownloadScaleTest. The checks of a pull request queue the
   # same sizes and download the first songs only, because the largest one takes most of an hour.
@@ -216,6 +240,92 @@ jobs:
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             logcat/
+      - name: Record the result of every test
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          JOB: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json app/build/outputs/androidTest-results --android "$ANDROID" --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-queue-${{ matrix.api }}-${{ strategy.job-index }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
+  # The unit tests of the three modules, so that the record of the night holds them too. The checks of a pull request run them in the job Unit tests. A failure in one module
+  # does not keep the others from running, so that the record holds every result.
+  unit-tests:
+    name: Unit tests of the night
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run the unit tests
+        run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test :lint-rules:test :app:testDebugUnitTest
+      - name: Record the result of every test
+        if: always()
+        env:
+          JOB: Unit tests of the night
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json core/build/test-results lint-rules/build/test-results app/build/test-results --kind unit --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-unit
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+      - name: Upload the reports of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-results
+          retention-days: 7
+          path: |
+            core/build/reports/tests/
+            lint-rules/build/reports/tests/
+            app/build/reports/tests/
+
+  # When the jobs with tests have ended, this job puts the tests that failed in the last runs of the nightly workflow into the summary of the run, from the records that
+  # the jobs keep.
+  flaky-tests:
+    name: Failed and flaky tests
+    needs: [device-build, device, large-queues, unit-tests, generated-cases]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the artifacts of this run and of the earlier runs.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Print the tests that failed at least once, and whether they are flaky or broken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/flaky_record.py --current "$GITHUB_RUN_ID"
 
   # The tests with damaged answers, addresses and files make forty times as many cases as in the checks of a pull request, and other ones each night. A
   # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
@@ -239,7 +349,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Read damaged answers, addresses and files
         env:
-          GENERATED_SEED: ${{ github.run_id }}
+          GENERATED_SEED: ${{ inputs.seed || github.run_id }}
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
 
@@ -295,7 +405,7 @@ jobs:
   # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, generated-cases, fuzz]
+    needs: [device-build, device, large-queues, unit-tests, flaky-tests, generated-cases, fuzz]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
