@@ -438,7 +438,7 @@ class RegistryOfThisRepository(unittest.TestCase):
         times = {name: value for (file, name, keys), value in found.items() if file == BUDGETS_FILE and keys}
         self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2, len([key for key in found if key[0] == BUDGETS_FILE]))
         self.assertTrue(times)
-        floor = [value for (file, _, _), value in found.items() if file == BUILD_FILE]
+        floor = [value for (file, name, _), value in found.items() if file == BUILD_FILE and name == "Mutation score in percent"]
         self.assertEqual(1, len(floor))
         self.assertIn(f'"--mutationThreshold" to "{int(floor[0])}"', (ROOT / BUILD_FILE).read_text(encoding="utf-8"))
 
@@ -447,7 +447,7 @@ class RegistryOfThisRepository(unittest.TestCase):
         directions = {entry["file"]: set() for entry in entries.values()}
         for entry in entries.values():
             directions[entry["file"]].add(entry["direction"])
-        self.assertEqual({BUDGETS_FILE: {"down"}, BUILD_FILE: {"up"}}, directions)
+        self.assertEqual({BUDGETS_FILE: {"down"}, BUILD_FILE: {"up"}, "app/build.gradle.kts": {"up"}}, directions)
 
     def test_the_size_limit_of_a_pull_request_is_not_in_the_registry(self):
         entries, _ = check_limits.load(Folder(), strict=True)

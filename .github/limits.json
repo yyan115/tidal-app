@@ -31,6 +31,18 @@
    "file": "core/build.gradle.kts",
    "pattern": "\"--mutationThreshold\" to \"(\\d+)\"",
    "direction": "up"
-  }
+  },
+ {
+  "name": "Line coverage of the unit tests of the core module in percent",
+  "file": "core/build.gradle.kts",
+  "pattern": "minBound\\((\\d+), CoverageUnit\\.LINE",
+  "direction": "up"
+ },
+ {
+  "name": "Line coverage of the unit tests of the app module in percent",
+  "file": "app/build.gradle.kts",
+  "pattern": "minBound\\((\\d+), CoverageUnit\\.LINE",
+  "direction": "up"
+ }
  ]
 }

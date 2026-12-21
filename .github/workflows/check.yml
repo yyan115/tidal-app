@@ -107,7 +107,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       # The release app is built by the job Release build. lintRelease stays here and runs all checks of Lint on the code of the release app.
       - name: Check the format, test, lint, and build the debug app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
@@ -143,6 +143,8 @@ jobs:
           retention-days: 14
           path: |
             core/build/reports/tests/
+            core/build/reports/kover/
+            app/build/reports/kover/
             app/build/reports/lint-results-*
             app/build/outputs/apk/debug/*.apk
 

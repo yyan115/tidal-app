@@ -1,10 +1,27 @@
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     // The rules of failures of lint-rules hold here too: a failure is passed on with its cause, so
     // that the app can write it to its log.
     alias(libs.plugins.android.lint)
+    alias(libs.plugins.kover)
 }
 kotlin { jvmToolchain(21) }
+// Kover counts the lines of this module that the unit tests run. The tests of the device are
+// not part of it, so the floor is that of :core:test alone. The floor is the share of the day it
+// was set, rounded down to a whole percent. The build fails below it, and .github/limits.json lets
+// it only go up.
+kover {
+    reports {
+        verify {
+            rule {
+                minBound(95, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+            }
+        }
+    }
+}
 lint {
     abortOnError = true
     checkTestSources = false
