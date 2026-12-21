@@ -201,9 +201,14 @@ class OutputSequenceTest {
         }
         val played = checkNotNull(at("queue ended")) - checkNotNull(at("sound starts"))
         val length = songs.size * 1_500L
+        // Each change to the other depth plays the output of the song before to its end and opens
+        // a new one. An emulator takes about a second for that, 1.1 s in the slowest runs. Two
+        // seconds for each change are far less than the five seconds after which an output that
+        // stands still is given up.
+        val changes = songs.size - 1
         assertTrue(
             "The songs last $length ms, and they played for $played ms",
-            played in length - 150..length + 5_000
+            played in length - 150..length + changes * 2_000L
         )
     }
 
