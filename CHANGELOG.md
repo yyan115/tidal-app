@@ -42,6 +42,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Download failing when it was interrupted at its last byte
 - Song file cut when the song changed on the server during a pause of the download
 - Crash on an answer with thousands of nested brackets
+- Loud, distorted and fast sound after a seek on some phones
 
 ## [0.8.5] - 2026-12-20
 
