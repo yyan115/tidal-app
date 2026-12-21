@@ -728,6 +728,44 @@ class TidalClientTest {
         assertEquals("A new sign-in is not tried for a removed track", 1, server.requestCount)
     }
 
+    /**
+     * The answer of TIDAL for a refused song holds no sign that the subscription ended: a song that
+     * is not for the region, a client that TIDAL does not accept and a missing subscription are all
+     * a 403. So whatever the body says, the problem is the plain refusal.
+     */
+    @Test fun aRefusedPlaybackRequestIsAPlainRefusalWhateverTheAnswerSays() = runBlocking {
+        val bodies = listOf(
+            "",
+            """{"status":403,"subStatus":4005,"userMessage":"Asset is not ready for playback"}""",
+            """{"status":403,"subStatus":1001,"userMessage":"Subscription has ended"}"""
+        )
+        for (body in bodies) {
+            server.enqueue(MockResponse().setResponseCode(403).setBody(body))
+            try {
+                client.stream("1", AudioQuality.LOSSLESS)
+                fail("A refused song played")
+            } catch (error: ServiceException) {
+                assertEquals(body, Problem.HTTP_FORBIDDEN, error.problem)
+                assertEquals(403, error.status)
+            }
+        }
+        assertEquals("A refusal is not sent again", bodies.size, server.requestCount)
+    }
+
+    @Test fun aPreviewIsNotAFullSongAndTellsItsOwnProblem() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"assetPresentation":"PREVIEW","audioQuality":"LOSSLESS","manifest":""}"""
+            )
+        )
+        try {
+            client.stream("1", AudioQuality.LOSSLESS)
+            fail("A preview played as a song")
+        } catch (error: ServiceException) {
+            assertEquals(Problem.PREVIEW_ONLY, error.problem)
+        }
+    }
+
     @Test fun pagesAskForTheLanguageOfTheDevice() = runBlocking {
         var language = "de_DE"
         val translated = TidalClient(
