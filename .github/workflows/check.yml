@@ -266,7 +266,7 @@ jobs:
     # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
     # a pull request as well and lists in its summary which pictures differ, which never fails it. The pictures are no part of the repository, and the job
     # uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix, so
-    # that all of them take about the same time.
+    # that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -292,14 +292,14 @@ jobs:
       - name: Draw the screens and hold them to the rules
         env:
           MATRIX_SIZE: ${{ matrix.size }}
-        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPicturesTest"
+        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
       # The base is the commit that the pull request is based on. It is drawn by the picture tests of its own code.
       - name: Draw the screens of the base
         if: always() && github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MATRIX_SIZE: ${{ matrix.size }}
-        run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPicturesTest"
+        run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*"
       - name: List the pictures that differ
         if: always() && github.event_name == 'pull_request'
         run: python3 scripts/compare_pictures.py "$RUNNER_TEMP/base-pictures" app/build/picture-tests/pictures --changed picture-changes | tee -a "$GITHUB_STEP_SUMMARY"

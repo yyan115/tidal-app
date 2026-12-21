@@ -2,7 +2,10 @@ package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.SourceText
+import io.github.yyan115.opentune.pictures.PictureGaps
+import io.github.yyan115.opentune.pictures.ScreenPicturesTest
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,6 +36,20 @@ class PictureTestsRulesTest {
                 "$name has to name the size",
                 "ScreenPicturesTest(screen,\"${size.name}\")" in text
             )
+        }
+    }
+
+    @Test fun thePartsOfASizeDrawEveryScreenOnce() {
+        val drawn = (0 until ScreenPicturesTest.PARTS).flatMap { part ->
+            ScreenPicturesTest.screensOf(part).map { it[0] as String }
+        }
+        assertEquals((ScreenRegistry.rendered - PictureGaps.screens.keys).sorted(), drawn.sorted())
+        for (size in ScreenMatrix.sizes) {
+            val name = size.name.replaceFirstChar { it.uppercase() } + "ScreenPicturesTest.kt"
+            val text = code(name)
+            for (part in 0 until ScreenPicturesTest.PARTS) {
+                assertTrue("$name has no class for part $part", "screensOf($part)" in text)
+            }
         }
     }
 
