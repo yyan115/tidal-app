@@ -17,7 +17,7 @@ concurrency:
 jobs:
   device-build:
     name: Build for device tests
-    # Every device job needs the app and the test app, and each of them built both, which took about three minutes of each of 24 jobs and slowed the start
+    # Every device job needs the app and the test app, and each of them built both, which took about three minutes of each device job and slowed the start
     # of its emulator. This job builds both once and hands its Gradle build cache to the device jobs, which start at the same time and take the cache while their
     # emulator starts. It is the first job, so that a runner is free for it before the device jobs fill the runners that are left.
     runs-on: ubuntu-24.04
@@ -312,7 +312,7 @@ jobs:
         run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
   device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 6
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8
     runs-on: ubuntu-24.04
     # The slowest part takes about nine minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
@@ -325,10 +325,10 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
-        # The device tests of each version run in six parts, each in its own job and emulator, at the same time. The slowest part sets the
+        # The device tests of each version run in eight parts, each in its own job and emulator, at the same time. The slowest part sets the
         # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
         # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -385,7 +385,7 @@ jobs:
             touch build-log/emulator-ready
             BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
             scripts/emulator_alive.sh
-            GRADLE_DAEMON=1 scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 6 ${{ matrix.part }}
+            GRADLE_DAEMON=1 scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 8 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
       - name: Upload device reports and screenshots
@@ -426,7 +426,7 @@ jobs:
       - name: Every part of the device tests of this version passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/device_result.sh ${{ matrix.api }} 6
+        run: scripts/device_result.sh ${{ matrix.api }} 8
 
   budgets:
     name: Time budgets
