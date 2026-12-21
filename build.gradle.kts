@@ -86,6 +86,7 @@ val detektTestSource =
         "core/src/test",
         "core/src/brokenInput",
         "core/src/sourceText",
+        "core/src/networkFaults",
         "lint-rules/src/test"
     )
 detekt {

@@ -44,6 +44,7 @@ dependencies {
 sourceSets.test {
     kotlin.srcDir("src/brokenInput/kotlin")
     kotlin.srcDir("src/sourceText/kotlin")
+    kotlin.srcDir("src/networkFaults/kotlin")
 }
 tasks.test {
     testLogging {
@@ -55,6 +56,9 @@ tasks.test {
         "generated",
         listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() }
     )
+    // The run of the night cuts every answer at every length, and the result of a run that cuts
+    // a few is no result for it.
+    inputs.property("faultSweep", System.getenv("FAULT_SWEEP").orEmpty())
 }
 
 // Mutation testing: `./gradlew :core:pitest` changes the code in small ways, such as turning a
