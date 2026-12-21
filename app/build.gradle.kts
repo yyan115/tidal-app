@@ -42,6 +42,15 @@ androidComponents {
 // their own.
 val robolectricAndroid: Configuration by configurations.creating
 val robolectricFolder = layout.buildDirectory.dir("robolectric")
+// The pictures of the picture tests. They are never part of the repository.
+val picturesFolder = layout.buildDirectory.dir("picture-tests/pictures")
+// Draws every screen of the catalog in every state at every size, text size and theme of the
+// matrix, and writes a picture of each to build/picture-tests/pictures. It runs the unit tests that
+// are in the package pictures, which the other runs of the unit tests leave out.
+tasks.register("pictureTests") {
+    group = "verification"
+    dependsOn("testDebugUnitTest")
+}
 val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
     from(robolectricAndroid)
     into(robolectricFolder)
@@ -162,6 +171,29 @@ android {
                 "robolectric.dependency.dir",
                 robolectricFolder.get().asFile.path
             )
+            // The picture tests draw every screen at every size and take minutes, so the unit tests
+            // leave them out. The task pictureTests runs them alone, and
+            // -PpicturesFilter=NormalScreenPicturesTest limits a run by hand to one class.
+            val picturePattern = "io.github.yyan115.opentune.pictures.*"
+            if (gradle.startParameter.taskNames.any {
+                    it.substringAfterLast(':') == "pictureTests"
+                }
+            ) {
+                val filter = providers.gradleProperty("picturesFilter").getOrElse("*")
+                test.filter.includeTestsMatching(picturePattern.replace("*", filter))
+                test.doFirst { picturesFolder.get().asFile.deleteRecursively() }
+                // The pictures are the result, so a run is never taken from the build cache.
+                test.outputs.upToDateWhen { false }
+                test.outputs.cacheIf { false }
+                test.outputs.dir(picturesFolder)
+                test.systemProperty("picture.output", picturesFolder.get().asFile.path)
+                test.systemProperty("roborazzi.test.record", "true")
+                test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                test.maxHeapSize = "2g"
+                test.maxParallelForks = 3
+            } else {
+                test.filter.excludeTestsMatching(picturePattern)
+            }
         }
     }
     lint {
@@ -221,6 +253,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     robolectricAndroid(libs.robolectric.android)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.test)
+    testImplementation(libs.compose.test.accessibility)
+    testImplementation(libs.roborazzi)
     testImplementation(libs.media3.test.utils)
     testImplementation(libs.media3.test.utils.robolectric)
     androidTestImplementation(platform(libs.compose.bom))

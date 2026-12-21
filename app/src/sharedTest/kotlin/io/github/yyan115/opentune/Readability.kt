@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.res.Resources
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -160,10 +161,12 @@ object Readability {
         }
     }
 
-    private fun problemOf(
+    internal fun problemOf(
         node: androidx.compose.ui.semantics.SemanticsNode,
         bitmap: android.graphics.Bitmap,
-        minimum: Double
+        minimum: Double,
+        origin: Offset = node.positionOnScreen,
+        statusBar: Int = statusBarHeight
     ): String? {
         // A list keeps items that it measured for a scroll but did not place, and they are not on
         // the screen.
@@ -173,7 +176,7 @@ object Readability {
         ) {
             return null
         }
-        val (foreground, background) = coloursOf(node, bitmap) ?: return null
+        val (foreground, background) = coloursOf(node, bitmap, origin, statusBar) ?: return null
         val ratio = contrast(foreground, background)
         val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString {
             it.text
@@ -232,7 +235,9 @@ object Readability {
      */
     private fun coloursOf(
         node: androidx.compose.ui.semantics.SemanticsNode,
-        bitmap: android.graphics.Bitmap
+        bitmap: android.graphics.Bitmap,
+        origin: Offset = node.positionOnScreen,
+        statusBar: Int = statusBarHeight
     ): Pair<Int, Int>? {
         // The bounds in the window are cut to what shows. A text that something covers or that a
         // list cuts off has no picture to look at.
@@ -240,22 +245,23 @@ object Readability {
         if (shown.width < node.size.width * 0.9f || shown.height < node.size.height * 0.9f) {
             return null
         }
-        val origin = node.positionOnScreen
         val bounds = androidx.compose.ui.geometry.Rect(
             origin.x,
             origin.y,
             origin.x + node.size.width,
             origin.y + node.size.height
         )
-        // The status bar belongs to the system and is drawn over the app. Its icons, which are
-        // white in a dark theme, are no part of a text under it. The rows of the matrix start at
-        // the top of the screen, so a text there reaches under the bar, and only what lies below it
-        // is looked at.
-        val statusBar = Resources.getSystem().getDimensionPixelSize(
-            Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android")
-        )
         return coloursIn(bitmap, bounds, statusBar)
     }
+
+    /**
+     * The status bar belongs to the system and is drawn over the app. Its icons, which are white in
+     * a dark theme, are no part of a text under it. The rows of the matrix start at the top of the
+     * screen, so a text there reaches under the bar, and only what lies below it is looked at.
+     */
+    private val statusBarHeight get() = Resources.getSystem().getDimensionPixelSize(
+        Resources.getSystem().getIdentifier("status_bar_height", "dimen", "android")
+    )
 
     /**
      * The colour of the text and the colour behind it inside [bounds] of the picture, below the

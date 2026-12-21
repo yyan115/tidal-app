@@ -1,25 +1,14 @@
 package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.ScreenMatrix.Row
 import io.github.yyan115.opentune.ui.MainViewModel
-import io.github.yyan115.opentune.ui.OpenTuneTheme
-import io.github.yyan115.opentune.ui.appThemes
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,14 +17,15 @@ import org.junit.runner.RunWith
 /**
  * Every screen in every state, on the settings of the phone that the covering array lists, under
  * the layout rules and the contrast rule. The settings are the theme, the size of the text, the
- * size of the screen and the direction of the text.
+ * size of the screen and the direction of the text. The picture tests on the build machine run the
+ * same matrix on the same catalog.
  */
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
 class ScreenMatrixTest(private val screen: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private class Size(val name: String, val width: Int, val height: Int)
+    private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
     companion object {
         /**
@@ -50,15 +40,7 @@ class ScreenMatrixTest(private val screen: String) {
             )?.split(",")?.contains(name)
                 ?: true
         }
-        private val rows: List<List<Any>> by lazy {
-            CoveringArray.generate(settings(), argument("matrixStrength", 2))
-        }
-        private fun settings(): List<List<Any>> = listOf(
-            appThemes.map { it.id },
-            listOf(1.0f, 1.3f, 2.0f),
-            listOf(Size("small", 320, 568), Size("normal", 393, 852), Size("wide", 600, 960)),
-            listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)
-        )
+        private val rows: List<Row> by lazy { ScreenMatrix.rows(argument("matrixStrength", 2)) }
         private fun argument(name: String, default: Int) =
             InstrumentationRegistry.getArguments().getString(name)?.toIntOrNull() ?: default
     }
@@ -79,33 +61,10 @@ class ScreenMatrixTest(private val screen: String) {
         var saved = 0
         val started = System.currentTimeMillis()
         val checksBefore = AccessibilityChecks.milliseconds
-        class Shown(val case: ScreenCase, val row: List<Any>, val tick: Int)
-        val shown = androidx.compose.runtime.mutableStateOf<Shown?>(null)
+        val shown = mutableStateOf<Shown?>(null)
         compose.setContent {
-            val now = shown.value
-            if (now != null) {
-                androidx.compose.runtime.key(now.tick) {
-                    val theme = now.row[0] as String
-                    val scale = now.row[1] as Float
-                    val size = now.row[2] as Size
-                    val direction = now.row[3] as LayoutDirection
-                    CompositionLocalProvider(
-                        LocalDensity provides Density(LocalDensity.current.density, scale),
-                        LocalLayoutDirection provides direction
-                    ) {
-                        OpenTuneTheme(theme) {
-                            // The app paints its background itself, so the screen is shown on it as
-                            // it is on a phone.
-                            androidx.compose.material3.Surface(
-                                Modifier.size(
-                                    size.width.dp,
-                                    size.height.dp
-                                ).testTag("matrix-screen"),
-                                color = MaterialTheme.colorScheme.background
-                            ) { now.case.content(model) }
-                        }
-                    }
-                }
+            shown.value?.let { now ->
+                key(now.tick) { ScreenMatrix.Frame(now.case, now.row, model) }
             }
         }
         for ((caseIndex, case) in ScreenCatalog.cases().filter {
@@ -113,10 +72,7 @@ class ScreenMatrixTest(private val screen: String) {
         }.withIndex()) {
             for ((rowIndex, row) in rows.withIndex()) {
                 if ((rowIndex + caseIndex) % stride != offset) continue
-                val size = row[2] as Size
-                val where = "${case.screen} (${case.state}) in ${row[0]}, text ${row[1]}x, " +
-                    "${size.name} screen, " +
-                    "${if (row[3] == LayoutDirection.Rtl) "right to left" else "left to right"}"
+                val where = ScreenMatrix.where(case, row)
                 renders++
                 shown.value = Shown(case, row, renders)
                 compose.waitForIdle()
@@ -149,27 +105,7 @@ class ScreenMatrixTest(private val screen: String) {
                 "the accessibility checks, " +
                 "${failures.size} problems"
         )
-        // The message groups the problems by screen and by rule, with the first example of each, so
-        // that a long list can be read.
-        fun kind(line: String) = line.substringAfter(": ").let { rest ->
-            listOf(
-                "overlap",
-                "outside the screen",
-                "a control with no name",
-                "controls on top of each other",
-                "touch area under 48 dp",
-                "has contrast"
-            ).firstOrNull { rest.contains(it) }
-                ?: rest.take(30)
-        }
-        val groups = failures.distinct().groupBy { it.substringBefore(" (") + " / " + kind(it) }
         failures.distinct().forEach { android.util.Log.w("ScreenMatrix", it) }
-        assertTrue(
-            "$renders renders, ${failures.size} problems in ${groups.size} groups:\n" +
-                groups.entries.sortedByDescending { it.value.size }.joinToString("\n") {
-                    "${it.value.size} x ${it.key}, for example: ${it.value.first().take(260)}"
-                },
-            failures.isEmpty()
-        )
+        assertTrue(ScreenMatrix.report(renders, failures), failures.isEmpty())
     }
 }
