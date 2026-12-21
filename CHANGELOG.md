@@ -39,6 +39,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
 - Cancel in the download notification answering late on Android 13 and earlier
 - 24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
+- Download failing when it was interrupted at its last byte
+- Song file cut when the song changed on the server during a pause of the download
 
 ## [0.8.5] - 2026-12-20
 
