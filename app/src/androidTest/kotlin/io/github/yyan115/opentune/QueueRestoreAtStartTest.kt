@@ -48,7 +48,11 @@ class QueueRestoreAtStartTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var model: MainViewModel
             scenario.onActivity { model = ViewModelProvider(it)[MainViewModel::class.java] }
-            compose.waitUntil(20_000) { model.state.value.playback.queue.size == 3 }
+            // The queue arrives from the player, and its source with the answer to the request a
+            // moment later, so the wait is for both.
+            compose.waitUntil(20_000) {
+                model.state.value.playback.let { it.queue.size == 3 && it.source == "Saved list" }
+            }
             val shown = model.state.value.playback
             assertEquals(songs.map(Track::id), shown.queue.map(Track::id))
             assertEquals(2, shown.index)
