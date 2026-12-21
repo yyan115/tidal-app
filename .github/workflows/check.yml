@@ -37,6 +37,31 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - uses: ./.github/actions/build-for-device-tests
 
+  nightly-state:
+    name: Nightly state
+    # A change does not get into main while the last nightly run on main is red. The job fails then, and its log names the run, the jobs that failed in it and
+    # the commits of main since the last green run. A head commit that has a green run of the workflow Nightly of its own passes, which is how a fix of the
+    # nightly gets in. When a nightly run ends, its last job starts this job again in the newest run of every open pull request (scripts/nightly_state.py).
+    # It runs for pull requests and for runs by hand, and not for the push to main. The release workflow does not run it: a release is cut from a commit that
+    # is in main, and a release that fixes a red nightly must be possible.
+    if: github.workflow == 'Check' && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the workflow Nightly and their jobs.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The last nightly run on main is not red
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The commit of the pull request, and for a run by hand the commit of the branch.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/nightly_state.py check
+
   scripts:
     name: Release scripts
     runs-on: ubuntu-24.04
@@ -433,7 +458,7 @@ jobs:
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, build, unit-tests, release-build, preview, mutation, regression, device, device-result]
+    needs: [device-build, nightly-state, scripts, build, unit-tests, release-build, preview, mutation, regression, device, device-result]
     if: always() && github.workflow == 'Check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

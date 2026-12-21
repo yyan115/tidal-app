@@ -233,6 +233,15 @@ class Times(unittest.TestCase):
                 name = line.split("name:", 1)[1].strip().replace("${{ matrix.api }}", "36").replace("${{ matrix.part }}", "1")
                 self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' of check.yml has no time budget")
 
+    def test_the_job_that_holds_a_change_back_while_the_nightly_is_red_has_a_budget_and_the_job_that_checks_the_times_waits_for_it(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
+        self.assertEqual(1, budgets["job_minutes"]["Nightly state"])
+        jobs = yaml.safe_load((FOLDER.parent / ".github" / "workflows" / "check.yml").read_text())["jobs"]
+        self.assertEqual("Nightly state", jobs["nightly-state"]["name"])
+        self.assertIn("nightly-state", jobs["budgets"]["needs"])
+        # The release workflow calls the checks and does not measure them, so the job has nothing to wait for there.
+        self.assertIn("github.workflow == 'Check'", jobs["nightly-state"]["if"])
+
     def test_the_job_that_checks_the_times_waits_for_every_other_job(self):
         """The check of the times fails for a job that has not ended, so it must start after all of them. A job that it does not wait for can still
         run when it reads the times, and the check then fails on a slow day and passes on a fast one."""

@@ -2,6 +2,7 @@
  "check_minutes": 10,
  "job_minutes": {
   "Build for device tests": 5,
+  "Nightly state": 1,
   "Release scripts": 2,
   "Build and lint": 9,
   "Unit tests": 7,

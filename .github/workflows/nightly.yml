@@ -242,3 +242,29 @@ jobs:
           GENERATED_SEED: ${{ github.run_id }}
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
+
+  # The last job. The checks of a pull request that ran before this run ended hold an old answer of the job Nightly state of the workflow Check. This job starts
+  # that job again in the newest run of every open pull request after a run on main, and in the newest runs on the commit of the run after a run on another
+  # branch. It runs whatever the other jobs did, also in a run that was cancelled. Its failure is not a failure of the nightly, or a run whose tests all passed
+  # would turn red because of it, and the job Nightly state would then fail every pull request.
+  refresh-nightly-state:
+    name: Refresh of the nightly state
+    needs: [device-build, device, large-queues, generated-cases]
+    if: ${{ always() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Lists the open pull requests.
+      pull-requests: read
+      # Starts a job of another run again. It is the only job of the workflows Check and Nightly with a permission to write, and the permission reaches only the runs of workflows.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the nightly state of the pull requests again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/nightly_state.py refresh
