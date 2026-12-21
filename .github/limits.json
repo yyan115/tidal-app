@@ -265,6 +265,12 @@
   "file": "config/detekt/tests.yml",
   "pattern": "\\n  ThrowsCount:\\n(?:    .*\\n)*?    max: (\\d+)",
   "direction": "down"
+ },
+ {
+  "name": "Gaps in the test strategy",
+  "file": "docs/test-strategy.md",
+  "pattern": "^Registered gaps: (\\d+)$",
+  "direction": "down"
  }
  ]
 }
