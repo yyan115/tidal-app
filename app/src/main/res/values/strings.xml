@@ -670,6 +670,7 @@
     <string name="bitperfect_failed_text">The USB DAC stopped responding at %1$s.</string>
     <string name="bitperfect_unavailable_title">Bit-perfect output unavailable</string>
     <string name="bitperfect_unavailable_text">Android offers no bit-perfect format for %1$s on this USB DAC.</string>
+    <string name="bitperfect_reduced_text">This phone does not support %1$s.</string>
     <!-- The scrollbar of a long list, as a screen reader names it -->
     <string name="fast_scroll">Fast scroll</string>
 

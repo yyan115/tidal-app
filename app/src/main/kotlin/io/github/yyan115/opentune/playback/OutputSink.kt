@@ -33,6 +33,10 @@ import java.nio.ByteOrder
  * the phone is marked in [policy], and the player starts the song again without asking for float
  * samples.
  *
+ * A song of more than 16 bits reaches the device with 16 on a phone that is marked, and on one
+ * whose decoder returns 16. [refuse] is asked about such a stream before it starts, and a stream
+ * that it turns down does not play: a bit-perfect connection would carry the reduced song.
+ *
  * Every buffer is copied before the output below gets it. The memory of a buffer belongs to the
  * decoder, which takes it back when it is flushed, as after a damaged frame. An output that still
  * held the rest of such a buffer read memory that was gone, and the app crashed.
@@ -44,7 +48,8 @@ class OutputSink(
     private val float: AudioSink,
     private val integer: AudioSink,
     private val policy: OutputPolicyState = OutputPolicy.state,
-    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> }
+    private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
+    private val refuse: (sourceBits: Int, format: Format) -> Exception? = { _, _ -> null }
 ) : AudioSink {
     private val tap = SpectrumTap()
     private var current: AudioSink = integer
@@ -99,6 +104,18 @@ class OutputSink(
     }
 
     /**
+     * Why a stream does not play, or null. Only a stream of more than 16 bits that reaches the
+     * device with 16 is one that [refuse] is asked about.
+     */
+    private fun refusal(stream: Waiting): Exception? {
+        val bits = stream.sourceBits ?: return null
+        val format = stream.config.format
+        val reduced = bits > 16 &&
+            (outputFor(stream) === integer || format.pcmEncoding == C.ENCODING_PCM_16BIT)
+        return if (reduced) refuse(bits, format) else null
+    }
+
+    /**
      * The player configures the next stream once it handed over the last buffer of the one before.
      * A part of that buffer can still be held here, and the other output can still play. The next
      * stream then waits for both, so that no song loses its end.
@@ -119,6 +136,14 @@ class OutputSink(
         val stream = waiting ?: return true
         if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
         if (!deliverHeld()) return false
+        refusal(stream)?.let { reason ->
+            // The stream before it plays to its end, and then the player hears of the refusal.
+            if (current.hasPendingData()) {
+                current.playToEndOfStream()
+                if (current.hasPendingData()) return false
+            }
+            throw AudioSink.ConfigurationException(reason, stream.config.format)
+        }
         val next = outputFor(stream)
         if (next !== current) {
             if (current.hasPendingData()) {

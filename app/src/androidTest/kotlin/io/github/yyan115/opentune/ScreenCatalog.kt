@@ -48,6 +48,7 @@ import io.github.yyan115.opentune.ui.NewPlaylistDialog
 import io.github.yyan115.opentune.ui.NormalizationDialog
 import io.github.yyan115.opentune.ui.NowPlayingScreen
 import io.github.yyan115.opentune.ui.OnDeviceScreen
+import io.github.yyan115.opentune.ui.OutputStopDialog
 import io.github.yyan115.opentune.ui.PermissionsPage
 import io.github.yyan115.opentune.ui.PlaybackState
 import io.github.yyan115.opentune.ui.PlayerSheet
@@ -516,27 +517,7 @@ object ScreenCatalog {
                 )
             }
         )
-        add(
-            ScreenCase("TurnOnBitPerfectDialog", "both on") {
-                TurnOnBitPerfectDialog(
-                    Settings(welcomeDone = true, equalizer = true, normalization = "track"),
-                    {
-                    },
-                    {}
-                )
-            }
-        )
-        add(
-            ScreenCase("TurnOnBitPerfectDialog", "normalization on") {
-                TurnOnBitPerfectDialog(Settings(welcomeDone = true, normalization = "album"), {
-                }, {})
-            }
-        )
-        add(
-            ScreenCase("TurnOffBitPerfectDialog", "equalizer wanted") {
-                TurnOffBitPerfectDialog(ChangesAudio.EQUALIZER, {}, {})
-            }
-        )
+        audioOutputDialogs()
         add(
             ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") { vm ->
                 SourceDetailsSheet(
@@ -628,6 +609,40 @@ object ScreenCatalog {
                     )
                 }
             )
+        }
+    }
+
+    /** The dialogs of the audio output: the questions about bit-perfect output and its notices. */
+    private fun MutableList<ScreenCase>.audioOutputDialogs() {
+        add(
+            ScreenCase("TurnOnBitPerfectDialog", "both on") {
+                TurnOnBitPerfectDialog(
+                    Settings(welcomeDone = true, equalizer = true, normalization = "track"),
+                    {
+                    },
+                    {}
+                )
+            }
+        )
+        add(
+            ScreenCase("TurnOnBitPerfectDialog", "normalization on") {
+                TurnOnBitPerfectDialog(Settings(welcomeDone = true, normalization = "album"), {
+                }, {})
+            }
+        )
+        add(
+            ScreenCase("TurnOffBitPerfectDialog", "equalizer wanted") {
+                TurnOffBitPerfectDialog(ChangesAudio.EQUALIZER, {}, {})
+            }
+        )
+        val stops = listOf(
+            "bit-perfect connection failed" to OutputStop.BitPerfect("24-bit 96 kHz"),
+            "no bit-perfect format" to OutputStop.BitPerfectUnavailable("24-bit 96 kHz"),
+            "song reduced by the phone" to OutputStop.BitPerfectReduced("24-bit 96 kHz"),
+            "output not responding" to OutputStop.Unresponsive
+        )
+        for ((state, stop) in stops) {
+            add(ScreenCase("OutputStopDialog", state) { OutputStopDialog(stop, {}, {}) })
         }
     }
 }

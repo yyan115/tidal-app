@@ -10,16 +10,16 @@ complexity:
   active: true
   CognitiveComplexMethod:
     active: true
-    threshold: 415
+    threshold: 410
   CyclomaticComplexMethod:
     active: true
-    threshold: 181
+    threshold: 175
     ignoreSingleWhenExpression: false
     ignoreSimpleWhenEntries: false
     ignoreNestingFunctions: false
   LongMethod:
     active: true
-    threshold: 1081
+    threshold: 1050
   LongParameterList:
     active: true
     functionThreshold: 13

@@ -16,10 +16,10 @@ object ScreenRegistry {
         "DownloadQueuePage", "EqualizerSheet", "LibraryScreen", "LicenceDocumentPage",
         "LicencesPage", "ListenScreen", "MoveToFolderDialog", "NameDialog",
         "NewPlaylistDialog", "NormalizationDialog", "NowPlayingScreen", "OnDeviceScreen",
-        "PageScreen", "PermissionsPage", "QueueSheet", "ScrobbleDialog", "SearchScreen",
-        "SettingsScreen", "SetupScreen", "SleepTimerSheet", "SourceDetailsSheet",
-        "StatisticsPage", "TurnOffBitPerfectDialog", "TurnOnBitPerfectDialog",
-        "WelcomeScreen"
+        "OutputStopDialog", "PageScreen", "PermissionsPage", "QueueSheet", "ScrobbleDialog",
+        "SearchScreen", "SettingsScreen", "SetupScreen", "SleepTimerSheet",
+        "SourceDetailsSheet", "StatisticsPage", "TurnOffBitPerfectDialog",
+        "TurnOnBitPerfectDialog", "WelcomeScreen"
     )
 
     /**

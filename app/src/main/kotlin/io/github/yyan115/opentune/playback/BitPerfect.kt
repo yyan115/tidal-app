@@ -77,11 +77,14 @@ class BitPerfectControl(
     }
 
     /**
-     * Whether an output that opens now asks for a bit-perfect connection: the setting is on and a
-     * USB device plays.
+     * The USB device that an output that opens now asks a bit-perfect connection of: the setting is
+     * on and the device plays. Null when no output asks for one.
      */
-    fun wanted(): Boolean =
-        enabled() && ask("name the playing device", null) { port.playing() } != null
+    fun playing(): Dac? =
+        if (enabled()) ask("name the playing device", null) { port.playing() } else null
+
+    /** Whether an output that opens now asks for a bit-perfect connection. */
+    fun wanted(): Boolean = playing() != null
 
     /**
      * Called before an output opens. Asks for the format that carries a song of [songBits] at
