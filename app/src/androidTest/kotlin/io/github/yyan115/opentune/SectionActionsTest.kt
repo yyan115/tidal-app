@@ -26,6 +26,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SectionActionsTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createEmptyComposeRule()
     private var scenario: ActivityScenario<*>? = null
 
