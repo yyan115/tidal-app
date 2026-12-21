@@ -1,6 +1,7 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,7 @@ class ChangeSize(unittest.TestCase):
 
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
         self.git("init", "-q", "-b", "main")
         self.write(".github/change-size.json", json.dumps(SETTINGS))
         self.write("kept.txt", lines(50))

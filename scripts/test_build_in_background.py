@@ -1,5 +1,6 @@
 import os
 import pathlib
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -14,6 +15,7 @@ class BuildInBackground(unittest.TestCase):
 
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
         (self.folder / "build_in_background.sh").write_text(SCRIPT.read_text())
         (self.folder / "build_in_background.sh").chmod(0o755)
         self.env = {**os.environ, "BUILD_LOG_FOLDER": str(self.folder / "log"), "BUILD_WAIT_SECONDS": "20"}

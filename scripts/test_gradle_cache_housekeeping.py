@@ -1,5 +1,6 @@
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ def run(*arguments: object) -> subprocess.CompletedProcess:
 class Housekeeping(unittest.TestCase):
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
 
     def test_the_home_keeps_what_the_current_gradle_and_the_libraries_need(self):
         for kept in ("caches/9.9.4/transforms/a", "caches/modules-2/files-2.1/b", "caches/jars-9/c", "caches/journal-1/d",

@@ -57,7 +57,9 @@ class RegressionProof(unittest.TestCase):
 
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
         self.outside = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.outside, True)
         self.log = self.outside / "gradle.log"
         self.started = self.outside / "started"
         self.git("init", "-q", "-b", "main")
