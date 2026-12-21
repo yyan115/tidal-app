@@ -11,24 +11,32 @@ creation. Such a run has no time of the whole check, so only the budget of each 
 
 A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. While the build
 job still waits for its runner, the device job waits with it, and that part of its time is a wait for a runner too. waits_for in the budgets
-names such jobs, by the pattern of their name, and the job that they take from. The time of such a job before the other job got its runner is
-not counted.
+names such jobs, by the pattern of their name, and the job that they take from. Such a job says in a notice how long it waited for the build and
+from when (scripts/build_cache_handoff.py), and the part of that wait in which the other job had no runner is not counted. A job that stopped
+waiting and built the app itself keeps that time, and a job without a notice keeps all of its time.
+
+When only the failed jobs of a run are started again, the creation time and the number of a job that ran before are read from the attempt
+that ran it, so that its wait is known in every attempt.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
-JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. Without it the jobs of this attempt of the run are
-read from GitHub with the gh tool, through GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT. The job that runs this script is left out by
-its name, Time budgets, because it has not ended.
+JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry its wait as build_wait, with
+the fields from and seconds. Without the file the jobs of this attempt of the run are read from GitHub with the gh tool, through
+GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, and the waits from the notices of the jobs. The job that runs this script is left out
+by its name, Time budgets, because it has not ended.
 """
 import datetime
 import fnmatch
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
+# The notice of scripts/build_cache_handoff.py.
+WAITED = re.compile(r"Waited (\d+) seconds for the build cache, from (\S+?)\.?$")
 
 
 def seconds(start: str | None, end: str | None) -> float | None:
@@ -64,18 +72,43 @@ def carried_over(job: dict) -> bool:
 
 
 def wait_for_the_runner_of_another_job(job: dict, jobs: list[dict], budgets: dict) -> float:
-    """The seconds that the job ran while the job that it takes its build from still waited for a runner. GitHub gives no creation time for a
-    job of an earlier attempt, so nothing is taken off in a run of only the failed jobs."""
+    """The seconds that the job waited for the build of another job while that job still waited for a runner. The job says how long it waited and
+    from when. Nothing is taken off for a job that says nothing, and nothing when the creation of the other job is not known."""
+    report = job.get("build_wait")
+    if not report:
+        return 0.0
     for pattern, source in (budgets.get("waits_for") or {}).items():
-        if not fnmatch.fnmatchcase(own_name(job["name"]), pattern) or carried_over(job):
+        if not fnmatch.fnmatchcase(own_name(job["name"]), pattern):
             continue
         for other in jobs:
             if own_name(other["name"]) != source or carried_over(other):
                 continue
-            start = max(moment(job["started_at"]), moment(other.get("created_at") or other["started_at"]))
-            end = min(moment(job["completed_at"]), moment(other["started_at"]))
+            began = moment(report["from"])
+            start = max(began, moment(other.get("created_at") or other["started_at"]))
+            end = min(began + datetime.timedelta(seconds=float(report["seconds"])), moment(other["started_at"]))
             return max(0.0, (end - start).total_seconds())
     return 0.0
+
+
+def first_runs(jobs: list[dict], earlier: list[dict]) -> None:
+    """Puts back the creation time and the number of each job that an earlier attempt ran. GitHub lists such a job with a new creation and a new
+    number, and its notices stay with the number of the attempt that ran it. earlier holds the jobs of the attempts before, the newest first."""
+    for job in jobs:
+        if not carried_over(job):
+            continue
+        for old in earlier:
+            if old["name"] == job["name"] and old.get("started_at") == job.get("started_at") and not carried_over(old):
+                job.update(created_at=old["created_at"], id=old["id"], earlier_attempt=True)
+                break
+
+
+def wait_in(notices: list[dict]) -> dict | None:
+    """The wait for the build that the notices of a job tell, as its start and its seconds."""
+    for notice in notices:
+        found = WAITED.search(str(notice.get("message") or "").strip())
+        if found:
+            return {"from": found.group(2), "seconds": float(found.group(1))}
+    return None
 
 
 def own_name(name: str) -> str:
@@ -90,13 +123,38 @@ def budget_of(name: str, budgets: dict) -> float | None:
     return None
 
 
-def read_jobs(path: str | None) -> list[dict]:
-    if path:
-        text = pathlib.Path(path).read_text()
-    else:
-        address = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/attempts/{os.environ['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100"
-        text = subprocess.run(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"], check=True, capture_output=True, text=True).stdout
+def listed(repository: str, run: str, attempt: int) -> list[dict]:
+    """The jobs of one attempt of a run, as GitHub lists them."""
+    address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"
+    text = subprocess.run(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"], check=True, capture_output=True, text=True).stdout
     return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
+def notices(repository: str, job: dict) -> list[dict]:
+    """The notices of a job. A list that cannot be read is an empty one, so that the job keeps all of its time."""
+    done = subprocess.run(["gh", "api", f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"], capture_output=True, text=True)
+    try:
+        if done.returncode != 0:
+            raise ValueError((done.stderr or done.stdout).strip())
+        return list(json.loads(done.stdout))
+    except ValueError as error:
+        print(f"The notices of {job['name']} could not be read, so its wait for the build is counted: {error}")
+        return []
+
+
+def read_jobs(path: str | None, budgets: dict) -> list[dict]:
+    if path:
+        return [json.loads(line) for line in pathlib.Path(path).read_text().splitlines() if line.strip()]
+    repository, run, attempt = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])
+    jobs = listed(repository, run, attempt)
+    if any(carried_over(job) for job in jobs):
+        first_runs(jobs, [job for number in range(attempt - 1, 0, -1) for job in listed(repository, run, number)])
+    for job in jobs:
+        if any(fnmatch.fnmatchcase(own_name(job["name"]), pattern) for pattern in budgets.get("waits_for") or {}):
+            report = wait_in(notices(repository, job))
+            if report:
+                job["build_wait"] = report
+    return jobs
 
 
 def main(arguments: list[str]) -> int:
@@ -104,7 +162,7 @@ def main(arguments: list[str]) -> int:
         print("Usage: scripts/check_job_times.py [JOBS] [BUDGETS]", file=sys.stderr)
         return 2
     budgets = json.loads(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json").read_text())
-    jobs = [job for job in read_jobs(arguments[0] if arguments else None) if own_name(job["name"]) != SELF]
+    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != SELF]
     # A skipped job did not run. A job that has not ended is reported and left out of the sums.
     ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("status") == "completed" and seconds(job.get("started_at"), job.get("completed_at")) is not None]
     errors = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"]
@@ -118,7 +176,7 @@ def main(arguments: list[str]) -> int:
         limit = budget_of(job["name"], budgets)
         lines.append(f"| **{job['name']}** | {took / 60:.1f} min | {f'{limit:.0f} min' if limit is not None else 'none'} |")
         if waits[id(job)] >= 1:
-            lines.append(f"| &nbsp;&nbsp;Wait for the runner of the job that builds for it, not counted | {waits[id(job)]:.0f} s | |")
+            lines.append(f"| &nbsp;&nbsp;Wait for the build while the job that builds had no runner, not counted | {waits[id(job)]:.0f} s | |")
         for step in job.get("steps") or []:
             step_took = seconds(step.get("started_at"), step.get("completed_at"))
             if step_took is not None and step_took >= 1:
@@ -129,7 +187,7 @@ def main(arguments: list[str]) -> int:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
     whole = work_time(ran, waits)
-    partial = any(carried_over(job) for job in ran)
+    partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
     elif whole > budgets["check_minutes"] * 60:

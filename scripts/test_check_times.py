@@ -26,10 +26,15 @@ def result_file(folder: pathlib.Path, cases: dict[str, float], name: str = "TEST
     (folder / name).write_text(f'<?xml version="1.0"?><testsuite>{rows}</testsuite>')
 
 
-def job(name: str, start: str, end: str | None, conclusion: str | None = "success", steps: list | None = None, created: str | None = None) -> dict:
-    return {"name": name, "created_at": f"2026-12-14T10:{created or start}Z", "started_at": f"2026-12-14T10:{start}Z",
-            "completed_at": f"2026-12-14T10:{end}Z" if end else None, "status": "completed" if end else "in_progress", "conclusion": conclusion,
-            "steps": steps or []}
+def job(name: str, start: str, end: str | None, conclusion: str | None = "success", steps: list | None = None, created: str | None = None,
+        waited: tuple[str, int] | None = None) -> dict:
+    """A job as GitHub lists it. waited is the wait for the build that the job told in its notice: its start and its seconds."""
+    listed = {"name": name, "created_at": f"2026-12-14T10:{created or start}Z", "started_at": f"2026-12-14T10:{start}Z",
+              "completed_at": f"2026-12-14T10:{end}Z" if end else None, "status": "completed" if end else "in_progress", "conclusion": conclusion,
+              "steps": steps or []}
+    if waited:
+        listed["build_wait"] = {"from": f"2026-12-14T10:{waited[0]}Z", "seconds": waited[1]}
+    return listed
 
 
 class Times(unittest.TestCase):
@@ -97,23 +102,42 @@ class Times(unittest.TestCase):
         self.assertIn("The check took 9.2 min without its waits for runners, and 29.3 min from its start to its end", done.stdout)
 
     def test_the_wait_for_the_runner_of_the_build_job_is_not_counted(self):
-        # The device job got its runner at once and the build job after 6 min, so the device job waited for the build until then.
+        # The device job got its runner at once and the build job after 6 min. The device job waited for the build from 00:40 to 07:40, and
+        # until 06:00 the build job had no runner.
         done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"),
-                                job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00")])
+                                job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00", waited=("00:40", 420))])
         self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertIn("| **Android 29 device tests, part 4 of 4** | 5.5 min | 9 min |", done.stdout)
-        self.assertIn("not counted | 330 s |", done.stdout)
-        self.assertIn("The check took 5.5 min without its waits for runners", done.stdout)
+        self.assertIn("| **Android 29 device tests, part 4 of 4** | 5.7 min | 9 min |", done.stdout)
+        self.assertIn("not counted | 320 s |", done.stdout)
+        self.assertIn("The check took 5.7 min without its waits for runners", done.stdout)
 
-    def test_a_slow_job_fails_when_the_build_job_had_its_runner(self):
-        done = self.check_jobs([job("Build for device tests", "00:10", "03:00", created="00:00"),
+    def test_a_job_that_stopped_waiting_and_built_the_app_itself_keeps_that_time(self):
+        # The build job got its runner after 20 min. The device job waited 7 min, built the app itself and ended before that. Only the 7 min
+        # that it waited are taken off, and the rest of its time counts.
+        late = job("Build for device tests", "20:00", "23:00", created="00:00")
+        done = self.check_jobs([late, job("Android 29 device tests, part 4 of 4", "00:30", "16:00", created="00:00", waited=("00:40", 420))])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| **Android 29 device tests, part 4 of 4** | 8.5 min | 9 min |", done.stdout)
+        slow = self.check_jobs([late, job("Android 29 device tests, part 4 of 4", "00:30", "17:00", created="00:00", waited=("00:40", 420))])
+        self.assertEqual(slow.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", slow.stdout)
+
+    def test_a_job_that_tells_no_wait_keeps_its_whole_time(self):
+        done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"),
                                 job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00")])
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
 
+    def test_a_slow_job_fails_when_the_build_job_had_its_runner(self):
+        done = self.check_jobs([job("Build for device tests", "00:10", "03:00", created="00:00"),
+                                job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00", waited=("00:40", 240))])
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
+
     def test_only_the_time_before_the_build_job_got_its_runner_is_taken_off(self):
+        # The wait lasted from 00:30 to 05:30, and the build job had no runner until 02:30.
         done = self.check_jobs([job("Build for device tests", "02:30", "05:00", created="00:00"),
-                                job("Android 29 device tests, part 4 of 4", "00:30", "12:00", created="00:00")])
+                                job("Android 29 device tests, part 4 of 4", "00:30", "12:00", created="00:00", waited=("00:30", 300))])
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
 
@@ -122,12 +146,42 @@ class Times(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
 
-    def test_the_wait_is_not_taken_off_in_a_run_of_only_the_failed_jobs(self):
-        # GitHub lists the build job of the first attempt with a new creation, so the time that it waited is not known.
+    def test_the_wait_is_not_taken_off_when_the_creation_of_the_build_job_is_not_known(self):
+        # GitHub lists the build job of the first attempt with a new creation. Without the list of that attempt the time that it waited is not known.
         done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="40:00"),
-                                job("Android 29 device tests, part 4 of 4", "40:05", "51:00", created="40:01")])
+                                job("Android 29 device tests, part 4 of 4", "40:05", "51:00", created="40:01", waited=("40:10", 300))])
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::Android 29 device tests, part 4 of 4 took 10.9 min, over its budget of 9 min", done.stdout)
+
+    def test_a_job_of_an_earlier_attempt_gets_its_creation_and_its_number_back(self):
+        sys.path.insert(0, str(FOLDER))
+        import check_job_times
+        # The first attempt: the build job got its runner after 6 min, and the device job waited for it. The second attempt ran another job only,
+        # and GitHub lists the two jobs of the first attempt with a new creation and a new number.
+        first = [{**job("Build for device tests", "06:00", "09:00", created="00:00"), "id": 11},
+                 {**job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00"), "id": 12}]
+        second = [{**job("Build for device tests", "06:00", "09:00", created="40:00"), "id": 21},
+                  {**job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="40:00"), "id": 22},
+                  {**job("Android 33 device tests, part 4 of 4", "40:05", "48:00", created="40:01"), "id": 23}]
+        check_job_times.first_runs(second, first)
+        self.assertEqual([(11, "2026-12-14T10:00:00Z", True), (12, "2026-12-14T10:00:00Z", True), (23, "2026-12-14T10:40:01Z", None)],
+                         [(item["id"], item["created_at"], item.get("earlier_attempt")) for item in second])
+        # With the wait that the device job told, the run of only the failed jobs takes off what the first attempt took off.
+        second[1]["build_wait"] = {"from": "2026-12-14T10:00:40Z", "seconds": 420}
+        done = self.check_jobs(second)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| **Android 29 device tests, part 4 of 4** | 5.7 min | 9 min |", done.stdout)
+        self.assertIn("Only some jobs of this run were started again", done.stdout)
+
+    def test_the_wait_is_read_from_the_notice_of_the_job(self):
+        sys.path.insert(0, str(FOLDER))
+        import check_job_times
+        told = [{"annotation_level": "failure", "message": "a.Test#one: expected 1"},
+                {"annotation_level": "notice", "title": "Wait for the build cache",
+                 "message": "Waited 420 seconds for the build cache, from 2026-12-14T10:00:40Z."}]
+        self.assertEqual({"from": "2026-12-14T10:00:40Z", "seconds": 420.0}, check_job_times.wait_in(told))
+        self.assertIsNone(check_job_times.wait_in(told[:1]))
+        self.assertIsNone(check_job_times.wait_in([]))
 
     def test_the_jobs_that_wait_for_a_build_have_budgets_in_the_repository(self):
         budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
