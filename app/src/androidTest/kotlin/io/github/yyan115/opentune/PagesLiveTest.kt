@@ -1,6 +1,5 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -28,6 +27,7 @@ import io.github.yyan115.opentune.ui.LyricsStatus
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
+import io.github.yyan115.opentune.ui.VideoStateKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -217,11 +217,9 @@ class PagesLiveTest {
             LiveAccount.screenshot("video-timeout")
             throw timeout
         }
-        fun videoPosition() = Regex("position=(\\d+)").find(
-            compose.onNodeWithTag(
-                "video-player"
-            ).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
-        )!!.groupValues[1].toLong()
+        fun videoPosition() = compose.onNodeWithTag(
+            "video-player"
+        ).fetchSemanticsNode().config[VideoStateKey].position
         try {
             compose.waitUntil(30_000) { videoPosition() > 3_000 }
         } catch (timeout: Throwable) {
