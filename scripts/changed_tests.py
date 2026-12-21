@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Lists the tests that a pull request adds or changes, and divides them into the parts of the job "New tests, many runs".
+
+A new or changed test runs many times before a pull request may merge: each unit test 50 times, each device test 10 times. The script reads the
+Kotlin files of the tests at the base and at the head of the pull request, and lists a test when
+- it is new, or its text differs from the text at the base (a difference of layout or of a comment is none),
+- a member that sets up every test of its class changed, such as @Before, @After, @Rule, a companion object or the header of the class,
+- a private member of its class changed and the test uses it, directly or through another member of the class,
+- its class uses a helper that changed. A helper is a class, a function or a property of the test folders that no test is in. A helper counts as
+  changed when it, or a helper that uses it, changed. The class counts as changed as a whole, and all of its tests are listed,
+- its class names a file of the test data that changed (a fixture, an asset).
+A test that only got a new name, with the same text, is not listed: its text ran under the old name. A deleted test is not listed. The test data
+that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
+value, without naming the helper or another changed helper, is not found.
+
+Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION]
+BASE and HEAD are commits. The Android version of the device runs comes from N, by turns (see VERSIONS), and --api sets it. The script prints what it
+found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when they are set. A file that it cannot
+read fails it, and so does a list that needs more parts than MAX_PARTS.
+"""
+import argparse
+import collections
+import dataclasses
+import json
+import math
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kotlin_tests  # noqa: E402
+
+UNIT_RUNS = 50
+DEVICE_RUNS = 10
+# The seconds that the runs of one unit test take, measured on 2026-12-21 for 50 runs: a test of the core module 0.2 seconds, a test with Robolectric
+# 29 seconds and a test of the rules of Lint 97 seconds. A part has 150 seconds of tests, so that it fits its time budget with its build.
+UNIT_SECONDS = {"plain": 1, "robolectric": 30, "lint-rules": 100}
+UNIT_SECONDS_PER_PART = 150
+# The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
+# 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
+# tests leave room in the budget of ten minutes.
+DEVICE_TESTS_PER_PART = 6
+# The number of parts of a kind. A list that needs more is a pull request to split.
+MAX_PARTS = 16
+# The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
+VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
+SAFE_NAME = re.compile(r"[A-Za-z_][\w.]*#\w+")
+
+
+@dataclasses.dataclass(frozen=True)
+class Group:
+    kind: str  # unit or device
+    module: str
+    sources: tuple[str, ...]  # the folders with the Kotlin files that the tests of the group are built from
+    resources: tuple[str, ...]  # the folders and files with the data that they read
+
+
+GROUPS = (
+    Group("unit", "core", ("core/src/test/kotlin", "core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "core/src/repeat/kotlin",
+                           "core/src/repeatUnit/kotlin"), ("core/src/test/resources",)),
+    Group("unit", "app", ("app/src/test/kotlin", "app/src/sharedTest/kotlin", "core/src/sourceText/kotlin", "core/src/repeat/kotlin",
+                          "core/src/repeatUnit/kotlin"), ("app/src/test/resources",)),
+    Group("unit", "lint-rules", ("lint-rules/src/test/kotlin", "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ()),
+    Group("device", "device", ("app/src/androidTest/kotlin", "app/src/sharedTest/kotlin", "core/src/brokenInput/kotlin", "core/src/repeat/kotlin"),
+          ("app/src/androidTest/assets", "app/src/androidTest/AndroidManifest.xml", "core/src/test/resources/fixtures")),
+)
+
+
+def git(*arguments: str, data: bytes | None = None) -> bytes:
+    done = subprocess.run(["git", *arguments], input=data, capture_output=True)
+    if done.returncode:
+        raise SystemExit(f"::error::git {' '.join(arguments[:2])} failed: {done.stderr.decode(errors='replace').strip()}")
+    return done.stdout
+
+
+def list_files(commit: str, folders: tuple[str, ...]) -> list[str]:
+    return [path for path in git("ls-tree", "-r", "--name-only", "-z", commit, "--", *folders).decode().split("\0") if path]
+
+
+def read_files(commit: str, paths: list[str]) -> dict[str, str]:
+    """The text of each file at the commit. A file that the commit does not have is left out."""
+    if not paths:
+        return {}
+    answer = git("cat-file", "--batch", data="".join(f"{commit}:{path}\n" for path in paths).encode())
+    texts, position = {}, 0
+    for path in paths:
+        end = answer.index(b"\n", position)
+        header = answer[position:end].split()
+        position = end + 1
+        if header[-1] == b"missing":
+            continue
+        size = int(header[2])
+        texts[path] = answer[position:position + size].decode(errors="replace")
+        position += size + 1
+    return texts
+
+
+def changed_files(base: str, head: str) -> dict[str, str]:
+    """The status of each changed file under the folders of the tests, A, M or D. A renamed file is a deleted one and an added one."""
+    roots = sorted({folder for group in GROUPS for folder in (*group.sources, *group.resources)})
+    fields = git("diff", "--name-status", "-z", "--no-renames", base, head, "--", *roots).decode().split("\0")
+    return {path: status for status, path in zip(fields[0::2], fields[1::2]) if path}
+
+
+def under(path: str, folders: tuple[str, ...]) -> bool:
+    return any(path == folder or path.startswith(folder + "/") for folder in folders)
+
+
+def declarations_of(commit: str, paths: list[str], cache: dict[str, list[kotlin_tests.Declaration]] | None = None) -> list[kotlin_tests.Declaration]:
+    """The declarations of the Kotlin files among the paths. The cache holds the files that were read before, such as a file of two groups."""
+    cache = cache if cache is not None else {}
+    wanted = [path for path in paths if path.endswith(".kt")]
+    for path, text in read_files(commit, [path for path in wanted if path not in cache]).items():
+        cache[path] = kotlin_tests.parse(path, text)
+    return [declaration for path in wanted for declaration in cache.get(path, [])]
+
+
+@dataclasses.dataclass
+class Change:
+    """What changed in a class that exists at the head."""
+    new: bool = False
+    wide: str = ""  # why every test of the class counts as changed, or an empty text
+    tests: dict[str, str] = dataclasses.field(default_factory=dict)  # the name of a test that is new or changed -> new or changed
+    members: set[str] = dataclasses.field(default_factory=set)  # the names of the other members that changed
+
+
+@dataclasses.dataclass(frozen=True)
+class Helper:
+    """A declaration without tests that changed: a helper class, or a function or property outside of a class."""
+    fqn: str
+    name: str
+    path: str
+    private: bool
+
+
+def _key(declaration: kotlin_tests.Declaration) -> tuple[str, str]:
+    return declaration.fqn, "class" if declaration.kind in ("class", "interface", "object") else declaration.kind
+
+
+def _group_by_key(declarations: list[kotlin_tests.Declaration]) -> dict[tuple[str, str], list[kotlin_tests.Declaration]]:
+    found: dict[tuple[str, str], list[kotlin_tests.Declaration]] = collections.defaultdict(list)
+    for declaration in declarations:
+        found[_key(declaration)].append(declaration)
+    return found
+
+
+def _members(declarations: list[kotlin_tests.Declaration]) -> dict[tuple[str, str], list[kotlin_tests.Member]]:
+    found: dict[tuple[str, str], list[kotlin_tests.Member]] = collections.defaultdict(list)
+    for declaration in declarations:
+        for member in declaration.members:
+            found[(member.kind, member.name)].append(member)
+    return found
+
+
+def _headers(declarations: list[kotlin_tests.Declaration]) -> list[str]:
+    return sorted(declaration.header for declaration in declarations)
+
+
+def _compare_members(change: Change, before: list[kotlin_tests.Declaration], after: list[kotlin_tests.Declaration], gone: dict) -> None:
+    old, new = _members(before), _members(after)
+    for member_key, members in new.items():
+        known = {member.signature for member in old.get(member_key, [])}
+        for member in members:
+            if member.signature in known:
+                continue
+            if member.test:
+                change.tests[member.name] = "changed" if old.get(member_key) else "new"
+            elif member.wide:
+                change.wide = change.wide or f"{member.name or member.kind} changed, and it sets up every test of the class"
+            else:
+                change.members.add(member.name)
+    for member_key, members in old.items():
+        if member_key in new:
+            continue
+        for member in members:
+            if member.test:
+                gone[member.shape].append(f"{before[0].fqn}#{member.name}")
+            elif member.wide:
+                change.wide = change.wide or f"{member.name or member.kind} was removed, and it set up every test of the class"
+
+
+def compare(base: list[kotlin_tests.Declaration], head: list[kotlin_tests.Declaration]):
+    """What changed between the declarations of the changed files at the base and at the head: the changes of the classes by their full name, the
+    helpers that changed, and the tests that went by the shape of their text."""
+    old, new = _group_by_key(base), _group_by_key(head)
+    changes: dict[str, Change] = {}
+    helpers: list[Helper] = []
+    gone: dict[str, list[str]] = collections.defaultdict(list)
+    for key, after in new.items():
+        before = old.get(key, [])
+        if any(declaration.tests for declaration in after):
+            change = changes.setdefault(key[0], Change(new=not before))
+            if not before:
+                change.tests.update({member.name: "new" for declaration in after for member in declaration.tests})
+                continue
+            if _headers(after) != _headers(before):
+                change.wide = "the header of the class changed"
+            _compare_members(change, before, after, gone)
+        elif before:
+            # A class that lost all of its tests has tests that went.
+            gone_here = [(declaration.fqn, member) for declaration in before for member in declaration.tests]
+            for fqn, member in gone_here:
+                gone[member.shape].append(f"{fqn}#{member.name}")
+            if _headers(after) != _headers(before) or sorted(m.signature for m in _flat(after)) != sorted(m.signature for m in _flat(before)):
+                helpers.append(Helper(key[0], after[0].name, after[0].path, all(declaration.private for declaration in after)))
+    for key, before in old.items():
+        if key not in new:
+            for declaration in before:
+                for member in declaration.tests:
+                    gone[member.shape].append(f"{declaration.fqn}#{member.name}")
+    return changes, helpers, gone
+
+
+def _flat(declarations: list[kotlin_tests.Declaration]) -> list[kotlin_tests.Member]:
+    return [member for declaration in declarations for member in declaration.members]
+
+
+def _chain(declaration: kotlin_tests.Declaration, by_name: dict[str, list[kotlin_tests.Declaration]], seen: set[str] | None = None) -> list:
+    """The declaration and the classes that it extends, as far as they are in the folders of the tests."""
+    seen = seen if seen is not None else set()
+    if declaration.fqn in seen:
+        return []
+    seen.add(declaration.fqn)
+    found = [declaration]
+    for name in declaration.supers:
+        for parent in by_name.get(name, []):
+            found.extend(_chain(parent, by_name, seen))
+    return found
+
+
+def _changed_helpers(head_all, helpers: list[Helper], resources: list[str], by_name) -> tuple[set[str], dict[str, set[str]], list[str]]:
+    """The names of the helpers that changed, those of every file and those that are private to a file, and the changed data that no class names."""
+    present = {declaration.fqn for declaration in head_all}
+    names = {helper.name for helper in helpers if not helper.private and helper.fqn in present}
+    private: dict[str, set[str]] = collections.defaultdict(set)
+    for helper in helpers:
+        if helper.private and helper.fqn in present:
+            private[helper.path].add(helper.name)
+    unmapped = []
+    for resource in resources:
+        users = [declaration for declaration in head_all if resource.rsplit("/", 1)[-1] in declaration.text]
+        unmapped += [] if users else [resource]
+        names.update(declaration.name for declaration in users if not any(d.tests for d in _chain(declaration, by_name)))
+    # A helper that uses a changed helper counts as changed too.
+    grew = True
+    while grew:
+        grew = False
+        for declaration in head_all:
+            scope = names | private.get(declaration.path, set())
+            if declaration.name in scope or any(d.tests for d in _chain(declaration, by_name)):
+                continue
+            if (declaration.words - {declaration.name}) & scope:
+                # A private helper is known to its file only.
+                (private[declaration.path] if declaration.private else names).add(declaration.name)
+                grew = True
+    return names, private, unmapped
+
+
+def _narrow(chain: list[kotlin_tests.Declaration], changes: dict[str, Change]) -> set[str]:
+    """The members of the class that changed, and the members that use them."""
+    narrow: set[str] = set().union(*(changes[parent.fqn].members for parent in chain if parent.fqn in changes))
+    grew = bool(narrow)
+    while grew:
+        grew = False
+        for parent in chain:
+            for member in parent.members:
+                if member.name and not member.test and member.name not in narrow and member.words & narrow:
+                    narrow.add(member.name)
+                    grew = True
+    return narrow
+
+
+def test_classes(declarations: list[kotlin_tests.Declaration]) -> dict[str, list[str]]:
+    """The classes that run tests, by their full name, with the names of their tests. A class that extends one with tests runs those tests too."""
+    by_name: dict[str, list[kotlin_tests.Declaration]] = collections.defaultdict(list)
+    for declaration in declarations:
+        by_name[declaration.name].append(declaration)
+    found = {}
+    for declaration in declarations:
+        tests = sorted({member.name for parent in _chain(declaration, by_name) for member in parent.tests})
+        if tests and not declaration.abstract:
+            found[declaration.fqn] = tests
+    return found
+
+
+def select(head_all: list[kotlin_tests.Declaration], changes: dict[str, Change], helpers: list[Helper], resources: list[str]):
+    """The tests of one group that count as changed, by their name, with the reason, then the changed data that no class of the group names, then
+    the shape of the text of each listed test, then the tests of the classes that use Robolectric."""
+    by_name: dict[str, list[kotlin_tests.Declaration]] = collections.defaultdict(list)
+    for declaration in head_all:
+        by_name[declaration.name].append(declaration)
+    names, private, unmapped = _changed_helpers(head_all, helpers, resources, by_name)
+    selected: dict[str, str] = {}
+    shapes: dict[str, str] = {}
+    heavy: set[str] = set()
+    for declaration in head_all:
+        chain = _chain(declaration, by_name)
+        tests: dict[str, kotlin_tests.Member] = {}
+        for parent in reversed(chain):
+            tests.update({member.name: member for member in parent.tests})
+        if declaration.abstract or not tests:
+            continue
+        own = changes.get(declaration.fqn)
+        wide = next((changes[parent.fqn].wide for parent in chain if parent.fqn in changes and changes[parent.fqn].wide), "")
+        used = sorted((declaration.words & (names | private.get(declaration.path, set()))) - {declaration.name})
+        files = sorted(resource.rsplit("/", 1)[-1] for resource in resources if resource.rsplit("/", 1)[-1] in declaration.text)
+        narrow = _narrow(chain, changes)
+        for name, member in tests.items():
+            owner = next(parent for parent in chain if name in {m.name for m in parent.tests})
+            declared = changes[owner.fqn].tests.get(name) if owner.fqn in changes else None
+            if own and own.new:
+                reason = "new test"
+            elif declared:
+                reason = f"{declared} test"
+            elif wide:
+                reason = wide
+            elif used:
+                reason = f"uses the changed {', '.join(used[:3])}"
+            elif files:
+                reason = f"names the changed file {', '.join(files[:3])}"
+            elif member.words & narrow:
+                reason = f"uses {', '.join(sorted(member.words & narrow)[:3])}, which changed in its class"
+            else:
+                continue
+            selected[f"{declaration.fqn}#{name}"] = reason
+            shapes[f"{declaration.fqn}#{name}"] = member.shape
+            if any(word.startswith("Robolectric") for parent in chain for word in parent.words):
+                heavy.add(f"{declaration.fqn}#{name}")
+    return selected, unmapped, shapes, heavy
+
+
+@dataclasses.dataclass
+class Found:
+    listed: dict[str, dict[str, str]]  # module -> test -> reason
+    renamed: list[str]
+    deleted: list[str]
+    unmapped: list[str]
+    heavy: set[str] = dataclasses.field(default_factory=set)  # the tests that use Robolectric
+
+
+def find(base: str, head: str) -> Found:
+    """The tests of every group that count as changed between the commits."""
+    status = changed_files(base, head)
+    kotlin = [path for path in status if path.endswith(".kt")]
+    changes, helpers, gone = compare(declarations_of(base, [path for path in kotlin if status[path] in ("M", "D")]),
+                                     declarations_of(head, [path for path in kotlin if status[path] in ("M", "A")]))
+    listed: dict[str, dict[str, str]] = {}
+    candidates: set[str] = set()
+    named: set[str] = set()
+    shapes: dict[str, str] = {}
+    heavy: set[str] = set()
+    existing: set[str] = set()
+    cache: dict[str, list[kotlin_tests.Declaration]] = {}
+    for group in GROUPS:
+        head_all = declarations_of(head, list_files(head, group.sources), cache)
+        resources = sorted(path for path, state in status.items() if state in ("A", "M") and under(path, group.resources))
+        listed[group.module], missing, found_shapes, found_heavy = select(head_all, changes, helpers, resources)
+        candidates.update(resources)
+        named.update(set(resources) - set(missing))
+        shapes.update(found_shapes)
+        heavy.update(found_heavy)
+        for declaration in head_all:
+            existing.update(f"{declaration.fqn}#{member.name}" for member in declaration.tests)
+    # A new test with the text of a test that went is that test under a new name, and its text ran before.
+    renamed = []
+    remaining = {shape: [name for name in names if name not in existing] for shape, names in gone.items()}
+    for name in sorted({name for tests in listed.values() for name, reason in tests.items() if reason == "new test"}):
+        old = remaining.get(shapes[name])
+        if old:
+            renamed.append(f"{old.pop(0)} is now {name}")
+            for tests in listed.values():
+                tests.pop(name, None)
+    deleted = sorted(name for names in remaining.values() for name in names)
+    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy)
+
+
+def version_for(number: int) -> str:
+    return VERSIONS[number % len(VERSIONS)]
+
+
+def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list[list[str]]:
+    """The entries in parts of nearly the same time, each with entries next to each other, so that a class stays in one part. A part has the budget of
+    seconds when it can, and a single entry that takes more is a part of its own."""
+    total = sum(seconds[entry] for entry in entries)
+    parts = max(1, math.ceil(total / budget)) if entries else 0
+    result: list[list[str]] = [[] for _ in range(parts)]
+    done = 0.0
+    for entry in entries:
+        result[min(parts - 1, int((done + seconds[entry] / 2) / (total / parts)))].append(entry)
+        done += seconds[entry]
+    return [part for part in result if part]
+
+
+def plan(found: Found, number: int, api: str | None = None) -> dict:
+    """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
+    entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
+    for group in GROUPS:
+        for name in found.listed[group.module]:
+            if not SAFE_NAME.fullmatch(name):
+                raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
+            if group.kind == "device":
+                entries["device"][name] = 1
+            else:
+                kind = group.module if group.module in UNIT_SECONDS else "robolectric" if name in found.heavy else "plain"
+                entries["unit"][f"{group.module}:{name}"] = UNIT_SECONDS[kind]
+    result = {}
+    for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_TESTS_PER_PART, DEVICE_RUNS)):
+        parts = chunks(sorted(entries[kind]), entries[kind], budget)
+        if len(parts) > MAX_PARTS:
+            raise SystemExit(f"::error::{len(entries[kind])} {kind} tests changed, which needs {len(parts)} parts, and a check may start {MAX_PARTS}. "
+                             "The change has to be split so that fewer tests are affected.")
+        result[kind] = {"count": len(entries[kind]), "runs": runs, "parts": parts}
+    result["device"]["api"] = api or version_for(number)
+    return result
+
+
+def outputs(plan_: dict) -> dict[str, str]:
+    """The lines for GITHUB_OUTPUT. Each part is the names of its tests with a space between them."""
+    lines = {"api": plan_["device"]["api"]}
+    for kind in ("unit", "device"):
+        parts = plan_[kind]["parts"]
+        lines[f"{kind}_count"] = str(plan_[kind]["count"])
+        lines[f"{kind}_runs"] = str(plan_[kind]["runs"])
+        lines[f"{kind}_parts"] = json.dumps(list(range(1, len(parts) + 1)))
+        lines[f"{kind}_tests"] = json.dumps({str(number): " ".join(tests) for number, tests in enumerate(parts, start=1)})
+    return lines
+
+
+def report(found: Found, plan_: dict) -> str:
+    rows = [(module, name, reason) for module, tests in found.listed.items() for name, reason in sorted(tests.items())]
+    text = []
+    if not rows:
+        text.append("No test was added or changed, so no test runs again.")
+    else:
+        unit, device = plan_["unit"], plan_["device"]
+        text.append(f"{unit['count']} unit tests run {unit['runs']} times, in {len(unit['parts'])} parts. "
+                    f"{device['count']} device tests run {device['runs']} times on Android {device['api']}, in {len(device['parts'])} parts.\n")
+        text += ["| Group | Test | Reason |", "| --- | --- | --- |"]
+        text += [f"| {module} | {name.removeprefix('io.github.yyan115.opentune.')} | {reason} |" for module, name, reason in rows]
+    for title, items in (("Renamed with the same text, so not listed", found.renamed), ("Deleted", found.deleted),
+                         ("Test data that no test names, so it belongs to the whole run", found.unmapped)):
+        if items:
+            text.append(f"\n{title}:\n" + "\n".join(f"- {item}" for item in items))
+    return "\n".join(text) + "\n"
+
+
+def main(arguments: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Lists the tests that a pull request adds or changes.")
+    parser.add_argument("base")
+    parser.add_argument("head")
+    parser.add_argument("--number", type=int, default=0)
+    parser.add_argument("--api", choices=VERSIONS)
+    options = parser.parse_args(arguments)
+    try:
+        found = find(options.base, options.head)
+        plan_ = plan(found, options.number, options.api)
+    except kotlin_tests.ParseError as error:
+        print(f"::error::{error}")
+        return 1
+    text = report(found, plan_)
+    print(text)
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            output.writelines(f"{key}={value}\n" for key, value in outputs(plan_).items())
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write("### Tests that are new or changed\n\n" + text + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
