@@ -10,13 +10,13 @@ SCRIPT = pathlib.Path(__file__).with_name("failed_tests.py")
 class FailedTests(unittest.TestCase):
     """The log of a device job names each test that failed, whatever the Android plugin prints."""
 
-    def run_script(self, *files: str):
+    def run_script(self, *files: str, title: str | None = None):
         with tempfile.TemporaryDirectory() as directory:
             for number, text in enumerate(files):
                 folder = pathlib.Path(directory) / f"connected/debug {number}"
                 folder.mkdir(parents=True)
                 (folder / "TEST-test(AVD) - 16.xml").write_text(text, encoding="utf-8")
-            return subprocess.run([sys.executable, str(SCRIPT), directory], capture_output=True, text=True)
+            return subprocess.run([sys.executable, str(SCRIPT), directory, *([title] if title else [])], capture_output=True, text=True)
 
     def test_a_failed_test_is_named_with_the_start_of_its_failure(self):
         done = self.run_script("""<testsuite><testcase name="passes" classname="io.github.yyan115.opentune.ATest"/>
@@ -27,6 +27,11 @@ class FailedTests(unittest.TestCase):
         self.assertIn("at five", done.stdout)
         self.assertNotIn("at six", done.stdout)
         self.assertNotIn("passes", done.stdout)
+
+    def test_the_title_of_the_error_can_be_given(self):
+        done = self.run_script('<testsuite><testcase name="breaks" classname="a.ATest"><failure>Run 3 of 50 failed</failure></testcase></testsuite>',
+                               title="Failed unit test")
+        self.assertIn("::error title=Failed unit test::a.ATest#breaks: Run 3 of 50 failed", done.stdout)
 
     def test_a_crash_without_a_text_is_named(self):
         done = self.run_script('<testsuite><testcase name="dies" classname="io.github.yyan115.opentune.BTest"><failure/></testcase></testsuite>')
