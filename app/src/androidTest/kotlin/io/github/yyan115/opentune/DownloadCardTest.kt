@@ -202,7 +202,9 @@ class DownloadCardTest {
                     // from no other.
                     val controls = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
                     compose.runOnUiThread {
-                        controls.forEach { it.config[SemanticsActions.OnClick].action?.invoke() }
+                        controls.forEach {
+                            val _ = it.config[SemanticsActions.OnClick].action?.invoke()
+                        }
                     }
                     compose.waitForIdle()
                     assertEquals(

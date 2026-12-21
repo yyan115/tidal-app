@@ -218,7 +218,7 @@ object AccessibilityChecks {
             .setSuppressingResultMatcher(isLeftOut)
             // The listener reads the results, so that a screen with several findings reports all
             // of them. An exception would stop at the first.
-            .setThrowExceptionForErrors(false)
+            .setThrowExceptionFor(null)
             .addCheckListener(
                 AccessibilityValidator.AccessibilityCheckListener { _, found -> results += found }
             )

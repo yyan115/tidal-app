@@ -379,7 +379,7 @@ class PseudoLocaleTest {
 
     /** The player scrolls on a small screen, so a button can sit below the visible part. */
     private fun SemanticsNodeInteraction.scrollAndClick() {
-        runCatching { performScrollTo() }
+        val _ = runCatching { performScrollTo() }
         performClick()
     }
 
@@ -404,7 +404,7 @@ class PseudoLocaleTest {
             Thread.sleep(200)
         }
         val screen = runCatching { visibleTexts() }.getOrNull()
-        runCatching { screenshot("pseudo-timeout") }
+        val _ = runCatching { screenshot("pseudo-timeout") }
         throw AssertionError(
             "Timed out waiting for $what. Windows: ${runCatching {
                 windows()

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.up
 import androidx.compose.ui.test.width
 import androidx.core.view.ViewCompat
@@ -308,5 +309,17 @@ class QueueSheetTest {
             up()
         }
         compose.waitForIdle()
+    }
+
+    @Test fun aSongSwipedAcrossItsRowLeavesTheQueue() {
+        play(5)
+        openQueue(5)
+        compose.onNode(hasText("Sheet Song 3")).performTouchInput { swipeRight() }
+        compose.waitUntil(10_000) { model.state.value.playback.queue.size == 4 }
+        assertEquals(
+            listOf("local:sheet-1", "local:sheet-2", "local:sheet-4", "local:sheet-5"),
+            model.state.value.playback.queue.map { it.id }
+        )
+        compose.onAllNodesWithText("Sheet Song 3").assertCountEquals(0)
     }
 }

@@ -251,7 +251,7 @@ class PlaybackService : MediaLibraryService() {
                 val opened = OpenedOutputs()
                 val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(floatSamples)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
                     .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
                         BitPerfectOutputProvider(
                             AudioTrackAudioOutputProvider.Builder(context).build(),
@@ -474,9 +474,14 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(
-                        session
-                    ).setAvailableSessionCommands(commands).build()
+                    // Every controller that is accepted gets the full commands. The constructor
+                    // that takes the controller gives fewer commands to one that Android does not
+                    // trust, such as an app with access to the notifications.
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder()
+                        .setAvailableSessionCommands(commands)
+                        .setAvailablePlayerCommands(
+                            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+                        ).build()
                 }
 
                 override fun onDisconnected(

@@ -87,7 +87,7 @@ class AppCrawlerTest {
         // that run after this one depend on it. The crawler can leave the app, and then there is no
         // screen to stop the playback from.
         try {
-            runCatching { compose.runOnIdle { model.stopPlayback() } }
+            val _ = runCatching { compose.runOnIdle { model.stopPlayback() } }
             val library = (
                 InstrumentationRegistry.getInstrumentation()
                     .targetContext.applicationContext as OpenTuneApp

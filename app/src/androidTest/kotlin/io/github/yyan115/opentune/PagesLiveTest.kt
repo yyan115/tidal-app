@@ -267,8 +267,8 @@ class PagesLiveTest {
             LiveAccount.screenshot("library-folder-open")
         } finally {
             kotlinx.coroutines.runBlocking {
-                runCatching { app.tidal.deletePlaylist(playlist.id) }
-                runCatching { app.tidal.removeFolder(folder.id) }
+                val _ = runCatching { app.tidal.deletePlaylist(playlist.id) }
+                val _ = runCatching { app.tidal.removeFolder(folder.id) }
             }
             compose.runOnIdle { model.loadFolder() }
         }

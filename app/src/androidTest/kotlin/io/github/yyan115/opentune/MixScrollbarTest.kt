@@ -117,7 +117,7 @@ class MixScrollbarTest {
         open(83)
         compose.waitUntil(5_000) { exists("fast-scroll") }
         compose.onNodeWithTag("fast-scroll").performSemanticsAction(SemanticsActions.SetProgress) {
-            it(1f)
+            val _ = it(1f)
         }
         compose.waitUntil(5_000) { shown("Radio song 83") }
     }
