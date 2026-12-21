@@ -1,4 +1,5 @@
 import io.gitlab.arturbosch.detekt.Detekt
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -27,19 +28,30 @@ spotless {
 // The unit tests run in a job of their own, and the job that builds and lints is the only one that
 // saves the Gradle cache. This task fetches the libraries of the unit tests and of the coverage
 // report without running a test, so that the cache holds them for the job that runs the tests.
-// The classpath of the Android unit tests is read as the Android Gradle plugin reads it, by the
-// type of its files, because the libraries of Android have more than one form.
+// Only the libraries from outside are fetched. A module of this project on the classpath of a test
+// is a file that a build makes, and this task builds nothing. The classpath of the Android unit
+// tests is read as the Android Gradle plugin reads it, by the type of its files, because the
+// libraries of Android have more than one form.
 subprojects {
     tasks.register("fetchTestLibraries") {
         val names =
             setOf("testRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid")
-        val libraries = files(configurations.matching { it.name in names })
         val type = Attribute.of("artifactType", String::class.java)
+        val libraries = files(
+            provider {
+                configurations.matching { it.name in names }.map {
+                    it.incoming.artifactView {
+                        componentFilter { part -> part is ModuleComponentIdentifier }
+                    }.files
+                }
+            }
+        )
         val ofAndroid = files(
             provider {
                 configurations.matching { it.name == "debugUnitTestRuntimeClasspath" }.map {
                     it.incoming.artifactView {
                         attributes { attribute(type, "android-classes-jar") }
+                        componentFilter { part -> part is ModuleComponentIdentifier }
                     }.files
                 }
             }
