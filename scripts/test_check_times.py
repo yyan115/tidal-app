@@ -5,6 +5,8 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
 FOLDER = pathlib.Path(__file__).resolve().parent
 TESTS = FOLDER / "check_test_times.py"
 JOBS = FOLDER / "check_job_times.py"
@@ -176,6 +178,15 @@ class Times(unittest.TestCase):
             if line.strip().startswith("name:") and line.startswith("    name:"):
                 name = line.split("name:", 1)[1].strip().replace("${{ matrix.api }}", "36").replace("${{ matrix.part }}", "1")
                 self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' of check.yml has no time budget")
+
+    def test_the_job_that_checks_the_times_waits_for_every_other_job(self):
+        """The check of the times fails for a job that has not ended, so it must start after all of them. A job that it does not wait for can still
+        run when it reads the times, and the check then fails on a slow day and passes on a fast one."""
+        jobs = yaml.safe_load((FOLDER.parent / ".github" / "workflows" / "check.yml").read_text())["jobs"]
+        times = [key for key, job in jobs.items() if job.get("name") == "Time budgets"]
+        self.assertEqual(1, len(times))
+        self.assertEqual(sorted(key for key in jobs if key != times[0]), sorted(jobs[times[0]]["needs"]))
+        self.assertTrue(jobs[times[0]]["if"].startswith("always()"), "The times are checked also when a job failed")
 
 
 if __name__ == "__main__":
