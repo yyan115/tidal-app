@@ -28,6 +28,9 @@ fun String.wellFormed(): String {
 
 private val UNREADABLE = Char(0xFFFD)
 
+/** The year at the start of a release date. */
+private const val YEAR_SIGNS = 4
+
 object JsonCodec {
     fun track(value: JSONObject): Track {
         val album = value.optJSONObject("album")
@@ -158,7 +161,7 @@ object JsonCodec {
 
             ReleaseType.VIDEO -> formatDuration(value.optLong("duration") * 1000)
 
-            else -> text(value, "releaseDate").take(4)
+            else -> text(value, "releaseDate").takeWholeSigns(YEAR_SIGNS)
         }
         return Release(
             id = (value.opt("uuid") ?: value.opt("id") ?: "").toString(),

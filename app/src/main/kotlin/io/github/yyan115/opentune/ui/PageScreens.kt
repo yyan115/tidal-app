@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.TextModule
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
+import io.github.yyan115.opentune.core.takeWholeSigns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -636,7 +637,7 @@ private fun AlbumHeaderRow(
             color = MaterialTheme.colorScheme.primary
         )
         val facts = listOfNotNull(
-            header.releaseDate.take(4).takeIf(String::isNotBlank),
+            header.releaseDate.takeWholeSigns(4).takeIf(String::isNotBlank),
             header.trackCount.takeIf {
                 it > 0
             }?.let { pluralStringResource(R.plurals.track_count, it, it) },
