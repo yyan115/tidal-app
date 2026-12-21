@@ -54,8 +54,9 @@ for number in 1 2 3; do
   adb shell rm "/data/local/tmp/outside$number.wav"
 done
 
-# Prints the answer of a receiver, or nothing.
-answer() { adb shell am broadcast --include-stopped-packages "$@" 2>/dev/null | tr -d '\r' | sed -n 's/.*data="\(.*\)"$/\1/p'; }
+# Prints the answer of a receiver, or nothing. The shell waits for the end of a broadcast. On Android 13 and earlier a broadcast of the background
+# waits behind the background broadcasts of every other app, so the commands go to the line of the foreground, which Android delivers at once.
+answer() { adb shell am broadcast --receiver-foreground --include-stopped-packages "$@" 2>/dev/null | tr -d '\r' | sed -n 's/.*data="\(.*\)"$/\1/p'; }
 app() { answer -n "$pkg/$code.preview.OutsideCheckReceiver" --es command "$1"; }
 watch() { answer -a "$standin.COMMAND" -p "$standin" --es command "$1"; }
 
@@ -131,7 +132,7 @@ watch play > /dev/null
 until_player playing "$first" > /dev/null
 # Only the system may say that headphones were pulled out, so this needs the root of an emulator image without the Play Store.
 if adb root > /dev/null 2>&1 && adb wait-for-device && [ "$(adb shell id -u | tr -d '\r')" = "0" ]; then
-  adb shell am broadcast -a android.media.AUDIO_BECOMING_NOISY > /dev/null
+  adb shell am broadcast --receiver-foreground -a android.media.AUDIO_BECOMING_NOISY > /dev/null
   if until_player paused "$first" > /dev/null; then pass "Pause when headphones are pulled out"; else fail "Pause when headphones are pulled out"; fi
   check_log PLAYER "^pause: headphones disconnected$" "The log says that headphones were disconnected"
 else
