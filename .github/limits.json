@@ -33,6 +33,12 @@
    "subject": "job"
   },
   {
+   "name": "Time of the whole run of a workflow other than the checks in minutes",
+   "file": ".github/time-budgets.json",
+   "path": ["workflows", "*", "check_minutes"],
+   "direction": "down"
+  },
+  {
    "name": "Time of a device test in seconds",
    "file": ".github/time-budgets.json",
    "path": ["test_seconds"],
