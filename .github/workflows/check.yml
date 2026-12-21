@@ -91,9 +91,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds every
-      # variant and the test app, so the entry holds the libraries and the plugins that the other jobs need. Every other job only reads, and a
-      # job of new build files starts from the newest earlier entry.
+      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds the debug
+      # app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
+      # other job only reads, and a job of new build files starts from the newest earlier entry.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
@@ -105,11 +105,9 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      # Building the release app runs the analysis of the vital checks of Lint, which are the checks of the highest severity, and lintRelease runs all checks of Lint on the
-      # same code and fails for each of them, so the analysis of the vital checks finds nothing that lintRelease does not find. Android Gradle Plugin skips the report of
-      # the vital checks when lintRelease runs, and this build leaves the analysis out as well. The release workflow builds the app without lintRelease and keeps it.
-      - name: Check the format, test, lint, and build both variants and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest spotlessCheck -x :app:lintVitalRelease
+      # The release app is built by the job Release build. lintRelease stays here and runs all checks of Lint on the code of the release app.
+      - name: Check the format, test, lint, and build the debug app and the test app
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
@@ -147,6 +145,34 @@ jobs:
             core/build/reports/tests/
             app/build/reports/lint-results-*
             app/build/outputs/apk/debug/*.apk
+
+  release-build:
+    name: Release build
+    # The release app is built here and not in the job Build and lint. The step that shrinks it keeps the processors of a runner busy for about two
+    # minutes, and with it that job took 9 minutes and more on a slow runner.
+    # Building the release app runs the analysis of the vital checks of Lint, which are the checks of the highest severity. lintRelease in the job
+    # Build and lint runs all checks of Lint on the same code and fails for each of them, so that analysis finds nothing more and is left out
+    # here. The release workflow builds the app without lintRelease and keeps it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build the release app
+        run: scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease -x :app:lintVitalRelease
 
   preview:
     name: Preview app
