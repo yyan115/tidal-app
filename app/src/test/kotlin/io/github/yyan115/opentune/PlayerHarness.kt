@@ -1,0 +1,490 @@
+package io.github.yyan115.opentune
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.AuxEffectInfo
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
+import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.QueueOrder
+import io.github.yyan115.opentune.core.SavedQueue
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.OpenTuneRenderers
+import io.github.yyan115.opentune.playback.ShuffledQueue
+import io.github.yyan115.opentune.playback.buildOpenTunePlayer
+import io.github.yyan115.opentune.playback.manualMarks
+import io.github.yyan115.opentune.playback.putQueue
+import io.github.yyan115.opentune.playback.queueSnapshot
+import io.github.yyan115.opentune.playback.restore
+import io.github.yyan115.opentune.playback.unresolvedItem
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+
+/** Songs of tones in WAV files, of 16 bits and of 24 bits, for the tests of the player. */
+class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) {
+    /** The depth of the song with this id, in bits. */
+    val depths = HashMap<String, Int>()
+    private val files = HashMap<String, File>()
+    val tracks: List<Track> = (0 until count).map { number ->
+        val bits = if (number % 2 == 0) 16 else 24
+        val id = "song-$number"
+        depths[id] = bits
+        files[id] = File(folder, "$id.wav").also { wav(it, bits, 440.0 + 110 * number) }
+        Track(
+            id,
+            "Song $number",
+            "Artist",
+            "Album",
+            durationMs = seconds * 1_000L,
+            quality = "$bits-bit"
+        )
+    }
+
+    fun file(id: String): File = files.getValue(id)
+
+    private fun wav(file: File, bits: Int, hertz: Double) {
+        val bytes = bits / 8
+        val frames = RATE * seconds
+        val size = frames * CHANNELS * bytes
+        val buffer = ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put("RIFF".toByteArray()).putInt(36 + size).put("WAVE".toByteArray())
+        buffer.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(CHANNELS.toShort())
+            .putInt(RATE).putInt(RATE * CHANNELS * bytes)
+            .putShort((CHANNELS * bytes).toShort()).putShort(bits.toShort())
+        buffer.put("data".toByteArray()).putInt(size)
+        for (frame in 0 until frames) {
+            val value = (sin(2 * PI * hertz * frame / RATE) * 0.5 * (1 shl (bits - 1))).toInt()
+            repeat(CHANNELS) {
+                when (bits) {
+                    16 -> buffer.putShort(value.toShort())
+
+                    else -> {
+                        buffer.put(value.toByte()).put((value shr 8).toByte())
+                            .put((value shr 16).toByte())
+                    }
+                }
+            }
+        }
+        file.writeBytes(buffer.array())
+    }
+
+    companion object {
+        const val RATE = 8_000
+        const val CHANNELS = 2
+        const val SECONDS_OF_A_SONG = 4
+    }
+}
+
+/**
+ * An audio output that plays on the clock of the player and writes down what it is told and what
+ * it takes. It holds [CAPACITY_MS] of audio and plays it while it is told to play, so that the
+ * position of the player follows the fake clock and nothing else. [soundedBytes] are the bytes that
+ * it took while it was told to play: audio that sounds.
+ */
+@UnstableApi
+class RecordingSink(val name: String, private val clock: Clock, private val order: () -> Int) :
+    AudioSink {
+    private class Chunk(val startFrame: Long, val frames: Long, val presentationUs: Long)
+
+    private val chunks = ArrayDeque<Chunk>()
+    private var written = 0L
+    private var playedBefore = 0L
+    private var since = 0L
+    private var rate = Songs.RATE
+    private var frameSize = 4
+    private var endOfStream = false
+    private var parameters = PlaybackParameters.DEFAULT
+    private var attributes: AudioAttributes? = null
+    private var skipSilence = false
+
+    var toldToPlay = false
+        private set
+    var soundedBytes = 0L
+        private set
+
+    /** Every byte that it took, told to play or not. */
+    var takenBytes = 0L
+        private set
+
+    /** The encoding of every stream that it was configured with. */
+    val encodings = mutableListOf<Int>()
+
+    /** What it was told lately, with the time of the clock, for the report of a fault. */
+    val events = ArrayDeque<String>()
+
+    private fun note(text: String) {
+        events += "${clock.elapsedRealtime()} ms $text"
+        if (events.size > EVENTS_KEPT) events.removeFirst()
+    }
+
+    /** The place of its last configuration among those of both outputs. */
+    var configuredAt = 0
+        private set
+
+    private fun played(): Long {
+        val clockFrames = if (toldToPlay) (clock.elapsedRealtime() - since) * rate / 1_000 else 0
+        return min(written, playedBefore + clockFrames)
+    }
+
+    override fun setListener(listener: AudioSink.Listener) {}
+
+    override fun supportsFormat(format: Format) = getFormatSupport(format) !=
+        AudioSink.SINK_FORMAT_UNSUPPORTED
+
+    override fun getFormatSupport(format: Format) =
+        if (format.sampleMimeType == "audio/raw" && format.pcmEncoding in ENCODINGS) {
+            AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+        } else {
+            AudioSink.SINK_FORMAT_UNSUPPORTED
+        }
+
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val first = chunks.firstOrNull() ?: return AudioSink.CURRENT_POSITION_NOT_SET
+        val frame = played()
+        val chunk = chunks.lastOrNull { it.startFrame <= frame } ?: first
+        val into = min(frame - chunk.startFrame, chunk.frames)
+        return chunk.presentationUs + into * 1_000_000 / rate
+    }
+
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        val format = audioSinkConfig.format
+        rate = format.sampleRate
+        frameSize = Util.getPcmFrameSize(format.pcmEncoding, format.channelCount)
+        encodings += format.pcmEncoding
+        configuredAt = order()
+        endOfStream = false
+        note("configure encoding ${format.pcmEncoding}")
+    }
+
+    override fun play() {
+        if (!toldToPlay) since = clock.elapsedRealtime()
+        toldToPlay = true
+        note("play")
+    }
+
+    override fun pause() {
+        playedBefore = played()
+        toldToPlay = false
+        note("pause")
+    }
+
+    override fun handleDiscontinuity() {}
+
+    override fun handleBuffer(
+        buffer: ByteBuffer,
+        presentationTimeUs: Long,
+        encodedAccessUnitCount: Int
+    ): Boolean {
+        val bytes = buffer.remaining()
+        val frames = (bytes / frameSize).toLong()
+        val capacity = CAPACITY_MS * rate / 1_000
+        if (written > played() && written - played() + frames > capacity) return false
+        chunks += Chunk(written, frames, presentationTimeUs)
+        written += frames
+        takenBytes += bytes
+        if (toldToPlay) soundedBytes += bytes
+        buffer.position(buffer.limit())
+        return true
+    }
+
+    override fun playToEndOfStream() {
+        endOfStream = true
+        note("play to end of stream")
+    }
+
+    override fun isEnded() = endOfStream && played() >= written
+
+    override fun hasPendingData() = played() < written
+
+    override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
+        parameters = playbackParameters
+    }
+
+    override fun getPlaybackParameters() = parameters
+
+    override fun setSkipSilenceEnabled(skipSilenceEnabled: Boolean) {
+        skipSilence = skipSilenceEnabled
+    }
+
+    override fun getSkipSilenceEnabled() = skipSilence
+
+    override fun setAudioAttributes(audioAttributes: AudioAttributes) {
+        attributes = audioAttributes
+    }
+
+    override fun getAudioAttributes() = attributes
+
+    override fun setAudioSessionId(audioSessionId: Int) {}
+
+    override fun setAuxEffectInfo(auxEffectInfo: AuxEffectInfo) {}
+
+    override fun getAudioTrackBufferSizeUs() = CAPACITY_MS * 1_000
+
+    override fun enableTunnelingV21() {}
+
+    override fun disableTunneling() {}
+
+    override fun setVolume(volume: Float) {}
+
+    // An output keeps what it was told to do, to play or to pause, also after a flush.
+    override fun flush() {
+        chunks.clear()
+        written = 0
+        playedBefore = 0
+        since = clock.elapsedRealtime()
+        endOfStream = false
+        note("flush")
+    }
+
+    override fun reset() {
+        flush()
+        toldToPlay = false
+        note("reset")
+    }
+
+    private companion object {
+        const val CAPACITY_MS = 2_000L
+        const val EVENTS_KEPT = 12
+        val ENCODINGS = listOf(
+            C.ENCODING_PCM_16BIT,
+            C.ENCODING_PCM_24BIT,
+            C.ENCODING_PCM_32BIT,
+            C.ENCODING_PCM_FLOAT
+        )
+    }
+}
+
+/** Finds the file of a song by its id, as the app finds its stream, and plays it. */
+@UnstableApi
+private class FileSources(context: Context, private val songs: Songs) : MediaSource.Factory {
+    private val files = DefaultMediaSourceFactory(context)
+
+    override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
+        apply { files.setDrmSessionManagerProvider(provider) }
+
+    override fun setLoadErrorHandlingPolicy(policy: LoadErrorHandlingPolicy) =
+        apply { files.setLoadErrorHandlingPolicy(policy) }
+
+    override fun getSupportedTypes() = files.supportedTypes
+
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource = files.createMediaSource(
+        mediaItem.buildUpon().setUri(Uri.fromFile(songs.file(mediaItem.mediaId))).build()
+    )
+}
+
+/**
+ * The player of the app, built by the code that the service uses, with the fake clock of the Media3
+ * test tools and outputs that record what they are given. A song is a file of [songs].
+ *
+ * The clock moves only when the harness moves it, in steps of [STEP_MS], so that a run is the same
+ * every time. The harness saves the queue as the service does and restores it as the screen does,
+ * so that a test can stop the player and build it again.
+ */
+@UnstableApi
+class PlayerHarness(
+    private val context: Context,
+    val songs: Songs,
+    private val shuffleSeed: Long = 0
+) {
+    // The clock moves only when the harness moves it.
+    val clock = FakeClock(false)
+    val preferences: SharedPreferences =
+        context.getSharedPreferences("player-test", Context.MODE_PRIVATE)
+    lateinit var player: ExoPlayer
+        private set
+    lateinit var float: RecordingSink
+        private set
+    lateinit var integer: RecordingSink
+        private set
+    val errors = mutableListOf<Throwable>()
+    private var configurations = 0
+
+    fun build() {
+        errors.clear()
+        configurations = 0
+        val renderers = OpenTuneRenderers(
+            context,
+            { _, floatSamples, _ ->
+                RecordingSink(if (floatSamples) "float" else "integer", clock) {
+                    ++configurations
+                }.also { if (floatSamples) float = it else integer = it }
+            },
+            // The decoder answers in the call that asks for it, so that a run is the same every
+            // time.
+            adapters = { DefaultMediaCodecAdapterFactory(it).forceDisableAsynchronous() }
+        )
+        player = buildOpenTunePlayer(context, renderers, FileSources(context, songs), clock)
+        // The queue is shuffled as in the service. No song counts as played lately.
+        player.addListener(
+            ShuffledQueue(
+                player,
+                CoroutineScope(Dispatchers.Unconfined),
+                { 0 },
+                { emptySet() },
+                {},
+                Random(shuffleSeed)
+            )
+        )
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errors += error
+            }
+        })
+    }
+
+    /** The item of the queue for [track]: the app sets items without an address of the stream. */
+    fun item(track: Track, manual: Boolean = false): MediaItem = unresolvedItem(track, manual)
+
+    fun setQueue(tracks: List<Track>, index: Int = 0, positionMs: Long = 0) {
+        player.setMediaItems(tracks.map { item(it) }, index, positionMs)
+        player.prepare()
+    }
+
+    /** Adds [track] as "play next" or as "add to queue", as the app does. */
+    fun add(track: Track, playNext: Boolean) {
+        val at = QueueOrder.insertIndex(
+            player.manualMarks(),
+            player.currentMediaItemIndex,
+            playNext
+        )
+        player.addMediaItem(at, item(track, manual = true))
+    }
+
+    private fun handled() =
+        TestPlayerRunHelper.advance(player).untilPendingCommandsAreFullyHandled()
+
+    /** The clock moves by [ms], and the player does what it has to do in that time. */
+    fun tick(ms: Long = STEP_MS) {
+        clock.advanceTime(ms)
+        handled()
+    }
+
+    /**
+     * Runs the player until it has handled every command and has loaded what it loads. Songs
+     * load on threads of their own, so this waits for them, without moving the clock while the
+     * player plays.
+     */
+    fun settle() {
+        loaded()
+        // The player does its work every 10 ms. It starts the outputs when it became ready, so
+        // the work that is due now is done before anything is read.
+        clock.advanceTime(WORK_MS)
+        loaded()
+        // A change of the queue at the end of the song that plays takes the player two passes
+        // to start the outputs again. They follow the player within five.
+        var passes = 0
+        while (passes++ < OUTPUT_PASSES &&
+            player.isPlaying != (float.toldToPlay || integer.toldToPlay)
+        ) {
+            clock.advanceTime(WORK_MS)
+            loaded()
+        }
+    }
+
+    private fun loaded() {
+        val end = System.nanoTime() + SETTLE_NS
+        handled()
+        while (System.nanoTime() < end) {
+            val preparing = player.playbackState == Player.STATE_BUFFERING
+            if (!preparing && !player.isLoading) break
+            if (preparing) clock.advanceTime(1)
+            handled()
+            Thread.sleep(1)
+        }
+        check(System.nanoTime() < end) { "The player did not settle: ${player.playbackState}" }
+    }
+
+    /** Lets the player play for [ms] of its clock, or until the queue ends or it is paused. */
+    fun playFor(ms: Long) {
+        val start = player.currentMediaItemIndex
+        var left = ms
+        while (left > 0 && player.playWhenReady && player.playbackState == Player.STATE_READY &&
+            player.currentMediaItemIndex == start
+        ) {
+            val step = min(left, STEP_MS)
+            tick(step)
+            settle()
+            left -= step
+        }
+    }
+
+    /** Lets [ms] of the clock pass, whatever the player does. */
+    fun idle(ms: Long) {
+        var left = ms
+        while (left > 0) {
+            val step = min(left, STEP_MS)
+            tick(step)
+            settle()
+            left -= step
+        }
+    }
+
+    /** The queue as the service writes it, and as the service reads it back. */
+    fun save() {
+        preferences.edit().putQueue(player.queueSnapshot()).commit()
+    }
+
+    fun saved(): SavedQueue.Restored? = SavedQueue.read(preferences.all) { text ->
+        runCatching { JsonCodec.decodeTracks(text) }.getOrNull()
+    }
+
+    /** The service ends: it writes the queue, and the player is released. */
+    fun stop() {
+        if (player.mediaItemCount > 0) save()
+        kill()
+    }
+
+    /** The process dies: nothing is written, and the player is gone. */
+    fun kill() {
+        player.release()
+    }
+
+    /** A new player with the queue of the last save, as the service puts it back. */
+    fun restore(): Boolean {
+        build()
+        val restored = saved() ?: return false
+        player.restore(
+            restored,
+            restored.tracks.mapIndexed { place, track -> item(track, restored.manual[place]) }
+        )
+        player.prepare()
+        return true
+    }
+
+    fun ids(): List<String> = (0 until player.mediaItemCount).map {
+        player.getMediaItemAt(it).mediaId
+    }
+
+    companion object {
+        /** The steps of the clock, in ms. */
+        const val STEP_MS = 100L
+        private const val WORK_MS = 10L
+        private const val OUTPUT_PASSES = 5
+        private const val SETTLE_NS = 10_000_000_000L
+    }
+}
