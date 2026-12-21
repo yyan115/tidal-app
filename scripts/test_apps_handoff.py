@@ -333,7 +333,7 @@ class BuildOnce(unittest.TestCase):
         self.assertEqual([], uploads, "The artifact is uploaded by the action of the build job")
         users = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items()
                  if "./.github/actions/build-for-device-tests" in str(job.get("steps"))]
-        self.assertEqual(["check.yml:device-build", "nightly.yml:device-build"], users)
+        self.assertEqual(["check.yml:device-build", "new-tests.yml:build", "nightly.yml:device-build"], users)
 
 
 if __name__ == "__main__":
