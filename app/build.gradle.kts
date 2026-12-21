@@ -243,6 +243,9 @@ android {
                 "repeated",
                 listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
             )
+            // The run of the night cuts every file of the app at every length, and the result of a
+            // run that cuts at a few is no result for it.
+            test.inputs.property("faultSweep", System.getenv("FAULT_SWEEP").orEmpty())
             // Fifty runs share one process, and each test of the player leaves an app and a player
             // behind.
             if (System.getenv("REPEAT_TESTS") != null) test.maxHeapSize = "2g"

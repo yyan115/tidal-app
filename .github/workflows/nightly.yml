@@ -496,8 +496,8 @@ jobs:
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
 
-  # The tests of faults on purpose cut every answer of a server at every length. The checks of a pull request cut them at a few lengths. A failure names the length at
-  # which the cut went wrong.
+  # The tests of faults on purpose cut every answer of a server, and every file that the app keeps, at every length. The checks of a pull request cut them at a few
+  # lengths. A failure names the length at which the cut went wrong.
   cuts:
     name: Cuts at every length
     if: ${{ !inputs.queues_only }}
@@ -516,15 +516,18 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
-      - name: Cut answers at every length
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Cut answers and files at every length
         env:
           FAULT_SWEEP: full
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.core.faults.*'
+        run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test --tests '*.core.faults.*' :app:testDebugUnitTest --tests '*KeptStateTest'
       - name: Record the result of every test
         if: always()
         env:
           JOB: Cuts at every length
-        run: python3 scripts/record_tests.py test-record/record.json core/build/test-results --kind unit --job "$JOB"
+        run: python3 scripts/record_tests.py test-record/record.json core/build/test-results app/build/test-results --kind unit --job "$JOB"
       - name: Keep the record of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
