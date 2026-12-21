@@ -151,6 +151,18 @@ class OutputSinkRefusalTest {
         assertEquals(4, marked.configured + sound.configured)
     }
 
+    @Test fun aSongOfSeventeenBitsIsAskedAboutAndOneOfSixteenIsNot() {
+        val seventeen = Fixture(marked = true)
+        assertThrows(AudioSink.ConfigurationException::class.java) {
+            seventeen.stream(17, C.ENCODING_PCM_16BIT)
+        }
+        assertEquals(listOf(17 to RATE), seventeen.asked)
+        val sixteen = Fixture(marked = true)
+        sixteen.stream(16, C.ENCODING_PCM_16BIT)
+        assertEquals(emptyList<Pair<Int, Int>>(), sixteen.asked)
+        assertEquals(1, sixteen.configured)
+    }
+
     @Test fun aDecoderThatReturns16BitsForASongOf24IsAskedAboutOnAnyPhone() {
         val fixture = Fixture(marked = false)
         assertThrows(AudioSink.ConfigurationException::class.java) {
