@@ -13,6 +13,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
 
 /**
  * The ways in which the connection to a server goes wrong. Each is a column of a table of faults.
@@ -162,11 +163,13 @@ class FaultRow(
 /**
  * A server of one case. [answer] gives the good answer to a request, or null for a request that
  * the case does not expect. A request for which [aimedAt] is true gets [fault] put into its answer.
+ * With [cutAt], a body that is cut is cut after that many bytes and not in the middle.
  */
 class FaultServer(
     private val fault: NetworkFault?,
     private val aimedAt: (RecordedRequest) -> Boolean,
-    private val answer: (RecordedRequest) -> MockResponse?
+    private val answer: (RecordedRequest) -> MockResponse?,
+    private val cutAt: Int? = null
 ) : AutoCloseable {
     private val server = promptServer()
     private val base: HttpUrl
@@ -174,6 +177,10 @@ class FaultServer(
 
     /** The requests that the case does not expect. */
     val strays = CopyOnWriteArrayList<String>()
+
+    /** The length of the body of the last good answer to a request that was aimed at. */
+    @Volatile var aimedSize = 0L
+        private set
 
     init {
         server.dispatcher = object : Dispatcher() {
@@ -184,7 +191,15 @@ class FaultServer(
                     return MockResponse().setResponseCode(404)
                 }
                 if (!aimedAt(request)) return good
-                return if (fault == null) good else NetworkFaults.shape(fault, good)
+                aimedSize = good.getBody()?.size ?: 0L
+                return when {
+                    fault == null -> good
+
+                    fault == NetworkFault.CUT_IN_BODY && cutAt != null ->
+                        Cuts.cut(good, cutAt)
+
+                    else -> NetworkFaults.shape(fault, good)
+                }
             }
         }
         server.start()
@@ -202,6 +217,44 @@ class FaultServer(
     override fun close() = server.shutdown()
 }
 
+/** The cuts of a body: where a connection that breaks off in the middle of it breaks. */
+object Cuts {
+    private const val SHORT_RUN = 4
+    private const val ALL_LENGTHS_UP_TO = 2_000
+    private const val ENDS = 50
+    private const val SAMPLES = 300
+
+    /** Whether the run is the full sweep of the night, which tries every length of a cut. */
+    val fullSweep = System.getenv("FAULT_SWEEP") == "full"
+
+    /** [good] with its first [length] bytes sent and then the connection closed. */
+    fun cut(good: MockResponse, length: Int): MockResponse {
+        val body = good.getBody()!!
+        val whole = body.size
+        return MockResponse().setStatus(good.status).setHeaders(good.headers)
+            .setBody(Buffer().write(body.readByteString().substring(0, length)))
+            .setHeader("Content-Length", whole)
+            .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)
+    }
+
+    /**
+     * The lengths at which a body of [size] bytes is cut: a few in a run of a pull request, and in
+     * the full sweep every length of a short body and the ends and a spread of a long one.
+     */
+    fun lengths(size: Int): List<Int> = when {
+        size <= 1 -> listOf(0)
+
+        !fullSweep -> listOf(0, 1, size / SHORT_RUN, size - 1).distinct()
+
+        size <= ALL_LENGTHS_UP_TO -> (0 until size).toList()
+
+        else -> {
+            val spread = (0 until SAMPLES).map { it * size / SAMPLES }
+            ((0 until ENDS) + (size - ENDS until size) + spread).distinct()
+        }
+    }
+}
+
 object NetworkFaults {
     private const val PAGE = "<html><body>Log in to use this network.</body></html>"
     private const val ERROR = """{"status":500,"userMessage":"Something went wrong"}"""
@@ -210,6 +263,7 @@ object NetworkFaults {
     private const val NO_ANSWER_TIMEOUT_MS = 300L
     private const val SLOW_TIMEOUT_MS = 450L
     private const val TIMEOUT_MS = 5_000L
+    private const val CUT_SWEEP_SECONDS = 300L
 
     /** The good answer of a server that always sends [body]. */
     fun reply(body: String): (RecordedRequest) -> MockResponse = { MockResponse().setBody(body) }
@@ -302,9 +356,9 @@ object NetworkFaults {
     }
 
     /** What is wrong with the row under [fault], or null. */
-    fun check(row: FaultRow, fault: NetworkFault, sweep: Sweep): String? {
+    fun check(row: FaultRow, fault: NetworkFault, sweep: Sweep, cutAt: Int? = null): String? {
         val unchanged = if (row.expectation(fault) is Expect.Unchanged) withoutFault(row) else null
-        val server = sweep.own(FaultServer(fault, row::aims, row::answer))
+        val server = sweep.own(FaultServer(fault, row::aims, row::answer, cutAt))
         try {
             val done = act(row, server, fault)
             return row.expectation(fault).complaint(done.outcome, unchanged)
@@ -330,6 +384,21 @@ object NetworkFaults {
     /** The cases of [rows] under [fault] that went wrong, one line for each. */
     fun problems(rows: List<FaultRow>, fault: NetworkFault): List<String> = Sweep().use { sweep ->
         sweep.run(rows.filter { fault in it.covers }.map { it.name to { check(it, fault, sweep) } })
+    }
+
+    /** The cases that go wrong when the body of a row is cut at the lengths of [Cuts.lengths]. */
+    fun cutProblems(rows: List<FaultRow>): List<String> = Sweep().use { sweep ->
+        val cases = rows.filter { NetworkFault.CUT_IN_BODY in it.covers }.flatMap { row ->
+            val size = FaultServer(null, row::aims, row::answer).use { server ->
+                act(row, server)
+                server.aimedSize.toInt()
+            }
+            Cuts.lengths(size).map { length ->
+                "${row.name} cut after $length of $size bytes" to
+                    { check(row, NetworkFault.CUT_IN_BODY, sweep, length) }
+            }
+        }
+        sweep.run(cases, seconds = CUT_SWEEP_SECONDS)
     }
 
     /** The rows that do not work without a fault, which would make every fault look the same. */
