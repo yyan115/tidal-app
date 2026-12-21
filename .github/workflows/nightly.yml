@@ -243,8 +243,8 @@ jobs:
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
 
-  # The tests of faults on purpose cut every answer of a server at every length. The checks of a pull request cut them at a few lengths. A failure names the length at
-  # which the cut went wrong.
+  # The tests of faults on purpose cut every answer of a server, and every file that the app keeps, at every length. The checks of a pull request cut them at a few
+  # lengths. A failure names the length at which the cut went wrong.
   cuts:
     name: Cuts at every length
     if: ${{ !inputs.queues_only }}
@@ -263,7 +263,7 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
-      - name: Cut answers at every length
+      - name: Cut answers and files at every length
         env:
           FAULT_SWEEP: full
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*CutBodiesTest'
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*CutBodiesTest' :app:testDebugUnitTest --tests '*KeptStateTest'
