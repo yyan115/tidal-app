@@ -51,6 +51,13 @@ class CheckChangelogTest(unittest.TestCase):
     def test_an_unknown_heading_is_found(self):
         self.assertTrue(problems(GOOD.replace("### Added", "### Improved")))
 
+    def test_a_heading_twice_in_one_section_is_found(self):
+        twice = GOOD.replace("## [0.8.1]", "### Fixed\n\n- Crash at the start of the app\n\n## [0.8.1]")
+        self.assertEqual(["Line 13: the heading 'Fixed' is in this section twice."], problems(twice))
+
+    def test_the_same_heading_in_two_sections_is_no_problem(self):
+        self.assertEqual([], problems(GOOD.replace("### Changed", "### Fixed")))
+
 
 if __name__ == "__main__":
     unittest.main()
