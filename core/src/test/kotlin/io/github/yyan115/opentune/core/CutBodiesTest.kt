@@ -13,4 +13,15 @@ class CutBodiesTest {
     @Test fun everyRequestOfTidalEndsTheSameWayAtEveryLength() {
         assertEquals(emptyList<String>(), NetworkFaults.cutProblems(TidalSteps.all))
     }
+
+    @Test fun everyRequestOfTheScrobblingServerEndsTheSameWayAtEveryLength() {
+        assertEquals(
+            emptyList<String>(),
+            NetworkFaults.cutProblems(ListenSteps.all + ListenSteps.uploads)
+        )
+    }
+
+    @Test fun aDownloadThatIsCutAtAnyLengthLeavesTheStartOfTheSong() {
+        assertEquals(emptyList<String>(), NetworkFaults.cutProblems(DownloadSteps.all))
+    }
 }
