@@ -5,10 +5,14 @@ The budgets are in .github/time-budgets.json: check_minutes for the whole check 
 name. A name may hold * for any text, such as the Android version. The smallest budget counts when more than one name fits a job, so that a name
 that is added for another job gives no job more time. A job without a budget fails the check, so that each new job gets one.
 
-Another workflow can measure its own jobs in the same way. The job that runs the script names itself in TIMES_JOB, and TIMES_SECTION names the part of
-the budgets file that holds the budgets of its workflow, such as nightly. There, check_minutes is the budget of the whole run, and machine_minutes is
-the budget of all its jobs together. A run with more jobs than the account has runners takes as long as this sum divided by the runners, whatever its
-longest job is, so a job that is added to such a run makes it longer even when the job itself is short.
+Another workflow can measure its own jobs in the same way. The job that runs the script names itself in TIMES_JOB, and the budgets are in one of two
+places:
+- The workflow that runs new tests many times runs for a pull request too, so its jobs are in job_minutes with those of the checks. The budget of its
+  whole run is the one that the budgets file gives for its workflow, by the name that GITHUB_WORKFLOW has, under "workflows". A workflow without an
+  entry there has check_minutes.
+- TIMES_SECTION names the part of the budgets file that holds all budgets of a workflow, such as nightly. There, check_minutes is the budget of the
+  whole run, and machine_minutes is the budget of all its jobs together. A run with more jobs than the account has runners takes as long as this sum
+  divided by the runners, whatever its longest job is, so a job that is added to such a run makes it longer even when the job itself is short.
 
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
 creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs that need each other, each from its start
@@ -70,6 +74,12 @@ def read_budgets(path: pathlib.Path) -> dict:
     budgets = json.loads(path.read_text())
     section = os.environ.get("TIMES_SECTION")
     return budgets[section] if section else budgets
+
+
+def check_minutes(budgets: dict) -> float:
+    """The budget of the whole run, which the budgets file gives for the workflow that the script runs in, or else for the checks."""
+    named = (budgets.get("workflows") or {}).get(os.environ.get("GITHUB_WORKFLOW", ""), {})
+    return float(named.get("check_minutes", budgets["check_minutes"]))
 
 
 def seconds(start: str | None, end: str | None) -> float | None:
@@ -321,15 +331,15 @@ def main(arguments: list[str]) -> int:
     partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
-    elif whole > budgets["check_minutes"] * 60:
-        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
+    elif whole > check_minutes(budgets) * 60:
+        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {check_minutes(budgets):.0f} min")
     together = sum(seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in ran)
     if "machine_minutes" in budgets:
         lines.insert(2, f"| **All jobs together** | {together / 60:.0f} min | {budgets['machine_minutes']} min |")
         if together > budgets["machine_minutes"] * 60:
             errors.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
-              f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
+              f"Its budget is {check_minutes(budgets):.0f} min.\n\n") + "\n".join(lines) + "\n"
     report = "\n".join(waiting(listed_jobs)) + "\n\n" + report
     before = [] if arguments else earlier_overruns(budgets)
     if before:
