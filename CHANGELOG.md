@@ -33,6 +33,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Selected option not announced by screen readers in dialogs and menus with a choice
 - Song title in the debug log for a damaged library entry
 - Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
+- Cancel in the download notification answering late on Android 13 and earlier
 
 ## [0.8.5] - 2026-12-20
 
