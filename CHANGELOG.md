@@ -7,6 +7,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 ### Changed
 
 - Round loading indicator on every page
+- Same search field on every page
 
 ### Fixed
 

@@ -255,7 +255,6 @@ fun AddToPlaylistSheet(
 @Composable
 fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
     val online = state.signedIn && !state.settings.offline
     val inPlaylist = state.detailTracks.map(Track::id).toSet()
     val remote by produceState(emptyList<Track>(), text, online) {
@@ -284,26 +283,14 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                 Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.titleLarge
             )
-            OutlinedTextField(
-                text, { text = it },
+            SearchField(
+                text,
+                { text = it },
+                stringResource(R.string.search_placeholder),
                 Modifier.fillMaxWidth().padding(
                     horizontal = 24.dp,
                     vertical = 8.dp
-                ).testTag("add-songs-search"),
-                singleLine = true,
-                placeholder = {
-                    Text(stringResource(R.string.search_hint))
-                }, leadingIcon = { Icon(OpenTuneIcons.Search, null) },
-                trailingIcon = {
-                    if (text.isNotEmpty()) {
-                        IconButton(onClick = {
-                            text = ""
-                        }) { Icon(OpenTuneIcons.Close, stringResource(R.string.search_clear)) }
-                    }
-                },
-                shape = MaterialTheme.shapes.large,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() })
+                ).testTag("add-songs-search")
             )
             if (text.isBlank()) {
                 UpperLabel(
