@@ -44,6 +44,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Crash on an answer with thousands of nested brackets
 - Loud, distorted and fast sound after a seek on some phones
 - Name of a downloaded file cut inside an emoji
+- Song shown as downloaded without its file after the storage ran full
+- Downloaded song listed twice after the app was stopped while saving it
+- Parts of a cancelled download left on the device after the app was stopped
 
 ## [0.8.5] - 2026-12-20
 

@@ -104,10 +104,13 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                     MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST
                 )?.trim().orEmpty()
             )
-            library.save(track)
-            library.recordSource(
-                LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
-            )
+            // The song and the record of its file are stored together.
+            library.atomically {
+                library.save(track)
+                library.recordSource(
+                    LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
+                )
+            }
             track
         } finally {
             retriever.release()

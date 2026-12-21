@@ -43,10 +43,19 @@ class DownloadMigration(private val app: OpenTuneApp) {
             app.downloadFiles.delete(stored.uri)
             throw IOException("The audio file could not be read after it was written.")
         }
-        app.library.save(
-            (app.library.get(track.id) ?: track).copy(localUri = stored.uri.toString())
-        )
-        app.library.recordDownloadFile(stored.key, track.id)
+        val entry = UnsavedFiles.Entry(track.id, stored.uri.toString())
+        app.downloads.unsaved.add(entry)
+        try {
+            app.library.saveDownload(
+                (app.library.get(track.id) ?: track).copy(localUri = stored.uri.toString()),
+                stored.key
+            )
+        } catch (error: Exception) {
+            // The song is not saved, so the file goes and the download stays as it was.
+            app.downloads.unsaved.discard(entry)
+            throw error
+        }
+        app.downloads.unsaved.saved(entry)
         runCatching { app.sources.removeOffline(track.id) }.onFailure {
             app.debugLog.fault(
                 Fault.FILE_DELETE_FAILED,

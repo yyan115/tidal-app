@@ -98,6 +98,12 @@ class DownloadList(private val library: LibraryStore) {
         it.getInt(0)
     }
 
+    /**
+     * Tells what watches the queue that it changed. A change that is part of a larger one tells it
+     * again when the larger one is stored, see [Downloads.saveFinished].
+     */
+    internal fun announce() = changed()
+
     /** Takes a download out that waits or runs, and returns whether it was there. */
     fun remove(trackId: String): Boolean = (
         library.writableDatabase.delete(
