@@ -15,18 +15,18 @@
 # reason	unreachable	The input cannot hold more than the limit, because a pattern or a type holds it first.
 # reason	tuning	A constant of the look of an analysis or an animation. It is a continuous value without an edge to cross.
 file	form	expression	position	status	evidence
-core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	tested	LimitsRulesTest#aChosenTrackIsAPlaceInTheListAndTheFirstOneThatMayPlay
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 26	1	tested	LimitsFormatTest#aFlacHeaderNeedsItsFirstTwentySixBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 36	1	tested	LimitsFormatTest#aWavHeaderNeedsThirtySixBytesAndTheWholeFormatChunk
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	while (position + 8 <=	1	tested	LimitsFormatTest#theFormatChunkBehindAnotherChunkNeedsItsOwnSixteenBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (name == " " && position + 8 + 16 <=	1	tested	LimitsFormatTest#theFormatChunkBehindAnotherChunkNeedsItsOwnSixteenBytes
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare	if (bits == 24	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(-8_388_608, 8_388_607)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare	if (bits == 24	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	limitMs = 5_000	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	stepUs = 1_000_000	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/BackupFile.kt	const	MAX_BYTES = 1L shl 30	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare	if (bits == 24	1	tested	LimitsRulesTest#aFloatSampleOfTwentyFourBitsKeepsItsValueUpToTheLargestNumber,LimitsRulesTest#aSampleOfSixteenBitsMovesIntoTheTopOfAWiderNumber
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(-8_388_608, 8_388_607)	1	tested	LimitsRulesTest#aFloatSampleOfTwentyFourBitsKeepsItsValueUpToTheLargestNumber,LimitsRulesTest#aFloatSampleOfThirtyTwoBitsIsHeldAtTheLargestNumber
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())	1	tested	LimitsRulesTest#aFloatSampleOfTwentyFourBitsKeepsItsValueUpToTheLargestNumber,LimitsRulesTest#aFloatSampleOfThirtyTwoBitsIsHeldAtTheLargestNumber
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare	if (bits == 24	2	tested	LimitsRulesTest#aFloatSampleOfTwentyFourBitsKeepsItsValueUpToTheLargestNumber,LimitsRulesTest#aSampleOfSixteenBitsMovesIntoTheTopOfAWiderNumber
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	limitMs = 5_000	1	tested	LimitsRulesTest#anOutputStandsStillAfterFiveSecondsWithoutAStepOfOneSecond
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	stepUs = 1_000_000	1	tested	LimitsRulesTest#aPositionCountsAsProgressFromAStepOfOneSecond
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupFile.kt	const	MAX_BYTES = 1L shl 30	1	tested	LimitsRulesTest#aBackupFileMayHoldOneGibibyte
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	const	MAX_SEGMENT = 256L * 1024 * 1024	1	tested	LimitsFormatTest#aSegmentHasUpToTwoHundredFiftySixMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (initialization.size > 2	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (handler.end - handler.payload < 12	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
@@ -60,64 +60,64 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (leng
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (to - position < 16	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/JsonCodec.kt	cut	take(4)	1	tested	LimitsFormatTest#aReleaseYearIsTheFirstFourSignsOfTheDate
 core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	PROBE_INTERVAL_MS = 60_000L	1	exempt	animation
-core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	RETRY_AFTER_FAILURE_MS = 10 * 60_000L	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	RETRY_AFTER_FAILURE_MS = 10 * 60_000L	1	tested	LimitsRulesTest#theLibraryIsLookedAtAgainTenMinutesAfterAFailure
 core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	response.code == 401	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
 core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	range	400..499	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
 core/src/main/kotlin/io/github/yyan115/opentune/core/Lyrics.kt	cut	take(3)	1	exempt	unreachable
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	time	now + 60_000	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	500..599	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	400..499	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	val refused: Boolean get() = status in 400..499 && status != 401	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	Boolean get() = status in 400..499 && status != 401 && status != 408	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	status != 429	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	coerce	coerceAtLeast(0)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Normalization.kt	coerce	coerceIn(-40.0, 0.0)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SHEET_FLING = 0.35f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_DISTANCE = 0.30f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_FLING = 1.6f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_MINIMUM = 0.08f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	compare	else -> progress >= 0.5f	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	time	now + 60_000	1	tested	LimitsRulesTest#aSessionIsRenewedOneMinuteBeforeItEnds
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	500..599	1	tested	LimitsRulesTest#aStatusFromFiveHundredToFiveHundredNinetyNineIsAFailureOfTheService
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	400..499	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	val refused: Boolean get() = status in 400..499 && status != 401	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	Boolean get() = status in 400..499 && status != 401 && status != 408	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	status != 429	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
+core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	coerce	coerceAtLeast(0)	1	tested	LimitsRulesTest#aDurationBelowOneSecondIsZeroAndNeverNegative
+core/src/main/kotlin/io/github/yyan115/opentune/core/Normalization.kt	coerce	coerceIn(-40.0, 0.0)	1	tested	LimitsRulesTest#aGainIsHeldBetweenMinusFortyDecibelsAndNoChange
+core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SHEET_FLING = 0.35f	1	tested	LimitsRulesTest#thePlayerOpensFromHalfWayOrFromAFlingOfAThirdOfItsHeightPerSecond
+core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_DISTANCE = 0.30f	1	tested	LimitsRulesTest#aSwipeChangesTheTrackFromThirtyPercentOfTheWidth
+core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_FLING = 1.6f	1	tested	LimitsRulesTest#aFastSwipeNeedsEightPercentOfTheWidthAndOneAndSixTenthsWidthsPerSecond
+core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWIPE_MINIMUM = 0.08f	1	tested	LimitsRulesTest#aFastSwipeNeedsEightPercentOfTheWidthAndOneAndSixTenthsWidthsPerSecond
+core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	compare	else -> progress >= 0.5f	1	tested	LimitsRulesTest#thePlayerOpensFromHalfWayOrFromAFlingOfAThirdOfItsHeightPerSecond
 core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	RESISTANCE = 0.3f	1	exempt	layout
-core/src/main/kotlin/io/github/yyan115/opentune/core/QueueOrder.kt	coerce	coerceIn(0, manual.size)	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/QueueOrder.kt	coerce	coerceIn(0, manual.size)	1	tested	LimitsRulesTest#aNewTrackGoesAfterTheCurrentOneAndNeverOutsideTheQueue
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	const	limit = 2L * 1024 * 1024 * 1024	1	tested	LimitsClientTest#aDownloadMayHoldUpToItsLimitInBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	val fits = have > 0 && response.code == 206	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal
-core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/SavedQueue.kt	coerce	coerceIn(tracks.indices)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	SIZE = 4096	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)	1	tested	LimitsRulesTest#everyWaitOfTheRetryIsUsedOnceAndTheNextOneIsRefused
+core/src/main/kotlin/io/github/yyan115/opentune/core/SavedQueue.kt	coerce	coerceIn(tracks.indices)	1	tested	LimitsRulesTest#aSavedPlaceStaysInsideTheSavedQueue
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	SIZE = 4096	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	FLOOR_DB = -70f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	CEILING_DB = -10f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	TILT_DB_PER_OCTAVE = 3f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	TILT_REFERENCE_HZ = 500f	1	exempt	tuning
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE / 2)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE / 2)	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	lowHz = 40f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	highHz = 16_000f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	1 until SIZE	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	0 until SIZE	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE)	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE / 2 + 1)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	lowHz = 40f	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	highHz = 16_000f	2	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	0 until Spectrum.SIZE	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	bound	minOf(highHz, sampleRate / 2f)	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE)	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE / 2)	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(SIZE / 2)	2	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	lowHz = 40f	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	highHz = 16_000f	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	1 until SIZE	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	0 until SIZE	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE)	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE)	2	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	buffer	FloatArray(Spectrum.SIZE / 2 + 1)	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	2	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	lowHz = 40f	2	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	highHz = 16_000f	2	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	range	0 until Spectrum.SIZE	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	bound	minOf(highHz, sampleRate / 2f)	1	tested	LimitsRulesTest#theTopBandEndsAtSixteenThousandHertzOrAtHalfTheSampleRate
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	bound	maxOf(3, ceil(lastBin - firstBin).toInt() * 2 + 1)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceIn(1f, last)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceAtLeast(1e-12f)	1	exempt	internal
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceIn(0f, 1f)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	3	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceIn(0f, MAX_STEP_SECONDS)	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceIn(0f, 1f)	1	tested	LimitsRulesTest#aBandIsBetweenZeroAndOne
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	count = 32	3	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	coerce	coerceIn(0f, MAX_STEP_SECONDS)	1	tested	LimitsRulesTest#aBarMovesNoMoreThanOneTenthOfASecondAtATime
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	bound	maxOf(levels[i], peaks[i] - PEAK_FALL_PER_SECOND * step)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	RISE_SECONDS = 0.020f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	FALL_SECONDS = 0.220f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	HOLD_SECONDS = 0.25f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	PEAK_FALL_PER_SECOND = 0.55f	1	exempt	tuning
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	MAX_STEP_SECONDS = 0.1f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	IDLE_BELOW = 0.003f	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	MAX_STEP_SECONDS = 0.1f	1	tested	LimitsRulesTest#aBarMovesNoMoreThanOneTenthOfASecondAtATime
+core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	IDLE_BELOW = 0.003f	1	tested	LimitsRulesTest#theSpectrumRestsWhenEveryBarIsBelowThreeThousandths
 core/src/main/kotlin/io/github/yyan115/opentune/core/StreamManifest.kt	compare	if (manifest.length > 2_000_000	1	tested	LimitsFormatTest#aManifestOfTwoMillionSignsIsReadAndOneMoreIsRefused
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	connectTimeout(20)	1	exempt	timeout
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	readTimeout(30)	1	exempt	timeout
@@ -133,10 +133,10 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	200..2
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	500..599	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_EMPTY_PAGES = 20	1	tested	TidalClientScaleTest#twentyPagesWithNothingNewEndTheList
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_PAGES = 500	1	tested	TidalClientScaleTest#aListThatNeverEndsIsReadFiveHundredPagesAtMost
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size > 2	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size == 4	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	cut	drop(2)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size != 2	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size > 2	1	tested	LimitsRulesTest#aLinkOfTidalNeedsTwoPartsAfterTheNamesThatAreLeftOut
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size == 4	1	tested	LimitsRulesTest#aLinkOfTidalNeedsTwoPartsAfterTheNamesThatAreLeftOut
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	cut	drop(2)	1	tested	LimitsRulesTest#aLinkOfTidalNeedsTwoPartsAfterTheNamesThatAreLeftOut
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size != 2	1	tested	LimitsRulesTest#aLinkOfTidalNeedsTwoPartsAfterTheNamesThatAreLeftOut
 app/src/main/kotlin/io/github/yyan115/opentune/MainActivity.kt	const	PLAYER_WAIT_MS = 2_000L	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/MainActivity.kt	sdk	if (android.os.Build.VERSION.SDK_INT >= 29	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/OpenTuneApp.kt	time	connectTimeout(20)	1	exempt	timeout
