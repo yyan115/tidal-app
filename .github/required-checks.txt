@@ -10,3 +10,4 @@ Android 36 device tests
 Android 37.0 device tests
 Time budgets
 Analyze Kotlin
+Release build
