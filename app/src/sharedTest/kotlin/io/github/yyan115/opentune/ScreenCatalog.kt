@@ -92,7 +92,9 @@ object Fixtures {
         } else {
             null
         },
-        quality = "FLAC · 16-bit · 44.1 kHz", artistId = "artist$i"
+        quality = "FLAC · 16-bit · 44.1 kHz", artistId = "artist$i",
+        // A fixed day, so that a picture of the same screen is the same on every day.
+        addedAt = 1_700_000_000_000L
     )
     fun tracks(count: Int, onDevice: Int = 0, files: Boolean = false) = (1..count).map {
         track(it, onDevice = it <= onDevice, file = files)

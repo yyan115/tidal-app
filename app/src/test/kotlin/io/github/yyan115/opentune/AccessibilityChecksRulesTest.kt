@@ -12,9 +12,13 @@ import org.junit.Test
  */
 class AccessibilityChecksRulesTest {
     private val folder = File("src/androidTest/kotlin/io/github/yyan115/opentune")
-    private val tests = folder.walkTopDown().filter { it.extension == "kt" }.toList()
+    private val shared = File("src/sharedTest/kotlin/io/github/yyan115/opentune")
+    private val pictures = File("src/test/kotlin/io/github/yyan115/opentune/pictures")
+    private val tests = listOf(folder, shared, pictures).flatMap {
+        it.walkTopDown().filter { file -> file.extension == "kt" }.toList()
+    }
 
-    private fun text(name: String) = SourceText.squeeze(File(folder, name).readText())
+    private fun text(name: String) = SourceText.squeeze(File(shared, name).readText())
 
     /**
      * A device test that renders the cases of the catalog is a screen test. A test that takes one
@@ -23,17 +27,19 @@ class AccessibilityChecksRulesTest {
     private val everyCase =
         Regex("""ScreenCatalog\.cases\(\)(?!\.(first|firstOrNull|single|find)\b)""")
     private val screenTests = tests.filter { file ->
-        file.name !in setOf("ScreenCatalog.kt", "ScreenCatalogTest.kt") &&
+        file.name !in setOf("ScreenCatalog.kt", "ScreenCatalogTest.kt", "ScreenMatrix.kt") &&
             SourceText.squeeze(file.readText()).let {
-                everyCase.containsMatchIn(it) && ".content(" in it
+                everyCase.containsMatchIn(it) && (".content(" in it || "ScreenMatrix.Frame(" in it)
             }
     }
 
     @Test fun theScreenTestsAreFound() {
         assertTrue("Found ${screenTests.map { it.name }}", screenTests.isNotEmpty())
         assertTrue(
-            "ScreenMatrixTest is one of them",
-            screenTests.any { it.name == "ScreenMatrixTest.kt" }
+            "ScreenMatrixTest and the picture tests are among them",
+            screenTests.map { it.name }.containsAll(
+                listOf("ScreenMatrixTest.kt", "ScreenPicturesTest.kt")
+            )
         )
     }
 
