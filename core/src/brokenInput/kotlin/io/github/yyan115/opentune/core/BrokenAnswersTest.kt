@@ -242,6 +242,93 @@ class BrokenAnswersTest {
         }
     }
 
+    /**
+     * The read of an answer that nests far deeper than any real one. Recursive parsers, such as the
+     * ones of Android, end in a StackOverflowError for it, which no reader catches.
+     */
+    private fun refused(name: String, read: () -> Unit) {
+        val error = runCatching(read).exceptionOrNull()
+        if (error == null || !Broken.isClean(error)) {
+            throw AssertionError("$name: no clean refusal, got ${error?.javaClass?.name}", error)
+        }
+    }
+
+    private fun refusedRead(name: String, read: suspend (TidalClient) -> Unit) = refused(name) {
+        runBlocking { withTimeout(20_000) { read(client()) } }
+    }
+
+    private val arrays = "["
+    private val objects = "{\"a\":"
+
+    /** The manifest is a file inside the answer. */
+    private fun aManifestThatNestsTooDeeply(open: String) {
+        answer = Broken.text(playback("application/vnd.tidal.bts", open.repeat(DEEP)))
+        for ((name, read) in listOf<Pair<String, suspend (TidalClient) -> Unit>>(
+            "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
+            "video" to { it.videoUrl("1") }
+        )) {
+            requests = 0
+            refusedRead("$name, manifest $open", read)
+        }
+    }
+
+    // Fixes: Crash on an answer with thousands of nested brackets
+    @Test fun aManifestOfDeepArrays() = aManifestThatNestsTooDeeply(arrays)
+
+    @Test fun aManifestOfDeepObjects() = aManifestThatNestsTooDeeply(objects)
+
+    @Test fun aDashManifestThatNestsTooDeeply() {
+        // The manifest is XML, which Android reads into a tree by recursion as well.
+        val deep = "<a>".repeat(DEEP) + "</a>".repeat(DEEP)
+        answer = Broken.text(playback("application/dash+xml", deep))
+        requests = 0
+        refusedRead("stream, dash manifest") { it.stream("1", AudioQuality.HI_RES_LOSSLESS) }
+    }
+
+    private fun anAnswerThatNestsTooDeeply(open: String) {
+        answer = open.repeat(DEEP)
+        requests = 0
+        refusedRead("search, answer $open") { it.search("words") }
+        requests = 0
+        refusedRead("saved tracks, answer $open") { it.allFavorites() }
+    }
+
+    @Test fun anAnswerOfDeepArrays() = anAnswerThatNestsTooDeeply(arrays)
+
+    @Test fun anAnswerOfDeepObjects() = anAnswerThatNestsTooDeeply(objects)
+
+    private fun aSignInThatNestsTooDeeply(open: String) {
+        token = open.repeat(DEEP)
+        answer = "{}"
+        requests = 0
+        refusedRead("renewed sign-in, answer $open") { client(expiresAt = 0).probeLibrary() }
+    }
+
+    @Test fun aRenewedSignInOfDeepArrays() = aSignInThatNestsTooDeeply(arrays)
+
+    @Test fun aRenewedSignInOfDeepObjects() = aSignInThatNestsTooDeeply(objects)
+
+    private fun aListOfReleasesThatNestsTooDeeply(open: String) =
+        refused("update check, $open") { UpdateCheck.newest(open.repeat(DEEP)) }
+
+    @Test fun aListOfDeepArrays() = aListOfReleasesThatNestsTooDeeply(arrays)
+
+    @Test fun aListOfDeepObjects() = aListOfReleasesThatNestsTooDeeply(objects)
+
+    private fun aTokenCheckThatNestsTooDeeply(open: String) {
+        val server = ListenBrainzClient(http, { "https://listenbrainz.example" }, { "token" })
+        answer = open.repeat(DEEP)
+        requests = 0
+        val error = runCatching { server.validate() }.exceptionOrNull()
+        if (error !is ServiceException) {
+            throw AssertionError("token check, $open: ${error?.javaClass?.name}", error)
+        }
+    }
+
+    @Test fun aTokenCheckOfDeepArrays() = aTokenCheckThatNestsTooDeeply(arrays)
+
+    @Test fun aTokenCheckOfDeepObjects() = aTokenCheckThatNestsTooDeeply(objects)
+
     @Test fun aRenewedSignIn() = runBlocking<Unit> {
         checkAll(
             Generated.cases(3_000),
@@ -310,5 +397,8 @@ class BrokenAnswersTest {
 
     private companion object {
         const val MAX_REQUESTS = 1_000
+
+        /** Far deeper than any answer, and deep enough to end any parser that recurses. */
+        const val DEEP = 200_000
     }
 }

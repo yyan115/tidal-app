@@ -47,7 +47,7 @@ object StreamManifest {
         val albumPeak = gain("albumPeakAmplitude")
         return when (response.getString("manifestMimeType")) {
             "application/vnd.tidal.bts" -> {
-                val data = JSONObject(manifest)
+                val data = OutsideJson.jsonObject(manifest)
                 if (data.optString("encryptionType", "NONE") != "NONE" ||
                     data.optString("keyId").isNotBlank()
                 ) {
@@ -96,6 +96,7 @@ object StreamManifest {
                 // The parser of Android answers some damaged texts with a RuntimeException in place
                 // of a SAXException.
                 val document = try {
+                    OutsideXml.requireShallow(manifest)
                     builder.parse(InputSource(StringReader(manifest)))
                 } catch (error: Exception) {
                     throw ServiceException(
@@ -156,7 +157,7 @@ object StreamManifest {
             )
         }
         val data = try {
-            JSONObject(bytes.toString(Charsets.UTF_8))
+            OutsideJson.jsonObject(bytes.toString(Charsets.UTF_8))
         } catch (error: Exception) {
             throw ServiceException(
                 502,

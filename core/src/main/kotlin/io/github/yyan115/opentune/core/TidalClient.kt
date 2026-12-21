@@ -747,7 +747,7 @@ class TidalClient(
                     throw ServiceException(result.code, errorMessage(result.code))
                 }
                 try {
-                    JSONObject(result.body.string())
+                    OutsideJson.jsonObject(result.body.string())
                 } catch (error: Exception) {
                     throw ServiceException(
                         502,
@@ -895,9 +895,9 @@ class TidalClient(
             } else {
                 try {
                     if (result.second.trimStart().startsWith("[")) {
-                        JSONObject().put("items", org.json.JSONArray(result.second))
+                        JSONObject().put("items", OutsideJson.jsonArray(result.second))
                     } else {
-                        JSONObject(result.second)
+                        OutsideJson.jsonObject(result.second)
                     }
                 } catch (error: Exception) {
                     throw ServiceException(
@@ -922,7 +922,7 @@ class TidalClient(
             Request.Builder().url(authBase + path).post(body).build()
         ).execute().use { response ->
             val json = try {
-                JSONObject(response.body.string())
+                OutsideJson.jsonObject(response.body.string())
             } catch (error: Exception) {
                 // The message of a JSON failure can quote the answer, which can hold sign-in
                 // values, so the cause names only the kind of the failure.
@@ -965,7 +965,7 @@ class TidalClient(
      */
     //noinspection SilentRunCatching: an answer that is no JSON has no sub status, and the 401 that holds it is passed on as it is
     private fun unavailableAsset(body: String): Boolean = runCatching {
-        JSONObject(body).optInt("subStatus") in
+        OutsideJson.jsonObject(body).optInt("subStatus") in
             setOf(4004, 4005)
     }.getOrDefault(false)
 

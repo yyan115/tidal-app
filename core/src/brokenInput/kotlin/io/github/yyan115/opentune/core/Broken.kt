@@ -150,7 +150,7 @@ object Broken {
         return value(random)
     }
 
-    private fun cut(text: String, random: Random): String = when (random.nextInt(5)) {
+    private fun cut(text: String, random: Random): String = when (random.nextInt(6)) {
         0 -> text.take(random.nextInt(text.length + 1))
 
         1 -> if (text.isEmpty()) {
@@ -167,7 +167,20 @@ object Broken {
 
         3 -> "<html><body>503 Service Unavailable</body></html>"
 
-        else -> "[".repeat(random.nextInt(1, 200)) + text
+        4 -> "[".repeat(random.nextInt(1, 200)) + text
+
+        else -> nested(if (random.nextBoolean()) "[" to "]" else "{\"a\":" to "}", random, text)
+    }
+
+    /**
+     * [text] inside thousands of brackets, far deeper than any answer. A parser that reads them by
+     * recursion, such as the one of Android, ends in a StackOverflowError, and that is no clean
+     * error. Half of the cases close the brackets, which makes the text valid JSON.
+     */
+    private fun nested(brackets: Pair<String, String>, random: Random, text: String): String {
+        val depth = random.nextInt(2_000, 50_000)
+        return brackets.first.repeat(depth) + text +
+            if (random.nextBoolean()) brackets.second.repeat(depth) else ""
     }
 
     /** Answers that differ from [answer] in one to four places. One in ten is no JSON any more. */
