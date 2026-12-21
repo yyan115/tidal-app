@@ -70,6 +70,26 @@ exit 0
         self.assertIn("numShards=2", calls[0])
         self.assertEqual(["0", "1"], results)
 
+    def test_tests_to_repeat_run_once_through_the_class_of_the_many_runs(self):
+        code, calls, results = self.run_script("ok", shards=1, env={"REPEAT_TESTS": "a.A#one b.B#two", "REPEAT_RUNS": "7"})
+        self.assertEqual(0, code)
+        self.assertEqual(1, len(calls))
+        self.assertIn("class=io.github.yyan115.opentune.RepeatedDeviceTests", calls[0])
+        # The tests are written with commas for the runner, which has no way to take a space in a value.
+        self.assertIn("repeatTests=a.A#one,b.B#two", calls[0])
+        self.assertIn("repeatRuns=7", calls[0])
+        self.assertNotIn("shardIndex", calls[0])
+        self.assertNotIn("DeviceTestParts", calls[0])
+
+    def test_the_tests_to_repeat_run_ten_times_when_the_number_is_left_out(self):
+        _, calls, _ = self.run_script("ok", shards=1, env={"REPEAT_TESTS": "a.A#one"})
+        self.assertIn("repeatRuns=10", calls[0])
+
+    def test_a_failure_of_the_runs_fails_the_script(self):
+        code, calls, _ = self.run_script("failed", shards=1, env={"REPEAT_TESTS": "a.A#one"})
+        self.assertEqual(1, code)
+        self.assertEqual(1, len(calls))
+
     def test_a_part_runs_once_with_the_filter_of_its_part_and_its_version(self):
         code, calls, results = self.run_script("ok", shards=2, part="2")
         self.assertEqual(0, code)

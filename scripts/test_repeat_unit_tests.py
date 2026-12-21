@@ -1,0 +1,67 @@
+import os
+import pathlib
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+
+FOLDER = pathlib.Path(__file__).resolve().parent
+
+
+class RepeatUnitTests(unittest.TestCase):
+    """The script starts Gradle once for each module, and gives it the tests and the number of runs through the environment."""
+
+    def run_script(self, tests: str, outcome: str = "ok", runs: str | None = None):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "scripts").mkdir()
+        for name in ("repeat_unit_tests.sh", "gradle_with_retry.sh", "failed_tests.py"):
+            shutil.copy(FOLDER / name, folder / "scripts" / name)
+        gradle = folder / "gradlew"
+        gradle.write_text(f"""#!/usr/bin/env bash
+echo "$* | $REPEAT_TESTS | $REPEAT_RUNS" >> calls.log
+if [ "{outcome}" = fail ]; then
+  mkdir -p core/build/test-results/test
+  echo '<testsuite><testcase name="m" classname="io.github.yyan115.opentune.core.A"><failure>Run 3 of 50 failed: boom</failure></testcase></testsuite>' > core/build/test-results/test/TEST-A.xml
+  exit 1
+fi
+""", encoding="utf-8")
+        gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
+        environment = {**os.environ, "TESTS": tests, "RETRY_SECONDS": "0", **({"REPEAT_RUNS": runs} if runs else {})}
+        done = subprocess.run(["bash", "scripts/repeat_unit_tests.sh"], cwd=folder, env=environment, capture_output=True, text=True)
+        calls = (folder / "calls.log").read_text(encoding="utf-8").splitlines() if (folder / "calls.log").exists() else []
+        return done, calls
+
+    def test_each_module_runs_once_with_its_tests_and_the_runs_that_were_asked_for(self):
+        done, calls = self.run_script("core:a.A#one app:b.B#two core:a.C#three lint-rules:d.D#four", runs="7")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(3, len(calls))
+        self.assertEqual(":core:test --rerun --tests io.github.yyan115.opentune.core.RepeatedUnitTests | a.A#one a.C#three | 7", calls[0].replace("--no-daemon ", ""))
+        self.assertEqual(":app:testDebugUnitTest --rerun --tests io.github.yyan115.opentune.core.RepeatedUnitTests | b.B#two | 7", calls[1].replace("--no-daemon ", ""))
+        self.assertIn(":lint-rules:test", calls[2])
+
+    def test_the_runs_are_fifty_when_the_number_is_left_out(self):
+        _, calls = self.run_script("core:a.A#one")
+        self.assertTrue(calls[0].endswith("| a.A#one | 50"), calls)
+
+    def test_a_failure_fails_the_script_and_the_log_names_the_test_and_the_run(self):
+        done, calls = self.run_script("core:a.A#m app:b.B#two", outcome="fail")
+        self.assertEqual(1, done.returncode)
+        # The next module still runs.
+        self.assertEqual(2, len(calls))
+        self.assertIn("::error title=Failed unit test::core.A#m: Run 3 of 50 failed: boom", done.stdout)
+
+    def test_a_name_that_is_no_test_is_refused_before_anything_runs(self):
+        for text in ("core:a.A", "x:a.A#m", "core:a.A#m;touch", "core:a.A#m core:$(id)#x"):
+            done, calls = self.run_script(text)
+            self.assertEqual(2, done.returncode, text)
+            self.assertEqual([], calls, text)
+
+    def test_a_number_of_runs_that_is_no_number_is_refused(self):
+        self.assertEqual(2, self.run_script("core:a.A#m", runs="0")[0].returncode)
+        self.assertEqual(2, self.run_script("core:a.A#m", runs="x")[0].returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()

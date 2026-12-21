@@ -44,6 +44,10 @@ dependencies {
 sourceSets.test {
     kotlin.srcDir("src/brokenInput/kotlin")
     kotlin.srcDir("src/sourceText/kotlin")
+    // The runner that runs the tests of a pull request many times, with its class for the unit
+    // tests.
+    kotlin.srcDir("src/repeat/kotlin")
+    kotlin.srcDir("src/repeatUnit/kotlin")
 }
 tasks.test {
     testLogging {
@@ -54,6 +58,12 @@ tasks.test {
     inputs.property(
         "generated",
         listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() }
+    )
+    // The tests that the checks of a pull request run many times, and a result of other tests is no
+    // result for them.
+    inputs.property(
+        "repeated",
+        listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
     )
 }
 

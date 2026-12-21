@@ -131,6 +131,11 @@ android {
         // The rule tests read the sources through the helper of the core module, which does not
         // depend on the layout of the code.
         getByName("test").kotlin.directories += "../core/src/sourceText/kotlin"
+        // The runner that runs the tests of a pull request many times, with its class for the
+        // unit tests and the device tests.
+        getByName("test").kotlin.directories += "../core/src/repeat/kotlin"
+        getByName("test").kotlin.directories += "../core/src/repeatUnit/kotlin"
+        getByName("androidTest").kotlin.directories += "../core/src/repeat/kotlin"
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
         // The fake TIDAL of the tests builds its answers from real answers of the service, which
         // the tests of the core module read as well.
@@ -156,6 +161,10 @@ android {
                 listOf("PLAYER_SEED", "PLAYER_SEEDS", "PLAYER_ACTIONS").map {
                     System.getenv(it).orEmpty()
                 }
+            )
+            test.inputs.property(
+                "repeated",
+                listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
             )
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty(
