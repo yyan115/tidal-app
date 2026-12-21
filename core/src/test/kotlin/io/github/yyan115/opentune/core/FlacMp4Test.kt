@@ -44,6 +44,23 @@ class FlacMp4Test {
         )
     }
 
+    @Test fun aHalfOfASignInATagIsWrittenAsTheSignForAnUnreadableOne() {
+        val half = Character.toChars(0x1F600).first()
+        val header = FlacMp4.flacHeader(
+            initialization(ByteArray(34)),
+            linkedMapOf("TITLE" to "Walk $half")
+        )
+        val comments = ByteBuffer.wrap(
+            header.copyOfRange(46, header.size)
+        ).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        ByteArray(comments.int).also(comments::get)
+        assertEquals(1, comments.int)
+        assertEquals(
+            "TITLE=Walk ${Char(0xFFFD)}",
+            ByteArray(comments.int).also(comments::get).toString(Charsets.UTF_8)
+        )
+    }
+
     @Test fun addsTheCoverAsTheLastBlockAfterTheComments() {
         val streamInfo = ByteArray(34) { it.toByte() }
         val cover = ByteArray(300) { (it % 251).toByte() }

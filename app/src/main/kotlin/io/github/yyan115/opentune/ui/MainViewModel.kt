@@ -49,6 +49,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
@@ -166,6 +167,10 @@ data class AppState(
      */
     val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
 )
+
+/** Stores the recent searches. A pasted search can end in the first half of an emoji. */
+private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
+    edit().putString("recent", org.json.JSONArray(next).toString().wellFormed()).apply()
 
 @OptIn(FlowPreview::class)
 @UnstableApi
@@ -980,7 +985,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val tracks = AiContent.playable(list, aiAllowed)
-        preferences.edit().putString("source", source).apply()
+        preferences.edit().putString("source", source.wellFormed()).apply()
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
         val player = controller
             ?: run {
@@ -1995,7 +2000,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.value.recentSearches.filterNot { it.equals(value, ignoreCase = true) }
             ).take(10)
         ui.update { it.copy(recentSearches = next) }
-        searchPreferences.edit().putString("recent", org.json.JSONArray(next).toString()).apply()
+        searchPreferences.putRecentSearches(next)
     }
     fun clearSearches() {
         ui.update { it.copy(recentSearches = emptyList()) }

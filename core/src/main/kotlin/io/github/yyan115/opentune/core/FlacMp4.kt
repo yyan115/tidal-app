@@ -119,7 +119,7 @@ object FlacMp4 {
             repeat(4) { payload.write(value ushr (it * 8)) }
         }
         fun text(value: String) {
-            val bytes = value.toByteArray(Charsets.UTF_8)
+            val bytes = value.wellFormed().toByteArray(Charsets.UTF_8)
             require(bytes.size <= 256 * 1024)
             integer(bytes.size)
             payload.write(bytes)
