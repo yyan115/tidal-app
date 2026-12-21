@@ -296,7 +296,6 @@ class OutputSink(
     }
     override fun flush() {
         held.clear()
-        dropping = false
         jump = false
         // Nothing is left of the stream before the one that waits, so its guard has nothing to
         // decide.
@@ -304,6 +303,10 @@ class OutputSink(
             guard = null
             verdict = StreamGuard.Verdict.Ok
         }
+        // A stream whose check failed stays dropped after a seek. Its decoder is the same, and what
+        // it returns next would reach the output loud, distorted and fast. The stream that follows
+        // it starts with a check of its own.
+        dropping = verdict is StreamGuard.Verdict.Mismatch
         // A seek moves the time of the buffers. What the guard saw before it cannot be compared
         // with what comes after.
         guard?.discontinuity()
