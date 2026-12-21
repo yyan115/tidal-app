@@ -10,6 +10,9 @@
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens, the crawler and the longest lists.
 # SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start.
+# A nightly run sets FULL_MATRIX=1, and then it gives the runner every class of the tests in an order that SEED gives, the number of the run when it is not set
+# (see scripts/shuffled_classes.py). The same seed gives the same order and the same generated cases, so a run by hand repeats a night with the seed of that night.
+# The order inside a class stays.
 # With REPEAT_TESTS, tests that a pull request adds or changes (see scripts/changed_tests.py) run REPEAT_RUNS times, 10 when the number is left out,
 # in the one run of the one shard. They are written as package.Class#method with a space between them. The first run that has a failure ends the
 # runs, and the message of the failure names the number of the run.
@@ -27,10 +30,18 @@ case "$api" in
   *) offset=0 ;;
 esac
 if [ "${FULL_MATRIX:-}" = "1" ]; then
-  # Every size of the long lists runs, and the tests with generated cases make five times as many, other ones each night. The number of the run names them.
+  seed="${SEED:-${GITHUB_RUN_ID:-1}}"
+  # Every size of the long lists runs, and the tests with generated cases make five times as many, other ones each night. The seed names them.
   extra=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true -Pandroid.testInstrumentationRunnerArguments.crawl=true
-    -Pandroid.testInstrumentationRunnerArguments.GENERATED_SEED="${GITHUB_RUN_ID:-1}" -Pandroid.testInstrumentationRunnerArguments.GENERATED_FACTOR=5)
+    -Pandroid.testInstrumentationRunnerArguments.GENERATED_SEED="$seed" -Pandroid.testInstrumentationRunnerArguments.GENERATED_FACTOR=5)
   stride=1; offset=0
+  # The tests that run many times are in one class, and the order of the classes has nothing to change there.
+  if [ -z "${REPEAT_TESTS:-}" ]; then
+    classes="$(python3 "$(dirname "$0")/shuffled_classes.py" "$seed")" || exit 1
+    extra+=(-Pandroid.testInstrumentationRunnerArguments.class="$classes")
+    echo "Seed of this run: $seed. It sets the order of the classes and the generated cases, and a run by hand with this seed repeats them."
+    echo "The first classes: $(cut -d, -f1-5 <<< "$classes")"
+  fi
 else
   extra+=(-Pandroid.testInstrumentationRunnerArguments.listSizes=8,500,1000)
 fi
