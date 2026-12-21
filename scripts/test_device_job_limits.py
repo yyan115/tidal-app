@@ -1,0 +1,197 @@
+import os
+import pathlib
+import re
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+LIMIT = ROOT / "scripts" / "limit.sh"
+ALIVE = ROOT / "scripts" / "emulator_alive.sh"
+WORKFLOWS = ROOT / ".github" / "workflows"
+ACTION = ROOT / ".github" / "actions" / "run-on-emulator" / "action.yml"
+
+
+def fake_adb(folder: pathlib.Path, body: str) -> dict:
+    adb = folder / "adb"
+    adb.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
+    adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
+    return {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+
+
+class Limit(unittest.TestCase):
+    """A step of a device job that waits for the emulator ends at its limit and says what it waited for. Without it, a job of the checks waited for an hour."""
+
+    def run_limit(self, *arguments: str, env: dict | None = None):
+        began = time.monotonic()
+        done = subprocess.run([str(LIMIT), *arguments], capture_output=True, text=True, env={**(env or os.environ), "LIMIT_KILL_AFTER": "1"}, timeout=60)
+        return done, time.monotonic() - began
+
+    def test_the_result_of_a_command_that_ends_in_time_is_passed_on(self):
+        self.assertEqual(0, self.run_limit("5", "A step", "true")[0].returncode)
+        done, _ = self.run_limit("5", "A step", "bash", "-c", "echo out; exit 3")
+        self.assertEqual(3, done.returncode)
+        self.assertIn("out", done.stdout)
+
+    def test_a_command_that_does_not_end_is_stopped_at_the_limit_and_named(self):
+        done, took = self.run_limit("1", "The preparation of the emulator", "sleep", "30")
+        self.assertEqual(124, done.returncode)
+        self.assertLess(took, 10)
+        self.assertIn("::error::The preparation of the emulator did not end within 1 seconds", done.stdout)
+
+    def test_a_command_that_ignores_the_request_to_end_is_stopped_by_force(self):
+        done, took = self.run_limit("1", "A step", "bash", "-c", "trap '' TERM; sleep 30")
+        self.assertEqual(124, done.returncode)
+        self.assertLess(took, 15)
+
+    def test_the_whole_process_group_is_stopped(self):
+        with tempfile.TemporaryDirectory() as name:
+            marker = pathlib.Path(name) / "late"
+            self.run_limit("1", "A step", "bash", "-c", f"(sleep 3; touch {marker}) & wait")
+            time.sleep(4)
+            self.assertFalse(marker.exists())
+
+    def test_a_failed_command_is_ignored_with_the_option_but_a_hang_is_not(self):
+        self.assertEqual(0, self.run_limit("-i", "5", "A step", "false")[0].returncode)
+        self.assertEqual(124, self.run_limit("-i", "1", "A step", "sleep", "30")[0].returncode)
+
+    def test_the_devices_that_adb_sees_are_listed_when_the_limit_is_reached(self):
+        with tempfile.TemporaryDirectory() as name:
+            env = fake_adb(pathlib.Path(name), 'echo "emulator-5554 offline"\n')
+            done, _ = self.run_limit("1", "A step", "sleep", "30", env=env)
+            self.assertIn("emulator-5554 offline", done.stdout)
+
+    def test_wrong_arguments_are_refused(self):
+        for arguments in ((), ("5", "A step"), ("soon", "A step", "true")):
+            self.assertEqual(2, self.run_limit(*arguments)[0].returncode, arguments)
+
+
+class EmulatorAlive(unittest.TestCase):
+    def run_alive(self, adb_body: str, **env: str):
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            marker = folder / "emulator-ready"
+            marker.write_text("")
+            done = subprocess.run([str(ALIVE)], capture_output=True, text=True, timeout=60,
+                                  env={**fake_adb(folder, adb_body), "EMULATOR_READY_FILE": str(marker), **env})
+            return done, marker.exists()
+
+    def test_an_emulator_that_answers_keeps_its_marker(self):
+        done, kept = self.run_alive('echo alive\n')
+        self.assertEqual(0, done.returncode)
+        self.assertTrue(kept)
+
+    def test_an_emulator_that_is_offline_loses_its_marker_so_that_the_job_starts_it_again(self):
+        done, kept = self.run_alive('echo "error: device offline" >&2; exit 1\n')
+        self.assertEqual(1, done.returncode)
+        self.assertFalse(kept)
+        self.assertIn("device offline", done.stdout)
+
+    def test_an_emulator_that_does_not_answer_is_not_waited_for(self):
+        began = time.monotonic()
+        done, kept = self.run_alive('sleep 30\n', ALIVE_SECONDS="1")
+        self.assertLess(time.monotonic() - began, 10)
+        self.assertEqual(1, done.returncode)
+        self.assertFalse(kept)
+        self.assertIn("nothing within 1 seconds", done.stdout)
+
+
+def workflow(name: str) -> dict:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def device_steps():
+    """Each step of the checks and of the nightly run that runs on an emulator: the workflow, the job and the step."""
+    for name in ("check.yml", "nightly.yml"):
+        for key, job in workflow(name)["jobs"].items():
+            for step in job.get("steps") or []:
+                if step.get("uses") == "./.github/actions/run-on-emulator":
+                    yield name, key, job, step
+
+
+class DeviceJobRules(unittest.TestCase):
+    """The rules for the steps of a device job: every wait has a limit, and an emulator that fails before the tests is started again once."""
+
+    def test_the_device_jobs_of_the_checks_and_of_the_nightly_run_are_all_covered(self):
+        found = sorted(f"{name}:{key}" for name, key, _, _ in device_steps())
+        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues"], found)
+        for name in ("check.yml", "nightly.yml"):
+            self.assertNotIn("reactivecircus/android-emulator-runner", (WORKFLOWS / name).read_text(encoding="utf-8"))
+
+    def test_every_command_that_waits_for_the_emulator_runs_under_a_limit(self):
+        waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "run_device_tests.sh", "gradle_with_retry.sh",
+                 "check_outside_events.sh", "getprop")
+        for name, key, _, step in device_steps():
+            for line in step["with"]["script"].splitlines():
+                if any(word in line for word in waits):
+                    self.assertIn("scripts/limit.sh", line, f"{name}:{key} has a command without a limit: {line}")
+                    self.assertRegex(line, r"scripts/limit\.sh (-i )?\d+ \"[A-Z][^\"]+\" ", f"{name}:{key} gives no name to its limit: {line}")
+
+    def test_the_wait_for_the_build_has_a_limit_in_the_checks(self):
+        script = next(step for name, _, _, step in device_steps() if name == "check.yml")["with"]["script"]
+        self.assertRegex(script, r"BUILD_WAIT_SECONDS=\d+ scripts/build_in_background.sh wait")
+        self.assertLessEqual(int(re.search(r"BUILD_WAIT_SECONDS=(\d+)", script).group(1)), 600)
+
+    def test_a_failed_pipe_or_swallowed_command_does_not_hide_a_hang(self):
+        for name, key, _, step in device_steps():
+            self.assertNotIn("|| true", step["with"]["script"], f"{name}:{key} hides a failure. Use the option -i of scripts/limit.sh")
+
+    def test_the_marker_of_a_ready_emulator_comes_after_its_preparation_and_before_the_tests(self):
+        for name, key, _, step in device_steps():
+            script = step["with"]["script"]
+            marker = script.index("touch build-log/emulator-ready")
+            for before in ("scripts/prepare_emulator.sh", "scripts/ensure_network.sh", "scripts/quiet_emulator_log.sh"):
+                self.assertLess(script.index(before), marker, f"{name}:{key} {before}")
+            tests = min(script.index(word) for word in ("run_device_tests.sh", "gradle_with_retry.sh") if word in script)
+            self.assertLess(marker, script.index("scripts/emulator_alive.sh"), f"{name}:{key}")
+            self.assertLess(script.index("scripts/emulator_alive.sh"), tests, f"{name}:{key}")
+            # The log of each start of the emulator is kept apart.
+            self.assertIn("$EMULATOR_ATTEMPT", script, f"{name}:{key}")
+
+    def test_the_emulator_is_started_again_once_and_only_before_the_tests(self):
+        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+        runners = [step for step in steps if str(step.get("uses", "")).startswith("reactivecircus/android-emulator-runner@")]
+        self.assertEqual(["first", "second"], [step["id"] for step in runners])
+        self.assertEqual(["1", "2"], [step["env"]["EMULATOR_ATTEMPT"] for step in runners])
+        self.assertEqual(runners[0]["with"], runners[1]["with"], "Both starts run the same emulator and the same script")
+        stop = next(step for step in steps if step.get("id") == "stop")
+        # The condition says: the first start failed, and the emulator had not been marked as ready, so no test had started.
+        self.assertEqual("steps.first.outcome == 'failure' && hashFiles('build-log/emulator-ready') == ''", stop["if"])
+        self.assertIn("is started again", stop["run"])
+        self.assertEqual("steps.stop.outcome == 'success'", next(step for step in runners if step["id"] == "second")["if"])
+        # A start that failed after the marker, with a failed test or a failed build, is never started again, and the job fails.
+        final = steps[-1]
+        self.assertEqual("always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'", final["if"])
+        self.assertIn("exit 1", final["run"])
+        self.assertIn("failed twice", final["run"])
+
+    def test_the_emulator_boot_has_a_limit_that_is_far_below_the_default(self):
+        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+        for step in steps:
+            if str(step.get("uses", "")).startswith("reactivecircus/"):
+                # The emulators boot in 20 to 60 seconds, and in two minutes on a slow day. The action waits ten minutes when it is not told.
+                self.assertLessEqual(step["with"]["emulator-boot-timeout"], 240)
+
+    def test_each_limit_is_below_the_limit_of_its_step_and_each_step_below_the_limit_of_its_job(self):
+        for name, key, job, step in device_steps():
+            limits = [int(value) for value in re.findall(r"scripts/limit\.sh (?:-i )?(\d+) ", step["with"]["script"])]
+            step_seconds = int(step["timeout-minutes"]) * 60
+            self.assertLess(max(limits), step_seconds, f"{name}:{key}")
+            self.assertLess(step["timeout-minutes"], job["timeout-minutes"], f"{name}:{key}")
+        check = workflow("check.yml")["jobs"]["device"]
+        # The job of a part took 5.6 to 11.7 minutes. A hung job ended after an hour.
+        self.assertLessEqual(check["timeout-minutes"], 45)
+
+    def test_a_failed_test_is_never_run_again_by_the_scripts(self):
+        # The tests are started once by the script, and no step of the action starts them again.
+        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+        self.assertNotIn("run_device_tests", str(steps))
+        self.assertNotIn("retry", (ROOT / "scripts" / "run_device_tests.sh").read_text(encoding="utf-8").lower().replace("gradle_with_retry", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
