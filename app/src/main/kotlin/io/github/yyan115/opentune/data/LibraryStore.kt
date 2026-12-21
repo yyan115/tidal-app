@@ -342,14 +342,27 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             put("id", track.id)
             put("payload", JsonCodec.storeTrack(merged))
         }
-        writableDatabase.insertWithOnConflict(
-            "tracks",
-            null,
-            values,
-            SQLiteDatabase.CONFLICT_IGNORE
-        )
-        writableDatabase.update("tracks", values, "id=?", arrayOf(track.id))
+        // A track that is new is inserted with its values, and the update then changes nothing.
+        // Both steps are stored together, so that a stop between them keeps no half of a song.
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertWithOnConflict("tracks", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+            db.update("tracks", values, "id=?", arrayOf(track.id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         revision.value++
+    }
+
+    /**
+     * Saves [track] with the file that a download became and records the file under [key], in one
+     * step: both are stored, or neither.
+     */
+    @Synchronized fun saveDownload(track: Track, key: String) = atomically {
+        save(track)
+        recordDownloadFile(key, track.id)
     }
 
     /**
@@ -645,15 +658,20 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         revision.value++
     }
 
-    /** Runs [writes] as one change: all of it is stored, or none of it. */
+    /**
+     * Runs [writes] as one change: all of it is stored, or none of it. What watches the library
+     * reads again at the end, because a read during the change sees the library as it was before.
+     */
     @Synchronized fun <T> atomically(writes: () -> T): T {
         val db = writableDatabase
         db.beginTransaction()
-        try {
-            return writes().also { db.setTransactionSuccessful() }
+        val result = try {
+            writes().also { db.setTransactionSuccessful() }
         } finally {
             db.endTransaction()
         }
+        revision.value++
+        return result
     }
 
     @Synchronized fun clearHistory() {
@@ -730,20 +748,23 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 writableDatabase.endTransaction()
             }
         } else {
-            get(id)?.let { track ->
-                writableDatabase.update(
-                    "tracks",
-                    ContentValues().apply {
-                        put(
-                            "payload",
-                            JsonCodec.storeTrack(track.copy(localUri = null, quality = null))
-                        )
-                    },
-                    "id=?",
-                    arrayOf(id)
-                )
+            // The song loses its file and the record of the file together.
+            atomically {
+                get(id)?.let { track ->
+                    writableDatabase.update(
+                        "tracks",
+                        ContentValues().apply {
+                            put(
+                                "payload",
+                                JsonCodec.storeTrack(track.copy(localUri = null, quality = null))
+                            )
+                        },
+                        "id=?",
+                        arrayOf(id)
+                    )
+                }
+                writableDatabase.delete("download_files", "track_id=?", arrayOf(id))
             }
-            writableDatabase.delete("download_files", "track_id=?", arrayOf(id))
         }
         revision.value++
     }

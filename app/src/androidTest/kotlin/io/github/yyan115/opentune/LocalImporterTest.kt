@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -15,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -59,6 +61,25 @@ class LocalImporterTest {
         )
         assertTrue("The library tells where the file came from", app.library.isDirect(track.id))
         assertEquals(track.id, app.library.sourceFor(DocumentKey.of(uri.toString()))?.trackId)
+    }
+
+    @Test fun aFileIsReadIntoTheLibraryWithTheRecordOfItsSourceOrNotAtAll() = runBlocking {
+        // An error at the record of the source, as a stop of the app between the two writes.
+        app.library.writableDatabase.execSQL(
+            "CREATE TRIGGER probe_source BEFORE INSERT ON local_sources BEGIN " +
+                "SELECT RAISE(ABORT, 'probe: database or disk is full'); END"
+        )
+        try {
+            assertThrows(SQLiteException::class.java) {
+                runBlocking { app.importer.import(uri, modified = 5, size = file.length()) }
+            }
+            assertTrue(
+                "The file has no track without the record of its source",
+                app.library.localTracks().none { it.localUri == uri.toString() }
+            )
+        } finally {
+            app.library.writableDatabase.execSQL("DROP TRIGGER probe_source")
+        }
     }
 
     @Test fun aFileThatADownloadBecameIsNotAddedAgain() = runBlocking {

@@ -197,7 +197,8 @@ class DownloadRunTest {
                 Thread.getAllStackTraces().values.any { trace ->
                     trace.any { it.className.endsWith("DownloadWorker") } &&
                         trace.any {
-                            it.className.endsWith("LibraryStore") && it.methodName == "save"
+                            it.className.endsWith("LibraryStore") &&
+                                it.methodName == "atomically"
                         }
                 }
             }

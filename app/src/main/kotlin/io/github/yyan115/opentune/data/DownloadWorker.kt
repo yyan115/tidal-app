@@ -106,6 +106,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         inForeground = false
         progress(turn, PartialDownload.progress(app, track.id))
         var stored: DownloadFiles.Stored? = null
+        var saved = false
         val started = android.os.SystemClock.elapsedRealtime()
         try {
             enterForeground(track)
@@ -155,36 +156,25 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 }
             }
             val file = checkNotNull(stored)
+            // A stop from here on leaves the file known, so that the next start removes it when
+            // its song was not saved.
+            app.downloads.unsaved.add(UnsavedFiles.Entry(track.id, file.uri.toString()))
             if (!turn.commit()) throw InterruptedIOException("Download cancelled")
             val quality = if (app.sources.offlineFile(track.id).exists()) {
                 app.sources.readOffline(track.id).qualityLabel
             } else {
                 track.quality
             }
-            app.library.save(track.copy(localUri = file.uri.toString(), quality = quality))
-            app.library.recordDownloadFile(file.key, track.id)
-            // The file is complete, so what the tries kept is not needed any more.
-            partial.drop()
-            progress(turn, 100)
-            DownloadRetry.forget(track.id)
-            app.downloads.list.remove(track.id)
-            note(
-                track,
-                "download saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s"
+            app.downloads.saveFinished(
+                track.copy(localUri = file.uri.toString(), quality = quality),
+                file
             )
+            saved = true
+            afterSave(turn, partial, started)
         } catch (error: Exception) {
-            // A file in the download folder is only kept once it is whole. What arrived from TIDAL
-            // is kept for the next try.
-            stored?.let {
-                runCatching { app.downloadFiles.delete(it.uri) }.onFailure { failed ->
-                    app.debugLog.fault(
-                        Fault.FILE_DELETE_FAILED,
-                        "unfinished download file",
-                        failed,
-                        DebugLog.song(track)
-                    )
-                }
-            }
+            // A file in the download folder is only kept once it is whole, and it is removed only
+            // while its song is not saved. What arrived from TIDAL is kept for the next try.
+            if (!saved) stored?.let { discard(track, it) }
             if (turn.cancelled) {
                 DownloadRetry.forget(track.id)
                 return
@@ -242,6 +232,32 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             }
         }
     }
+
+    /**
+     * What follows the save of the song. The song is saved and its file stays, so a failure here is
+     * a leftover that the next run removes, and never a failed download.
+     */
+    private fun afterSave(turn: Downloads.Turn, partial: PartialDownload, started: Long) {
+        val track = turn.track
+        // The file is complete, so what the tries kept is not needed any more.
+        runCatching { partial.drop() }.onFailure {
+            app.debugLog.fault(
+                Fault.FILE_DELETE_FAILED,
+                "partial download",
+                it,
+                DebugLog.song(track)
+            )
+        }
+        progress(turn, 100)
+        DownloadRetry.forget(track.id)
+        note(
+            track,
+            "download saved after ${(android.os.SystemClock.elapsedRealtime() - started) / 1000} s"
+        )
+    }
+
+    private fun discard(track: Track, file: DownloadFiles.Stored) =
+        app.downloads.unsaved.discard(UnsavedFiles.Entry(track.id, file.uri.toString()))
 
     /**
      * Asks TIDAL for the stream of [track]. A stream in segments is described on the device at

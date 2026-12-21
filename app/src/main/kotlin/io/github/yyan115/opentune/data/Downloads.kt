@@ -32,6 +32,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Downloads(private val app: OpenTuneApp) {
     val list = DownloadList(app.library)
 
+    /** The files that are written and not saved yet, see [UnsavedFiles]. */
+    val unsaved = UnsavedFiles(app)
+
     private val current = MutableStateFlow<DownloadTransfer?>(null)
 
     /** The song that is downloaded now. */
@@ -111,6 +114,7 @@ class Downloads(private val app: OpenTuneApp) {
     fun start() {
         scope.launch {
             takeEarlier()
+            cleanUp()
             // The job is there already in most cases. It is missing after its record was lost, such
             // as when the data of the system was cleared.
             queueJob(ExistingWorkPolicy.KEEP)
@@ -197,6 +201,36 @@ class Downloads(private val app: OpenTuneApp) {
         PartialDownload.kept(app).filter { it != running && !list.waits(it) }.forEach(::drop)
     }
 
+    /**
+     * Removes what a stop of the app left behind: the parts that the tries of songs kept when the
+     * songs are not in the queue any more, and the files that an earlier run of the app wrote and
+     * did not save. It runs when the app starts and when a run starts, and it leaves the song that
+     * has its turn alone.
+     */
+    fun cleanUp() {
+        try {
+            dropKept(synchronized(lock) { turn?.track?.id })
+            unsaved.removeUnsaved()
+        } catch (error: Exception) {
+            app.debugLog.fault(Fault.FILE_DELETE_FAILED, "leftovers of downloads", error)
+        }
+    }
+
+    /**
+     * Saves a finished download in one step of the library: the song with its file, the record of
+     * the file and the leave from the queue. An error or a stop leaves all of it undone, never a
+     * song that is saved without the record of its file or that is still in the queue. The file is
+     * not removed once this has returned.
+     */
+    internal fun saveFinished(saved: Track, file: DownloadFiles.Stored) {
+        app.library.atomically {
+            app.library.saveDownload(saved, file.key)
+            list.remove(saved.id)
+        }
+        list.announce()
+        unsaved.saved(UnsavedFiles.Entry(saved.id, file.uri.toString()))
+    }
+
     private fun drop(trackId: String) {
         try {
             PartialDownload(app, trackId).drop()
@@ -241,6 +275,7 @@ class Downloads(private val app: OpenTuneApp) {
 
     internal fun begin(wifiOnly: Boolean): Run = Run(wifiOnly).also {
         synchronized(lock) { run = it }
+        cleanUp()
     }
 
     /**
