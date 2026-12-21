@@ -170,6 +170,7 @@ val detektTestSource =
         "core/src/fuzz",
         "core/src/repeat",
         "core/src/repeatUnit",
+        "core/src/networkFaults",
         "lint-rules/src/test"
     )
 detekt {
