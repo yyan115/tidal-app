@@ -3,7 +3,7 @@ agp = "9.5.3"
 # The checks of Android Lint that ship with the plugin: always the version of the plugin plus 23.0.0.
 lint = "32.5.3"
 kotlin = "2.5.0"
-compose = "2026.05.01"
+compose = "2026.12.00"
 activity = "1.12.4"
 lifecycle = "2.10.0"
 media3 = "1.11.1"
