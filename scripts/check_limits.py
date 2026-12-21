@@ -12,7 +12,8 @@ that the job has checked out, so that a limit that the base tightened after the 
 branch that the base does not have yet is not lost. A value that moved the wrong way fails the check.
 A value that is new is allowed, because a new job gets its own budget. A value that is gone fails, unless the entry names a "subject" and that
 subject is gone as well:
-- "job": the key of the entry is a job name, and no job of .github/workflows/check.yml has that name, written with * for each ${{ }} of the name.
+- "job": the key of the entry is a job name, and no job of .github/workflows/check.yml or of .github/workflows/new-tests.yml has that name, written with *
+  for each ${{ }} of the name.
 - "test": the key of the entry is a device test, as Class#method, and no class of app/src/androidTest has a method of that name.
 When the check cannot tell, the value is not allowed to go.
 
@@ -31,7 +32,8 @@ import subprocess
 import sys
 
 REGISTRY = ".github/limits.json"
-WORKFLOW = ".github/workflows/check.yml"
+# The workflows whose jobs have a time budget in .github/time-budgets.json.
+WORKFLOWS = (".github/workflows/check.yml", ".github/workflows/new-tests.yml")
 TESTS = "app/src/androidTest"
 DIRECTIONS = ("down", "up")
 SUBJECTS = (None, "job", "test")
@@ -54,6 +56,29 @@ def commit(name: str) -> str:
     if done is None or done.returncode:
         raise Unusable(f"The commit {name} is not in this repository, so the limits cannot be compared. Fetch it before this check runs.")
     return done.stdout.strip()
+
+
+def job_names(text: str) -> set[str]:
+    """The names of the jobs of a workflow, with * for each expression of the name."""
+    names: set[str] = set()
+    identifier: str | None = None
+    named = False
+    in_jobs = False
+    for line in text.splitlines():
+        if re.fullmatch(r"jobs:\s*", line):
+            in_jobs = True
+        elif in_jobs and line[:1].isalpha():
+            break
+        elif in_jobs and (job := re.fullmatch(r"  ([\w-]+):\s*", line)):
+            if identifier and not named:
+                names.add(identifier)
+            identifier, named = job.group(1), False
+        elif in_jobs and (name := re.fullmatch(r"    name:\s*(.+?)\s*", line)):
+            names.add(re.sub(r"\$\{\{.*?\}\}", "*", name.group(1).strip("\"'")))
+            named = True
+    if identifier and not named:
+        names.add(identifier)
+    return names
 
 
 class Tree:
@@ -79,25 +104,10 @@ class Tree:
         return self.cache[path]
 
     def jobs(self) -> set[str] | None:
-        """The names of the jobs of the workflow of the checks, with * for each expression of the name. None when it has no jobs."""
+        """The names of the jobs of the workflows with time budgets, with * for each expression of the name. None when they have no jobs."""
         names: set[str] = set()
-        identifier: str | None = None
-        named = False
-        in_jobs = False
-        for line in (self.read(WORKFLOW) or "").splitlines():
-            if re.fullmatch(r"jobs:\s*", line):
-                in_jobs = True
-            elif in_jobs and line[:1].isalpha():
-                break
-            elif in_jobs and (job := re.fullmatch(r"  ([\w-]+):\s*", line)):
-                if identifier and not named:
-                    names.add(identifier)
-                identifier, named = job.group(1), False
-            elif in_jobs and (name := re.fullmatch(r"    name:\s*(.+?)\s*", line)):
-                names.add(re.sub(r"\$\{\{.*?\}\}", "*", name.group(1).strip("\"'")))
-                named = True
-        if identifier and not named:
-            names.add(identifier)
+        for path in WORKFLOWS:
+            names |= job_names(self.read(path) or "")
         return names or None
 
     def has_test(self, key: str) -> bool | None:

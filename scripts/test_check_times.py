@@ -49,10 +49,11 @@ class Times(unittest.TestCase):
         result_file(self.folder / "results" / "0", cases)
         return subprocess.run([sys.executable, str(TESTS), str(self.folder / "results"), str(self.budgets)], capture_output=True, text=True)
 
-    def check_jobs(self, jobs: list[dict]):
+    def check_jobs(self, jobs: list[dict], environment: dict | None = None):
         path = self.folder / "jobs.txt"
         path.write_text("\n".join(json.dumps(item) for item in jobs))
-        return subprocess.run([sys.executable, str(JOBS), str(path), str(self.budgets)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+        return subprocess.run([sys.executable, str(JOBS), str(path), str(self.budgets)], capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", **(environment or {})})
 
     def test_tests_within_their_budgets_pass(self):
         done = self.check_tests({"a.Short#one": 39.0, "a.Long#slow": 119.0, "a.Matrix#rows[Search]": 59.0})
@@ -205,6 +206,25 @@ class Times(unittest.TestCase):
         done = self.check_jobs([job("Android 33 device tests, part 1 of 4", "00:00", "08:00"), job("Android 33 device tests", "08:00", "10:30", created="08:00")])
         self.assertEqual(done.returncode, 1)
         self.assertIn("The check took 10.5 min without its waits for runners", done.stdout)
+
+    def test_another_workflow_names_its_own_job_and_has_the_budget_of_its_own_run(self):
+        budgets = {**BUDGETS, "job_minutes": {**BUDGETS["job_minutes"], "New tests, many runs": 2, "New tests, list": 2},
+                   "workflows": {"New tests": {"check_minutes": 3}}}
+        self.budgets.write_text(json.dumps(budgets))
+        jobs = [job("New tests, list", "00:00", "01:00"), job("New tests, many runs", "01:00", None)]
+        # The job that runs the script has not ended, and it is left out by its name.
+        self.assertEqual(0, self.check_jobs(jobs, {"TIMES_JOB": "New tests, many runs", "GITHUB_WORKFLOW": "New tests"}).returncode)
+        self.assertIn("has not ended", self.check_jobs(jobs).stdout)
+        within = [job("New tests, list", "00:00", "01:30"), job("New tests, many runs", "01:30", "02:30", created="01:30")]
+        done = self.check_jobs(within, {"GITHUB_WORKFLOW": "New tests"})
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("Its budget is 3 min", done.stdout)
+        over = [job("New tests, list", "00:00", "01:30"), job("New tests, many runs", "01:30", "03:30", created="01:30")]
+        done = self.check_jobs(over, {"GITHUB_WORKFLOW": "New tests"})
+        self.assertEqual(1, done.returncode)
+        self.assertIn("over its budget of 3 min", done.stdout)
+        # The checks keep their budget of ten minutes when the workflow has none of its own.
+        self.assertEqual(0, self.check_jobs(over, {"GITHUB_WORKFLOW": "Check"}).returncode)
 
     def test_a_job_without_a_budget_fails(self):
         done = self.check_jobs([job("New job", "00:00", "01:00")])

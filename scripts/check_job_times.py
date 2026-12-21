@@ -4,6 +4,10 @@
 The budgets are in .github/time-budgets.json: check_minutes for the whole check and job_minutes for each job, from its start to its end, by its
 name. A name may hold * for any text, such as the Android version. A job without a budget fails the check, so that each new job gets one.
 
+Another workflow, such as the one that runs new tests many times, can measure its own jobs in the same way. The job that runs the script names itself in
+TIMES_JOB, and the budget of its whole run is the one that the budgets file gives for its workflow, by the name that GITHUB_WORKFLOW has, under
+"workflows". A workflow without an entry has check_minutes.
+
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
 creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
 without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
@@ -37,6 +41,17 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
 # The notice of scripts/build_cache_handoff.py.
 WAITED = re.compile(r"Waited (\d+) seconds for the build cache, from (\S+?)\.?$")
+
+
+def own_job() -> str:
+    """The name of the job that runs this script. It has not ended, so it is left out."""
+    return os.environ.get("TIMES_JOB") or SELF
+
+
+def check_minutes(budgets: dict) -> float:
+    """The budget of the whole run, which the budgets file gives for the workflow that the script runs in, or else for the checks."""
+    named = (budgets.get("workflows") or {}).get(os.environ.get("GITHUB_WORKFLOW", ""), {})
+    return float(named.get("check_minutes", budgets["check_minutes"]))
 
 
 def seconds(start: str | None, end: str | None) -> float | None:
@@ -162,7 +177,7 @@ def main(arguments: list[str]) -> int:
         print("Usage: scripts/check_job_times.py [JOBS] [BUDGETS]", file=sys.stderr)
         return 2
     budgets = json.loads(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json").read_text())
-    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != SELF]
+    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != own_job()]
     # A skipped job did not run. A job that has not ended is reported and left out of the sums.
     ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("status") == "completed" and seconds(job.get("started_at"), job.get("completed_at")) is not None]
     errors = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"]
@@ -190,10 +205,10 @@ def main(arguments: list[str]) -> int:
     partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
-    elif whole > budgets["check_minutes"] * 60:
-        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
+    elif whole > check_minutes(budgets) * 60:
+        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {check_minutes(budgets):.0f} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
-              f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
+              f"Its budget is {check_minutes(budgets):.0f} min.\n\n") + "\n".join(lines) + "\n"
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

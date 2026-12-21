@@ -1,6 +1,11 @@
 {
  "check_minutes": 10,
  "job_minutes": {
+  "New tests, list": 2,
+  "New tests, build for device tests": 5,
+  "New tests, many runs, unit tests part * of *": 8,
+  "New tests, many runs, Android * part * of *": 10,
+  "New tests, many runs": 2,
   "Build for device tests": 5,
   "Release scripts": 2,
   "Build and lint": 9,
@@ -14,7 +19,13 @@
   "Time budgets": 2
  },
  "waits_for": {
-  "Android * device tests, part * of 8": "Build for device tests"
+  "Android * device tests, part * of 8": "Build for device tests",
+  "New tests, many runs, Android * part * of *": "New tests, build for device tests"
+ },
+ "workflows": {
+  "New tests": {
+   "check_minutes": 12
+  }
  },
  "test_seconds": 40,
  "tests": {}
