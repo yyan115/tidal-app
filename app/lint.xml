@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Lint checks the test sources with a short list of checks only. NewApi is added to it, so that a call in the device tests that Android 10 lacks fails the build. -->
+    <issue id="NewApi" tests="true" />
+</lint>

@@ -41,9 +41,7 @@ class WindowBackgroundTest {
 
     @Test fun theSystemDrawsNoVeilBehindTheButtons() {
         compose.runOnIdle {
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                assertEquals(false, compose.activity.window.isNavigationBarContrastEnforced)
-            }
+            assertEquals(false, compose.activity.window.isNavigationBarContrastEnforced)
             @Suppress("DEPRECATION")
             assertEquals(
                 android.graphics.Color.TRANSPARENT,
