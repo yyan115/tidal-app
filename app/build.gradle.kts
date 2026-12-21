@@ -173,7 +173,8 @@ android {
             )
             // The picture tests draw every screen at every size and take minutes, so the unit tests
             // leave them out. The task pictureTests runs them alone, and
-            // -PpicturesFilter=NormalScreenPicturesTest limits a run by hand to one class.
+            // -PpicturesFilter=NormalScreenPictures* limits a run by hand to the classes of one
+            // size.
             val picturePattern = "io.github.yyan115.opentune.pictures.*"
             if (gradle.startParameter.taskNames.any {
                     it.substringAfterLast(':') == "pictureTests"

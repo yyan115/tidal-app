@@ -28,14 +28,13 @@ import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.Shadows.shadowOf
 
 /**
  * Every screen of the catalog in every state, on the rows of the matrix that have one size of
  * screen, held to the layout rules and the contrast rule of the device tests, with a picture of
  * each render. The window has the size of the screen, so a sheet or a dialog is as large as it is
- * on that phone. The subclasses set the size.
+ * on that phone. The subclasses set the size and take a part of the screens each.
  *
  * The pictures go to the folder that the build names in picture.output. They are no part of the
  * repository: the job of the check uploads them.
@@ -48,11 +47,20 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
     companion object {
-        /** One test for each screen of the registry, so that the report names the screen. */
-        @JvmStatic
-        @Parameters(name = "{0}")
-        fun screens(): List<Array<Any>> =
-            (ScreenRegistry.rendered - PictureGaps.screens.keys).sorted().map { arrayOf(it) }
+        /**
+         * The classes that share the screens of one size. The build runs test classes side by
+         * side and the tests of one class one after the other, so one class for a size would use
+         * one processor of the machine.
+         */
+        const val PARTS = 3
+
+        /**
+         * The screens of one part, one test for each, so that the report names the screen. The
+         * screens are dealt out in turn in the order of their names.
+         */
+        fun screensOf(part: Int): List<Array<Any>> =
+            (ScreenRegistry.rendered - PictureGaps.screens.keys).sorted()
+                .filterIndexed { index, _ -> index % PARTS == part }.map { arrayOf(it) }
 
         private fun slug(text: String) =
             text.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')

@@ -3,12 +3,45 @@ package io.github.yyan115.opentune.pictures
 import androidx.media3.common.util.UnstableApi
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The pictures of the wide screen of the matrix. */
+/** The pictures of the wide screen of the matrix, the first part of the screens. */
 @UnstableApi
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w600dp-h960dp-xhdpi")
-class WideScreenPicturesTest(screen: String) : ScreenPicturesTest(screen, "wide")
+class WideScreenPicturesTest(screen: String) : ScreenPicturesTest(screen, "wide") {
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0}")
+        fun screens() = screensOf(0)
+    }
+}
+
+/** The second part of the screens. */
+@UnstableApi
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w600dp-h960dp-xhdpi")
+class WideScreenPicturesSecondTest(screen: String) : ScreenPicturesTest(screen, "wide") {
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0}")
+        fun screens() = screensOf(1)
+    }
+}
+
+/** The third part of the screens. */
+@UnstableApi
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w600dp-h960dp-xhdpi")
+class WideScreenPicturesThirdTest(screen: String) : ScreenPicturesTest(screen, "wide") {
+    companion object {
+        @JvmStatic
+        @Parameters(name = "{0}")
+        fun screens() = screensOf(2)
+    }
+}
