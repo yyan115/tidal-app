@@ -65,6 +65,20 @@ class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) 
         )
     }
 
+    /** A file that no decoder reads, for the song that cannot play. */
+    val damaged: Track = Track(
+        "song-damaged",
+        "Song damaged",
+        "Artist",
+        "Album",
+        durationMs = seconds * 1_000L,
+        quality = "16-bit"
+    ).also { track ->
+        files[track.id] = File(folder, "damaged.wav").also { file ->
+            file.writeBytes(ByteArray(DAMAGED_BYTES) { (it * 31).toByte() })
+        }
+    }
+
     fun file(id: String): File = files.getValue(id)
 
     private fun wav(file: File, bits: Int, hertz: Double) {
@@ -97,6 +111,7 @@ class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) 
         const val RATE = 8_000
         const val CHANNELS = 2
         const val SECONDS_OF_A_SONG = 4
+        private const val DAMAGED_BYTES = 4_096
     }
 }
 
@@ -142,6 +157,14 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
         if (events.size > EVENTS_KEPT) events.removeFirst()
     }
 
+    /**
+     * What is wrong with the way that it was used, one text for each fault: the player must not
+     * tell an output to play twice, nor hand an output a buffer before it configured a stream. The
+     * end of a stream comes without one, when a seek goes to the end of a song.
+     */
+    val faults = mutableListOf<String>()
+    private var configured = false
+
     /** The place of its last configuration among those of both outputs. */
     var configuredAt = 0
         private set
@@ -177,11 +200,13 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
         frameSize = Util.getPcmFrameSize(format.pcmEncoding, format.channelCount)
         encodings += format.pcmEncoding
         configuredAt = order()
+        configured = true
         endOfStream = false
         note("configure encoding ${format.pcmEncoding}")
     }
 
     override fun play() {
+        if (toldToPlay) faults += "The $name output was told to play twice"
         if (!toldToPlay) since = clock.elapsedRealtime()
         toldToPlay = true
         note("play")
@@ -200,6 +225,7 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int
     ): Boolean {
+        if (!configured) faults += "The $name output got a buffer before it was configured"
         val bytes = buffer.remaining()
         val frames = (bytes / frameSize).toLong()
         val capacity = CAPACITY_MS * rate / 1_000
@@ -264,6 +290,7 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
     override fun reset() {
         flush()
         toldToPlay = false
+        configured = false
         note("reset")
     }
 
