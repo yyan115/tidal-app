@@ -11,3 +11,4 @@ Android 37.0 device tests
 Time budgets
 Analyze Kotlin
 Release build
+Unit tests

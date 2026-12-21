@@ -4,6 +4,7 @@
   "Build for device tests": 5,
   "Release scripts": 2,
   "Build and lint": 9,
+  "Unit tests": 7,
   "Release build": 6,
   "Preview app": 9,
   "Mutation tests": 8,
