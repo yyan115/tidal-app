@@ -118,7 +118,7 @@ class ListenBrainzClient(
             // A server that answers 200 with a page or with another kind of JSON is no ListenBrainz
             // server, and the check says so as it does for any other answer that it cannot use.
             val body = try {
-                JSONObject(response.body.string())
+                OutsideJson.jsonObject(response.body.string())
             } catch (error: JSONException) {
                 throw ServiceException(
                     response.code,

@@ -41,6 +41,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - 24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
 - Download failing when it was interrupted at its last byte
 - Song file cut when the song changed on the server during a pause of the download
+- Crash on an answer with thousands of nested brackets
 
 ## [0.8.5] - 2026-12-20
 

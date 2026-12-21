@@ -1,7 +1,5 @@
 package io.github.yyan115.opentune.core
 
-import org.json.JSONArray
-
 /**
  * A published release of the app: its version without the leading "v" and the address of its page.
  */
@@ -14,7 +12,7 @@ object UpdateCheck {
      * that is no list throws, so that the check writes what GitHub answered.
      */
     fun newest(json: String): ReleaseNotice? {
-        val releases = JSONArray(json)
+        val releases = OutsideJson.jsonArray(json)
         return (0 until releases.length()).map(releases::getJSONObject)
             .filter {
                 !it.optBoolean("draft") && it.optString("tag_name").isNotBlank() &&
