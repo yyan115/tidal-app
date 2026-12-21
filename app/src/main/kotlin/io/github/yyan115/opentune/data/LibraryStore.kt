@@ -33,8 +33,14 @@ private const val CACHE_PART = 400_000
  */
 const val PLAY_PAGE = 500
 
+/**
+ * The version of the library database. A new version needs a database file of its release in
+ * app/src/androidTest/assets/upgrade, see scripts/upgrade_database.sh.
+ */
+const val LIBRARY_VERSION = 8
+
 class LibraryStore(context: Context, databaseName: String = "library.db") :
-    SQLiteOpenHelper(context, databaseName, null, 8) {
+    SQLiteOpenHelper(context, databaseName, null, LIBRARY_VERSION) {
     private val appContext = context.applicationContext
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
