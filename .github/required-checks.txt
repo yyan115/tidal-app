@@ -12,3 +12,4 @@ Time budgets
 Analyze Kotlin
 Release build
 Unit tests
+Picture tests
