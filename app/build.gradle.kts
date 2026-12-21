@@ -162,7 +162,15 @@ android {
             // other runs is no result for them.
             test.inputs.property(
                 "playerRuns",
-                listOf("PLAYER_SEED", "PLAYER_SEEDS", "PLAYER_ACTIONS").map {
+                listOf(
+                    "PLAYER_SEED",
+                    "PLAYER_SEEDS",
+                    "PLAYER_ACTIONS",
+                    "OUTPUT_WALK_LENGTH",
+                    "OUTPUT_WALK_RUNS",
+                    "OUTPUT_WALK_DEPTH",
+                    "OUTPUT_WALK_SEED"
+                ).map {
                     System.getenv(it).orEmpty()
                 }
             )
