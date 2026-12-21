@@ -2,4 +2,6 @@
 <lint>
     <!-- Lint checks the test sources with a short list of checks only. NewApi is added to it, so that a call in the device tests that Android 10 lacks fails the build. -->
     <issue id="NewApi" tests="true" />
+    <!-- A string, a colour or any other resource that nothing uses fails the build. -->
+    <issue id="UnusedResources" severity="error" />
 </lint>

@@ -50,7 +50,6 @@ object OpenTuneIcons {
     val Log by lazy { glyph("Log", "M4 5H20V19H4Z M7.5 9.5L10 12L7.5 14.5 M12 15H16.5") }
     val Sort by lazy { glyph("Sort", "M4 7H20 M4 12H15 M4 17H10") }
     val Equalizer by lazy { glyph("Equalizer", "M4 7H20 M4 17H20 M8 4V10 M16 14V20") }
-    val Video by lazy { glyph("Video", "M3.5 6.5H15V17.5H3.5Z M15 10.5L20.5 7.5V16.5L15 13.5") }
     val Person by lazy {
         glyph(
             "Person",
