@@ -53,7 +53,8 @@ for index in "${!files[@]}"; do
   if [[ "$file" == core/* ]]; then task=":core:test"; else task=":app:testDebugUnitTest"; fi
   # Each marked test by its name, so that a test of the same class that passes on main does not hide the one that proves the fix.
   log="$(mktemp)"
-  if scripts/gradle_with_retry.sh --no-daemon "$task" --tests "*.$class.$method" >"$log" 2>&1; then
+  # The saved inputs of the fuzz tests run at the end of :core:test, and one of them can fail on the code of main for the same fix. Only the marked test decides.
+  if scripts/gradle_with_retry.sh --no-daemon "$task" -x :core:fuzzRegression --tests "*.$class.$method" >"$log" 2>&1; then
     echo "::error file=$file::$class.$method passes on the code of main, so it does not prove its fix"
     status=1
   elif grep -qE 'There were failing tests|tests completed, [0-9]+ failed' "$log"; then

@@ -21,3 +21,6 @@ __pycache__/
 # Results of a local run of scripts/run_device_tests.sh, which the device jobs upload as artifacts
 shard-results/
 build-log/
+
+# The inputs that a run of the fuzzer made, which only the inputs that make a test fail are kept
+.cifuzz-corpus/

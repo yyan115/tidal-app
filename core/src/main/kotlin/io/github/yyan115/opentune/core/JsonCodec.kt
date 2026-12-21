@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.core
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -233,8 +234,11 @@ object JsonCodec {
         ).firstNotNullOfOrNull { parse ->
             try {
                 parse(normalized)
-            } catch (unreadable: java.time.format.DateTimeParseException) {
+            } catch (unreadable: java.time.DateTimeException) {
                 //noinspection SilentCatch: a time in another form is read by the next form, and a time in none is 0, which the list shows without a month
+                null
+            } catch (outOfRange: ArithmeticException) {
+                //noinspection SilentCatch: a year that the milliseconds of a long cannot hold is no time, and the list shows 0 without a month
                 null
             }
         } ?: 0
@@ -333,7 +337,11 @@ object JsonCodec {
         json.getString("id"), json.getString("title"), json.getString("artist"),
         json.optString("artwork").takeIf { it.isNotBlank() && it != "null" },
         json.optString("subtitle"),
-        ReleaseType.valueOf(json.getString("type")), json.optString("ownerId"),
+        json.getString("type").let { name ->
+            ReleaseType.entries.firstOrNull { it.name == name }
+                ?: throw JSONException("Unknown release type")
+        },
+        json.optString("ownerId"),
         json.optJSONArray("tags")?.let { array ->
             (0 until array.length()).map(array::getString)
         }.orEmpty(),
