@@ -28,6 +28,7 @@ class Seen(h: PlayerHarness) {
     val integerEncodings = h.integer.encodings.toList()
     val floatLast = h.float.configuredAt > h.integer.configuredAt
     val errors = h.errors.toList()
+    val outputFaults = h.float.faults + h.integer.faults
 }
 
 /** What an action does to the place of the player. */
@@ -202,6 +203,9 @@ class PlayerRules(private val h: PlayerHarness) {
 
                 else -> null
             }
+        },
+        Rule("The outputs are used as the player must use them") { _, a, _ ->
+            a.outputFaults.firstOrNull()
         },
         Rule("The player has no error, and is idle only with an empty queue") { _, a, _ ->
             when {
