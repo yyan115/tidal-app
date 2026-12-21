@@ -33,6 +33,7 @@ import org.junit.runners.Parameterized
  */
 @UnstableApi
 @RunWith(Parameterized::class)
+@Parameterized.UseParametersRunnerFactory(ServerCheckedParametersRunnerFactory::class)
 class DownloadScaleTest(private val size: Int) {
     companion object {
         @JvmStatic

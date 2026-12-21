@@ -42,6 +42,11 @@ androidComponents {
 // their own.
 val robolectricAndroid: Configuration by configurations.creating
 val robolectricFolder = layout.buildDirectory.dir("robolectric")
+// The manifest of the release app after the merge with those of its libraries, which the rules of
+// the network read.
+val releaseManifest = layout.buildDirectory.file(
+    "intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+)
 val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
     from(robolectricAndroid)
     into(robolectricFolder)
@@ -56,7 +61,7 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "io.github.yyan115.opentune.ServerCheckedRunner"
         // A test that stops answering fails after four minutes with its stack, so that it does not
         // hold the whole run until the time limit of the job.
         testInstrumentationRunnerArguments["timeout_msec"] = "240000"
@@ -157,6 +162,9 @@ android {
                     System.getenv(it).orEmpty()
                 }
             )
+            test.dependsOn("processReleaseMainManifest")
+            test.inputs.file(releaseManifest)
+            test.systemProperty("releaseManifest", releaseManifest.get().asFile.path)
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty(
                 "robolectric.dependency.dir",

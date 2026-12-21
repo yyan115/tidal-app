@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 /**
  * Every screen in every state, on the settings of the phone that the covering array lists, under
@@ -31,7 +32,8 @@ import org.junit.runner.RunWith
  * size of the screen and the direction of the text.
  */
 @UnstableApi
-@RunWith(org.junit.runners.Parameterized::class)
+@RunWith(Parameterized::class)
+@Parameterized.UseParametersRunnerFactory(ServerCheckedParametersRunnerFactory::class)
 class ScreenMatrixTest(private val screen: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -43,7 +45,7 @@ class ScreenMatrixTest(private val screen: String) {
          * a rule.
          */
         @JvmStatic
-        @org.junit.runners.Parameterized.Parameters(name = "{0}")
+        @Parameterized.Parameters(name = "{0}")
         fun screens(): List<String> = ScreenRegistry.rendered.sorted().filter { name ->
             InstrumentationRegistry.getArguments().getString(
                 "matrixScreens"
