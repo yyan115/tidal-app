@@ -11,6 +11,8 @@ import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.FlacMp4
 import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.takeWholeSigns
+import io.github.yyan115.opentune.core.wellFormed
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -31,6 +33,9 @@ data class ExportSpec(val fileName: String, val mimeType: String)
 class OfflineExporter(private val app: OpenTuneApp) {
     private companion object {
         const val MAX_COVER_BYTES = 5L * 1024 * 1024
+
+        /** The longest name of a file, without its extension. */
+        const val MAX_NAME_SIGNS = 160
     }
 
     /** The name and the type of the file that a download becomes. */
@@ -73,13 +78,14 @@ class OfflineExporter(private val app: OpenTuneApp) {
 
     /**
      * "Artist - Title" with the extension. Characters that a file system does not allow become
-     * underscores.
+     * underscores. A name over 160 chars is cut after a whole sign, and a half of a sign that the
+     * service sent becomes the sign for an unreadable one.
      */
     fun fileName(track: Track, extension: String): String {
         val name = "${track.artist} - ${track.title}".replace(
             Regex("[\\p{Cntrl}/\\\\:*?\"<>|]"),
             "_"
-        ).trim().take(160)
+        ).wellFormed().trim().takeWholeSigns(MAX_NAME_SIGNS)
         return "${name.ifBlank { app.getString(R.string.export_default_name) }}.$extension"
     }
 

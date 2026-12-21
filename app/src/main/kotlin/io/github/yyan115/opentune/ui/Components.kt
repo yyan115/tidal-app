@@ -102,6 +102,7 @@ import io.github.yyan115.opentune.core.AiContent
 import io.github.yyan115.opentune.core.ArtworkSize
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.takeLastWholeSigns
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.logLine
 import kotlin.math.ceil
@@ -177,7 +178,7 @@ fun Artwork(
                 }
                 android.util.Log.w(
                     "OpenTune",
-                    "Cover ${r.data.toString().takeLast(
+                    "Cover ${r.data.toString().takeLastWholeSigns(
                         36
                     )} failed: ${result.throwable.javaClass.simpleName}"
                 )
