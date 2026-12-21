@@ -93,7 +93,10 @@ tasks.register<JavaExec>("pitest") {
             // 70% after the tests of the requests of the client, and it may only go up, so the
             // build fails below it.
             "--mutationThreshold" to "71",
-            "--threads" to "2",
+            // A change runs in a process of its own, and the changes run side by side, as many as
+            // the machine has processors. With two at a time the job took seven of its eight
+            // minutes.
+            "--threads" to Runtime.getRuntime().availableProcessors().toString(),
             "--outputFormats" to "HTML,XML",
             "--timestampedReports" to "false",
             // Kotlin writes checks of its own into the code, and a change to them is not a fault of
