@@ -23,6 +23,8 @@ class DeviceTestRun(unittest.TestCase):
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
             shutil.copy(SCRIPT.with_name("gradle_with_retry.sh"), root / "scripts" / "gradle_with_retry.sh")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
+            (root / "build-log").mkdir()
+            (root / "build-log" / "emulator-ready").touch()
             gradle = root / "gradlew"
             gradle.write_text(f"""#!/usr/bin/env bash
 echo "$*" >> calls.log
@@ -35,7 +37,12 @@ case "$what" in
   resets) rm -f size density; exit 0 ;;
   refused) echo "{REFUSED}"; exit 1 ;;
   notfound) echo "{NOT_FOUND}"; exit 1 ;;
-  failed) echo "SomeTest > aTest FAILED"; exit 1 ;;
+  failed) mkdir -p app/build/outputs/androidTest-results/connected
+    echo '<testsuite><testcase name="aTest"><failure/></testcase></testsuite>' > app/build/outputs/androidTest-results/connected/TEST-device.xml
+    echo "SomeTest > aTest FAILED"; exit 1 ;;
+  offline) echo "java.lang.RuntimeException: Failed to install APK app-debug.apk:  adb: device offline"; exit 1 ;;
+  dead) touch offline; echo "Execution failed for task ':app:connectedDebugAndroidTest'."; exit 1 ;;
+  buildfailed) echo "e: file:///Some.kt:1:1 Unresolved reference"; exit 1 ;;
 esac
 """, encoding="utf-8")
             gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
@@ -50,6 +57,7 @@ case "$*" in
   "shell wm density") echo "Physical density: 420"; [ -f "$root/density" ] && echo "Override density: $(cat "$root/density")" ;;
   "shell wm size "*) echo "{cut_to}" > "$root/size"; [ -n "{cut_to}" ] || echo "$4" > "$root/size" ;;
   "shell wm density "*) echo "$4" > "$root/density" ;;
+  "shell echo alive") [ -f "$root/offline" ] || echo alive ;;
 esac
 exit 0
 """, encoding="utf-8")
@@ -60,6 +68,7 @@ exit 0
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
             self.output = done.stdout
+            self.marker_left = (root / "build-log" / "emulator-ready").exists()
             return done.returncode, calls, sorted(p.name for p in (root / "shard-results").glob("*"))
 
     def test_runs_gradle_once_for_each_shard(self):
@@ -124,6 +133,36 @@ exit 0
         code, calls, _ = self.run_script("failed")
         self.assertNotEqual(0, code)
         self.assertEqual(1, len(calls))
+
+    def test_an_emulator_that_goes_offline_before_the_first_test_takes_the_marker_back(self):
+        code, calls, _ = self.run_script("offline", shards=2, part="1")
+        self.assertEqual(1, code)
+        self.assertEqual(1, len(calls))
+        self.assertFalse(self.marker_left)
+        self.assertIn("The emulator went offline before the first device test", self.output)
+
+    def test_an_emulator_that_no_longer_answers_after_a_run_without_results_takes_the_marker_back(self):
+        code, _, _ = self.run_script("dead", shards=2, part="1")
+        self.assertEqual(1, code)
+        self.assertFalse(self.marker_left)
+
+    def test_a_failed_test_keeps_the_marker_also_when_the_device_is_lost_after_it(self):
+        # The second shard loses the device before its first test, but a test of the first shard has a result.
+        code, calls, _ = self.run_script("failed offline", shards=2)
+        self.assertEqual(1, code)
+        self.assertEqual(2, len(calls))
+        self.assertTrue(self.marker_left)
+        self.assertNotIn("The emulator went offline", self.output)
+
+    def test_a_build_that_fails_keeps_the_marker(self):
+        code, _, _ = self.run_script("buildfailed", shards=2, part="1")
+        self.assertEqual(1, code)
+        self.assertTrue(self.marker_left)
+
+    def test_a_run_that_passes_keeps_the_marker(self):
+        code, _, _ = self.run_script("ok", shards=2, part="1")
+        self.assertEqual(0, code)
+        self.assertTrue(self.marker_left)
 
     def test_one_failed_shard_fails_the_run_and_the_next_shard_still_runs(self):
         code, calls, results = self.run_script("failed ok", shards=2)

@@ -3,7 +3,8 @@ description: Starts an emulator and runs a script on it, and starts the emulator
 # A job of the device tests waited an hour for an emulator that had gone offline, and a job in another run waited ten minutes for one. Both are faults of the machine
 # and not of the code. The emulator is started again once in the same job, and the log says so. The script marks the emulator as ready with the file
 # build-log/emulator-ready when it has prepared it (see scripts/emulator_alive.sh), and a failure after the marker is a failure of the tests or of the
-# build. It is never answered by a new start, so that no test is run again to make it pass. When the emulator fails twice, the step fails at once.
+# build. It is never answered by a new start, so that no test is run again to make it pass. The script of the device tests takes the marker back when
+# the emulator goes offline before the first test has a result (scripts/run_device_tests.sh). When the emulator fails twice, the step fails at once.
 inputs:
   api-level:
     description: The Android version of the system image, such as 29 or 37.0.
@@ -72,7 +73,7 @@ runs:
       if: always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'
       shell: bash
       run: |
-        if [ "${{ steps.stop.outcome }}" = "success" ]; then
+        if [ "${{ steps.stop.outcome }}" = "success" ] && [ ! -f build-log/emulator-ready ]; then
           echo "::error::The emulator failed twice before the device tests started, on the first start and on the start again. The log of each start is above."
         else
           echo "::error::The device tests or the build failed. The emulator had come up, so it was not started again."
