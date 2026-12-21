@@ -169,7 +169,10 @@ android {
                     "OUTPUT_WALK_LENGTH",
                     "OUTPUT_WALK_RUNS",
                     "OUTPUT_WALK_DEPTH",
-                    "OUTPUT_WALK_SEED"
+                    "OUTPUT_WALK_SEED",
+                    "CONNECTION_WALK_LENGTH",
+                    "CONNECTION_WALK_RUNS",
+                    "CONNECTION_WALK_SEED"
                 ).map {
                     System.getenv(it).orEmpty()
                 }
