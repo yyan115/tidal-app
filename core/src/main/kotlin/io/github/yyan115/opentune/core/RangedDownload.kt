@@ -6,6 +6,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * What a part of a file belongs to: the quality that the service sent and the length of the whole
@@ -15,8 +16,9 @@ data class PartInfo(val quality: String, val length: Long)
 
 /**
  * Fetches a file into [part], and goes on where an earlier try stopped. The rest of a part that
- * belongs to the same quality is asked for with a range. A server that answers with the whole file,
- * or with a range that does not fit the part, makes the file start over.
+ * belongs to the same quality is asked for with a range. A part that holds the whole file ends the
+ * fetch without more bytes. A server that answers with the whole file, or with a range that does
+ * not fit the part, makes the file start over.
  */
 class RangedDownload(
     private val http: OkHttpClient,
@@ -44,20 +46,34 @@ class RangedDownload(
             0L
         }
         if (have == 0L) part.delete()
-        val request = Request.Builder().url(url).apply {
-            if (have > 0) {
-                header("Range", "bytes=$have-")
+        var answer = open(url, have)
+        val misfit = have > 0 &&
+            (answer.code == 416 || (answer.code == 206 && !fitsPart(answer, have, earlier)))
+        if (misfit) {
+            // The range starts at or after the end of the file on the server (416), or the answer
+            // is a part of a file that is not the one of the earlier part (206). Neither holds the
+            // whole file, so the file is asked for again without a range.
+            val code = answer.code
+            val range = answer.use { it.header("Content-Range") }
+            if (code == 416 && earlier != null && holdsWholeFile(range, have, earlier)) {
+                note("download complete: the earlier part holds all ${have / 1024} KB")
+                progress(have, have)
+                return have
             }
-        }.build()
-        http.newCall(request).execute().use { response ->
+            note(
+                "download restarted: server sent $code${range?.let { ", $it" }.orEmpty()} " +
+                    "for the earlier part"
+            )
+            have = 0
+            part.delete()
+            answer = open(url, 0)
+        }
+        answer.use { response ->
             if (!response.isSuccessful) {
                 throw IOException("The audio download failed (HTTP ${response.code}).")
             }
             val range = response.header("Content-Range")
-            val fits = have > 0 && response.code == 206 &&
-                range?.substringAfter("bytes ")?.substringBefore('-')?.toLongOrNull() == have &&
-                range.substringAfter('/').toLongOrNull() == earlier?.length
-            val total = if (fits) {
+            val total = if (have > 0 && fitsPart(response, have, earlier)) {
                 earlier!!.length
             } else {
                 if (have > 0) {
@@ -95,4 +111,29 @@ class RangedDownload(
             return if (total > 0) total else written
         }
     }
+
+    /** Whether [response] is the rest of the file of the part: it starts where the part ends. */
+    private fun fitsPart(response: Response, have: Long, earlier: PartInfo?): Boolean {
+        val range = response.header("Content-Range")
+        return response.code == 206 &&
+            range?.substringAfter("bytes ")?.substringBefore('-')?.toLongOrNull() == have &&
+            range.substringAfter('/').toLongOrNull() == earlier?.length
+    }
+
+    private fun open(url: String, from: Long) = http.newCall(
+        Request.Builder().url(url).apply {
+            if (from > 0) header("Range", "bytes=$from-")
+        }.build()
+    ).execute()
+
+    /**
+     * Whether the part is the whole file. That is so when three lengths agree: the length that the
+     * first try was told, the length of the part, and the length that the server gives now for the
+     * file in the Content-Range of its 416 answer ("bytes *\/length"). When one is missing or
+     * differs, the file has changed or the part is not what it was, and a part of unknown standing
+     * is never kept.
+     */
+    private fun holdsWholeFile(contentRange: String?, have: Long, earlier: PartInfo): Boolean =
+        earlier.length == have &&
+            contentRange?.trim()?.removePrefix("bytes */")?.toLongOrNull() == have
 }
