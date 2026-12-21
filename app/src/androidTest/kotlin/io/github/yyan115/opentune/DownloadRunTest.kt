@@ -183,15 +183,16 @@ class DownloadRunTest {
 
     // Fixes: Song saved after its download was cancelled at the last moment
     @Test fun aSongThatLeftTheQueueByACancelIsNotSavedWhateverTheMomentOfTheCancel() {
-        // The save of the finished song waits for the lock of the library, which this test holds
-        // from the start of the transfer, so the cancel comes at the step after the file is
-        // complete.
-        val since = System.currentTimeMillis()
+        // The server holds the second segment, so the song cannot finish while this test takes the
+        // lock of the library. The test lets the transfer end then, and the save of the finished
+        // song waits for that lock. The cancel comes at the step after the file is complete, on a
+        // slow device as on a fast one. A transfer that is not held ends within milliseconds, too
+        // soon for a test to take the lock before the save.
+        tidal.hold = "seg2"
         app.downloads.add(songs.take(1))
-        until("the transfer starts") {
-            app.debugLog.entries().any { it.at >= since && it.text.startsWith("download started") }
-        }
+        until("the song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
         val left = synchronized(app.library) {
+            tidal.hold = null
             until("the finished song waits to be saved") {
                 Thread.getAllStackTraces().values.any { trace ->
                     trace.any { it.className.endsWith("DownloadWorker") } &&
