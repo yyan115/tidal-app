@@ -176,4 +176,70 @@ class TidalClientScaleTest {
             loaded.map { it.id }
         )
     }
+
+    @Test fun playlistsOfEverySizeAroundAPageOfFiftyAreLoadedWhole() {
+        for (size in listOf(0, 1, 49, 50, 51, 100, 101)) {
+            offsets.clear()
+            serve("playlistsAndFavoritePlaylists", {
+                (1..size).toList()
+            }, { JSONObject().put("uuid", "p$it").put("title", "Playlist $it") })
+            val loaded = runBlocking { client.allPlaylists() }
+            assertEquals("count for $size", size, loaded.size)
+            assertEquals("requests for $size", requests(size, 50), offsets.size)
+        }
+    }
+
+    /** Serves the list that [page] makes for the place of a page, so that no long list is kept. */
+    private fun serveMade(path: String, page: (offset: Int, limit: Int) -> List<Int>) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl!!
+                if (!url.encodedPath.endsWith(path)) return MockResponse().setResponseCode(404)
+                val limit = url.queryParameter("limit")!!.toInt()
+                val offset = url.queryParameter("offset")!!.toInt()
+                offsets += offset
+                val items = JSONArray()
+                page(offset, limit).forEach { items.put(JSONObject().put("item", trackJson(it))) }
+                return MockResponse().setBody(JSONObject().put("items", items).toString())
+            }
+        }
+    }
+
+    @Test fun aListThatNeverEndsIsReadFiveHundredPagesAtMost() {
+        // A list of TIDAL has no more pages than this, so a count that is wrong ends the loop.
+        for (pages in listOf(0, 1, 501)) {
+            offsets.clear()
+            serveMade("favorites/tracks") { offset, limit ->
+                (offset + 1..minOf(offset + limit, pages * 100)).toList()
+            }
+            val loaded = runBlocking { client.allFavorites() }
+            assertEquals("count for $pages pages", minOf(pages, 500) * 100, loaded.size)
+            assertEquals("requests for $pages pages", minOf(pages + 1, 500), offsets.size)
+        }
+    }
+
+    @Test fun twentyPagesWithNothingNewEndTheList() {
+        // The first page is new, then some pages that the list has shown before, then a new page.
+        for (repeats in listOf(0, 1, 19, 20, 21)) {
+            offsets.clear()
+            serveMade("favorites/tracks") { offset, _ ->
+                when (offset / 100) {
+                    in 0..repeats -> (1..100).toList()
+                    repeats + 1 -> (101..200).toList()
+                    else -> emptyList()
+                }
+            }
+            val loaded = runBlocking { client.allFavorites() }
+            assertEquals(
+                "count after $repeats pages of repeats",
+                if (repeats < 20) 200 else 100,
+                loaded.size
+            )
+            assertEquals(
+                "requests after $repeats pages of repeats",
+                if (repeats < 20) repeats + 3 else 21,
+                offsets.size
+            )
+        }
+    }
 }

@@ -16,10 +16,10 @@
 # reason	tuning	A constant of the look of an analysis or an animation. It is a continuous value without an edge to cross.
 file	form	expression	position	status	evidence
 core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 26	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 36	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	while (position + 8 <=	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (name == " " && position + 8 + 16 <=	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 26	1	tested	LimitsFormatTest#aFlacHeaderNeedsItsFirstTwentySixBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 36	1	tested	LimitsFormatTest#aWavHeaderNeedsThirtySixBytesAndTheWholeFormatChunk
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	while (position + 8 <=	1	tested	LimitsFormatTest#theFormatChunkBehindAnotherChunkNeedsItsOwnSixteenBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (name == " " && position + 8 + 16 <=	1	tested	LimitsFormatTest#theFormatChunkBehindAnotherChunkNeedsItsOwnSixteenBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare	if (bits == 24	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(-8_388_608, 8_388_607)	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	coerce	coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())	1	open	
@@ -27,42 +27,42 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	limitMs = 5_000	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	stepUs = 1_000_000	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/BackupFile.kt	const	MAX_BYTES = 1L shl 30	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	const	MAX_SEGMENT = 256L * 1024 * 1024	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (initialization.size > 2	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (handler.end - handler.payload < 12	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (stsd.end - stsd.payload < 8	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	- stsd.payload < 8 || uint32(initialization, stsd.payload + 4) != 1L	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (entry.end - entry.payload < 28	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (config.end - config.payload < 42	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (metadata.size - position < 4	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if ((position == 0 && (type != 0 || length != 34	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	const	MAX_SEGMENT = 256L * 1024 * 1024	1	tested	LimitsFormatTest#aSegmentHasUpToTwoHundredFiftySixMebibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (initialization.size > 2	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (handler.end - handler.payload < 12	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (stsd.end - stsd.payload < 8	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	- stsd.payload < 8 || uint32(initialization, stsd.payload + 4) != 1L	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (entry.end - entry.payload < 28	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (config.end - config.payload < 42	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (metadata.size - position < 4	1	tested	LimitsFormatTest#theStreamInfoBlockHasThirtyFourBytesAndNoPartOfABlockMayFollow
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if ((position == 0 && (type != 0 || length != 34	1	tested	LimitsFormatTest#theStreamInfoBlockHasThirtyFourBytesAndNoPartOfABlockMayFollow
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	type == 127	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if ((tags.isEmpty() || type != 4	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if ((tags.isEmpty() || type != 4) && (picture == null || type != 6	1	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	1..8	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	1..64	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	32..126	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	1..8	1	tested	LimitsFormatTest#aCoverHasOneByteToEightMebibytesAndANameOfOneToSixtyFourSigns
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	1..64	1	tested	LimitsFormatTest#aCoverHasOneByteToEightMebibytesAndANameOfOneToSixtyFourSigns
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	range	32..126	1	tested	LimitsFormatTest#aCoverHasOneByteToEightMebibytesAndANameOfOneToSixtyFourSigns
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	cut	repeat(4)	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	cut	repeat(4)	2	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(tags.size <= 64	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(tags.size <= 64	1	tested	LimitsFormatTest#aFileHasUpToSixtyFourTagsAndEachTextHasUpToTwoHundredFiftySixKibibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	cut	repeat(4)	3	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(bytes.size <= 256	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(bytes.size <= 2	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(bytes.size <= 256	1	tested	LimitsFormatTest#aFileHasUpToSixtyFourTagsAndEachTextHasUpToTwoHundredFiftySixKibibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	require(bytes.size <= 2	1	tested	LimitsFormatTest#allTagsTogetherHaveUpToTwoMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	buffer	ByteArray(8)	1	exempt	internal
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (size == 1L	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (size == 1L	1	tested	LimitsFormatTest#aSegmentHasUpToTwoHundredFiftySixMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	buffer	ByteArray(8)	2	exempt	internal
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (length != null && length < 2	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (length != null && length < 2	1	tested	LimitsFormatTest#aMediaBoxHasAHeaderOfEightBytesAndAtLeastTwoBytesOfAudio
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (a != 255	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (a != 255 || b < 0 || (b and 254) != 248	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (to - position < 8	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (length == 1L	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (to - position < 16	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/JsonCodec.kt	cut	take(4)	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (to - position < 8	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (length == 1L	1	tested	LimitsFormatTest#aSegmentHasUpToTwoHundredFiftySixMebibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (to - position < 16	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/JsonCodec.kt	cut	take(4)	1	tested	LimitsFormatTest#aReleaseYearIsTheFirstFourSignsOfTheDate
 core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	PROBE_INTERVAL_MS = 60_000L	1	exempt	animation
 core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	RETRY_AFTER_FAILURE_MS = 10 * 60_000L	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	response.code == 401	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	range	400..499	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	response.code == 401	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	range	400..499	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
 core/src/main/kotlin/io/github/yyan115/opentune/core/Lyrics.kt	cut	take(3)	1	exempt	unreachable
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	time	now + 60_000	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	500..599	1	open	
@@ -79,7 +79,7 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWI
 core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	compare	else -> progress >= 0.5f	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	RESISTANCE = 0.3f	1	exempt	layout
 core/src/main/kotlin/io/github/yyan115/opentune/core/QueueOrder.kt	coerce	coerceIn(0, manual.size)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	const	limit = 2L * 1024 * 1024 * 1024	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	const	limit = 2L * 1024 * 1024 * 1024	1	tested	LimitsClientTest#aDownloadMayHoldUpToItsLimitInBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	val fits = have > 0 && response.code == 206	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)	1	open	
@@ -118,21 +118,21 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	HOLD_SECO
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	PEAK_FALL_PER_SECOND = 0.55f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	MAX_STEP_SECONDS = 0.1f	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	IDLE_BELOW = 0.003f	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/StreamManifest.kt	compare	if (manifest.length > 2_000_000	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/StreamManifest.kt	compare	if (manifest.length > 2_000_000	1	tested	LimitsFormatTest#aManifestOfTwoMillionSignsIsReadAndOneMoreIsRefused
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	connectTimeout(20)	1	exempt	timeout
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	readTimeout(30)	1	exempt	timeout
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	currentTimeMillis() + 15 * 60_000	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	call	allPages(50)	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	pageSize = 100	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	currentTimeMillis() + 15 * 60_000	1	tested	LimitsClientTest#aLoginLastsFifteenMinutesAndAnEndedLoginIsRefused
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	call	allPages(50)	1	tested	TidalClientScaleTest#playlistsOfEverySizeAroundAPageOfFiftyAreLoadedWhole
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	pageSize = 100	1	tested	TidalClientScaleTest#savedTracksOfEverySizeAroundAPageAreLoadedWholeInOrder
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (error.status == 404	1	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	limit = 50	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	limit = 50	1	tested	LimitsClientTest#moreItemsOfAModuleAreAskedFiftyAtATimeUnlessTheCallerSaysOtherwise
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	0..1	1	tested	TidalClientTest#renewsOnceAfter401AndKeepsRotatedRefreshToken
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	2	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	200..299	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	500..599	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_EMPTY_PAGES = 20	1	open	
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_PAGES = 500	1	open	
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	200..299	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	500..599	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_EMPTY_PAGES = 20	1	tested	TidalClientScaleTest#twentyPagesWithNothingNewEndTheList
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_PAGES = 500	1	tested	TidalClientScaleTest#aListThatNeverEndsIsReadFiveHundredPagesAtMost
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size > 2	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size == 4	1	open	
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	cut	drop(2)	1	open	

@@ -1,0 +1,222 @@
+package io.github.yyan115.opentune.core
+
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/**
+ * The limits that a client of a service keeps: which statuses count as an answer, how long a login
+ * lasts, how many bytes a download may have. Each is tested with nothing, one, the limit itself and
+ * one above it.
+ */
+class LimitsClientTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val server = MockWebServer()
+
+    private class Memory(var value: Session?) : SessionStore {
+        override fun read() = value
+        override fun write(session: Session) {
+            value = session
+        }
+        override fun clear() {
+            value = null
+        }
+    }
+
+    private lateinit var client: TidalClient
+
+    @Before fun setUp() {
+        server.start()
+        client = TidalClient(
+            { ClientIdentity("test-client", "test-secret") },
+            Memory(Session("access", "refresh", System.currentTimeMillis() + 3_600_000, "1", "IN")),
+            apiBase = server.url("/v1/").toString(),
+            authBase = server.url("/oauth/").toString(),
+            apiBaseV2 = server.url("/v2/").toString()
+        )
+    }
+
+    @After fun tearDown() {
+        server.shutdown()
+    }
+
+    @Test fun anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine() {
+        for (status in listOf(200, 299, 300, 400, 499, 500, 599, 600)) {
+            server.enqueue(MockResponse().setResponseCode(status).setBody("{}"))
+            if (status in 200..299) {
+                assertEquals("$status", 0, runBlocking { client.pageJson("page").length() })
+            } else {
+                val error = assertThrows(ServiceException::class.java) {
+                    runBlocking { client.pageJson("page") }
+                }
+                assertEquals(status, error.status)
+                assertEquals(Problem.forStatus(status), error.problem)
+                assertEquals(
+                    "$status",
+                    status in 500..599,
+                    error.message!!.contains("temporarily unavailable")
+                )
+            }
+        }
+    }
+
+    @Test fun aLoginLastsFifteenMinutesAndAnEndedLoginIsRefused() {
+        val before = System.currentTimeMillis()
+        val login = client.beginPkce()
+        val after = System.currentTimeMillis()
+        assertTrue(login.expiresAt in before + 900_000..after + 900_000)
+        assertTrue("A verifier has 43 to 128 signs", login.verifier.length in 43..128)
+        for (ended in listOf(0L, 1L, System.currentTimeMillis() - 1)) {
+            val old = PkceLogin(login.authorizationUrl, login.verifier, login.state, "key", ended)
+            assertThrows("ended at $ended", ServiceException::class.java) {
+                runBlocking { client.completePkce(old, "https://tidal.com/callback") }
+            }
+        }
+    }
+
+    @Test fun moreItemsOfAModuleAreAskedFiftyAtATimeUnlessTheCallerSaysOtherwise() {
+        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setBody("{}"))
+        runBlocking { client.moduleItems("modules/1", 0) }
+        runBlocking { client.moduleItems("modules/1", 0, limit = 20) }
+        assertEquals("50", server.takeRequest().requestUrl!!.queryParameter("limit"))
+        assertEquals("20", server.takeRequest().requestUrl!!.queryParameter("limit"))
+    }
+
+    private val scrobbler by lazy {
+        ListenBrainzClient(
+            OkHttpClient(),
+            { server.url("/").toString().trimEnd('/') + "/" },
+            { "token" },
+            "1.0"
+        )
+    }
+    private val listen by lazy {
+        scrobbler.listenJson(Listen(1_700_000_000, "Artist", "Title", "Album", 1_000, 1))
+    }
+
+    @Test fun noListenIsSentForNoneOneIsSingleAndMoreAreAnImport() {
+        scrobbler.submit(emptyList())
+        assertEquals(0, server.requestCount)
+        for (count in 1..2) {
+            server.enqueue(MockResponse().setBody("{}"))
+            scrobbler.submit(List(count) { listen })
+        }
+        for (type in listOf("single", "import")) {
+            val sent = JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals(type, sent.getString("listen_type"))
+        }
+    }
+
+    @Test fun aServerThatRejectsAListenAnswersByTheStatus() {
+        val kinds = mapOf(
+            200 to null, 299 to null, 300 to IOException::class.java,
+            399 to IOException::class.java, 400 to ServiceException::class.java,
+            401 to ServiceException::class.java, 499 to ServiceException::class.java,
+            500 to IOException::class.java, 599 to IOException::class.java
+        )
+        for ((status, failure) in kinds) {
+            server.enqueue(MockResponse().setResponseCode(status).setBody("{}"))
+            if (failure == null) {
+                scrobbler.submit(listOf(listen))
+            } else {
+                val error = assertThrows("$status", Exception::class.java) {
+                    scrobbler.submit(listOf(listen))
+                }
+                assertEquals("$status", failure, error.javaClass)
+                if (error is ServiceException) {
+                    assertEquals(
+                        "$status",
+                        if (status == 401) {
+                            Problem.SCROBBLE_TOKEN_REJECTED
+                        } else {
+                            Problem.SCROBBLE_LISTEN_REJECTED
+                        },
+                        error.problem
+                    )
+                }
+            }
+        }
+    }
+
+    private val http = OkHttpClient()
+
+    private fun download(body: ByteArray, limit: Long): Long {
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(body)))
+        return RangedDownload(http, limit).fetch(
+            server.url("/song").toString(),
+            folder.newFile(),
+            "FLAC",
+            null,
+            {},
+            {},
+            { false }
+        ) { _, _ -> }
+    }
+
+    @Test fun aDownloadMayHoldUpToItsLimitInBytes() {
+        val limit = 1_000L
+        for (size in edges(limit)) {
+            val body = ByteArray(size.toInt())
+            when {
+                size == 0L -> assertThrows(IOException::class.java) { download(body, limit) }
+
+                size > limit -> assertThrows(IllegalStateException::class.java) {
+                    download(body, limit)
+                }
+
+                else -> assertEquals(size, download(body, limit))
+            }
+        }
+    }
+
+    @Test fun aPartOfLessThanTheWholeFileIsFinishedWithTheBytesThatAreLeft() {
+        val whole = ByteArray(1_000) { it.toByte() }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = request.getHeader("Range")
+                val start = range?.removePrefix("bytes=")?.removeSuffix("-")?.toLongOrNull()
+                return when {
+                    start == null -> MockResponse().setBody(okio.Buffer().write(whole))
+
+                    start >= whole.size -> MockResponse().setResponseCode(416)
+                        .setHeader("Content-Range", "bytes */${whole.size}")
+
+                    else -> MockResponse().setResponseCode(206).setHeader(
+                        "Content-Range",
+                        "bytes $start-${whole.size - 1}/${whole.size}"
+                    ).setBody(okio.Buffer().write(whole.copyOfRange(start.toInt(), whole.size)))
+                }
+            }
+        }
+        for (have in listOf(0, 1, 999)) {
+            val part = folder.newFile().also { it.writeBytes(whole.copyOf(have)) }
+            val earlier = PartInfo("FLAC", whole.size.toLong())
+            val total = RangedDownload(http).fetch(
+                server.url("/song").toString(),
+                part,
+                "FLAC",
+                earlier,
+                {},
+                {},
+                { false }
+            ) { _, _ -> }
+            assertEquals("a part of $have bytes", whole.size.toLong(), total)
+            assertArrayEquals("a part of $have bytes", whole, part.readBytes())
+        }
+    }
+}
