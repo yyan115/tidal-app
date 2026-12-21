@@ -1,0 +1,273 @@
+name: New tests
+
+# A test that a pull request adds or changes runs many times before the pull request may merge: each unit test 50 times and each device test 10 times. A test that
+# fails one time in ten passes the one run of the other checks nine times in ten, and many runs find it before it reaches main. A test that fails in any run fails the
+# job, and the message names the number of the run. A test that failed is never run again to make it pass.
+# scripts/changed_tests.py lists the tests from the difference between the base and the head of the pull request, and divides them into parts, so that each part fits its
+# time budget. The device tests run on one Android version, which changes with the number of the pull request, so that every version comes in turn. The job
+# "New tests, many runs" is the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
+# A run by hand compares the branch of the run with a base that it is given.
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The branch to compare with. The tests that the branch of the run adds or changes against it run many times.
+        required: true
+        default: main
+        type: string
+      api:
+        description: The Android version of the device runs, such as 29 or 37.0. The number of the run picks one when it is left out.
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    name: New tests, list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.list.outputs.api }}
+      unit_count: ${{ steps.list.outputs.unit_count }}
+      unit_runs: ${{ steps.list.outputs.unit_runs }}
+      unit_parts: ${{ steps.list.outputs.unit_parts }}
+      unit_tests: ${{ steps.list.outputs.unit_tests }}
+      device_count: ${{ steps.list.outputs.device_count }}
+      device_runs: ${{ steps.list.outputs.device_runs }}
+      device_parts: ${{ steps.list.outputs.device_parts }}
+      device_tests: ${{ steps.list.outputs.device_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The checkout is shallow, so it holds neither the base nor the commits between the base and the head. The fetch brings the commits and the folders of the base
+      # without the files, which git reads from the repository when the lists need them. The repository is public, so the fetch needs no credentials. The head is the
+      # merge of the branch into its base, which is the commit that the job has checked out. The values of the event reach the script through the environment and not
+      # through the command.
+      - name: List the tests that are new or changed
+        id: list
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_BRANCH: ${{ inputs.base }}
+          NUMBER: ${{ github.event.pull_request.number || github.run_number }}
+          API: ${{ inputs.api }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          else
+            git fetch --no-tags --filter=blob:none origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
+            BASE_SHA="$(git rev-parse "refs/remotes/origin/$BASE_BRANCH")"
+          fi
+          python3 scripts/changed_tests.py "$BASE_SHA" "$GITHUB_SHA" --number "$NUMBER" ${API:+--api "$API"}
+
+  unit:
+    name: New tests, many runs, unit tests part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: list
+    if: needs.list.outputs.unit_count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      # The first part that fails is enough, and the others do not need a runner.
+      fail-fast: true
+      matrix:
+        part: ${{ fromJSON(needs.list.outputs.unit_parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      # The results of the tasks of the newest build of main. The compiled code is taken from them when it did not change, and the tests always run.
+      - uses: ./.github/actions/build-results-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run each new or changed unit test many times
+        env:
+          TESTS: ${{ fromJSON(needs.list.outputs.unit_tests)[format('{0}', matrix.part)] }}
+          REPEAT_RUNS: ${{ needs.list.outputs.unit_runs }}
+        run: scripts/repeat_unit_tests.sh
+      - name: Upload the reports of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: new-tests-unit-${{ matrix.part }}-results
+          retention-days: 14
+          path: |
+            core/build/reports/tests/
+            lint-rules/build/reports/tests/
+            app/build/reports/tests/
+            core/build/test-results/
+            lint-rules/build/test-results/
+            app/build/test-results/
+
+  build:
+    name: New tests, build for device tests
+    # The device parts of this run need the app and the test app, and each of them built both. This job builds them once and hands both to them, which
+    # start at the same time and take them while their emulator starts (see the job Build for device tests of the checks).
+    needs: list
+    if: needs.list.outputs.device_count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+        with:
+          part: device
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+        with:
+          name: device-results
+      - uses: ./.github/actions/build-for-device-tests
+
+  device:
+    name: New tests, many runs, Android ${{ needs.list.outputs.api }} part ${{ matrix.part }} of ${{ strategy.job-total }}
+    needs: list
+    if: needs.list.outputs.device_count != '0'
+    runs-on: ubuntu-24.04
+    # Two starts of the emulator and the runs fit in this time, and a job that stops answering ends here.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over the apps.
+      actions: read
+    strategy:
+      fail-fast: true
+      matrix:
+        part: ${{ fromJSON(needs.list.outputs.device_parts) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The build job of the run builds the app and the test app at the same time, and this job takes them while its emulator is installed and starts. The
+      # tests wait for them. The wait uses no processor, so the emulator starts as fast as it can. This job restores no Gradle cache and starts no Gradle, which
+      # took more than a minute of every device job. Only when the build job has no runner, this job gets ready to build the apps itself.
+      - name: Find out whether the build job has no runner yet
+        id: build-job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "waits=$(python3 scripts/apps_handoff.py asks)" >> "$GITHUB_OUTPUT"
+      - if: steps.build-job.outputs.waits != 'false'
+        uses: ./.github/actions/gradle-cache
+        with:
+          part: device
+      - if: steps.build-job.outputs.waits != 'false'
+        uses: ./.github/actions/maven-mirror
+      - name: Start to take the app and the test app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_UNLESS: python3 scripts/apps_handoff.py
+        run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # An emulator that does not come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run
+      # again. The runs of the tests have 20 minutes. FULL_MATRIX lets every test run in its full form, with every row of the screen matrix, so that a test that the
+      # checks enable by the Android version, such as the tour of the screens, is not skipped on this version.
+      - name: Run each new or changed device test many times
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 40
+        env:
+          REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
+          REPEAT_RUNS: ${{ needs.list.outputs.device_runs }}
+          FULL_MATRIX: '1'
+        with:
+          api-level: ${{ needs.list.outputs.api }}
+          # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
+          cores: 4
+          # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the notice of Android
+          # that an app is full screen. The launcher can stop answering while the emulator starts, and its notice stays until the launcher is stopped, which starts it again.
+          script: |
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
+            scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/new-tests-part-${{ matrix.part }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
+            touch build-log/emulator-ready
+            BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
+            scripts/emulator_alive.sh
+            scripts/limit.sh 1200 "The runs of the device tests" scripts/run_device_tests.sh ${{ needs.list.outputs.api }} 1
+            sleep 3
+            grep -h "RepeatRunner: run" logcat/new-tests-part-${{ matrix.part }}-start-*.txt | tail -n 2 || echo "The log of the emulator holds no line of the runs."
+      - name: Upload device reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: new-tests-device-${{ matrix.part }}-results
+          retention-days: 14
+          path: |
+            app/build/outputs/androidTest-results/
+            shard-results/
+            logcat/
+            build-log/
+
+  result:
+    name: New tests, many runs
+    # The ruleset waits for this job, under this name, so that the number of the parts can change from one pull request to the next. A ruleset counts a job that was skipped
+    # as passed, and a job is skipped when a job that it needs has failed. So this job runs always, and it fails unless every part that had to run passed. The parts that
+    # no test needs are skipped, and the job says so.
+    needs: [list, unit, build, device]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the times of the jobs of this run.
+      actions: read
+      # Reads the notices of the device jobs, which tell how long they waited for the build.
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every part that had to run passed
+        env:
+          LIST: ${{ needs.list.result }}
+          UNIT: ${{ needs.unit.result }}
+          DEVICE: ${{ needs.device.result }}
+          UNIT_COUNT: ${{ needs.list.outputs.unit_count }}
+          DEVICE_COUNT: ${{ needs.list.outputs.device_count }}
+        run: python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$UNIT_COUNT" "$DEVICE_COUNT"
+      # The budgets are in .github/time-budgets.json, with the budget of the whole run under the name of this workflow.
+      - name: Every job kept within its time budget
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMES_JOB: New tests, many runs
+        run: python3 scripts/check_job_times.py
