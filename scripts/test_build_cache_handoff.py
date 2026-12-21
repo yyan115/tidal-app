@@ -2,6 +2,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -64,6 +65,7 @@ else:
 class Handoff(unittest.TestCase):
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
         self.state = self.folder / "state"
         self.state.mkdir()
         bin_folder = self.folder / "bin"

@@ -1,5 +1,6 @@
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,7 @@ def job(name: str, start: str, end: str | None, conclusion: str | None = "succes
 class Times(unittest.TestCase):
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder, True)
         self.budgets = self.folder / "budgets.json"
         self.budgets.write_text(json.dumps(BUDGETS))
 
