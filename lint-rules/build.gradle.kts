@@ -11,3 +11,14 @@ dependencies {
     testImplementation(libs.junit)
 }
 tasks.jar { manifest { attributes("Lint-Registry-v2" to "io.github.yyan115.opentune.lint.Rules") } }
+// The runner that runs the tests of a pull request many times, and its class for the unit tests.
+sourceSets.test {
+    kotlin.srcDir("../core/src/repeat/kotlin")
+    kotlin.srcDir("../core/src/repeatUnit/kotlin")
+}
+tasks.test {
+    inputs.property(
+        "repeated",
+        listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
+    )
+}
