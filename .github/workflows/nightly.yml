@@ -374,7 +374,7 @@ jobs:
   # the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases]
+    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -481,6 +481,44 @@ jobs:
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
 
+  # The tests of faults on purpose cut every answer of a server at every length. The checks of a pull request cut them at a few lengths. A failure names the length at
+  # which the cut went wrong.
+  cuts:
+    name: Cuts at every length
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Cut answers at every length
+        env:
+          FAULT_SWEEP: full
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.core.faults.*'
+      - name: Record the result of every test
+        if: always()
+        env:
+          JOB: Cuts at every length
+        run: python3 scripts/record_tests.py test-record/record.json core/build/test-results --kind unit --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-cuts
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
   # The fuzzer reads the readers of the module that take bytes or text from outside (the answers of TIDAL, FLAC and MP4 files, addresses, lists in a backup)
   # with inputs that it makes itself, and it steers toward code that no earlier input reached. Each test fuzzes for five minutes, one after the other, and the job
   # of a class runs at the same time as the jobs of the other classes. An input that makes a reader throw an exception that it does not declare, run for more
@@ -533,7 +571,7 @@ jobs:
   # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, fuzz]
+    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
