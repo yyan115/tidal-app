@@ -2,6 +2,7 @@ name: Nightly
 
 # The checks of a pull request run three Android versions and give each of them a third of the screen matrix. This run gives every Android version from 10 to 16
 # every row of the matrix, the tour of the screens and the crawler, on five sizes of display. It runs at night and by hand, and nothing waits for it.
+# It also sends random touches to the release app with the Monkey of Android, and it plays songs back to back with the fake TIDAL for a set time.
 
 on:
   schedule:
@@ -19,9 +20,28 @@ on:
         default: false
         type: boolean
       seed:
-        description: The seed of the order of the test classes and of the generated cases, such as the number of an earlier run, to repeat what that run did. The number of this run when it is left out.
+        description: The seed of the order of the test classes, of the generated cases and of the random touches of the Monkey, such as the number of an earlier run, to repeat what that run did. The number of this run when it is left out.
         required: false
         default: ''
+        type: string
+      only:
+        description: Run one part alone, for a repeat or a proof. The Monkey sends random touches to the release app, and the long play run plays songs back to back with the fake TIDAL. Everything when it is left out.
+        required: false
+        default: everything
+        type: choice
+        options:
+          - everything
+          - monkey
+          - long play
+      monkey_events:
+        description: The number of events that the Monkey sends to the release app.
+        required: false
+        default: '30000'
+        type: string
+      long_play_minutes:
+        description: The minutes that the long play run plays, at most 70. The memory rule needs at least 10 minutes.
+        required: false
+        default: '45'
         type: string
 
 permissions:
@@ -37,6 +57,7 @@ jobs:
   # cache to them, and they take every task of both from the cache. A job whose cache is missing builds the app itself.
   device-build:
     name: Build for nightly device tests
+    if: ${{ (inputs.only || 'everything') != 'monkey' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -58,7 +79,7 @@ jobs:
     name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
     needs: device-build
     # The jobs run when the build job failed too, because they build the app themselves then, and a run without tests would hide what they find.
-    if: ${{ !cancelled() && !inputs.queues_only }}
+    if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -171,7 +192,7 @@ jobs:
   large-queues:
     name: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
     needs: device-build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -260,7 +281,7 @@ jobs:
   # does not keep the others from running, so that the record holds every result.
   unit-tests:
     name: Unit tests of the night
-    if: ${{ !inputs.queues_only }}
+    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -309,7 +330,7 @@ jobs:
   # The last job puts the tests that failed in the last runs of the nightly workflow into the summary of the run, from the records that the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, generated-cases]
+    needs: [device-build, device, large-queues, unit-tests, generated-cases, monkey, long-play]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -330,7 +351,7 @@ jobs:
   # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
   generated-cases:
     name: Damaged answers and files
-    if: ${{ !inputs.queues_only }}
+    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -351,3 +372,234 @@ jobs:
           GENERATED_SEED: ${{ inputs.seed || github.run_id }}
           GENERATED_FACTOR: '40'
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
+
+  # The Monkey of Android sends random touches to the release app, the build that the listeners get, with its shrinking and its code unchanged. Only the signature
+  # differs, because the key of the listeners is held by the release workflow alone. This job builds the app once and signs it with a key of the checks, and the jobs
+  # of the Monkey take it. The mapping file of the shrinking goes with it, so that a stack is read in the names of the source.
+  monkey-build:
+    name: Build the release app for the Monkey
+    if: ${{ !inputs.queues_only && contains(fromJSON('["everything","monkey"]'), inputs.only || 'everything') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      # The release app is built as the release workflow builds it, with the analysis of the vital checks of Lint. The app is signed with the key of the preview app, and a
+      # run without the secrets, such as one of a fork, signs with the debug key.
+      - name: Build the release app and sign it
+        env:
+          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
+          OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+        run: |
+          scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease
+          if [ -n "$PREVIEW_KEYSTORE_BASE64" ]; then
+            umask 077
+            printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/preview.p12"
+            export OPENTUNE_PREVIEW_KEYSTORE="$RUNNER_TEMP/preview.p12"
+          fi
+          set -- app/build/outputs/apk/release/*.apk
+          [ "$#" -eq 1 ] || { echo "::error::The build made $# release apps and not one."; exit 1; }
+          mkdir monkey-app
+          scripts/sign_for_emulator.sh "$1" monkey-app/app-release.apk
+          cp app/build/outputs/mapping/release/mapping.txt monkey-app/mapping.txt
+          rm -f "$RUNNER_TEMP/preview.p12"
+      - name: Hand the release app to the jobs of the Monkey
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monkey-app
+          retention-days: 7
+          path: monkey-app/
+          if-no-files-found: error
+
+  # Random touches on the release app for a fixed number of events with a seed. The Monkey stops at the first crash and at the first app that does not answer, and the
+  # job fails then, with the stack in the log. It is held to the app, so it opens no other app and no system settings. A run of the same seed sends the same touches.
+  monkey:
+    name: Random touches, Android ${{ matrix.api }}
+    needs: monkey-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over the release app.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the release app of the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name monkey-app --dir monkey-app && break
+            echo "The release app could not be downloaded (attempt $attempt of 3)."
+            sleep 10
+          done
+          ls -l monkey-app/app-release.apk monkey-app/mapping.txt
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The step has the limits of the other device jobs: each wait has its own limit, and an emulator that does not come up is started again once. The Monkey is
+      # never started again, because a run that crashed is a result.
+      - name: Send the random touches
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 75
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+          EVENTS: ${{ inputs.monkey_events || '30000' }}
+          MONKEY_MAPPING: monkey-app/mapping.txt
+        with:
+          api-level: ${{ matrix.api }}
+          profile: pixel_6
+          # Without Google Play services, other apps of the image crash, and a crash of any app stops the Monkey.
+          script: |
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash,events '*:I' > logcat/monkey-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 4200 "The random touches" scripts/monkey_run.sh monkey-app/app-release.apk io.github.yyan115.opentune "$SEED" "$EVENTS" monkey-results logcat/monkey-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt
+      - name: Upload the pictures and the logs of the Monkey
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monkey-${{ matrix.api }}-results
+          retention-days: 7
+          path: |
+            monkey-results/
+            logcat/
+      - name: Record the result of every check
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          JOB: Random touches, Android ${{ matrix.api }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json monkey-results --android "$ANDROID" --job "$JOB"
+      - name: Keep the record of the checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-monkey-${{ matrix.api }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
+  # Songs back to back with the fake TIDAL for a set time, the debug app and the same fake service as the device tests. The app asks the fake service for the stream of every
+  # song, and a test rule of the run (see LongPlayRules) fails it when a song is skipped or played out of order, when the sound stops between songs for more than one
+  # second, or when the memory of the app grows. The release app has no way to take a fake service, so this run is not on the build of the listeners.
+  long-play:
+    name: Long play, Android ${{ matrix.api }}
+    needs: device-build
+    if: ${{ !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","long play"]'), inputs.only || 'everything') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over its build cache.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-cache
+      - name: Take the build cache of the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HANDOFF_WAIT_SECONDS: '60'
+        run: python3 scripts/build_cache_handoff.py
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The run plays for the minutes of the input and takes about ten more for the start of the emulator and the build of the test app, so the step has 110 minutes. A run
+      # that breaks a rule ends at once.
+      - name: Play the songs
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 110
+        env:
+          LONG_PLAY_MINUTES: ${{ inputs.long_play_minutes || '45' }}
+        with:
+          api-level: ${{ matrix.api }}
+          profile: pixel_6
+          script: |
+            scripts/limit.sh 30 "The setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/long-play-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 6300 "The long play run" scripts/gradle_with_retry.sh --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.yyan115.opentune.LongPlayTest -Pandroid.testInstrumentationRunnerArguments.longPlayMinutes=$LONG_PLAY_MINUTES -Pandroid.testInstrumentationRunnerArguments.timeout_msec=$(( (LONG_PLAY_MINUTES + 10) * 60000 ))
+      - name: Print the report of the long play run
+        if: always()
+        run: |
+          find app/build/outputs/connected_android_test_additional_output -name long-play.txt -print0 2> /dev/null | while IFS= read -r -d '' report; do
+            cat "$report"
+            { echo "### Long play, Android ${{ matrix.api }}"; echo; echo '~~~'; head -n 40 "$report"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Upload device reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: long-play-${{ matrix.api }}-results
+          retention-days: 7
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
+            logcat/
+      - name: Record the result of every test
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          JOB: Long play, Android ${{ matrix.api }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json app/build/outputs/androidTest-results --android "$ANDROID" --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-long-play-${{ matrix.api }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
