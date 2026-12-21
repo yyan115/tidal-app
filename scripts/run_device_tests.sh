@@ -12,6 +12,9 @@
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens, the crawler and the longest lists.
 # SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start.
+# With REPEAT_TESTS, tests that a pull request adds or changes (see scripts/changed_tests.py) run REPEAT_RUNS times, 10 when the number is left out,
+# in the one run of the one shard. They are written as package.Class#method with a space between them. The first run that has a failure ends the
+# runs, and the message of the failure names the number of the run.
 set -u
 api="$1"; shards="${2:-2}"; part="${3:-}"
 if [ -n "$part" ] && { ! [[ "$part" =~ ^[0-9]+$ ]] || [ "$part" -lt 1 ] || [ "$part" -gt "$shards" ]; }; then
@@ -71,7 +74,10 @@ for ((shard = first; shard <= last; shard++)); do
   # To find the tests, the runner loads every class of the test app with those of its libraries, which takes seven seconds on a slow runner. All tests are in the
   # package of the app (see scripts/test_run_device_tests.py), so it looks only there.
   selection=(package=io.github.yyan115.opentune)
-  if [ -n "$part" ]; then
+  if [ -n "${REPEAT_TESTS:-}" ]; then
+    # The runner takes a package or a class and not both.
+    selection=(class=io.github.yyan115.opentune.RepeatedDeviceTests repeatTests="${REPEAT_TESTS// /,}" repeatRuns="${REPEAT_RUNS:-10}")
+  elif [ -n "$part" ]; then
     selection+=(filter=io.github.yyan115.opentune.DeviceTestParts testPart="$part" testParts="$shards" testVersion="$api")
   else
     selection+=(numShards="$shards" shardIndex="$shard")

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Prints each device test that failed with the start of its failure, so that the log of a job names them.
+"""Prints each test that failed with the start of its failure, so that the log of a job names them.
 
 The Android plugin writes the results into files and prints only that there were failing tests.
 
-Usage: scripts/failed_tests.py FOLDER
-FOLDER holds the result files of a run, such as app/build/outputs/androidTest-results. The script never fails a run: the run itself did.
+Usage: scripts/failed_tests.py FOLDER [TITLE]
+FOLDER holds the result files of a run, such as app/build/outputs/androidTest-results. TITLE is the title of the error that the log shows, "Failed
+device test" when it is left out. The script never fails a run: the run itself did.
 """
 import pathlib
 import sys
@@ -30,13 +31,14 @@ def failures(folder: pathlib.Path) -> dict[str, str]:
 
 
 def main(arguments: list[str]) -> int:
-    if len(arguments) != 1:
-        print("Usage: scripts/failed_tests.py FOLDER", file=sys.stderr)
+    if len(arguments) not in (1, 2):
+        print("Usage: scripts/failed_tests.py FOLDER [TITLE]", file=sys.stderr)
         return 2
+    title = arguments[1] if len(arguments) == 2 else "Failed device test"
     for name, text in failures(pathlib.Path(arguments[0])).items():
         short = name.removeprefix("io.github.yyan115.opentune.")
         lines = text.splitlines()
-        print(f"::error title=Failed device test::{short}: {lines[0][:300]}")
+        print(f"::error title={title}::{short}: {lines[0][:300]}")
         print("\n".join(f"    {line.strip()[:300]}" for line in lines[1:LINES]))
     return 0
 
