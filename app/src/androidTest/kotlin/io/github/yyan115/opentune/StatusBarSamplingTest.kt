@@ -56,6 +56,63 @@ class StatusBarSamplingTest {
         bitmap.recycle()
     }
 
+    /**
+     * The picture of a screen with the three buttons of the navigation: a bar of 126 pixels at the
+     * bottom in light grey, over the lower rows of the app, which hold a text of the same near
+     * white as the app.
+     */
+    private fun pictureWithNavigationBar(): Bitmap =
+        Bitmap.createBitmap(1080, 400, Bitmap.Config.ARGB_8888).also { bitmap ->
+            bitmap.eraseColor(Color.rgb(0xF6, 0xF9, 0xFA))
+            for (x in 0 until 1080) {
+                for (y in 274 until 400) {
+                    bitmap.setPixel(x, y, Color.rgb(0xC9, 0xCC, 0xCE))
+                }
+            }
+            for (x in 20 until 60) for (y in 300 until 310) bitmap.setPixel(x, y, Color.WHITE)
+        }
+
+    @Test fun aTextUnderTheNavigationBarIsNotJudgedByTheColourOfTheBar() {
+        val bitmap = pictureWithNavigationBar()
+        val cell = Rect(0f, 290f, 90f, 350f)
+        val before = Readability.coloursIn(bitmap, cell, statusBar = 0)!!
+        assertTrue(
+            "Without the bar the cell has the contrast of the bar and the text",
+            Readability.contrast(before.first, before.second) < 2.5
+        )
+        assertEquals(
+            null,
+            Readability.coloursIn(bitmap, cell, statusBar = 0, navigationBar = 126)
+        )
+        bitmap.recycle()
+    }
+
+    @Test fun aTextAboveTheNavigationBarIsStillLookedAt() {
+        val bitmap = pictureWithNavigationBar()
+        val cell = Rect(0f, 200f, 90f, 260f)
+        assertTrue(
+            Readability.coloursIn(bitmap, cell, statusBar = 0, navigationBar = 126) != null
+        )
+        // A text that reaches over the edge of the bar is looked at only above the bar, where some
+        // of its letters show.
+        for (x in 20 until 60) {
+            for (y in 240 until 250) bitmap.setPixel(x, y, Color.rgb(0x80, 0x80, 0x80))
+        }
+        val over = Readability.coloursIn(
+            bitmap,
+            Rect(0f, 214f, 90f, 284f),
+            statusBar = 0,
+            navigationBar = 126
+        )
+        assertTrue("The part above the bar is looked at", over != null)
+        assertEquals(
+            "The bar is not in it",
+            Color.rgb(0xF6, 0xF9, 0xFA),
+            over!!.second or 0xFF000000.toInt()
+        )
+        bitmap.recycle()
+    }
+
     @Test fun aTextThatLiesMostlyUnderTheStatusBarIsLeftAlone() {
         val bitmap = picture()
         assertEquals(
