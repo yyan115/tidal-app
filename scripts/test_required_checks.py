@@ -59,14 +59,19 @@ class RequiredChecks(unittest.TestCase):
         self.assertIn(f"scripts/device_result.sh ${{{{ matrix.api }}}} {parts}", str(result["steps"]))
         self.assertEqual("read", result["permissions"]["actions"])
 
-    def test_a_workflow_that_calls_the_checks_lets_them_read_the_results_of_the_jobs(self):
+    def test_a_workflow_that_calls_the_checks_gives_them_every_permission_that_their_jobs_ask_for(self):
         # A called workflow gets no permission that the calling job does not have, and the run does not start when one is missing.
+        checks = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))
+        asked = dict(checks.get("permissions") or {})
+        for job in checks["jobs"].values():
+            asked.update(job.get("permissions") or {})
+        self.assertEqual({"contents": "read", "actions": "read", "checks": "read"}, asked, "The checks only read")
         callers = []
         for path in WORKFLOWS.glob("*.yml"):
             for name, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items():
                 if str(job.get("uses", "")).endswith("/check.yml"):
                     callers.append(f"{path.name}:{name}")
-                    self.assertEqual({"contents": "read", "actions": "read"}, job.get("permissions"), f"{path.name}:{name}")
+                    self.assertEqual(asked, job.get("permissions"), f"{path.name}:{name}")
         self.assertEqual(["release.yml:check"], callers)
 
     def test_every_android_version_of_the_checks_runs_every_part_of_the_device_tests(self):

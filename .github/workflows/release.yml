@@ -83,10 +83,11 @@ concurrency:
 
 jobs:
   check:
-    # The checks read the results of their own jobs. A called workflow gets no permission that the calling job does not have.
+    # The checks read the results and the notices of their own jobs. A called workflow gets no permission that the calling job does not have.
     permissions:
       contents: read
       actions: read
+      checks: read
     uses: ./.github/workflows/check.yml
 
   build:

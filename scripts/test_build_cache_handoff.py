@@ -114,6 +114,28 @@ class Handoff(unittest.TestCase):
         done = self.run_script({"build-cache-failed-1": ["found"], "build-cache": ["none", "found"]}, GITHUB_RUN_ATTEMPT="2")
         self.assertIn("Took the build cache", done.stdout)
 
+    def test_a_long_wait_is_told_as_a_notice_with_its_start(self):
+        # The time check reads the notice and does not count the part of the wait in which the build job had no runner.
+        done = self.run_script({"build-cache": ["none"] * 6 + ["found"]}, HANDOFF_NOTICE_SECONDS="0.2")
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertRegex(done.stdout, r"(?m)^::notice title=Wait for the build cache::Waited \d+ seconds for the build cache, from \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\.$")
+        given_up = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_NOTICE_SECONDS="0.2")
+        self.assertIn("::notice title=Wait for the build cache::Waited", given_up.stdout)
+
+    def test_a_wait_of_the_normal_length_is_no_notice(self):
+        done = self.run_script({"build-cache": ["none", "none", "found"]})
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertNotIn("::notice", done.stdout)
+
+    def test_the_time_check_reads_the_notice_that_this_script_writes(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import check_job_times
+        done = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_NOTICE_SECONDS="0.2")
+        notice = next(line for line in done.stdout.splitlines() if line.startswith("::notice"))
+        told = check_job_times.wait_in([{"message": notice.split("::", 2)[2]}])
+        self.assertIsNotNone(told, notice)
+        self.assertRegex(told["from"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
     def test_the_wait_is_limited(self):
         done = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3")
         self.assertEqual(0, done.returncode, done.stderr)
