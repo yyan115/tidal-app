@@ -27,6 +27,17 @@ lint {
     checkTestSources = false
 }
 val pitest: Configuration by configurations.creating
+
+// The fuzz tests of the readers have a source set of their own, because they run on the platform of
+// JUnit 5 and the other tests of the module run on JUnit 4.
+val fuzz = sourceSets.create("fuzz") {
+    compileClasspath += sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().output
+    // The saved inputs lie where the fuzzer writes the inputs that make a test fail.
+    resources.srcDir("src/test/resources")
+    resources.include("**/Fuzz*Inputs/**")
+}
+configurations.named("fuzzImplementation") { extendsFrom(configurations.implementation.get()) }
 dependencies {
     pitest(libs.pitest)
     lintChecks(project(":lint-rules"))
@@ -38,6 +49,10 @@ dependencies {
     testImplementation(libs.mockwebserver)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.kotest.property)
+    "fuzzImplementation"(libs.json)
+    "fuzzImplementation"(libs.jazzer)
+    "fuzzRuntimeOnly"(libs.junit.jupiter.engine)
+    "fuzzRuntimeOnly"(libs.junit.platform.launcher)
 }
 // The tests with generated input run here and on Android, which reads JSON and addresses with code
 // of its own (see app/build.gradle.kts).
@@ -55,6 +70,93 @@ tasks.test {
         "generated",
         listOf("GENERATED_SEED", "GENERATED_FACTOR").map { System.getenv(it).orEmpty() }
     )
+}
+
+// The fuzz tests of the readers (src/fuzz) run in two ways.
+// - fuzzRegression reads the inputs that are saved in git, for each test the files of a folder
+//   named after it in src/test/resources, which takes seconds. The task test runs it at its end, so
+//   every check of a pull request makes it. An input that takes longer than 10 seconds fails.
+// - fuzz makes new inputs and steers toward code that no earlier input reached, for the time of
+//   -PfuzzDuration, such as 5m for each test. It writes the input that makes a test fail to the
+//   folder of that test, where fuzzRegression finds it from then on. Jazzer fuzzes one test in a
+//   JVM, so each test has a task of its own, such as fuzzAddressesTidalLink, and each class has a
+//   task for its tests, such as fuzzAddresses. Run it with --continue, so that a test that fails
+//   does not stop the others.
+fun Test.fuzzing() {
+    group = "verification"
+    testClassesDirs = fuzz.output.classesDirs
+    classpath = fuzz.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = "512m"
+    systemProperty("jazzer.instrument", "io.github.yyan115.opentune.core.**,org.json.**")
+    jvmArgs("-XX:+EnableDynamicAgentLoading")
+}
+tasks.register<Test>("fuzzRegression") {
+    description = "Reads the saved inputs of the fuzz tests"
+    fuzzing()
+    systemProperty("junit.jupiter.execution.timeout.default", "10s")
+    systemProperty("junit.jupiter.execution.timeout.thread.mode.default", "SEPARATE_THREAD")
+}
+tasks.test { finalizedBy("fuzzRegression") }
+
+val fuzzTargets = fileTree("src/fuzz/kotlin").matching { include("**/Fuzz*.kt") }.files
+    .sortedBy { it.name }.flatMap { source ->
+        val text = source.readText()
+        val packageName = Regex("""(?m)^package (\S+)""").find(text)!!.groupValues[1]
+        val className = source.nameWithoutExtension
+        Regex("""@FuzzTest\s+fun\s+(\w+)""").findAll(text).map {
+            Triple("$packageName.$className", className.removePrefix("Fuzz"), it.groupValues[1])
+        }
+    }
+val fuzzClasses = fuzzTargets.groupBy({ it.second }, { it })
+var fuzzBefore: TaskProvider<Test>? = null
+fuzzClasses.forEach { (name, targets) ->
+    val ofClass = targets.map { (className, _, method) ->
+        val previous = fuzzBefore
+        tasks.register<Test>("fuzz$name${method.replaceFirstChar { it.uppercase() }}") {
+            description = "Fuzzes $className.$method for the time of -PfuzzDuration"
+            fuzzing()
+            filter.includeTestsMatching("$className.$method*")
+            environment("JAZZER_FUZZ", "1")
+            // An input that takes longer than this is a loop that does not end. Jazzer hands the
+            // time to the fuzzer, and the mode keeps JUnit from ending the whole run at it.
+            systemProperty("junit.jupiter.execution.timeout.default", "10s")
+            systemProperty("junit.jupiter.execution.timeout.mode", "disabled")
+            providers.gradleProperty("fuzzDuration").orNull?.let {
+                systemProperty("jazzer.max_duration", it)
+            }
+            outputs.upToDateWhen { false }
+            outputs.doNotCacheIf("A run of the fuzzer always makes new inputs") { true }
+            previous?.let { mustRunAfter(it) }
+        }.also { fuzzBefore = it }
+    }
+    tasks.register("fuzz$name") {
+        group = "verification"
+        description = "Fuzzes the tests of $name for the time of -PfuzzDuration"
+        dependsOn(ofClass)
+    }
+}
+tasks.register("fuzz") {
+    group = "verification"
+    description = "Fuzzes every reader for the time of -PfuzzDuration"
+    dependsOn(fuzzClasses.keys.map { "fuzz$it" })
+}
+
+// The coverage tool measures every test task of the module, and its reports run them all. The
+// tasks of the fuzzer are no part of the coverage. Without this, the reports of a pull request
+// started every fuzz test, each for as long as the fuzzer runs without a set time. The source set
+// of the fuzz tests is test code, and the tool would count it as code to cover.
+kover {
+    currentProject {
+        sources {
+            excludedSourceSets.add("fuzz")
+        }
+        instrumentation {
+            disabledForTestTasks.addAll(
+                tasks.withType<Test>().names.filter { it.startsWith("fuzz") }
+            )
+        }
+    }
 }
 
 // Mutation testing: `./gradlew :core:pitest` changes the code in small ways, such as turning a

@@ -123,7 +123,7 @@ class RegressionProof(unittest.TestCase):
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stdout)
         self.assertIn("NewFixTest.brokenOnMainFails fails on the code of main, as the proof of a fix must", done.stdout)
-        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest --tests *.NewFixTest.brokenOnMainFails"], self.calls())
+        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.brokenOnMainFails"], self.calls())
         self.assert_head_is_back()
 
     def test_a_new_fix_whose_test_passes_on_the_base_fails_the_proof(self):
@@ -160,9 +160,9 @@ class RegressionProof(unittest.TestCase):
         self.commit()
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stdout)
-        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest --tests *.NewFixTest.firstFails",
-                          "ARGS --no-daemon :app:testDebugUnitTest --tests *.NewFixTest.secondFails",
-                          "ARGS --no-daemon :core:test --tests *.CoreFixTest.coreFails"], self.calls())
+        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.firstFails",
+                          "ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.secondFails",
+                          "ARGS --no-daemon :core:test -x :core:fuzzRegression --tests *.CoreFixTest.coreFails"], self.calls())
 
     # A fix that is in the base already
 
@@ -203,7 +203,7 @@ class RegressionProof(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout)
         self.assertIn("MixedTest.oldPasses belongs to a fix that is already in the base", done.stdout)
         self.assertIn("MixedTest.newFails fails on the code of main", done.stdout)
-        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest --tests *.MixedTest.newFails"], self.calls())
+        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.MixedTest.newFails"], self.calls())
 
     def test_a_new_line_of_the_changelog_that_no_changed_test_names_runs_nothing(self):
         self.new_fix()

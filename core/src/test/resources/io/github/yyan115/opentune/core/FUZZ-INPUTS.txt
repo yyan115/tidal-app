@@ -1,0 +1,19 @@
+Inputs of the fuzz tests in core/src/fuzz.
+
+The folder FuzzNameInputs/test holds the inputs of the test Name.test. The task fuzzRegression, which
+every build of :core:test runs, reads each file of the folder as one input. The fuzzer starts its
+search from the same files.
+
+Files with a descriptive name, such as plain or two-tracks, are small valid inputs of the kind that
+the reader gets from outside: a file header, an answer of TIDAL, an address. They are made by hand
+or cut down from the files of core/src/test/resources/fixtures.
+
+Files named crash-*, timeout-* or oom-* followed by a hash are inputs that made a reader fail. The
+fuzzer writes them here, and each one stays with the fix of its fault. The test that proves the fix
+is marked with a comment "Fixes:" in core/src/test.
+
+The first byte of an input chooses a variant for these tests:
+- FuzzFlacMp4.flacHeader: bit 0 adds tags to the header, bit 1 adds a cover picture.
+- FuzzAnswers.streamManifests: an even byte is a manifest of one address, an odd byte is a DASH
+  manifest.
+- FuzzTidalAnswers.requests: the number of the request in the list of the test.
