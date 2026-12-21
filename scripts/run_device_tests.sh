@@ -54,6 +54,17 @@ set_screen() {
 # failed test is never tried again.
 gradle="$(dirname "$0")/gradle_with_retry.sh"
 
+# The emulator can go offline after the check right before the tests (scripts/emulator_alive.sh), while Gradle prepares the device and installs
+# the app. Gradle then fails before the first test, which is a fault of the machine and not of a test. The marker of the ready emulator is taken
+# back then, and the job starts the emulator again once. A failure with the result of any test, in this shard or in one before it, stays a
+# failure of the tests, and so does a failure without a sign that the device was lost, such as a build that does not compile.
+marker="${EMULATOR_READY_FILE:-build-log/emulator-ready}"
+device_lost() {
+  grep -rqs "<testcase" app/build/outputs/androidTest-results shard-results && return 1
+  grep -qE "device offline|No connected devices|device '[^']*' not found|InstallException" "$1" && return 0
+  [ "$(timeout "${ALIVE_SECONDS:-30}" adb shell echo alive 2> /dev/null | tr -d '\r')" != "alive" ]
+}
+
 first=0; last=$((shards - 1))
 if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
 status=0
@@ -73,10 +84,21 @@ for ((shard = first; shard <= last; shard++)); do
   # scripts/build_in_background.sh started while the emulator started.
   daemon=(--no-daemon)
   [ "${GRADLE_DAEMON:-}" = "1" ] && daemon=(--daemon)
+  mkdir -p build-log
+  log="build-log/device-tests-$shard.log"
   "$gradle" "${daemon[@]}" :app:connectedDebugAndroidTest "${extra[@]}" \
     -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
     -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
-    "${selection[@]}" || { status=1; [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results; }
+    "${selection[@]}" 2>&1 | tee "$log"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    status=1
+    if device_lost "$log"; then
+      rm -f "$marker"
+      echo "::error::The emulator went offline before the first device test, so no test has run. The marker of the ready emulator is taken back."
+      exit 1
+    fi
+    [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results
+  fi
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
   cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
