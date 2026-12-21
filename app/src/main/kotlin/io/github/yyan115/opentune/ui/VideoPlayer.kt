@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.util.Consumer
@@ -202,7 +201,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).testTag("video-player").semantics {
-            stateDescription = "position=$position playing=$playing"
+            videoState = VideoState(position, playing)
         }.clickable(
             indication = null,
             interactionSource = remember {
