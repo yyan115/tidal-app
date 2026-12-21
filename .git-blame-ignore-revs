@@ -1,0 +1,5 @@
+# Commits that changed only the layout of the code. The blame view of GitHub skips them.
+# For git blame on a computer: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the code with ktlint (#112)
+986de8a2c0841cb5147adce8172b419085827abb
