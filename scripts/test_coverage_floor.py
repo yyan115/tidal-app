@@ -11,14 +11,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import check_limits  # noqa: E402
 
 MODULES = {"core": ":core:test", "app": ":app:testDebugUnitTest"}
-# What the job that builds and lints must run for each module, and the folders of the reports that it uploads.
+# What the job of the unit tests must run for each module, and the folders of the reports that it uploads.
 TASKS = (":core:koverHtmlReport", ":core:koverXmlReport", ":core:koverVerify",
          ":app:koverHtmlReportDebug", ":app:koverXmlReportDebug", ":app:koverVerifyDebug")
 REPORTS = ("core/build/reports/kover/", "app/build/reports/kover/")
 
 
-def build_job() -> dict:
-    return yaml.safe_load((ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]["build"]
+def test_job() -> dict:
+    return yaml.safe_load((ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]["unit-tests"]
 
 
 def registry() -> dict:
@@ -29,8 +29,9 @@ def registry() -> dict:
 class CoverageFloor(unittest.TestCase):
     """Kover measures the share of lines that the unit tests of each module run, and a pull request that brings it under the floor fails."""
 
-    def test_the_job_that_builds_and_lints_makes_the_reports_and_checks_the_floors(self):
-        steps = build_job()["steps"]
+    def test_the_job_of_the_unit_tests_makes_the_reports_and_checks_the_floors(self):
+        self.assertEqual("Unit tests", test_job()["name"])
+        steps = test_job()["steps"]
         commands = [str(step.get("run", "")) for step in steps if "gradle_with_retry.sh" in str(step.get("run", ""))]
         self.assertEqual(1, len(commands))
         for task in TASKS + tuple(MODULES.values()):

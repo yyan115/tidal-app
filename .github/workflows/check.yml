@@ -106,8 +106,10 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       # The release app is built by the job Release build. lintRelease stays here and runs all checks of Lint on the code of the release app.
-      - name: Check the format, test, lint, and build the debug app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :core:lint :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+      # The unit tests run in the job Unit tests. This job compiles them and fetches their libraries, so that the Gradle cache that it saves and
+      # the results of the tasks that the build of main saves hold what that job needs.
+      - name: Check the format, lint, and build the debug app and the test app
+        run: scripts/gradle_with_retry.sh --no-daemon :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
@@ -142,11 +144,48 @@ jobs:
           name: build-results
           retention-days: 14
           path: |
-            core/build/reports/tests/
-            core/build/reports/kover/
-            app/build/reports/kover/
             app/build/reports/lint-results-*
             app/build/outputs/apk/debug/*.apk
+
+  unit-tests:
+    name: Unit tests
+    # The unit tests of the three modules and the floors of their coverage run here, beside the job that lints and builds. Tests are added with
+    # every round of work. In one job with the build they took that job over its time budget when a change of the build files left no result of
+    # a task to reuse. The job Build and lint compiles the tests and fetches their libraries, so this job downloads nothing.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      # The results of the tasks of the newest build of main. The compiled code is taken from them when it did not change, and the tests always run.
+      - uses: ./.github/actions/build-results-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run the unit tests and check the floors of the coverage
+        run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
+      - name: Upload the reports of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-test-results
+          retention-days: 14
+          path: |
+            core/build/reports/tests/
+            lint-rules/build/reports/tests/
+            app/build/reports/tests/
+            core/build/reports/kover/
+            app/build/reports/kover/
 
   release-build:
     name: Release build
@@ -393,7 +432,7 @@ jobs:
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, build, release-build, preview, mutation, regression, device, device-result]
+    needs: [device-build, scripts, build, unit-tests, release-build, preview, mutation, regression, device, device-result]
     if: always() && github.workflow == 'Check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

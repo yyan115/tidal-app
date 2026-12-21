@@ -5,9 +5,14 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
-# What the job that writes the cache must build, so that the entry holds the libraries and the outputs of every other job. lintRelease reads
-# the libraries of the release app, which the job Release build then finds in the entry.
-NEEDED = (":core:test", ":app:testDebugUnitTest", ":app:lintDebug", ":app:lintRelease", ":app:assembleDebug", ":app:assembleDebugAndroidTest")
+# What the job that writes the cache must run, so that the entry holds the libraries and the outputs of every other job. lintRelease reads
+# the libraries of the release app, which the job Release build then finds in the entry. The unit tests run in a job of their own, so the
+# job that writes the cache compiles them and fetches their libraries with the task fetchTestLibraries of each module.
+NEEDED = (":core:testClasses", ":lint-rules:testClasses", ":app:compileDebugUnitTestKotlin", ":core:fetchTestLibraries",
+          ":lint-rules:fetchTestLibraries", ":app:fetchTestLibraries", ":app:lintDebug", ":app:lintRelease", ":app:assembleDebug",
+          ":app:assembleDebugAndroidTest")
+# The tasks of the unit tests, by the module whose libraries they need.
+UNIT_TESTS = {":core:test": "core", ":lint-rules:test": "lint-rules", ":app:testDebugUnitTest": "app"}
 CACHE = "./.github/actions/gradle-cache"
 
 
@@ -54,8 +59,28 @@ class GradleCache(unittest.TestCase):
         self.assertEqual([], others, "A job that uses actions/cache saves at its end")
 
     def test_the_job_that_writes_the_cache_builds_what_the_other_jobs_need(self):
-        steps = str(jobs("check.yml")["build"]["steps"])
-        self.assertEqual([], [task for task in NEEDED if task not in steps])
+        tasks = {word for step in jobs("check.yml")["build"]["steps"] for word in str(step.get("run", "")).split()}
+        self.assertEqual([], [task for task in NEEDED if task not in tasks])
+
+    def test_the_unit_tests_run_in_one_job_that_finds_their_libraries_in_the_cache(self):
+        """The unit tests have a job of their own, so that the job that builds and lints keeps its time when tests are added. That job runs every
+        unit test task, and no other job of the checks runs one. Each module with unit tests has its libraries fetched by the job that writes
+        the cache, and the task that fetches them reads the classpath of the tests and the tools of the coverage report."""
+        def tasks_of(key: str) -> set[str]:
+            return {word for step in jobs("check.yml")[key]["steps"] for word in str(step.get("run", "")).split()}
+        runners = sorted(key for key in jobs("check.yml") if tasks_of(key) & set(UNIT_TESTS))
+        self.assertEqual(["unit-tests"], runners)
+        self.assertEqual("Unit tests", jobs("check.yml")["unit-tests"]["name"])
+        self.assertEqual(set(UNIT_TESTS), tasks_of("unit-tests") & set(UNIT_TESTS))
+        for task, module in UNIT_TESTS.items():
+            self.assertIn(f":{module}:fetchTestLibraries", tasks_of("build"), task)
+        # A module with a test folder has a unit test task in the job.
+        with_tests = sorted(path.parent.parent.name for path in ROOT.glob("*/src/test"))
+        self.assertEqual(sorted(UNIT_TESTS.values()), with_tests)
+        build = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('tasks.register("fetchTestLibraries")', build)
+        for name in ("testRuntimeClasspath", "debugUnitTestRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid"):
+            self.assertIn(f'"{name}"', build)
 
     def test_the_release_app_is_built_once_in_a_job_of_its_own(self):
         """The step that shrinks the release app is the slowest task of the checks, so it has a job of its own. Lint checks the code of the
