@@ -196,6 +196,14 @@ android {
                 "repeated",
                 listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
             )
+            // The checks of the threads take the number of their scenarios and of their runs from
+            // here, and a result of other numbers is no result for them.
+            test.inputs.property(
+                "threadChecks",
+                listOf("LINCHECK_SCENARIOS", "LINCHECK_INVOCATIONS", "LINCHECK_ANDROID").map {
+                    System.getenv(it).orEmpty()
+                }
+            )
             test.systemProperty("robolectric.offline", "true")
             test.systemProperty(
                 "robolectric.dependency.dir",
@@ -293,6 +301,8 @@ dependencies {
     implementation(libs.work.runtime)
     testImplementation(libs.json)
     testImplementation(libs.junit)
+    testImplementation(libs.lincheck)
+    testImplementation(libs.lincheck.agent)
     testImplementation(libs.robolectric)
     robolectricAndroid(libs.robolectric.android)
     testImplementation(platform(libs.compose.bom))
