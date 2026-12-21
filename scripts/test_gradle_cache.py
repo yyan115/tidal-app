@@ -5,9 +5,9 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
-# What the job that writes the cache must build, so that the entry holds the libraries and the outputs of every other job.
-NEEDED = (":core:test", ":app:testDebugUnitTest", ":app:lintDebug", ":app:lintRelease", ":app:assembleDebug", ":app:assembleRelease",
-          ":app:assembleDebugAndroidTest")
+# What the job that writes the cache must build, so that the entry holds the libraries and the outputs of every other job. lintRelease reads
+# the libraries of the release app, which the job Release build then finds in the entry.
+NEEDED = (":core:test", ":app:testDebugUnitTest", ":app:lintDebug", ":app:lintRelease", ":app:assembleDebug", ":app:assembleDebugAndroidTest")
 CACHE = "./.github/actions/gradle-cache"
 
 
@@ -56,6 +56,18 @@ class GradleCache(unittest.TestCase):
     def test_the_job_that_writes_the_cache_builds_what_the_other_jobs_need(self):
         steps = str(jobs("check.yml")["build"]["steps"])
         self.assertEqual([], [task for task in NEEDED if task not in steps])
+
+    def test_the_release_app_is_built_once_in_a_job_of_its_own(self):
+        """The step that shrinks the release app is the slowest task of the checks, so it has a job of its own. Lint checks the code of the
+        release app in the build job, and the analysis of the vital checks, which is a part of those checks, is left out where the app is built."""
+        builders = [key for key, job in jobs("check.yml").items() if ":app:assembleRelease" in str(job.get("steps"))]
+        self.assertEqual(["release-build"], builders)
+        job = jobs("check.yml")["release-build"]
+        self.assertEqual("Release build", job["name"])
+        run = next(step["run"] for step in job["steps"] if ":app:assembleRelease" in str(step.get("run")))
+        self.assertEqual("scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease -x :app:lintVitalRelease", run)
+        self.assertIn(":app:lintRelease", str(jobs("check.yml")["build"]["steps"]))
+        self.assertNotIn("lintVitalRelease", str(jobs("check.yml")["build"]["steps"]))
 
 
 if __name__ == "__main__":
