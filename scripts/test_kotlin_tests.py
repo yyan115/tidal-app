@@ -7,8 +7,8 @@ sys.path.insert(0, str(FOLDER))
 import kotlin_tests  # noqa: E402
 
 ROOT = FOLDER.parent
-TEST_FOLDERS = ["core/src/test", "core/src/brokenInput", "core/src/sourceText", "app/src/test", "app/src/sharedTest", "app/src/androidTest",
-                "lint-rules/src/test"]
+TEST_FOLDERS = ["core/src/test", "core/src/brokenInput", "core/src/sourceText", "core/src/networkFaults", "app/src/test", "app/src/sharedTest",
+                "app/src/androidTest", "lint-rules/src/test"]
 
 
 def read(text: str, path: str = "a/FooTest.kt") -> dict[str, kotlin_tests.Declaration]:

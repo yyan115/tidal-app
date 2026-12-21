@@ -63,6 +63,7 @@ dependencies {
 sourceSets.test {
     kotlin.srcDir("src/brokenInput/kotlin")
     kotlin.srcDir("src/sourceText/kotlin")
+    kotlin.srcDir("src/networkFaults/kotlin")
     // The runner that runs the tests of a pull request many times, with its class for the unit
     // tests.
     kotlin.srcDir("src/repeat/kotlin")
@@ -203,8 +204,11 @@ tasks.register<JavaExec>("pitest") {
             "--targetClasses" to "io.github.yyan115.opentune.core.*",
             "--targetTests" to "io.github.yyan115.opentune.core.*",
             // The generated tests make thousands of cases, and a run for each change would take
-            // hours.
-            "--excludedTestClasses" to "io.github.yyan115.opentune.core.Broken*",
+            // hours. The tests of the package faults try every request under every fault of the
+            // network and wait for time limits, and a run of them for each change took the job
+            // from seven to ten minutes. The checks run them once. A test that is left out here can
+            // only lower the score.
+            "--excludedTestClasses" to "*.core.Broken*,*.core.faults.*",
             // The share of changes that the tests notice, as the whole percent that the report
             // gives. It was 68% when this check was added, 70% after the tests of the requests of
             // the client and 77% after the tests of the limits of the readers. It may only go up,
