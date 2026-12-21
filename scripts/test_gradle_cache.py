@@ -81,6 +81,10 @@ class GradleCache(unittest.TestCase):
         self.assertIn('tasks.register("fetchTestLibraries")', build)
         for name in ("testRuntimeClasspath", "debugUnitTestRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid"):
             self.assertIn(f'"{name}"', build)
+        # A module of the project on a classpath is a file that a build makes. The task takes only the libraries from outside, so it needs no
+        # build before it. Without the filter it failed whenever it ran before the module was built.
+        task = build[build.index('tasks.register("fetchTestLibraries")'):]
+        self.assertEqual(2, task[:task.index("doLast")].count("componentFilter { part -> part is ModuleComponentIdentifier }"))
 
     def test_the_release_app_is_built_once_in_a_job_of_its_own(self):
         """The step that shrinks the release app is the slowest task of the checks, so it has a job of its own. Lint checks the code of the
