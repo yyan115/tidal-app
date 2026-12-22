@@ -5,7 +5,6 @@ import kotlin.random.Random
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
@@ -25,7 +24,7 @@ import org.junit.rules.TemporaryFolder
  */
 class RangedDownloadTest {
     @get:Rule val folder = TemporaryFolder()
-    private val server = MockWebServer()
+    private val server = promptServer()
     private val file = Random(7).nextBytes(400_000)
     private val ranges = mutableListOf<String?>()
 

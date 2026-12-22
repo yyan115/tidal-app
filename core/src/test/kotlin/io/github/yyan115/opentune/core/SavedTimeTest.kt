@@ -2,7 +2,6 @@ package io.github.yyan115.opentune.core
 
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,7 +34,7 @@ class SavedTimeTest {
     }
 
     @Test fun aSavedTrackKeepsTheTimeItWasSaved() {
-        val server = MockWebServer().apply { start() }
+        val server = promptServer().apply { start() }
         try {
             server.enqueue(
                 MockResponse().setBody(

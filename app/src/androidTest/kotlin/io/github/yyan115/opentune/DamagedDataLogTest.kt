@@ -12,7 +12,6 @@ import io.github.yyan115.opentune.playback.BrowseTree
 import io.github.yyan115.opentune.ui.MainViewModel
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.After
@@ -163,7 +162,7 @@ class DamagedDataLogTest {
     // Fixes: Song title in the debug log for a damaged library entry
     @Test fun anAnswerThatIsNoJsonLeavesNoSongTextInTheLog() {
         for (body in listOf("<html>$marker</html>", song().dropLast(3), "[$marker")) {
-            val server = MockWebServer()
+            val server = promptServer()
             server.enqueue(MockResponse().setBody(body))
             server.start()
             try {

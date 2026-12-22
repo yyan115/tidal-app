@@ -19,7 +19,7 @@ class ListenBrainzTest {
     private var token: String? = "secret-token"
 
     @Before fun setUp() {
-        server = MockWebServer()
+        server = promptServer()
         server.start()
         client = ListenBrainzClient(OkHttpClient(), {
             server.url("/").toString().trimEnd('/') + "/"

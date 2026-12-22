@@ -33,7 +33,7 @@ class TidalClientRequestsTest {
     private lateinit var client: TidalClient
 
     @Before fun setUp() {
-        server = MockWebServer()
+        server = promptServer()
         server.start()
         client = TidalClient(
             { ClientIdentity("test-client", "test-secret") },
