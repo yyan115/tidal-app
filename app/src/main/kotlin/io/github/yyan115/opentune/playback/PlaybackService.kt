@@ -224,9 +224,7 @@ class PlaybackService : MediaLibraryService() {
     // The tracks in a row that could not play and were skipped. A queue in which nothing plays, for
     // example after the account signed out, does not run through.
     private var skipped = 0
-    private val queueSaver by lazy {
-        QueueSaver(player, scope) { getSharedPreferences("playback", MODE_PRIVATE) }
-    }
+    private val queueSaver by lazy { QueueSaver(player, scope, SavedQueueFiles(this)) }
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
