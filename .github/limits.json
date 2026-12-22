@@ -172,6 +172,12 @@
   "direction": "down"
  },
  {
+  "name": "Composable functions over the limits of the other code",
+  "file": "scripts/large_composables.tsv",
+  "pattern": "^# functions\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
   "name": "Detekt, test code: lines of a function",
   "file": "config/detekt/tests.yml",
   "pattern": "\\n  LongMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
