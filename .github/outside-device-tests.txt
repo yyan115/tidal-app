@@ -24,6 +24,7 @@ fastlane/ | The stores show the texts and the pictures.
 .github/signing-certificate.sha256 | The release reads it.
 .github/workflows/codeql.yml | A workflow of its own.
 .github/workflows/device-tests-decision.yml | A workflow of its own, which starts no test.
+.github/workflows/library-list.yml | A workflow of its own, which hands the list of the libraries to GitHub.
 .github/workflows/nightly.yml | A workflow of its own. It runs every device test on main and never reads this list.
 .github/workflows/release.yml | A workflow of its own, which calls the checks with all of their jobs.
 
