@@ -123,7 +123,10 @@ jobs:
       # The unit tests run in the job Unit tests. This job compiles them and fetches their libraries, so that the Gradle cache that it saves and
       # the results of the tasks that the build of main saves hold what that job needs.
       - name: Check the format, lint, and build the debug app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+        run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest detektMeasure :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+      # The job Time budgets reads the values from the log and says how far each limit is from the code.
+      - name: Measure the values behind the limits of the size and the tangle
+        run: python3 scripts/limit_slack.py measure detekt build/detekt-measure
       - name: Delete from the Gradle cache what no build reads
         if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
@@ -188,6 +191,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       - name: Run the unit tests and check the floors of the coverage
         run: scripts/gradle_with_retry.sh --no-daemon :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
+      - name: Measure the coverage
+        run: python3 scripts/limit_slack.py measure coverage core/build/reports/kover/report.xml app/build/reports/kover/reportDebug.xml
       - name: Upload the reports of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -360,6 +365,8 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Change the code of the core module in small ways and run its tests on each change
         run: scripts/gradle_with_retry.sh --no-daemon :core:pitest
+      - name: Measure the score
+        run: python3 scripts/limit_slack.py measure mutation core/build/reports/pitest/mutations.xml
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -563,3 +570,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_job_times.py
+      # The step fails nothing. It lists each limit next to the value that this run reached, and the tighter value where one holds.
+      - name: Slack of the limits
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/limit_slack.py report

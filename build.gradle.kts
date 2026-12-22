@@ -113,3 +113,39 @@ tasks.withType<Detekt>().configureEach {
         md.required = false
     }
 }
+
+// The distance of the code from each threshold. detektMeasure reads the same files with thresholds
+// of 1, so every function and class is a finding with its value, and it never fails.
+// scripts/limit_slack.py takes the largest values from the reports in build/detekt-measure. detekt
+// does not tell how many return or throw statements a function has, so these two limits are one
+// lower than those of the checks, and a finding says that the limit is met.
+val detektMeasured = layout.buildDirectory.dir("detekt-measure")
+val detektMeasureConfigs = tasks.register<Copy>("detektMeasureConfigs") {
+    from("config/detekt")
+    into(detektMeasured)
+    filter { line ->
+        line.replace(Regex("""^(\s+\w*[tT]hreshold\w*: )\d+$""")) { "${it.groupValues[1]}1" }
+            .replace(Regex("""^(\s+max: )(\d+)$""")) {
+                "${it.groupValues[1]}${it.groupValues[2].toInt() - 1}"
+            }
+            .replace("maxIssues: 0", "maxIssues: -1\nconsole-reports:\n  active: false")
+    }
+}
+val detektMeasures = listOf(
+    Triple("Main", "main.yml", detektMainSource),
+    Triple("Composables", "composables.yml", detektMainSource),
+    Triple("Tests", "tests.yml", detektTestSource)
+).map { (name, file, sources) ->
+    tasks.register<Detekt>("detektMeasure$name") {
+        dependsOn(detektMeasureConfigs)
+        config.setFrom(detektMeasured.map { it.file(file) })
+        setSource(sources)
+        reports {
+            xml.required = true
+            xml.outputLocation = detektMeasured.map { it.file("$name.xml") }
+            txt.required = true
+            txt.outputLocation = detektMeasured.map { it.file("$name.txt") }
+        }
+    }
+}
+tasks.register("detektMeasure") { dependsOn(detektMeasures) }
