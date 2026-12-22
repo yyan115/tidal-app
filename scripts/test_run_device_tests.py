@@ -280,9 +280,10 @@ exit 0
         _, calls, _ = self.run_script("ok", shards=2, env={"FULL_MATRIX": "1"})
         self.assertEqual(["shardIndex=0", "shardIndex=1"], [re.search(r"shardIndex=\d+", call).group() for call in calls])
         for call in calls:
-            # No filter, no class, no package, no part and no sizes of the lists stand in the way of a test.
+            # No filter, no package, no part and no sizes of the lists stand in the way of a test. The classes are all classes in the order of the seed, which
+            # scripts/test_shuffled_classes.py holds.
             asked = set(re.findall(r"testInstrumentationRunnerArguments\.(\w+)=", call))
-            self.assertEqual({"screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
+            self.assertEqual({"class", "screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
 
     def test_the_size_and_density_of_the_display_are_set_before_the_tests_start(self):
         code, _, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"})
