@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A separate app that stands in for the app of a watch, for a car, for a home screen with the widget, and for an app that takes the sound. It is
-     built by scripts/outside_app.sh.
+     built by scripts/build_standin.sh.
      It targets Android 14, because later targets may not take the sound from the background.
      Its listener is not exported, as the listener of Gadgetbridge is not. Android hides the stand-in from the app, as it hides the app of a
      watch on a phone. Android binds a listener that is not exported all the same. -->
