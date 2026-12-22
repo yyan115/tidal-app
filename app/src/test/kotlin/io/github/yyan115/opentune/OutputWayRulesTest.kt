@@ -1,0 +1,60 @@
+package io.github.yyan115.opentune
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The sound of a song has one way to the device, which goes through the decision about bit-perfect
+ * output. A new output, a new player or a setting of the player library that hands the song to the
+ * phone in another way would go around it. So each of them has its one place in the code, and
+ * BitPerfectWaysAroundTest runs what stands there.
+ */
+class OutputWayRulesTest {
+    private val sources = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+        .associate { it.name to it.readText() }
+
+    private fun places(call: String) = sources.filterValues { call in it }.keys.sorted()
+
+    @Test fun theSourcesAreFound() {
+        assertTrue("Found ${sources.size} files", sources.size > 60)
+    }
+
+    @Test fun nothingTurnsOnOffloadOrTunneling() {
+        // The selection of the tracks holds both settings.
+        val settings = listOf(
+            "AudioOffloadPreferences",
+            "setTunnelingEnabled(",
+            "trackSelectionParameters",
+            "setTrackSelectionParameters(",
+            "TrackSelector",
+            "OFFLOAD_MODE_ENABLED"
+        )
+        assertEquals(
+            "Places that select tracks or turn on offload or tunneling",
+            emptyMap<String, List<String>>(),
+            settings.associateWith(::places).filterValues { it.isNotEmpty() }
+        )
+        // The output passes on what the renderer tells it.
+        assertEquals(listOf("OutputSink.kt"), places("setOffloadMode("))
+        assertEquals(listOf("OutputSink.kt"), places("enableTunnelingV21("))
+    }
+
+    @Test fun everyOutputOfASongIsMadeInOnePlace() {
+        for (call in listOf(
+            "DefaultAudioSink.Builder(",
+            "AudioTrackAudioOutputProvider.Builder("
+        )) {
+            assertEquals(call, listOf("PlayerFactory.kt"), places(call))
+        }
+        for (call in listOf("AudioTrack.Builder(", "AudioTrack(", "MediaPlayer(", "SoundPool")) {
+            assertEquals(call, emptyList<String>(), places(call))
+        }
+        // The player of the music videos has an output of its own.
+        assertEquals(
+            listOf("PlayerFactory.kt", "VideoPlayer.kt"),
+            places("ExoPlayer.Builder(")
+        )
+    }
+}
