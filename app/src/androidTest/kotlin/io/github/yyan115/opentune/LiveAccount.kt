@@ -82,7 +82,7 @@ object LiveAccount {
         val folder =
             requireNotNull(instrumentation.targetContext.getExternalFilesDir("live-screens"))
         folder.mkdirs()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
+        val bitmap = DisplayPicture.asItIs() ?: return
         FileOutputStream(File(folder, "$name.png")).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
