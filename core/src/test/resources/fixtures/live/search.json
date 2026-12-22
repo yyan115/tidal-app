@@ -213,8 +213,8 @@
     "creator": {},
     "description": "Example text 1",
     "duration": 5522,
-    "lastUpdated": "2024-06-12T00:00:00.000+0000",
-    "created": "2016-08-10T00:00:00.000+0000",
+    "lastUpdated": "2020-01-03T00:00:00.000+0000",
+    "created": "2020-01-01T00:00:00.000+0000",
     "type": "EDITORIAL",
     "publicPlaylist": true,
     "url": "https://example.invalid/5",
@@ -231,7 +231,7 @@
       "picture": "00000000-0000-4000-8000-000000000001"
      }
     ],
-    "lastItemAddedAt": "2024-06-12T00:00:00.000+0000"
+    "lastItemAddedAt": "2020-01-03T00:00:00.000+0000"
    },
    {
     "uuid": "2f43fe9e-2b13-4935-ae1b-d2aa461f53d5",
@@ -241,8 +241,8 @@
     "creator": {},
     "description": "Example text 2",
     "duration": 2353,
-    "lastUpdated": "2026-11-24T00:00:00.000+0000",
-    "created": "2020-04-27T00:00:00.000+0000",
+    "lastUpdated": "2020-01-04T00:00:00.000+0000",
+    "created": "2020-01-02T00:00:00.000+0000",
     "type": "EDITORIAL",
     "publicPlaylist": true,
     "url": "https://example.invalid/6",
@@ -259,7 +259,7 @@
       "picture": "00000000-0000-4000-8000-000000000001"
      }
     ],
-    "lastItemAddedAt": "2020-04-27T00:00:00.000+0000"
+    "lastItemAddedAt": "2020-01-02T00:00:00.000+0000"
    }
   ]
  },
