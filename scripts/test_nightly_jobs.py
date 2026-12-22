@@ -56,6 +56,9 @@ class NightlyParts(unittest.TestCase):
     def test_a_run_of_the_monkey_alone_starts_the_build_of_the_release_app_and_the_monkey_and_nothing_else_that_builds_or_tests(self):
         self.assertEqual(["flaky-tests", "monkey", "monkey-build"], sorted(jobs_that_run(only="monkey")))
 
+    def test_a_run_of_the_monkey_with_the_fake_tidal_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
+        self.assertEqual(["device-build", "flaky-tests", "monkey-fake-tidal"], sorted(jobs_that_run(only="monkey with the fake TIDAL")))
+
     def test_a_run_of_the_long_play_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
         self.assertEqual(["device-build", "flaky-tests", "long-play"], sorted(jobs_that_run(only="long play")))
 
@@ -67,13 +70,15 @@ class NightlyParts(unittest.TestCase):
         self.assertEqual("choice", inputs["only"]["type"])
         self.assertEqual("everything", inputs["only"]["default"])
         self.assertEqual("everything", inputs["only"]["options"][0])
-        self.assertEqual(["everything", "monkey", "long play"], inputs["only"]["options"])
+        self.assertEqual(["everything", "monkey", "monkey with the fake TIDAL", "long play"], inputs["only"]["options"])
         self.assertEqual("45", inputs["long_play_minutes"]["default"])
 
     def test_the_seed_of_the_run_is_the_seed_of_the_touches_unless_the_run_is_given_one(self):
-        step = emulator_step(nightly()["jobs"]["monkey"])
-        self.assertEqual("${{ inputs.seed || github.run_id }}", step["env"]["SEED"])
-        self.assertIn('"$SEED" "$EVENTS"', step["with"]["script"])
+        for name in ("monkey", "monkey-fake-tidal"):
+            step = emulator_step(nightly()["jobs"][name])
+            self.assertEqual("${{ inputs.seed || github.run_id }}", step["env"]["SEED"], name)
+            self.assertEqual("${{ inputs.monkey_events || '30000' }}", step["env"]["EVENTS"], name)
+            self.assertIn('"$SEED" "$EVENTS"', step["with"]["script"], name)
         self.assertIn("Monkey", nightly()[True]["workflow_dispatch"]["inputs"]["seed"]["description"])
         self.assertIn("monkey_events", nightly()[True]["workflow_dispatch"]["inputs"])
 
@@ -149,6 +154,56 @@ class MonkeyJobs(unittest.TestCase):
         _, monkey = self.jobs()
         self.assertEqual("read", monkey["permissions"]["actions"])
         self.assertIn("--name monkey-app", str(monkey["steps"]))
+
+
+class MonkeyWithFakeTidalJobs(unittest.TestCase):
+    """The second Monkey runs on the debug app with the test that holds the fake TIDAL, on the Android versions of the first one."""
+
+    def job(self):
+        return nightly()["jobs"]["monkey-fake-tidal"]
+
+    def test_the_run_has_the_name_and_the_android_versions_that_the_night_shows(self):
+        self.assertEqual("Random touches with the fake TIDAL, Android ${{ matrix.api }}", self.job()["name"])
+        self.assertEqual(nightly()["jobs"]["monkey"]["strategy"], self.job()["strategy"])
+
+    def test_the_monkey_touches_the_debug_app_of_the_build_of_the_night_beside_its_test_app(self):
+        step = emulator_step(self.job())
+        gradle = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        suffix = re.search(r'debug \{\s+applicationIdSuffix = "([^"]+)"', gradle).group(1)
+        self.assertIn(f"scripts/monkey_run.sh app/build/outputs/apk/debug/app-debug.apk {PACKAGE}{suffix} ", step["with"]["script"])
+        self.assertEqual("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk", step["env"]["MONKEY_TEST_APK"])
+        self.assertEqual("device-build", self.job()["needs"])
+        steps = str(self.job()["steps"])
+        self.assertIn("scripts/build_cache_handoff.py", steps)
+        self.assertIn(":app:assembleDebug :app:assembleDebugAndroidTest", steps)
+        self.assertNotIn("MONKEY_TEST_APK", str(nightly()["jobs"]["monkey"]))
+
+    def test_the_run_names_the_pages_that_it_has_to_reach(self):
+        self.assertGreaterEqual(int(emulator_step(self.job())["env"]["MONKEY_PAGES"]), 20)
+
+    def test_the_emulator_is_switched_to_root_before_its_log_is_read(self):
+        script = emulator_step(self.job())["with"]["script"]
+        self.assertLess(script.index("adb root"), script.index("adb wait-for-device"))
+        self.assertLess(script.index("adb wait-for-device"), script.index("adb logcat"))
+
+    def test_the_run_has_the_limits_of_the_first_one_and_more_time_for_its_start(self):
+        def limit(job: dict) -> int:
+            return int(re.search(r'scripts/limit\.sh (\d+) "The random touches"', emulator_step(job)["with"]["script"]).group(1))
+        self.assertEqual(limit(nightly()["jobs"]["monkey"]) + 300, limit(self.job()))
+        self.assertLess(limit(self.job()), emulator_step(self.job())["timeout-minutes"] * 60)
+
+    def test_the_result_goes_into_the_record_of_the_night_and_the_logs_are_kept(self):
+        steps = self.job()["steps"]
+        record = next(step for step in steps if "record_tests.py" in step.get("run", ""))
+        self.assertEqual("always()", record["if"])
+        self.assertEqual(self.job()["name"], record["env"]["JOB"])
+        self.assertIn("monkey-results", record["run"])
+        keep = next(step for step in steps if step.get("with", {}).get("name") == "test-record-monkey-fake-tidal-${{ matrix.api }}")
+        self.assertEqual(90, keep["with"]["retention-days"])
+        upload = next(step for step in steps if step.get("with", {}).get("name") == "monkey-fake-tidal-${{ matrix.api }}-results")
+        self.assertEqual("always()", upload["if"])
+        self.assertIn("logcat/", upload["with"]["path"])
+        self.assertIn("monkey-fake-tidal", nightly()["jobs"]["flaky-tests"]["needs"])
 
 
 class LongPlayJob(unittest.TestCase):

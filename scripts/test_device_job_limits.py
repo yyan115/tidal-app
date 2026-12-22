@@ -118,7 +118,8 @@ class DeviceJobRules(unittest.TestCase):
 
     def test_the_device_jobs_of_the_checks_and_of_the_nightly_run_are_all_covered(self):
         found = sorted(f"{name}:{key}" for name, key, _, _ in device_steps())
-        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey"], found)
+        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey",
+                          "nightly.yml:monkey-fake-tidal"], found)
         for name in ("check.yml", "nightly.yml"):
             self.assertNotIn("reactivecircus/android-emulator-runner", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
