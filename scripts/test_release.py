@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import stat
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -136,8 +137,14 @@ def good_record(sha256=APK_SHA256, version=VERSION):
     }
 
 
+COMMIT = "ab12" * 10
+NIGHTLY_LINE = "The nightly run is green."
+TIDAL_LINE = "The check of the TIDAL service passed."
+
+
 class CheckedTest(unittest.TestCase):
-    """The command "checked" reads the record that check_release_file.py wrote. No test uses the network: gh is a stand-in."""
+    """The first step of the command "checked" reads the record that check_release_file.py wrote. No test uses the network: gh is a stand-in, and the
+    steps that follow have tests of their own below."""
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -146,6 +153,11 @@ class CheckedTest(unittest.TestCase):
         self.records.mkdir()
         self.apk = self.root / APK_NAME
         self.apk.write_bytes(APK_CONTENT)
+        self.steps = {"release_commit": COMMIT, "nightly": NIGHTLY_LINE, "tidal": TIDAL_LINE}
+        for name, answer in self.steps.items():
+            patcher = mock.patch.object(release, name, return_value=answer)
+            self.steps[name] = patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.directory.cleanup()
@@ -164,11 +176,12 @@ class CheckedTest(unittest.TestCase):
         self.write_record(good_record())
         code, out, err = self.run_command("--file", str(self.apk))
         self.assertEqual((0, ""), (code, err))
-        self.assertEqual(f"{VERSION} is checked: SHA-256 {APK_SHA256[:12]}, checked on 2026-12-20T04:49:10Z on Pixel 7, Android 14 (API 34).\n", out)
+        self.assertEqual([f"{VERSION} is checked: SHA-256 {APK_SHA256[:12]}, checked on 2026-12-20T04:49:10Z on Pixel 7, Android 14 (API 34).",
+                          NIGHTLY_LINE, TIDAL_LINE, f"{VERSION} may be published."], out.splitlines())
 
     def test_a_file_without_a_record_is_not_checked_and_the_message_names_the_command(self):
         code, out, err = self.run_command("--file", str(self.apk))
-        self.assertEqual((1, ""), (code, out))
+        self.assertEqual((1, NIGHTLY_LINE + "\n"), (code, out))
         self.assertIn(APK_SHA256[:12], err)
         self.assertIn("scripts/check_release_file.py", err)
         self.assertIn(str(self.apk), err)
@@ -224,6 +237,41 @@ class CheckedTest(unittest.TestCase):
     def test_a_version_that_is_malformed_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(1, release.main(["checked", "v1.0", "--records", str(self.records)]))
+
+    def test_the_nightly_run_of_the_commit_of_the_release_is_asked_for(self):
+        self.write_record(good_record())
+        self.run_command("--file", str(self.apk))
+        self.steps["release_commit"].assert_called_once_with(VERSION)
+        self.steps["nightly"].assert_called_once_with(COMMIT)
+        self.run_command("--file", str(self.apk), "--commit", "cd34" * 10)
+        self.steps["release_commit"].assert_called_once_with(VERSION)
+        self.steps["nightly"].assert_called_with("cd34" * 10)
+
+    def test_a_release_without_a_green_nightly_run_may_not_be_published(self):
+        self.write_record(good_record())
+        for refusal, expected in ((release.NotPassed("The nightly run is red."), 1), (release.Unreadable("GitHub gives no answer."), 2)):
+            self.steps["nightly"].side_effect = refusal
+            code, out, err = self.run_command("--file", str(self.apk))
+            self.assertEqual(expected, code)
+            self.assertIn(str(refusal), err)
+            self.assertNotIn("may be published", out)
+        self.steps["tidal"].assert_not_called()
+
+    def test_a_release_whose_check_of_the_service_fails_may_not_be_published(self):
+        self.write_record(good_record())
+        self.steps["tidal"].side_effect = release.NotPassed("The check of the TIDAL service did not pass.")
+        code, out, err = self.run_command("--file", str(self.apk))
+        self.assertEqual(1, code)
+        self.assertIn("did not pass", err)
+        self.assertNotIn("may be published", out)
+
+    def test_every_refusal_of_the_file_and_of_the_nightly_run_is_shown_at_once_and_the_service_is_not_asked(self):
+        self.steps["nightly"].side_effect = release.NotPassed("The nightly run is red.")
+        code, out, err = self.run_command("--file", str(self.apk))
+        self.assertEqual((1, ""), (code, out))
+        self.assertIn("no record of a device check", err)
+        self.assertIn("The nightly run is red.", err)
+        self.steps["tidal"].assert_not_called()
 
     def test_the_command_writes_nothing(self):
         self.write_record(good_record())
@@ -306,6 +354,220 @@ class CheckedTest(unittest.TestCase):
         source = pathlib.Path(check_release_file.__file__).read_text(encoding="utf-8")
         used = re.findall(r"with step\(passed, (CHECK_\w+)\)", source)
         self.assertEqual([getattr(check_release_file, name) for name in used], list(check_release_file.CHECKS))
+
+
+# Stands in for the GitHub CLI. It answers "gh api ADDRESS" from the file GH_ANSWERS and any other command with GH_TEXT.
+API_STAND_IN = """#!{python}
+import json, os, sys
+with open(os.environ["GH_LOG"], "a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1] != "api":
+    print(os.environ["GH_TEXT"])
+    sys.exit()
+answers = json.load(open(os.environ["GH_ANSWERS"]))
+if sys.argv[2] not in answers:
+    sys.exit("gh: Not Found (HTTP 404)")
+print(answers[sys.argv[2]])
+sys.exit(int(os.environ.get("GH_EXIT", 0)))
+"""
+
+
+class NightlyTest(unittest.TestCase):
+    """The newest nightly run of the commit that has finished decides, and every job of it must have passed. gh is a stand-in."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = pathlib.Path(directory.name)
+        gh = self.root / "gh"
+        gh.write_text(API_STAND_IN.format(python=sys.executable))
+        gh.chmod(0o755)
+        self.answers = {}
+        self.log = self.root / "gh.log"
+        self.log.touch()
+        patcher = mock.patch.dict(os.environ, {"PATH": str(self.root), "GH_LOG": str(self.log), "GH_ANSWERS": str(self.root / "answers.json"), "GH_TEXT": COMMIT})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def answer(self, address, value):
+        self.answers[f"repos/{release.REPOSITORY}/{address}"] = value if isinstance(value, str) else json.dumps(value)
+
+    def runs(self, *runs):
+        """The runs of the commit. Each is a number with a conclusion, or None for a run that has not finished, and the jobs with their conclusions."""
+        entries = []
+        for number, conclusion, jobs in runs:
+            entries.append({"id": number * 100, "run_number": number, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion,
+                            "head_sha": COMMIT, "run_attempt": 1, "html_url": f"https://github.test/runs/{number}"})
+            listed = [{"name": name, "conclusion": result} for name, result in jobs.items()]
+            for page in range(max(1, -(-len(listed) // 100))):
+                self.answer(f"actions/runs/{number * 100}/jobs?per_page=100&page={page + 1}", {"total_count": len(listed), "jobs": listed[page * 100:page * 100 + 100]})
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": len(entries), "workflow_runs": entries})
+        return entries
+
+    def run_command(self, commit=COMMIT):
+        (self.root / "answers.json").write_text(json.dumps(self.answers))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = release.main(["nightly", commit])
+        return code, out.getvalue(), err.getvalue()
+
+    def assert_refused(self, *reasons, code=1):
+        found, out, err = self.run_command()
+        self.assertEqual((code, ""), (found, out))
+        for reason in reasons:
+            self.assertIn(reason, err)
+        self.assertEqual(1, len(err.splitlines()), "GitHub shows the first line of a message on the page of the run")
+        return err
+
+    def test_a_run_whose_jobs_all_passed_is_green(self):
+        self.runs((7, "success", {"Android 29, phone": "success", "Damaged answers and files": "success"}))
+        self.assertEqual((0, "The nightly run 7 of ab12ab12 is green: 2 jobs passed, https://github.test/runs/7.\n", ""), self.run_command())
+
+    def test_a_commit_without_a_run_is_refused_and_the_message_tells_how_to_start_one(self):
+        self.runs()
+        self.assert_refused("ab12ab12 has no nightly run", f"gh workflow run nightly.yml --repo {release.REPOSITORY} --ref main", "main must be at ab12ab12")
+
+    def test_a_run_that_has_not_finished_is_no_green_run(self):
+        self.runs((7, None, {}))
+        self.assertNotIn("gh workflow run", self.assert_refused("The nightly run 7 of ab12ab12 has not finished", "https://github.test/runs/7"))
+
+    def test_a_red_run_is_refused_with_the_jobs_that_failed(self):
+        self.runs((7, "failure", {"Android 29, phone": "failure", "Android 30, phone": "timed_out", "Android 31, phone": "success"}))
+        err = self.assert_refused("run 7 of ab12ab12 is not green", "Android 29, phone (failure); Android 30, phone (timed_out)", "Find the cause first", "gh workflow run")
+        self.assertNotIn("Android 31", err)
+
+    def test_the_newest_run_that_has_finished_decides(self):
+        green, red = {"Android 29, phone": "success"}, {"Android 29, phone": "failure"}
+        # GitHub gives the newest run first, and the order must not matter.
+        self.runs((9, "failure", red), (8, "success", green))
+        self.assert_refused("run 9 of ab12ab12 is not green")
+        self.runs((8, "failure", red), (9, "success", green))
+        self.assertEqual(0, self.run_command()[0])
+        self.runs((10, None, {}), (9, "success", green), (8, "failure", red))
+        code, out, _ = self.run_command()
+        self.assertEqual(0, code)
+        self.assertIn("run 9 of ab12ab12 is green", out)
+        self.assertIn("The newer run 10 has not finished.", out)
+
+    def test_a_job_that_did_not_run_has_not_passed(self):
+        # A run of only the download queues ends as a success and skips the device tests.
+        for conclusion, job in (("success", "skipped"), ("cancelled", "cancelled")):
+            self.runs((7, conclusion, {"Android": job, "Download queue of 10,000 songs, Android 29": "success"}))
+            self.assert_refused(f"Android ({job})", "ran all of its jobs to their end")
+
+    def test_a_job_that_failed_makes_the_run_red_whatever_the_run_says(self):
+        self.runs((7, "success", {"Android 29, phone": "success", "Allowed to fail": "failure"}))
+        self.assert_refused("Allowed to fail (failure)")
+
+    def test_a_run_that_is_red_is_refused_when_no_job_names_a_failure(self):
+        self.runs((7, "failure", {"Android 29, phone": "success"}))
+        self.assert_refused("run 7 of ab12ab12 is not green")
+
+    def test_a_run_without_a_job_is_refused(self):
+        for conclusion in ("startup_failure", "success"):
+            self.runs((7, conclusion, {}))
+            self.assert_refused("Jobs that did not pass: none is listed")
+
+    def test_every_page_of_the_jobs_is_read(self):
+        jobs = {f"Job {number:03}": "success" for number in range(230)}
+        self.runs((7, "success", jobs))
+        self.assertIn("230 jobs passed", self.run_command()[1])
+        self.runs((7, "failure", dict(jobs, **{"Job 229": "failure"})))
+        self.assert_refused("Job 229 (failure)")
+
+    def test_a_long_list_of_jobs_is_cut(self):
+        self.runs((7, "failure", {f"Job {number:03}": "failure" for number in range(31)}))
+        self.assertNotIn("Job 010", self.assert_refused("Job 009 (failure); and 21 more"))
+
+    def test_a_run_of_another_commit_does_not_count(self):
+        entries = self.runs((7, "success", {"Android 29, phone": "success"}))
+        entries[0]["head_sha"] = "cd34" * 10
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": 1, "workflow_runs": entries})
+        self.assert_refused("has no nightly run")
+
+    def test_a_second_attempt_is_named(self):
+        entries = self.runs((7, "success", {"Android 29, phone": "success"}))
+        entries[0]["run_attempt"] = 2
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": 1, "workflow_runs": entries})
+        self.assertIn("1 jobs passed in attempt 2", self.run_command()[1])
+
+    def test_a_state_that_is_not_known_is_never_green(self):
+        address = f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1"
+        self.assert_refused("Not Found", code=2)
+        for answer in ("", "no JSON", "[]", {"message": "Bad credentials"}, {"total_count": 1, "workflow_runs": None}, {"total_count": 1, "workflow_runs": [None]},
+                       {"total_count": 3, "workflow_runs": []}):
+            with self.subTest(answer):
+                self.answer(address, answer)
+                self.assert_refused("GitHub", code=2)
+
+    def test_an_answer_of_a_call_that_failed_does_not_count(self):
+        self.runs((7, "success", {"Android 29, phone": "success"}))
+        with mock.patch.dict(os.environ, {"GH_EXIT": "1"}):
+            self.assert_refused("GitHub gives no usable answer", code=2)
+
+    def test_without_gh_the_state_is_not_known(self):
+        (self.root / "gh").unlink()
+        self.assert_refused("gh is not installed", code=2)
+
+    def test_a_short_commit_is_refused_because_github_finds_no_run_for_it(self):
+        code, _, err = self.run_command("ab12ab12")
+        self.assertEqual(1, code)
+        self.assertIn("40 digits", err)
+        self.assertEqual("", self.log.read_text())
+
+    def test_the_commit_of_a_release_is_read_from_the_release_which_may_be_a_draft(self):
+        self.assertEqual(COMMIT, release.release_commit(VERSION))
+        self.assertEqual(f"release view v{VERSION} --repo {release.REPOSITORY} --json targetCommitish --jq .targetCommitish\n", self.log.read_text())
+        for text in ("main", "", "release not found"):
+            with mock.patch.dict(os.environ, {"GH_TEXT": text}), self.assertRaisesRegex(release.Unreadable, "--commit"):
+                release.release_commit(VERSION)
+
+
+class TidalTest(unittest.TestCase):
+    """The command "tidal" runs the check of the service as a program of its own. A stand-in takes its place, so no test asks TIDAL."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.script = pathlib.Path(directory.name) / "tidal_service_check.py"
+        patcher = mock.patch.object(release, "TIDAL_SCRIPT", self.script)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_command(self, exit_code, report):
+        self.script.write_text(f"import sys\nprint({report!r})\nprint(sys.argv[1:])\nsys.exit({exit_code})\n")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = release.main(["tidal"])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_a_check_that_passes(self):
+        code, out, err = self.run_command(0, "Result: PASS\nChecks: 49 in total, 49 passed, 0 failed, 0 skipped")
+        self.assertEqual((0, "The check of the TIDAL service passed: 49 in total, 49 passed, 0 failed, 0 skipped.\n", ""), (code, out, err))
+
+    def test_a_check_that_fails_could_not_run_or_needs_a_new_sign_in_is_a_refusal_with_its_report(self):
+        for exit_code in (1, 2, 3, 4):
+            code, out, err = self.run_command(exit_code, "FAIL  search")
+            self.assertEqual((1, ""), (code, out))
+            self.assertIn(f"did not pass (exit code {exit_code})", err)
+            self.assertIn("FAIL  search", err)
+            self.assertIn("release.py tidal", err)
+
+    def test_an_account_without_a_subscription_is_no_pass(self):
+        # Without the option the check leaves the playback out and passes.
+        self.assertIn("['run', '--require-subscription']", self.run_command(1, "")[2])
+
+    def test_a_check_that_does_not_end_is_a_refusal(self):
+        self.script.write_text("import time\ntime.sleep(60)\n")
+        err = io.StringIO()
+        with mock.patch.object(release, "TIDAL_SECONDS", 0.2), contextlib.redirect_stderr(err):
+            self.assertEqual(1, release.main(["tidal"]))
+        self.assertIn("did not end", err.getvalue())
+
+    def test_the_script_of_the_check_has_the_command_and_the_option(self):
+        source = (pathlib.Path(release.__file__).parent / "tidal_service_check.py").read_text(encoding="utf-8")
+        self.assertIn('commands.add_parser("run"', source)
+        self.assertIn('run.add_argument("--require-subscription"', source)
 
 
 if __name__ == "__main__":
