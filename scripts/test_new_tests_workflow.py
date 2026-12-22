@@ -98,9 +98,8 @@ class NewTestsWorkflow(unittest.TestCase):
         self.assertIn("scripts/changed_tests.py", step["run"])
         self.assertIn('"$GITHUB_SHA"', step["run"])
 
-    def test_the_job_of_the_ruleset_is_not_yet_a_required_check(self):
-        # The check becomes required in the change that adds it to the list, so the workflow does not change the list of required checks.
-        self.assertNotIn("New tests", REQUIRED.read_text(encoding="utf-8"))
+    def test_the_job_that_the_ruleset_waits_for_is_a_required_check(self):
+        self.assertIn("New tests, many runs", REQUIRED.read_text(encoding="utf-8").splitlines())
 
 
 if __name__ == "__main__":

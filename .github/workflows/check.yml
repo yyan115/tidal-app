@@ -126,6 +126,16 @@ jobs:
           python3 scripts/check_limits.py "$BASE_SHA" "$MERGED_SHA"
           git show "$BASE_SHA:scripts/check_limits.py" > "$RUNNER_TEMP/check_limits.py"
           GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_limits.py" "$BASE_SHA" "$MERGED_SHA"
+      # The ruleset on GitHub is changed by hand after a merge that adds a required check. This step fails in every other pull request until that is done,
+      # so that nothing is merged past the new check. The rules of a public repository can be read with every token.
+      - name: Check that the ruleset requires every listed check
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.repository.fork
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          python3 scripts/check_ruleset.py "$BASE_SHA"
 
   build:
     name: Build and lint
