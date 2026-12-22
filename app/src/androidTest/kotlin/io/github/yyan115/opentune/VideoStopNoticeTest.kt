@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.os.Build
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,7 +14,6 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.ui.MainViewModel
-import io.github.yyan115.opentune.ui.VideoStateKey
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -103,8 +101,7 @@ class VideoStopNoticeTest {
         tidal.video = server.serve(SongFiles.wav(16, 44_100, 44_100 * 4) { it })
         open(bitPerfect = true)
         compose.waitUntil(40_000) {
-            shown("Bit-perfect output unavailable") ||
-                video().any { (it.config.getOrNull(VideoStateKey)?.position ?: 0) > 500 }
+            shown("Bit-perfect output unavailable") || outputs.isNotEmpty()
         }
         val log = app.debugLog.entries().filter { it.at >= since }.map { it.text }
         assertTrue(

@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,6 +38,43 @@ class DeviceTestRulesTest {
             "These tests add to the library without the LibraryCleanup rule",
             emptyList<String>(),
             leaving
+        )
+    }
+
+    /**
+     * A wait that takes the position or the play state of the screen as the sign of a song that is
+     * heard. A wait that names the outputs beside it is none.
+     */
+    private fun asksTheScreen(wait: String) = "outputs" !in wait &&
+        Regex("""position|(?<!!)model\.state\.value\.playback\.playing""").containsMatchIn(wait)
+
+    private fun waits(test: String) =
+        Regex("""waitUntil\(\w*\)\{[^}]*""").findAll(SourceText.squeeze(test)).map { it.value }
+
+    @Test fun aWaitForTheScreenIsToldFromOneForTheOutputs() {
+        fun asks(condition: String) = waits("compose.waitUntil(5_000) { $condition }")
+            .single().let(::asksTheScreen)
+        assertTrue(asks("model.position.value > 200"))
+        assertTrue(asks("shown(notice) || model.state.value.playback.playing"))
+        assertFalse(asks("model.state.value.playback.playing && outputs.playedMs() > 200"))
+        assertFalse("A wait for the pause", asks("!model.state.value.playback.playing"))
+    }
+
+    /**
+     * The player counts as playing while the library tries an output that was refused again, and
+     * the screen moves its position on by the clock. A test that took this for a song took a
+     * notice that was still to come for a song that went around the bit-perfect connection, and it
+     * would take a song that has no output for one that plays.
+     */
+    @Test fun aTestOfBitPerfectOutputAsksTheOutputsWhetherASongIsHeard() {
+        val dac = Regex("""\bMixerPort\b|MadeUpDac\(|"usbDac"|class BitPerfect""")
+        val bitPerfect = tests.filter { dac.containsMatchIn(it.readText()) }
+        assertTrue("Only ${bitPerfect.size} tests found", bitPerfect.size >= 9)
+        val asking = bitPerfect.filter { waits(it.readText()).any(::asksTheScreen) }
+        assertEquals(
+            "These tests take the screen for the output, see AndroidOutputs",
+            emptyList<String>(),
+            asking.map { it.name }
         )
     }
 }

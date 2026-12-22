@@ -81,8 +81,11 @@ class BitPerfectReducedTest {
         }
     }
 
-    @get:Rule(order = -4)
+    @get:Rule(order = -5)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -4)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -3)
     val cleanup = LibraryCleanup()
@@ -97,6 +100,7 @@ class BitPerfectReducedTest {
         startedAt = System.currentTimeMillis()
         OutputPolicy.state.block("test")
         compose.runOnIdle {
+            app.outputStopped.value = null
             model.settings {
                 it.copy(
                     offline = true,
@@ -139,10 +143,21 @@ class BitPerfectReducedTest {
     private fun shown(text: String) =
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
+    /**
+     * Waits for the notice that names no bit-perfect output. An output that opens ends the wait as
+     * well: the reduced song is then heard.
+     */
+    private fun stopsWithTheNotice() {
+        compose.waitUntil(25_000) {
+            shown("Bit-perfect output unavailable") || outputs.opened > 0
+        }
+        outputs.assertNone(lines())
+    }
+
     // Fixes: 24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
     @Test fun theSongPausesAndTheMessageNamesItsFormat() {
         compose.runOnIdle { model.play(listOf(song("usb-dac-24-48.flac"))) }
-        compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
+        stopsWithTheNotice()
         assertTrue(
             "The message names the format of the song",
             shown("This phone does not support 24-bit 48 kHz.")
@@ -153,11 +168,6 @@ class BitPerfectReducedTest {
             model.state.value.playback.error
         )
         assertEquals("No format was asked of the DAC for the reduced song", 0, dac.asked.size)
-        assertEquals(
-            "Nothing was sent to the mixer: ${lines()}",
-            0,
-            lines().count { it.startsWith("output opened in ") }
-        )
         assertEquals(
             "One line says why: ${lines()}",
             1,
@@ -176,6 +186,7 @@ class BitPerfectReducedTest {
         ).performClick()
         compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
+        outputs.assertNone(lines())
     }
 
     // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
@@ -199,6 +210,7 @@ class BitPerfectReducedTest {
             assertFalse("The song is paused", model.state.value.playback.playing)
             compose.runOnIdle { app.outputStopped.value = null }
         }
+        outputs.assertNone(lines())
         assertEquals("No format was asked of the DAC", emptyList<DacFormat>(), dac.asked)
         assertEquals(
             "The log names the bits of each: ${lines()}",
@@ -210,14 +222,14 @@ class BitPerfectReducedTest {
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
         compose.runOnIdle { model.play(listOf(song("usb-dac-24-48.flac"))) }
-        compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
+        stopsWithTheNotice()
         compose.runOnIdle {
             app.outputStopped.value = null
             model.settings { it.copy(bitPerfect = false) }
         }
         compose.runOnIdle { model.togglePlay() }
         compose.waitUntil(20_000) {
-            model.state.value.playback.playing && model.position.value > 200
+            model.state.value.playback.playing && outputs.playedMs() > 200
         }
     }
 }
