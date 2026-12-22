@@ -284,6 +284,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	const
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	time	delay(1_000)	2	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setBufferDurationsMs(40_000)	1	exempt	config
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setTargetBufferBytes(64 * 1024 * 1024)	1	exempt	config
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PublishedQueue.kt	const	MAX_SONGS = 500	1	tested	PublishedQueueTest#aQueueUpToTheLimitIsShownAndALongerOneIsNot
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	2	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ResolvingSource.kt	const	LOAD_RETRIES = 8	1	exempt	service

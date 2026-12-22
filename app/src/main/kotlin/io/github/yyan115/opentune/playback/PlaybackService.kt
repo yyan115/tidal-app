@@ -35,6 +35,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -68,6 +69,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Custom commands that the app sends to the playback service. */
+@UnstableApi
 object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
@@ -89,6 +91,11 @@ object PlaybackCommands {
     const val ARG_END_OF_TRACK = "endOfTrack"
     const val EXTRA_ENDS_AT = "sleepEndsAt"
     const val EXTRA_AT_TRACK_END = "sleepAtTrackEnd"
+
+    /** The session commands that every controller gets. */
+    val ofEveryController: SessionCommands =
+        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+            .add(SleepTimer).add(Reshuffle).add(Restore).build()
 }
 
 @UnstableApi
@@ -100,6 +107,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var resumption: QueueResumption
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
+    private lateinit var publishedQueue: PublishedQueue
     private var equalizer: Equalizer? = null
     private var equalizerSession = C.AUDIO_SESSION_ID_UNSET
     private var sleepJob: Job? = null
@@ -274,6 +282,8 @@ class PlaybackService : MediaLibraryService() {
             rendererBuilt = { audioRenderer = it }
         )
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
+        publishedQueue = PublishedQueue(player, PlaybackCommands.ofEveryController)
+        player.addListener(publishedQueue)
         player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addListener(AutoplayListener(app, player, scope))
@@ -469,14 +479,13 @@ class PlaybackService : MediaLibraryService() {
                         Category.CTRL,
                         "controller connected: ${who(session, controller)}"
                     )
-                    val commands =
-                        MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-                            .buildUpon().add(
-                                PlaybackCommands.SleepTimer
-                            ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(
                         session
-                    ).setAvailableSessionCommands(commands).build()
+                    ).setAvailableSessionCommands(
+                        PlaybackCommands.ofEveryController
+                    ).setAvailablePlayerCommands(
+                        publishedQueue.commandsOf(session, controller)
+                    ).build()
                 }
 
                 override fun onDisconnected(
@@ -740,7 +749,10 @@ class PlaybackService : MediaLibraryService() {
                         expanded.toMutableList()
                     }
             }
-        ).setSessionActivity(activity).build().also { openSession = it }
+        ).setSessionActivity(activity).build().also {
+            openSession = it
+            publishedQueue.session = it
+        }
     }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
