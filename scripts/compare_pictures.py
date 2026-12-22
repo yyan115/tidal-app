@@ -4,10 +4,10 @@
 Usage: compare_pictures.py BASE_FOLDER HEAD_FOLDER [--changed FOLDER]
 
 Both folders hold the pictures that the picture tests of a commit drew, in one folder for each screen. A picture differs when its file is not
-the same, which the drawing of the same screen on the same machine always gives, and a picture that only one of the folders holds is added or
-removed. The list goes to the summary of the job, as Markdown. A difference never fails the run: whether it is wanted is for the reviewer to
-say. With --changed, the base copy and the head copy of every changed picture are put into FOLDER/base and FOLDER/head, so that the artifact
-holds the two sides next to each other, and not all pictures twice.
+the same. The picture tests draw every picture from data that they give to the screen, so the same code always gives the same file. A picture
+that only one of the folders holds is added or removed. The list goes to the summary of the job, as Markdown. A difference never fails the
+run: whether it is wanted is for the reviewer to say. With --changed, the base copy and the head copy of every changed picture are put into
+FOLDER/base and FOLDER/head, so that the artifact holds the two sides next to each other, and not all pictures twice.
 Exit code 0 always, except 2 for a call that is wrong.
 """
 import argparse
@@ -18,13 +18,9 @@ import sys
 
 LIST_LIMIT = 40
 
-# Pictures of screens that show the time or the data of the machine, such as the log of the device, which differ between two drawings of the same
-# code. They are drawn and held to the rules, and they are left out of the comparison.
-UNSTABLE = ("DebugLogPage/of-this-device--",)
-
 
 def pictures(folder: pathlib.Path) -> dict[str, pathlib.Path]:
-    return {name: path for path in sorted(folder.rglob("*.png")) if not (name := str(path.relative_to(folder))).startswith(UNSTABLE)}
+    return {str(path.relative_to(folder)): path for path in sorted(folder.rglob("*.png"))}
 
 
 def digest(path: pathlib.Path) -> str:

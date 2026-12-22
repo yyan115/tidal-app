@@ -1,6 +1,5 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +22,6 @@ import io.github.yyan115.opentune.ui.AiGate
 import io.github.yyan115.opentune.ui.AppDialog
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.AppearancePage
-import io.github.yyan115.opentune.ui.AvoidRepeatsPage
 import io.github.yyan115.opentune.ui.ChangesAudio
 import io.github.yyan115.opentune.ui.CreditsSheet
 import io.github.yyan115.opentune.ui.CreditsUi
@@ -40,7 +38,6 @@ import io.github.yyan115.opentune.ui.LibraryScreen
 import io.github.yyan115.opentune.ui.LicenceDocumentContent
 import io.github.yyan115.opentune.ui.LicenceDocuments
 import io.github.yyan115.opentune.ui.LicencesContent
-import io.github.yyan115.opentune.ui.ListenScreen
 import io.github.yyan115.opentune.ui.LocalAiGate
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.MoveToFolderDialog
@@ -64,7 +61,6 @@ import io.github.yyan115.opentune.ui.SettingsScreen
 import io.github.yyan115.opentune.ui.SetupScreen
 import io.github.yyan115.opentune.ui.SleepTimerSheet
 import io.github.yyan115.opentune.ui.SourceDetailsSheet
-import io.github.yyan115.opentune.ui.StatisticsPage
 import io.github.yyan115.opentune.ui.TurnOffBitPerfectDialog
 import io.github.yyan115.opentune.ui.TurnOnBitPerfectDialog
 import io.github.yyan115.opentune.ui.WelcomeScreen
@@ -283,15 +279,7 @@ object ScreenCatalog {
                 content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }
             )
         )
-        addAll(
-            state(
-                "signed out and empty" to AppState(),
-                "signed in" to signed,
-                "offline" to signed.copy(settings = Settings(welcomeDone = true, offline = true)),
-                screen = "ListenScreen",
-                content = { vm, s -> ListenScreen(s, vm, {}, {}, {}, {}, {}, {}) }
-            )
-        )
+        addAll(LoadedScreens.cases(signed))
         addAll(
             state(
                 "signed out" to AppState(),
@@ -347,21 +335,10 @@ object ScreenCatalog {
         )) {
             add(ScreenCase("CreditsSheet", name) { CreditsSheet(ui, {}, {}) })
         }
-        for ((name, track) in listOf(
-            "streamed" to Fixtures.track(1),
-            "downloaded" to Fixtures.track(2, onDevice = true),
-            "file" to Fixtures.track(3, file = true)
-        )) {
-            add(
-                ScreenCase("SourceDetailsSheet", name) { vm ->
-                    SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
-                }
-            )
-        }
         // A phone that failed the check of the 24-bit output says so in the sheet, and the line
         // must fit on every screen.
         add(
-            ScreenCase("SourceDetailsSheet", "24-bit not supported") { vm ->
+            ScreenCase("SourceDetailsSheet", "24-bit not supported") {
                 val before = androidx.compose.runtime.remember { OutputPolicy.state }
                 androidx.compose.runtime.remember {
                     OutputPolicyState().also {
@@ -373,7 +350,7 @@ object ScreenCatalog {
                     onDispose { OutputPolicy.state = before }
                 }
                 val track = Fixtures.track(5).copy(quality = "FLAC · 24-bit · 96 kHz")
-                SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
+                SourceDetailsSheet(track.quality.orEmpty(), track, null, null, null) {}
             }
         )
         add(ScreenCase("SleepTimerSheet", "idle") { vm -> SleepTimerSheet(AppState(), vm) {} })
@@ -508,34 +485,15 @@ object ScreenCatalog {
             }
         )
         add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
-        // The log is read before the page is drawn, as the clock of a test can go on, after work in
-        // the background, on that background thread.
-        add(
-            ScreenCase("DebugLogPage", "loading") {
-                DebugLogContent(androidx.compose.runtime.remember { DebugLogState() })
-            }
-        )
-        add(
-            ScreenCase("DebugLogPage", "of this device") {
-                val app = LocalContext.current.applicationContext as OpenTuneApp
-                DebugLogContent(
-                    androidx.compose.runtime.remember {
-                        DebugLogState().also {
-                            it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
-                            it.entries = app.debugLog.entries()
-                        }
-                    }
-                )
-            }
-        )
         audioOutputDialogs()
         pagesThatLoad()
         add(
-            ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") { vm ->
+            ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") {
                 SourceDetailsSheet(
                     "FLAC · 24-bit · 96 kHz",
                     Fixtures.track(1),
-                    vm,
+                    null,
+                    facts = null,
                     path = io.github.yyan115.opentune.playback.PlaybackPath(
                         sourceBits = 24,
                         decoderBits = 24,
@@ -565,21 +523,8 @@ object ScreenCatalog {
             }
         )
         add(ScreenCase("WelcomeScreen", "default") { WelcomeScreen({}, {}) })
-        add(
-            ScreenCase("AvoidRepeatsPage", "default") { vm ->
-                AvoidRepeatsPage(AppState(settings = Settings(welcomeDone = true)), vm)
-            }
-        )
-        // The page sits under the top bar of the app. The case gives it the space of the status
-        // bar, so that the clock of the emulator does not draw over its first row.
-        add(
-            ScreenCase("StatisticsPage", "default") { vm ->
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.statusBarsPadding()
-                ) { StatisticsPage(vm) }
-            }
-        )
-        // The licences are read before the pages are drawn, for the same reason as the log.
+        // The licences are read before the pages are drawn, as the clock of a test can go on, after
+        // work in the background, on that background thread.
         add(
             ScreenCase("LicencesPage", "default") {
                 val context = LocalContext.current
@@ -623,6 +568,26 @@ object ScreenCatalog {
             )
         }
     }
+
+    /**
+     * The states that show the data of the phone itself. The device tests show them with the cases
+     * of the catalog. The picture tests leave them out, because the data is not the same in two
+     * runs, and draw the same screen with the data of [LoadedScreens].
+     */
+    fun deviceCases(): List<ScreenCase> = listOf(
+        // The log is read before the page is drawn, for the same reason as the licences.
+        ScreenCase("DebugLogPage", "of this device") {
+            val app = LocalContext.current.applicationContext as OpenTuneApp
+            DebugLogContent(
+                androidx.compose.runtime.remember {
+                    DebugLogState().also {
+                        it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
+                        it.entries = app.debugLog.entries()
+                    }
+                }
+            )
+        }
+    )
 
     /** The dialogs of the audio output: the questions about bit-perfect output and its notices. */
     private fun MutableList<ScreenCase>.audioOutputDialogs() {

@@ -33,8 +33,8 @@ class BuildResultsCache(unittest.TestCase):
         self.assertTrue(restore["with"]["key"].startswith(restore["with"]["restore-keys"]))
         self.assertIn("github.sha", restore["with"]["key"])
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        # The job of the unit tests compiles what the build of main compiled, so it takes the results too.
-        for key in ("build", "unit-tests"):
+        # The jobs of the unit tests and of the pictures compile what the build of main compiled, so they take the results too.
+        for key in ("build", "unit-tests", "pictures"):
             steps = jobs[key]["steps"]
             uses = [step.get("uses") for step in steps]
             self.assertLess(uses.index(USES), [i for i, step in enumerate(steps) if "gradle_with_retry.sh" in step.get("run", "")][0], key)

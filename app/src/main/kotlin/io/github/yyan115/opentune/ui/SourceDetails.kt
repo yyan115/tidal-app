@@ -112,40 +112,24 @@ private fun mediaStoreLocation(
  * What can be told about the file of a track: where it lies, how large it is and which folder holds
  * it.
  */
-private class FileFacts(
-    val location: String?,
-    val fileName: String?,
-    val folder: String?,
-    val size: Long?
-)
+class FileFacts(val location: String?, val fileName: String?, val folder: String?, val size: Long?)
 
-@Composable
-private fun volumeName(volume: String): String = if (volume == "primary") {
-    stringResource(R.string.volume_internal)
-} else {
-    stringResource(R.string.volume_card)
+/**
+ * The track when its file lies in a folder of the device, which a file that was added and a
+ * download both do. A download of an earlier version is kept in the private storage of the app and
+ * has no place to show.
+ */
+private fun Track?.inAFolder(): Track? = this?.takeIf {
+    it.onDevice && it.localUri?.startsWith("opentune-offline:") != true
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** What the device tells about the file of [track], or null until it is read. */
 @androidx.media3.common.util.UnstableApi
 @Composable
-fun SourceDetailsSheet(
-    label: String,
-    track: Track?,
-    vm: MainViewModel?,
-    path: PlaybackPath? = playingPath(track, vm),
-    onClose: () -> Unit
-) {
-    val source = SourceReadout.from(label)
-    val notReported = stringResource(R.string.source_not_reported)
+fun fileFacts(track: Track?, vm: MainViewModel?): FileFacts? {
     val context = LocalContext.current
-    // A file that was added and a download both lie in a folder of the device. A download of an
-    // earlier version is kept in the private storage of the app and has no place to show.
-    val stored = track?.takeIf {
-        it.onDevice && it.localUri?.startsWith("opentune-offline:") != true
-    }
-    val facts = produceState<FileFacts?>(null, track?.id) {
-        val uri = stored?.localUri ?: return@produceState
+    return produceState<FileFacts?>(null, track?.id) {
+        val uri = track.inAFolder()?.localUri ?: return@produceState
         value = withContext(Dispatchers.IO) {
             val parsed = DocumentKey.location(uri) ?: mediaStoreLocation(context, Uri.parse(uri))
             val size = runCatching {
@@ -172,11 +156,35 @@ fun SourceDetailsSheet(
             FileFacts(
                 parsed?.let { it.folders.joinToString(" › ") },
                 parsed?.fileName,
-                if (track.isFile) vm?.app?.library?.folderOf(track.id)?.name else null,
+                if (track?.isFile == true) vm?.app?.library?.folderOf(track.id)?.name else null,
                 size
             )
         }
     }.value
+}
+
+@Composable
+private fun volumeName(volume: String): String = if (volume == "primary") {
+    stringResource(R.string.volume_internal)
+} else {
+    stringResource(R.string.volume_card)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.media3.common.util.UnstableApi
+@Composable
+fun SourceDetailsSheet(
+    label: String,
+    track: Track?,
+    vm: MainViewModel?,
+    path: PlaybackPath? = playingPath(track, vm),
+    facts: FileFacts? = fileFacts(track, vm),
+    onClose: () -> Unit
+) {
+    val source = SourceReadout.from(label)
+    val notReported = stringResource(R.string.source_not_reported)
+    val context = LocalContext.current
+    val stored = track.inAFolder()
     val volume = stored?.localUri?.let {
         DocumentKey.location(it)?.volume
             ?: if (facts != null) "primary" else null

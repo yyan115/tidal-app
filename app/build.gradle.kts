@@ -51,6 +51,9 @@ tasks.register("pictureTests") {
     group = "verification"
     dependsOn("testDebugUnitTest")
 }
+val drawsPictures = gradle.startParameter.taskNames.any {
+    it.substringAfterLast(':') == "pictureTests"
+}
 val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
     from(robolectricAndroid)
     into(robolectricFolder)
@@ -176,10 +179,7 @@ android {
             // -PpicturesFilter=NormalScreenPictures* limits a run by hand to the classes of one
             // size.
             val picturePattern = "io.github.yyan115.opentune.pictures.*"
-            if (gradle.startParameter.taskNames.any {
-                    it.substringAfterLast(':') == "pictureTests"
-                }
-            ) {
+            if (drawsPictures) {
                 val filter = providers.gradleProperty("picturesFilter").getOrElse("*")
                 test.filter.includeTestsMatching(picturePattern.replace("*", filter))
                 test.doFirst { picturesFolder.get().asFile.deleteRecursively() }
@@ -209,6 +209,8 @@ kotlin { jvmToolchain(21) }
 // run. The floor is the share of the day it was set, rounded down to a whole percent. The build
 // fails below it, and .github/limits.json lets it only go up.
 kover {
+    // The picture tests are left out of the coverage, and measuring it makes them a fifth slower.
+    currentProject { instrumentation { disabledForAll = drawsPictures } }
     reports {
         filters {
             excludes {

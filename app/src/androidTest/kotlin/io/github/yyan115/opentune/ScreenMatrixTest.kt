@@ -67,9 +67,8 @@ class ScreenMatrixTest(private val screen: String) {
                 key(now.tick) { ScreenMatrix.Frame(now.case, now.row, model) }
             }
         }
-        for ((caseIndex, case) in ScreenCatalog.cases().filter {
-            it.screen == screen
-        }.withIndex()) {
+        val cases = ScreenCatalog.cases() + ScreenCatalog.deviceCases()
+        for ((caseIndex, case) in cases.filter { it.screen == screen }.withIndex()) {
             for ((rowIndex, row) in rows.withIndex()) {
                 if ((rowIndex + caseIndex) % stride != offset) continue
                 val where = ScreenMatrix.where(case, row)

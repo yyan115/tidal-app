@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.RepeatWindow
 import java.text.DateFormat
 import java.util.Date
@@ -242,20 +243,11 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/**
- * The time window of the avoid-repeats setting and the tracks that the window excludes now. Each
- * excluded track shows when it played and how long it stays excluded, and can be included at once.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The time window of the avoid-repeats setting, with the tracks that the library has for it. */
 @UnstableApi
 @Composable
 fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     val minutes = state.settings.avoidRepeatMinutes
-    // A window that is not one of the presets opens in the custom entry, and a preset opens as
-    // itself.
-    var custom by rememberSaveable {
-        mutableStateOf(minutes > 0 && minutes !in RepeatWindow.presets)
-    }
     val revision by vm.app.library.changes.collectAsStateWithLifecycle()
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -265,6 +257,36 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     }
     val excluded by produceState<List<MainViewModel.ExcludedTrack>?>(null, minutes, revision, now) {
         value = vm.excludedTracks(minutes)
+    }
+    AvoidRepeatsContent(
+        state,
+        excluded,
+        now,
+        onWindow = { window -> vm.settings { it.copy(avoidRepeatMinutes = window) } },
+        onInclude = { vm.allowAgain(it) }
+    )
+}
+
+/**
+ * The time window of the avoid-repeats setting and the tracks that the window excludes at the time
+ * [now]. Each of the [excluded] tracks shows when it played and how long it stays excluded, and can
+ * be included at once. The list is null while it loads.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
+@Composable
+fun AvoidRepeatsContent(
+    state: AppState,
+    excluded: List<MainViewModel.ExcludedTrack>?,
+    now: Long,
+    onWindow: (Int) -> Unit,
+    onInclude: (Track) -> Unit
+) {
+    val minutes = state.settings.avoidRepeatMinutes
+    // A window that is not one of the presets opens in the custom entry, and a preset opens as
+    // itself.
+    var custom by rememberSaveable {
+        mutableStateOf(minutes > 0 && minutes !in RepeatWindow.presets)
     }
     val dateFormat =
         remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
@@ -303,7 +325,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                     min = 48.dp
                 ).selectable(!custom && minutes == window, role = Role.RadioButton) {
                     custom = false
-                    vm.settings { it.copy(avoidRepeatMinutes = window) }
+                    onWindow(window)
                 }
                     .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -327,9 +349,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                 ).selectable(custom, role = Role.RadioButton) {
                     if (!custom) {
                         custom = true
-                        if (minutes == 0) {
-                            vm.settings { it.copy(avoidRepeatMinutes = 2 * 1440) }
-                        }
+                        if (minutes == 0) onWindow(2 * 1440)
                     }
                 }.padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -349,8 +369,9 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                         minutes
                     } else {
                         2 * 1440
-                    }
-                ) { next -> vm.settings { it.copy(avoidRepeatMinutes = next) } }
+                    },
+                    onWindow
+                )
             }
         }
         if (minutes > 0) {
@@ -360,11 +381,10 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                     Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 8.dp)
                 )
             }
-            val tracks = excluded
             when {
-                tracks == null -> loadingItem()
+                excluded == null -> loadingItem()
 
-                tracks.isEmpty() -> item {
+                excluded.isEmpty() -> item {
                     Text(
                         stringResource(R.string.repeats_none),
                         Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -373,8 +393,8 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                     )
                 }
 
-                else -> items(tracks.size, key = { tracks[it].track.id }) { index ->
-                    val entry = tracks[index]
+                else -> items(excluded.size, key = { excluded[it].track.id }) { index ->
+                    val entry = excluded[index]
                     val left = entry.playedAt + minutes * 60_000L - now
                     Row(
                         Modifier.fillMaxWidth().padding(
@@ -416,7 +436,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
                             )
                         }
                         TextButton(onClick = {
-                            vm.allowAgain(entry.track)
+                            onInclude(entry.track)
                         }) { Text(stringResource(R.string.repeats_include)) }
                     }
                 }
@@ -425,8 +445,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
     }
 }
 
-/** The plays, hours and most played tracks and artists of a period. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The plays, hours and most played tracks and artists of a period, read from the library. */
 @UnstableApi
 @Composable
 fun StatisticsPage(vm: MainViewModel) {
@@ -435,6 +454,13 @@ fun StatisticsPage(vm: MainViewModel) {
     // The numbers of the earlier period stay on the screen while the next period loads, so a change
     // of period does not flash.
     LaunchedEffect(days) { stats = vm.listeningStats(days) }
+    StatisticsContent(stats, days) { days = it }
+}
+
+/** The choice of the period of [days] and its numbers. The numbers are null while they load. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatisticsContent(stats: ListeningStats?, days: Int, onDays: (Int) -> Unit) {
     val ranges = listOf(
         7 to pluralStringResource(R.plurals.stats_days, 7, 7),
         30 to pluralStringResource(R.plurals.stats_days, 30, 30),
@@ -450,7 +476,7 @@ fun StatisticsPage(vm: MainViewModel) {
             ranges.forEachIndexed { index, (value, label) ->
                 SegmentedButton(
                     days == value,
-                    { days = value },
+                    { onDays(value) },
                     SegmentedButtonDefaults.itemShape(index, ranges.size),
                     icon = {},
                     colors = SegmentedButtonDefaults.colors(
@@ -472,18 +498,17 @@ fun StatisticsPage(vm: MainViewModel) {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            val current = stats
             when {
-                current == null -> LoadingArea()
+                stats == null -> LoadingArea()
 
-                current.plays == 0 -> Text(
+                stats.plays == 0 -> Text(
                     stringResource(R.string.stats_empty),
                     Modifier.align(Alignment.Center),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                else -> StatisticsLists(current)
+                else -> StatisticsLists(stats)
             }
         }
     }
