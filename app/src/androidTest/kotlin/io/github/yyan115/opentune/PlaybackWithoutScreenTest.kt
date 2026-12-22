@@ -127,7 +127,7 @@ class PlaybackWithoutScreenTest {
      */
     private fun saveLastSession(list: List<Track>) {
         context.getSharedPreferences("playback", android.content.Context.MODE_PRIVATE).edit()
-            .putString(
+            .clear().putString(
                 "queue",
                 list.joinToString(",", "[", "]") { JsonCodec.encodeTrack(it).toString() }
             ).putString("manual", QueueOrder.encode(listOf(false, false, true)))

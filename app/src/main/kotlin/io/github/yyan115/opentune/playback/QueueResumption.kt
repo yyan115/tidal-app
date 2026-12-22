@@ -1,6 +1,5 @@
 package io.github.yyan115.opentune.playback
 
-import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -30,9 +29,7 @@ class QueueResumption(
     private val player: Player,
     private val scope: CoroutineScope
 ) {
-    private val preferences by lazy {
-        app.getSharedPreferences("playback", Context.MODE_PRIVATE)
-    }
+    private val files = SavedQueueFiles(app)
 
     private class Saved(val queue: SavedQueue.Restored, val items: List<MediaItem>)
 
@@ -101,7 +98,7 @@ class QueueResumption(
 
     /** The saved queue with an item for each track, built off the main thread. */
     private suspend fun read(): Saved? = withContext(Dispatchers.Default) {
-        val queue = SavedQueue.read(preferences.all) { text ->
+        val queue = SavedQueue.read(files.values()) { text ->
             app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") {
                 JsonCodec.decodeTracks(text)
             }

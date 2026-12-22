@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.PlayerSteps
 import io.github.yyan115.opentune.playback.QueueTracks
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.skipBack
@@ -217,7 +218,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val position = clock.asStateFlow()
     private val query = MutableStateFlow("")
     private val searchRetry = MutableStateFlow(0L)
-    private val preferences = application.getSharedPreferences("playback", Application.MODE_PRIVATE)
+    private val savedQueue = SavedQueueFiles(application)
     private var controller: MediaController? = null
 
     // Android cannot name the service of a broken install, and the token then fails at once. That
@@ -957,7 +958,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val tracks = AiContent.playable(list, aiAllowed)
-        preferences.edit().putString("source", source.wellFormed()).apply()
+        savedQueue.source = source
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
         val player = controller
             ?: run {
@@ -2118,7 +2119,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.update { state ->
                     state.copy(
                         playback = state.playback.copy(
-                            source = preferences.getString("source", "").orEmpty()
+                            source = savedQueue.source
                         )
                     )
                 }
