@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.view.Choreographer
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -13,13 +14,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.ui.MainViewModel
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -34,14 +36,7 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AvoidRepeatsKeyboardTest {
-    // The keyboard goes for a moment when the next field takes the focus, and the page follows each
-    // change of it. The default dispatcher of the rule tells the page of a change only when the
-    // test waits for the screen, so the page can miss that moment and leave the line of the error
-    // under the keyboard. This dispatcher tells the page at once, as the app does.
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val compose = createAndroidComposeRule<MainActivity>(
-        effectContext = UnconfinedTestDispatcher()
-    )
+    private val compose = createAndroidComposeRule<MainActivity>()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -90,8 +85,11 @@ class AvoidRepeatsKeyboardTest {
         compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 0) } }
     }
 
-    // Fixes: Keyboard covering the custom time of Avoid repeats on a small screen
-    @Test fun theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError() {
+    /**
+     * Opens the page with a custom time and takes the time out of every field, so that the line of
+     * the error shows. The screen is at rest after that.
+     */
+    private fun showTheLineOfTheError() {
         // Two days is none of the preset windows, so the page opens with the fields of a custom
         // time.
         compose.runOnIdle {
@@ -123,16 +121,69 @@ class AvoidRepeatsKeyboardTest {
             compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+    }
+
+    private fun assertTheKeyboardCoversNothing() {
         val top = settledKeyboardTop()
         val shown = fields.map { compose.onNodeWithTag(it) } +
             compose.onNodeWithText("Time must not be empty")
         shown.forEach { node ->
             node.assertIsDisplayed()
-            val bounds = node.fetchSemanticsNode().boundsInWindow
-            assertTrue(
-                "The keyboard starts at $top and covers what ends at ${bounds.bottom}",
-                bounds.bottom <= top
-            )
+            val place = node.fetchSemanticsNode()
+            // The bounds of a node end where the list ends, so they do not tell that a part of it
+            // is behind the keyboard.
+            val end = place.positionInWindow.y + place.size.height
+            assertTrue("The keyboard starts at $top and covers what ends at $end", end <= top)
         }
+    }
+
+    // Fixes: Keyboard covering the custom time of Avoid repeats on a small screen
+    @Test fun theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError() {
+        showTheLineOfTheError()
+        assertTheKeyboardCoversNothing()
+    }
+
+    /** Waits until the app has drawn two more frames, with the layout of what changed before. */
+    private fun awaitTwoFrames() {
+        val drawn = CountDownLatch(2)
+        compose.runOnUiThread {
+            val frames = Choreographer.getInstance()
+            fun next() {
+                frames.postFrameCallback {
+                    drawn.countDown()
+                    if (drawn.count > 0) next()
+                }
+            }
+            next()
+        }
+        assertTrue("The app draws no frames", drawn.await(10, TimeUnit.SECONDS))
+    }
+
+    /**
+     * Opens or closes the keyboard and waits until the page is laid out for it. The wait does not
+     * ask the rule of the screen, which would let the page look at the keyboard.
+     */
+    private fun keyboard(open: Boolean) {
+        compose.runOnUiThread {
+            val window = compose.activity.window
+            val keyboard = WindowCompat.getInsetsController(window, window.decorView)
+            val type = WindowInsetsCompat.Type.ime()
+            if (open) keyboard.show(type) else keyboard.hide(type)
+        }
+        val end = System.currentTimeMillis() + 20_000
+        while ((keyboardTop() != null) != open) {
+            check(System.currentTimeMillis() < end) { "The keyboard did not move" }
+            Thread.sleep(50)
+        }
+        awaitTwoFrames()
+    }
+
+    @Test fun theLineOfTheErrorIsAboveAKeyboardThatWentAndCameBackBeforeThePageLooked() {
+        showTheLineOfTheError()
+        assertTheKeyboardCoversNothing()
+        keyboard(open = false)
+        keyboard(open = true)
+        compose.waitForIdle()
+        assertTheKeyboardCoversNothing()
     }
 }
