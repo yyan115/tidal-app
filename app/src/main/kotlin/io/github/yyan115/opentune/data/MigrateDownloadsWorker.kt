@@ -33,6 +33,27 @@ class DownloadMigration(private val app: OpenTuneApp) {
      * Moves one download. A failure leaves the download, its segments and the library as they were.
      */
     suspend fun move(track: Track) {
+        // The percentage tells that something is kept for the song. If the app is stopped after the
+        // song was saved with its new file, the next start removes the segments.
+        PartialDownload.keepProgress(app, track.id, 0)
+        try {
+            write(track)
+        } catch (error: Exception) {
+            PartialDownload.forgetProgress(app, track.id)
+            throw error
+        }
+        runCatching { PartialDownload(app, track.id).drop() }.onFailure {
+            app.debugLog.fault(
+                Fault.FILE_DELETE_FAILED,
+                "segments of a moved download",
+                it,
+                DebugLog.song(track)
+            )
+        }
+    }
+
+    /** Writes the segments of the download into a file and saves the song with it. */
+    private suspend fun write(track: Track) {
         val stream = app.sources.readOffline(track.id)
         val spec = app.exporter.spec(track, stream)
         val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
@@ -54,14 +75,6 @@ class DownloadMigration(private val app: OpenTuneApp) {
             throw error
         }
         app.downloads.unsaved.saved(entry)
-        runCatching { app.sources.removeOffline(track.id) }.onFailure {
-            app.debugLog.fault(
-                Fault.FILE_DELETE_FAILED,
-                "segments of a moved download",
-                it,
-                DebugLog.song(track)
-            )
-        }
     }
 
     /**

@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.data.CutFileRecord
 import io.github.yyan115.opentune.data.CutFileRecord.Entry
+import io.github.yyan115.opentune.data.CutFileRecord.Whole
 import io.github.yyan115.opentune.data.FolderScanner
 import io.github.yyan115.opentune.data.TreeEntry
 import java.io.File
@@ -44,6 +45,40 @@ class CutFileRecordTest {
             add(entry)
         }
         assertEquals(listOf(entry), record().entries())
+    }
+
+    @Test fun whatTellsAWholeFileIsKeptInThePlaceOfTheFirstEntry() {
+        val cut = Entry(tree, CutFileRecord.temporaryName())
+        val whole = cut.copy(whole = Whole("Artist - Song (Live).flac", 4_000, 1_700_000_000_000))
+        record().apply {
+            add(cut)
+            add(whole)
+        }
+        assertEquals(listOf(whole), record().entries())
+        record().remove(cut)
+        assertEquals(emptyList<Entry>(), record().entries())
+    }
+
+    @Test fun onlyTheFileWithTheNameTheLengthAndTheTimeIsTheWholeFile() {
+        val whole = Whole("Artist - Song.flac", 4_000, 77)
+        for (name in listOf("Artist - Song.flac", "Artist - Song (1).flac")) {
+            assertTrue(name, whole.isFile(name, 4_000, 77))
+            assertFalse("$name of another length", whole.isFile(name, 4_001, 77))
+            assertFalse("$name of another time", whole.isFile(name, 4_000, 78))
+        }
+        for (name in listOf("Artist - Other.flac", "Artist - Song.m4a", "Song.flac")) {
+            assertFalse(name, whole.isFile(name, 4_000, 77))
+        }
+        val empty = Whole("Artist - Song.flac", 0, 0)
+        assertTrue("An empty file has any time", empty.isFile("Artist - Song.flac", 0, 77))
+        assertFalse("A file with audio", empty.isFile("Artist - Song.flac", 1, 0))
+    }
+
+    @Test fun aLineThatIsNoEntryIsLeftOut() {
+        val file = File(folder.root, "cut.txt")
+        val name = CutFileRecord.temporaryName()
+        file.writeText("$tree\t$name\nno entry\n$tree\t$name\tSong.flac\t12\n")
+        assertEquals(listOf(Entry(tree, name)), record().entries())
     }
 
     @Test fun theRecordKeepsTheLatestHundredNames() {

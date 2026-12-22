@@ -9,6 +9,7 @@ import android.database.MatrixCursor
 import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
@@ -100,6 +101,11 @@ class FakeStorage : ContentProvider() {
 
     private fun opens(uri: Uri, file: File) = shadowOf(context!!.contentResolver)
         .registerOutputStreamSupplier(uri) { answer("the open") { Output(file) } }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(
+        if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data"),
+        ParcelFileDescriptor.parseMode(mode)
+    )
 
     override fun insert(uri: Uri, values: ContentValues?): Uri = answer("the new row") {
         val made = Uri.parse("$MUSIC/${numbers.incrementAndGet()}")
