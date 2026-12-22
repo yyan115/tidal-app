@@ -49,9 +49,10 @@ class RequiredChecks(unittest.TestCase):
         jobs = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))["jobs"]
         device, result = jobs["device"], jobs["device-result"]
         self.assertEqual("Android ${{ matrix.api }} device tests", result["name"])
-        # A ruleset counts a skipped job as passed, and a job is skipped when a job that it needs has failed. So the job must always run.
-        self.assertEqual("always()", result["if"])
-        self.assertEqual("device", result["needs"])
+        # A ruleset counts a skipped job as passed, and a job is skipped when a job that it needs has failed. So the job must always run. The one exception is a push to
+        # main, where no ruleset waits for a check. scripts/test_device_tests_of_main.py holds that no other event leaves the job out.
+        self.assertEqual("${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}", result["if"])
+        self.assertEqual(["device", "device-decision"], result["needs"])
         self.assertFalse(result["strategy"]["fail-fast"])
         # Each version of the device tests has its check, and the check counts the parts that the version runs in.
         self.assertEqual(device["strategy"]["matrix"]["api"], result["strategy"]["matrix"]["api"])
@@ -65,7 +66,7 @@ class RequiredChecks(unittest.TestCase):
         asked = dict(checks.get("permissions") or {})
         for job in checks["jobs"].values():
             asked.update(job.get("permissions") or {})
-        self.assertEqual({"contents": "read", "actions": "read", "checks": "read"}, asked, "The checks only read")
+        self.assertEqual({"contents": "read", "actions": "read", "checks": "read", "pull-requests": "read"}, asked, "The checks only read")
         callers = []
         for path in WORKFLOWS.glob("*.yml"):
             for name, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items():
