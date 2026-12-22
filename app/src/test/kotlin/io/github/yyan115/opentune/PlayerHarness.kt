@@ -30,6 +30,7 @@ import io.github.yyan115.opentune.core.SavedQueue
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.HeldQueue
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
+import io.github.yyan115.opentune.playback.PlaybackRecovery
 import io.github.yyan115.opentune.playback.ShuffledQueue
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import io.github.yyan115.opentune.playback.manualMarks
@@ -43,6 +44,7 @@ import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -126,8 +128,12 @@ class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) 
  * it took while it was told to play: audio that sounds.
  */
 @UnstableApi
-class RecordingSink(val name: String, private val clock: Clock, private val order: () -> Int) :
-    AudioSink {
+class RecordingSink(
+    val name: String,
+    private val clock: Clock,
+    private val opens: () -> Boolean = { true },
+    private val order: () -> Int
+) : AudioSink {
     private class Chunk(val startFrame: Long, val frames: Long, val presentationUs: Long)
 
     private val chunks = ArrayDeque<Chunk>()
@@ -140,7 +146,14 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
     private var parameters = PlaybackParameters.DEFAULT
     private var attributes: AudioAttributes? = null
     private var skipSilence = false
+    private var listener: AudioSink.Listener? = null
+    private var format = Format.Builder().build()
+    private var advancing = false
+    private var closedSince = C.TIME_UNSET
 
+    /** Whether it took audio since the last flush. */
+    var opened = false
+        private set
     var toldToPlay = false
         private set
     var soundedBytes = 0L
@@ -178,7 +191,9 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
         return min(written, playedBefore + clockFrames)
     }
 
-    override fun setListener(listener: AudioSink.Listener) {}
+    override fun setListener(listener: AudioSink.Listener) {
+        this.listener = listener
+    }
 
     override fun supportsFormat(format: Format) = getFormatSupport(format) !=
         AudioSink.SINK_FORMAT_UNSUPPORTED
@@ -193,13 +208,17 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val first = chunks.firstOrNull() ?: return AudioSink.CURRENT_POSITION_NOT_SET
         val frame = played()
+        if (frame > 0 && !advancing) {
+            advancing = true
+            listener?.onPositionAdvancing(clock.currentTimeMillis())
+        }
         val chunk = chunks.lastOrNull { it.startFrame <= frame } ?: first
         val into = min(frame - chunk.startFrame, chunk.frames)
         return chunk.presentationUs + into * 1_000_000 / rate
     }
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
-        val format = audioSinkConfig.format
+        format = audioSinkConfig.format
         rate = format.sampleRate
         frameSize = Util.getPcmFrameSize(format.pcmEncoding, format.channelCount)
         encodings += format.pcmEncoding
@@ -224,12 +243,32 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
 
     override fun handleDiscontinuity() {}
 
+    /**
+     * The output of Android opens when the first audio reaches it. One that does not open is tried
+     * for [OPENING_MS] before the player hears of it, and the player is ready in that time, as it
+     * is while the output still checks the first samples of a song.
+     */
+    private fun open(): Boolean {
+        if (opened) return true
+        val now = clock.elapsedRealtime()
+        if (closedSince == C.TIME_UNSET) {
+            opened = opens()
+            if (opened) return true
+            closedSince = now
+        }
+        if (now - closedSince < OPENING_MS) return false
+        closedSince = C.TIME_UNSET
+        note("does not open")
+        throw AudioSink.InitializationException("The output is gone", 0, format, false, null)
+    }
+
     override fun handleBuffer(
         buffer: ByteBuffer,
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int
     ): Boolean {
         if (!configured) faults += "The $name output got a buffer before it was configured"
+        if (!open()) return false
         val bytes = buffer.remaining()
         val frames = (bytes / frameSize).toLong()
         val capacity = CAPACITY_MS * rate / 1_000
@@ -249,7 +288,7 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
 
     override fun isEnded() = endOfStream && played() >= written
 
-    override fun hasPendingData() = played() < written
+    override fun hasPendingData() = closedSince != C.TIME_UNSET || played() < written
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
         parameters = playbackParameters
@@ -288,6 +327,9 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
         playedBefore = 0
         since = clock.elapsedRealtime()
         endOfStream = false
+        advancing = false
+        opened = false
+        closedSince = C.TIME_UNSET
         note("flush")
     }
 
@@ -300,6 +342,7 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
 
     private companion object {
         const val CAPACITY_MS = 2_000L
+        const val OPENING_MS = 200L
         const val EVENTS_KEPT = 12
         val ENCODINGS = listOf(
             C.ENCODING_PCM_16BIT,
@@ -364,13 +407,29 @@ class PlayerHarness(
     val errors = mutableListOf<Throwable>()
     private var configurations = 0
 
+    /** Whether an output opens, asked by its name each time that audio reaches a new one. */
+    var opens: (name: String) -> Boolean = { true }
+
+    /** Whether a music video plays beside the player. */
+    var videoPlays = false
+
+    /** The lines that the recovery of the player writes. */
+    val recoveries = mutableListOf<String>()
+    lateinit var recovery: PlaybackRecovery
+        private set
+    private val sleepers = mutableListOf<Pair<Long, CompletableDeferred<Unit>>>()
+
+    /** Whether a try of the recovery waits for its time. */
+    val waits get() = sleepers.isNotEmpty()
+
     fun build() {
         errors.clear()
         configurations = 0
         val renderers = OpenTuneRenderers(
             context,
             { _, floatSamples, _ ->
-                RecordingSink(if (floatSamples) "float" else "integer", clock) {
+                val name = if (floatSamples) "float" else "integer"
+                RecordingSink(name, clock, { opens(name) }) {
                     ++configurations
                 }.also { if (floatSamples) float = it else integer = it }
             },
@@ -395,9 +454,27 @@ class PlayerHarness(
                 Random(shuffleSeed)
             )
         )
+        // Playback goes on after a failure as in the service, and its waits follow the clock.
+        sleepers.clear()
+        recoveries.clear()
+        recovery = PlaybackRecovery(
+            player,
+            CoroutineScope(Dispatchers.Unconfined),
+            { recoveries += it },
+            { videoPlays },
+            { ms ->
+                val passed = CompletableDeferred<Unit>()
+                sleepers += clock.elapsedRealtime() + ms to passed
+                passed.await()
+            }
+        )
+        player.addAnalyticsListener(recovery)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 errors += error
+                recovery.failed(error) { again ->
+                    recoveries += if (again) "retrying" else "skipping"
+                }
             }
         })
     }
@@ -420,8 +497,12 @@ class PlayerHarness(
         player.addMediaItem(at, item(track, manual = true))
     }
 
-    private fun handled() =
+    private fun handled() {
+        val over = sleepers.filter { it.first <= clock.elapsedRealtime() }
+        sleepers -= over.toSet()
+        over.forEach { it.second.complete(Unit) }
         TestPlayerRunHelper.advance(player).untilPendingCommandsAreFullyHandled()
+    }
 
     /** Runs the load that waits the longest while the loads are held. */
     fun loadNext() {
