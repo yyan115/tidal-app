@@ -35,9 +35,7 @@ data class ClientIdentity(val id: String, val secret: String) {
 class TidalClient(
     private val identity: () -> ClientIdentity,
     private val sessions: SessionStore,
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-        .followSslRedirects(false).build(),
+    private val http: OkHttpClient = AppHttp.builder().build(),
     private val apiBase: String = "https://api.tidal.com/v1/",
     private val authBase: String = "https://auth.tidal.com/v1/oauth2/",
     private val apiBaseV2: String = "https://api.tidal.com/v2/",
