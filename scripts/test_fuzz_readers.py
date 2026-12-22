@@ -109,7 +109,7 @@ class FuzzTestsOfTheReaders(unittest.TestCase):
     def test_the_run_of_the_night_fuzzes_every_class_for_five_minutes_each_and_keeps_the_findings(self):
         job = NIGHTLY["jobs"]["fuzz"]
         self.assertEqual(sorted(name.removeprefix("Fuzz") for name in fuzz_tests()), sorted(job["strategy"]["matrix"]["reader"]))
-        runs = [step["run"] for step in job["steps"] if "fuzz" in step.get("run", "")]
+        runs = [step["run"] for step in job["steps"] if ":core:fuzz" in step.get("run", "")]
         self.assertEqual(1, len(runs))
         self.assertIn(":core:fuzz${{ matrix.reader }}", runs[0])
         self.assertIn("--continue", runs[0])
@@ -119,6 +119,17 @@ class FuzzTestsOfTheReaders(unittest.TestCase):
         self.assertEqual("failure()", upload[0]["if"])
         for kind in ("crash", "timeout", "oom"):
             self.assertIn(f"{kind}-*", upload[0]["with"]["path"])
+
+    def test_the_run_of_the_night_prints_the_findings_after_the_fuzzer_ran(self):
+        # An input that is only in an artifact is lost for everyone who reads the log. The step runs whatever the fuzzer found, and scripts/fuzz_findings.py
+        # makes the files again from what it prints.
+        steps = NIGHTLY["jobs"]["fuzz"]["steps"]
+        prints = [index for index, step in enumerate(steps) if step.get("run") == "python3 scripts/fuzz_findings.py print"]
+        self.assertEqual(1, len(prints))
+        self.assertEqual("always()", steps[prints[0]]["if"])
+        self.assertNotIn("continue-on-error", steps[prints[0]])
+        self.assertLess([index for index, step in enumerate(steps) if ":core:fuzz" in step.get("run", "")][0], prints[0])
+        self.assertIn("scripts/fuzz_findings.py restore", (INPUTS / "io" / "github" / "yyan115" / "opentune" / "core" / "FUZZ-INPUTS.txt").read_text(encoding="utf-8"))
 
     def test_the_run_of_the_night_has_time_for_every_test_of_a_class(self):
         longest = max(len(methods) for methods in fuzz_tests().values())
