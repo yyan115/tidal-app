@@ -779,6 +779,17 @@ object ScreenCatalog {
             )
         }
         add(
+            ScreenCase("AddToPlaylistSheet", "playlists not loaded", known = false) { vm ->
+                AddToPlaylistSheet(
+                    Fixtures.track(1),
+                    AppState(signedIn = true, library = without),
+                    vm,
+                    {},
+                    {}
+                )
+            }
+        )
+        add(
             ScreenCase("AddSongsSheet", "saved tracks not loaded", known = false) { vm ->
                 AddSongsSheet(
                     Fixtures.playlist,
