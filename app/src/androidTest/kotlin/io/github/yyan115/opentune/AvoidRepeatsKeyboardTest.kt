@@ -3,7 +3,7 @@ package io.github.yyan115.opentune
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -110,6 +110,8 @@ class AvoidRepeatsKeyboardTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty()
         }
+        // The page brings the line of the error above the keyboard a moment after the line exists.
+        compose.waitUntilDisplayed(hasText("Time must not be empty"))
         compose.waitForIdle()
         val top = settledKeyboardTop()
         val shown = fields.map { compose.onNodeWithTag(it) } +
