@@ -26,6 +26,9 @@ import org.junit.runner.RunWith
 abstract class ReadabilityTest(private val small: Boolean) {
     private val compose = createAndroidComposeRule<MainActivity>()
 
+    @get:Rule(order = -4)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -3)
     val emptyPlayer = EmptyPlayer()
 

@@ -25,8 +25,15 @@ class EmptyDownloadQueue : ExternalResource() {
     fun clear() {
         app.downloads.cancelAll()
         app.downloads.list.removeFailed()
+        // The song that runs ends by itself and removes what it wrote. A job that is stopped at the
+        // moment in which the file of its song is whole leaves that file in the music folder, so
+        // the job is stopped after that.
+        waitForTheSong()
         WorkManager.getInstance(app).cancelUniqueWork(Downloads.WORK).result.get()
-        // A job that was stopped in the middle of a song ends on its own thread.
+        waitForTheSong()
+    }
+
+    private fun waitForTheSong() {
         val end = System.currentTimeMillis() + 10_000
         while (app.downloads.transfer.value != null && System.currentTimeMillis() < end) {
             Thread.sleep(20)

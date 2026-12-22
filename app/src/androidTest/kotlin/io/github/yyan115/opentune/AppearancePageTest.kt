@@ -37,6 +37,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AppearancePageTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun screenshot(name: String) {

@@ -25,6 +25,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class StoredSavedTracksTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val tidal = FakeTidal()
     private val app
         get() = InstrumentationRegistry.getInstrumentation()

@@ -32,6 +32,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class MixDownloadTest {
+    @get:Rule(order = -4)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -3)
     val tidal = FakeTidal()
 

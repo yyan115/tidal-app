@@ -43,6 +43,9 @@ class AvoidRepeatsKeyboardTest {
         effectContext = UnconfinedTestDispatcher()
     )
 
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at
     // the bottom of the page.
     @get:Rule val rules: RuleChain = RuleChain.outerRule(

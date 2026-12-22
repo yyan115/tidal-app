@@ -50,6 +50,9 @@ class DownloadScaleTest(private val size: Int) {
         private const val MAX_QUEUED_KB = 32
     }
 
+    @get:Rule(order = -1)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = 0)
     val tidal = FakeTidal()
 
