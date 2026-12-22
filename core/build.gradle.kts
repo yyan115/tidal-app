@@ -8,7 +8,11 @@ plugins {
     alias(libs.plugins.android.lint)
     alias(libs.plugins.kover)
 }
-kotlin { jvmToolchain(21) }
+kotlin {
+    jvmToolchain(21)
+    // A warning of the compiler fails the build, in the code of the module and in its tests.
+    compilerOptions { allWarningsAsErrors = true }
+}
 // Kover counts the lines of this module that the unit tests run. The tests of the device are
 // not part of it, so the floor is that of :core:test alone. The floor is the share of the day it
 // was set, rounded down to a whole percent. The build fails below it, and .github/limits.json lets

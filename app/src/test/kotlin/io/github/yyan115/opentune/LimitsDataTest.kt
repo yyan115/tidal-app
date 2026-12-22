@@ -212,7 +212,7 @@ class LimitsDataTest {
     }
 
     @Test fun aLineOfTheLogNeedsThreePartsAndHasASongFromFive() {
-        val file = folder.root.resolve("parts/events.log").also { it.parentFile.mkdirs() }
+        val file = folder.root.resolve("parts/events.log").also { it.parentFile!!.mkdirs() }
         file.writeText(
             "APP\t1\tthree\nAPP\t2\n\nAPP\nAPP\t3\tfour\tid\n" +
                 "APP\t4\tfive\tid\tname\nAPP\t5\tsix\tid\tname\textra\n"
