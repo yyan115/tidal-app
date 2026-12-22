@@ -1,9 +1,9 @@
 package io.github.yyan115.opentune.playback
 
-import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 
 /**
  * How many bits a sample of a source holds, read from what the player knows before it decodes
@@ -49,15 +49,8 @@ object SourceDepth {
     fun isHighResolution(mimeType: String?, pcmEncoding: Int, initializationData: List<ByteArray>) =
         (bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16
 
-    private fun rawBits(encoding: Int): Int? = when (encoding) {
-        C.ENCODING_PCM_8BIT -> 8
-        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
-        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-        C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_FLOAT_BIG_ENDIAN -> 32
-        C.ENCODING_PCM_DOUBLE, C.ENCODING_PCM_DOUBLE_BIG_ENDIAN -> 64
-        else -> null
-    }
+    private fun rawBits(encoding: Int): Int? =
+        if (Util.isEncodingLinearPcm(encoding)) Util.getByteDepth(encoding) * 8 else null
 
     /**
      * The STREAMINFO block of FLAC: 20 bits sample rate, 3 bits channels, 5 bits bits per sample,
