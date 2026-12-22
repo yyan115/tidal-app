@@ -51,6 +51,9 @@ SLOW_TESTS = {
     "io.github.yyan115.opentune.core.faults.ScrobblerFaultsTest#theListensThatWaitAreLostToNoFault": 30,
     "io.github.yyan115.opentune.CoverFaultsTest#aCoverIsWholeOrNotThere": 55,
     "io.github.yyan115.opentune.UpdateCheckFaultsTest#theCheckEndsInTheWayTheFaultDemands": 55,
+    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#aSlowAnswerThatEndsWithinTheLimitIsNotCut": 75,
+    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#anAnswerThatNeverStopsArrivingEndsEveryKindOfCallWithALostConnection": 105,
+    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#theLimitOfTheClientOfTidalDoesNotReachTheOtherUsersOfTheSameHttpClient": 105,
 }
 # The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
