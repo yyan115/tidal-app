@@ -59,6 +59,7 @@ class AccountDataRulesTest {
         "download_progress" to "downloads.dropKept(",
         "output" to "device: what its audio output can do",
         "playback" to "device: the holders take the songs of TIDAL out of its queue",
+        "playback_place" to "device: the place in its queue. The holders forget its list name",
         "private_session" to "tidal.signOut(",
         "settings" to "device: its settings"
     )
