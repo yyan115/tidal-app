@@ -11,7 +11,6 @@ import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -65,9 +64,11 @@ import io.github.yyan115.opentune.playback.PlaybackCommands
 import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
+import io.github.yyan115.opentune.playback.PlayerSteps
+import io.github.yyan115.opentune.playback.QueueTracks
 import io.github.yyan115.opentune.playback.manualMarks
+import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.skipBack
-import io.github.yyan115.opentune.playback.songRecord
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.textRes
 import kotlin.coroutines.resume
@@ -91,7 +92,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 data class PlaybackState(
     val queue: List<Track> = emptyList(),
@@ -257,6 +257,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // The taps on Follow, on the hearts and on the saves of albums and playlists. A tap is carried
     // out only after the tap before it on the same item.
     private val switches = Switches()
+
+    // What the listener does with the player, in the order of doing it.
+    private val steps = PlayerSteps(viewModelScope)
+    private val queueTracks = QueueTracks(app.debugLog)
     private var collectionReady = false
     private var updateChecked = false
     private val themePreview = MutableStateFlow<String?>(null)
@@ -973,21 +977,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ) + ", starting with this song",
             DebugLog.song(list[start])
         )
-        if (shuffle != null && player.shuffleModeEnabled != shuffle) {
-            player.shuffleModeEnabled = shuffle
+        steps.later {
+            val shuffled = shuffle ?: player.shuffleModeEnabled
+            // With shuffle on, the chosen track plays first and every other track is still to come,
+            // so that all of them take part.
+            val queue = newQueue(tracks, if (shuffled) start else null)
+            queueTracks.know(queue)
+            if (shuffle != null && player.shuffleModeEnabled != shuffle) {
+                player.shuffleModeEnabled = shuffle
+            }
+            player.setMediaItems(queue.items, if (shuffled) 0 else start, 0)
+            if (shuffled) reshuffleOnceApplied(player, queue.items.size, queue.items[0].mediaId)
+            player.prepare()
+            player.play()
         }
-        val shuffled = shuffle ?: player.shuffleModeEnabled
-        // With shuffle on, the chosen track plays first and every other track is still to come, so
-        // that all of them take part.
-        val queue = if (shuffled) {
-            listOf(tracks[start]) + tracks.filterIndexed { position, _ -> position != start }
-        } else {
-            tracks
-        }
-        player.setMediaItems(queue.map { queueItem(it) }, if (shuffled) 0 else start, 0)
-        if (shuffled) reshuffleOnceApplied(player, queue.size, queue.first().id)
-        player.prepare()
-        player.play()
     }
 
     /**
@@ -1015,8 +1018,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             player.removeListener(listener)
         }
     }
+
+    /** Carries out [step] on the player, after a queue that is still being built. */
+    private fun withPlayer(step: (MediaController) -> Unit) {
+        val player = controller ?: return
+        steps.now { step(player) }
+    }
     fun togglePlay() {
-        controller?.let { player ->
+        withPlayer { player ->
             if (player.isPlaying) {
                 player.pause()
             } else {
@@ -1052,71 +1061,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun seek(position: Long) {
-        controller?.seekTo(position.coerceAtLeast(0))
+        withPlayer { it.seekTo(position.coerceAtLeast(0)) }
     }
     fun next() {
-        controller?.seekToNextMediaItem()
+        withPlayer { it.seekToNextMediaItem() }
     }
     fun previous() {
-        controller?.skipBack()
+        withPlayer { it.skipBack() }
     }
     fun toggleShuffle() {
-        controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        withPlayer { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     }
     fun toggleRepeat() {
-        controller?.let { it.repeatMode = (it.repeatMode + 1) % 3 }
+        withPlayer { it.repeatMode = (it.repeatMode + 1) % 3 }
     }
     fun queue(track: Track, next: Boolean = false) {
         if (AiContent.blocked(track, aiAllowed)) {
             aiContentIsOff()
             return
         }
-        val player = controller ?: return
-        if (player.mediaItemCount == 0) {
-            play(listOf(track))
-            return
+        withPlayer { player ->
+            if (player.mediaItemCount == 0) {
+                play(listOf(track))
+                return@withPlayer
+            }
+            // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes
+            // after the tracks that were added before it.
+            app.debugLog.add(
+                Category.QUEUE,
+                if (next) "queued to play next" else "added to queue",
+                DebugLog.song(track)
+            )
+            player.addMediaItem(
+                QueueOrder.insertIndex(player.manualMarks(), player.currentMediaItemIndex, next),
+                app.sources.unresolved(track, manual = true)
+            )
+            notify(
+                app.getString(if (next) R.string.notify_plays_next else R.string.notify_added_queue)
+            )
         }
-        // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes after
-        // the tracks that were added before it.
-        app.debugLog.add(
-            Category.QUEUE,
-            if (next) "queued to play next" else "added to queue",
-            DebugLog.song(track)
-        )
-        player.addMediaItem(
-            QueueOrder.insertIndex(player.manualMarks(), player.currentMediaItemIndex, next),
-            app.sources.unresolved(track, manual = true)
-        )
-        notify(app.getString(if (next) R.string.notify_plays_next else R.string.notify_added_queue))
     }
     fun removeQueue(index: Int) {
         ui.value.playback.queue.getOrNull(index)?.let {
             app.debugLog.add(Category.QUEUE, "removed from queue", DebugLog.song(it))
         }
-        controller?.removeMediaItem(index)
+        withPlayer { it.removeMediaItem(index) }
     }
     fun moveQueue(from: Int, to: Int) {
-        controller?.let {
+        withPlayer {
             if (to in 0 until it.mediaItemCount) {
                 it.moveMediaItem(from, to)
             }
         }
     }
     fun jumpTo(index: Int) {
-        controller?.let {
+        withPlayer {
             it.seekToDefaultPosition(index)
             it.play()
         }
     }
     fun clearQueue() {
         app.debugLog.add(Category.QUEUE, "queue cleared")
-        controller?.clearMediaItems()
+        withPlayer { it.clearMediaItems() }
     }
 
     /** Stops playback and empties the queue, which hides the mini player. */
     fun stopPlayback() {
         app.debugLog.add(Category.QUEUE, "playback stopped: queue cleared")
-        controller?.let {
+        withPlayer {
             it.stop()
             it.clearMediaItems()
         }
@@ -2014,49 +2026,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-    // The tracks of the queue by their JSON text, so that a track is read once however often the
-    // player reports.
-    private val decodedTracks = HashMap<String, Track>()
-
-    // A song of the player that cannot be read is written down once, not at every update.
-    private val undecodable = HashSet<String>()
-
-    /**
-     * A queue item for [track], which the player reports back. The track is known, so a long queue
-     * is not read from its texts on the main thread.
-     */
-    private fun queueItem(track: Track, manual: Boolean = false): MediaItem =
-        app.sources.unresolved(track, manual).also { item ->
-            item.songRecord?.let { decodedTracks[it] = track }
-        }
-
     private fun updatePlayback(rebuildQueue: Boolean = true) {
         val player = controller ?: return
-        val queue = if (!rebuildQueue) {
-            ui.value.playback.queue
-        } else {
-            val texts = (0 until player.mediaItemCount).mapNotNull { index ->
-                player.getMediaItemAt(index).songRecord
-            }
-            val tracks = texts.mapNotNull { text ->
-                decodedTracks[text]
-                    ?: if (text in undecodable) {
-                        null
-                    } else {
-                        app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "song of the player") {
-                            JsonCodec.decodeTrack(JSONObject(text))
-                        }.also {
-                            if (it == null) {
-                                undecodable += text
-                            } else {
-                                decodedTracks[text] = it
-                            }
-                        }
-                    }
-            }
-            decodedTracks.keys.retainAll(texts.toSet())
-            tracks
-        }
+        val queue =
+            if (rebuildQueue) queueTracks.of(player.currentTimeline) else ui.value.playback.queue
         // The format comes from one place, the same as in the clock above. A controller does not
         // receive the tag of an item, and the copy of a song in the queue often has no format, so
         // reading either here blanked the format at every event of the player until the next tick.
