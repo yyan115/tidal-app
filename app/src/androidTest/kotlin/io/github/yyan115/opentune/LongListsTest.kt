@@ -52,9 +52,13 @@ class LongListsTest(private val size: Int) {
         private const val MAX_STEP_MS = 5_000L
         private const val MAX_LOAD_MS_PER_PAGE = 600L
 
-        /** What a list may hold in memory: a fixed part for its screen and a part for each song. */
-        private const val MAX_GROWTH_MB = 16
-        private const val MAX_GROWTH_KB_PER_SONG = 6
+        /**
+         * What a list may hold in memory: a fixed part for its screen and a part for each song. The
+         * queue of ten thousand songs holds 37 to 42 MB, and up to 61 MB while the player releases
+         * the songs of its former orders.
+         */
+        private const val MAX_GROWTH_MB = 14
+        private const val MAX_GROWTH_KB_PER_SONG = 5
         private const val SONG_SECONDS = 240
         private const val LOG_LINE = 280
     }
@@ -81,6 +85,25 @@ class LongListsTest(private val size: Int) {
     private fun held(): Long {
         Runtime.getRuntime().gc()
         return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+    }
+
+    /** The memory in bytes that the app may hold with the list. */
+    private fun allowed() = before + (MAX_GROWTH_MB * 1024L + size * MAX_GROWTH_KB_PER_SONG) * 1024
+
+    /**
+     * What the app holds when the work of a step has ended. A new order of the queue replaces all
+     * its songs, and the player releases the former ones afterwards, so a reading in that moment
+     * meets the songs two or three times. A reading above the limit is taken again until the time
+     * of a step is over. A list that holds too much stays above the limit.
+     */
+    private fun heldAfterTheWork(): Long {
+        val end = System.currentTimeMillis() + MAX_STEP_MS
+        var held = held()
+        while (held > allowed() && System.currentTimeMillis() < end) {
+            Thread.sleep(100)
+            held = held()
+        }
+        return held
     }
 
     @Before fun begin() {
@@ -114,7 +137,7 @@ class LongListsTest(private val size: Int) {
         act()
         compose.waitUntil(maxOf(limit * 4, 20_000)) { done() }
         val took = System.currentTimeMillis() - from
-        most = maxOf(most, held())
+        most = maxOf(most, heldAfterTheWork())
         Log.i(TAG, "$size songs, $name: $took ms, ${(most - before) / 1024 / 1024} MB")
         assertTrue("$name took $took ms with $size songs, and it may take $limit ms", took <= limit)
     }
@@ -122,6 +145,7 @@ class LongListsTest(private val size: Int) {
     @After fun nothingFroze() {
         if (started == 0L) return
         val growth = (most - before) / 1024
+        val allowed = (allowed() - before) / 1024
         val freezes = app.debugLog.entries().filter {
             it.at >= started && "main thread blocked" in it.text
         }.map { it.text }
@@ -132,7 +156,6 @@ class LongListsTest(private val size: Int) {
                 freezes.joinToString("\n") { it.chunked(LOG_LINE).joinToString("\n") },
             freezes.isEmpty()
         )
-        val allowed = MAX_GROWTH_MB * 1024L + size * MAX_GROWTH_KB_PER_SONG
         assertTrue(
             "A list of $size songs held $growth KB, and it may hold $allowed KB",
             growth <= allowed
