@@ -21,7 +21,8 @@ The value that is proposed:
 - A floor is the measured share, rounded down to a whole percent. PIT rounds its score to a whole percent before it compares.
 - A time budget is the longest time of a job, or of a test, that passed in the runs, with a fifth on top and rounded up. The same work takes a
   fifth to a third longer on a slow runner than in the median, and without a margin one run in a hundred is over the longest time of the hundred
-  runs before it. Fewer than MINIMUM_RUNS runs give no proposal. The slowest device tests are read from the newest DEVICE_RUNS runs on main.
+  runs before it. Fewer than MINIMUM_RUNS runs give no proposal, and for the nightly run fewer than MINIMUM_NIGHTS of the newest ten nights. The
+  slowest device tests are read from the newest DEVICE_RUNS runs on main.
 - A number of rows or of gaps that a table counts is its own measure and has no slack.
 A value that would loosen the limit is never proposed. The report only tells and fails nothing.
 """
@@ -42,6 +43,7 @@ import check_limits
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARGIN = 1.2
 MINIMUM_RUNS = 20
+MINIMUM_NIGHTS = 7
 DEVICE_RUNS = 3
 MARK = "Measured limit: "
 MUTATION, UNIT, BUILD = "Mutation tests", "Unit tests", "Build and lint"
@@ -173,10 +175,9 @@ def side_by_side(work, items: list) -> list:
         return list(pool.map(work, items))
 
 
-def finished(repository: str, event: str, count: int) -> list[dict]:
-    """The newest finished runs of the checks for an event, without the ones that were cancelled."""
-    branch = "&branch=main" if event == "push" else ""
-    text = ask(f"repos/{repository}/actions/workflows/check.yml/runs?event={event}&status=completed&per_page={min(100, 2 * count)}{branch}")
+def finished(repository: str, workflow: str, which: str, count: int) -> list[dict]:
+    """The newest finished runs of a workflow for an event or a branch, without the ones that were cancelled."""
+    text = ask(f"repos/{repository}/actions/workflows/{workflow}/runs?{which}&status=completed&per_page={min(100, 2 * count)}")
     runs = json.loads(text)["workflow_runs"] if text else []
     return [run for run in runs if run["conclusion"] not in ("cancelled", "skipped")][:count]
 
@@ -191,8 +192,9 @@ def jobs_of(repository: str, run: int | str, attempt: int = 1) -> list[dict]:
         return []
 
 
-def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, list[float]], float | None]:
-    """The minutes of each job that passed, by the name of its budget, and of the whole check when every job passed."""
+def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, list[float]], dict[str, float]]:
+    """The minutes of each job that passed, by the name of its budget, and those of the whole run when every job passed. In a run of the night most
+    jobs run hundreds of tests and go on after a test that failed, so there a job that failed counts as well."""
     ran = [job for job in jobs if job.get("status") == "completed" and job.get("conclusion") != "skipped"
            and check_job_times.seconds(job.get("started_at"), job.get("completed_at")) is not None]
     first = {check_job_times.own_name(job["name"]): job["started_at"] for job in ran}
@@ -202,14 +204,17 @@ def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, l
         if source in first and first[source] > job["started_at"]:
             check_job_times.read_wait(repository, job, budgets)
     waits = {id(job): check_job_times.wait_for_the_runner_of_another_job(job, ran, budgets) for job in ran}
+    ended = ("success", "failure") if "machine_minutes" in budgets else ("success",)
     found: dict[str, list[float]] = {}
     for job in ran:
         name = next((pattern for pattern in budgets["job_minutes"] if fits(job, pattern)), None)
-        if name and job["conclusion"] == "success":
+        if name and job["conclusion"] in ended:
             found.setdefault(name, []).append((check_job_times.seconds(job["started_at"], job["completed_at"]) - waits[id(job)]) / 60)
-    measured = [job for job in ran if check_job_times.own_name(job["name"]) != check_job_times.SELF]
-    whole = check_job_times.work_time(measured, waits) / 60 if measured and all(job["conclusion"] == "success" for job in measured) else None
-    return found, whole
+    measured = [job for job in ran if not check_job_times.own_name(job["name"]).startswith(check_job_times.SELF)]
+    if not measured or any(job["conclusion"] not in ended for job in measured):
+        return found, {}
+    together = sum(check_job_times.seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in measured)
+    return found, {"check_minutes": check_job_times.work_time(measured, waits) / 60, "machine_minutes": together / 60}
 
 
 def fits(job: dict, pattern: str) -> bool:
@@ -235,18 +240,19 @@ def describe(value: float) -> str:
     return check_limits.number(round(value, 2))
 
 
-def rows(root: pathlib.Path, measured: dict[str, float], history: dict[str, list[float]], runs: int) -> list[dict]:
-    """Every limit with what was measured for it. history holds the times by the name of the limit and the key of the job, from a number of runs."""
+def rows(root: pathlib.Path, measured: dict[str, float], history: dict[str, tuple[list[float], bool]]) -> list[dict]:
+    """Every limit with what was measured for it. history holds the times by the name of the limit and the key of the job, and whether they come from
+    enough runs for a tighter value."""
     found = []
     for entry, keys, value in limits(root):
         label = check_limits.label(entry, keys)
         row = {"entry": entry, "keys": keys, "label": label, "value": value, "measured": "not measured in this run", "wanted": None}
         if label in history:
-            taken = sorted(history[label])
+            taken, enough = sorted(history[label][0]), history[label][1]
             row["measured"] = f"longest {describe(taken[-1])}"
-            if runs > 1:
+            if len(taken) > 1:
                 row["measured"] = f"median {describe(statistics.median(taken))}, 90th percentile {describe(taken[math.ceil(0.9 * len(taken)) - 1])}, longest {describe(taken[-1])}"
-            row["wanted"] = proposal(entry, value, taken[-1]) if min(runs, len(taken)) >= MINIMUM_RUNS else None
+            row["wanted"] = proposal(entry, value, taken[-1]) if enough else None
         elif entry["name"] in measured:
             row["measured"] = describe(measured[entry["name"]])
             row["wanted"] = proposal(entry, value, measured[entry["name"]])
@@ -267,27 +273,36 @@ def table(found: list[dict]) -> str:
     return f"{head}<details><summary>{len(tight)} limits without a tighter value</summary>\n\n{lines(tight)}\n</details>\n"
 
 
-def gather(root: pathlib.Path, repository: str, jobs: list[dict], runs: list[dict]) -> list[dict]:
-    """The slack of every limit from the logs of the jobs of one run, and the job times of that run or of the given ones."""
+def gather(root: pathlib.Path, repository: str, jobs: list[dict], runs: list[dict], nights: list[dict]) -> list[dict]:
+    """The slack of every limit from the logs of the jobs of one run, the job times of that run or of the given ones, and those of the nights."""
     budgets = json.loads((root / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
-    names = {entry["path"][0]: entry["name"] for entry, _, _ in limits(root) if entry["file"].endswith("time-budgets.json")}
+    names = {".".join(key for key in entry["path"] if key != "*"): entry["name"] for entry, _, _ in limits(root) if entry["file"].endswith("time-budgets.json")}
     passed = {check_job_times.own_name(job["name"]): job for job in jobs if job.get("conclusion") == "success"}
     measured: dict[str, float] = {}
     for log in side_by_side(lambda name: log_of(repository, passed[name]), [name for name in (MUTATION, UNIT, BUILD) if name in passed]):
         measured |= told(log)
-    history: dict[str, list[float]] = {}
+    history: dict[str, tuple[list[float], bool]] = {}
+
+    def add(section: str, part: dict, lists: list[list[dict]], needed: int) -> None:
+        taken: dict[str, list[float]] = {}
+        for found, whole in side_by_side(lambda listed: times(repository, listed, part), lists):
+            for name, minutes in found.items():
+                taken.setdefault(f"{names[section + 'job_minutes']}, {name}", []).extend(minutes)
+            for key, minutes in whole.items():
+                if section + key in names:
+                    taken.setdefault(names[section + key], []).append(minutes)
+        history.update({label: (minutes, min(len(lists), len(minutes)) >= needed) for label, minutes in taken.items()})
+
     lists = side_by_side(lambda run: jobs_of(repository, run["id"]), runs) if runs else [jobs]
-    for found, whole in side_by_side(lambda listed: times(repository, listed, budgets), lists):
-        for name, taken in found.items():
-            history.setdefault(f"{names['job_minutes']}, {name}", []).extend(taken)
-        if whole is not None:
-            history.setdefault(names["check_minutes"], []).append(whole)
+    add("", budgets, lists, MINIMUM_RUNS)
+    if nights:
+        add("nightly.", budgets["nightly"], side_by_side(lambda run: jobs_of(repository, run["id"]), nights), MINIMUM_NIGHTS)
     if runs:
         newest = [listed for run, listed in zip(runs, lists) if run["event"] == "push"][:DEVICE_RUNS]
         device = [job for listed in newest for job in listed if any(fits(job, pattern) for pattern in budgets.get("waits_for") or {}) and job.get("conclusion") == "success"]
         slowest = [float(found.group(2)) for found in map(SLOWEST.search, side_by_side(lambda job: log_of(repository, job), device)) if found]
-        history |= {names["test_seconds"]: slowest} if slowest else {}
-    return rows(root, measured, history, len(lists))
+        history |= {names["test_seconds"]: (slowest, len(slowest) >= MINIMUM_RUNS)} if slowest else {}
+    return rows(root, measured, history)
 
 
 def write(root: pathlib.Path, found: list[dict]) -> list[str]:
@@ -324,11 +339,12 @@ def main(arguments: list[str], root: pathlib.Path = ROOT) -> int:
         return 0
     repository = os.environ.get("GITHUB_REPOSITORY", "yyan115/tidal-app")
     if arguments == ["report"]:
-        found = gather(root, repository, jobs_of(repository, os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])), [])
+        found = gather(root, repository, jobs_of(repository, os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])), [], [])
     elif words[:1] == ["propose"] and len(words) <= 2 and all(re.fullmatch(r"[1-9]\d*", word) for word in words[1:]):
         count = int(words[1]) if len(words) == 2 else 50
-        runs = finished(repository, "push", count)
-        found = gather(root, repository, jobs_of(repository, runs[0]["id"]) if runs else [], runs + finished(repository, "pull_request", count))
+        runs = finished(repository, "check.yml", "event=push&branch=main", count)
+        found = gather(root, repository, jobs_of(repository, runs[0]["id"]) if runs else [],
+                       runs + finished(repository, "check.yml", "event=pull_request", count), finished(repository, "nightly.yml", "branch=main", 10))
     else:
         print("Usage: scripts/limit_slack.py measure KIND PATH... | report | propose [RUNS] [--write]", file=sys.stderr)
         return 2
