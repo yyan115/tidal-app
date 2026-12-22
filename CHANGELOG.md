@@ -65,6 +65,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playlist shown as empty after a failed load or in offline mode
 - Add songs shown as empty while it loads or after a failed search
 - No folders yet shown while the playlist folders load
+- Mix without songs showing an empty page
+- No results shown in offline mode for albums, artists and playlists
+- File of a folder shown as added individually while its details load
+- 0 minutes shown for a moment on a running sleep timer
 
 ## [0.8.5] - 2026-12-20
 

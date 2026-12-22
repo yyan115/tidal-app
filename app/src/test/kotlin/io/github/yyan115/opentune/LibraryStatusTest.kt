@@ -200,6 +200,19 @@ class LibraryStatusTest {
         for ((name, status, expected) in cases) assertEquals(name, expected, status)
     }
 
+    @Test fun pagesOfTidalThatHomeShowsTogetherAreKnownWhenAllOfThemCame() {
+        val page = PageUi(page = PageData("home", "Home", emptyList()))
+        val refused = PageUi(error = why)
+        val cases = listOf(
+            Triple("before the first request", listOf(null, null), Loading),
+            Triple("one is there", listOf(page, PageUi(loading = true)), Loading),
+            Triple("one did not come", listOf(page, refused), Failed(why)),
+            Triple("one is there and loads again", listOf(page.copy(loading = true), page), Known),
+            Triple("both are there", listOf(page, page), Known)
+        )
+        for ((name, pages, status) in cases) assertEquals(name, status, statusOf(pages))
+    }
+
     @Test fun theMixesAreKnownWithTheirPage() {
         val page = PageUi(page = PageData("mixes", "Mixes", emptyList()))
         val cases = listOf(

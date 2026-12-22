@@ -30,9 +30,12 @@ class ScreenMatrixTest(private val part: String) {
     companion object {
         /**
          * The most states of a screen that one test shows. The time of a test grows with its
-         * states, so a screen with more of them has a second test, and a third.
+         * states, so a screen with more of them has a second test, and a third. A sheet is a window
+         * of its own and takes about half as long again for each state as a page, and the slower
+         * build machines take up to twice the time of the faster ones. Four states keep a test of a
+         * sheet inside the time that .github/time-budgets.json gives one test on both.
          */
-        private const val STATES = 6
+        private const val STATES = 4
 
         /**
          * The states of each test by its name, which is the one of the screen, so that the report

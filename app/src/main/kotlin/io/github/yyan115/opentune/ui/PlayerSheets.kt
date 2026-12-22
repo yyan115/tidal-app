@@ -26,11 +26,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,16 +54,25 @@ import io.github.yyan115.opentune.playback.EqualizerInfo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+private fun minutesUntil(endsAt: Long) =
+    ((endsAt - System.currentTimeMillis() + 59_999) / 60_000).toInt().coerceAtLeast(0)
+
 /**
  * Minutes left on the sleep timer, refreshed every 20 seconds. Null when no timed sleep timer runs.
+ * The number is there from the first frame on, so a timer never shows as run out when it appears.
  */
 @Composable
-fun rememberSleepMinutes(endsAt: Long): State<Int?> = produceState<Int?>(null, endsAt) {
-    while (endsAt > 0) {
-        value = ((endsAt - System.currentTimeMillis() + 59_999) / 60_000).toInt().coerceAtLeast(0)
-        delay(20_000)
+fun rememberSleepMinutes(endsAt: Long): State<Int?> {
+    val left = remember(endsAt) {
+        mutableStateOf(if (endsAt > 0) minutesUntil(endsAt) else null)
     }
-    value = null
+    LaunchedEffect(endsAt) {
+        while (endsAt > 0) {
+            delay(20_000)
+            left.value = minutesUntil(endsAt)
+        }
+    }
+    return left
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
