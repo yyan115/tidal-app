@@ -17,7 +17,7 @@ screens="$(python3 "$scripts/compare_pictures.py" "$base-pictures" "$head_pictur
 draw_again() {
   echo "Drawing again in $1: $screens" >&2
   # The first drawing of the head was held to the rules. Only the pictures are wanted from this one.
-  (cd "$1" && "$scripts/gradle_with_retry.sh" --no-daemon :app:pictureTests "-PpicturesFilter=$class" "-PpicturesScreens=$screens" \
+  (cd "$1" && "$scripts/gradle_with_retry.sh" --daemon :app:pictureTests "-PpicturesFilter=$class" "-PpicturesScreens=$screens" \
     -PpicturesFolder=again -PpicturesRules=off) >&2 || echo "The second drawing in $1 reported problems." >&2
 }
 if [ -n "$screens" ]; then

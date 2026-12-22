@@ -296,10 +296,12 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      # The job calls Gradle up to four times: for the head, for the base, and for both again when pictures differ. One daemon of Gradle serves all of
+      # them, so that Gradle and the compiler of Kotlin start once and the base is compiled by a compiler that is warm.
       - name: Draw the screens and hold them to the rules
         env:
           MATRIX_SIZE: ${{ matrix.size }}
-        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
+        run: scripts/gradle_with_retry.sh --daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
       # The base is the commit that the pull request is based on. It is drawn by the picture tests of its own code.
       - name: Draw the screens of the base
         if: always() && github.event_name == 'pull_request'

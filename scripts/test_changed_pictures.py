@@ -76,7 +76,7 @@ class ChangedPictures(unittest.TestCase):
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertIn("| Changed | 1 |", done.stdout)
-        switches = "--no-daemon :app:pictureTests -PpicturesFilter=SmallScreenPictures* -PpicturesScreens=Search -PpicturesFolder=again -PpicturesRules=off"
+        switches = "--daemon :app:pictureTests -PpicturesFilter=SmallScreenPictures* -PpicturesScreens=Search -PpicturesFolder=again -PpicturesRules=off"
         self.assertEqual([f"head {switches}", f"base {switches}"], self.called())
         self.assertEqual("2", (self.head / "changes" / "head" / "Search" / "a.png").read_text())
         # The output goes into the summary of the job, which holds the list and nothing of Gradle.
