@@ -1,4 +1,4 @@
-package io.github.yyan115.opentune
+package io.github.yyan115.opentune.threads
 
 import org.junit.runners.model.FrameworkMethod
 import org.robolectric.RobolectricTestRunner
