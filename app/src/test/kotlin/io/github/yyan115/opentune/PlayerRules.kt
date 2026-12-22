@@ -257,22 +257,36 @@ class PlayerRun(
     var last: Seen? = null
         private set
 
-    /** Runs [step], lets the player settle, and checks every rule. */
+    /**
+     * Runs [step], lets the player settle, and checks every rule. The harness throws when the
+     * player does not settle, and the test tools of Media3 throw an error of the player. Neither
+     * knows the run, so a failure of that kind gets the run and its actions here, like a fault.
+     */
     fun run(step: Step): Seen {
         actions += step.label
-        step.action(h)
-        h.settle()
+        try {
+            step.action(h)
+            h.settle()
+        } catch (e: Exception) {
+            throw AssertionError(fault("the action threw ${causes(e)}"), e)
+        }
         val after = Seen(h)
         last = after
         // A new player has nothing of the one before to compare with.
         rules.check(if (step.effect == Effect.REBUILD) null else before, after, step).forEach {
-            faults += "$title after ${actions.joinToString(" > ")}\n    $it\n" +
-                "    float output: ${h.float.events.joinToString("; ")}\n" +
-                "    integer output: ${h.integer.events.joinToString("; ")}"
+            faults += fault(it)
         }
         before = after
         return after
     }
+
+    /** [what] with the run, its actions so far and what the outputs were told. */
+    private fun fault(what: String) = "$title after ${actions.joinToString(" > ")}\n    $what\n" +
+        "    float output: ${h.float.events.joinToString("; ")}\n" +
+        "    integer output: ${h.integer.events.joinToString("; ")}"
+
+    /** [e] and every cause of it, each with its message. */
+    private fun causes(e: Throwable) = generateSequence(e) { it.cause }.joinToString(", caused by ")
 
     fun assertNoFaults() {
         if (faults.isNotEmpty()) throw AssertionError(faults.first())
