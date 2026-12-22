@@ -50,8 +50,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LocalPlaybackTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -107,7 +110,7 @@ class LocalPlaybackTest {
         }
         assertNull(model.state.value.playback.error)
         assertTrue("FLAC did not begin playing", model.state.value.playback.playing)
-        compose.waitUntil(10_000) { model.position.value > 500 }
+        compose.waitUntil(10_000) { outputs.playedMs() > 500 }
         screenshot("library-playing")
         compose.onNodeWithContentDescription("Pause").performClick()
         compose.waitUntil(5_000) { !model.state.value.playback.playing }
@@ -309,9 +312,12 @@ class LocalPlaybackTest {
         }
         assertNull(model.state.value.playback.error)
         assertTrue(model.state.value.playback.playing)
-        compose.waitUntil(5_000) { model.position.value > 500 }
+        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
+        // A seek opens a new output.
+        val opened = outputs.opened
         compose.runOnIdle { model.seek(15_000) }
-        compose.waitUntil(5_000) { model.position.value in 15_000..25_000 }
+        compose.waitUntil(5_000) { outputs.opened > opened && outputs.playedMs() > 500 }
+        assertTrue("The song is at ${model.position.value}", model.position.value in 15_000..25_000)
         compose.runOnIdle { model.togglePlay() }
     }
 
@@ -321,7 +327,7 @@ class LocalPlaybackTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { model.position.value > 500 }
+        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithContentDescription("Audio details").performClick()
         compose.onNodeWithTag("source-codec").assertTextEquals("FLAC")
