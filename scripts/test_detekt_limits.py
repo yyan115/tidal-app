@@ -106,6 +106,19 @@ class DetektLimits(unittest.TestCase):
         for forbidden in ("allRules", "baseline", "disableDefaultRuleSets", "ignoreFailures", "autoCorrect", "exclude", "setIncludes", "include("):
             self.assertNotIn(forbidden, build)
 
+    def test_every_source_folder_with_kotlin_code_is_in_one_list_of_detekt(self):
+        build = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        lists = {name: re.findall(r'"([^"]+)"', re.search(rf"val {name} =\s+files\(([^)]*)\)", build).group(1)) for name in ("detektMainSource", "detektTestSource")}
+        listed = [folder for folders in lists.values() for folder in folders]
+        self.assertEqual(sorted(set(listed)), sorted(listed), "A folder is in both lists")
+        modules = re.findall(r'"(?:include)?:([\w-]+)"', (ROOT / "settings.gradle.kts").read_text(encoding="utf-8"))
+        self.assertLessEqual({"app", "core", "lint-rules"}, set(modules))
+        folders = {f"{module}/src/{folder.name}" for module in modules for folder in (ROOT / module / "src").iterdir() if any(folder.rglob("*.kt"))}
+        self.assertEqual(sorted(folders), sorted(listed), "Every folder with Kotlin code is held to the limits, and a folder that is gone leaves the list")
+        # Each run reads its list and nothing else.
+        self.assertEqual(["detektMainSource"], re.findall(r"source\.setFrom\((.*?)\)", build))
+        self.assertEqual(["detektMainSource", "detektTestSource"], re.findall(r"setSource\((.*?)\)", build))
+
     def test_no_setting_of_a_rule_takes_code_out_of_the_count(self):
         for name in sorted(path.name for path in CONFIGS.iterdir()):
             for _, rule, settings in rules(name):
