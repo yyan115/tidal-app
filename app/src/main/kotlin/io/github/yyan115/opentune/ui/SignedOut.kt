@@ -15,7 +15,8 @@ internal fun AppState.signedOut() = AppState(
     scans = scans,
     library = LibraryState(read = library.read),
     downloads = downloads,
-    playback = playback,
+    // The songs of TIDAL leave the queue in the player. The name of the list that plays goes here.
+    playback = playback.copy(source = ""),
     playingTrackQueued = playingTrackQueued,
     sleepEndsAt = sleepEndsAt,
     sleepAtTrackEnd = sleepAtTrackEnd,
