@@ -538,35 +538,6 @@ fun LibraryScreen(
     )
 }
 
-/**
- * Whether the tab with the number [filter] of the library waits for its first rows, with the page
- * of the mixes as [mixes] holds it and the playlist folder with the id [folder] open. A tab that
- * has rows keeps them while the library loads again.
- */
-internal fun AppState.awaits(
-    filter: Int,
-    mixes: PageUi?,
-    folder: String = TidalClient.ROOT_FOLDER
-): Boolean = when (filter) {
-    0 -> syncing && favorites.isEmpty()
-    1 -> syncing && albums.isEmpty()
-    2 -> syncing && artists.isEmpty()
-    3 -> if (folder == TidalClient.ROOT_FOLDER) awaitsPlaylists() else awaitsFolder(folder)
-    4 -> signedIn && !settings.offline && mixes?.page == null && mixes?.error == null
-    else -> false
-}
-
-/**
- * Whether the playlists of the account load for the first time and none is there to show yet. The
- * list of the top level is there once TIDAL has answered, also when it is empty.
- */
-internal fun AppState.awaitsPlaylists(): Boolean = syncing && playlists.isEmpty() &&
-    localPlaylists.isEmpty() && TidalClient.ROOT_FOLDER !in folders
-
-/** Whether the list of the playlist folder with the id [folder] is still on its way. */
-private fun AppState.awaitsFolder(folder: String): Boolean =
-    signedIn && !settings.offline && folder !in folders
-
 /** The library with the page of the mixes as [mixes] holds it: while it loads, loaded or failed. */
 @UnstableApi
 @Composable
@@ -726,11 +697,11 @@ fun LibraryContent(
 
         else -> null
     }
-    // The indicator of the refresh is for rows that load again. A tab that waits for its first rows
+    // The indicator of the refresh is for a list that loads again. A tab that waits for its list
     // shows the loading sign in its empty area.
-    val waiting = state.awaits(filter, mixes, folderId)
+    val status = state.statusOf(filter, mixes, folderId)
     PullToRefreshBox(
-        isRefreshing = state.syncing && !waiting,
+        isRefreshing = state.syncing && status != ListStatus.Loading,
         onRefresh = refresh,
         modifier = Modifier.fillMaxSize().semantics {
             customActions = listOf(
@@ -760,7 +731,7 @@ fun LibraryContent(
                     }
                 }
             }
-            state.error?.let { item { ErrorCard(it, vm::sync) } }
+            state.failureAboveRows(filter, status)?.let { item { ErrorCard(it, vm::sync) } }
             if (filter in 0..2) {
                 item(key = "tools") {
                     // The sort button stands in the column of the settings button above it and of
@@ -822,7 +793,8 @@ fun LibraryContent(
                     // Download fetches the songs of the list that are not on the device, so a
                     // search narrows it. A download of more than ten songs asks first.
                     item(key = "saved-actions") {
-                        TrackListTitle(tracks.size, onShuffle = {
+                        val count = tracks.size.takeIf { status == ListStatus.Known }
+                        TrackListTitle(count, onShuffle = {
                             vm.playTracks(tracks, shuffle = true, source = savedTracks)
                         }) {
                             if (state.signedIn && !state.settings.offline) {
@@ -846,8 +818,8 @@ fun LibraryContent(
                             { onMenu(track) }
                         )
                     }
-                    if (tracks.isEmpty() && !state.syncing) {
-                        item {
+                    if (tracks.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.FavoriteBorder,
                                 if (text.isBlank()) {
@@ -873,8 +845,8 @@ fun LibraryContent(
 
                 1 -> {
                     releaseGrid(albums, columns, vm::open)
-                    if (albums.isEmpty() && !state.syncing) {
-                        item {
+                    if (albums.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.Album,
                                 if (text.isBlank()) {
@@ -903,8 +875,8 @@ fun LibraryContent(
                         matches(it.title)
                     }.sortedBy { it.title.lowercase() }
                     items(artists, key = { "artist:${it.id}" }) { ReleaseRow(it) { vm.open(it) } }
-                    if (artists.isEmpty() && !state.syncing) {
-                        item {
+                    if (artists.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.Person,
                                 if (text.isBlank()) {
@@ -1003,8 +975,10 @@ fun LibraryContent(
                             }) { vm.open(entry) }
                         }
                     }
-                    if (listed.isEmpty() && !waiting) {
-                        item(key = "playlists-empty") {
+                    if (listed.isEmpty()) {
+                        insteadOfRows(status, {
+                            if (openFolder == null) vm.sync() else vm.loadFolder(folderId)
+                        }) {
                             if (openFolder != null) {
                                 Text(
                                     stringResource(R.string.folder_empty),
@@ -1029,34 +1003,38 @@ fun LibraryContent(
                     val page = mixes?.page
                     if (page != null) {
                         pageContent(page, mixes, PageRoute.Mixes.key, context, viewAll = true)
-                    } else if (!waiting) {
+                    }
+                    if (page == null && !state.signedIn) {
                         item(key = "mixes-state") {
-                            when {
-                                !state.signedIn -> EmptyState(
-                                    OpenTuneIcons.Waves,
-                                    stringResource(R.string.mixes_none),
-                                    stringResource(R.string.mixes_connect),
-                                    stringResource(R.string.action_connect_tidal),
-                                    onLogin
-                                )
-
-                                state.settings.offline -> EmptyState(
-                                    OpenTuneIcons.CloudOff,
-                                    stringResource(R.string.mixes_offline),
-                                    stringResource(R.string.mixes_offline_text)
-                                )
-
-                                mixes?.error != null -> ErrorCard(mixes.error) {
-                                    pages.load(PageRoute.Mixes, force = true)
-                                }
-                            }
+                            EmptyState(
+                                OpenTuneIcons.Waves,
+                                stringResource(R.string.mixes_none),
+                                stringResource(R.string.mixes_connect),
+                                stringResource(R.string.action_connect_tidal),
+                                onLogin
+                            )
+                        }
+                    } else if (status == ListStatus.Offline) {
+                        item(key = "mixes-state") {
+                            EmptyState(
+                                OpenTuneIcons.CloudOff,
+                                stringResource(R.string.mixes_offline),
+                                stringResource(R.string.mixes_offline_text)
+                            )
+                        }
+                    } else if (page?.modules.isNullOrEmpty()) {
+                        insteadOfRows(status, { pages.load(PageRoute.Mixes, force = true) }) {
+                            EmptyState(
+                                OpenTuneIcons.Waves,
+                                stringResource(R.string.mixes_none),
+                                stringResource(R.string.page_empty_text)
+                            )
                         }
                     }
                 }
 
                 else -> Unit
             }
-            if (waiting) loadingItem()
         }
     }
 }
@@ -1210,10 +1188,6 @@ fun DetailScreen(
                     )
                 }
             }
-            if (state.detailAlbums.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.label_albums)) }
-            }
-            items(state.detailAlbums, key = Release::id) { ReleaseRow(it) { vm.open(it) } }
         }
     }
 }

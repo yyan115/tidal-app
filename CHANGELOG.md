@@ -58,6 +58,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Buttons under the system buttons and cut navigation labels with the phone on its side
 - Play on a headset or the widget doing nothing or needing two presses
 - Crash after a press of Play on a headset with no saved queue
+- Library showing 0 tracks while it loads
+- Library and playlist folders shown as empty when they could not load
 
 ## [0.8.5] - 2026-12-20
 

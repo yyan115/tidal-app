@@ -240,9 +240,10 @@ class ScreenTransitionTest {
             }
             if (zoneBottom != null) {
                 // A title that counts something, such as "30 tracks", changes its number when the
-                // data arrives and stays where it is. That is no flash, so two names that differ
-                // only in their digits are the same title, and the title must not move.
-                fun plain(name: String) = name.replace(Regex("""\d+"""), "#")
+                // data arrives and stays where it is. Before that it has no number, as in "Tracks".
+                // That is no flash, so two names that differ only in their number are the same
+                // title, and the title must not move.
+                fun plain(name: String) = name.replace(Regex("""\d+ ?"""), "").lowercase()
                 val beforePlain = before.entries.associate { plain(it.key) to it.value }
                 val afterPlain = after.entries.associate {
                     plain(it.key) to

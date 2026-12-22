@@ -138,13 +138,15 @@ data class AppState(
     val searching: Boolean = false,
     val searchError: String? = null,
     val syncing: Boolean = false,
+    /** What the app has of the library, and why the rest of it is not there. */
+    val library: LibraryState = LibraryState(),
+    /** Why the last sign-in failed or the release that is open did not load. */
     val error: String? = null,
     val message: String? = null,
     val signingIn: Boolean = false,
     val pkceLogin: PkceLogin? = null,
     val detail: Release? = null,
     val detailTracks: List<Track> = emptyList(),
-    val detailAlbums: List<Release> = emptyList(),
     val detailLoading: Boolean = false,
     val downloads: DownloadQueueState = DownloadQueueState(),
     val playback: PlaybackState = PlaybackState(),
@@ -168,16 +170,14 @@ data class AppState(
     val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
 )
 
-/**
- * The state after the list of the playlist folder with the id [folder] did not load. The page of
- * the folder stops waiting for it, and a list from before stays. The top level has none of its own
- * then, because it shows the playlists of the account.
- */
-private fun AppState.withoutList(folder: String) = if (folder == TidalClient.ROOT_FOLDER) {
-    this
-} else {
-    copy(folders = mapOf(folder to emptyList<Release>()) + folders)
-}
+/** The copy that the last load left of the list [name] of the account, or null without one. */
+@UnstableApi
+private suspend fun <T> OpenTuneApp.copyOf(account: String, name: String, read: (String) -> T): T? =
+    withContext(Dispatchers.IO) {
+        library.cache(account, name)?.let { text ->
+            debugLog.readOrNull(Fault.CACHE_UNREADABLE, name.substringBefore(':')) { read(text) }
+        }
+    }
 
 /** Stores the recent searches. A pasted search can end in the first half of an emoji. */
 private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
@@ -486,48 +486,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun hydrateCollection() {
         val account = app.tidal.accountId
-        if (account.isBlank()) return
-        val cached = withContext(Dispatchers.IO) {
-            Triple(
-                app.library.cache(account, "favorites"),
-                app.library.cache(account, "albums"),
-                app.library.cache(account, "playlists")
+        if (account.isNotBlank()) {
+            val top = TidalClient.ROOT_FOLDER
+            val tracks = app.copyOf(account, "favorites", JsonCodec::decodeTracks)
+            val copies = mapOf(
+                LibraryList.Albums to app.copyOf(account, "albums", JsonCodec::decodeReleases),
+                LibraryList.Artists to app.copyOf(account, "artists", JsonCodec::decodeReleases),
+                LibraryList.Playlists to app.copyOf(account, "playlists", JsonCodec::decodeReleases)
             )
+            val folders = app.copyOf(account, "folder:$top", JsonCodec::decodeReleases)
+            if (account == app.tidal.accountId) {
+                cloudFavorites = tracks.orEmpty()
+                ui.update { it.withCopies(tracks != null, copies, folders) }
+            }
         }
-        val cachedRoot = withContext(Dispatchers.IO) {
-            app.library.cache(account, "folder:${TidalClient.ROOT_FOLDER}")
-        }
-        cachedRoot?.let { value ->
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folders") {
-                JsonCodec.decodeReleases(value)
-            }
-        }?.let { list ->
-            ui.update { it.copy(folders = it.folders + (TidalClient.ROOT_FOLDER to list)) }
-        }
-        val cachedArtists = withContext(Dispatchers.IO) { app.library.cache(account, "artists") }
-        cachedArtists?.let { value ->
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "artists") {
-                JsonCodec.decodeReleases(value)
-            }
-        }?.let { list -> ui.update { it.copy(artists = list) } }
-        if (account != app.tidal.accountId) return
-        cloudFavorites = cached.first?.let {
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "favorites") {
-                JsonCodec.decodeTracks(it)
-            }
-        }.orEmpty()
-        val albums = cached.second?.let { value ->
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "albums") {
-                JsonCodec.decodeReleases(value)
-            }
-        }.orEmpty()
-        val playlists = cached.third?.let { value ->
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "playlists") {
-                JsonCodec.decodeReleases(value)
-            }
-        }.orEmpty()
-        ui.update { it.copy(albums = albums, playlists = playlists) }
         refreshLocal()
+        ui.update { it.copy(library = it.library.copy(read = true)) }
     }
 
     private suspend fun refreshLocal() {
@@ -645,7 +619,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update {
             it.copy(
                 signedIn = false, syncing = false, albums = emptyList(),
-                playlists = emptyList(), artists = emptyList(), search = SearchResult(),
+                playlists = emptyList(), artists = emptyList(), folders = emptyMap(),
+                library = LibraryState(read = true), search = SearchResult(),
                 searchError = null, detail = null, routes = emptyList()
             )
         }
@@ -716,7 +691,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 logged(error, Fault.LIBRARY_SYNC_FAILED, "change check")
                 return@launch
             }
-            if (LibraryFreshness.changed(libraryProbes, now).isNotEmpty()) sync()
+            // A load that failed is made up for once TIDAL answers again, also without a change.
+            val failed = ui.value.library.error != null
+            if (failed || LibraryFreshness.changed(libraryProbes, now).isNotEmpty()) sync()
         }
     }
 
@@ -738,7 +715,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun sync() {
         if (!app.tidal.signedIn || ui.value.settings.offline || ui.value.syncing) return
         syncJob = viewModelScope.launch {
-            ui.update { it.copy(syncing = true, error = null) }
+            ui.update { it.whileLibraryLoads() }
             try {
                 var before: Map<LibraryList, ListProbe>? = null
                 val account = app.tidal.accountId
@@ -770,29 +747,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 refreshLocal()
+                ui.update { it.knows(LibraryList.Favorites) }
                 val albums = app.tidal.allFavoriteAlbums()
                 withContext(Dispatchers.IO) {
                     app.library.cache(account, "albums", JsonCodec.encodeReleases(albums))
                 }
-                ui.update { it.copy(albums = albums) }
+                ui.update { it.copy(albums = albums).knows(LibraryList.Albums) }
                 val playlists = app.tidal.allPlaylists()
                 withContext(Dispatchers.IO) {
                     app.library.cache(account, "playlists", JsonCodec.encodeReleases(playlists))
                 }
-                ui.update { it.copy(playlists = playlists) }
+                ui.update { it.copy(playlists = playlists).knows(LibraryList.Playlists) }
                 loadFolder().join()
                 val artists = app.tidal.followedArtists()
                 withContext(Dispatchers.IO) {
                     app.library.cache(account, "artists", JsonCodec.encodeReleases(artists))
                 }
-                ui.update { it.copy(artists = artists) }
+                ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
                 before?.let { libraryProbes = it }
                 syncFailedAt = null
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 syncFailedAt = SystemClock.elapsedRealtime()
                 app.debugLog.fault(Fault.LIBRARY_LOAD_FAILED, null, error)
-                ui.update { it.copy(error = userMessage(error)) }
+                ui.update { it.copy(library = it.library.copy(error = userMessage(error))) }
             } finally {
                 ui.update { it.copy(syncing = false) }
             }
@@ -917,7 +895,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 detail = release,
                 detailLoading = true,
                 detailTracks = emptyList(),
-                detailAlbums = emptyList(),
                 error = null
             )
         }
@@ -958,10 +935,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 ui.update { it.copy(detailTracks = tracks, detailLoading = false) }
-                if (release.type == ReleaseType.ARTIST && !ui.value.settings.offline) {
-                    val albums = app.tidal.artistAlbums(release.id)
-                    ui.update { it.copy(detailAlbums = albums) }
-                }
             } catch (error: Exception) {
                 logged(error, Fault.DETAIL_LOAD_FAILED, release.type.name.lowercase())
                 ui.update { it.copy(detailLoading = false, error = userMessage(error)) }
@@ -1925,28 +1898,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Loads the playlists and folders inside a folder. The last result stays on screen until a new
-     * one arrives.
+     * one arrives. A folder without its list keeps the reason, which its page shows.
      */
     fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = viewModelScope.launch {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
+        ui.update { it.withoutFolder(id, null) }
         if (ui.value.folders[id] == null) {
-            val cached = withContext(Dispatchers.IO) { app.library.cache(account, "folder:$id") }
-            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folder") {
-                cached?.let(JsonCodec::decodeReleases)
-            }?.let { list -> ui.update { it.copy(folders = it.folders + (id to list)) } }
+            app.copyOf(account, "folder:$id", JsonCodec::decodeReleases)?.let { list ->
+                ui.update { it.withFolder(id, list) }
+            }
         }
-        if (!ui.value.signedIn || ui.value.settings.offline) return@launch
+        if (!ui.value.signedIn) return@launch
+        if (ui.value.settings.offline) {
+            ui.update { it.withoutFolder(id, ListStatus.Offline) }
+            return@launch
+        }
         try {
             val list = app.tidal.playlistFolder(id)
             withContext(Dispatchers.IO) {
                 app.library.cache(account, "folder:$id", JsonCodec.encodeReleases(list))
             }
-            ui.update { it.copy(folders = it.folders + (id to list)) }
+            ui.update { it.withFolder(id, list) }
         } catch (error: Exception) {
             logged(error, Fault.LIBRARY_LOAD_FAILED, "playlist folder")
-            if (ui.value.folders[id] == null) notify(userMessage(error))
-            ui.update { it.withoutList(id) }
+            ui.update { it.withoutFolder(id, ListStatus.Failed(userMessage(error))) }
         }
     }
 
