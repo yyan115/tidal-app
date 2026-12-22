@@ -378,8 +378,39 @@ jobs:
       - name: Run the marked tests on the code of main
         run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
+  device-decision:
+    name: Decision on the device tests of main
+    # A pull request is up to date with main when it merges, so the merge puts the code on main that the device tests passed on minutes before. This job looks for
+    # the proof of that (scripts/device_tests_of_main.py), and the device tests of main are left out only when it finds it. Without the proof and after any error
+    # they run. The question exists only for a push to main. Every other run of the checks runs the device tests, and this job is skipped there.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the checks and the results of their jobs.
+      actions: read
+      # Reads the pull request that was merged as the commit.
+      pull-requests: read
+    outputs:
+      device_tests: ${{ steps.decision.outputs.device_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for device tests that passed on the same code
+        id: decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+        run: python3 scripts/device_tests_of_main.py "$COMMIT"
+
   device:
     name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8
+    needs: device-decision
+    # Only the run of a push reads the decision, so a pull request always runs the device tests. A job that needs a skipped or a failed job is skipped unless its
+    # condition names the state of the run, so it does, and a decision that failed leaves the device tests running.
+    if: ${{ !cancelled() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}
     runs-on: ubuntu-24.04
     # The slowest part takes about nine minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
@@ -473,9 +504,9 @@ jobs:
     name: Android ${{ matrix.api }} device tests
     # The ruleset waits for one check of each Android version, under this name, so the number of parts can change without a change of the
     # ruleset. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs
-    # always, and it fails unless every part of its version passed.
-    needs: device
-    if: always()
+    # always, and it fails unless every part of its version passed. Only on main, where no ruleset waits for it, it is left out together with the parts.
+    needs: [device, device-decision]
+    if: ${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -500,7 +531,7 @@ jobs:
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
+    needs: [device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result]
     if: always() && github.workflow == 'Check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
