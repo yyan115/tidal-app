@@ -1,0 +1,17 @@
+# The @Composable functions that are over the limits that config/detekt/main.yml sets for the lines or the branches of a function, as
+# scripts/large_composables.py lists them. The rule test of scripts/test_large_composables.py fails when such a function is not named here and when a
+# row names a function that is not over a limit any more. The number of rows is a limit in .github/limits.json, where it may only go down.
+# functions	12
+file	function
+app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	ListenContent
+app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	NowPlayingScreen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	GalleryControls
+app/src/main/kotlin/io/github/yyan115/opentune/ui/OnDeviceScreen.kt	OnDeviceScreen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	QueueSheet
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerSheets.kt	EqualizerSheet
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Root.kt	OpenTuneRoot
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	SearchScreen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	LibraryContent
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	SettingsScreen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	AvoidRepeatsContent
+app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	VideoPlayerOverlay
