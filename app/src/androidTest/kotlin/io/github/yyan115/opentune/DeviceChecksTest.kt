@@ -1,0 +1,217 @@
+package io.github.yyan115.opentune
+
+import android.app.Instrumentation
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import io.github.yyan115.opentune.SeenServers.Way
+import io.github.yyan115.opentune.core.BrokenAnswersTest
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.openOrLog
+import io.github.yyan115.opentune.playback.VideoPlayback
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.Socket
+import java.net.URI
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.Description
+import org.junit.runner.RunWith
+import org.junit.runner.Runner
+import org.junit.runner.notification.Failure
+import org.junit.runner.notification.RunListener
+import org.junit.runner.notification.RunNotifier
+
+/**
+ * The checks that every device test passes see each way in which the app can reach a server. A test
+ * reaches a host that is not on the list, takes it out of what the checks have seen, so that they
+ * do not fail the test itself, and asserts that they saw it. The names end with invalid, a domain
+ * that never exists.
+ */
+@UnstableApi
+@RunWith(AndroidJUnit4::class)
+class DeviceChecksTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val app get() = context.applicationContext as OpenTuneApp
+
+    @Before fun goOnline() {
+        app.settings.update { it.copy(offline = false) }
+    }
+
+    /** The servers off the list that the checks have seen since the last call. */
+    private fun refused(way: Way = Way.CONNECTION) =
+        DeviceChecks.servers.take().filter { !it.allowed && it.way == way }.map { it.host }
+
+    private fun get(url: String) {
+        val _ = runCatching {
+            app.http.newCall(Request.Builder().url(url).build()).execute().close()
+        }
+    }
+
+    @Test fun aRequestOfTheClientOfTheAppIsSeen() {
+        get("https://planted-client.invalid/")
+        assertEquals(listOf("planted-client.invalid"), refused())
+    }
+
+    @Test fun aStreamOfThePlayerOfTheSongsIsSeen() {
+        val source = app.sources.dataSource().createDataSource()
+        val _ =
+            runCatching { source.open(DataSpec(Uri.parse("https://planted-song.invalid/a.flac"))) }
+        source.close()
+        assertEquals(listOf("planted-song.invalid"), refused())
+    }
+
+    @Test fun aStreamOfThePlayerOfTheMusicVideosIsSeen() {
+        lateinit var video: VideoPlayback
+        // The player asks a few times more before it gives up, and after that it asks no more.
+        val gaveUp = CountDownLatch(1)
+        instrumentation.runOnMainSync {
+            video = VideoPlayback(app, DebugLog.Song("1", "Planted video"), gaveUp::countDown)
+            video.player.setMediaItem(MediaItem.fromUri("https://planted-video.invalid/v.m3u8"))
+            video.player.prepare()
+        }
+        val ended = gaveUp.await(20, TimeUnit.SECONDS)
+        instrumentation.runOnMainSync { video.release() }
+        assertTrue("The player gives up", ended)
+        assertEquals(listOf("planted-video.invalid"), refused())
+    }
+
+    @Test fun aPictureOfTheImageLoaderIsSeen() {
+        val request = ImageRequest.Builder(context).data("https://planted-cover.invalid/c.jpg")
+            .build()
+        runBlocking { SingletonImageLoader.get(context).execute(request) }
+        assertEquals(listOf("planted-cover.invalid"), refused())
+    }
+
+    @Test fun aLibraryWithTheClientOfAndroidIsSeen() {
+        val connection = URI("https://planted-library.invalid/").toURL().openConnection()
+        val _ = runCatching { (connection as HttpURLConnection).responseCode }
+        assertEquals(listOf("planted-library.invalid"), refused())
+    }
+
+    @Test fun aLibraryWithASocketOfItsOwnIsSeen() {
+        val _ =
+            runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) } }
+        assertEquals(1, refused(Way.SOCKET).size)
+    }
+
+    @Test fun aPageInTheBrowserIsSeen() {
+        // Takes the place of the browser, so that no page opens.
+        val browser = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent) = Instrumentation.ActivityResult(0, null)
+        }
+        instrumentation.addMonitor(browser)
+        try {
+            val tab = CustomTabsIntent.Builder().build()
+            tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            tab.launchUrl(context, Uri.parse("https://planted-tab.invalid/"))
+            for (page in listOf("https://planted-page.invalid/", "https://github.com/yyan115")) {
+                context.openOrLog(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(page))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    "planted page"
+                )
+            }
+        } finally {
+            instrumentation.removeMonitor(browser)
+        }
+        assertEquals(listOf("planted-tab.invalid", "planted-page.invalid"), refused(Way.PAGE))
+    }
+
+    @Test fun theFakeServerOfATestIsLeftOut() {
+        val server = promptServer()
+        server.enqueue(MockResponse().setBody("ok"))
+        server.start()
+        try {
+            app.http.newCall(Request.Builder().url(server.url("/")).build()).execute().use {
+                assertEquals("ok", it.body.string())
+            }
+            assertEquals(emptyList<String>(), DeviceChecks.servers.take().map { it.host })
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun theScrobblingServerThatTheListenerTypedIsAllowedWhileItIsSet() {
+        app.settings.update { it.copy(scrobbleServer = "https://planted-scrobble.invalid") }
+        get("https://planted-scrobble.invalid/1/validate-token")
+        app.settings.update { it.copy(scrobbleServer = "https://api.listenbrainz.org") }
+        assertEquals(emptyList<String>(), refused())
+        get("https://planted-scrobble.invalid/1/submit-listens")
+        assertEquals(listOf("planted-scrobble.invalid"), refused())
+    }
+
+    /** The failures of a test with the name connects that does [work], run with the checks. */
+    private fun failures(work: () -> Unit): List<Failure> {
+        val test = Description.createTestDescription("Planted", "connects")
+        val failures = mutableListOf<Failure>()
+        val results = RunNotifier()
+        results.addListener(object : RunListener() {
+            override fun testFailure(failure: Failure) {
+                failures += failure
+            }
+        })
+        val runner = object : Runner() {
+            override fun getDescription() = test
+
+            override fun run(notifier: RunNotifier) {
+                notifier.fireTestStarted(test)
+                work()
+                notifier.fireTestFinished(test)
+            }
+        }
+        CheckedRunner(runner).run(results)
+        return failures
+    }
+
+    @Test fun aTestThatReachesAnotherHostFailsWithTheHostAndItsOwnName() {
+        assertEquals(0, failures {}.size)
+        val failure = failures { get("https://planted-test.invalid/") }.single()
+        assertEquals("connects(Planted)", failure.description.displayName)
+        for (part in listOf("planted-test.invalid", "connects(Planted)", "DeviceChecksTest.get")) {
+            assertTrue(failure.message, part in failure.message)
+        }
+    }
+
+    @Test fun aTestThatTakesTheSelectorAwayFails() {
+        val recorder = ProxySelector.getDefault()
+        val failures = failures { ProxySelector.setDefault(null) }
+        ProxySelector.setDefault(recorder)
+        assertTrue(failures.single().message, "proxy selector" in failures.single().message)
+    }
+
+    @Test fun everyKindOfTestClassRunsWithTheChecks() {
+        val builder = CheckedRunnerBuilder()
+        listOf(
+            // The runner of AndroidJUnit4, of the parameters, of the many runs, and none.
+            DeviceChecksTest::class.java,
+            ScreenMatrixTest::class.java,
+            RepeatedDeviceTests::class.java,
+            BrokenAnswersTest::class.java
+        ).forEach { assertTrue(it.name, builder.runnerForClass(it) is CheckedRunner) }
+        assertNull("No test class", builder.runnerForClass(OpenTuneApp::class.java))
+        val arguments = InstrumentationRegistry.getArguments()
+        assertEquals(CheckedRunnerBuilder::class.java.name, arguments.getString("runnerBuilder"))
+        assertTrue(instrumentation is DeviceTestRunner)
+    }
+}
