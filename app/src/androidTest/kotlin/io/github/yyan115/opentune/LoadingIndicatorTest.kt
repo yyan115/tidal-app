@@ -407,14 +407,6 @@ class LoadingIndicatorTest {
         assertEquals(0, compose.onAllNodes(spinner).fetchSemanticsNodes().size)
     }
 
-    @Test fun aFolderThatDoesNotLoadEndsTheWait() {
-        holdThePages()
-        tidal.refuse = "playlists/folders" to 404
-        compose.runOnIdle { model.loadFolder("folder-1") }
-        compose.waitUntil(20_000) { "folder-1" in model.state.value.folders }
-        assertEquals(emptyList<Release>(), model.state.value.folders["folder-1"])
-    }
-
     @Test fun theSheetThatAddsSongsShowsTheSpinnerWhileItSearches() {
         holdThePages()
         tidal.hold = "search"

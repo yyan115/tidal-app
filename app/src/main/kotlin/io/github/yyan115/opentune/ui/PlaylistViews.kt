@@ -231,10 +231,14 @@ fun AddToPlaylistSheet(
                     onClose()
                 }
             }
-            if (playlists.isEmpty() && !track.isFile && state.awaitsPlaylists()) {
-                loadingItem()
-            } else if (playlists.isEmpty()) {
-                item {
+            if (playlists.isEmpty()) {
+                // A file joins only playlists of the device, which come with its library.
+                val status = when {
+                    !track.isFile -> state.statusOfPlaylists()
+                    state.library.read -> ListStatus.Known
+                    else -> ListStatus.Loading
+                }
+                insteadOfRows(status, vm::sync) {
                     Text(
                         stringResource(R.string.playlist_none),
                         Modifier.padding(horizontal = 24.dp, vertical = 12.dp),

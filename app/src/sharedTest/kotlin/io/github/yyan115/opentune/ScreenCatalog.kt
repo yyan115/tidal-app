@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.Contributor
 import io.github.yyan115.opentune.core.Credit
+import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
@@ -35,6 +36,7 @@ import io.github.yyan115.opentune.ui.DownloadQueueState
 import io.github.yyan115.opentune.ui.EqualizerSheet
 import io.github.yyan115.opentune.ui.LibraryContent
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.LicenceDocumentContent
 import io.github.yyan115.opentune.ui.LicenceDocuments
 import io.github.yyan115.opentune.ui.LicencesContent
@@ -110,6 +112,9 @@ object Fixtures {
         Release("fx-album$it", "Album number $it", "Artist number $it", null)
     }
     val failure = "TIDAL could not be reached. Check the connection and try again."
+
+    /** The library once the app has all of it, so a list without rows is empty. */
+    val library = LibraryState(read = true, known = LibraryList.entries.toSet())
 }
 
 /** Every screen of the app in every state that it can be in, built from the real composables. */
@@ -199,9 +204,9 @@ object ScreenCatalog {
         )
         addAll(
             state(
-                "signed out" to AppState(),
+                "signed out" to AppState(library = Fixtures.library),
                 "signed in" to signed,
-                "signed in and empty" to AppState(signedIn = true),
+                "signed in and empty" to AppState(signedIn = true, library = Fixtures.library),
                 screen = "LibraryScreen",
                 content = { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) }
             )

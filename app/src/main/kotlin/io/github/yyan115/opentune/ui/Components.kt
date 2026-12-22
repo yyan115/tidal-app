@@ -810,11 +810,12 @@ fun TrackListActions(
  * The title of a list of tracks inside a tab, such as the saved tracks: how many tracks it holds,
  * with its actions as small icons on the right. The last icon stands above the menu buttons of the
  * rows. The actions are on the title from the first frame, and one that has nothing to do is
- * dimmed, so nothing appears or moves when the list arrives.
+ * dimmed, so nothing appears or moves when the list arrives. While the app does not know the list,
+ * [count] is null and the title has its word without a number.
  */
 @Composable
 fun TrackListTitle(
-    count: Int,
+    count: Int?,
     onShuffle: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
@@ -823,7 +824,11 @@ fun TrackListTitle(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            pluralStringResource(R.plurals.track_count, count, count),
+            if (count == null) {
+                stringResource(R.string.label_tracks)
+            } else {
+                pluralStringResource(R.plurals.track_count, count, count)
+            },
             Modifier.weight(1f).testTag("track-count"),
             style = AppFonts.title(27, 32)
         )
@@ -832,7 +837,7 @@ fun TrackListTitle(
             stringResource(R.string.album_shuffle),
             onShuffle,
             Modifier.testTag("shuffle-all"),
-            enabled = count > 1
+            enabled = count != null && count > 1
         )
         trailing()
     }

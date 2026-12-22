@@ -1,3 +1,9 @@
 {
- "changes": []
+ "changes": [
+  {
+   "branch": "library-says-what-it-knows",
+   "screens": ["LibraryScreen"],
+   "reason": "The title of the saved tracks has no number while the library loads for the first time."
+  }
+ ]
 }

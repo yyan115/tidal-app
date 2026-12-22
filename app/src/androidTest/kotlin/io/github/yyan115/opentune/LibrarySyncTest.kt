@@ -421,7 +421,7 @@ class LibrarySyncTest {
         fake.tracks.add(0, 900)
         fake.refuse = "favorites/tracks" to 503
         screen.runOnIdle { model.sync() }
-        screen.waitUntil(30_000) { model.state.value.error != null }
+        screen.waitUntil(30_000) { model.state.value.library.error != null }
         val mark = fake.log.size
         repeat(3) { lookForChanges() }
         assertEquals(
