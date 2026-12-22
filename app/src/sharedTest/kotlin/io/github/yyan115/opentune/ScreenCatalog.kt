@@ -40,6 +40,7 @@ import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.LicenceDocumentContent
 import io.github.yyan115.opentune.ui.LicenceDocuments
 import io.github.yyan115.opentune.ui.LicencesContent
+import io.github.yyan115.opentune.ui.ListStatus
 import io.github.yyan115.opentune.ui.LocalAiGate
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.MoveToFolderDialog
@@ -71,11 +72,13 @@ import io.github.yyan115.opentune.ui.licenceEntries
 
 /**
  * One screen in one state. [screen] is the name of the composable, and [state] says which state of
- * it this is.
+ * it this is. [known] is false while the content of the screen loads and after it did not come. The
+ * screen says then neither that nothing is there nor counts it, see [NothingThere].
  */
 class ScreenCase(
     val screen: String,
     val state: String,
+    val known: Boolean = true,
     val content: @Composable (MainViewModel) -> Unit
 )
 
@@ -126,11 +129,16 @@ object ScreenCatalog {
         search = SearchResult(query = "zzzz")
     )
 
+    /** The states of a screen that wait for its content or did not get it. */
+    private val withoutContent = Regex("loading|searching|failed")
+
     private fun state(
         vararg parts: Pair<String, AppState>,
         content: @Composable (MainViewModel, AppState) -> Unit,
         screen: String
-    ) = parts.map { (name, s) -> ScreenCase(screen, name) { vm -> content(vm, s) } }
+    ) = parts.map { (name, s) ->
+        ScreenCase(screen, name, !withoutContent.matches(name)) { vm -> content(vm, s) }
+    }
 
     fun cases(): List<ScreenCase> = buildList {
         val songs = Fixtures.tracks(30)
@@ -207,6 +215,8 @@ object ScreenCatalog {
                 "signed out" to AppState(library = Fixtures.library),
                 "signed in" to signed,
                 "signed in and empty" to AppState(signedIn = true, library = Fixtures.library),
+                "not loaded again" to
+                    signed.copy(library = Fixtures.library.copy(error = Fixtures.failure)),
                 screen = "LibraryScreen",
                 content = { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) }
             )
@@ -338,7 +348,11 @@ object ScreenCatalog {
                     }
                 )
         )) {
-            add(ScreenCase("CreditsSheet", name) { CreditsSheet(ui, {}, {}) })
+            add(
+                ScreenCase("CreditsSheet", name, !withoutContent.matches(name)) {
+                    CreditsSheet(ui, {}, {})
+                }
+            )
         }
         // A phone that failed the check of the 24-bit output says so in the sheet, and the line
         // must fit on every screen.
@@ -492,6 +506,7 @@ object ScreenCatalog {
         add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
         audioOutputDialogs()
         pagesThatLoad()
+        listsWithoutRows()
         add(
             ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") {
                 SourceDetailsSheet(
@@ -631,7 +646,7 @@ object ScreenCatalog {
     /** The pages that have nothing to show yet, because their content still loads. */
     private fun MutableList<ScreenCase>.pagesThatLoad() {
         add(
-            ScreenCase("PageScreen", "album loading") { vm ->
+            ScreenCase("PageScreen", "album loading", known = false) { vm ->
                 PageScreenContent(
                     PageRoute.album("fx-album1", "Album number 1"),
                     PageUi(loading = true),
@@ -643,12 +658,12 @@ object ScreenCatalog {
             }
         )
         add(
-            ScreenCase("LibraryScreen", "loading for the first time") { vm ->
+            ScreenCase("LibraryScreen", "loading for the first time", known = false) { vm ->
                 LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 0, {})
             }
         )
         add(
-            ScreenCase("LibraryScreen", "mixes loading") { vm ->
+            ScreenCase("LibraryScreen", "mixes loading", known = false) { vm ->
                 LibraryContent(
                     AppState(signedIn = true),
                     vm,
@@ -663,11 +678,77 @@ object ScreenCatalog {
             }
         )
         add(
-            ScreenCase("LibraryScreen", "playlists loading") { vm ->
+            ScreenCase("LibraryScreen", "playlists loading", known = false) { vm ->
                 LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
             }
         )
-        add(ScreenCase("LicencesPage", "loading") { LicencesContent(null) {} })
-        add(ScreenCase("LicenceDocumentPage", "loading") { LicenceDocumentContent(null) })
+        add(ScreenCase("LicencesPage", "loading", known = false) { LicencesContent(null) {} })
+        add(
+            ScreenCase("LicenceDocumentPage", "loading", known = false) {
+                LicenceDocumentContent(null)
+            }
+        )
+    }
+
+    /** A tab of the library without a row, because its list did not come or nothing is in it. */
+    private fun tab(
+        state: String,
+        app: AppState,
+        filter: Int,
+        known: Boolean = false,
+        mixes: PageUi? = null,
+        folder: Release? = null
+    ) = ScreenCase("LibraryScreen", state, known) { vm ->
+        LibraryContent(
+            app,
+            vm,
+            androidx.lifecycle.viewmodel.compose.viewModel(),
+            mixes,
+            {},
+            {},
+            {},
+            filter,
+            {},
+            folder
+        )
+    }
+
+    private fun MutableList<ScreenCase>.listsWithoutRows() {
+        val folder = Release("fx-folder", "A folder", "", null, type = ReleaseType.FOLDER)
+        val failed = ListStatus.Failed(Fixtures.failure)
+        val without = LibraryState(read = true, error = Fixtures.failure)
+        add(tab("tracks not loaded", AppState(signedIn = true, library = without), 0))
+        add(
+            tab(
+                "folder not loaded",
+                AppState(
+                    signedIn = true,
+                    library = Fixtures.library.copy(missingFolders = mapOf(folder.id to failed))
+                ),
+                3,
+                folder = folder
+            )
+        )
+        add(
+            tab(
+                "offline, no saved track on the device",
+                AppState(
+                    signedIn = true,
+                    settings = Settings(welcomeDone = true, offline = true),
+                    favorites = Fixtures.tracks(3),
+                    library = Fixtures.library
+                ),
+                0
+            )
+        )
+        add(
+            tab(
+                "no mixes",
+                AppState(signedIn = true, library = Fixtures.library),
+                4,
+                known = true,
+                mixes = PageUi(PageFixtures.page())
+            )
+        )
     }
 }

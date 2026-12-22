@@ -550,7 +550,8 @@ fun LibraryContent(
     onNewPlaylist: () -> Unit,
     onMenu: (Track) -> Unit,
     filter: Int,
-    onFilter: (Int) -> Unit
+    onFilter: (Int) -> Unit,
+    initialFolder: Release? = null
 ) {
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     val filters = rememberLazyListState()
@@ -571,7 +572,7 @@ fun LibraryContent(
     val context = PageContext(state, vm, pages, scope, onMenu, libraryTabs[4])
     val online = state.signedIn && !state.settings.offline
     var folderStack by rememberSaveable(stateSaver = FolderStackSaver) {
-        mutableStateOf(emptyList<Pair<String, String>>())
+        mutableStateOf(listOfNotNull(initialFolder?.let { it.id to it.title }))
     }
     val openFolder = folderStack.lastOrNull()
     val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER

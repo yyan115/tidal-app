@@ -16,6 +16,7 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.yyan115.opentune.AccessibilityChecks
 import io.github.yyan115.opentune.LayoutRules
+import io.github.yyan115.opentune.NothingThere
 import io.github.yyan115.opentune.Readability
 import io.github.yyan115.opentune.ScreenCase
 import io.github.yyan115.opentune.ScreenCatalog
@@ -165,7 +166,8 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
      */
     private fun problemsOf(case: ScreenCase, file: File): List<String> {
         val layout = if (judged) {
-            LayoutRules.problems(compose, case.screen) + blank()
+            LayoutRules.problems(compose, case.screen) + blank() +
+                NothingThere.problems(compose, case)
         } else {
             emptyList()
         }

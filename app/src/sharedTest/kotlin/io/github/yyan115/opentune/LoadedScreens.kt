@@ -65,7 +65,7 @@ internal object LoadedScreens {
             Triple("signed in, pages failed", signedIn, both(PageUi(error = Fixtures.failure))),
             Triple("offline", offline, emptyMap())
         ).map { (name, state, entries) ->
-            ScreenCase("ListenScreen", name) { vm ->
+            ScreenCase("ListenScreen", name, "loading" !in name && "failed" !in name) { vm ->
                 ListenContent(state, vm, viewModel(), entries, {}, {}, {}, {}, {}, {})
             }
         }
@@ -107,7 +107,9 @@ internal object LoadedScreens {
             "PAGE_LOAD_FAILED: home: IOException: timeout after 20000 ms, no earlier page kept"
         )
         return listOf(
-            ScreenCase("DebugLogPage", "loading") { DebugLogContent(remember { DebugLogState() }) },
+            ScreenCase("DebugLogPage", "loading", known = false) {
+                DebugLogContent(remember { DebugLogState() })
+            },
             ScreenCase("DebugLogPage", "loaded") {
                 DebugLogContent(
                     remember {
@@ -133,7 +135,7 @@ internal object LoadedScreens {
             Triple("loaded, no song avoided", 1440, emptyList<ExcludedTrack>()),
             Triple("loaded, a song avoided", 1440, excluded)
         ).map { (name, minutes, songs) ->
-            ScreenCase("AvoidRepeatsPage", name) {
+            ScreenCase("AvoidRepeatsPage", name, known = songs != null || minutes == 0) {
                 val settings = Settings(welcomeDone = true, avoidRepeatMinutes = minutes)
                 AvoidRepeatsContent(AppState(settings = settings), songs, NOW, {}, {})
             }
@@ -158,7 +160,7 @@ internal object LoadedScreens {
             "loaded, no song played" to ListeningStats(0, 0, 0, emptyList(), emptyList()),
             "loaded, songs played" to played
         ).map { (name, stats) ->
-            ScreenCase("StatisticsPage", name) {
+            ScreenCase("StatisticsPage", name, known = stats != null) {
                 Box(Modifier.statusBarsPadding()) { StatisticsContent(stats, 30) {} }
             }
         }
