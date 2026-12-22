@@ -104,6 +104,17 @@ class SavedQueueFiles(context: Context) {
     fun newPlace(snapshot: QueueSnapshot): SharedPreferences.Editor =
         place.edit().putPlace(snapshot).putLong(NUMBER, songs.getLong(NUMBER, 0))
 
+    /**
+     * Forgets the name of the list in both files, because an earlier version kept it with the
+     * songs. With [songsToo] the saved songs go as well.
+     */
+    fun forgetSource(songsToo: Boolean) {
+        place.edit().remove(SOURCE).apply()
+        val change = songs.edit().remove(SOURCE)
+        if (songsToo) change.remove("queue")
+        change.apply()
+    }
+
     private companion object {
         const val NUMBER = "number"
         const val SOURCE = "source"

@@ -137,8 +137,21 @@ class SavedPlaceTest {
         assertEquals("New list", files.source)
     }
 
+    @Test fun aSignOutForgetsTheNameOfTheListInBothFilesAndTheSongsWhenAsked() {
+        files.songs.edit().putString("source", "Old list")
+            .putString("queue", JsonCodec.encodeTracks(songs(3)))
+            .putInt("index", 1).putLong("position", 7_000).commit()
+        files.source = "New list"
+        files.forgetSource(songsToo = false)
+        assertEquals("", files.source)
+        assertEquals(null, files.songs.getString("source", null))
+        assertSaved(songs(3), 1, 7_000)
+        files.forgetSource(songsToo = true)
+        assertEquals(null, files.songs.getString("queue", null))
+    }
+
     // Fixes the kind (rule): Whole play queue written to the storage again every ten seconds during playback
-    @Test fun onlyANewQueueIsWrittenIntoTheFileOfTheSongs() {
+    @Test fun onlyANewQueueAndASignOutWriteIntoTheFileOfTheSongs() {
         // A value beside the songs writes all of them again when it changes.
         val sources = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
             .associate { it.name to it.readText() }
@@ -146,8 +159,9 @@ class SavedPlaceTest {
             setOf("QueueSaving.kt"),
             sources.filterValues { "\"playback\"" in it }.keys
         )
+        // The second place forgets the account at a sign-out, see SavedQueueFiles.forgetSource.
         val write = Regex("""songs\s*\.edit\(""")
-        assertEquals(1, sources.values.sumOf { write.findAll(it).count() })
+        assertEquals(2, sources.values.sumOf { write.findAll(it).count() })
     }
 
     @Test fun anEmptyQueueLeavesNoPlace() {
