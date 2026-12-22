@@ -49,7 +49,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Parts of a cancelled download left on the device after the app was stopped
 - Screen reader reading a changing position text over a playing video
 - Saved songs not loading when a date in an answer of TIDAL is out of range
-- Slow opening of a play queue with thousands of songs
+- Slow changes of an open play queue with thousands of songs
 
 ## [0.8.5] - 2026-12-20
 

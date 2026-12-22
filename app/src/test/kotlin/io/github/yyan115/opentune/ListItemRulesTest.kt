@@ -30,7 +30,7 @@ class ListItemRulesTest {
         )
     }
 
-    // Fixes: Slow opening of a play queue with thousands of songs
+    // Fixes: Slow changes of an open play queue with thousands of songs
     @Test fun noListGivesEachEntryABlockOfItsOwn() {
         // A list makes all of its blocks again at every change, also those of rows that nobody
         // sees. One block for the whole list, with itemsIndexed or items, makes the rows on the
