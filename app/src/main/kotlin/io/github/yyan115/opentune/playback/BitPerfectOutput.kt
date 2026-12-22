@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.playback
 
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
@@ -142,15 +143,16 @@ class BitPerfectOutputProvider(
             }
 
             is BitPerfectRequest.Granted -> {
-                val target = encodingOf(request.format.bits) ?: C.ENCODING_PCM_16BIT
+                val target = Util.getPcmEncoding(request.format.bits)
                 val channels = Integer.bitCount(config.channelMask)
                 val wanted = if (target == config.encoding) {
                     config
                 } else {
-                    val frames = config.bufferSize / (channels * bytesOf(config.encoding))
+                    val frames =
+                        config.bufferSize / Util.getPcmFrameSize(config.encoding, channels)
                     config.buildUpon().setEncoding(
                         target
-                    ).setBufferSize(frames * channels * bytesOf(target)).build()
+                    ).setBufferSize(frames * Util.getPcmFrameSize(target, channels)).build()
                 }
                 val output = try {
                     open(wanted, target, request.format)
@@ -202,28 +204,24 @@ class BitPerfectOutputProvider(
         events.releasesAwaited(waited(), !hasPendingReleases())
     }
 
-    private fun encodingOf(bits: Int): Int? = when (bits) {
-        16 -> C.ENCODING_PCM_16BIT
-        24 -> C.ENCODING_PCM_24BIT
-        32 -> C.ENCODING_PCM_32BIT
-        else -> null
-    }
-
     companion object {
         private const val RELEASE_POLL_MS = 5L
-        fun bytesOf(encoding: Int) = when (encoding) {
-            C.ENCODING_PCM_16BIT -> 2
-            C.ENCODING_PCM_24BIT -> 3
-            else -> 4
-        }
+        private val FLOATING_POINT = setOf(
+            C.ENCODING_PCM_FLOAT,
+            C.ENCODING_PCM_FLOAT_BIG_ENDIAN,
+            C.ENCODING_PCM_DOUBLE,
+            C.ENCODING_PCM_DOUBLE_BIG_ENDIAN
+        )
 
-        /** The bits of a sample in [encoding], or null for one that holds no samples. */
-        fun bitsOf(encoding: Int): Int? = when (encoding) {
-            C.ENCODING_PCM_8BIT -> 8
-            C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-            C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
-            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-            else -> null
+        /**
+         * The bits that samples in [encoding] carry to an output, or null for an encoding that
+         * holds no samples. Floating point samples of both sizes go out as float samples, which
+         * hold 24 bits.
+         */
+        fun bitsOf(encoding: Int): Int? = when {
+            !Util.isEncodingLinearPcm(encoding) -> null
+            encoding in FLOATING_POINT -> 24
+            else -> Util.getByteDepth(encoding) * 8
         }
     }
 }
@@ -244,8 +242,8 @@ class ConvertingOutput(
 
     /** The frames of [staged] that the caller was already told about. */
     private var reported = 0
-    private val sourceFrame = channels * BitPerfectOutputProvider.bytesOf(from)
-    private val targetFrame = channels * BitPerfectOutputProvider.bytesOf(to)
+    private val sourceFrame = Util.getPcmFrameSize(from, channels)
+    private val targetFrame = Util.getPcmFrameSize(to, channels)
 
     override fun write(
         buffer: ByteBuffer,

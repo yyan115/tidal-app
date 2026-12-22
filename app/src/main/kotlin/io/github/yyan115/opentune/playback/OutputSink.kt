@@ -9,6 +9,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
@@ -99,7 +100,10 @@ class OutputSink(
     }
 
     private fun outputFor(stream: Waiting) = if (policy.floatAllowed &&
-        (stream.floatExpected || highResolution(stream.config.format.pcmEncoding))
+        (
+            stream.floatExpected ||
+                Util.isEncodingHighResolutionPcm(stream.config.format.pcmEncoding)
+            )
     ) {
         float
     } else {
@@ -169,7 +173,7 @@ class OutputSink(
         dropping = false
         guard = if (stream.floatExpected && current === float) {
             StreamGuard(
-                frameBytes(format),
+                Util.getPcmFrameSize(format.pcmEncoding, format.channelCount.coerceAtLeast(1)),
                 format.sampleRate,
                 format.pcmEncoding == C.ENCODING_PCM_FLOAT
             )
@@ -419,18 +423,6 @@ class OutputSink(
 
     private companion object {
         const val SAMPLES_TO_CHECK = 512
-        fun highResolution(encoding: Int) =
-            encoding == C.ENCODING_PCM_24BIT || encoding == C.ENCODING_PCM_32BIT ||
-                encoding == C.ENCODING_PCM_FLOAT || encoding == C.ENCODING_PCM_24BIT_BIG_ENDIAN ||
-                encoding == C.ENCODING_PCM_32BIT_BIG_ENDIAN
-        fun bytesPerSample(encoding: Int) = when (encoding) {
-            C.ENCODING_PCM_8BIT -> 1
-            C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 3
-            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 4
-            else -> 2
-        }
-        fun frameBytes(format: Format) =
-            format.channelCount.coerceAtLeast(1) * bytesPerSample(format.pcmEncoding)
     }
 }
 
