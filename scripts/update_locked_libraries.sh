@@ -16,7 +16,8 @@
 # The lists are written from nothing, so that a library that is no longer used leaves them. A version that is in the old and in the new list must
 # have the same checksum. A file that changed under the same version is refused, and the old lists stay.
 # Usage: scripts/update_locked_libraries.sh
-# The variable GRADLE names another command than ./gradlew, such as a script that waits for its turn.
+# The variable GRADLE names another command than scripts/gradle_with_retry.sh, such as a script that waits for its turn.
+# The workflow "Locked libraries" runs this script for a pull request of Dependabot and commits the lists to its branch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 metadata=gradle/verification-metadata.xml
@@ -63,7 +64,7 @@ cat > "$metadata" <<'XML'
    <components/>
 </verification-metadata>
 XML
-read -r -a gradle <<< "${GRADLE:-./gradlew}"
+read -r -a gradle <<< "${GRADLE:-scripts/gradle_with_retry.sh}"
 gradle+=(--no-daemon --no-build-cache --rerun-tasks --refresh-dependencies --init-script scripts/update_locked_libraries.init.gradle)
 gradle+=(--write-verification-metadata sha256)
 # shellcheck disable=SC2086
@@ -73,37 +74,6 @@ aapt2="$(sed -n 's/.*<component group="com.android.tools.build" name="aapt2" ver
 # shellcheck disable=SC2086
 "${gradle[@]}" -PlibraryLocks=off -Pcoverage "-Paapt2Version=$aapt2" $kotlin_tasks :app:assembleDebug fetchToolsOfOtherSystems
 
-python3 - "$old/metadata.xml" "$metadata" <<'PYTHON'
-import pathlib
-import sys
-import xml.etree.ElementTree as ET
-
-NAMESPACE = "{https://schema.gradle.org/dependency-verification}"
-
-
-def checksums(path):
-    """The SHA-256 values of each file, by group, name, version and file name. A file with two contents has a second value below the first."""
-    found = {}
-    if not pathlib.Path(path).is_file():
-        return found
-    for component in ET.parse(path).getroot().iter(NAMESPACE + "component"):
-        for artifact in component.iter(NAMESPACE + "artifact"):
-            key = (component.get("group"), component.get("name"), component.get("version"), artifact.get("name"))
-            found[key] = {value.get("value") for value in artifact.iter() if value.get("value")}
-    return found
-
-
-before, after = checksums(sys.argv[1]), checksums(sys.argv[2])
-changed = sorted(key for key in after if len(after[key]) != 1 or before.get(key, after[key]) != after[key])
-for group, name, version, file in changed:
-    print(f"The checksum of {file} ({group}:{name}:{version}) is not the one of the list, so the file changed under the same version. "
-          "Find out why before you trust it.", file=sys.stderr)
-if changed:
-    sys.exit(1)
-for title, more, less in (("Added", after, before), ("Removed", before, after)):
-    for library in sorted({key[:3] for key in more} - {key[:3] for key in less}):
-        print(f"{title} {':'.join(library)}")
-print(f"{len(after.keys() - before.keys())} files added to the checksums, {len(before.keys() - after.keys())} removed, {len(after)} in all.")
-PYTHON
+python3 scripts/locked_lists.py compare "$old/metadata.xml" "$metadata"
 finished=yes
 echo "Review the changes of the lists and commit them with the change of the library."

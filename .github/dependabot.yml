@@ -10,6 +10,7 @@ updates:
     open-pull-requests-limit: 5
     # Dependabot rebased its open pull requests after merges into main, and each rebase ran the
     # whole check again. A pull request of Dependabot is brought up to date when it is merged.
+    # The workflow "Locked libraries" adds the lists of the libraries to each pull request.
     rebase-strategy: disabled
     groups:
       compose:
