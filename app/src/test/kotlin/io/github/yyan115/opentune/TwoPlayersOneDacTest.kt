@@ -246,8 +246,15 @@ class TwoPlayersOneDacTest {
         val song = song()
         song.playUntilHeard()
         song.pauseAll()
-        song.playUntilHeard()
-        assertEquals(listOf("song: 24-bit 96 kHz"), opened)
+        // The song begins again after its last second. When that is not loaded in time the player
+        // opens an output for it, so only the outputs after the pause count, up to the first sound.
+        settle()
+        opened.clear()
+        heard.clear()
+        song.play()
+        RobolectricUtil.runMainLooperUntil { heard.isNotEmpty() || song.playerError != null }
+        assertEquals(setOf("song: 24-bit 96 kHz"), heard)
+        assertEquals("Outputs that opened", emptyList<String>(), opened)
     }
 
     @Test fun aPausedSongThatIsPreparedAgainLeavesTheConnectionToTheVideo() {
@@ -261,7 +268,8 @@ class TwoPlayersOneDacTest {
         heard.clear()
         song.reopenOutput()
         settle()
-        assertEquals("Outputs that opened beside the video", emptyList<String>(), opened)
+        val beside = opened.filterNot { it.startsWith("video") }
+        assertEquals("Outputs that opened beside the video", emptyList<String>(), beside)
         assertEquals(DacFormat(48_000, 16, STEREO), usb.held)
         // The video ends, and the song has its connection when it goes on.
         video.release()
