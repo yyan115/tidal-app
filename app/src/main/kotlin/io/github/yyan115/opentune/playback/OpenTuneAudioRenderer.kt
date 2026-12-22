@@ -10,6 +10,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -134,6 +135,31 @@ class OpenTuneAudioRenderer(
         output.expectFloat(requestedFloat)
         output.expectSourceBits(SourceDepth.bits(format))
         super.onOutputFormatChanged(format, mediaFormat)
+    }
+
+    /**
+     * The player calls this again and again while it is ready, also when it has no audio to hand
+     * over. The errors are the ones that the player library reports for a buffer.
+     */
+    override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        super.render(positionUs, elapsedRealtimeUs)
+        try {
+            output.deliverWaiting()
+        } catch (error: AudioSink.InitializationException) {
+            throw createRendererException(
+                error,
+                error.format,
+                error.isRecoverable,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+            )
+        } catch (error: AudioSink.WriteException) {
+            throw createRendererException(
+                error,
+                error.format,
+                error.isRecoverable,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+            )
+        }
     }
 
     private companion object {
