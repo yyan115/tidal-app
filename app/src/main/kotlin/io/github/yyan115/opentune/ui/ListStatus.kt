@@ -172,6 +172,17 @@ internal fun AppState.tracksIn(playlist: Release): Int? = when (statusOfDetail()
     else -> localPlaylists.firstOrNull { it.id == playlist.id }?.trackIds?.size
 }
 
+/** What the app knows of [pages] of TIDAL that one screen shows together, when they have no row. */
+internal fun statusOf(pages: List<PageUi?>): ListStatus {
+    val missing = pages.filter { it?.page == null }
+    val error = missing.firstNotNullOfOrNull { it?.error }
+    return when {
+        missing.isEmpty() -> ListStatus.Known
+        error != null -> ListStatus.Failed(error)
+        else -> ListStatus.Loading
+    }
+}
+
 private fun AppState.statusOfMixes(mixes: PageUi?): ListStatus = when {
     mixes?.page != null || !signedIn -> ListStatus.Known
     settings.offline -> ListStatus.Offline

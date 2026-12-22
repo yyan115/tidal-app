@@ -335,7 +335,8 @@ fun ListenContent(
                 }
             }
             // Offline mode lists what is on the device, and none of the played tracks may be there.
-            val none = recent.isEmpty() && state.albums.isEmpty() && state.local.isEmpty()
+            val none = hero == null && recent.isEmpty() && state.albums.isEmpty() &&
+                state.local.isEmpty()
             if (state.settings.offline && none) {
                 if (!state.library.read) {
                     loadingItem()
@@ -345,17 +346,22 @@ fun ListenContent(
                     }
                 }
             }
-            if (online && forYou?.page == null && home?.page == null) {
-                val error = forYou?.error ?: home?.error
-                if (error != null) {
-                    item(key = "pages-state") {
-                        ErrorCard(error) {
-                            pages.load(PageRoute.ForYou, true)
-                            pages.load(PageRoute.Home, true)
-                        }
+            // The pages of TIDAL can be missing below other rows. Without any row Home says so.
+            val pagesOfTidal = listOf(forYou, home)
+            val noRows = none && pagesOfTidal.all { it?.page?.modules.isNullOrEmpty() }
+            if (online && (noRows || pagesOfTidal.all { it?.page == null })) {
+                insteadOfRows(
+                    statusOf(pagesOfTidal),
+                    {
+                        pages.load(PageRoute.ForYou, true)
+                        pages.load(PageRoute.Home, true)
                     }
-                } else {
-                    loadingItem()
+                ) {
+                    EmptyState(
+                        OpenTuneIcons.SearchOff,
+                        stringResource(R.string.page_empty_title),
+                        stringResource(R.string.page_empty_text)
+                    )
                 }
             }
         }

@@ -498,7 +498,14 @@ object ScreenCatalog {
         )
         add(
             ScreenCase("PageScreen", "mix without songs") { vm ->
-                PageCase(PageFixtures.page(PageFixtures.mixHeader), vm)
+                PageScreenContent(
+                    PageRoute.mix("fx-mix"),
+                    PageUi(PageFixtures.page(PageFixtures.mixHeader)),
+                    AppState(signedIn = true),
+                    vm,
+                    androidx.lifecycle.viewmodel.compose.viewModel(),
+                    {}
+                )
             }
         )
         add(
