@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs the device tests of the app in several runs, and each run starts the app process again.
 # The tests share one app process. On the small emulator of the CI the app has 16 MB of heap, and what the tests leave behind adds up until a
-# test runs out of memory. A run for each shard of the tests starts with an empty process.
+# test runs out of memory. A run for each shard of the tests starts with an empty process and without data, because scripts/run_tests_with_adb.py
+# installs the app before each run and removes it after it. The app and the test app are built before, with
+# ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest.
 # Usage: scripts/run_device_tests.sh API [SHARDS [PART]], two shards when the number is left out
 # With PART, a number from 1 to SHARDS, only that part runs. The checks of a pull request start a job for each part, so the parts of one Android
 # version run at the same time, each on its own emulator. A part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it,
@@ -19,17 +21,16 @@ fi
 extra=()
 stride=3
 case "$api" in
-  36) extra+=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true); offset=2 ;;
-  33) extra+=(-Pandroid.testInstrumentationRunnerArguments.crawl=true); offset=1 ;;
+  36) extra+=(screenTour=true); offset=2 ;;
+  33) extra+=(crawl=true); offset=1 ;;
   *) offset=0 ;;
 esac
 if [ "${FULL_MATRIX:-}" = "1" ]; then
   # Every size of the long lists runs, and the tests with generated cases make five times as many, other ones each night. The number of the run names them.
-  extra=(-Pandroid.testInstrumentationRunnerArguments.screenTour=true -Pandroid.testInstrumentationRunnerArguments.crawl=true
-    -Pandroid.testInstrumentationRunnerArguments.GENERATED_SEED="${GITHUB_RUN_ID:-1}" -Pandroid.testInstrumentationRunnerArguments.GENERATED_FACTOR=5)
+  extra=(screenTour=true crawl=true GENERATED_SEED="${GITHUB_RUN_ID:-1}" GENERATED_FACTOR=5)
   stride=1; offset=0
 else
-  extra+=(-Pandroid.testInstrumentationRunnerArguments.listSizes=8,500,1000)
+  extra+=(listSizes=8,500,1000)
 fi
 # The size and the density that the display has now, as "1080x2400@420". The last line that Android prints is the value in force.
 screen_now() {
@@ -50,18 +51,14 @@ set_screen() {
   fi
 }
 
-# Gradle is started through the script that tries again when Maven Central refuses a download. The tests have not started when that happens. A
-# failed test is never tried again.
-gradle="$(dirname "$0")/gradle_with_retry.sh"
-
-# The emulator can go offline after the check right before the tests (scripts/emulator_alive.sh), while Gradle prepares the device and installs
-# the app. Gradle then fails before the first test, which is a fault of the machine and not of a test. The marker of the ready emulator is taken
-# back then, and the job starts the emulator again once. A failure with the result of any test, in this shard or in one before it, stays a
-# failure of the tests, and so does a failure without a sign that the device was lost, such as a build that does not compile.
+# The emulator can go offline after the check right before the tests (scripts/emulator_alive.sh), while the app is installed. The run then fails
+# before the first test, which is a fault of the machine and not of a test. The marker of the ready emulator is taken back then, and the job starts
+# the emulator again once. A failure with the result of any test, in this shard or in one before it, stays a failure of the tests, and so does a
+# failure without a sign that the device was lost, such as an app that Android does not install.
 marker="${EMULATOR_READY_FILE:-build-log/emulator-ready}"
 device_lost() {
   grep -rqs "<testcase" app/build/outputs/androidTest-results shard-results && return 1
-  grep -qE "device offline|No connected devices|device '[^']*' not found|InstallException" "$1" && return 0
+  grep -qE "device offline|device '[^']*' not found|no devices/emulators found" "$1" && return 0
   [ "$(timeout "${ALIVE_SECONDS:-30}" adb shell echo alive 2> /dev/null | tr -d '\r')" != "alive" ]
 }
 
@@ -71,25 +68,17 @@ status=0
 for ((shard = first; shard <= last; shard++)); do
   # The screen is set before each shard, so that a shard never starts with what the shard before it left behind.
   set_screen || exit 1
+  # To find the tests, the runner loads every class of the test app with those of its libraries, which takes seven seconds on a slow runner. All tests are in the
+  # package of the app (see scripts/test_run_device_tests.py), so it looks only there.
+  selection=(package=io.github.yyan115.opentune)
   if [ -n "$part" ]; then
-    selection=(-Pandroid.testInstrumentationRunnerArguments.filter=io.github.yyan115.opentune.DeviceTestParts
-      -Pandroid.testInstrumentationRunnerArguments.testPart="$part"
-      -Pandroid.testInstrumentationRunnerArguments.testParts="$shards"
-      -Pandroid.testInstrumentationRunnerArguments.testVersion="$api")
+    selection+=(filter=io.github.yyan115.opentune.DeviceTestParts testPart="$part" testParts="$shards" testVersion="$api")
   else
-    selection=(-Pandroid.testInstrumentationRunnerArguments.numShards="$shards"
-      -Pandroid.testInstrumentationRunnerArguments.shardIndex="$shard")
+    selection+=(numShards="$shards" shardIndex="$shard")
   fi
-  # GRADLE_DAEMON=1 uses the Gradle daemon that an earlier build of the same job left running, such as the build that
-  # scripts/build_in_background.sh started while the emulator started.
-  daemon=(--no-daemon)
-  [ "${GRADLE_DAEMON:-}" = "1" ] && daemon=(--daemon)
   mkdir -p build-log
   log="build-log/device-tests-$shard.log"
-  "$gradle" "${daemon[@]}" :app:connectedDebugAndroidTest "${extra[@]}" \
-    -Pandroid.testInstrumentationRunnerArguments.matrixStride="$stride" \
-    -Pandroid.testInstrumentationRunnerArguments.matrixOffset="$offset" \
-    "${selection[@]}" 2>&1 | tee "$log"
+  python3 "$(dirname "$0")/run_tests_with_adb.py" "${extra[@]}" matrixStride="$stride" matrixOffset="$offset" "${selection[@]}" 2>&1 | tee "$log"
   if [ "${PIPESTATUS[0]}" -ne 0 ]; then
     status=1
     if device_lost "$log"; then
@@ -102,7 +91,7 @@ for ((shard = first; shard <= last; shard++)); do
   fi
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
-  cp -r app/build/reports/androidTests app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
+  cp -r app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
   # The pictures of a single part stay where they are.
   [ "$first" = "$last" ] || cp -r app/build/outputs/connected_android_test_additional_output "shard-results/$shard/" 2>/dev/null || true
   # A test that changes the screen puts back the screen of the run. One that does not would let the tests after it run on another screen.

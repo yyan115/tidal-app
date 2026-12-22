@@ -8,46 +8,52 @@ import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).with_name("run_device_tests.sh")
-NOT_FOUND = "Plugin [id: 'info.solidsoft.pitest', version: '1.15.0', apply: false] was not found in any of the following sources:"
-REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received status code 429 from server: Too Many Requests"
+ROOT = SCRIPT.parent.parent
+PACKAGE = "io.github.yyan115.opentune"
 
 
 class DeviceTestRun(unittest.TestCase):
-    """The script that runs the device tests starts Gradle once for each shard, and tries again when Maven Central refuses a download."""
+    """The script that runs the device tests starts scripts/run_tests_with_adb.py once for each shard, with the arguments of its shard and its Android version."""
 
     def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, cut_to: str = "", part: str | None = None):
-        """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound', 'failed', or
-        'resets' for a run whose tests leave the display without the screen of the run. The display takes each size, or [cut_to] when given."""
+        """Runs the script with a stand-in for run_tests_with_adb.py that behaves as [behaviour] says for each call, in turn: 'ok', 'failed', 'offline', 'dead',
+        'refused' for an app that Android does not install, or 'resets' for a run whose tests leave the display without the screen of the run. The display takes
+        each size, or [cut_to] when given."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
-            shutil.copy(SCRIPT.with_name("gradle_with_retry.sh"), root / "scripts" / "gradle_with_retry.sh")
             shutil.copy(SCRIPT.with_name("device_crashes.py"), root / "scripts" / "device_crashes.py")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             (root / "build-log").mkdir()
             (root / "build-log" / "emulator-ready").touch()
-            gradle = root / "gradlew"
-            gradle.write_text(f"""#!/usr/bin/env bash
-echo "$*" >> calls.log
-echo "gradle" >> adb.log
-n=$(wc -l < calls.log)
-what=$(tr ' ' '\\n' < behaviour | sed -n "${{n}}p")
-[ -z "$what" ] && what=$(tr ' ' '\\n' < behaviour | tail -1)
-case "$what" in
-  ok) exit 0 ;;
-  resets) rm -f size density; exit 0 ;;
-  refused) echo "{REFUSED}"; exit 1 ;;
-  notfound) echo "{NOT_FOUND}"; exit 1 ;;
-  failed) mkdir -p app/build/outputs/androidTest-results/connected
-    echo '<testsuite><testcase name="aTest"><failure/></testcase></testsuite>' > app/build/outputs/androidTest-results/connected/TEST-device.xml
-    echo "SomeTest > aTest FAILED"; exit 1 ;;
-  offline) echo "java.lang.RuntimeException: Failed to install APK app-debug.apk:  adb: device offline"; exit 1 ;;
-  dead) touch offline; echo "Execution failed for task ':app:connectedDebugAndroidTest'."; exit 1 ;;
-  buildfailed) echo "e: file:///Some.kt:1:1 Unresolved reference"; exit 1 ;;
-esac
+            (root / "scripts" / "run_tests_with_adb.py").write_text("""import pathlib, sys
+with open("calls.log", "a") as calls:
+    calls.write(" ".join(sys.argv[1:]) + "\\n")
+with open("adb.log", "a") as log:
+    log.write("tests\\n")
+plan = pathlib.Path("behaviour").read_text().split()
+what = plan[min(len(pathlib.Path("calls.log").read_text().splitlines()), len(plan)) - 1]
+if what == "ok":
+    sys.exit(0)
+if what == "resets":
+    for name in ("size", "density"):
+        pathlib.Path(name).unlink(missing_ok=True)
+    sys.exit(0)
+if what == "failed":
+    folder = pathlib.Path("app/build/outputs/androidTest-results/connected/debug")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "TEST-device.xml").write_text('<testsuites><testsuite><testcase name="aTest"><failure/></testcase></testsuite></testsuites>')
+    print("failed 1.0 s SomeTest#aTest")
+if what == "offline":
+    print("adb install -t app-debug.apk failed: adb: device offline", file=sys.stderr)
+if what == "dead":
+    pathlib.Path("offline").touch()
+    print("::error::The run of the tests did not come to its end")
+if what == "refused":
+    print("adb install -t app-debug.apk failed: adb: failed to install app-debug.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", file=sys.stderr)
+sys.exit(1)
 """, encoding="utf-8")
-            gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
             # A stand-in for adb is a display that keeps the size and the density it was given, and records what the script asks of it.
             (root / "bin").mkdir()
             adb = root / "bin" / "adb"
@@ -69,14 +75,14 @@ exit 0
             adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
             arguments = [api, str(shards)] + ([part] if part is not None else [])
             done = subprocess.run(["bash", "scripts/run_device_tests.sh", *arguments], cwd=root, capture_output=True, text=True,
-                                  env={**os.environ, "RETRY_SECONDS": "0", "PATH": f"{root / 'bin'}:{os.environ['PATH']}", **(env or {})})
+                                  env={**os.environ, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", **(env or {})})
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
             self.output = done.stdout
             self.marker_left = (root / "build-log" / "emulator-ready").exists()
             return done.returncode, calls, sorted(p.name for p in (root / "shard-results").glob("*"))
 
-    def test_runs_gradle_once_for_each_shard(self):
+    def test_the_tests_are_started_once_for_each_shard(self):
         code, calls, results = self.run_script("ok", shards=2)
         self.assertEqual(0, code)
         self.assertEqual(2, len(calls))
@@ -88,7 +94,7 @@ exit 0
         code, calls, results = self.run_script("ok", shards=2, part="2")
         self.assertEqual(0, code)
         self.assertEqual(1, len(calls))
-        self.assertIn("filter=io.github.yyan115.opentune.DeviceTestParts", calls[0])
+        self.assertIn(f"package={PACKAGE} filter={PACKAGE}.DeviceTestParts", calls[0])
         self.assertIn("testPart=2", calls[0]); self.assertIn("testParts=2", calls[0]); self.assertIn("testVersion=29", calls[0])
         # The shards of the runner would split the tests of the part once more.
         self.assertNotIn("shardIndex", calls[0]); self.assertNotIn("numShards", calls[0])
@@ -100,12 +106,6 @@ exit 0
             _, calls, _ = self.run_script("ok", shards=3, part=part)
             asked += [argument.split("=")[1] for call in calls for argument in call.split() if "testPart=" in argument]
         self.assertEqual(["1", "2", "3"], asked)
-
-    def test_the_gradle_daemon_is_used_only_when_asked(self):
-        _, calls, _ = self.run_script("ok", shards=2, part="1")
-        self.assertIn("--no-daemon", calls[0])
-        _, calls, _ = self.run_script("ok", shards=2, part="1", env={"GRADLE_DAEMON": "1"})
-        self.assertIn("--daemon", calls[0].split()); self.assertNotIn("--no-daemon", calls[0])
 
     def test_a_part_that_does_not_exist_stops_the_run_before_any_test(self):
         for part in ("0", "3", "x"):
@@ -124,21 +124,6 @@ exit 0
         self.assertNotEqual(0, code)
         self.assertIn("Crash 1 of the app that Android wrote down", self.output)
         self.assertIn("FATAL EXCEPTION: main", self.output)
-
-    def test_a_refused_download_is_tried_again(self):
-        code, calls, _ = self.run_script("refused refused ok")
-        self.assertEqual(0, code)
-        self.assertEqual(3, len(calls))
-
-    def test_a_plugin_that_was_not_found_is_tried_again(self):
-        code, calls, _ = self.run_script("notfound ok")
-        self.assertEqual(0, code)
-        self.assertEqual(2, len(calls))
-
-    def test_a_download_that_stays_refused_stops_after_four_attempts(self):
-        code, calls, _ = self.run_script("refused")
-        self.assertNotEqual(0, code)
-        self.assertEqual(4, len(calls))
 
     def test_a_failed_test_is_not_tried_again(self):
         code, calls, _ = self.run_script("failed")
@@ -165,8 +150,8 @@ exit 0
         self.assertTrue(self.marker_left)
         self.assertNotIn("The emulator went offline", self.output)
 
-    def test_a_build_that_fails_keeps_the_marker(self):
-        code, _, _ = self.run_script("buildfailed", shards=2, part="1")
+    def test_an_app_that_android_does_not_install_keeps_the_marker(self):
+        code, _, _ = self.run_script("refused", shards=2, part="1")
         self.assertEqual(1, code)
         self.assertTrue(self.marker_left)
 
@@ -181,16 +166,11 @@ exit 0
         self.assertEqual(2, len(calls))
         self.assertEqual(["0", "1"], results)
 
-    def test_every_shard_gets_its_own_attempts(self):
-        code, calls, _ = self.run_script("refused ok refused ok", shards=2)
-        self.assertEqual(0, code)
-        self.assertEqual(4, len(calls))
-
-    def test_the_arguments_of_each_android_version_are_kept_on_a_retry(self):
-        _, calls, _ = self.run_script("refused ok", api="33")
-        self.assertEqual(2, len(calls))
-        self.assertEqual(calls[0], calls[1])
-        self.assertIn("crawl=true", calls[0]); self.assertIn("matrixOffset=1", calls[0])
+    def test_each_android_version_gets_its_own_arguments(self):
+        for api, wanted in (("33", "crawl=true listSizes=8,500,1000 matrixStride=3 matrixOffset=1"), ("36", "screenTour=true listSizes=8,500,1000 matrixStride=3 matrixOffset=2"),
+                            ("29", "listSizes=8,500,1000 matrixStride=3 matrixOffset=0")):
+            _, calls, _ = self.run_script("ok", api=api)
+            self.assertEqual([f"{wanted} package={PACKAGE} numShards=1 shardIndex=0"], calls)
 
     def test_a_pull_request_gives_each_android_version_a_third_of_the_matrix(self):
         for api, offset in (("29", "0"), ("33", "1"), ("36", "2")):
@@ -207,22 +187,23 @@ exit 0
         _, calls, _ = self.run_script("ok", shards=2, env={"FULL_MATRIX": "1"})
         self.assertEqual(["shardIndex=0", "shardIndex=1"], [re.search(r"shardIndex=\d+", call).group() for call in calls])
         for call in calls:
-            # No filter, no class, no package, no part and no sizes of the lists stand in the way of a test.
-            asked = set(re.findall(r"testInstrumentationRunnerArguments\.(\w+)=", call))
-            self.assertEqual({"screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
+            # No filter, no class, no part and no sizes of the lists stand in the way of a test. Every test is in the package (the class PackageOfTheTests).
+            asked = set(re.findall(r"(\w+)=", call))
+            self.assertIn(f"package={PACKAGE} ", call)
+            self.assertEqual({"package", "screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
 
     def test_the_size_and_density_of_the_display_are_set_before_the_tests_start(self):
         code, _, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"})
         self.assertEqual(0, code)
-        gradle = self.adb_calls.index("gradle")
-        self.assertLess(self.adb_calls.index("shell wm size 1600x2560"), gradle)
-        self.assertLess(self.adb_calls.index("shell wm density 320"), gradle)
+        tests = self.adb_calls.index("tests")
+        self.assertLess(self.adb_calls.index("shell wm size 1600x2560"), tests)
+        self.assertLess(self.adb_calls.index("shell wm density 320"), tests)
 
     def test_the_screen_is_set_again_before_each_shard(self):
         code, _, _ = self.run_script("ok", shards=2, env={"SCREEN": "1600x2560@320"})
         self.assertEqual(0, code)
-        order = [call for call in self.adb_calls if call in ("gradle", "shell wm size 1600x2560", "shell wm density 320")]
-        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320", "gradle"] * 2, order)
+        order = [call for call in self.adb_calls if call in ("tests", "shell wm size 1600x2560", "shell wm density 320")]
+        self.assertEqual(["shell wm size 1600x2560", "shell wm density 320", "tests"] * 2, order)
 
     def test_a_screen_that_the_emulator_cuts_down_stops_the_run_before_any_test(self):
         code, calls, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"}, cut_to="640x1280")
@@ -234,8 +215,8 @@ exit 0
         self.assertNotEqual(0, code)
         self.assertEqual(2, len(calls))
         self.assertIn("A test of shard 0 left the screen at 1080x2400@420. The run asked for 1600x2560@320.", self.output)
-        order = [call for call in self.adb_calls if call in ("gradle", "shell wm size 1600x2560")]
-        self.assertEqual(["shell wm size 1600x2560", "gradle", "shell wm size 1600x2560", "gradle"], order)
+        order = [call for call in self.adb_calls if call in ("tests", "shell wm size 1600x2560")]
+        self.assertEqual(["shell wm size 1600x2560", "tests", "shell wm size 1600x2560", "tests"], order)
 
     def test_the_last_shard_is_checked_too(self):
         code, _, _ = self.run_script("ok resets", shards=2, env={"SCREEN": "1600x2560@320"})
@@ -244,7 +225,20 @@ exit 0
 
     def test_the_display_is_left_alone_without_a_screen(self):
         self.run_script("ok")
-        self.assertEqual(["gradle"], self.adb_calls)
+        self.assertEqual(["tests"], self.adb_calls)
+
+
+class PackageOfTheTests(unittest.TestCase):
+    """The script lets the test runner look for tests in one package only, so a test in another package would never run."""
+
+    def test_every_file_of_the_device_tests_is_in_the_package_that_the_runner_searches(self):
+        build = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        folders = ["src/androidTest/kotlin", *re.findall(r'getByName\("androidTest"\)\.kotlin\.directories \+= "([^"]+)"', build)]
+        self.assertGreaterEqual(len(folders), 3, folders)
+        files = [path for folder in folders for path in (ROOT / "app" / folder).resolve().rglob("*.kt")] + [*(ROOT / "app/src/androidTest").rglob("*.java")]
+        self.assertGreater(len(files), 100)
+        for path in files:
+            self.assertRegex(path.read_text(encoding="utf-8"), rf"(?m)^package {re.escape(PACKAGE)}(\.\w+)*;?$", path)
 
 
 if __name__ == "__main__":

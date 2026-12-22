@@ -81,7 +81,7 @@ class ListOfTheFiles(unittest.TestCase):
         read = read_by_the_device_jobs()
         # The way through the actions, the scripts and the build files leads to these. Without them the test would find nothing.
         for path in (".github/actions/run-on-emulator/action.yml", ".github/actions/build-cache/action.yml", ".github/time-budgets.json", "VERSION", "LICENSE",
-                     "docs/licenses/Apache-2.0.txt", "scripts/run_device_tests.sh", "scripts/failed_tests.py", "scripts/outside_app.sh", "scripts/fix_avd_target.sh",
+                     "docs/licenses/Apache-2.0.txt", "scripts/run_device_tests.sh", "scripts/run_tests_with_adb.py", "scripts/failed_tests.py", "scripts/outside_app.sh", "scripts/fix_avd_target.sh",
                      "scripts/watch_standin/Listener.java", "scripts/build_cache_handoff.py", "scripts/gradle_with_retry.sh", outside.LIST):
             self.assertIn(path, read)
         self.assertEqual([], sorted(path for path in read if self.outside.covers(path)))

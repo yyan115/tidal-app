@@ -10,7 +10,7 @@ import org.junit.runner.notification.RunListener
 /**
  * Writes the debug log of the app to the log of the device when a device test fails, from the start
  * of that test. The log of the device then shows what the app decided while the test ran, beside
- * what Android did, and the logcat that a run keeps for each test holds both.
+ * what Android did, and the logcat that a run keeps for each failed test holds both.
  */
 class DebugLogOnFailure : RunListener() {
     @Volatile private var startedAt = 0L
