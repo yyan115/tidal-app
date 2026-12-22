@@ -22,8 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESOURCES = ROOT / "core" / "src" / "test" / "resources"
 FUZZ_INPUTS = RESOURCES / "io"
 LIVE = RESOURCES / "fixtures" / "live"
-# The answers that hold what an account saved, as scripts/refresh_fixtures.sh passes them on.
-LIVE_ANSWERS = {"favorites": True}
+# The answers, with whether they hold what an account saved or was offered, as scripts/refresh_fixtures.sh passes them on.
+LIVE_ANSWERS = {"album": False, "artist": False, "favorites": True, "home": True, "search": False}
 ITEMS = 2
 # The items of the catalogue that the scripts ask for themselves. They say nothing about an account.
 WELL_KNOWN = {service.TRACK_ID, service.ALBUM_ID, service.ARTIST_ID, service.PLAYLIST_ID, service.MIX_ID, service.VIDEO_ID, *service.LYRICS_TRACK_IDS}
@@ -100,6 +100,7 @@ def sources():
 @unittest.skipUnless(LIVE.is_dir(), "the tests of the app are not next to this script")
 class NoAccountDataTest(unittest.TestCase):
     def test_the_answers_of_the_service_are_as_the_sanitizer_writes_them(self):
+        self.assertEqual({file.stem for file in LIVE.glob("*.json")}, set(LIVE_ANSWERS))
         for name, of_account in LIVE_ANSWERS.items():
             with self.subTest(file=name):
                 text = (LIVE / (name + ".json")).read_text(encoding="utf-8")
