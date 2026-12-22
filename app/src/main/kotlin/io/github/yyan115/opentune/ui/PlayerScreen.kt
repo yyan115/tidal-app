@@ -97,7 +97,10 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     LaunchedEffect(queue, dragged) {
         if (dragged == null && entries.map { it.track.id } != queue.map { it.id }) {
             entries.clear()
-            queue.forEach { entries += QueueEntry(nextUid++, it) }
+            // One change of the list for the whole queue, so that a long one does not hold up the
+            // screen.
+            entries.addAll(queue.mapIndexed { place, track -> QueueEntry(nextUid + place, track) })
+            nextUid += queue.size
         }
     }
     LaunchedEffect(Unit) { if (current > 0) listState.scrollToItem((current - 1).coerceAtLeast(0)) }
@@ -210,193 +213,193 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                         )
                     }
                 }
-                entries.forEachIndexed { index, entry ->
-                    item(key = entry.uid) {
-                        val track = entry.track
-                        val playing = (index == current && dragged == null) ||
-                            (dragged != null && entry.track === queue.getOrNull(current))
-                        val lifted = dragged == entry.uid
-                        val moveUp = stringResource(R.string.queue_move_up, track.title)
-                        val moveDown = stringResource(R.string.queue_move_down, track.title)
-                        val remove = stringResource(R.string.queue_remove, track.title)
-                        val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
-                            if (value != SwipeToDismissBoxValue.Settled && dragged == null) {
-                                removeRow(entry.uid)
-                                true
-                            } else {
-                                false
+                // One block for the whole queue. A block for each song would be made again,
+                // thousands of them, at every change of the sheet.
+                itemsIndexed(entries.toList(), key = { _, entry -> entry.uid }) { index, entry ->
+                    val track = entry.track
+                    val playing = (index == current && dragged == null) ||
+                        (dragged != null && entry.track === queue.getOrNull(current))
+                    val lifted = dragged == entry.uid
+                    val moveUp = stringResource(R.string.queue_move_up, track.title)
+                    val moveDown = stringResource(R.string.queue_move_down, track.title)
+                    val remove = stringResource(R.string.queue_remove, track.title)
+                    val dismiss = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
+                        if (value != SwipeToDismissBoxValue.Settled && dragged == null) {
+                            removeRow(entry.uid)
+                            true
+                        } else {
+                            false
+                        }
+                    })
+                    SwipeToDismissBox(
+                        dismiss,
+                        modifier = Modifier.animateItem().zIndex(
+                            if (lifted) 1f else 0f
+                        ).graphicsLayer {
+                            if (lifted) {
+                                translationY = dragOffset
                             }
-                        })
-                        SwipeToDismissBox(
-                            dismiss,
-                            modifier = Modifier.animateItem().zIndex(
-                                if (lifted) 1f else 0f
-                            ).graphicsLayer {
-                                if (lifted) {
-                                    translationY = dragOffset
-                                }
-                            },
-                            // The cross sits on the side that the row uncovers, whichever way the
-                            // row moves.
-                            backgroundContent = {
-                                Box(
-                                    Modifier.fillMaxSize().background(
-                                        MaterialTheme.colorScheme.errorContainer
-                                    ).padding(horizontal = 24.dp),
-                                    contentAlignment = if (dismiss.dismissDirection ==
-                                        SwipeToDismissBoxValue.StartToEnd
-                                    ) {
-                                        Alignment.CenterStart
-                                    } else {
-                                        Alignment.CenterEnd
-                                    }
+                        },
+                        // The cross sits on the side that the row uncovers, whichever way the
+                        // row moves.
+                        backgroundContent = {
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    MaterialTheme.colorScheme.errorContainer
+                                ).padding(horizontal = 24.dp),
+                                contentAlignment = if (dismiss.dismissDirection ==
+                                    SwipeToDismissBoxValue.StartToEnd
                                 ) {
-                                    Icon(
-                                        OpenTuneIcons.Close,
-                                        null,
-                                        Modifier.testTag("queue-remove-icon"),
-                                        tint = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
-                        ) {
-                            Surface(
-                                color = if (lifted) {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                    Alignment.CenterStart
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                shadowElevation = if (lifted) 6.dp else 0.dp
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        vm.jumpTo(index)
-                                    }.padding(start = 24.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
-                                        .semantics {
-                                            customActions = listOf(
-                                                CustomAccessibilityAction(moveUp) {
-                                                    if (index > 0) {
-                                                        entries.add(
-                                                            index - 1,
-                                                            entries.removeAt(index)
-                                                        )
-                                                        vm.moveQueue(index, index - 1)
-                                                        true
-                                                    } else {
-                                                        false
-                                                    }
-                                                },
-                                                CustomAccessibilityAction(moveDown) {
-                                                    if (index < entries.lastIndex) {
-                                                        entries.add(
-                                                            index + 1,
-                                                            entries.removeAt(index)
-                                                        )
-                                                        vm.moveQueue(index, index + 1)
-                                                        true
-                                                    } else {
-                                                        false
-                                                    }
-                                                },
-                                                CustomAccessibilityAction(remove) {
-                                                    removeRow(entry.uid)
-                                                    true
-                                                }
-                                            )
-                                        },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        TrackArtwork(
-                                            track,
-                                            null,
-                                            Modifier.size(44.dp).graphicsLayer {
-                                                alpha = if (index < current) .5f else 1f
-                                            }
-                                        )
-                                        if (playing) {
-                                            Box(
-                                                Modifier.size(44.dp).background(
-                                                    MaterialTheme.colorScheme.scrim.copy(
-                                                        alpha = .55f
-                                                    ),
-                                                    MaterialTheme.shapes.small
-                                                ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    OpenTuneIcons.GraphicEq,
-                                                    stringResource(R.string.queue_now_playing),
-                                                    Modifier.size(22.dp),
-                                                    tint = Color.White
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                        TaggedTitle(
-                                            track.title,
-                                            track.explicit,
-                                            track.ai,
-                                            MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            fontWeight = if (playing) {
-                                                FontWeight.SemiBold
-                                            } else {
-                                                FontWeight.Normal
-                                            },
-                                            color = if (playing) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface.copy(
-                                                    alpha = if (index < current) {
-                                                        .6f
-                                                    } else {
-                                                        1f
-                                                    }
-                                                )
-                                            }
-                                        )
-                                        Row(
-                                            Modifier.padding(top = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            if (track.isFile) {
-                                                LocalBadge(Modifier.padding(end = 6.dp))
-                                            }
-                                            Text(
-                                                track.artist,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        OpenTuneIcons.DragHandle,
-                                        stringResource(R.string.queue_reorder, track.title),
-                                        Modifier.size(
-                                            44.dp
-                                        ).padding(10.dp).pointerInput(entry.uid) {
-                                            detectDragGestures(
-                                                onDragStart = {
-                                                    dragged = entry.uid
-                                                    dragStart =
-                                                        entries.indexOfFirst { it.uid == entry.uid }
-                                                    dragOffset = 0f
-                                                },
-                                                onDragEnd = { drop() },
-                                                onDragCancel = { drop() },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    drag(amount.y)
-                                                }
-                                            )
-                                        },
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Alignment.CenterEnd
                                 }
+                            ) {
+                                Icon(
+                                    OpenTuneIcons.Close,
+                                    null,
+                                    Modifier.testTag("queue-remove-icon"),
+                                    tint = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    ) {
+                        Surface(
+                            color = if (lifted) {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            shadowElevation = if (lifted) 6.dp else 0.dp
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    vm.jumpTo(index)
+                                }.padding(start = 24.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                    .semantics {
+                                        customActions = listOf(
+                                            CustomAccessibilityAction(moveUp) {
+                                                if (index > 0) {
+                                                    entries.add(
+                                                        index - 1,
+                                                        entries.removeAt(index)
+                                                    )
+                                                    vm.moveQueue(index, index - 1)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            },
+                                            CustomAccessibilityAction(moveDown) {
+                                                if (index < entries.lastIndex) {
+                                                    entries.add(
+                                                        index + 1,
+                                                        entries.removeAt(index)
+                                                    )
+                                                    vm.moveQueue(index, index + 1)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            },
+                                            CustomAccessibilityAction(remove) {
+                                                removeRow(entry.uid)
+                                                true
+                                            }
+                                        )
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    TrackArtwork(
+                                        track,
+                                        null,
+                                        Modifier.size(44.dp).graphicsLayer {
+                                            alpha = if (index < current) .5f else 1f
+                                        }
+                                    )
+                                    if (playing) {
+                                        Box(
+                                            Modifier.size(44.dp).background(
+                                                MaterialTheme.colorScheme.scrim.copy(
+                                                    alpha = .55f
+                                                ),
+                                                MaterialTheme.shapes.small
+                                            ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                OpenTuneIcons.GraphicEq,
+                                                stringResource(R.string.queue_now_playing),
+                                                Modifier.size(22.dp),
+                                                tint = Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                                    TaggedTitle(
+                                        track.title,
+                                        track.explicit,
+                                        track.ai,
+                                        MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        fontWeight = if (playing) {
+                                            FontWeight.SemiBold
+                                        } else {
+                                            FontWeight.Normal
+                                        },
+                                        color = if (playing) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(
+                                                alpha = if (index < current) {
+                                                    .6f
+                                                } else {
+                                                    1f
+                                                }
+                                            )
+                                        }
+                                    )
+                                    Row(
+                                        Modifier.padding(top = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (track.isFile) {
+                                            LocalBadge(Modifier.padding(end = 6.dp))
+                                        }
+                                        Text(
+                                            track.artist,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    OpenTuneIcons.DragHandle,
+                                    stringResource(R.string.queue_reorder, track.title),
+                                    Modifier.size(
+                                        44.dp
+                                    ).padding(10.dp).pointerInput(entry.uid) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                dragged = entry.uid
+                                                dragStart =
+                                                    entries.indexOfFirst { it.uid == entry.uid }
+                                                dragOffset = 0f
+                                            },
+                                            onDragEnd = { drop() },
+                                            onDragCancel = { drop() },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                drag(amount.y)
+                                            }
+                                        )
+                                    },
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }

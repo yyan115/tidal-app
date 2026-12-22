@@ -29,4 +29,22 @@ class ListItemRulesTest {
             calls.isEmpty()
         )
     }
+
+    // Fixes: Slow opening of a play queue with thousands of songs
+    @Test fun noListGivesEachEntryABlockOfItsOwn() {
+        // A list makes all of its blocks again at every change, also those of rows that nobody
+        // sees. One block for the whole list, with itemsIndexed or items, makes the rows on the
+        // screen only.
+        val perEntry = Regex("""\.forEach(Indexed)? \{[^\n]*\n\s*item\(""")
+        val places = sources.flatMap { file ->
+            val text = file.readText()
+            perEntry.findAll(text).map { found ->
+                "${file.name}:${text.take(found.range.first).count { it == '\n' } + 1}"
+            }
+        }
+        assertTrue(
+            "These places give each entry of a list a block of its own: $places",
+            places.isEmpty()
+        )
+    }
 }
