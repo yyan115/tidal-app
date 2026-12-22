@@ -9,12 +9,15 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.DecoderInputBuffer
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
+import java.nio.ByteBuffer
 
 /**
  * The audio renderer of the player. Media3 asks the decoder of the phone for float samples whenever
@@ -30,6 +33,8 @@ import androidx.media3.exoplayer.source.MediaSource
  *
  * [stands] says whether the output still has the bit-perfect connection that it opened with. It is
  * asked each time that the player starts.
+ *
+ * A decoder that returns nothing for a song ends the song with an error, see [SilentDecoder].
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -53,6 +58,7 @@ class OpenTuneAudioRenderer(
 ) {
     private var requestedFloat = false
     private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
+    private val silence = SilentDecoder()
 
     /**
      * The song whose audio the renderer hands to the output now. Written on the thread of the
@@ -136,6 +142,76 @@ class OpenTuneAudioRenderer(
         output.expectSourceBits(SourceDepth.bits(format))
         super.onOutputFormatChanged(format, mediaFormat)
     }
+
+    override fun onCodecInitialized(
+        name: String,
+        configuration: MediaCodecAdapter.Configuration,
+        initializedTimestampMs: Long,
+        initializationDurationMs: Long
+    ) {
+        silence.started()
+        super.onCodecInitialized(
+            name,
+            configuration,
+            initializedTimestampMs,
+            initializationDurationMs
+        )
+    }
+
+    override fun onPositionReset(
+        positionUs: Long,
+        joining: Boolean,
+        sampleStreamIsResetToKeyFrame: Boolean
+    ) {
+        silence.started()
+        super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame)
+    }
+
+    override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
+        if (silence.isSilentAfter(buffer.timeUs)) throw silentDecoder()
+        super.onQueueInputBuffer(buffer)
+    }
+
+    override fun processOutputBuffer(
+        positionUs: Long,
+        elapsedRealtimeUs: Long,
+        codec: MediaCodecAdapter?,
+        buffer: ByteBuffer?,
+        bufferIndex: Int,
+        bufferFlags: Int,
+        sampleCount: Int,
+        bufferPresentationTimeUs: Long,
+        isDecodeOnlyBuffer: Boolean,
+        isLastBuffer: Boolean,
+        format: Format
+    ): Boolean {
+        // An empty block is no answer.
+        if (buffer?.hasRemaining() == true) silence.returned()
+        return super.processOutputBuffer(
+            positionUs,
+            elapsedRealtimeUs,
+            codec,
+            buffer,
+            bufferIndex,
+            bufferFlags,
+            sampleCount,
+            bufferPresentationTimeUs,
+            isDecodeOnlyBuffer,
+            isLastBuffer,
+            format
+        )
+    }
+
+    override fun renderToEndOfStream() {
+        if (silence.isSilentAtTheEnd()) throw silentDecoder()
+        super.renderToEndOfStream()
+    }
+
+    private fun silentDecoder(): ExoPlaybackException = createRendererException(
+        SilentDecoderException(),
+        null,
+        PlaybackException.ERROR_CODE_DECODING_FAILED
+    )
 
     /**
      * The player calls this again and again while it is ready, also when it has no audio to hand

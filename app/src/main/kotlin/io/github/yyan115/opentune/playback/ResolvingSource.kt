@@ -13,7 +13,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.Allocator
-import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
@@ -38,10 +37,6 @@ class ResolvingSource(
     private var failure: IOException? = null
     private var scope: CoroutineScope? = null
     override fun getMediaItem(): MediaItem = original
-
-    private companion object {
-        const val LOAD_RETRIES = 8
-    }
 
     override fun prepareSourceInternal(mediaTransferListener: TransferListener?) {
         super.prepareSourceInternal(mediaTransferListener)
@@ -111,7 +106,7 @@ class ResolvingSource(
         offlineOnly: Boolean
     ): MediaSource {
         val data = app.sources.dataSource(offlineOnly)
-        val policy = loadPolicy ?: DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)
+        val policy = loadPolicy ?: SongLoadPolicy()
         if (manifest != null) {
             val factory = DashMediaSource.Factory(data).setLoadErrorHandlingPolicy(policy)
             drmProvider?.let(factory::setDrmSessionManagerProvider)

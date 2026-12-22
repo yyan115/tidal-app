@@ -219,7 +219,12 @@ class PlaybackService : MediaLibraryService() {
             player,
             scope,
             { app.debugLog.add(Category.PLAYER, it) },
-            { app.videoPlays }
+            { app.videoPlays },
+            // A download of an early version is in the cache under the address of its stream.
+            {
+                SongDataSource.isFile(it) ||
+                    trackOf(it)?.localUri?.startsWith("opentune-offline:") == true
+            }
         )
     }
     private val queueSaver by lazy { QueueSaver(player, scope, SavedQueueFiles(this)) }

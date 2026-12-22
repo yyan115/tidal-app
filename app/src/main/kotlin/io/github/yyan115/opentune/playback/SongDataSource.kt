@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.playback
 
 import android.content.ContentResolver
 import android.net.Uri
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
@@ -48,5 +49,8 @@ class SongDataSource(private val files: DataSource, private val streams: DataSou
         /** Whether [address] is one of a file on the device, by its path or by its provider. */
         fun isFile(address: Uri): Boolean =
             Util.isLocalFileUri(address) || address.scheme == ContentResolver.SCHEME_CONTENT
+
+        /** Whether the player reads [song] from a file, once it knows the address of the song. */
+        fun isFile(song: MediaItem): Boolean = song.localConfiguration?.uri?.let(::isFile) == true
     }
 }

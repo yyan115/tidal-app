@@ -24,14 +24,16 @@ import kotlinx.coroutines.launch
  *   own and starts a service again that has ended, and it takes the decoder of a paused app away
  *   when another app needs one. The song that starts in that moment fails, and nothing is wrong
  *   with it.
- * - A failure of the song, such as a file that is gone: the song is skipped, so that the queue goes
- *   on with the next one. A song that the phone cannot play at any try is skipped as well.
+ * - A failure of the song, such as a file that is gone or that holds nothing that can be played:
+ *   the song is skipped at once, so that the queue goes on with the next one. A song that the phone
+ *   cannot play at any try is skipped as well.
  *
  * After [MAX_SKIPPED] songs in a row the player stops, so that a queue in which nothing plays, for
  * example after the account signed out, does not run through.
  *
  * The object is used on the main thread. [log] takes the lines of the debug log. [videoPlays] says
- * whether a music video plays now. [wait] lets time pass, which tests replace.
+ * whether a music video plays now, and [onDevice] whether the audio of a song is on the device.
+ * [wait] lets time pass, which tests replace.
  */
 @UnstableApi
 class PlaybackRecovery(
@@ -39,6 +41,7 @@ class PlaybackRecovery(
     private val scope: CoroutineScope,
     private val log: (String) -> Unit,
     private val videoPlays: () -> Boolean,
+    private val onDevice: (MediaItem) -> Boolean,
     private val wait: suspend (ms: Long) -> Unit = { delay(it) }
 ) : AnalyticsListener {
     private val backoff = RetryBackoff()
@@ -46,9 +49,12 @@ class PlaybackRecovery(
     private var retry: Job? = null
     private var skipped = 0
 
+    private fun kindOf(error: PlaybackException) =
+        PlaybackFailures.kind(error, player.currentMediaItem?.let(onDevice) == true)
+
     /** Goes on after [error]. [decided] hears first whether the same song plays again. */
     fun failed(error: PlaybackException, decided: (again: Boolean) -> Unit) {
-        val kind = PlaybackFailures.kind(error)
+        val kind = kindOf(error)
         val again = if (kind == PlaybackFailures.Kind.PASSING) {
             null
         } else {
@@ -70,7 +76,7 @@ class PlaybackRecovery(
     /** The connection is back, so a song that waits for it plays at once. */
     fun connected() {
         val error = player.playerError ?: return
-        if (PlaybackFailures.kind(error) != PlaybackFailures.Kind.PASSING) return
+        if (kindOf(error) != PlaybackFailures.Kind.PASSING) return
         Log.i("OpenTune", "Network is back, preparing the player again")
         log("network back: retrying song")
         backoff.reset()
