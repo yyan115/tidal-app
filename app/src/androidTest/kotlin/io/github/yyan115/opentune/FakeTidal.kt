@@ -118,6 +118,18 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      */
     @Volatile var pages: (path: String, offset: Int) -> String? = { _, _ -> null }
 
+    /**
+     * Answers of a test for requests that the fake does not know, such as a search, by path. They
+     * come before the answers of the fake, and null leaves the request to it.
+     */
+    @Volatile var more: (path: String) -> String? = { null }
+
+    /** Changes the text of every answer that is no file of a stream, such as all covers in it. */
+    @Volatile var rewrite: ((String) -> String)? = null
+
+    /** The playlists that belong to the account, which the listener may change. */
+    val owned = CopyOnWriteArrayList<String>()
+
     val userId = "9"
 
     // Every item is a copy of an item of a real answer of the service, with its own id and title.
@@ -154,7 +166,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     private fun playlistBody(id: String) = Real.copy(Real.playlist).put(
         "uuid",
         id
-    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000")
+    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000").apply {
+        if (id in owned) put("creator", JSONObject().put("id", userId))
+    }
     private fun playlist(id: String) =
         JSONObject().put("type", "USER").put("playlist", playlistBody(id))
 
@@ -223,6 +237,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                     return MockResponse().setBody(it)
                 }
             }
+            if (request.method == "GET") more(path)?.let { return MockResponse().setBody(it) }
             return when {
                 request.method == "GET" &&
                     path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
@@ -440,6 +455,17 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         }
     }
 
+    /** The answers of [dispatcher], with the change of [rewrite]. */
+    private val changing = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val answer = dispatcher.dispatch(request)
+            val change = rewrite ?: return answer
+            if (request.path.orEmpty().startsWith("/audio/")) return answer
+            val text = answer.getBody()?.readUtf8() ?: return answer
+            return answer.setBody(change(text))
+        }
+    }
+
     private fun audioFile(name: String): MockResponse {
         val bytes = audio[name] ?: audio[name.substringAfterLast('/')]
             ?: return MockResponse().setResponseCode(404)
@@ -484,7 +510,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         override fun evaluate() {
             val app = InstrumentationRegistry.getInstrumentation()
                 .targetContext.applicationContext as OpenTuneApp
-            server.dispatcher = dispatcher
+            server.dispatcher = changing
             server.start()
             val store = object : SessionStore {
                 @Volatile var session: Session? = if (signedIn) {
