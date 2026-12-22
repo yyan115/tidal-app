@@ -1,0 +1,200 @@
+package io.github.yyan115.opentune.playback
+
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.OutputStop
+import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.core.formatLabel
+import io.github.yyan115.opentune.core.label
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DebugLog.Category
+import io.github.yyan115.opentune.data.Fault
+
+/**
+ * Plays a music video. Its sound goes to Android through the outputs that the songs use, so the
+ * setting for bit-perfect output holds for it as well: on a USB DAC the sound arrives as the
+ * decoder returns it, or the video stops and the app shows the notice that a song gets. A
+ * connection that fails is tried once more, as for a song.
+ *
+ * [video] names the video in the debug log, and [failed] hears that it does not play. The object
+ * is used on the main thread and needs [release].
+ */
+@UnstableApi
+class VideoPlayback(
+    private val app: OpenTuneApp,
+    private val video: DebugLog.Song,
+    private val failed: () -> Unit
+) {
+    /** Why a connection carries no sound: what the screen shows and the line of the log. */
+    private class Stop(val shown: OutputStop, val fault: Fault, val detail: String)
+
+    private val audio = app.getSystemService(AudioManager::class.java)
+    private val attributes = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build()
+    private val androidBitPerfect = if (Build.VERSION.SDK_INT >= 34) {
+        controlOf(AndroidMixerPort(audio) { attributes })
+    } else {
+        null
+    }
+    private val bitPerfect: BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34) {
+        app.mixerPort?.let(::controlOf) ?: androidBitPerfect
+    } else {
+        null
+    }
+
+    // Written on the thread of the player, which reports a failure to the main thread afterwards.
+    @Volatile private var stop: Stop? = null
+
+    /** The connection that the output opened on, or null for an output through the mixer. */
+    @Volatile private var connection: DacFormat? = null
+    private var triedAgain = false
+
+    private fun controlOf(port: MixerPort) = BitPerfectControl(
+        port,
+        { app.debugLog.add(Category.AUDIO, it, video) }
+    ) { app.settings.state.value.bitPerfect }
+
+    private val events = object : BitPerfectOutputProvider.Events {
+        override fun bitPerfectFailed(
+            dac: Dac,
+            format: DacFormat,
+            reason: String,
+            cause: Throwable?
+        ) {
+            stop = failedOn(format, "${dac.name}, $reason")
+            app.debugLog.fault(
+                Fault.BIT_PERFECT_REFUSED,
+                "${format.label()} on ${dac.name}: $reason",
+                cause,
+                video
+            )
+        }
+
+        override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
+            val label = formatLabel(songBits, sampleRate)
+            stop = Stop(
+                OutputStop.BitPerfectUnavailable(label),
+                Fault.BIT_PERFECT_UNAVAILABLE,
+                "no $label format on ${dac.name}"
+            )
+        }
+    }
+
+    private val outputs = PlatformOutputs(
+        { bitPerfect },
+        {
+            stop = null
+            connection = it.bitPerfect
+        },
+        events,
+        { app.audioOutputs(it) }
+    )
+
+    val player: ExoPlayer = buildVideoPlayer(
+        app,
+        OpenTuneRenderers(
+            app,
+            outputs::build,
+            refuse = outputs::refusal,
+            stands = outputs::stands
+        )
+    )
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            app.videoPlays = player.playWhenReady &&
+                player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val reason = reducedBy(error) ?: stop ?: brokenBy(error)
+            stop = null
+            if (reason?.shown is OutputStop.BitPerfect && !triedAgain) {
+                triedAgain = true
+                app.debugLog.add(
+                    Category.AUDIO,
+                    "bit-perfect output reopens once: ${error.errorCodeName}",
+                    video
+                )
+                player.reopenOutput()
+                return
+            }
+            if (reason != null) {
+                app.debugLog.fault(reason.fault, reason.detail, song = video)
+                bitPerfect?.release()
+                app.outputStopped.value = reason.shown
+            }
+            failed()
+        }
+    }
+
+    /**
+     * A connection is set up when an output opens, so a USB device that comes or goes needs a new
+     * output. A paused video gets one when it plays again.
+     */
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = changed(added)
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = changed(removed)
+
+        private fun changed(devices: Array<out AudioDeviceInfo>) {
+            val usb = devices.any {
+                it.isSink && PlaybackPath.kind(it.type) == OutputDevice.USB
+            }
+            if (usb && bitPerfect?.on() == true && player.playWhenReady &&
+                player.playerError == null
+            ) {
+                player.reopenOutput()
+            }
+        }
+    }
+
+    init {
+        player.addListener(listener)
+        audio.registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
+    }
+
+    private fun failedOn(format: DacFormat, detail: String) = Stop(
+        OutputStop.BitPerfect(format.label()),
+        Fault.BIT_PERFECT_FAILED,
+        "${format.label()} on $detail"
+    )
+
+    /** The sound would arrive with fewer bits than the video holds. */
+    private fun reducedBy(error: PlaybackException): Stop? =
+        generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<BitPerfectReducedException>().firstOrNull()?.let {
+                Stop(
+                    OutputStop.BitPerfectReduced(it.label),
+                    Fault.BIT_PERFECT_REDUCED,
+                    "this phone returns ${it.label} with ${it.bits} bits, ${it.dac.name} plays"
+                )
+            }
+
+    /** A connection that opened and then failed to take the sound. */
+    private fun brokenBy(error: PlaybackException): Stop? {
+        val format = connection ?: return null
+        if (error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED &&
+            error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+        ) {
+            return null
+        }
+        return failedOn(format, "${bitPerfect?.playing()?.name}, ${error.errorCodeName}")
+    }
+
+    fun release() {
+        audio.unregisterAudioDeviceCallback(devices)
+        player.removeListener(listener)
+        player.release()
+        app.videoPlays = false
+    }
+}

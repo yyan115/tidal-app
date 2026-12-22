@@ -51,6 +51,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Saved songs not loading when a date in an answer of TIDAL is out of range
 - Songs not sent through Bit-perfect USB output in rare cases
 - 32-bit songs sent as 24-bit on Bit-perfect USB output
+- Music videos not sent through Bit-perfect USB output
 
 ## [0.8.5] - 2026-12-20
 

@@ -1032,10 +1032,10 @@ fun OpenTuneRoot(
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
     outputStopped?.let { stop ->
         OutputStopDialog(stop, onDismiss = { app.outputStopped.value = null }, onViewLog = {
-            app.outputStopped.value = null
             nowPlaying = false
             queue = false
             vm.closeAll()
+            vm.closeVideo()
             settings = true
             settingsPage = SettingsPage.DebugLog.name
             downloadQueue = false

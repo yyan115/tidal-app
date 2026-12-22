@@ -40,6 +40,9 @@ class OpenTuneApp : Application() {
      */
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
+
+    /** Whether a music video plays now. The player of the songs is paused then. */
+    @Volatile var videoPlays = false
     val library by lazy { LibraryStore(this) }
 
     /**

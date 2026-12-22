@@ -6,10 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The sound of a song has one way to the device, which goes through the decision about bit-perfect
- * output. A new output, a new player or a setting of the player library that hands the song to the
- * phone in another way would go around it. So each of them has its one place in the code, and
- * BitPerfectWaysAroundTest runs what stands there.
+ * The sound of a song or a music video has one way to the device, which goes through the decision
+ * about bit-perfect output. A new output, a new player or a setting of the player library that
+ * hands the sound to the phone in another way would go around it. So each of them has its one place
+ * in the code, and BitPerfectWaysAroundTest runs what stands there.
  */
 class OutputWayRulesTest {
     private val sources = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
@@ -41,7 +41,9 @@ class OutputWayRulesTest {
         assertEquals(listOf("OutputSink.kt"), places("enableTunnelingV21("))
     }
 
-    @Test fun everyOutputOfASongIsMadeInOnePlace() {
+    // Fixes: Music videos not sent through Bit-perfect USB output
+    // Fixes the kind (rule): Music videos not sent through Bit-perfect USB output
+    @Test fun everyOutputIsMadeInOnePlace() {
         for (call in listOf(
             "DefaultAudioSink.Builder(",
             "AudioTrackAudioOutputProvider.Builder("
@@ -51,11 +53,9 @@ class OutputWayRulesTest {
         for (call in listOf("AudioTrack.Builder(", "AudioTrack(", "MediaPlayer(", "SoundPool")) {
             assertEquals(call, emptyList<String>(), places(call))
         }
-        // The player of the music videos has an output of its own.
-        assertEquals(
-            listOf("PlayerFactory.kt", "VideoPlayer.kt"),
-            places("ExoPlayer.Builder(")
-        )
+        for (call in listOf("ExoPlayer.Builder(", "DefaultRenderersFactory(")) {
+            assertEquals(call, listOf("PlayerFactory.kt"), places(call))
+        }
     }
 
     /**
@@ -64,7 +64,7 @@ class OutputWayRulesTest {
      */
     @Test fun everyPlayerAsksItsOutputsAboutAReducedSongAndALostConnection() {
         val players = places("OpenTuneRenderers(") - "PlayerFactory.kt"
-        assertEquals(listOf("PlaybackService.kt"), players)
+        assertEquals(listOf("PlaybackService.kt", "VideoPlayback.kt"), players)
         for (question in listOf("refuse = outputs::refusal", "stands = outputs::stands")) {
             assertEquals(question, players, places(question))
         }

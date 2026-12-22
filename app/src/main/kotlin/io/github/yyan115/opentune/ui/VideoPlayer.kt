@@ -44,20 +44,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.util.Consumer
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.formatDuration
+import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.logFault
 import io.github.yyan115.opentune.data.logLine
+import io.github.yyan115.opentune.playback.VideoPlayback
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -123,29 +121,22 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
     val pauseLabel = stringResource(R.string.video_pause)
     val playLabel = stringResource(R.string.video_play)
-    val player = remember(release.id) {
-        ExoPlayer.Builder(context)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(
-                    C.USAGE_MEDIA
-                ).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-                true
-            )
-            .setHandleAudioBecomingNoisy(true).build()
+    val playback = remember(release.id) {
+        VideoPlayback(app, DebugLog.Song(release.id, "\"${release.title}\" by ${release.artist}")) {
+            error = resources.getString(R.string.video_error_play)
+        }
     }
-    DisposableEffect(player) {
+    val player = playback.player
+    DisposableEffect(playback) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
-            }
-            override fun onPlayerError(failure: PlaybackException) {
-                error = resources.getString(R.string.video_error_play)
             }
         }
         player.addListener(listener)
         onDispose {
             player.removeListener(listener)
-            player.release()
+            playback.release()
         }
     }
     PauseWhileStopped(player)

@@ -7,8 +7,9 @@ import io.github.yyan115.opentune.OutputStop
 import io.github.yyan115.opentune.R
 
 /**
- * The notice that the audio output stopped and playback is paused. [onViewLog] opens the debug log.
- * The notice is a dialog, so that it shows over the full player as well.
+ * The notice that the audio output stopped and playback is paused. [onViewLog] opens the debug log,
+ * and [onDismiss] takes the notice away before that. The notice is a dialog, so that it shows over
+ * the full player and a music video as well.
  */
 @Composable
 fun OutputStopDialog(stop: OutputStop, onDismiss: () -> Unit, onViewLog: () -> Unit) {
@@ -19,7 +20,10 @@ fun OutputStopDialog(stop: OutputStop, onDismiss: () -> Unit, onViewLog: () -> U
         title = { Text(stringResource(titleOf(stop))) },
         text = text,
         confirmButton = {
-            DialogConfirm(onClick = onViewLog) { Text(stringResource(R.string.debug_log_view)) }
+            DialogConfirm(onClick = {
+                onDismiss()
+                onViewLog()
+            }) { Text(stringResource(R.string.debug_log_view)) }
         },
         dismissButton = {
             DialogDismiss(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }

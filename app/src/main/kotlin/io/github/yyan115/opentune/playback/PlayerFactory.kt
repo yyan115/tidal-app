@@ -118,10 +118,10 @@ class OpenTuneRenderers(
  * about an output that lost its connection during a pause, so the player of these outputs asks
  * both.
  *
- * Android keeps one format of a USB DAC for the whole app, so two players of the app take the
- * connection from each other. A player opens its output also while it is paused. So a paused
- * player opens none while [waits] says that another one plays, and the connection of the other one
- * stays.
+ * The app has a player for the songs and one for a music video. Android keeps one format of a USB
+ * DAC for the whole app, so the two take the connection from each other. A player opens its output
+ * also while it is paused. So a paused player opens none while [waits] says that the other one
+ * plays, and the connection of the other one stays.
  *
  * [control], [opened] and [events] go to the [BitPerfectOutputProvider]. [made] gets every output
  * that opened and returns the one that the player uses, which tests replace. [platform] opens the
@@ -239,7 +239,7 @@ class PlatformOutputs(
 }
 
 /**
- * The player of the app. The playback service and the tests of the player build it here, so that
+ * The player of the songs. The playback service and the tests of the player build it here, so that
  * both run the same player. [clock] is the clock of the player, which tests replace.
  */
 @UnstableApi
@@ -263,6 +263,22 @@ fun buildOpenTunePlayer(
         // stays the natural order.
         it.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
     }
+
+/** The player of a music video. Its sound goes through [renderers], as the sound of a song does. */
+@UnstableApi
+fun buildVideoPlayer(
+    context: Context,
+    renderers: RenderersFactory,
+    clock: Clock = Clock.DEFAULT
+): ExoPlayer = ExoPlayer.Builder(context, renderers)
+    .setClock(clock)
+    .setAudioAttributes(
+        AudioAttributes.Builder().setUsage(
+            C.USAGE_MEDIA
+        ).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+        true
+    )
+    .setHandleAudioBecomingNoisy(true).build()
 
 /**
  * Closes the audio output of the player and opens a new one, and playback goes on where it was. A
