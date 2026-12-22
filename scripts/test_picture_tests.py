@@ -67,6 +67,14 @@ class PictureTests(unittest.TestCase):
         self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "base_pictures.sh").read_text(encoding="utf-8"))
         self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8"))
 
+    def test_a_change_of_a_picture_that_the_pull_request_does_not_name_fails_the_job(self):
+        step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
+        self.assertEqual("${{ github.head_ref }}", step["env"]["BRANCH"])
+        script = (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8")
+        self.assertIn('--named .github/picture-changes.json --branch "${BRANCH:?}"', script)
+        for entry in json.loads((ROOT / ".github" / "picture-changes.json").read_text(encoding="utf-8"))["changes"]:
+            self.assertEqual({"branch", "screens", "reason"}, set(entry))
+
     def test_the_nightly_run_draws_every_size_several_times_and_compares_the_drawings(self):
         nightly = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))["jobs"]["steady-pictures"]
         self.assertEqual(job()["strategy"]["matrix"], nightly["strategy"]["matrix"])
