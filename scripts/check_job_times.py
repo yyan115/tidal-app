@@ -5,6 +5,11 @@ The budgets are in .github/time-budgets.json: check_minutes for the whole check 
 name. A name may hold * for any text, such as the Android version. The smallest budget counts when more than one name fits a job, so that a name
 that is added for another job gives no job more time. A job without a budget fails the check, so that each new job gets one.
 
+Another workflow can measure its own jobs in the same way. The job that runs the script names itself in TIMES_JOB, and TIMES_SECTION names the part of
+the budgets file that holds the budgets of its workflow, such as nightly. There, check_minutes is the budget of the whole run, and machine_minutes is
+the budget of all its jobs together. A run with more jobs than the account has runners takes as long as this sum divided by the runners, whatever its
+longest job is, so a job that is added to such a run makes it longer even when the job itself is short.
+
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
 creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
 without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
@@ -26,7 +31,7 @@ Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry its wait as build_wait, with
 the fields from and seconds. Without the file the jobs of this attempt of the run are read from GitHub with the gh tool, through
 GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, and the waits from the notices of the jobs. The job that runs this script is left out
-by its name, Time budgets, because it has not ended.
+by its name, Time budgets or the one in TIMES_JOB, because it has not ended.
 """
 import datetime
 import fnmatch
@@ -41,6 +46,18 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
 # The notice of scripts/apps_handoff.py.
 WAITED = re.compile(r"Waited (\d+) seconds for the build, from (\S+?)\.?$")
+
+
+def own_job() -> str:
+    """The name of the job that runs this script. It has not ended, so it is left out."""
+    return os.environ.get("TIMES_JOB") or SELF
+
+
+def read_budgets(path: pathlib.Path) -> dict:
+    """The budgets of the checks, or those of the workflow that TIMES_SECTION names."""
+    budgets = json.loads(path.read_text())
+    section = os.environ.get("TIMES_SECTION")
+    return budgets[section] if section else budgets
 
 
 def seconds(start: str | None, end: str | None) -> float | None:
@@ -169,7 +186,7 @@ def earlier_overruns(budgets: dict) -> list[str]:
     repository, run, attempt = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])
     found = []
     for number in range(1, attempt):
-        jobs = [job for job in listed(repository, run, number) if own_name(job["name"]) != SELF and job.get("conclusion") != "skipped"]
+        jobs = [job for job in listed(repository, run, number) if own_name(job["name"]) != own_job() and job.get("conclusion") != "skipped"]
         for job in jobs:
             limit, took = budget_of(job["name"], budgets), seconds(job.get("started_at"), job.get("completed_at"))
             # A job that an even earlier attempt ran is named with that attempt.
@@ -186,8 +203,8 @@ def main(arguments: list[str]) -> int:
     if len(arguments) > 2:
         print("Usage: scripts/check_job_times.py [JOBS] [BUDGETS]", file=sys.stderr)
         return 2
-    budgets = json.loads(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json").read_text())
-    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != SELF]
+    budgets = read_budgets(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json"))
+    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != own_job()]
     # A skipped job did not run. A job that has not ended is reported and left out of the sums.
     ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("status") == "completed" and seconds(job.get("started_at"), job.get("completed_at")) is not None]
     errors = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"]
@@ -217,6 +234,11 @@ def main(arguments: list[str]) -> int:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
     elif whole > budgets["check_minutes"] * 60:
         errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
+    together = sum(seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in ran)
+    if "machine_minutes" in budgets:
+        lines.insert(2, f"| **All jobs together** | {together / 60:.0f} min | {budgets['machine_minutes']} min |")
+        if together > budgets["machine_minutes"] * 60:
+            errors.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
               f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
     before = [] if arguments else earlier_overruns(budgets)
