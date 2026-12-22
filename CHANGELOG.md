@@ -55,6 +55,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Music videos not sent through Bit-perfect USB output
 - Loading indicator at the top of a page that is still empty
 - Message that nothing is there while a search or a folder loads
+- Buttons under the system buttons and cut navigation labels with the phone on its side
 
 ## [0.8.5] - 2026-12-20
 
