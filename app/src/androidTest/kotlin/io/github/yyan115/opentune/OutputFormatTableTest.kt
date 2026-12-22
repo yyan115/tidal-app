@@ -1,7 +1,12 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -12,6 +17,8 @@ import io.github.yyan115.opentune.playback.OutputFormat
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,8 +38,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class OutputFormatTableTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -137,6 +147,10 @@ class OutputFormatTableTest {
             if (encoding !in allowed) {
                 failures += "${row.asset}: the output uses encoding $encoding, allowed are $allowed"
             }
+            if (outputs.encoding != encoding) {
+                failures +=
+                    "${row.asset}: Android opened encoding ${outputs.encoding}, not $encoding"
+            }
             if (OutputFormat.sampleRate != row.rate) {
                 failures +=
                     "${row.asset}: the output runs at ${OutputFormat.sampleRate} Hz and not at ${row.rate} Hz"
@@ -151,6 +165,61 @@ class OutputFormatTableTest {
             "These files reached the output wrongly:\n" + failures.joinToString("\n"),
             failures.isEmpty()
         )
+    }
+
+    /** What a row of the audio details shows. */
+    private fun shown(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        .config[SemanticsProperties.Text].joinToString("") { it.text }
+
+    // Fixes: 64-bit floating-point files played with 16 bits
+    @Test fun aFileOf64BitFloatingPointSamplesKeepsItsDepthAndTheDetailsSaySo() {
+        val file = File(app.filesDir, "table-double.wav")
+        val tone = SongFiles.floatWav(64, 48_000, frames = 3 * 48_000) {
+            sin(it / 2 * 2 * PI * 440 / 48_000) * .2
+        }
+        file.writeBytes(tone)
+        val song = Track(
+            "local:table-double",
+            "table-double.wav",
+            "Format table",
+            "Local audio checks",
+            durationMs = 3_000,
+            localUri = Uri.fromFile(file).toString(),
+            quality = "WAV · 64-bit · 48.0 kHz"
+        ).also(app.library::save)
+        tracks[song.title] = song
+        val begin = System.currentTimeMillis()
+        play(song)
+        // The song stays the one that the details are about while it is paused.
+        compose.runOnIdle { model.togglePlay() }
+        compose.onNodeWithTag("mini-player").performClick()
+        compose.onNodeWithContentDescription("Audio details").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("source-output").fetchSemanticsNodes().isNotEmpty()
+        }
+        val rows = listOf("source-bits", "source-decoder", "source-output").filter {
+            compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "The output of Android and the audio details",
+            listOf(
+                "encoding" to "${C.ENCODING_PCM_FLOAT}",
+                "source-bits" to "64 bit",
+                "source-decoder" to "24 bit",
+                "source-output" to "24 bit (reduced from 64 bit)"
+            ),
+            listOf("encoding" to "${outputs.encoding}") + rows.map { it to shown(it) }
+        )
+        // The line is written in the background, after the output opened.
+        fun logged() = app.debugLog.entries().filter {
+            it.at >= begin && it.text.startsWith("output opened in ")
+        }.map { it.text.substringAfter(": ") }
+        compose.waitUntil(10_000) { logged().isNotEmpty() }
+        assertTrue(
+            "The debug log says ${logged()}",
+            logged().first().startsWith("WAV 64-bit 48 kHz from local file, sent as 24-bit, mixer")
+        )
+        file.delete()
     }
 
     @Test fun aPhoneThatFailsTheCheckPlaysTheSongAt16BitsAndKeepsPlaying() {
