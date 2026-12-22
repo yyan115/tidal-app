@@ -8,6 +8,9 @@ updates:
     cooldown:
       default-days: 3
     open-pull-requests-limit: 5
+    # Dependabot rebased its open pull requests after merges into main, and each rebase ran the
+    # whole check again. A pull request of Dependabot is brought up to date when it is merged.
+    rebase-strategy: disabled
     groups:
       compose:
         patterns:
@@ -42,6 +45,7 @@ updates:
       interval: monthly
     cooldown:
       default-days: 3
+    rebase-strategy: disabled
     groups:
       actions:
         patterns:
