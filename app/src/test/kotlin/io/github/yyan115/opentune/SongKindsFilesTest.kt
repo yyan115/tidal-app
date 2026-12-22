@@ -1,12 +1,12 @@
 package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.test.utils.FakeExtractorInput
 import androidx.media3.test.utils.FakeExtractorOutput
 import androidx.media3.test.utils.FakeTrackOutput
+import io.github.yyan115.opentune.playback.SongExtractors
 import io.github.yyan115.opentune.playback.SourceDepth
 import java.io.EOFException
 import java.io.File
@@ -17,14 +17,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * The song files that the tests make are what their names say. The player library reads each one,
- * and the samples come out as they were put in.
+ * The song files that the tests make are what their names say, and the readers of the player find
+ * the samples in them as they were put in.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class SongKindsFilesTest {
     private fun readerOf(input: FakeExtractorInput): Extractor =
-        DefaultExtractorsFactory().createExtractors().first {
+        SongExtractors().createExtractors().first {
             try {
                 it.sniff(input)
             } catch (_: EOFException) {
@@ -34,7 +34,7 @@ class SongKindsFilesTest {
             }
         }
 
-    private fun track(kind: SongKind): FakeTrackOutput {
+    private fun tracks(kind: SongKind): List<FakeTrackOutput> {
         val file = kind.file { File("src/androidTest/assets/$it").readBytes() }
         val input = FakeExtractorInput.Builder().setData(file).build()
         val output = FakeExtractorOutput()
@@ -46,13 +46,13 @@ class SongKindsFilesTest {
             result = reader.read(input, position)
             if (result == Extractor.RESULT_SEEK) input.setPosition(position.position.toInt())
         }
-        assertEquals("$kind: tracks", 1, output.numberOfTracks)
-        return output.trackOutputs.valueAt(0)
+        return (0 until output.numberOfTracks).map(output.trackOutputs::valueAt)
     }
 
+    // Fixes: Some M4A files with uncompressed audio of more than 16 bits not playing
     @Test fun theReaderFindsTheSamplesThatWerePutIntoAFile() {
         for (kind in SongKinds.all.filter { it.readable }) {
-            val track = track(kind)
+            val track = tracks(kind).single()
             val format = checkNotNull(track.lastFormat)
             assertEquals("$kind: type", kind.codec ?: "audio/raw", format.sampleMimeType)
             val rate = SourceDepth.sampleRate(
@@ -70,5 +70,13 @@ class SongKindsFilesTest {
             val count = kind.rate * SongKinds.MILLIS / 1_000 * 2
             assertArrayEquals("$kind: samples", pcm.bytes(count, SongKinds::sample), samples)
         }
+    }
+
+    /** A description that the player library would read as another one gives no track. */
+    // Fixes: Noise when playing some M4A files with uncompressed 8-bit audio
+    @Test fun theReaderFindsNothingInAFileOfQuickTimeThatItWouldPlayWrongly() {
+        val unknown = SongKinds.quickTime.filterNot { it.readable }
+        assertEquals("Kinds of 8 bits", 4, unknown.count { it.bits == 8 })
+        assertEquals(emptyList<SongKind>(), unknown.filter { tracks(it).isNotEmpty() })
     }
 }

@@ -128,6 +128,8 @@ class SongFilesTest {
         check(SongKinds.wav + SongKinds.flac + SongKinds.recorded)
 
     // Fixes: Song file ending at once without a message when it cannot be played
+    // Fixes: Some M4A files with uncompressed audio of more than 16 bits not playing
+    // Fixes: Noise when playing some M4A files with uncompressed 8-bit audio
     @Test fun everyFileOfQuickTimeIsHeardOrTheAppSaysWhyNot() = check(SongKinds.quickTime)
 
     @Test fun everyMp4FileIsHeardOrTheAppSaysWhyNot() = check(SongKinds.mp4)
