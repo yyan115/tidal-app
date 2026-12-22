@@ -106,6 +106,9 @@ class ScreenMatrixTest(private val part: String) {
                     }
                     layout.forEach { failures += "$where: $it" }
                     contrast.forEach { failures += "$where: $it" }
+                } catch (covered: OtherWindowOverTheApp) {
+                    // The rows after this one would say the same.
+                    throw covered
                 } catch (error: Throwable) {
                     failures += "$where: the rules could not run: " +
                         "${error.javaClass.simpleName} ${error.message?.take(120)}"

@@ -233,7 +233,7 @@ class AppCrawlerTest {
         fun inspect(path: String) {
             val signatureNow = signature()
             LayoutRules.problems(compose).forEach { problems += "$path: $it" }
-            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+            val bitmap = DisplayPicture.ofTheApp()
             try {
                 BottomStrip.problem(bitmap, navigationHeight())?.let { problems += "$path: $it" }
             } finally {
