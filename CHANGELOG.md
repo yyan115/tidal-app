@@ -12,11 +12,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 - Round loading indicator on every page
 - Same search field on every page
-- Picture in picture icon on the video button
-### Added
-
-- Download button on mix and radio pages
 - Shorter messages when TIDAL refuses a song
+- Picture in picture icon on the video button
 
 ### Fixed
 
