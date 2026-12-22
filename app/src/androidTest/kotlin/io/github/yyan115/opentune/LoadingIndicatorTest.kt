@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,8 +29,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +43,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SearchResult
+import io.github.yyan115.opentune.core.TidalClient
+import io.github.yyan115.opentune.ui.AddSongsSheet
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DebugLogContent
 import io.github.yyan115.opentune.ui.DebugLogState
@@ -358,5 +364,72 @@ class LoadingIndicatorTest {
             bounds(hasTestTag("full-rows")).bottom,
             bounds(hasTestTag("full-list"))
         )
+    }
+
+    private fun count(text: Int) =
+        compose.onAllNodes(hasText(compose.activity.getString(text))).fetchSemanticsNodes().size
+
+    @Test fun theSearchWaitsFromTheFirstLetterOnAndSaysOnlyThenThatNothingWasFound() {
+        val state = mutableStateOf(AppState(signedIn = true, searchQuery = "n"))
+        compose.setContent { OpenTuneTheme("dark") { SearchScreen(state.value, model, {}, {}) } }
+        awaitSpinner()
+        assertOnlyTheRoundSpinner()
+        assertEquals("Before the answer", 0, count(R.string.search_none))
+        compose.runOnIdle { state.value = state.value.copy(search = SearchResult(query = "n")) }
+        compose.waitForIdle()
+        assertEquals("After the answer", 1, count(R.string.search_none))
+        assertEquals(0, compose.onAllNodes(spinner).fetchSemanticsNodes().size)
+        compose.runOnIdle { state.value = state.value.copy(searchQuery = "nu") }
+        awaitSpinner()
+        assertEquals("The next letter asks again", 0, count(R.string.search_none))
+    }
+
+    @Test fun thePlaylistsAndAnOpenFolderShowTheSpinnerAndNotThatTheyAreEmpty() {
+        val state = mutableStateOf(AppState(signedIn = true, syncing = true))
+        compose.setContent {
+            OpenTuneTheme("dark") { LibraryScreen(state.value, model, {}, {}, {}, 3, {}) }
+        }
+        awaitSpinner()
+        assertOnlyTheRoundSpinner()
+        assertEquals("The playlists load", 0, count(R.string.playlist_none))
+        val folder = Release("folder-1", "A folder", "", null, type = ReleaseType.FOLDER)
+        val top = mapOf(TidalClient.ROOT_FOLDER to listOf(folder))
+        compose.runOnIdle { state.value = AppState(signedIn = true, folders = top) }
+        compose.onNodeWithText(folder.title).performClick()
+        awaitSpinner()
+        assertOnlyTheRoundSpinner()
+        assertEquals("The folder loads", 0, count(R.string.folder_empty))
+        compose.runOnIdle {
+            state.value = state.value.copy(folders = top + (folder.id to emptyList()))
+        }
+        compose.waitForIdle()
+        assertEquals("The folder is empty", 1, count(R.string.folder_empty))
+        assertEquals(0, compose.onAllNodes(spinner).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aFolderThatDoesNotLoadEndsTheWait() {
+        holdThePages()
+        tidal.refuse = "playlists/folders" to 404
+        compose.runOnIdle { model.loadFolder("folder-1") }
+        compose.waitUntil(20_000) { "folder-1" in model.state.value.folders }
+        assertEquals(emptyList<Release>(), model.state.value.folders["folder-1"])
+    }
+
+    @Test fun theSheetThatAddsSongsShowsTheSpinnerWhileItSearches() {
+        holdThePages()
+        tidal.hold = "search"
+        compose.setContent {
+            OpenTuneTheme("dark") { AddSongsSheet(playlist, AppState(signedIn = true), model) {} }
+        }
+        // The text is set without the keyboard, which a test that types has to close again.
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("number"))
+        }
+        awaitSpinner()
+        assertOnlyTheRoundSpinner()
+        assertEquals("Before the answer", 0, count(R.string.search_no_tracks))
+        tidal.hold = null
+        compose.waitUntil(20_000) { count(R.string.search_no_tracks) == 1 }
+        assertEquals(0, compose.onAllNodes(spinner).fetchSemanticsNodes().size)
     }
 }
