@@ -27,12 +27,12 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.SavedQueue
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.HeldQueue
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.ShuffledQueue
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.putQueue
-import io.github.yyan115.opentune.playback.queueSnapshot
 import io.github.yyan115.opentune.playback.restore
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
@@ -479,7 +479,7 @@ class PlayerHarness(
 
     /** The queue as the service writes it, and as the service reads it back. */
     fun save() {
-        preferences.edit().putQueue(player.queueSnapshot()).commit()
+        preferences.edit().putQueue(HeldQueue(player).snapshot()).commit()
     }
 
     fun saved(): SavedQueue.Restored? = SavedQueue.read(preferences.all) { text ->
