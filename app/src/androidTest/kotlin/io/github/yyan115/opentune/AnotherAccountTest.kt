@@ -84,6 +84,10 @@ class AnotherAccountTest {
         app.sessions.clearPkce()
         app.library.clearFavorites(app.library.favorites().map(Track::id))
         accounts.forEach(app.library::clearCache)
+        app.sessions.setScrobbleToken("")
+        app.settings.update { it.copy(scrobble = false) }
+        // The other tests use the first account, so it is the one that signed in last.
+        app.library.changeListener(accounts[0])
         screen.runOnIdle { model.clearSearches() }
     }
 
@@ -168,6 +172,33 @@ class AnotherAccountTest {
             null
         ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
         assertEquals("The answers that are stored", listOf(accounts[1]), stored)
+    }
+
+    // Fixes: Plays sent to the ListenBrainz account of the previous listener
+    // Fixes: Songs saved by the previous TIDAL account shown as saved for the next
+    @Test fun theLoginForListenBrainzIsThereForTheSameListenerOnly() {
+        val heart = Track("230401", "Saved here", "Artist", localUri = songFile())
+        app.library.setFavorite(heart, true)
+        app.sessions.setScrobbleToken("token-of-the-first")
+        app.settings.update { it.copy(scrobble = true) }
+        fun login() = app.settings.state.value.scrobble to app.sessions.scrobbleToken()
+        screen.runOnIdle { model.signOut() }
+        screen.waitUntil(30_000) { !model.state.value.signedIn }
+        signIn()
+        screen.waitUntil(30_000) { model.state.value.signedIn }
+        assertEquals("The same listener", true to "token-of-the-first", login())
+        screen.waitUntil(30_000) { !model.state.value.syncing }
+        screen.runOnIdle { model.signOut() }
+        screen.waitUntil(30_000) { !model.state.value.signedIn }
+        app.library.setFavorite(heart, true)
+        fill(accounts[1], "Own things")
+        // The library of the next listener does not load, so nothing else can take the mark away.
+        fake.refuse = "users/" to 503
+        signIn()
+        screen.waitUntil(30_000) { model.state.value.signedIn }
+        assertEquals("Another listener", false to null, login())
+        assertFalse(app.library.isFavorite(heart.id))
+        fake.refuse = null
     }
 
     private fun songFile(): String {

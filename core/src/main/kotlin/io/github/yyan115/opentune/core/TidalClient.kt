@@ -60,6 +60,12 @@ class TidalClient(
      */
     @Volatile var onLibraryWritten: ((LibraryList) -> Unit)? = null
 
+    /**
+     * Called with the number of an account before its session is stored, so that the app can forget
+     * what another listener left on the device.
+     */
+    @Volatile var beforeSignIn: (suspend (account: String) -> Unit)? = null
+
     fun beginPkce(): PkceLogin {
         fun random(size: Int): String =
             java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -796,9 +802,11 @@ class TidalClient(
             }
         }
         currentCoroutineContext().ensureActive()
+        val user = profile.get("userId").toString()
+        beforeSignIn?.invoke(user)
         saveSession(
             pending.copy(
-                userId = profile.get("userId").toString(),
+                userId = user,
                 country = profile.optString("countryCode", "US")
             ),
             expectedGeneration
