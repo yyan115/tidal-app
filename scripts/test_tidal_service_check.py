@@ -5,6 +5,7 @@ that the service really sends. Each kind of fault is put into the stand-in on it
 """
 import base64
 import collections
+import configparser
 import csv
 import hashlib
 import http.server
@@ -13,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import socket
 import stat
@@ -58,6 +60,9 @@ class StandIn:
 
     def __init__(self):
         self.requests = []
+        # The place of GitHub: the script on the main branch, and the requests for it. None of them belongs to the requests to TIDAL.
+        self.source = pathlib.Path(service.__file__).read_bytes()
+        self.source_requests = []
         self.status = {}
         self.mutations = {}
         self.options = {"preview": False, "forbidden_playback": False, "token": None, "rotate": False, "etag": True, "lossy": False, "encrypted": False}
@@ -90,7 +95,8 @@ class StandIn:
         self.thread.start()
 
     def endpoints(self):
-        return service.Endpoints(api=self.base + "/v1/", api_v2=self.base + "/v2/", auth=self.base + "/oauth2/", allow_plain_http=True, pause=0, timeout=5)
+        return service.Endpoints(api=self.base + "/v1/", api_v2=self.base + "/v2/", auth=self.base + "/oauth2/", allow_plain_http=True, pause=0, timeout=5,
+                                 source=self.base + "/source/tidal_service_check.py")
 
     def close(self):
         self.server.shutdown()
@@ -221,6 +227,9 @@ class StandIn:
                 form = {}
                 for name, value in pairs:
                     form.setdefault(name, []).append(value)
+                if parts.path.startswith("/source/"):
+                    stand_in.source_requests.append({"method": self.command, "path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}})
+                    return self.send(stand_in.status.get("source", 200), stand_in.source, {"Content-Type": "text/plain"})
                 with stand_in.lock:
                     stand_in.requests.append({"method": self.command, "path": parts.path, "query": query, "headers": {k.lower(): v for k, v in self.headers.items()},
                                               "form": form, "form_names": [name for name, _ in pairs]})
@@ -596,11 +605,12 @@ class FaultTest(ServiceTest):
 
     def test_the_network_is_down(self):
         endpoints = service.Endpoints(api="http://127.0.0.1:" + str(unused_port()) + "/v1/", auth="http://127.0.0.1:" + str(unused_port()) + "/oauth2/",
-                                      allow_plain_http=True, pause=0, timeout=2)
+                                      allow_plain_http=True, pause=0, timeout=2, source="http://127.0.0.1:" + str(unused_port()) + "/source.py")
         code, text = self.run_script(endpoints=endpoints)
         self.assertEqual(2, code)
         self.assertIn("Result: NOT RUN", text)
-        self.assertIn("connection refused", text)
+        self.assertIn("Script: not compared with the main branch (connection refused)", text)
+        self.assertEqual("NOT RUN: connection refused", text.splitlines()[0])
         self.assertEqual("NOT RUN", self.history()[1][1])
 
     def test_the_network_goes_down_in_the_middle_of_the_run(self):
@@ -689,6 +699,261 @@ class SubscriptionTest(ServiceTest):
 
     def test_a_subscription_passes_with_the_option(self):
         self.assertEqual(0, self.run_script("--require-subscription")[0])
+
+
+class HeadlineTest(ServiceTest):
+    """The first line of the result says in one sentence how the run ended, so that a look at the file or a notice is enough."""
+
+    def first_line(self, *options):
+        code, text = self.run_script(*options)
+        self.assertEqual(text, self.latest())
+        return code, text.splitlines()[0]
+
+    def test_each_outcome(self):
+        count = len(service.CHECKS) + 1
+        self.assertEqual((0, "PASS: %d of %d checks passed" % (count, count)), self.first_line())
+        self.stand_in.status.update({"search": 500, "tracks/{}/radio": 404})
+        code, line = self.first_line()
+        self.assertEqual(1, code)
+        self.assertRegex(line, "^FAIL: 2 of %d checks failed: search, track.* radio$" % count)
+        self.stand_in.status["search"] = 429
+        self.assertEqual((2, "NOT RUN: TIDAL is limiting requests, so the run stopped"), self.first_line())
+        self.stand_in.options["token"] = (400, "invalid_grant")
+        self.assertEqual((3, "SIGN-IN REFUSED: TIDAL refused the session (invalid_grant), status 400. Make it again with the login command"), self.first_line())
+        self.session_file.unlink()
+        self.assertEqual((2, "NOT RUN: There is no session file. Make one with the login command."), self.first_line())
+
+    def test_an_account_without_a_subscription(self):
+        self.stand_in.options["preview"] = True
+        self.assertRegex(self.first_line()[1], r"^PASS \(no subscription\): \d+ of \d+ checks passed$")
+        self.assertRegex(self.first_line("--require-subscription")[1], r"^FAIL: 1 of \d+ checks failed: subscription$")
+
+    def test_a_run_that_breaks_off_leaves_no_result_of_the_run_before_it(self):
+        self.run_script()
+        for reason in (KeyboardInterrupt, MemoryError):
+            with mock.patch.object(service, "run_checks", side_effect=reason), self.assertRaises(reason):
+                self.run_script()
+            self.assertRegex(self.latest(), r"^NOT FINISHED: the run that began at \S+ has written no result\n$")
+        self.assertEqual(2, len(self.history()))
+
+    def test_a_result_that_cannot_be_written_is_no_pass(self):
+        self.out.write_text("a file in the place of the folder")
+        code, text = self.run_script()
+        self.assertEqual(2, code)
+        self.assertIn("The result could not be written to", text)
+
+
+class StaleTest(ServiceTest):
+    """A copy of the script that runs somewhere else is compared with the script on the main branch. The stand-in takes the place of GitHub."""
+
+    def test_a_copy_that_is_the_script_of_main_is_current(self):
+        code, text = self.run_script()
+        self.assertEqual(0, code)
+        self.assertRegex(text, r"(?m)^Script: current, the same as on the main branch \(SHA-256 [0-9a-f]{12}\)$")
+
+    def test_a_copy_that_differs_is_stale_and_the_run_does_not_end_as_a_pass(self):
+        self.stand_in.source += b"# a new check\n"
+        code, text = self.run_script()
+        self.assertEqual(service.EXIT_STALE, code)
+        self.assertEqual(text, self.latest())
+        self.assertRegex(text, r"^PASS \(stale\): \d+ of \d+ checks passed\n")
+        self.assertIn("Result: PASS (stale)\n", text)
+        main = hashlib.sha256(self.stand_in.source).hexdigest()[:12]
+        self.assertRegex(text, r"(?m)^Script: stale, this copy \(SHA-256 [0-9a-f]{12}\) is not the script on the main branch \(" + main + r"\)\. Run the setup command")
+        self.assertEqual("PASS (stale)", self.history()[1][1])
+
+    def test_a_stale_copy_hides_no_failure(self):
+        self.stand_in.source += b"\n"
+        self.stand_in.status["search"] = 404
+        code, text = self.run_script()
+        self.assertEqual((1, ["search"]), (code, self.failed(text)))
+        self.assertIn("Result: FAIL (stale)\n", text)
+        self.stand_in.options["token"] = (400, "invalid_grant")
+        code, text = self.run_script()
+        self.assertEqual(3, code)
+        self.assertIn("Result: SIGN-IN REFUSED (stale)\n", text)
+
+    def test_a_stale_copy_and_an_account_without_a_subscription(self):
+        self.stand_in.source += b"\n"
+        self.stand_in.options["preview"] = True
+        self.assertIn("Result: PASS (no subscription, stale)\n", self.run_script()[1])
+
+    def test_an_answer_of_github_that_is_no_script_makes_no_copy_stale(self):
+        for status, body in ((404, b"404: Not Found"), (429, b""), (302, b""), (200, b"<html>Sign in to the network of the hotel</html>")):
+            self.stand_in.status["source"], self.stand_in.source = status, body
+            reason = "not compared with the main branch (GitHub answered with status " + str(status) + " and no script)"
+            self.assertEqual((service.NOT_COMPARED, reason), service.compare_with_main(self.stand_in.endpoints()))
+        code, text = self.run_script()
+        self.assertEqual(0, code)
+        self.assertIn("Script: " + reason, text)
+        self.assertNotIn("stale", text)
+
+    def test_the_request_to_github_carries_nothing_of_the_account(self):
+        self.run_script()
+        self.assertEqual(1, len(self.stand_in.source_requests))
+        request = self.stand_in.source_requests[0]
+        self.assertEqual(("GET", "/source/tidal_service_check.py"), (request["method"], request["path"]))
+        self.assertEqual({"accept-encoding": "identity", "host": "127.0.0.1:" + str(self.stand_in.port), "user-agent": service.SOURCE_USER_AGENT, "connection": "close"},
+                         request["headers"])
+
+    def test_the_address_is_this_file_on_the_main_branch(self):
+        self.assertEqual("https://raw.githubusercontent.com/yyan115/tidal-app/main/scripts/tidal_service_check.py", service.SOURCE)
+        self.assertEqual(service.SOURCE, service.Endpoints().source)
+        self.assertEqual("scripts/tidal_service_check.py", pathlib.Path(service.__file__).resolve().relative_to(ROOT).as_posix())
+
+
+# Stands in for systemctl. It writes down its arguments and fails at the command that SYSTEMCTL_FAILS names.
+SYSTEMCTL = """#!/bin/sh
+echo "$*" >> "$SYSTEMCTL_LOG"
+case "$*" in *"$SYSTEMCTL_FAILS"*) echo "Failed to connect to bus" >&2; exit 1 ;; esac
+"""
+
+
+class SetupTest(OnlyThisComputer):
+    """The setup writes into the home folder that its environment names, and it calls the systemctl on the PATH of that environment. Both are stand-ins."""
+
+    def setUp(self):
+        super().setUp()
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "systemctl").write_text(SYSTEMCTL)
+        (tools / "systemctl").chmod(0o755)
+        self.log = self.folder / "systemctl.log"
+        self.log.touch()
+        self.home = self.folder / "home"
+        self.environment.update(HOME=str(self.home), PATH=str(tools), SYSTEMCTL_LOG=str(self.log), SYSTEMCTL_FAILS="no command")
+        self.units = self.home / ".config" / "systemd" / "user"
+        self.copy = self.home / ".local" / "share" / "opentune-check" / "tidal_service_check.py"
+
+    def set_up(self, *options, out=None, endpoints=None, stdin=""):
+        stdout = io.StringIO()
+        code = service.main(["setup", "--out", str(out or self.out), *options], self.environment, endpoints, io.StringIO(stdin), stdout)
+        return code, stdout.getvalue()
+
+    def unit(self, name):
+        """The words of each setting of a unit file, read back by the rules of systemd: quotes, backslashes, %% and $$."""
+        parser = configparser.RawConfigParser(delimiters=("=",), strict=True)
+        parser.optionxform = str
+        parser.read_string((self.units / name).read_text(encoding="utf-8"))
+        return {key: [word.replace("%%", "%").replace("$$", "$") for word in shlex.split(value)] for section in parser.sections() for key, value in parser.items(section)}
+
+    def test_one_command_copies_the_script_and_enables_the_timer(self):
+        self.make_session()
+        code, text = self.set_up()
+        self.assertEqual(0, code, text)
+        self.assertEqual(pathlib.Path(service.__file__).read_bytes(), self.copy.read_bytes())
+        self.assertEqual(["--user daemon-reload", "--user enable opentune-tidal-check.timer", "--user restart opentune-tidal-check.timer"], self.log.read_text().splitlines())
+        self.assertEqual(["opentune-tidal-check.service", "opentune-tidal-check.timer"], sorted(path.name for path in self.units.iterdir()))
+        timer = self.unit("opentune-tidal-check.timer")
+        self.assertEqual((["daily"], ["true"], ["timers.target"]), (timer["OnCalendar"], timer["Persistent"], timer["WantedBy"]))
+        self.assertIn(str(self.out / "latest.txt"), text)
+
+    def test_the_service_runs_the_copy_and_a_missing_subscription_fails_it(self):
+        self.make_session()
+        self.set_up()
+        found = self.unit("opentune-tidal-check.service")
+        self.assertEqual([sys.executable, "-I", str(self.copy), "run", "--require-subscription", "--out", str(self.out)], found["ExecStart"])
+        self.assertEqual([service.SESSION_VARIABLE + "=" + str(self.session_file)], found["Environment"], "The service finds the session of the setup")
+        self.assertNotIn("OnFailure", found)
+        self.assertNotIn("Environment=", service.unit_files("python3", "copy", "out", None, False)["opentune-tidal-check.service"])
+
+    def test_the_command_of_the_service_runs_as_it_is_written(self):
+        self.make_session()
+        self.set_up()
+        self.session_file.unlink()
+        done = subprocess.run(self.unit("opentune-tidal-check.service")["ExecStart"], env=self.environment, capture_output=True, text=True, timeout=60)
+        self.assertEqual(2, done.returncode, done.stderr)
+        self.assertEqual("NOT RUN: There is no session file. Make one with the login command.", (self.out / "latest.txt").read_text().splitlines()[0])
+
+    def test_no_command_follows_a_failure_unless_one_is_named(self):
+        self.make_session()
+        self.assertIn("Command after a run that did not pass: none", self.set_up()[1])
+        command = 'echo "100% of $HOME" "$(head -n 1 "$OPENTUNE_TIDAL_RESULT")" >> \'' + str(self.folder / "notice.txt") + "'"
+        self.assertEqual(0, self.set_up("--on-failure", command)[0])
+        self.assertEqual(["opentune-tidal-check-failed.service"], self.unit("opentune-tidal-check.service")["OnFailure"])
+        follow = self.unit("opentune-tidal-check-failed.service")
+        self.assertEqual(["/bin/sh", "-c", command], follow["ExecStart"])
+        (self.out / "latest.txt").write_text("FAIL: 1 of 49 checks failed: search\n")
+        name, _, value = follow["Environment"][0].partition("=")
+        subprocess.run(follow["ExecStart"], env={"PATH": os.environ["PATH"], "HOME": "/home/person", name: value}, check=True, timeout=60)
+        self.assertEqual("100% of /home/person FAIL: 1 of 49 checks failed: search\n", (self.folder / "notice.txt").read_text())
+
+    def test_a_second_setup_brings_the_copy_up_to_date_and_keeps_the_command_until_it_is_removed(self):
+        self.make_session()
+        self.set_up("--on-failure", "true")
+        self.copy.write_text("an older script")
+        self.assertEqual(0, self.set_up()[0])
+        self.assertEqual(pathlib.Path(service.__file__).read_bytes(), self.copy.read_bytes())
+        self.assertIn("OnFailure", self.unit("opentune-tidal-check.service"))
+        self.set_up("--on-failure", "")
+        self.assertNotIn("OnFailure", self.unit("opentune-tidal-check.service"))
+        self.assertFalse((self.units / "opentune-tidal-check-failed.service").exists())
+
+    def test_names_with_signs_that_systemd_reads_reach_the_command_as_they_are(self):
+        self.make_session()
+        out = self.folder / 'a "result" of 100% \\ $HOME'
+        self.set_up("--on-failure", "true", out=out)
+        self.assertEqual(str(out), self.unit("opentune-tidal-check.service")["ExecStart"][-1])
+        self.assertEqual([service.RESULT_VARIABLE + "=" + str(out / "latest.txt")], self.unit("opentune-tidal-check-failed.service")["Environment"])
+        self.assertIn("100%% \\\\ $$HOME", (self.units / "opentune-tidal-check.service").read_text())
+        # A dollar sign has no meaning in Environment=, and a doubled one would stay doubled.
+        self.assertIn("100%% \\\\ $HOME", (self.units / "opentune-tidal-check-failed.service").read_text())
+
+    def test_the_folders_that_the_user_has_set_are_used(self):
+        self.make_session()
+        self.environment.update(XDG_CONFIG_HOME=str(self.folder / "settings"), XDG_DATA_HOME=str(self.folder / "data"))
+        self.assertEqual(0, self.set_up()[0])
+        self.assertTrue((self.folder / "settings" / "systemd" / "user" / "opentune-tidal-check.timer").exists())
+        self.assertTrue((self.folder / "data" / "opentune-check" / "tidal_service_check.py").exists())
+        self.assertFalse(self.home.exists())
+
+    def test_without_a_session_the_setup_makes_one_first(self):
+        stand_in = StandIn()
+        self.addCleanup(stand_in.close)
+
+        class Person(io.StringIO):
+            """Signs in at the address that the script printed, and pastes the address that the browser ends at."""
+
+            def readline(person):
+                state = urllib.parse.parse_qs(urllib.parse.urlsplit(re.search(r"https://login\S+", stdout.getvalue()).group(0)).query)["state"][0]
+                return "tidal://login/auth?code=THE-CODE&state=" + state + "\n"
+
+        stdout = io.StringIO()
+        self.assertEqual(0, service.main(["setup", "--out", str(self.out)], self.environment, stand_in.endpoints(), Person(), stdout), stdout.getvalue())
+        self.assertEqual(REFRESH_TOKEN, service.load_session(str(self.session_file))["refreshToken"])
+        self.assertTrue(self.copy.exists())
+
+    def test_a_sign_in_that_fails_sets_nothing_up(self):
+        code, text = self.set_up(stdin="not an address\n")
+        self.assertEqual(1, code)
+        self.assertIn("Nothing was set up.", text)
+        self.assertFalse(self.home.exists())
+        self.assertEqual("", self.log.read_text())
+
+    def test_a_computer_without_systemd_is_told_so_and_nothing_is_written(self):
+        self.make_session()
+        self.environment["PATH"] = str(self.folder / "empty")
+        code, text = self.set_up()
+        self.assertEqual(2, code)
+        self.assertIn("no systemctl", text)
+        self.assertFalse(self.home.exists())
+
+    def test_a_systemctl_that_fails_is_no_success(self):
+        self.make_session()
+        for command in ("daemon-reload", "enable", "restart"):
+            self.environment["SYSTEMCTL_FAILS"] = command
+            code, text = self.set_up()
+            self.assertEqual(2, code)
+            self.assertIn("systemctl --user " + command, text)
+            self.assertIn("Failed to connect to bus", text)
+
+    def test_a_folder_that_cannot_be_written_is_no_success(self):
+        self.make_session()
+        self.home.write_text("a file in the place of the folder")
+        code, text = self.set_up()
+        self.assertEqual(2, code)
+        self.assertIn("could not be set up", text)
+        self.assertEqual("", self.log.read_text())
 
 
 class SessionAndLoginTest(OnlyThisComputer):
@@ -1071,7 +1336,8 @@ class PortableTest(unittest.TestCase):
         tree = ast.parse(source, feature_version=(3, 9))
         modules = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
         modules |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        self.assertEqual({"__future__", "argparse", "base64", "csv", "datetime", "gzip", "hashlib", "hmac", "http", "io", "json", "os", "re", "secrets", "socket", "sys", "time",
+        self.assertEqual({"__future__", "argparse", "base64", "csv", "datetime", "gzip", "hashlib", "hmac", "http", "io", "json", "os", "re", "secrets", "shutil", "socket", "subprocess",
+                          "sys", "time",
                           "urllib", "xml"}, modules)
 
     def test_a_copy_of_the_file_runs_alone(self):
