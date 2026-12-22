@@ -125,7 +125,7 @@ class SongFilesTest {
     }
 
     @Test fun everyWavAndFlacFileIsHeardOrTheAppSaysWhyNot() =
-        check(SongKinds.wav + SongKinds.flac + SongKinds.recorded)
+        check(SongKinds.wav + SongKinds.flac + SongKinds.others)
 
     // Fixes: Song file ending at once without a message when it cannot be played
     // Fixes: Some M4A files with uncompressed audio of more than 16 bits not playing
