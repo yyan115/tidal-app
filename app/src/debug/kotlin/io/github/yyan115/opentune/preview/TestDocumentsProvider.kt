@@ -81,8 +81,11 @@ class TestDocumentsProvider : DocumentsProvider() {
         parentDocumentId: String,
         projection: Array<out String>?,
         sortOrder: String?
-    ): Cursor = MatrixCursor(projection ?: DEFAULT_COLUMNS).apply {
-        fileOf(parentDocumentId).listFiles().orEmpty().forEach { add(it) }
+    ): Cursor {
+        // The cursor is made after the folder is read, so that a folder that is gone does not leave
+        // an open cursor behind.
+        val files = fileOf(parentDocumentId).listFiles().orEmpty()
+        return MatrixCursor(projection ?: DEFAULT_COLUMNS).apply { files.forEach { add(it) } }
     }
 
     override fun openDocument(

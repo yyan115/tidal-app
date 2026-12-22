@@ -106,7 +106,9 @@ class PlaybackWithoutScreenTest {
 
     private fun song(id: String, title: String, asset: String): Track {
         val file = File(app.filesDir, "without-screen-$id.flac")
-        instrumentation.context.assets.open(asset).use { it.copyTo(file.outputStream()) }
+        instrumentation.context.assets.open(asset).use { input ->
+            file.outputStream().use(input::copyTo)
+        }
         return Track(id, title, "Resume test", localUri = Uri.fromFile(file).toString()).also(
             app.library::save
         )

@@ -85,7 +85,8 @@ class QueueSavingTest {
     }
 
     @Test fun aQueueThatWasEmptiedIsNotSavedAnyMore() {
-        compose.runOnIdle { model.play(tracks(2, uri())) }
+        val queue = tracks(2, uri())
+        compose.runOnIdle { model.play(queue) }
         compose.waitUntil(15_000) { savedTitles().size == 2 }
         compose.runOnIdle { model.stopPlayback() }
         // The empty queue is written at once and not after the pause that follows other changes,
@@ -102,7 +103,8 @@ class QueueSavingTest {
     }
 
     @Test fun thePositionIsSavedWhilePlaying() {
-        compose.runOnIdle { model.play(tracks(2, uri())) }
+        val queue = tracks(2, uri())
+        compose.runOnIdle { model.play(queue) }
         compose.waitUntil(15_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.seek(12_000) }
         compose.waitUntil(20_000) { saved.getLong("position", 0) >= 12_000 }

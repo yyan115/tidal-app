@@ -37,7 +37,7 @@ def main(arguments: list[str]) -> int:
         short = name.removeprefix("io.github.yyan115.opentune.")
         lines = text.splitlines()
         print(f"::error title=Failed device test::{short}: {lines[0][:300]}")
-        print("\n".join(f"    {line.strip()[:300]}" for line in lines[1:LINES]))
+        print("\n".join(f"    {line.strip()[:300]}" for i, line in enumerate(lines) if i and (i < LINES or "io.github.yyan115.opentune." in line or "↓" in line)))
     return 0
 
 

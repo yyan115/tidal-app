@@ -154,7 +154,9 @@ class LocalImporterTest {
         val picture = File(app.cacheDir, "cover.jpg")
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).also {
             it.eraseColor(Color.MAGENTA)
-        }.compress(Bitmap.CompressFormat.JPEG, 90, picture.outputStream())
+        }.let { image ->
+            picture.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        }
         try {
             val track = app.importer.import(uri, cover = Uri.fromFile(picture), direct = true)
             val artwork = track.artwork

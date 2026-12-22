@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- A car app looks for apps that offer a media browser. Android 11 and later hide them from an app that does not say so. -->
     <queries>
         <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
@@ -18,5 +19,13 @@
         <receiver android:name="io.github.yyan115.opentune.companion.SlowReceiver" android:exported="true" android:process=":slow">
             <intent-filter><action android:name="io.github.yyan115.opentune.companion.SLOW" /></intent-filter>
         </receiver>
+        <!-- The checks for leaks (LeakCanary) bring screens, a file provider and a notification receiver for the
+            reports of an app. The test app has no use for them, and its own process, which Android starts for a
+            test activity, cannot load the file provider: the Kotlin library is in the app. -->
+        <provider android:name="leakcanary.internal.LeakCanaryFileProvider" tools:node="remove" />
+        <activity android:name="leakcanary.internal.activity.LeakActivity" tools:node="remove" />
+        <activity-alias android:name="leakcanary.internal.activity.LeakLauncherActivity" tools:node="remove" />
+        <activity android:name="leakcanary.internal.RequestPermissionActivity" tools:node="remove" />
+        <receiver android:name="leakcanary.internal.NotificationReceiver" tools:node="remove" />
     </application>
 </manifest>

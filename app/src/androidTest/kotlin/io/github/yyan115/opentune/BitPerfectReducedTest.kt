@@ -139,7 +139,8 @@ class BitPerfectReducedTest {
 
     // Fixes: 24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
     @Test fun theSongPausesAndTheMessageNamesItsFormat() {
-        compose.runOnIdle { model.play(listOf(song("usb-dac-24-48.flac"))) }
+        val track = song("usb-dac-24-48.flac")
+        compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
         assertTrue(
             "The message names the format of the song",
@@ -177,7 +178,8 @@ class BitPerfectReducedTest {
     }
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
-        compose.runOnIdle { model.play(listOf(song("usb-dac-24-48.flac"))) }
+        val track = song("usb-dac-24-48.flac")
+        compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
         compose.runOnIdle {
             app.outputStopped.value = null

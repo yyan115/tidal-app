@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 
 /**
@@ -31,7 +32,8 @@ object BottomStrip {
     fun shell(command: String): String {
         val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation
             .executeShellCommand(command)
-        return java.io.FileInputStream(descriptor.fileDescriptor).bufferedReader().use {
+        // The stream closes the descriptor with it.
+        return ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use {
             it.readText()
         }
     }

@@ -60,7 +60,11 @@ class FolderScanEndToEndTest {
         File(base, "notes.txt").writeText("not audio")
         Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).also {
             it.eraseColor(Color.CYAN)
-        }.compress(Bitmap.CompressFormat.JPEG, 90, File(base, "Album/cover.jpg").outputStream())
+        }.let { picture ->
+            File(base, "Album/cover.jpg").outputStream().use {
+                picture.compress(Bitmap.CompressFormat.JPEG, 90, it)
+            }
+        }
         app.library.folders().forEach { app.library.removeFolder(it.id) }
         folder = app.library.addFolder(tree.toString(), "Test library")
     }

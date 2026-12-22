@@ -131,7 +131,9 @@ class BitPerfectUnavailableTest {
 
     // Fixes: Songs playing through the Android mixer while Bit-perfect USB output is on
     @Test fun theSongPausesAndTheMessageNamesItsFormat() {
-        compose.runOnIdle { model.play(listOf(song("usb-dac-16-44.flac"))) }
+        // The file is written here, on the test thread, and not on the main thread.
+        val track = song("usb-dac-16-44.flac")
+        compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
         assertTrue(
             shown("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC.")
@@ -168,7 +170,9 @@ class BitPerfectUnavailableTest {
     }
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
-        compose.runOnIdle { model.play(listOf(song("usb-dac-16-44.flac"))) }
+        // The file is written here, on the test thread, and not on the main thread.
+        val track = song("usb-dac-16-44.flac")
+        compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
         compose.runOnIdle {
             app.outputStopped.value = null

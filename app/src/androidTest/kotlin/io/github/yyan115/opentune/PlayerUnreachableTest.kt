@@ -16,6 +16,7 @@ import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
 import java.util.concurrent.TimeUnit
+import leakcanary.SkipLeakDetection
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -88,7 +89,13 @@ class PlayerUnreachableTest {
             it.service == service
         }
 
-    @Test fun aScreenThatCannotReachThePlayerIsWritten() {
+    @SkipLeakDetection(
+        "Android drops the service of this test without ending it, so the old service and its " +
+            "released player stay in memory until the process ends.",
+        "DeviceTest"
+    )
+    @Test
+    fun aScreenThatCannotReachThePlayerIsWritten() {
         // The service plays, as it does whenever the app plays music.
         val playing = play()
         val since = System.currentTimeMillis()
