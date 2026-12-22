@@ -1,0 +1,52 @@
+# The files that cannot reach the device tests. The jobs that build the app for the device tests and run them delete these files right after the checkout
+# (scripts/outside_device_tests.py), so no result of a device test depends on one of them. Every file that is not listed stays, and so does every new one.
+#
+# A line holds a path, then " | " and the reason. A path that ends with a slash is a folder with all that is in it. A * stands for any text without a slash.
+#
+# Never here: a file that a build or a device job reads, a script that reads the results of the device jobs, a limit or a time budget, and the list of the required
+# checks. docs/licenses is a part of the app.
+
+# Texts and pictures around the app
+CHANGELOG.md | The release reads it.
+README.md | The page of the project shows it.
+docs/branding/ | The page of the project shows it.
+docs/screenshots/ | The page of the project shows them.
+fastlane/ | The stores show the texts and the pictures.
+
+# Settings of GitHub and of the other workflows
+.git-blame-ignore-revs | Git reads it for the history of a line.
+.github/ISSUE_TEMPLATE/ | The forms for a new issue.
+.github/change-size.json | The job Release scripts reads it.
+.github/dependabot.yml | Dependabot reads it.
+.github/picture-changes.json | The picture jobs read it.
+.github/signing-certificate.sha256 | The release reads it.
+.github/workflows/codeql.yml | A workflow of its own.
+.github/workflows/device-tests-decision.yml | A workflow of its own, which starts no test.
+.github/workflows/nightly.yml | A workflow of its own. It runs every device test on main and never reads this list.
+.github/workflows/release.yml | A workflow of its own, which calls the checks with all of their jobs.
+
+# Scripts of the other jobs, and scripts that are started by hand
+scripts/assets/ | Covers for scripts/capture-screenshots.sh.
+scripts/base_pictures.sh | The picture jobs run it.
+scripts/capture-screenshots.sh | It takes the pictures of the stores by hand.
+scripts/changed_pictures.sh | The picture jobs run it.
+scripts/check_change_size.py | The job Release scripts runs it.
+scripts/check_changelog.py | The job Release scripts runs it.
+scripts/check_line_length.py | The job Release scripts runs it.
+scripts/check_release_file.py | The release runs it.
+scripts/check_strings.py | The job Release scripts runs it.
+scripts/compare_pictures.py | The picture jobs run it.
+scripts/list_limits.py | A test of the scripts runs it.
+scripts/new_strings.py | It lists new texts by hand.
+scripts/refresh_fixtures.sh | It records answers of TIDAL by hand.
+scripts/regression_proof.sh | The job Fix tests on the code of main runs it.
+scripts/regression_tests.py | The job Fix tests on the code of main runs it.
+scripts/release.py | The release runs it.
+scripts/sanitize_fixture.py | It cleans recorded answers by hand.
+scripts/script_tests.sh | The job Release scripts runs it.
+scripts/smoke_upgrade.sh | The release runs it.
+scripts/split_device_tests.py | It writes the parts of the device tests by hand. The file with the parts is no part of this list.
+scripts/test_*.py | The tests of the scripts, which the job Release scripts runs.
+scripts/tidal_service_check.py | It checks the service of TIDAL on a computer of its own.
+scripts/upgrade_database.sh | It writes the databases of earlier releases by hand.
+scripts/usb_dac/ | The USB sound card of an emulator that is started by hand.
