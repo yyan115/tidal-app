@@ -10,6 +10,9 @@
 # BUILD_LOG_FOLDER sets the folder of the output and the result, build-log when it is not set. BUILD_WAIT_SECONDS limits the wait, 1800 when it
 # is not set. BUILD_FIRST is a command that runs in the background before Gradle, such as the fetch of the build cache that the build job of the run
 # hands over. Its output comes first in the output of the build, and when it fails the build still runs and builds what the cache does not hold.
+#
+# The command wait writes the moment at which it was called, when the tests waited for nothing but the build, and the moment at which the build ended.
+# scripts/check_job_times.py reads both from the log of the job and finds out how much the build delayed the tests.
 set -u
 folder="${BUILD_LOG_FOLDER:-build-log}"
 gradle="$(dirname "$0")/gradle_with_retry.sh"
@@ -38,6 +41,7 @@ case "${1:-}" in
     ;;
   wait)
     limit="${BUILD_WAIT_SECONDS:-1800}"
+    asked="$(date -u +%FT%TZ)"
     waited=0
     while [ ! -f "$folder/result" ]; do
       if [ ! -d "$folder" ]; then echo "No build was started in the background." >&2; exit 2; fi
@@ -52,6 +56,8 @@ case "${1:-}" in
     cat "$folder/output.txt" 2>/dev/null
     result="$(cat "$folder/result")"
     echo "The build ended with $result after a wait of $waited seconds."
+    echo "Moment of the job: tests_ready $asked"
+    echo "Moment of the job: build_ended $(date -u -r "$folder/result" +%FT%TZ)"
     exit "$result"
     ;;
   *)

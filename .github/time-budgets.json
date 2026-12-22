@@ -30,6 +30,28 @@
    "check_minutes": 12
   }
  },
+ "service_steps": {
+  "Run ./.github/actions/gradle-cache": {
+   "counted_seconds": 60,
+   "limit_seconds": 300
+  },
+  "Run ./.github/actions/build-results-cache": {
+   "counted_seconds": 25,
+   "limit_seconds": 120
+  },
+  "Save the Gradle cache for the other jobs": {
+   "counted_seconds": 25,
+   "limit_seconds": 60
+  },
+  "Save the results of the tasks for the next builds": {
+   "counted_seconds": 15,
+   "limit_seconds": 120
+  },
+  "Install of the emulator and its system image": {
+   "counted_seconds": 90,
+   "limit_seconds": 300
+  }
+ },
  "test_seconds": 40,
  "tests": {},
  "nightly": {

@@ -116,27 +116,26 @@ class Handoff(unittest.TestCase):
         done = self.run_script({"build-cache-failed-1": ["found"], "build-cache": ["none", "found"]}, GITHUB_RUN_ATTEMPT="2")
         self.assertIn("Took the build cache", done.stdout)
 
-    def test_a_long_wait_is_told_as_a_notice_with_its_start(self):
-        # The time check reads the notice and does not count the part of the wait in which the build job had no runner.
-        done = self.run_script({"build-cache": ["none"] * 6 + ["found"]}, HANDOFF_NOTICE_SECONDS="0.2")
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertRegex(done.stdout, r"(?m)^::notice title=Wait for the build cache::Waited \d+ seconds for the build cache, from \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\.$")
-        given_up = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_NOTICE_SECONDS="0.2")
-        self.assertIn("::notice title=Wait for the build cache::Waited", given_up.stdout)
-
-    def test_a_wait_of_the_normal_length_is_no_notice(self):
-        done = self.run_script({"build-cache": ["none", "none", "found"]})
-        self.assertEqual(0, done.returncode, done.stderr)
-        self.assertNotIn("::notice", done.stdout)
-
-    def test_the_time_check_reads_the_notice_that_this_script_writes(self):
+    def moments(self, plan: dict, **env: str) -> dict[str, str]:
+        """The moments that the time check finds in the output of the script."""
         sys.path.insert(0, str(SCRIPT.parent))
         import check_job_times
-        done = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_NOTICE_SECONDS="0.2")
-        notice = next(line for line in done.stdout.splitlines() if line.startswith("::notice"))
-        told = check_job_times.wait_in([{"message": notice.split("::", 2)[2]}])
-        self.assertIsNotNone(told, notice)
-        self.assertRegex(told["from"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        done = self.run_script(plan, **env)
+        self.assertEqual(0, done.returncode, done.stderr)
+        return check_job_times.moments_in(done.stdout)
+
+    def test_the_start_and_the_end_of_the_wait_are_written_for_the_time_check(self):
+        told = self.moments({"build-cache": ["none"] * 3 + ["found"]}, HANDOFF_POLL_SECONDS="0.5")
+        self.assertEqual({"cache_asked", "cache_came"}, set(told))
+        self.assertLess(told["cache_asked"], told["cache_came"])
+        # A cache that is there at once is told as well.
+        self.assertEqual({"cache_asked", "cache_came"}, set(self.moments({"build-cache": ["found"]})))
+
+    def test_a_job_that_builds_the_app_itself_says_when_it_stopped_waiting(self):
+        self.assertEqual({"cache_asked", "cache_missed"}, set(self.moments({}, HANDOFF_WAIT_SECONDS="0.3")))
+        self.assertEqual({"cache_asked", "cache_missed"}, set(self.moments({"build-cache-failed-1": ["found"]})))
+        # A cache that is there and cannot be downloaded leaves the build to the job.
+        self.assertEqual({"cache_asked", "cache_missed"}, set(self.moments({"build-cache": ["found"], "download": ["failed"]})))
 
     def test_the_wait_is_limited(self):
         done = self.run_script({}, HANDOFF_WAIT_SECONDS="0.3")

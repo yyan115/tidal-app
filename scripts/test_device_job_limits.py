@@ -3,6 +3,7 @@ import pathlib
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -168,6 +169,23 @@ class DeviceJobRules(unittest.TestCase):
         self.assertEqual("always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'", final["if"])
         self.assertIn("exit 1", final["run"])
         self.assertIn("failed twice", final["run"])
+
+    def test_the_install_of_the_emulator_is_told_to_the_time_check(self):
+        """The time check takes the time of a slow download of the system image off the time of the job. The action says when the install began, and the
+        emulator action runs the script before the launch as soon as the install is done."""
+        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+        first = next(number for number, step in enumerate(steps) if step.get("id") == "first")
+        told = 'echo "Moment of the job: {} $(date -u +%FT%TZ)"'
+        self.assertEqual([told.format("emulator_install_began")], steps[first - 1]["run"].splitlines())
+        for step in steps:
+            if str(step.get("uses", "")).startswith("reactivecircus/"):
+                lines = step["with"]["pre-emulator-launch-script"].splitlines()
+                self.assertEqual(told.format("emulator_installed"), lines[0])
+                self.assertIn("scripts/fix_avd_target.sh", lines[1])
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import check_job_times
+        shown = subprocess.run(["sh", "-c", steps[first - 1]["run"]], capture_output=True, text=True).stdout
+        self.assertEqual({"emulator_install_began"}, set(check_job_times.moments_in(shown)))
 
     def test_the_emulator_boot_has_a_limit_that_is_far_below_the_default(self):
         steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]

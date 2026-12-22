@@ -16,10 +16,8 @@ Usage: scripts/build_cache_handoff.py
 GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GH_TOKEN say which run to read. OPENTUNE_BUILD_CACHE is the folder of the build cache.
 HANDOFF_WAIT_SECONDS limits the wait, 420 when it is not set, and HANDOFF_POLL_SECONDS is the time between two questions, 5 when it is not set.
 
-A wait of HANDOFF_NOTICE_SECONDS or more, 210 when it is not set, is told as a notice of the job, with its start. A build job that got its
-runner at once hands over after about two and a half minutes, so a longer wait is the sign of a build job that waited for a runner.
-scripts/check_job_times.py reads the notice and does not count the part of the wait in which the build job had no runner against the time
-budget of the job.
+The script writes the moments at which the wait began and ended into the log. scripts/check_job_times.py reads them and does not count the time by
+which the wait delayed the tests against the time budget of the job.
 """
 import datetime
 import json
@@ -31,11 +29,14 @@ import time
 
 ARTIFACT = "build-cache"
 FAILED = "build-cache-failed"
-NOTICE = "Wait for the build cache"
 
 
 def say(text: str) -> None:
     print(text, flush=True)
+
+
+def now() -> str:
+    return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
 
 
 class Handoff:
@@ -46,7 +47,6 @@ class Handoff:
         self.folder = pathlib.Path(environment["OPENTUNE_BUILD_CACHE"])
         self.limit = float(environment.get("HANDOFF_WAIT_SECONDS", "420"))
         self.poll = float(environment.get("HANDOFF_POLL_SECONDS", "5"))
-        self.notice = float(environment.get("HANDOFF_NOTICE_SECONDS", "210"))
         self.tags: dict[str, str] = {}
         self.complained: set[str] = set()
 
@@ -88,33 +88,33 @@ class Handoff:
         return done.returncode == 0
 
     def fetch(self) -> None:
-        began_at = datetime.datetime.now(datetime.timezone.utc)
-        waited = self.wait()
-        if waited >= self.notice:
-            say(f"::notice title={NOTICE}::Waited {waited:.0f} seconds for the build cache, from {began_at:%Y-%m-%dT%H:%M:%SZ}.")
+        say(f"Moment of the job: cache_asked {now()}")
+        came = self.wait()
+        say(f"Moment of the job: cache_came {came}" if came else f"Moment of the job: cache_missed {now()}")
 
-    def wait(self) -> float:
-        """Waits for the build cache and takes it, or stops waiting. The seconds that the wait took."""
+    def wait(self) -> str | None:
+        """Waits for the build cache and takes it, or stops waiting. The moment at which the cache was there, and None when the job builds the app itself."""
         began = time.monotonic()
         failed = f"{FAILED}-{self.attempt}"
         downloads = 0
         while True:
             waited = time.monotonic() - began
             if self.artifact(ARTIFACT):
+                came = now()
                 if self.download():
                     files = sum(1 for path in self.folder.rglob("*") if path.is_file())
                     say(f"Took the build cache of the build job, {files} files, after {waited:.0f} seconds of waiting.")
-                    return waited
+                    return came
                 downloads += 1
                 if downloads >= 3:
                     say("The build cache could not be downloaded. This job builds the app itself.")
-                    return waited
+                    return None
             elif self.artifact(failed):
                 say(f"The build job failed after {waited:.0f} seconds. This job builds the app itself.")
-                return waited
+                return None
             if waited >= self.limit:
                 say(f"The build job handed over no build cache within {self.limit:.0f} seconds. This job builds the app itself.")
-                return waited
+                return None
             time.sleep(self.poll)
 
 
