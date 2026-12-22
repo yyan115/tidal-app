@@ -57,6 +57,7 @@ internal object LoadedScreens {
             PageRoute.ForYou.key to PageUi(mixes),
             PageRoute.Home.key to PageUi(albums)
         )
+        val nothing = PageUi(PageFixtures.page())
         val offline = signedIn.copy(
             settings = Settings(welcomeDone = true, offline = true),
             library = Fixtures.library
@@ -68,6 +69,7 @@ internal object LoadedScreens {
             Triple("signed in, pages loading", signedIn, both(PageUi(loading = true))),
             Triple("signed in, pages loaded", signedIn, loaded),
             Triple("signed in, pages failed", signedIn, both(PageUi(error = Fixtures.failure))),
+            Triple("pages without content", AppState(signedIn = true), both(nothing)),
             Triple("offline", offline, emptyMap()),
             Triple("offline, library loading", starting, emptyMap()),
             Triple("offline, no played track on the device", elsewhere, emptyMap())
@@ -89,9 +91,10 @@ internal object LoadedScreens {
         return listOf(
             Triple("streamed", Fixtures.track(1), null),
             Triple("downloaded", Fixtures.track(2, onDevice = true), download),
-            Triple("file", Fixtures.track(3, file = true), file)
+            Triple("file", Fixtures.track(3, file = true), file),
+            Triple("file, loading", Fixtures.track(3, file = true), null)
         ).map { (name, track, facts) ->
-            ScreenCase("SourceDetailsSheet", name) {
+            ScreenCase("SourceDetailsSheet", name, known = "loading" !in name) {
                 SourceDetailsSheet(track.quality.orEmpty(), track, null, null, facts) {}
             }
         }

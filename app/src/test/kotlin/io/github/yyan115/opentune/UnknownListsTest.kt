@@ -6,16 +6,23 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.ArtistHeader
+import io.github.yyan115.opentune.core.MixHeader
+import io.github.yyan115.opentune.core.PageData
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
@@ -26,11 +33,18 @@ import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.DownloadQueuePage
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.ListenScreen
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OnDeviceScreen
 import io.github.yyan115.opentune.ui.OpenTuneTheme
+import io.github.yyan115.opentune.ui.PageRoute
+import io.github.yyan115.opentune.ui.PageScreenContent
+import io.github.yyan115.opentune.ui.PageUi
+import io.github.yyan115.opentune.ui.PagesViewModel
 import io.github.yyan115.opentune.ui.SearchScreen
+import io.github.yyan115.opentune.ui.SourceDetailsSheet
+import io.github.yyan115.opentune.ui.rememberSleepMinutes
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -165,6 +179,82 @@ class UnknownListsTest {
             ).assertExists()
         }
         assertEquals(emptyList<String>(), found)
+    }
+
+    // Fixes: Mix without songs showing an empty page
+    // Fixes the kind (table): Mix without songs showing an empty page
+    @Test fun aPageWithAHeaderAloneSaysThatNothingIsBelowIt() {
+        val release = Release("m1", "Night drives", "", null)
+        val headers = listOf(
+            MixHeader("header", "", release.copy(type = ReleaseType.MIX), "", ""),
+            ArtistHeader("header", "", release.copy(type = ReleaseType.ARTIST), "", "", "")
+        )
+        val pages = headers.map { header ->
+            val page = PageUi(PageData("page", "Night drives", listOf(header)))
+            Page("a header", listOf(AppState()), R.string.detail_no_tracks) { state, model ->
+                val pages: PagesViewModel = viewModel()
+                PageScreenContent(PageRoute.mix("m1"), page, state, model, pages, {})
+            }
+        }
+        val nothing = compose.activity.getString(R.string.page_empty_title)
+        val found = claims(pages) {
+            compose.onNodeWithTag("page-list").performScrollToNode(hasText(nothing))
+            compose.onNodeWithText(nothing).assertIsDisplayed()
+        }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    // Fixes: No results shown in offline mode for albums, artists and playlists
+    // Fixes the kind (table): No results shown in offline mode for albums, artists and playlists
+    @Test fun noTabOfTheSearchSaysThatTidalHasNoResultInOfflineMode() {
+        val offline = AppState(
+            signedIn = true,
+            searchQuery = "night",
+            settings = Settings(offline = true),
+            library = LibraryState(read = true)
+        )
+        val tabs = listOf(R.string.label_albums, R.string.label_artists)
+            .map { compose.activity.getString(it) }
+        val pages = tabs.map { tab ->
+            Page(tab, listOf(offline), R.string.search_no_results) { state, model ->
+                SearchScreen(state, model, {}, {})
+            }
+        }
+        val next = tabs.iterator()
+        val why = compose.activity.getString(R.string.page_error_offline)
+        val found = claims(pages) {
+            compose.onNodeWithText(next.next()).performClick()
+            compose.onNodeWithText(why).assertIsDisplayed()
+        }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    // Fixes: File of a folder shown as added individually while its details load
+    // Fixes the kind (table): File of a folder shown as added individually while its details load
+    @Test fun noFileIsShownAsAddedByHandBeforeItsFolderWasLookedUp() {
+        val pages = listOf("content://a/tree/b/document/c", "file:///d.flac").map { uri ->
+            val song = Track("local:1", "Song", "Artist", localUri = uri)
+            Page(uri, listOf(AppState()), R.string.source_added_by_hand) { _, _ ->
+                SourceDetailsSheet("FLAC", song, null, null, null) {}
+            }
+        }
+        assertEquals(emptyList<String>(), claims(pages))
+    }
+
+    // Fixes: 0 minutes shown for a moment on a running sleep timer
+    // Fixes the kind (table): 0 minutes shown for a moment on a running sleep timer
+    @Test fun aSleepTimerHasItsMinutesFromTheFirstFrameOn() {
+        val now = System.currentTimeMillis()
+        val timers = listOf(1, 30, 90)
+        val first = mutableMapOf<Int, Int?>()
+        compose.setContent {
+            for (minutes in timers) {
+                val left = rememberSleepMinutes(now + minutes * 60_000L).value
+                if (minutes !in first) first[minutes] = left
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(timers.associateWith { it }, first)
     }
 
     // Fixes: On device page and download queue shown as empty when the app starts
