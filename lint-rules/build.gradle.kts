@@ -13,6 +13,13 @@ dependencies {
     testImplementation(libs.lint.checks)
     testImplementation(libs.lint.tests)
     testImplementation(libs.junit)
+    // Lint brings some libraries in versions with a known weakness.
+    constraints {
+        libs.bundles.raised.lint.get().forEach {
+            compileOnly(it)
+            testImplementation(it)
+        }
+    }
 }
 tasks.jar { manifest { attributes("Lint-Registry-v2" to "io.github.yyan115.opentune.lint.Rules") } }
 // The runner that runs the tests of a pull request many times, and its class for the unit tests.

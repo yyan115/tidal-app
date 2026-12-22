@@ -21,6 +21,7 @@ ktlint = "1.8.0"
 detekt = "1.23.8"
 kover = "0.9.11"
 lincheck = "4.0"
+bouncycastle = "1.86"
 
 [libraries]
 lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
@@ -80,6 +81,24 @@ pitest = { module = "org.pitest:pitest-command-line", version = "1.17.0" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 # The code formatter that the Spotless task runs. It is a library here, so that its version is updated with the others.
 ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
+# Libraries that the project does not ask for itself. Other libraries and the plugins bring them in a version with a known weakness, and a constraint in the
+# build files raises them to one without it (scripts/known_weaknesses.py finds such versions). An entry goes when the libraries that bring it ask for that version
+# or a newer one themselves. scripts/test_locked_libraries.py fails when the version here is not the one that the build uses.
+guava-android = { module = "com.google.guava:guava", version = "33.7.2-android" }
+guava-jre = { module = "com.google.guava:guava", version = "33.7.2-jre" }
+bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+commons-lang = { module = "org.apache.commons:commons-lang3", version = "3.20.0" }
+freemarker = { module = "org.freemarker:freemarker", version = "2.3.35" }
+httpclient = { module = "org.apache.httpcomponents:httpclient", version = "4.5.14" }
+jdom = { module = "org.jdom:jdom2", version = "2.0.6.1" }
+jose4j = { module = "org.bitbucket.b_c:jose4j", version = "0.9.6" }
+jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
+protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version = "3.25.5" }
+
+[bundles]
+raised-plugins = ["guava-jre", "bouncycastle-provider", "bouncycastle-pkix", "commons-lang", "freemarker", "jdom", "jose4j"]
+raised-lint = ["guava-jre", "bouncycastle-provider", "bouncycastle-pkix", "commons-lang", "httpclient"]
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

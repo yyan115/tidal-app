@@ -78,7 +78,7 @@ class DownloadWorkerTest {
             .setForegroundUpdater { _, _, _ ->
                 val now = inside.incrementAndGet()
                 peak.updateAndGet { maxOf(it, now) }
-                SettableFuture.create<Void>().also { future ->
+                SettableFuture.create<Void?>().also { future ->
                     timer.schedule({
                         inside.decrementAndGet()
                         future.set(null)
