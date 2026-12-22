@@ -101,6 +101,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Part of a long list waiting without end in the download queue
 - Playback stopping before a song that is late or cannot be played
 - Download stopped and started again when another song was added at its start
+- Song file ending at once without a message when it cannot be played
+- Playback stopping at a song file that cannot be read
 
 ## [0.8.5] - 2026-12-20
 
