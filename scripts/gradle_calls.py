@@ -103,7 +103,7 @@ def of_a_call(call: str, text: str) -> list[str]:
         elif word in WITH_A_WORD:
             skip = True
         elif word.startswith("-"):
-            if word not in FLAGS and not re.fullmatch(r"--max-workers=\d+|-P.+", word):
+            if word not in FLAGS and not re.fullmatch(r"--max-workers=\d+|-P.+|-Dorg\.gradle\.jvmargs=.+", word):
                 raise Unreadable(f"the option {word} is not known to scripts/gradle_calls.py")
         else:
             tasks += of_the_matrix(word, text)
