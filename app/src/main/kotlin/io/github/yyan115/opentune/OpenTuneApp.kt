@@ -160,8 +160,8 @@ sealed interface OutputStop {
     data class BitPerfectUnavailable(val label: String) : OutputStop
 
     /**
-     * The phone returns a song in the format of [label] with 16 bits, so a bit-perfect connection
-     * would carry less than the song holds.
+     * The phone returns a song in the format of [label] with fewer bits, so a bit-perfect
+     * connection would carry less than the song holds.
      */
     data class BitPerfectReduced(val label: String) : OutputStop
 }

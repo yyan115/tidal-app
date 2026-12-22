@@ -65,6 +65,9 @@ class BitPerfectControl(
     private val note: (String) -> Unit = {},
     private val enabled: () -> Boolean
 ) {
+    /** Whether the setting is on, whatever device plays. */
+    fun on(): Boolean = enabled()
+
     private fun <T> ask(what: String, fallback: T, call: () -> T): T = try {
         call()
     } catch (error: RuntimeException) {

@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder
+import io.github.yyan115.opentune.core.formatLabel
 
 /**
  * The renderers of the player. The output keeps the depth of 24-bit audio and lets the visualizer
@@ -32,9 +33,9 @@ import androidx.media3.exoplayer.source.ShuffleOrder
  *
  * [output] makes one output of the platform: [floatSamples] says whether it sends floating point
  * samples. [configured] hears of every stream that the output configures, and [rendererBuilt] gets
- * the audio renderer that the player uses. [refuse] is asked about a stream of more than 16 bits
- * that reaches the device with 16, and a stream that it turns down does not play. [adapters] makes
- * the factory of the decoders of the phone.
+ * the audio renderer that the player uses. [refuse] is asked about a stream that reaches the device
+ * with fewer bits than its song holds, and a stream that it turns down does not play. [adapters]
+ * makes the factory of the decoders of the phone.
  */
 @UnstableApi
 class OpenTuneRenderers(
@@ -107,6 +108,9 @@ class OpenTuneRenderers(
  * comes from a [BitPerfectOutputProvider], so that none opens without its decision. The playback
  * service and the tests of the outputs build them here, so that both run the same outputs.
  *
+ * [refusal] decides about a song that would arrive with fewer bits than it holds, so the player of
+ * these outputs asks it.
+ *
  * [control], [opened] and [events] go to the [BitPerfectOutputProvider]. [made] gets every output
  * that opened and returns the one that the player uses, which tests replace. [platform] opens the
  * outputs of Android.
@@ -144,7 +148,31 @@ class PlatformOutputs(
                     made(super.getAudioOutput(config))
             })
             .build()
-        return LeadInSink(sink, waiting)
+        // Only the output for float samples passes the renamed samples of a song of 32 bits on. The
+        // setting decides, and not the device, so that a device that is plugged in later gets the
+        // whole song as well.
+        val whole = if (floatSamples) {
+            WholeNumberSink(sink) { control()?.on() == true }
+        } else {
+            sink
+        }
+        return LeadInSink(whole, waiting)
+    }
+
+    /**
+     * Why a song of [sourceBits] does not play that would reach the device in [format], which holds
+     * fewer bits, or null when it plays. A bit-perfect connection would carry the reduced song, so
+     * the song is turned down while an output that opens now asks a USB DAC for such a connection.
+     * Otherwise it plays through the mixer of Android, and the audio details say that it is
+     * reduced.
+     */
+    fun refusal(sourceBits: Int, format: Format): Exception? {
+        val dac = control()?.playing() ?: return null
+        return BitPerfectReducedException(
+            dac,
+            formatLabel(sourceBits, format.sampleRate),
+            BitPerfectOutputProvider.bitsOf(format.pcmEncoding) ?: 0
+        )
     }
 }
 

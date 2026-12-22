@@ -26,6 +26,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
+import io.github.yyan115.opentune.playback.BitPerfectReducedException
 import io.github.yyan115.opentune.playback.BitPerfectUnavailableException
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
@@ -38,7 +39,6 @@ import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -173,7 +173,7 @@ class BitPerfectWaysAroundTest {
     private fun <T> played(song: File, offload: Boolean = false, read: (ExoPlayer) -> T): T {
         val player = buildOpenTunePlayer(
             context,
-            OpenTuneRenderers(context, outputs::build),
+            OpenTuneRenderers(context, outputs::build, refuse = outputs::refusal),
             DefaultMediaSourceFactory(context),
             FakeClock(true)
         )
@@ -196,19 +196,15 @@ class BitPerfectWaysAroundTest {
         }
     }
 
-    private fun wav(bits: Int, float: Boolean = false): File {
-        val size = RATE / 2 * bits / 8 * 2
-        val file = ByteBuffer.allocate(44 + size).order(ByteOrder.LITTLE_ENDIAN)
-        file.put("RIFF".toByteArray()).putInt(36 + size).put("WAVEfmt ".toByteArray()).putInt(16)
-            .putShort(if (float) 3 else 1).putShort(2).putInt(RATE).putInt(RATE * bits / 8 * 2)
-            .putShort((bits / 8 * 2).toShort()).putShort(bits.toShort())
-            .put("data".toByteArray()).putInt(size)
-        return folder.newFile().apply { writeBytes(file.array()) }
-    }
+    private fun wav(bits: Int) = file(SongFiles.wav(bits, RATE, RATE / 2) { 0 })
+
+    private fun floatWav(bits: Int) = file(SongFiles.floatWav(bits, RATE, RATE / 2) { 0.0 })
+
+    private fun file(bytes: ByteArray) = folder.newFile().apply { writeBytes(bytes) }
 
     private val mp3 = File("src/androidTest/assets/table-mp3.mp3")
 
-    @Test fun everyKindOfSamplesReachesTheDecisionAsFloatOr16BitSamples() {
+    @Test fun everyKindOfSamplesReachesTheDecisionInAFormThatAConnectionTakes() {
         val samples = listOf(
             C.ENCODING_PCM_8BIT,
             C.ENCODING_PCM_16BIT,
@@ -222,29 +218,46 @@ class BitPerfectWaysAroundTest {
             C.ENCODING_PCM_DOUBLE,
             C.ENCODING_PCM_DOUBLE_BIG_ENDIAN
         )
-        val taken = listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)
         for (encoding in samples) {
             for (marked in listOf(false, true)) {
                 handed.clear()
-                sink(marked).stream(MimeTypes.AUDIO_RAW, encoding)
+                opened.clear()
+                sink(marked).run {
+                    stream(MimeTypes.AUDIO_RAW, encoding)
+                    start()
+                }
                 val config = handed.single()
                 assertTrue(
-                    "Samples of encoding $encoding arrive as ${config.encoding}, marked $marked",
-                    config.encoding in taken && !config.isOffload && !config.isTunneling
+                    "Samples of encoding $encoding, marked $marked: opened $opened",
+                    opened.single().bitPerfect != null && !config.isOffload && !config.isTunneling
                 )
             }
         }
     }
 
-    @Test fun aFileOfEveryDepthOpensABitPerfectOutput() {
-        val files = listOf(8, 16, 24, 32).map { "$it-bit" to wav(it) } +
-            ("32-bit float" to wav(32, float = true)) + ("MP3" to mp3)
-        for ((name, file) in files) {
+    // Fixes the kind (table): 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun aFileOfEveryDepthOpensAnOutputThatHoldsIt() {
+        for (bits in listOf(8, 16, 24, 32)) {
             opened.clear()
-            played(file) { assertNull("The player failed for $name", it.playerError) }
-            assertTrue("$name opened ${opened.first()}", opened.all { it.bitPerfect != null })
+            played(wav(bits)) { assertNull("The player failed for $bits bits", it.playerError) }
+            val formats = opened.map { it.bitPerfect?.bits ?: 0 }
+            assertTrue("$bits bits opened $formats", formats.all { it >= bits })
         }
+        opened.clear()
+        played(mp3) { assertNull("The player failed for MP3", it.playerError) }
+        assertTrue("MP3 opened $opened", opened.all { it.bitPerfect != null })
         assertEquals("Songs that were stopped", emptyList<String>(), stopped)
+    }
+
+    /** No connection takes floating point samples, and whole numbers do not hold them all. */
+    @Test fun aFileOfFloatingPointSamplesDoesNotPlay() {
+        for (bits in listOf(32, 64)) {
+            val error = played(floatWav(bits)) { it.playerError }
+            val reason = generateSequence<Throwable>(error) { it.cause }.last()
+            assertTrue("$bits bits ended with $error", reason is BitPerfectReducedException)
+            assertEquals("$bits-bit 48 kHz", (reason as BitPerfectReducedException).label)
+        }
+        assertEquals("Outputs that opened", emptyList<OpenedOutput>(), opened)
     }
 
     @Test fun thePlayerAsksForNoOffloadAndNoTunneling() = played(mp3) { player ->
