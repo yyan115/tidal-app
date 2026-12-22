@@ -89,9 +89,11 @@ class AudioSources(private val app: OpenTuneApp) {
                         androidx.media3.datasource.PlaceholderDataSource.FACTORY
                     )
                 } else {
-                    CacheDataSource.Factory().setCache(
-                        streamingCache
-                    ).setUpstreamDataSourceFactory(upstream)
+                    val streams = CacheDataSource.Factory().setCache(streamingCache)
+                        .setUpstreamDataSourceFactory(upstream)
+                    DataSource.Factory {
+                        SongDataSource(upstream.createDataSource(), streams.createDataSource())
+                    }
                 }
             )
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
