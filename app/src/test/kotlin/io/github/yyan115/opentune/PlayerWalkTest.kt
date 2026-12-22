@@ -8,9 +8,11 @@ import org.junit.Test
 /**
  * Every order of the events of [PlayerEvent] up to a length, with the player of the app, from an
  * empty player: all events but the song that cannot play up to PLAYER_WALK_LENGTH events, and five
- * events up to one event more. After every event the rules of [PlayerRules] hold, among them that
- * no output is told to play twice, that no output gets a buffer before it was configured and that
- * only one output plays. A fault is reported once for each rule, with the shortest order.
+ * events up to one event more. PLAYER_WALK_PART, such as 3/10, takes one part of the orders, which
+ * the first two events of an order choose, so that several runs share a long walk. After every
+ * event the rules of [PlayerRules] hold, among them that no output is told to play twice, that no
+ * output gets a buffer before it was configured and that only one output plays. A fault is reported
+ * once for each rule, with the shortest order.
  */
 @UnstableApi
 class PlayerWalkTest : PlayerBase() {
@@ -32,7 +34,13 @@ class PlayerWalkTest : PlayerBase() {
         return world
     }
 
+    private val part = System.getenv("PLAYER_WALK_PART")?.split('/')?.map(String::toInt)
+
     private fun visit(prefix: List<PlayerEvent>, events: List<PlayerEvent>, left: Int) {
+        if (part != null && prefix.size == 2) {
+            val place = prefix[0].ordinal * PlayerEvent.entries.size + prefix[1].ordinal
+            if (place % part[1] != part[0] % part[1]) return
+        }
         orders++
         val world = replay(prefix)
         if (left == 0 || world.faults.isNotEmpty()) return
