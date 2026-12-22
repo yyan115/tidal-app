@@ -1,12 +1,12 @@
 {
  "selfLink": null,
- "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwfQ==",
+ "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjF9",
  "title": "Example title 1",
  "rows": [
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiOTg3YjJiZGUtMGE5MS00YzYxLWFkNGItNzllYzdkNGY5NmU0IiwibVYiOjEsIm1IIjoiODhlZTEyYzQifQ==",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDIiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ALBUM_HEADER",
      "width": 100,
      "description": "",
@@ -98,14 +98,14 @@
        "playbackMode": "PLAY",
        "title": "Example title 2",
        "icon": "play_tracks",
-       "targetModuleId": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiNjJmY2NhZTUtNDIwZC00MGJlLWJjZGMtZTUzODIwYzAwZjA5IiwibVYiOjEsIm1IIjoiNmY0M2YyNTMifQ=="
+       "targetModuleId": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9"
       },
       {
        "shuffle": true,
        "playbackMode": "SHUFFLE",
        "title": "Example title 3",
        "icon": "shuffle_tracks",
-       "targetModuleId": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiNjJmY2NhZTUtNDIwZC00MGJlLWJjZGMtZTUzODIwYzAwZjA5IiwibVYiOjEsIm1IIjoiNmY0M2YyNTMifQ=="
+       "targetModuleId": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9"
       }
      ],
      "title": "",
@@ -116,7 +116,7 @@
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiNjJmY2NhZTUtNDIwZC00MGJlLWJjZGMtZTUzODIwYzAwZjA5IiwibVYiOjEsIm1IIjoiNmY0M2YyNTMifQ==",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ALBUM_ITEMS",
      "width": 100,
      "showMore": null,
@@ -126,7 +126,7 @@
      "copyright": "Example copyright 1",
      "listFormat": "NUMBERS",
      "pagedList": {
-      "dataApiPath": "pages/data/2fbf68c2-dc58-49b1-b1be-6958e66383f3?albumId=112706876",
+      "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000004?albumId=112706876",
       "limit": 9999,
       "offset": 0,
       "totalNumberOfItems": 14,
@@ -266,7 +266,7 @@
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiN2Y2MmYzZWYtNjQ5OS00ZGM4LTkyMjktMTQ4ZDVmM2IzYjJlIiwibVYiOjEsIm1IIjoiZTE5MzNiMTUifQ==",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDUiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ALBUM_LIST",
      "width": 100,
      "scroll": "HORIZONTAL",
@@ -274,11 +274,11 @@
      "description": "",
      "showMore": {
       "title": "Example title 6",
-      "apiPath": "pages/single-module-page/1ffb0a0c-445c-4c5c-a34d-26d3331de7a9/20/7f62f3ef-6499-4dc8-9229-148d5f3b3b2e/1?albumId=112706876"
+      "apiPath": "pages/single-module-page/00000000-0000-4000-b000-000000000001/1/00000000-0000-4000-b000-000000000005/1?albumId=112706876"
      },
      "listFormat": null,
      "pagedList": {
-      "dataApiPath": "pages/data/bbb3ef50-2182-4501-b348-cf817a0e8a23?albumId=112706876",
+      "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000006?albumId=112706876",
       "limit": 5,
       "offset": 0,
       "totalNumberOfItems": 4,
@@ -376,7 +376,7 @@
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiOTlkMzY2ZTEtNjM1MC00MmYxLTg2ZjYtMDBkZWQ4ODY1NWFkIiwibVYiOjIsIm1IIjoiYWMwNjU3MiJ9",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDciLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ALBUM_LIST",
      "width": 100,
      "scroll": "HORIZONTAL",
@@ -384,11 +384,11 @@
      "description": "",
      "showMore": {
       "title": "Example title 6",
-      "apiPath": "pages/single-module-page/1ffb0a0c-445c-4c5c-a34d-26d3331de7a9/20/99d366e1-6350-42f1-86f6-00ded88655ad/2?albumId=112706876&artistId=10249"
+      "apiPath": "pages/single-module-page/00000000-0000-4000-b000-000000000001/1/00000000-0000-4000-b000-000000000007/1?albumId=112706876&artistId=10249"
      },
      "listFormat": null,
      "pagedList": {
-      "dataApiPath": "pages/data/a19bc80c-cfdc-4ca3-a0b0-ea475d2854d4?albumId=112706876&artistId=10249",
+      "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000008?albumId=112706876&artistId=10249",
       "limit": 20,
       "offset": 0,
       "totalNumberOfItems": 50,
@@ -485,7 +485,7 @@
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiZDc4ODA0MWUtMzQ0OS00ZDIxLTgxMzctNGFlNTlhNzBjYjNlIiwibVYiOjEsIm1IIjoiY2IwYTc2OTUifQ==",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDkiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ALBUM_LIST",
      "width": 100,
      "scroll": "HORIZONTAL",
@@ -493,11 +493,11 @@
      "description": "",
      "showMore": {
       "title": "Example title 6",
-      "apiPath": "pages/single-module-page/1ffb0a0c-445c-4c5c-a34d-26d3331de7a9/20/d788041e-3449-4d21-8137-4ae59a70cb3e/1?albumId=112706876"
+      "apiPath": "pages/single-module-page/00000000-0000-4000-b000-000000000001/1/00000000-0000-4000-b000-000000000009/1?albumId=112706876"
      },
      "listFormat": null,
      "pagedList": {
-      "dataApiPath": "pages/data/a8449d6d-a8bc-4586-b3e7-8ab5c767b798?albumId=112706876",
+      "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000010?albumId=112706876",
       "limit": 20,
       "offset": 0,
       "totalNumberOfItems": 20,
@@ -593,7 +593,7 @@
   {
    "modules": [
     {
-     "id": "eyJwIjoiMWZmYjBhMGMtNDQ1Yy00YzVjLWEzNGQtMjZkMzMzMWRlN2E5IiwicFYiOjIwLCJtIjoiYzAyOTZlODQtM2E2ZC00NzVhLTllOGEtY2FmMzljMmExNGM0IiwibVYiOjEsIm1IIjoiM2E5NDUwYyJ9",
+     "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTEiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
      "type": "ARTIST_LIST",
      "width": 100,
      "scroll": "HORIZONTAL",
@@ -601,10 +601,10 @@
      "description": "",
      "showMore": {
       "title": "Example title 6",
-      "apiPath": "pages/single-module-page/1ffb0a0c-445c-4c5c-a34d-26d3331de7a9/20/c0296e84-3a6d-475a-9e8a-caf39c2a14c4/1?albumId=112706876"
+      "apiPath": "pages/single-module-page/00000000-0000-4000-b000-000000000001/1/00000000-0000-4000-b000-000000000011/1?albumId=112706876"
      },
      "pagedList": {
-      "dataApiPath": "pages/data/13f97524-5f7b-466d-949e-f9c597a9e3bc?albumId=112706876",
+      "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000012?albumId=112706876",
       "limit": 20,
       "offset": 0,
       "totalNumberOfItems": 20,
