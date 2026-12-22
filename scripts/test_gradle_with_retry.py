@@ -11,6 +11,14 @@ WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workfl
 NOT_FOUND = "Plugin [id: 'org.jetbrains.kotlin.android', version: '2.4.21', apply: false] was not found in any of the following sources:"
 REFUSED = "Could not GET 'https://repo.maven.apache.org/maven2/x.pom'. Received status code 429 from server: Too Many Requests"
 WRAPPER = "Exception in thread main java.io.IOException: Downloading from https://services.gradle.org/distributions/gradle-9.9.4-bin.zip failed: timeout (10000ms)"
+# What Gradle prints for a library that is new, one with another version, one in a new configuration, and a plugin and a library without a checksum.
+NOT_IN_THE_LISTS = {
+    "new": "Resolved 'com.squareup.okio:okio-jvm:3.9.0' which is not part of the dependency lock state",
+    "version": "'org.json:json:{strictly 20260814}' because of the following reason: Dependency version enforced by Dependency Locking",
+    "configuration": "Locking strict mode: Configuration ':core:extra' is locked but does not have lock state.",
+    "file": "Dependency verification failed for configuration 'detachedConfiguration1'",
+}
+CHANGED_FILE = "This can indicate that a dependency has been compromised. Please carefully verify the checksums."
 NETWORK = "Could not GET 'https://maven-central.storage-download.googleapis.com/maven2/x.pom'. The server may not support the client's requested TLS protocol versions"
 
 
@@ -25,6 +33,7 @@ class GradleWithRetry(unittest.TestCase):
             shutil.copy(SCRIPT, root / "scripts" / "gradle_with_retry.sh")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             gradle = root / "gradlew"
+            lists = "\n".join(f'  {name}) echo "{REFUSED}"; echo "{text}"; exit 1 ;;' for name, text in NOT_IN_THE_LISTS.items())
             gradle.write_text(f"""#!/usr/bin/env bash
 echo "$*" >> calls.log
 n=$(wc -l < calls.log)
@@ -36,6 +45,8 @@ case "$what" in
   notfound) echo "{NOT_FOUND}"; exit 1 ;;
   network) echo "{NETWORK}"; exit 1 ;;
   wrapper) echo "{WRAPPER}"; exit 1 ;;
+  changed) echo "{NOT_IN_THE_LISTS['file']}"; echo "{CHANGED_FILE}"; exit 1 ;;
+{lists}
   failed) echo "SomeTest > aTest FAILED"; exit 7 ;;
 esac
 """, encoding="utf-8")
@@ -87,6 +98,22 @@ esac
         code, calls, _ = self.run_script("refused failed ok")
         self.assertEqual(7, code)
         self.assertEqual(2, len(calls))
+
+    def test_a_library_that_is_not_in_the_lists_names_the_command_to_run_and_is_not_tried_again(self):
+        for behaviour in NOT_IN_THE_LISTS:
+            code, calls, output = self.run_script(f"{behaviour} ok")
+            self.assertEqual(1, code, behaviour)
+            self.assertEqual(1, len(calls), behaviour)
+            message = output.splitlines()[-1]
+            self.assertTrue(message.startswith("::error::"), behaviour)
+            self.assertIn("Run scripts/update_locked_libraries.sh, review the changes of the lists and commit them.", message)
+
+    def test_a_file_that_changed_under_its_version_does_not_ask_for_new_lists(self):
+        code, calls, output = self.run_script("changed ok")
+        self.assertEqual(1, code)
+        self.assertEqual(1, len(calls))
+        self.assertIn("is not the one that gradle/verification-metadata.xml records", output.splitlines()[-1])
+        self.assertNotIn("update_locked_libraries", output)
 
     def test_every_workflow_starts_gradle_through_this_script(self):
         direct = [f"{path.name}:{number}" for path in sorted(WORKFLOWS.glob("*.yml"))
