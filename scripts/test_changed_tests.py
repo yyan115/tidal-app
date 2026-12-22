@@ -298,6 +298,13 @@ class Plan(unittest.TestCase):
             plan = changed_tests.plan(self.found(app={name: "new test", "io.github.A#t": "new test"}), 0)
             self.assertEqual(2, len(plan["unit"]["parts"]))
 
+    def test_each_test_of_the_long_lists_is_a_part_of_its_own(self):
+        names = sorted(changed_tests.SLOW_DEVICE_TESTS)
+        source = (ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune/LongListsTest.kt").read_text(encoding="utf-8")
+        self.assertEqual(sorted(re.findall(r"@Test fun (\w+)\(", source)), [name.split("#")[1] for name in names])
+        plan = changed_tests.plan(self.found(device={name: "changed test" for name in names}), 0)
+        self.assertEqual([[name] for name in names], plan["device"]["parts"])
+
     def test_a_test_that_two_groups_list_counts_once_in_each_kind(self):
         plan = changed_tests.plan(self.found(core={"io.A#t": "new test"}, device={"io.A#t": "new test"}), 0)
         self.assertEqual((1, 1), (plan["unit"]["count"], plan["device"]["count"]))
