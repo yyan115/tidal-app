@@ -21,6 +21,7 @@ import io.github.yyan115.opentune.ui.CreditsSheet
 import io.github.yyan115.opentune.ui.CreditsUi
 import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.SearchScreen
@@ -89,6 +90,24 @@ class ScreenTransitionTest {
             listOf(
                 "loading" to AppState(signedIn = true, syncing = true),
                 "loaded" to AppState(signedIn = true, favorites = songs)
+            ),
+            listOf("Shuffle play", "Download all tracks")
+        ) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },
+        Sequence(
+            "LibraryScreen loading to failed and loading again",
+            listOf(
+                "loading" to AppState(signedIn = true, syncing = true),
+                "failed" to
+                    AppState(
+                        signedIn = true,
+                        library = LibraryState(read = true, error = Fixtures.failure)
+                    ),
+                "loading again" to
+                    AppState(
+                        signedIn = true,
+                        syncing = true,
+                        library = LibraryState(read = true)
+                    )
             ),
             listOf("Shuffle play", "Download all tracks")
         ) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },

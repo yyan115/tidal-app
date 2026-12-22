@@ -4,6 +4,11 @@
    "branch": "library-says-what-it-knows",
    "screens": ["LibraryScreen"],
    "reason": "The title of the saved tracks has no number while the library loads for the first time."
+  },
+  {
+   "branch": "library-states-drawn",
+   "screens": ["LibraryScreen"],
+   "reason": "The states of the library without its lists are drawn for the first time."
   }
  ]
 }

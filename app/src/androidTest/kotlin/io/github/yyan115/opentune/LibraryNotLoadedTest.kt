@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
@@ -73,6 +74,8 @@ class LibraryNotLoadedTest {
 
     private fun text(id: Int) = compose.activity.getString(id)
     private fun count(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().size
+    private fun titleBounds() =
+        compose.onNodeWithTag("track-count").fetchSemanticsNode().boundsInRoot
     private fun counted(songs: Int) =
         compose.activity.resources.getQuantityString(R.plurals.track_count, songs, songs)
 
@@ -93,10 +96,12 @@ class LibraryNotLoadedTest {
         compose.runOnIdle { tab.intValue = 0 }
         compose.waitForIdle()
         assertEquals(0, count(counted(0)))
+        val title = titleBounds()
         tidal.refuse = null
         compose.onNodeWithText(text(R.string.action_retry)).performClick()
         waitFor { !syncing && library.known.size == 4 }
         assertEquals("The number comes with the list", 1, count(counted(3)))
+        assertEquals("The title stays where it is", title.topLeft, titleBounds().topLeft)
         assertEquals(0, count(text(R.string.action_retry)))
         for (number in 1..3) {
             compose.runOnIdle { tab.intValue = number }
