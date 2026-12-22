@@ -16,6 +16,10 @@ adb shell am instrument -w -e liveAccount true -e captureFixtures true -e class 
 adb pull "/sdcard/Android/data/$package/files/capture/." "$raw" > /dev/null
 
 for name in artist album home search favorites; do
-  python3 scripts/sanitize_fixture.py "$raw/$name.json" "core/src/test/resources/fixtures/live/$name.json" --items 2
+  account=""
+  case "$name" in
+    home | favorites) account="--of-account" ;; # what the account played and saved
+  esac
+  python3 scripts/sanitize_fixture.py "$raw/$name.json" "core/src/test/resources/fixtures/live/$name.json" --items 2 ${account:+"$account"}
 done
 echo "The fixtures are new. Run the tests of the core module and of the app, and read the diff."
