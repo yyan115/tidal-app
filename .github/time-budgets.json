@@ -66,6 +66,7 @@
    "Build for nightly device tests": 5,
    "Android *, *": 102,
    "Download queue of * songs, Android *": 111,
+   "Libraries with a known weakness": 2,
    "Unit tests of the night": 11,
    "Long runs and thread checks": 75,
    "Failed and flaky tests": 9,
