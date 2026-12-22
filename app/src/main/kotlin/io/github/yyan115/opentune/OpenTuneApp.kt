@@ -28,7 +28,10 @@ class OpenTuneApp : Application() {
     /** Set when the audio output stopped for good, until the screen has said so. */
     val outputStopped = kotlinx.coroutines.flow.MutableStateFlow<OutputStop?>(null)
 
-    /** Wraps every audio output of the player. Tests put an output that stops in its place. */
+    /**
+     * Wraps every audio output of Android that a player opens. It is the last place that the
+     * samples pass in the app. Tests put an output that stops or one that records in its place.
+     */
     @androidx.annotation.VisibleForTesting
     @Volatile var audioOutputs: (
         androidx.media3.exoplayer.audio.AudioOutput

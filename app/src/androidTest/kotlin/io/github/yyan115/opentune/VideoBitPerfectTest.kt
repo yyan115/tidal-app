@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.label
 import io.github.yyan115.opentune.data.DebugLog
@@ -27,7 +26,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -39,24 +37,8 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class VideoBitPerfectTest {
-    private val dac = MadeUpDac(48_000 to 16, 96_000 to 24)
-
-    /**
-     * The service reads what Android offers when it starts, so the device is there before the
-     * screen connects to it.
-     */
     @get:Rule(order = -2)
-    val device = object : ExternalResource() {
-        private val app
-            get() = InstrumentationRegistry.getInstrumentation()
-                .targetContext.applicationContext as OpenTuneApp
-        override fun before() {
-            app.mixerPort = dac
-        }
-        override fun after() {
-            app.mixerPort = null
-        }
-    }
+    val dac = MadeUpDac(48_000 to 16, 96_000 to 24)
 
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
@@ -120,18 +102,13 @@ class VideoBitPerfectTest {
     /** The samples of output number [output] after its silence, once there are [count] of them. */
     private fun written(output: Int, bits: Int, rate: Int, count: Int): List<Int> {
         val lead = rate / 50 * 2
-        val size = if (bits == 16) 2 else 4
+        val size = bits / 8
         compose.waitUntil(40_000) {
             outputs.size > output && outputs[output].bytes().size >= (lead + count) * size
         }
         val data = ByteBuffer.wrap(outputs[output].bytes()).order(ByteOrder.LITTLE_ENDIAN)
-        // A song of 24 bits comes as float samples, and the output below writes whole numbers.
         val all = List(lead + count) {
-            if (bits == 16) {
-                data.getShort().toInt()
-            } else {
-                Math.round(data.getFloat() * 8_388_608f)
-            }
+            if (bits == 16) data.getShort().toInt() else SoundCheck.int24(data)
         }
         assertTrue("The output begins with silence", all.take(lead).all { it == 0 })
         return all.drop(lead)

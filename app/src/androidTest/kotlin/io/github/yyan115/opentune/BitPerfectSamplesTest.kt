@@ -12,7 +12,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -28,14 +27,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
  * On a bit-perfect connection the device gets the samples of the song and nothing else. The test
  * writes songs whose samples it knows, plays them through the whole player to a made up USB DAC,
- * and compares what the output of the player library writes with the samples of the file: from the
- * first one, after a seek, where one song runs into the next, and after a change of format.
+ * and compares what Android takes from the app with the samples of the file: from the first one,
+ * after a seek, where one song runs into the next, and after a change of format. The files need no
+ * decoder. [SoundAtTheDeviceTest] plays songs that need one.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -59,16 +58,12 @@ class BitPerfectSamplesTest {
 
         fun file(): ByteArray = SongFiles.wav(bits, rate, frames, ::sample)
 
-        /**
-         * The samples that the library writes for this song: whole numbers for 16 and 32 bits, and
-         * float samples for 24 bits, which the output below turns into whole numbers of 24 bits
-         * again.
-         */
+        /** The samples that Android takes for this song, which are whole numbers of its bits. */
         fun written(bytes: ByteArray): IntArray {
             val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             return when (bits) {
                 16 -> IntArray(bytes.size / 2) { data.getShort().toInt() }
-                24 -> IntArray(bytes.size / 4) { Math.round(data.getFloat() * 8_388_608f) }
+                24 -> IntArray(bytes.size / 3) { SoundCheck.int24(data) }
                 else -> IntArray(bytes.size / 4) { data.getInt() }
             }
         }
@@ -77,24 +72,8 @@ class BitPerfectSamplesTest {
         val lead get() = rate / 50 * 2
     }
 
-    private val dac = MadeUpDac(48_000 to 16, 48_000 to 32, 96_000 to 24, 96_000 to 32)
-
-    /**
-     * The service reads what Android offers when it starts, so the device is there before the
-     * screen connects to it.
-     */
     @get:Rule(order = -2)
-    val device = object : ExternalResource() {
-        private val app
-            get() = InstrumentationRegistry.getInstrumentation()
-                .targetContext.applicationContext as OpenTuneApp
-        override fun before() {
-            app.mixerPort = dac
-        }
-        override fun after() {
-            app.mixerPort = null
-        }
-    }
+    val dac = MadeUpDac(48_000 to 16, 48_000 to 32, 96_000 to 24, 96_000 to 32)
 
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()

@@ -9,7 +9,6 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.data.Fault
@@ -21,7 +20,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -31,19 +29,8 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class VideoStopNoticeTest {
-    /** The service reads what Android offers when it starts, so the device is there before. */
     @get:Rule(order = -2)
-    val device = object : ExternalResource() {
-        private val app
-            get() = InstrumentationRegistry.getInstrumentation()
-                .targetContext.applicationContext as OpenTuneApp
-        override fun before() {
-            app.mixerPort = MadeUpDac(48_000 to 16)
-        }
-        override fun after() {
-            app.mixerPort = null
-        }
-    }
+    val dac = MadeUpDac(48_000 to 16)
 
     @get:Rule(order = -6)
     val emptyPlayer = EmptyPlayer()
