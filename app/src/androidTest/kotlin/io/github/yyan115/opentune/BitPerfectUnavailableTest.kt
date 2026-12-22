@@ -45,8 +45,14 @@ class BitPerfectUnavailableTest {
         private val dac = Dac(99, "Test DAC")
 
         @Volatile var playing = true
+
+        /** Android fails to say which device plays. */
+        @Volatile var unnamed = false
         override fun connected() = if (playing) listOf(dac) else emptyList()
-        override fun playing() = dac.takeIf { playing }
+        override fun playing(): Dac? {
+            check(!unnamed) { "no answer" }
+            return dac.takeIf { playing }
+        }
         override fun offered(dac: Dac) =
             listOf(DacFormat(48_000, 16, 12), DacFormat(96_000, 24, 12))
 
@@ -105,6 +111,7 @@ class BitPerfectUnavailableTest {
 
     @After fun restore() {
         dac.playing = false
+        dac.unnamed = false
         compose.runOnIdle {
             app.outputStopped.value = null
             model.stopPlayback()
@@ -165,6 +172,30 @@ class BitPerfectUnavailableTest {
         compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
         assertNull(model.state.value.playback.error)
+    }
+
+    // Fixes: Songs not sent through Bit-perfect USB output in rare cases
+    @Test fun aSongForADeviceThatAndroidFailsToNamePausesWithAMessage() {
+        dac.unnamed = true
+        compose.runOnIdle { model.play(listOf(song("usb-dac-16-48.flac"))) }
+        compose.waitUntil(25_000) {
+            shown("Bit-perfect output failed") || model.position.value > 200
+        }
+        assertTrue(
+            "The message names the format: ${lines()}",
+            shown("The USB DAC stopped responding at 16-bit 48 kHz.")
+        )
+        assertFalse("The song is paused", model.state.value.playback.playing)
+        assertEquals(
+            "Nothing was sent to the mixer: ${lines()}",
+            0,
+            lines().count { it.startsWith("output opened in ") }
+        )
+        assertEquals(
+            "The connection was tried twice: ${lines()}",
+            1,
+            lines().count { it.startsWith("bit-perfect output reopens once") }
+        )
     }
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
