@@ -91,9 +91,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds the debug
-      # app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
+      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it, and only in a run of main. It builds
+      # the debug app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
       # other job only reads, and a job of new build files starts from the newest earlier entry.
+      # The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A cache that a run of
+      # a pull request or of another branch saves can be read by later runs of the same branch only, and GitHub keeps it when the pull request closes. Such
+      # caches of up to 3 GB each took the place of the caches of main, which every branch starts from. So a run of a branch reads the caches of main,
+      # downloads what its own build files add, and saves nothing.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
@@ -111,23 +115,23 @@ jobs:
       - name: Check the format, lint, and build the debug app and the test app
         run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
-        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
           version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
           python3 scripts/gradle_cache_housekeeping.py home "$HOME/.gradle" "$version"
       - name: Save the Gradle cache for the other jobs
-        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.key }}
-      # Only a build of main and a run that was started by hand save the results. A run of a pull request restores the results of main and writes none, and a build
-      # that added no result leaves the saved results as they are.
+      # Only a run of main saves the results. Every other run restores the results of main and writes none, and a build that added no result leaves the saved
+      # results as they are.
       - name: Find out whether the build added results
         id: results
-        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        if: success() && github.ref == 'refs/heads/main'
         run: |
           python3 scripts/gradle_cache_housekeeping.py expire "$OPENTUNE_BUILD_RESULTS" 3
           echo "added=$(python3 scripts/gradle_cache_housekeeping.py changed "$OPENTUNE_BUILD_RESULTS" "$RUNNER_TEMP/build-results.list")" >> "$GITHUB_OUTPUT"

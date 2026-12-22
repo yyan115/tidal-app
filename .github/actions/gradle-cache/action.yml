@@ -2,7 +2,7 @@ name: Gradle cache
 description: Restores the libraries and the plugins that Gradle downloaded, from the entry of these build files or from the newest earlier entry.
 # Every job of a run started with an empty cache when the build files changed, so all of them downloaded every library and plugin at the same
 # moment, and the Gradle plugin portal refused some of them. A job now starts from the newest earlier entry and downloads only what is new.
-# Only the build job saves an entry, with actions/cache/save and the key that this action gives. It deletes first what no build reads, such as the folders of
+# Only the build job of a run of main saves an entry, with actions/cache/save and the key that this action gives. It deletes first what no build reads, such as the folders of
 # earlier versions of Gradle, which made the entry 2.7 GB with 1.2 GB of use. The entries of the earlier layout are named gradle-OS-HASH, and the first build files
 # after this change start from the newest of them.
 outputs:
