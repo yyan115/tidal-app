@@ -41,11 +41,10 @@ jobs:
       # CodeQL reads the code through the Kotlin compiler and knows its versions up to 2.4.2x. The code uses nothing of a newer one, so the analysis compiles it
       # with the newest version that CodeQL knows. This step goes once CodeQL supports the version in gradle/libs.versions.toml.
       - name: Compile with a Kotlin version that CodeQL knows
-        run: |
-          sed -i 's/^kotlin = .*/kotlin = "2.4.21"/' gradle/libs.versions.toml
-          grep -q '^kotlin = "2.4.21"$' gradle/libs.versions.toml
-      # CodeQL traces the compiler, so the build must compile and not restore its output from the Gradle cache.
-      - run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache :app:assembleDebug
+        run: scripts/kotlin_for_codeql.sh
+      # CodeQL traces the compiler, so the build must compile and not restore its output from the Gradle cache. The lock files name the version of Kotlin that
+      # the app has, so they are left out. The checksums of gradle/verification-metadata.xml hold every file of this version as well.
+      - run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache -PlibraryLocks=off :app:assembleDebug
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: /language:java-kotlin
