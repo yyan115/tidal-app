@@ -154,6 +154,10 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     val songs = (local + if (state.settings.offline) emptyList() else result.tracks).distinctBy(
         Track::id
     )
+    // A result belongs to the text that TIDAL was asked for. The request goes out when the listener
+    // stops typing for a moment, and the page waits for its answer from the first letter on.
+    val waiting = online && query.isNotBlank() &&
+        (state.searching || (state.searchError == null && result.query != query))
     val open: (Release) -> Unit = { release ->
         vm.rememberSearch(query)
         keyboard?.hide()
@@ -306,7 +310,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         }
                     }
                     if (songs.isEmpty() && result.albums.isEmpty() && result.artists.isEmpty() &&
-                        result.playlists.isEmpty() && result.videos.isEmpty() && !state.searching &&
+                        result.playlists.isEmpty() && result.videos.isEmpty() && !waiting &&
                         state.searchError == null
                     ) {
                         item {
@@ -338,7 +342,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                             onMenu = { onMenu(track) }
                         )
                     }
-                    if (songs.isEmpty() && !state.searching && state.searchError == null) {
+                    if (songs.isEmpty() && !waiting && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -373,7 +377,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     items(releases, key = {
                         "${it.type}:${it.id}"
                     }) { release -> ReleaseRow(release) { open(release) } }
-                    if (releases.isEmpty() && !state.searching && state.searchError == null) {
+                    if (releases.isEmpty() && !waiting && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -396,7 +400,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
             }
             // The rows that are there keep the page. The spinner shows only when there is nothing
             // yet to show, in the empty area below the tabs.
-            if (state.searching && !result.shows(filter, songs)) loadingItem()
+            if (waiting && !result.shows(filter, songs)) loadingItem()
         }
     }
 }
@@ -536,15 +540,32 @@ fun LibraryScreen(
 
 /**
  * Whether the tab with the number [filter] of the library waits for its first rows, with the page
- * of the mixes as [mixes] holds it. A tab that has rows keeps them while the library loads again.
+ * of the mixes as [mixes] holds it and the playlist folder with the id [folder] open. A tab that
+ * has rows keeps them while the library loads again.
  */
-internal fun AppState.awaits(filter: Int, mixes: PageUi?): Boolean = when (filter) {
+internal fun AppState.awaits(
+    filter: Int,
+    mixes: PageUi?,
+    folder: String = TidalClient.ROOT_FOLDER
+): Boolean = when (filter) {
     0 -> syncing && favorites.isEmpty()
     1 -> syncing && albums.isEmpty()
     2 -> syncing && artists.isEmpty()
+    3 -> if (folder == TidalClient.ROOT_FOLDER) awaitsPlaylists() else awaitsFolder(folder)
     4 -> signedIn && !settings.offline && mixes?.page == null && mixes?.error == null
     else -> false
 }
+
+/**
+ * Whether the playlists of the account load for the first time and none is there to show yet. The
+ * list of the top level is there once TIDAL has answered, also when it is empty.
+ */
+internal fun AppState.awaitsPlaylists(): Boolean = syncing && playlists.isEmpty() &&
+    localPlaylists.isEmpty() && TidalClient.ROOT_FOLDER !in folders
+
+/** Whether the list of the playlist folder with the id [folder] is still on its way. */
+private fun AppState.awaitsFolder(folder: String): Boolean =
+    signedIn && !settings.offline && folder !in folders
 
 /** The library with the page of the mixes as [mixes] holds it: while it loads, loaded or failed. */
 @UnstableApi
@@ -582,14 +603,13 @@ fun LibraryContent(
         mutableStateOf(emptyList<Pair<String, String>>())
     }
     val openFolder = folderStack.lastOrNull()
+    val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
     var newFolder by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Release?>(null) }
     var deleting by remember { mutableStateOf<Release?>(null) }
     var moving by remember { mutableStateOf<Release?>(null) }
-    LaunchedEffect(filter, openFolder?.first, state.signedIn) {
-        if (filter == 3 && state.signedIn) {
-            vm.loadFolder(openFolder?.first ?: TidalClient.ROOT_FOLDER)
-        }
+    LaunchedEffect(filter, folderId, state.signedIn, state.settings.offline) {
+        if (filter == 3 && state.signedIn) vm.loadFolder(folderId)
     }
     androidx.activity.compose.BackHandler(enabled = filter == 3 && openFolder != null) {
         folderStack = folderStack.dropLast(1)
@@ -708,7 +728,7 @@ fun LibraryContent(
     }
     // The indicator of the refresh is for rows that load again. A tab that waits for its first rows
     // shows the loading sign in its empty area.
-    val waiting = state.awaits(filter, mixes)
+    val waiting = state.awaits(filter, mixes, folderId)
     PullToRefreshBox(
         isRefreshing = state.syncing && !waiting,
         onRefresh = refresh,
@@ -909,7 +929,6 @@ fun LibraryContent(
                 }
 
                 3 -> {
-                    val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
                     val listing = state.folders[folderId]
                         ?: if (openFolder == null) state.playlists else emptyList()
                     // Playlists made on the device sit among the playlists of the account, in one
@@ -984,7 +1003,7 @@ fun LibraryContent(
                             }) { vm.open(entry) }
                         }
                     }
-                    if (listed.isEmpty()) {
+                    if (listed.isEmpty() && !waiting) {
                         item(key = "playlists-empty") {
                             if (openFolder != null) {
                                 Text(

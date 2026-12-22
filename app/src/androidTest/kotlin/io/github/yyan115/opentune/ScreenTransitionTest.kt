@@ -109,7 +109,12 @@ class ScreenTransitionTest {
             "SearchScreen searching to no result",
             listOf(
                 "searching" to AppState(signedIn = true, searchQuery = "zzzz", searching = true),
-                "no result" to AppState(signedIn = true, searchQuery = "zzzz")
+                "no result" to
+                    AppState(
+                        signedIn = true,
+                        searchQuery = "zzzz",
+                        search = SearchResult(query = "zzzz")
+                    )
             ),
             listOf("text field")
         ) { vm, s -> SearchScreen(s, vm, {}, {}) },

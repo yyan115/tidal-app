@@ -168,6 +168,17 @@ data class AppState(
     val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
 )
 
+/**
+ * The state after the list of the playlist folder with the id [folder] did not load. The page of
+ * the folder stops waiting for it, and a list from before stays. The top level has none of its own
+ * then, because it shows the playlists of the account.
+ */
+private fun AppState.withoutList(folder: String) = if (folder == TidalClient.ROOT_FOLDER) {
+    this
+} else {
+    copy(folders = mapOf(folder to emptyList<Release>()) + folders)
+}
+
 /** Stores the recent searches. A pasted search can end in the first half of an emoji. */
 private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
     edit().putString("recent", org.json.JSONArray(next).toString().wellFormed()).apply()
@@ -1920,12 +1931,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
         if (ui.value.folders[id] == null) {
-            withContext(Dispatchers.IO) { app.library.cache(account, "folder:$id") }?.let {
-                app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folder") {
-                    JsonCodec.decodeReleases(it)
-                }
-            }
-                ?.let { list -> ui.update { it.copy(folders = it.folders + (id to list)) } }
+            val cached = withContext(Dispatchers.IO) { app.library.cache(account, "folder:$id") }
+            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "folder") {
+                cached?.let(JsonCodec::decodeReleases)
+            }?.let { list -> ui.update { it.copy(folders = it.folders + (id to list)) } }
         }
         if (!ui.value.signedIn || ui.value.settings.offline) return@launch
         try {
@@ -1937,6 +1946,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } catch (error: Exception) {
             logged(error, Fault.LIBRARY_LOAD_FAILED, "playlist folder")
             if (ui.value.folders[id] == null) notify(userMessage(error))
+            ui.update { it.withoutList(id) }
         }
     }
 

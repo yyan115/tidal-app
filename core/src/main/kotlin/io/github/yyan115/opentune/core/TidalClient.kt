@@ -201,7 +201,8 @@ class TidalClient(
                 "VIDEOS" -> topValue?.let { JsonCodec.release(it, ReleaseType.VIDEO) }
                 else -> null
             }?.takeIf { it.id.isNotBlank() },
-            topTrack = if (topType == "TRACKS") topValue?.let(JsonCodec::track) else null
+            topTrack = if (topType == "TRACKS") topValue?.let(JsonCodec::track) else null,
+            query = query
         )
     }
 

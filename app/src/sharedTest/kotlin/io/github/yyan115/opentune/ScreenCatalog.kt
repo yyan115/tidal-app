@@ -119,6 +119,12 @@ object Fixtures {
 /** Every screen of the app in every state that it can be in, built from the real composables. */
 @UnstableApi
 object ScreenCatalog {
+    private val nothingFound = AppState(
+        signedIn = true,
+        searchQuery = "zzzz",
+        search = SearchResult(query = "zzzz")
+    )
+
     private fun state(
         vararg parts: Pair<String, AppState>,
         content: @Composable (MainViewModel, AppState) -> Unit,
@@ -182,7 +188,7 @@ object ScreenCatalog {
                             artists = Fixtures.albums
                         )
                     ),
-                "no result" to AppState(signedIn = true, searchQuery = "zzzz"),
+                "no result" to nothingFound,
                 "searching" to AppState(signedIn = true, searchQuery = "number", searching = true),
                 "failed" to
                     AppState(
@@ -684,6 +690,11 @@ object ScreenCatalog {
                     4,
                     {}
                 )
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "playlists loading") { vm ->
+                LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
             }
         )
         add(ScreenCase("LicencesPage", "loading") { LicencesContent(null) {} })
