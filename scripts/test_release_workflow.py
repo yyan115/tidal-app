@@ -105,6 +105,18 @@ class ReleaseWorkflow(unittest.TestCase):
                 self.assertEqual(code, result.returncode, result.stdout + result.stderr)
                 self.assertEqual(shown, result.stdout.strip())
 
+    def test_a_release_with_a_weak_library_in_the_app_stops_and_a_dry_run_says_so(self):
+        step = self.step("nightly", "Ask OSV about the libraries")
+        for weak, dry_run, code, shown in ((False, "false", 0, "No library of the app stops a release."), (True, "false", 1, "::error::weak"), (True, "", 1, "::error::weak"),
+                                           (True, "true", 0, "::error::weak\n::warning title=Weak library in the app::A release would stop here.")):
+            with self.subTest(weak=weak, dry_run=dry_run), tempfile.TemporaryDirectory() as directory:
+                script = pathlib.Path(directory) / "scripts" / "known_weaknesses.py"
+                script.parent.mkdir()
+                script.write_text("import sys\n" + ("print('::error::weak')\nsys.exit(1)\n" if weak else ""))
+                result, _ = self.run_step(step, directory, {"DRY_RUN": dry_run})
+                self.assertEqual(code, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(shown, result.stdout.strip())
+
     def test_the_description_of_a_release_names_the_nightly_run_and_the_check_of_the_service(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         description = text[text.index("# Cutting a release"):text.index("# Testing a change")]
