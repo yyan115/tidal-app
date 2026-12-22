@@ -51,6 +51,9 @@ enum class SinkEvent(val label: String, val tabled: Boolean = true) {
     END("end"),
     RESET("reset"),
 
+    /** The player does its work and has no buffer to hand over. */
+    PASS("pass"),
+
     /** The check of the phone fails for another reason, so the phone is marked for 16 bits. */
     BLOCK("block"),
 
@@ -333,6 +336,7 @@ class SinkWorld(private val retain: Boolean = false, private val refuseReduced: 
     fun useful(event: SinkEvent): Boolean = when (event) {
         SinkEvent.DRAIN -> float.hasPendingData() || integer.hasPendingData()
         SinkEvent.BLOCK -> policy.floatAllowed
+        SinkEvent.PASS -> probe.held.isNotEmpty()
         else -> true
     }
 
@@ -427,6 +431,8 @@ class SinkWorld(private val retain: Boolean = false, private val refuseReduced: 
                 failed = false
                 accepted.clear()
             }
+
+            SinkEvent.PASS -> sink.deliverWaiting()
 
             SinkEvent.BLOCK -> policy.block("test")
 
