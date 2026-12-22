@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.ClientIdentity
+import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
@@ -193,6 +194,20 @@ class NextListenerTest {
         DownloadRequests.afterPlay(app, Track("230501", "Played", "Artist"))
         assertTrue("The account was asked for", left.get() <= 0)
         assertEquals(emptyList<Download>(), app.downloads.list.rows(0, 10))
+    }
+
+    // Fixes: Queue of the previous TIDAL account still there after a sign-out
+    @Test fun theNameOfTheListThatPlaysAndTheSavedQueueGoWithTheAccount() {
+        val song = Track("230201", "Streamed", "Artist")
+        val saved = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+        model.play(listOf(song), source = "Songs for Anna")
+        assertEquals("Songs for Anna", model.state.value.playback.source)
+        // The player is not there in this test, so nobody takes the song out of the saved queue.
+        saved.edit().putString("queue", JsonCodec.encodeTracks(listOf(song))).apply()
+        signOut()
+        assertEquals("", model.state.value.playback.source)
+        assertEquals("The saved name", null, saved.getString("source", null))
+        assertEquals("The saved queue", null, saved.getString("queue", null))
     }
 }
 

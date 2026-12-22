@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -22,10 +24,11 @@ import kotlinx.coroutines.withContext
  */
 fun interface AccountHolder {
     /**
-     * Forgets everything of the account and ends the work for it. The job is over once that work
-     * writes nothing any more, and null says that nothing ran.
+     * Forgets everything of the account and ends the work for it. The songs of TIDAL that are on
+     * the device, [onDevice], need no account. The job is over once the work writes nothing any
+     * more, and null says that nothing ran.
      */
-    @MainThread fun forgetAccount(): Job?
+    @MainThread fun forgetAccount(onDevice: Set<String>): Job?
 }
 
 /**
@@ -45,6 +48,11 @@ class AccountData(private val app: OpenTuneApp) {
 
     // A sign-out goes on when the screen that asked for it closes.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val signOuts = MutableStateFlow(0)
+
+    /** Changes after each sign-out, once everything is forgotten. */
+    val forgotten = signOuts.asStateFlow()
 
     fun add(holder: AccountHolder) {
         holders += holder
@@ -70,10 +78,14 @@ class AccountData(private val app: OpenTuneApp) {
             // its address and fails. Files that are complete stay.
             var running: String? = null
             stored("waiting downloads not removed") { running = app.downloads.stopAll() }
+            var onDevice = emptySet<String>()
+            stored("songs on the device not read") {
+                onDevice = app.library.localTracks().mapTo(HashSet(), Track::id)
+            }
             app.tidal.signOut()
             // The offline switch belongs to the account, so it cannot stay on without one.
             app.settings.update { it.copy(offline = false) }
-            holders.mapNotNull(AccountHolder::forgetAccount).joinAll()
+            holders.mapNotNull { it.forgetAccount(onDevice) }.joinAll()
             // Nothing writes for the account from here on, so what is removed stays removed.
             stored("downloads of the account not removed") {
                 running = app.downloads.stopAll() ?: running
@@ -81,16 +93,24 @@ class AccountData(private val app: OpenTuneApp) {
             }
             stored("parts of cancelled downloads not removed") { app.downloads.dropKept(running) }
             stored("songs of the account not kept") { app.library.forgetAccount(account, saved) }
+            stored("streamed audio not removed", Fault.FILE_DELETE_FAILED) {
+                app.sources.clearStreamingCache()
+            }
             app.getSharedPreferences(SEARCHES, Context.MODE_PRIVATE).edit().clear().apply()
+            signOuts.value++
         }
     }
 
     /** Changes what is stored on the device, off the main thread. A failure is written. */
-    private suspend fun stored(failure: String, change: () -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun stored(
+        failure: String,
+        fault: Fault = Fault.LIBRARY_WRITE_FAILED,
+        change: () -> Unit
+    ) = withContext(Dispatchers.IO) {
         try {
             change()
         } catch (error: Exception) {
-            app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, failure, error)
+            app.debugLog.fault(fault, failure, error)
         }
     }
 

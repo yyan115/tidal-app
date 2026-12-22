@@ -75,6 +75,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Searches of the previous TIDAL account shown to the next one
 - Failed downloads of the previous TIDAL account kept for the next
 - Library folder of the previous TIDAL account open for the next one
+- Queue of the previous TIDAL account still there after a sign-out
 
 ## [0.8.5] - 2026-12-20
 
