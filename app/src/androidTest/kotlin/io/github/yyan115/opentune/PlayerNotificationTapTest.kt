@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -74,15 +74,15 @@ class PlayerNotificationTapTest {
     private fun tapTheSession() = send(sessionActivity())
 
     private fun send(tap: android.app.PendingIntent) {
-        val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
-            android.app.ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(
-                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                ).toBundle()
-        } else {
-            null
-        }
-        tap.send(instrumentation.targetContext, 0, null, null, null, null, options)
+        tap.send(
+            instrumentation.targetContext,
+            0,
+            null,
+            null,
+            null,
+            null,
+            BackgroundStart.options()
+        )
     }
 
     private fun sessionActivity(): android.app.PendingIntent {

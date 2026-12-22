@@ -7,12 +7,15 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
+import io.github.yyan115.opentune.playback.BitPerfectUnavailableException
 import io.github.yyan115.opentune.playback.ConvertingOutput
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.playback.OpenedOutput
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -40,11 +43,12 @@ class BitPerfectOutputProviderTest {
 
     private inner class Port(
         private val formats: List<DacFormat>,
-        private val refuses: Boolean = false
+        private val refuses: Boolean = false,
+        private val plays: Boolean = true
     ) : MixerPort {
-        private var held: DacFormat? = null
+        var held: DacFormat? = null
         override fun connected() = listOf(dac)
-        override fun playing() = dac
+        override fun playing() = dac.takeIf { plays }
         override fun offered(dac: Dac) = formats
         override fun prefer(dac: Dac, format: DacFormat): Boolean {
             events += if (releasing()) "asked while an earlier output was releasing" else "asked"
@@ -183,6 +187,19 @@ class BitPerfectOutputProviderTest {
         assertEquals(C.ENCODING_PCM_24BIT, this.opened.single().encoding)
     }
 
+    @Test fun aSongOf32BitWholeNumbersNeedsAConnectionOf32Bits() {
+        val formats = listOf(16, 24, 32).map { DacFormat(48_000, it, stereo) }
+        val whole = config(C.ENCODING_PCM_32BIT)
+        val output = provider(Port(formats)).getAudioOutput(whole)
+        assertEquals(DacFormat(48_000, 32, stereo), opened.single().bitPerfect)
+        assertSame("The samples go out as they come", this.output, output)
+        assertThrows(AudioOutputProvider.InitializationException::class.java) {
+            provider(Port(formats.dropLast(1))).getAudioOutput(whole)
+        }
+        assertEquals(listOf("32-bit 48000: no format"), failures)
+        assertEquals("One output opened", 1, opens)
+    }
+
     @Test fun aSongThatAndroidOffersNoFormatForOpensNoOutputAndIsReported() {
         try {
             provider(
@@ -190,12 +207,64 @@ class BitPerfectOutputProviderTest {
             ).getAudioOutput(config(C.ENCODING_PCM_16BIT, 44_100))
             fail("The song opened an output through the mixer")
         } catch (expected: AudioOutputProvider.InitializationException) {
-            assertTrue(
-                expected.cause is io.github.yyan115.opentune.playback.BitPerfectUnavailableException
-            )
+            assertTrue(expected.cause is BitPerfectUnavailableException)
         }
         assertEquals(0, opens)
         assertTrue("Nothing was asked of Android: $events", events.isEmpty())
         assertEquals(listOf("16-bit 44100: no format"), failures)
+    }
+
+    // Fixes: Songs not sent through Bit-perfect USB output in rare cases
+    // Fixes the kind (table): Songs not sent through Bit-perfect USB output in rare cases
+    @Test fun aStreamThatNoConnectionTakesOpensNoOutputAndIsReported() {
+        // What a connection takes, with the bits of the song, and what it does not: whole numbers
+        // of another size and compressed songs. The device offers every depth, so only the kind of
+        // the stream decides.
+        val taken = mapOf(
+            C.ENCODING_PCM_16BIT to 16,
+            C.ENCODING_PCM_FLOAT to 24,
+            C.ENCODING_PCM_32BIT to 32
+        )
+        val others = mapOf(
+            C.ENCODING_PCM_8BIT to 8,
+            C.ENCODING_PCM_24BIT to 24,
+            C.ENCODING_MP3 to 16,
+            C.ENCODING_AAC_LC to 16,
+            C.ENCODING_AC3 to 16
+        )
+        val port = Port(listOf(16, 24, 32).map { DacFormat(48_000, it, stereo) })
+        val streams = (taken + others).keys.flatMap { encoding ->
+            listOf(false, true).flatMap { offload ->
+                listOf(false, true).map { tunneling ->
+                    config(encoding).buildUpon().setIsOffload(offload).setIsTunneling(tunneling)
+                        .build()
+                }
+            }
+        }.filter { it.encoding !in taken || it.isOffload || it.isTunneling }
+        assertEquals(29, streams.size)
+        for (stream in streams) {
+            val name = "encoding ${stream.encoding}, offload ${stream.isOffload}, " +
+                "tunneling ${stream.isTunneling}"
+            failures.clear()
+            val error =
+                assertThrows(name, AudioOutputProvider.InitializationException::class.java) {
+                    provider(port).getAudioOutput(stream)
+                }
+            assertTrue(name, error.cause is BitPerfectUnavailableException)
+            val bits = (taken + others)[stream.encoding]
+            assertEquals(name, listOf("$bits-bit 48000: no format"), failures)
+        }
+        assertTrue("Nothing opened and nothing was asked: $events", events.isEmpty())
+    }
+
+    @Test fun suchAStreamOpensAsThePlayerAsksWhileNoUsbDevicePlays() {
+        // The device is connected and keeps a format of an earlier song, and the speaker plays.
+        val port = Port(listOf(DacFormat(48_000, 16, stereo)), plays = false)
+        port.held = DacFormat(48_000, 16, stereo)
+        provider(port).getAudioOutput(config(C.ENCODING_MP3).buildUpon().setIsOffload(true).build())
+        assertEquals(C.ENCODING_MP3, opened.single().encoding)
+        assertEquals("It opened on no connection", null, opened.single().bitPerfect)
+        assertEquals("Android keeps the format of the earlier song", null, port.held)
+        assertTrue("Reported: $failures", failures.isEmpty())
     }
 }

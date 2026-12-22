@@ -21,7 +21,7 @@ import org.junit.Test
 private const val RATE = 96_000
 
 /**
- * A song of more than 16 bits that would reach the device with 16 is offered to the owner of the
+ * A song that would reach the device with fewer bits than it holds is offered to the owner of the
  * output before it starts, and a song that the owner turns down does not play. The owner turns it
  * down while a bit-perfect connection is asked for, which would carry the reduced song. The song
  * before it plays to its end first.
@@ -66,6 +66,9 @@ class OutputSinkRefusalTest {
 
         /** The bits and the sample rate of every song that the owner was asked about. */
         val asked = mutableListOf<Pair<Int, Int>>()
+
+        /** The encoding in which each of them would have reached the device. */
+        val sent = mutableListOf<Int>()
         val reason = IllegalStateException("turned down")
         private val policy = OutputPolicyState().apply { if (marked) block("test") }
         val sink = OutputSink(
@@ -74,6 +77,7 @@ class OutputSinkRefusalTest {
             policy,
             refuse = { bits, format ->
                 asked += bits to format.sampleRate
+                sent += format.pcmEncoding
                 reason.takeIf { turnsDown }
             }
         )
@@ -162,5 +166,43 @@ class OutputSinkRefusalTest {
             fixture.stream(24, C.ENCODING_PCM_24BIT)
         }
         assertEquals(0, fixture.configured)
+        assertEquals(listOf(C.ENCODING_PCM_16BIT), fixture.sent)
+    }
+
+    // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun aSongOfMoreThan24BitsThatComesAsFloatSamplesIsTurnedDown() {
+        // Float samples hold 24 bits. A decoder returns them for a FLAC file, and a WAV file can
+        // hold them.
+        for (decoded in listOf(true, false)) {
+            val fixture = Fixture(marked = false)
+            assertThrows(AudioSink.ConfigurationException::class.java) {
+                fixture.stream(32, C.ENCODING_PCM_FLOAT, floatAsked = decoded)
+            }
+            assertEquals(listOf(32 to RATE), fixture.asked)
+            assertEquals(listOf(C.ENCODING_PCM_FLOAT), fixture.sent)
+            assertEquals("No output got the song", 0, fixture.configured)
+        }
+    }
+
+    @Test fun aSongOf64BitsIsTurnedDownOnAnyPhone() {
+        val fixture = Fixture(marked = false)
+        assertThrows(AudioSink.ConfigurationException::class.java) {
+            fixture.stream(64, C.ENCODING_PCM_DOUBLE)
+        }
+        assertEquals(listOf(C.ENCODING_PCM_16BIT), fixture.sent)
+    }
+
+    @Test fun aSongOf32BitWholeNumbersKeepsThemUnlessThePhoneIsMarked() {
+        for (encoding in listOf(C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN)) {
+            val sound = Fixture(marked = false)
+            sound.stream(32, encoding)
+            assertEquals(emptyList<Pair<Int, Int>>(), sound.asked)
+            assertEquals(1, sound.float.configured)
+            val marked = Fixture(marked = true)
+            assertThrows(AudioSink.ConfigurationException::class.java) {
+                marked.stream(32, encoding)
+            }
+            assertEquals(listOf(C.ENCODING_PCM_16BIT), marked.sent)
+        }
     }
 }

@@ -98,6 +98,7 @@ for ((shard = first; shard <= last; shard++)); do
       exit 1
     fi
     [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results
+    [ -f scripts/device_crashes.py ] && timeout 30 adb logcat -b crash -d -v threadtime 2> /dev/null | python3 scripts/device_crashes.py
   fi
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"

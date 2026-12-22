@@ -250,8 +250,9 @@ class BuildOnce(unittest.TestCase):
 
     def test_the_check_takes_the_cache_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]
-        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer.
-        self.assertNotIn("needs", device)
+        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer. The one job that it needs is skipped
+        # at once in a pull request.
+        self.assertEqual("device-decision", device["needs"])
         start = next(step for step in device["steps"] if step.get("name") == "Start the build of the app and the test app")
         self.assertEqual("python3 scripts/build_cache_handoff.py", start["env"]["BUILD_FIRST"])
         self.assertIn("scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest", start["run"])

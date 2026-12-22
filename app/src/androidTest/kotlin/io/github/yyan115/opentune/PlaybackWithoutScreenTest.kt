@@ -1,9 +1,10 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
-import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
-import android.view.KeyEvent
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -15,6 +16,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.playback.NowPlayingWidget
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -31,10 +33,10 @@ import org.junit.runner.RunWith
  * widget. The player brings back the queue of the last session when it is asked to play with an
  * empty queue, and it goes on with similar music when its queue ends. No activity of the app runs.
  *
- * Android 15 can refuse the audio focus to an app with no screen and no foreground service, and a
- * song that starts then pauses at once. So the tests that bring the queue back check the queue and
- * the state of the player, and a song that must play is started by the stand-in of a car, which
- * presses play through the transport controls of Android, as a watch does.
+ * Android 15 and later refuse the audio focus to an app with no screen and no foreground service,
+ * and a song that starts then pauses at once. So each test sends one press and no more, and the
+ * song has to play and to be heard after it. The script check_first_press.sh sends the same
+ * presses from outside the app, with the process of the app ended before each of them.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -147,38 +149,84 @@ class PlaybackWithoutScreenTest {
         }
     }
 
+    /**
+     * The one press that a test sent was enough: the song plays, it goes on, and Android plays the
+     * sound. A song that Android refused the audio focus pauses before it moves.
+     */
+    private fun assertPlaysAfterOnePress() {
+        await("the song plays after one press") { onMain { player.isPlaying } }
+        val from = onMain { player.currentPosition }
+        await("the song goes on") {
+            onMain { player.isPlaying && player.currentPosition >= from + 1_000 }
+        }
+        assertTrue(
+            "Android plays the sound",
+            context.getSystemService(AudioManager::class.java).isMusicActive
+        )
+    }
+
+    // Fixes: Play on a headset or the widget doing nothing or needing two presses
     @Test fun aPlayRequestOnAnEmptyPlayerPlaysTheSavedQueue() {
         val list = songs().also(::saveLastSession)
         instrumentation.runOnMainSync { player.play() }
         assertLastSessionResumed(list)
+        assertPlaysAfterOnePress()
     }
 
     // Fixes: Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
+    // Fixes: Play on a headset or the widget doing nothing or needing two presses
     @Test fun aCarThatPressesPlayOnAnEmptyPlayerPlaysTheSavedQueue() {
         val list = songs().also(::saveLastSession)
         car.connect()
         assertEquals("asked", car.send("car-play"))
         assertLastSessionResumed(list)
-        // Android 15 can refuse the audio focus to the first press, which comes before the service
-        // runs in the foreground. The next press, with the queue back, plays.
-        await("the saved queue plays") {
-            car.send("car-play")
-            onMain { player.isPlaying }
-        }
+        assertPlaysAfterOnePress()
     }
 
+    /** Presses the button that Android builds on the home screen from the views of the widget. */
+    private fun pressPlayOnTheWidget() = instrumentation.runOnMainSync {
+        NowPlayingWidget.views(context).apply(context, FrameLayout(context))
+            .findViewById<ImageButton>(R.id.widget_play).performClick()
+    }
+
+    // Fixes: Play on a headset or the widget doing nothing or needing two presses
     @Test fun theWidgetButtonOnAnEmptyPlayerPlaysTheSavedQueue() {
         val list = songs().also(::saveLastSession)
-        // The same intent as the play button of the widget.
-        context.startService(
-            Intent(Intent.ACTION_MEDIA_BUTTON).setClass(context, PlaybackService::class.java)
-                .putExtra(
-                    Intent.EXTRA_KEY_EVENT,
-                    KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-                )
-        )
+        pressPlayOnTheWidget()
         assertLastSessionResumed(list)
+        assertPlaysAfterOnePress()
     }
+
+    // Fixes: Play on a headset or the widget doing nothing or needing two presses
+    @Test fun aHeadsetButtonOnAnEmptyPlayerPlaysTheSavedQueue() {
+        // Android sends the button to the app that was heard last, so this app plays a song first.
+        // The queue is emptied while the song plays, and the player then still wants to play.
+        playToTheEnd(downloaded())
+        instrumentation.runOnMainSync {
+            player.stop()
+            player.clearMediaItems()
+        }
+        await("the player is empty") { ids().isEmpty() }
+        await("the empty queue is saved") { savedQueue() == "[]" }
+        val list = songs().also(::saveLastSession)
+        car.shell("input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
+        assertLastSessionResumed(list)
+        assertPlaysAfterOnePress()
+    }
+
+    // Fixes: Play on a headset or the widget doing nothing or needing two presses
+    @Test fun theWidgetButtonAfterTheEndOfTheQueuePlaysTheSongAgain() {
+        app.settings.update { it.copy(autoplay = false) }
+        playToTheEnd(downloaded())
+        // The player still wants to play at the end of its queue, and the widget shows play.
+        await("the queue ends") { onMain { player.playbackState == Player.STATE_ENDED } }
+        pressPlayOnTheWidget()
+        assertPlaysAfterOnePress()
+    }
+
+    private fun savedQueue() = context
+        .getSharedPreferences("playback", android.content.Context.MODE_PRIVATE)
+        .getString("queue", null)
 
     /** A song of TIDAL that was downloaded, so that it plays to its end from the device. */
     private fun downloaded() = song("2200403", "Autoplay Walk", "usb-dac-16-44.flac")

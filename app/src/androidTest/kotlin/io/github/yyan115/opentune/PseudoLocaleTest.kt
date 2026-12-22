@@ -18,7 +18,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -379,7 +379,7 @@ class PseudoLocaleTest {
 
     /** The player scrolls on a small screen, so a button can sit below the visible part. */
     private fun SemanticsNodeInteraction.scrollAndClick() {
-        runCatching { performScrollTo() }
+        val _ = runCatching { performScrollTo() }
         performClick()
     }
 
@@ -404,7 +404,7 @@ class PseudoLocaleTest {
             Thread.sleep(200)
         }
         val screen = runCatching { visibleTexts() }.getOrNull()
-        runCatching { screenshot("pseudo-timeout") }
+        val _ = runCatching { screenshot("pseudo-timeout") }
         throw AssertionError(
             "Timed out waiting for $what. Windows: ${runCatching {
                 windows()

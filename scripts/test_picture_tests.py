@@ -1,12 +1,12 @@
 import json
 import pathlib
-import re
 import unittest
 
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "check.yml"
+NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
 
 
 def job() -> dict:
@@ -30,6 +30,8 @@ class PictureTests(unittest.TestCase):
         self.assertIn('it.substringAfterLast(\':\') == "pictureTests"', build)
         self.assertIn("test.filter.excludeTestsMatching(picturePattern)", build)
         self.assertIn("test.filter.includeTestsMatching(", build)
+        # The coverage is measured in every run of the unit tests that draws no picture.
+        self.assertIn("disabledForAll = drawsPictures", build)
         self.assertNotIn("pictureTests", str(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["unit-tests"]["steps"]))
 
     def test_the_job_has_the_caches_and_the_pinned_actions_of_the_other_jobs(self):
@@ -42,16 +44,52 @@ class PictureTests(unittest.TestCase):
                 self.assertRegex(action, r"@[0-9a-f]{40}$", f"{action} is not pinned to a commit")
         self.assertIn("timeout-minutes", job())
 
-    def test_the_pictures_are_uploaded_and_the_base_is_compared_without_failing_the_job(self):
+    def test_the_pictures_are_uploaded_and_compared_with_those_of_the_base(self):
         text = steps_text()
         self.assertIn("actions/upload-artifact@", text)
-        self.assertIn("app/build/picture-tests/pictures/", text)
+        self.assertIn("app/build/picture-tests/", text)
         self.assertIn("scripts/base_pictures.sh", text)
-        self.assertIn("scripts/compare_pictures.py", text)
+        self.assertIn("scripts/changed_pictures.sh", text)
         self.assertIn("GITHUB_STEP_SUMMARY", text)
-        compare = next(step for step in job()["steps"] if "compare_pictures.py" in step.get("run", ""))
-        self.assertNotIn("continue-on-error", compare)
-        self.assertNotIn("exit 1", compare["run"])
+
+    def test_a_picture_that_is_not_the_same_twice_fails_the_job(self):
+        step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("||", step["run"])
+        # The output goes through a pipe. Only the shell that is named bash fails when the first command of a pipe fails.
+        self.assertEqual("bash", step["shell"])
+
+    def test_the_pictures_of_the_head_are_held_to_the_rules(self):
+        # The runs whose pictures are only compared leave the rules out. The first run of the head is the one that is held to them.
+        drawing = [step["run"] for step in job()["steps"] if ":app:pictureTests" in step.get("run", "")]
+        self.assertEqual(1, len(drawing))
+        self.assertNotIn("picturesRules", drawing[0])
+        self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "base_pictures.sh").read_text(encoding="utf-8"))
+        self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8"))
+
+    def test_a_change_of_a_picture_that_the_pull_request_does_not_name_fails_the_job(self):
+        step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
+        self.assertEqual("${{ github.head_ref }}", step["env"]["BRANCH"])
+        script = (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8")
+        self.assertIn('--named .github/picture-changes.json --branch "${BRANCH:?}"', script)
+        for entry in json.loads((ROOT / ".github" / "picture-changes.json").read_text(encoding="utf-8"))["changes"]:
+            self.assertEqual({"branch", "screens", "reason"}, set(entry))
+
+    def test_the_nightly_run_draws_every_size_several_times_and_compares_the_drawings(self):
+        nightly = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))["jobs"]["steady-pictures"]
+        self.assertEqual(job()["strategy"]["matrix"], nightly["strategy"]["matrix"])
+        drawings = [step for step in nightly["steps"] if ":app:pictureTests" in step.get("run", "")]
+        self.assertEqual(3, len(drawings))
+        self.assertIn("-PpicturesOrder=", drawings[1]["run"])
+        # The clock goes forward and comes back in the same step, whatever the drawing gives.
+        self.assertIn("date --set '+100 days'", drawings[2]["run"])
+        self.assertIn("trap \"sudo date --set '-100 days'\" EXIT", drawings[2]["run"])
+        compare = next(step for step in nightly["steps"] if "compare_pictures.py" in step.get("run", ""))
+        self.assertIn("--same-code", compare["run"])
+        self.assertEqual("bash", compare["shell"])
+        for folder in ("other-order", "other-day"):
+            self.assertIn(folder, compare["run"])
+            self.assertIn(f"-PpicturesFolder={folder}", str(drawings))
 
     def test_the_job_has_a_time_budget_and_the_budget_job_waits_for_it(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
@@ -79,7 +117,7 @@ class PictureTests(unittest.TestCase):
         found = [str(path.relative_to(ROOT)) for folder in ("app/src/test", "app/src/sharedTest") for path in (ROOT / folder).rglob("*.png")]
         self.assertEqual([], found)
         build = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
-        self.assertRegex(build, re.escape('layout.buildDirectory.dir("picture-tests/pictures")'))
+        self.assertRegex(build, r'layout\.buildDirectory\.dir\(\s*"picture-tests/"')
 
 
 if __name__ == "__main__":

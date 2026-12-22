@@ -62,6 +62,44 @@ fun ListenScreen(
     onMenu: (Track) -> Unit,
     onPlayer: () -> Unit
 ) {
+    val pages: PagesViewModel = viewModel()
+    val entries by pages.state.collectAsStateWithLifecycle()
+    val online = state.signedIn && !state.settings.offline
+    LaunchedEffect(online) {
+        if (online) {
+            pages.load(PageRoute.ForYou)
+            pages.load(PageRoute.Home)
+        }
+    }
+    ListenContent(
+        state,
+        vm,
+        pages,
+        entries,
+        onImport,
+        onLogin,
+        onLibrary,
+        onDevice,
+        onMenu,
+        onPlayer
+    )
+}
+
+/** Home with the two pages of TIDAL as [entries] holds them: while they load, loaded or failed. */
+@UnstableApi
+@Composable
+fun ListenContent(
+    state: AppState,
+    vm: MainViewModel,
+    pages: PagesViewModel,
+    entries: Map<String, PageUi>,
+    onImport: () -> Unit,
+    onLogin: () -> Unit,
+    onLibrary: (Int) -> Unit,
+    onDevice: () -> Unit,
+    onMenu: (Track) -> Unit,
+    onPlayer: () -> Unit
+) {
     fun available(track: Track) = track.onDevice || state.local.any { it.id == track.id }
     val recent = if (state.settings.offline) state.recent.filter(::available) else state.recent
     val current = state.playingTrack?.takeIf { !state.settings.offline || available(it) }
@@ -76,18 +114,10 @@ fun ListenScreen(
         if (hero != null && current?.id != hero.id) vm.play(heroTracks, heroIndex)
         onPlayer()
     }
-    val pages: PagesViewModel = viewModel()
-    val entries by pages.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = PageContext(state, vm, pages, scope, onMenu, stringResource(R.string.nav_home))
     val mixesTitle = stringResource(R.string.home_mixes)
     val online = state.signedIn && !state.settings.offline
-    LaunchedEffect(online) {
-        if (online) {
-            pages.load(PageRoute.ForYou)
-            pages.load(PageRoute.Home)
-        }
-    }
     val forYou = entries[PageRoute.ForYou.key]?.takeIf { online }
     val home = entries[PageRoute.Home.key]?.takeIf { online }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -305,19 +335,16 @@ fun ListenScreen(
                 }
             }
             if (online && forYou?.page == null && home?.page == null) {
-                item(key = "pages-state") {
-                    val error = forYou?.error ?: home?.error
-                    if (error != null) {
+                val error = forYou?.error ?: home?.error
+                if (error != null) {
+                    item(key = "pages-state") {
                         ErrorCard(error) {
                             pages.load(PageRoute.ForYou, true)
                             pages.load(PageRoute.Home, true)
                         }
-                    } else {
-                        Box(
-                            Modifier.fillMaxWidth().padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) { Spinner(Modifier.size(24.dp), strokeWidth = 1.5.dp) }
                     }
+                } else {
+                    loadingItem()
                 }
             }
         }

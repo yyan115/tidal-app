@@ -3,7 +3,7 @@ package io.github.yyan115.opentune
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,22 +22,37 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
-class ScreenMatrixTest(private val screen: String) {
+class ScreenMatrixTest(private val part: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
     companion object {
         /**
-         * One test for each screen of the registry, so that the report names the screen that breaks
-         * a rule.
+         * The most states of a screen that one test shows. The time of a test grows with its
+         * states, so a screen with more of them has a second test, and a third.
          */
+        private const val STATES = 6
+
+        /**
+         * The states of each test by its name, which is the one of the screen, so that the report
+         * names the screen that breaks a rule. A further test of a screen adds its number.
+         */
+        private val parts: Map<String, List<ScreenCase>> by lazy {
+            val cases = ScreenCatalog.cases() + ScreenCatalog.deviceCases()
+            ScreenRegistry.rendered.sorted().flatMap { screen ->
+                cases.filter { it.screen == screen }.chunked(STATES).mapIndexed { index, states ->
+                    (if (index == 0) screen else "$screen, part ${index + 1}") to states
+                }
+            }.toMap()
+        }
+
         @JvmStatic
         @org.junit.runners.Parameterized.Parameters(name = "{0}")
-        fun screens(): List<String> = ScreenRegistry.rendered.sorted().filter { name ->
+        fun screens(): List<String> = parts.keys.filter { name ->
             InstrumentationRegistry.getArguments().getString(
                 "matrixScreens"
-            )?.split(",")?.contains(name)
+            )?.split(",")?.contains(name.substringBefore(','))
                 ?: true
         }
         private val rows: List<Row> by lazy { ScreenMatrix.rows(argument("matrixStrength", 2)) }
@@ -67,9 +82,7 @@ class ScreenMatrixTest(private val screen: String) {
                 key(now.tick) { ScreenMatrix.Frame(now.case, now.row, model) }
             }
         }
-        for ((caseIndex, case) in ScreenCatalog.cases().filter {
-            it.screen == screen
-        }.withIndex()) {
+        for ((caseIndex, case) in parts.getValue(part).withIndex()) {
             for ((rowIndex, row) in rows.withIndex()) {
                 if ((rowIndex + caseIndex) % stride != offset) continue
                 val where = ScreenMatrix.where(case, row)
@@ -77,7 +90,8 @@ class ScreenMatrixTest(private val screen: String) {
                 shown.value = Shown(case, row, renders)
                 compose.waitForIdle()
                 try {
-                    val layout = LayoutRules.problems(compose, case.screen)
+                    val layout = LayoutRules.problems(compose, case.screen) +
+                        NothingThere.problems(compose, case)
                     val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
                     val contrast = if (rowIndex % 6 == 0) {
                         Readability.problems(compose, keepProblems = name.takeIf { saved < 12 })

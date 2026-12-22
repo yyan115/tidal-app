@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,6 +21,7 @@ import io.github.yyan115.opentune.ui.CreditsSheet
 import io.github.yyan115.opentune.ui.CreditsUi
 import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.SearchScreen
@@ -93,6 +94,24 @@ class ScreenTransitionTest {
             listOf("Shuffle play", "Download all tracks")
         ) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },
         Sequence(
+            "LibraryScreen loading to failed and loading again",
+            listOf(
+                "loading" to AppState(signedIn = true, syncing = true),
+                "failed" to
+                    AppState(
+                        signedIn = true,
+                        library = LibraryState(read = true, error = Fixtures.failure)
+                    ),
+                "loading again" to
+                    AppState(
+                        signedIn = true,
+                        syncing = true,
+                        library = LibraryState(read = true)
+                    )
+            ),
+            listOf("Shuffle play", "Download all tracks")
+        ) { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) },
+        Sequence(
             "SearchScreen searching to results",
             listOf(
                 "searching" to AppState(signedIn = true, searchQuery = "number", searching = true),
@@ -109,7 +128,12 @@ class ScreenTransitionTest {
             "SearchScreen searching to no result",
             listOf(
                 "searching" to AppState(signedIn = true, searchQuery = "zzzz", searching = true),
-                "no result" to AppState(signedIn = true, searchQuery = "zzzz")
+                "no result" to
+                    AppState(
+                        signedIn = true,
+                        searchQuery = "zzzz",
+                        search = SearchResult(query = "zzzz")
+                    )
             ),
             listOf("text field")
         ) { vm, s -> SearchScreen(s, vm, {}, {}) },
@@ -235,9 +259,10 @@ class ScreenTransitionTest {
             }
             if (zoneBottom != null) {
                 // A title that counts something, such as "30 tracks", changes its number when the
-                // data arrives and stays where it is. That is no flash, so two names that differ
-                // only in their digits are the same title, and the title must not move.
-                fun plain(name: String) = name.replace(Regex("""\d+"""), "#")
+                // data arrives and stays where it is. Before that it has no number, as in "Tracks".
+                // That is no flash, so two names that differ only in their number are the same
+                // title, and the title must not move.
+                fun plain(name: String) = name.replace(Regex("""\d+ ?"""), "").lowercase()
                 val beforePlain = before.entries.associate { plain(it.key) to it.value }
                 val afterPlain = after.entries.associate {
                     plain(it.key) to

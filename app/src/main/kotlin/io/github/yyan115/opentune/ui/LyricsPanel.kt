@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -59,10 +58,7 @@ fun LyricsPanel(state: AppState, vm: MainViewModel, modifier: Modifier = Modifie
         val lyrics = state.lyrics
         when {
             state.lyricsStatus == LyricsStatus.Loading ||
-                state.lyricsStatus == LyricsStatus.Idle -> Spinner(
-                Modifier.size(28.dp),
-                strokeWidth = 1.5.dp
-            )
+                state.lyricsStatus == LyricsStatus.Idle -> LoadingArea()
 
             state.lyricsStatus == LyricsStatus.Ready && lyrics != null -> if (lyrics.synced) {
                 SyncedLyrics(lyrics, vm::seek)

@@ -154,14 +154,17 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     val songs = (local + if (state.settings.offline) emptyList() else result.tracks).distinctBy(
         Track::id
     )
+    // A result belongs to the text that TIDAL was asked for. The request goes out when the listener
+    // stops typing for a moment, and the page waits for its answer from the first letter on.
+    val waiting = online && query.isNotBlank() &&
+        (state.searching || (state.searchError == null && result.query != query))
     val open: (Release) -> Unit = { release ->
         vm.rememberSearch(query)
         keyboard?.hide()
         vm.open(release)
     }
-    val area = remember { EmptyArea() }
     LazyColumn(
-        Modifier.fillMaxSize().then(area.page()),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item { Spacer(Modifier.height(12.dp)) }
@@ -219,7 +222,6 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         } else {
             item {
                 LazyRow(
-                    modifier = area.above(),
                     state = filters,
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -308,7 +310,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                         }
                     }
                     if (songs.isEmpty() && result.albums.isEmpty() && result.artists.isEmpty() &&
-                        result.playlists.isEmpty() && result.videos.isEmpty() && !state.searching &&
+                        result.playlists.isEmpty() && result.videos.isEmpty() && !waiting &&
                         state.searchError == null
                     ) {
                         item {
@@ -340,7 +342,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                             onMenu = { onMenu(track) }
                         )
                     }
-                    if (songs.isEmpty() && !state.searching && state.searchError == null) {
+                    if (songs.isEmpty() && !waiting && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -375,7 +377,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     items(releases, key = {
                         "${it.type}:${it.id}"
                     }) { release -> ReleaseRow(release) { open(release) } }
-                    if (releases.isEmpty() && !state.searching && state.searchError == null) {
+                    if (releases.isEmpty() && !waiting && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,
@@ -398,7 +400,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
             }
             // The rows that are there keep the page. The spinner shows only when there is nothing
             // yet to show, in the empty area below the tabs.
-            if (state.searching && !result.shows(filter, songs)) loadingItem(area)
+            if (waiting && !result.shows(filter, songs)) loadingItem()
         }
     }
 }
@@ -516,14 +518,47 @@ fun LibraryScreen(
     filter: Int,
     onFilter: (Int) -> Unit
 ) {
+    val pages: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val entries by pages.state.collectAsStateWithLifecycle()
+    LaunchedEffect(filter, state.signedIn, state.settings.offline) {
+        if (filter == 4 && state.signedIn && !state.settings.offline) {
+            pages.load(PageRoute.Mixes)
+        }
+    }
+    LibraryContent(
+        state,
+        vm,
+        pages,
+        entries[PageRoute.Mixes.key],
+        onLogin,
+        onNewPlaylist,
+        onMenu,
+        filter,
+        onFilter
+    )
+}
+
+/** The library with the page of the mixes as [mixes] holds it: while it loads, loaded or failed. */
+@UnstableApi
+@Composable
+fun LibraryContent(
+    state: AppState,
+    vm: MainViewModel,
+    pages: PagesViewModel,
+    mixes: PageUi?,
+    onLogin: () -> Unit,
+    onNewPlaylist: () -> Unit,
+    onMenu: (Track) -> Unit,
+    filter: Int,
+    onFilter: (Int) -> Unit,
+    initialFolder: Release? = null
+) {
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
     val filters = rememberLazyListState()
     LaunchedEffect(filter) { filters.animateScrollToItem(filter) }
     var sort by rememberSaveable { mutableStateOf(LibrarySort.Recent) }
     var text by rememberSaveable { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
-    val pages: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    val entries by pages.state.collectAsStateWithLifecycle()
     val libraryTabs = listOf(
         R.string.label_tracks,
         R.string.label_albums,
@@ -533,27 +568,20 @@ fun LibraryScreen(
     ).map { stringResource(it) }
     // The player names the list that plays. The tab is named like the tabs beside it.
     val savedTracks = stringResource(R.string.library_saved_tracks)
-    val mixes = remember { PageRoute.path("pages/my_collection_my_mixes") }
     val scope = rememberCoroutineScope()
     val context = PageContext(state, vm, pages, scope, onMenu, libraryTabs[4])
-    LaunchedEffect(filter, state.signedIn, state.settings.offline) {
-        if (filter == 4 && state.signedIn && !state.settings.offline) {
-            pages.load(mixes)
-        }
-    }
     val online = state.signedIn && !state.settings.offline
     var folderStack by rememberSaveable(stateSaver = FolderStackSaver) {
-        mutableStateOf(emptyList<Pair<String, String>>())
+        mutableStateOf(listOfNotNull(initialFolder?.let { it.id to it.title }))
     }
     val openFolder = folderStack.lastOrNull()
+    val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
     var newFolder by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Release?>(null) }
     var deleting by remember { mutableStateOf<Release?>(null) }
     var moving by remember { mutableStateOf<Release?>(null) }
-    LaunchedEffect(filter, openFolder?.first, state.signedIn) {
-        if (filter == 3 && state.signedIn) {
-            vm.loadFolder(openFolder?.first ?: TidalClient.ROOT_FOLDER)
-        }
+    LaunchedEffect(filter, folderId, state.signedIn, state.settings.offline) {
+        if (filter == 3 && state.signedIn) vm.loadFolder(folderId)
     }
     androidx.activity.compose.BackHandler(enabled = filter == 3 && openFolder != null) {
         folderStack = folderStack.dropLast(1)
@@ -629,7 +657,7 @@ fun LibraryScreen(
     val refresh = {
         if (online) {
             vm.sync()
-            if (filter == 4) pages.load(mixes, force = true)
+            if (filter == 4) pages.load(PageRoute.Mixes, force = true)
         }
     }
     val refreshLabel = stringResource(R.string.library_refresh)
@@ -670,8 +698,11 @@ fun LibraryScreen(
 
         else -> null
     }
+    // The indicator of the refresh is for a list that loads again. A tab that waits for its list
+    // shows the loading sign in its empty area.
+    val status = state.statusOf(filter, mixes, folderId)
     PullToRefreshBox(
-        isRefreshing = state.syncing,
+        isRefreshing = state.syncing && status != ListStatus.Loading,
         onRefresh = refresh,
         modifier = Modifier.fillMaxSize().semantics {
             customActions = listOf(
@@ -701,7 +732,7 @@ fun LibraryScreen(
                     }
                 }
             }
-            state.error?.let { item { ErrorCard(it, vm::sync) } }
+            state.failureAboveRows(filter, status)?.let { item { ErrorCard(it, vm::sync) } }
             if (filter in 0..2) {
                 item(key = "tools") {
                     // The sort button stands in the column of the settings button above it and of
@@ -763,7 +794,8 @@ fun LibraryScreen(
                     // Download fetches the songs of the list that are not on the device, so a
                     // search narrows it. A download of more than ten songs asks first.
                     item(key = "saved-actions") {
-                        TrackListTitle(tracks.size, onShuffle = {
+                        val count = tracks.size.takeIf { status == ListStatus.Known }
+                        TrackListTitle(count, onShuffle = {
                             vm.playTracks(tracks, shuffle = true, source = savedTracks)
                         }) {
                             if (state.signedIn && !state.settings.offline) {
@@ -787,8 +819,8 @@ fun LibraryScreen(
                             { onMenu(track) }
                         )
                     }
-                    if (tracks.isEmpty() && !state.syncing) {
-                        item {
+                    if (tracks.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.FavoriteBorder,
                                 if (text.isBlank()) {
@@ -814,8 +846,8 @@ fun LibraryScreen(
 
                 1 -> {
                     releaseGrid(albums, columns, vm::open)
-                    if (albums.isEmpty() && !state.syncing) {
-                        item {
+                    if (albums.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.Album,
                                 if (text.isBlank()) {
@@ -844,8 +876,8 @@ fun LibraryScreen(
                         matches(it.title)
                     }.sortedBy { it.title.lowercase() }
                     items(artists, key = { "artist:${it.id}" }) { ReleaseRow(it) { vm.open(it) } }
-                    if (artists.isEmpty() && !state.syncing) {
-                        item {
+                    if (artists.isEmpty()) {
+                        insteadOfRows(status, vm::sync) {
                             EmptyState(
                                 OpenTuneIcons.Person,
                                 if (text.isBlank()) {
@@ -870,7 +902,6 @@ fun LibraryScreen(
                 }
 
                 3 -> {
-                    val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
                     val listing = state.folders[folderId]
                         ?: if (openFolder == null) state.playlists else emptyList()
                     // Playlists made on the device sit among the playlists of the account, in one
@@ -946,7 +977,9 @@ fun LibraryScreen(
                         }
                     }
                     if (listed.isEmpty()) {
-                        item(key = "playlists-empty") {
+                        insteadOfRows(status, {
+                            if (openFolder == null) vm.sync() else vm.loadFolder(folderId)
+                        }) {
                             if (openFolder != null) {
                                 Text(
                                     stringResource(R.string.folder_empty),
@@ -968,38 +1001,35 @@ fun LibraryScreen(
                 }
 
                 4 -> {
-                    val entry = entries[mixes.key]
-                    val page = entry?.page
+                    val page = mixes?.page
                     if (page != null) {
-                        pageContent(page, entry, mixes.key, context, viewAll = true)
-                    } else {
+                        pageContent(page, mixes, PageRoute.Mixes.key, context, viewAll = true)
+                    }
+                    if (page == null && !state.signedIn) {
                         item(key = "mixes-state") {
-                            when {
-                                !state.signedIn -> EmptyState(
-                                    OpenTuneIcons.Waves,
-                                    stringResource(R.string.mixes_none),
-                                    stringResource(R.string.mixes_connect),
-                                    stringResource(R.string.action_connect_tidal),
-                                    onLogin
-                                )
-
-                                state.settings.offline -> EmptyState(
-                                    OpenTuneIcons.CloudOff,
-                                    stringResource(R.string.mixes_offline),
-                                    stringResource(R.string.mixes_offline_text)
-                                )
-
-                                entry?.error != null -> ErrorCard(entry.error) {
-                                    pages.load(mixes, force = true)
-                                }
-
-                                else -> Box(
-                                    Modifier.fillMaxWidth().padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Spinner(Modifier.size(24.dp), strokeWidth = 1.5.dp)
-                                }
-                            }
+                            EmptyState(
+                                OpenTuneIcons.Waves,
+                                stringResource(R.string.mixes_none),
+                                stringResource(R.string.mixes_connect),
+                                stringResource(R.string.action_connect_tidal),
+                                onLogin
+                            )
+                        }
+                    } else if (status == ListStatus.Offline) {
+                        item(key = "mixes-state") {
+                            EmptyState(
+                                OpenTuneIcons.CloudOff,
+                                stringResource(R.string.mixes_offline),
+                                stringResource(R.string.mixes_offline_text)
+                            )
+                        }
+                    } else if (page?.modules.isNullOrEmpty()) {
+                        insteadOfRows(status, { pages.load(PageRoute.Mixes, force = true) }) {
+                            EmptyState(
+                                OpenTuneIcons.Waves,
+                                stringResource(R.string.mixes_none),
+                                stringResource(R.string.page_empty_text)
+                            )
                         }
                     }
                 }
@@ -1022,7 +1052,6 @@ fun DetailScreen(
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
     val list = rememberLazyListState()
-    val area = remember { EmptyArea() }
     // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the
     // place of a song in it.
     Box(Modifier.fillMaxSize()) {
@@ -1033,7 +1062,7 @@ fun DetailScreen(
             }?.substringBefore(':')?.toIntOrNull()?.let { "${it + 1}" }
         }
         LazyColumn(
-            Modifier.fillMaxSize().testTag("detail-list").then(area.page()),
+            Modifier.fillMaxSize().testTag("detail-list"),
             state = list,
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
@@ -1044,7 +1073,7 @@ fun DetailScreen(
                 Column(
                     Modifier.fillMaxWidth().wrapContentWidth().widthIn(
                         max = MAX_CONTENT_WIDTH
-                    ).fillMaxWidth().then(area.above()).padding(
+                    ).fillMaxWidth().padding(
                         horizontal = 24.dp,
                         vertical = 12.dp
                     ).testTag("detail-header"),
@@ -1134,7 +1163,7 @@ fun DetailScreen(
                     }
                 }
             }
-            if (state.detailLoading) loadingItem(area)
+            if (state.detailLoading) loadingItem()
             state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
             // Every row has its place in the list. The songs of a playlist or a mix come from many
             // albums, so each shows its cover as well.
@@ -1160,10 +1189,6 @@ fun DetailScreen(
                     )
                 }
             }
-            if (state.detailAlbums.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.label_albums)) }
-            }
-            items(state.detailAlbums, key = Release::id) { ReleaseRow(it) { vm.open(it) } }
         }
     }
 }

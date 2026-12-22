@@ -232,7 +232,13 @@ fun AddToPlaylistSheet(
                 }
             }
             if (playlists.isEmpty()) {
-                item {
+                // A file joins only playlists of the device, which come with its library.
+                val status = when {
+                    !track.isFile -> state.statusOfPlaylists()
+                    state.library.read -> ListStatus.Known
+                    else -> ListStatus.Loading
+                }
+                insteadOfRows(status, vm::sync) {
                     Text(
                         stringResource(R.string.playlist_none),
                         Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
@@ -257,12 +263,14 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
     var text by remember { mutableStateOf("") }
     val online = state.signedIn && !state.settings.offline
     val inPlaylist = state.detailTracks.map(Track::id).toSet()
-    val remote by produceState(emptyList<Track>(), text, online) {
-        value = emptyList()
+    // The songs that TIDAL found last, with the text that they were found for.
+    val answer by produceState<Pair<String, List<Track>>?>(null, text, online) {
         if (text.isBlank() || !online) return@produceState
         delay(350)
-        value = vm.searchTracks(text)
+        value = text to vm.searchTracks(text)
     }
+    val remote = answer?.takeIf { online && it.first == text }?.second
+    val searching = online && text.isNotBlank() && remote == null
     val local = remember(state.local, text) {
         if (text.isBlank()) {
             emptyList()
@@ -274,7 +282,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
         }
     }
     val results = (
-        if (text.isBlank()) state.favorites + state.local else local + remote
+        if (text.isBlank()) state.favorites + state.local else local + remote.orEmpty()
         ).distinctBy(Track::id).filter { playlist.isDevicePlaylist || !it.isFile }
     AppSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -355,7 +363,9 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                         }
                     }
                 }
-                if (results.isEmpty()) {
+                if (results.isEmpty() && searching) {
+                    loadingItem()
+                } else if (results.isEmpty()) {
                     item {
                         Text(
                             stringResource(

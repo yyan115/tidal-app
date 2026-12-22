@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -33,11 +34,17 @@ class SplitDeviceTests(unittest.TestCase):
         _, totals = split_device_tests.split(tests, 4)
         self.assertLessEqual(max(totals) - sum(totals) / 4, max(tests.values()))
 
-    def test_the_other_work_of_the_first_part_counts(self):
+    def test_the_other_work_of_a_part_counts(self):
         tests = {f"a.C#t{n}": 1.0 for n in range(100)}
-        chosen, totals = split_device_tests.split(tests, 4, 20.0)
-        self.assertEqual(totals, [30.0] * 4)
-        self.assertEqual(sum(part == 1 for part in chosen.values()), 10)
+        for busy in (1, 3):
+            chosen, totals = split_device_tests.split(tests, 4, {busy: 20.0})
+            self.assertEqual(totals, [30.0] * 4)
+            self.assertEqual(sum(part == busy for part in chosen.values()), 10)
+
+    def test_the_other_work_is_in_the_part_that_runs_it_in_the_checks(self):
+        check = (SCRIPT.parent.parent / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
+        runs = {int(part): script for part, script in re.findall(r'if \[ "\$\{\{ matrix\.part \}\}" = (\d+) \]; then .* (scripts/\S+\.sh); fi', check)}
+        self.assertEqual({part: script for part, (script, _) in split_device_tests.OTHER_WORK.items()}, runs)
 
     def test_the_same_times_give_the_same_parts(self):
         tests = {f"a.C#t{n}": 5.0 for n in range(20)}

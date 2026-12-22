@@ -4,13 +4,14 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.Uri
+import coil3.annotation.DelicateCoilApi
 import coil3.asImage
 import coil3.decode.DataSource
 import coil3.fetch.FetchResult
@@ -39,6 +40,7 @@ class LargeCoverTest {
     private val large = "https://resources.tidal.com/images/aaaa/bbbb/cccc/dddd/eeee/1280x1280.jpg"
 
     /** Serves the covers from memory. The large copy is missing when [largeExists] is false. */
+    @OptIn(DelicateCoilApi::class)
     private fun serveCovers(largeExists: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val factory = object : Fetcher.Factory<Uri> {
@@ -64,7 +66,9 @@ class LargeCoverTest {
         )
     }
 
-    @After fun restoreLoader() {
+    @OptIn(DelicateCoilApi::class)
+    @After
+    fun restoreLoader() {
         SingletonImageLoader.reset()
     }
 

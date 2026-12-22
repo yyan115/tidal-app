@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.bottom
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.left
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.right
@@ -52,7 +52,7 @@ class CustomWindowTest {
 
     private fun digitsAreWhole(tag: String): Boolean {
         val results = ArrayList<TextLayoutResult>()
-        compose.onNodeWithTag(
+        val _ = compose.onNodeWithTag(
             tag
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         return results.isNotEmpty() && results.all { !it.didOverflowWidth && it.lineCount == 1 }

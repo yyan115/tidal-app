@@ -10,7 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -87,7 +87,7 @@ class AppCrawlerTest {
         // that run after this one depend on it. The crawler can leave the app, and then there is no
         // screen to stop the playback from.
         try {
-            runCatching { compose.runOnIdle { model.stopPlayback() } }
+            val _ = runCatching { compose.runOnIdle { model.stopPlayback() } }
             val library = (
                 InstrumentationRegistry.getInstrumentation()
                     .targetContext.applicationContext as OpenTuneApp

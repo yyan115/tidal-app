@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,11 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,10 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -816,11 +810,12 @@ fun TrackListActions(
  * The title of a list of tracks inside a tab, such as the saved tracks: how many tracks it holds,
  * with its actions as small icons on the right. The last icon stands above the menu buttons of the
  * rows. The actions are on the title from the first frame, and one that has nothing to do is
- * dimmed, so nothing appears or moves when the list arrives.
+ * dimmed, so nothing appears or moves when the list arrives. While the app does not know the list,
+ * [count] is null and the title has its word without a number.
  */
 @Composable
 fun TrackListTitle(
-    count: Int,
+    count: Int?,
     onShuffle: () -> Unit,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
@@ -829,7 +824,11 @@ fun TrackListTitle(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            pluralStringResource(R.plurals.track_count, count, count),
+            if (count == null) {
+                stringResource(R.string.label_tracks)
+            } else {
+                pluralStringResource(R.plurals.track_count, count, count)
+            },
             Modifier.weight(1f).testTag("track-count"),
             style = AppFonts.title(27, 32)
         )
@@ -838,7 +837,7 @@ fun TrackListTitle(
             stringResource(R.string.album_shuffle),
             onShuffle,
             Modifier.testTag("shuffle-all"),
-            enabled = count > 1
+            enabled = count != null && count > 1
         )
         trailing()
     }
@@ -1073,52 +1072,6 @@ fun Spinner(
 ) {
     val name = stringResource(R.string.loading)
     CircularProgressIndicator(modifier.semantics { contentDescription = name }, color, strokeWidth)
-}
-
-/**
- * The empty area of a page that waits for its content: what is left of the page below the content
- * that is already there, such as the header of an album or the tabs of the search. The spinner of
- * the page sits in the middle of it.
- */
-@Stable
-class EmptyArea {
-    private var pageTop by mutableFloatStateOf(0f)
-    private var pageHeight by mutableIntStateOf(0)
-    private var contentBottom by mutableFloatStateOf(Float.NaN)
-
-    /** Whether the page and the content above the area are both measured. */
-    val measured get() = pageHeight > 0 && !contentBottom.isNaN()
-
-    /** Goes on the list or the column that is the page. */
-    fun page(): Modifier = Modifier.onGloballyPositioned {
-        pageTop = it.positionInRoot().y
-        pageHeight = it.size.height
-    }
-
-    /** Goes on the last content above the area. */
-    fun above(): Modifier = Modifier.onGloballyPositioned {
-        contentBottom = it.positionInRoot().y + it.size.height
-    }
-
-    /** The height of the area in pixels, but not less than [least]. */
-    fun height(least: Int): Int =
-        (pageHeight - (contentBottom - pageTop)).roundToInt().coerceAtLeast(least)
-}
-
-/**
- * The spinner of a list that waits for its content, in the middle of the [area] that the rows above
- * it leave empty. A list that has no room left keeps the spinner below its last row.
- */
-fun LazyListScope.loadingItem(area: EmptyArea) {
-    item(key = "loading") {
-        if (area.measured) {
-            val least = with(LocalDensity.current) { 96.dp.roundToPx() }
-            val height = with(LocalDensity.current) { area.height(least).toDp() }
-            Box(Modifier.fillParentMaxWidth().height(height), contentAlignment = Alignment.Center) {
-                Spinner()
-            }
-        }
-    }
 }
 
 /**

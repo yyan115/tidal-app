@@ -23,5 +23,6 @@ data class PageRoute(
         val ForYou = path("pages/for_you")
         val Home = path("pages/home")
         val Explore = path("pages/explore")
+        val Mixes = path("pages/my_collection_my_mixes")
     }
 }

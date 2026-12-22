@@ -17,7 +17,6 @@ import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -26,10 +25,8 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioOutput
-import androidx.media3.exoplayer.audio.AudioOutputProvider
-import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
-import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
@@ -98,6 +95,21 @@ class PlaybackService : MediaLibraryService() {
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }
     private lateinit var resumption: QueueResumption
+    private val notifications by lazy {
+        var shown = notificationNumber.current
+        DefaultMediaNotificationProvider.Builder(this).setNotificationIdProvider {
+            val number = notificationNumber.current
+            // A queue that is emptied and filled again in one step gets a new number while the
+            // notification before it still shows.
+            if (number != shown) {
+                getSystemService(android.app.NotificationManager::class.java).cancel(shown)
+            }
+            number.also { shown = it }
+        }.build()
+    }
+    private val foreground by lazy {
+        EarlyForeground(this, notifications) { notificationNumber.current }
+    }
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
     private var equalizer: Equalizer? = null
@@ -127,6 +139,7 @@ class PlaybackService : MediaLibraryService() {
         ).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
     }
     private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect
+    private fun waitsForTheVideo() = bitPerfectOn() && app.videoPlays
     private var bitPerfectWas = false
     private val stall = StallDetector()
     private val stallPolicy = StallPolicy()
@@ -145,14 +158,14 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * [label] is the format of the song, such as "24-bit 96 kHz". [offered] is false when Android
-     * has no bit-perfect format for it, and [reduced] is true when the phone returns the song with
-     * 16 bits. No other try changes either.
+     * has no bit-perfect format for it, and [reducedTo] is the number of bits when the phone
+     * returns the song with fewer than it holds. No other try changes either.
      */
     private data class BitPerfectFailure(
         val dac: Dac,
         val label: String,
         val offered: Boolean = true,
-        val reduced: Boolean = false
+        val reducedTo: Int? = null
     )
 
     /**
@@ -220,20 +233,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         app = application as OpenTuneApp
         app.debugLog.add(Category.APP, "playback service started")
-        var shown = notificationNumber.current
-        setMediaNotificationProvider(
-            androidx.media3.session.DefaultMediaNotificationProvider.Builder(
-                this
-            ).setNotificationIdProvider {
-                val number = notificationNumber.current
-                // A queue that is emptied and filled again in one step gets a new number while the
-                // notification before it still shows.
-                if (number != shown) {
-                    getSystemService(android.app.NotificationManager::class.java).cancel(shown)
-                }
-                number.also { shown = it }
-            }.build()
-        )
+        setMediaNotificationProvider(notifications)
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build
         // or the version of the app changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(
@@ -245,33 +245,20 @@ class PlaybackService : MediaLibraryService() {
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
         }
+        val outputs = PlatformOutputs(
+            { bitPerfect },
+            ::outputOpened,
+            outputEvents,
+            { app.audioOutputs(it) },
+            waits = ::waitsForTheVideo
+        )
         val renderers = OpenTuneRenderers(
             this,
-            { context, floatSamples, enableAudioTrackPlaybackParams ->
-                val opened = OpenedOutputs()
-                val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(floatSamples)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
-                        BitPerfectOutputProvider(
-                            AudioTrackAudioOutputProvider.Builder(context).build(),
-                            { bitPerfect },
-                            {
-                                opened.opened(it.bitPerfect != null)
-                                outputOpened(it)
-                            },
-                            outputEvents
-                        )
-                    ) {
-                        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
-                            app.audioOutputs(super.getAudioOutput(config))
-                    })
-                    .build()
-                LeadInSink(sink, opened)
-            },
+            outputs::build,
             ::streamConfigured,
-            refuse = ::reducedOnBitPerfect,
-            rendererBuilt = { audioRenderer = it }
+            refuse = outputs::refusal,
+            rendererBuilt = { audioRenderer = it },
+            stands = outputs::stands
         )
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
         player.addListener(shuffled)
@@ -445,9 +432,18 @@ class PlaybackService : MediaLibraryService() {
             leftover.player.release()
             leftover.release()
         }
+        val controlled = SessionPlayer(
+            player,
+            scope,
+            restoreQueue = { resumption.restore() },
+            beforePlaying = { item ->
+                session?.let { foreground.enter(it, item.mediaMetadata) }
+            },
+            nothingToPlay = { foreground.endWithoutPlaying() }
+        )
         session = MediaLibrarySession.Builder(
             this,
-            player,
+            controlled,
             object : MediaLibrarySession.Callback {
                 override fun onConnect(
                     session: MediaSession,
@@ -474,9 +470,15 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(
-                        session
-                    ).setAvailableSessionCommands(commands).build()
+                    // The selection of the tracks can ask for audio offload or turn the audio off.
+                    // The app selects no tracks, so no controller may.
+                    val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+                        .buildUpon().remove(
+                            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
+                        ).build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder()
+                        .setAvailableSessionCommands(commands)
+                        .setAvailablePlayerCommands(playerCommands).build()
                 }
 
                 override fun onDisconnected(
@@ -526,6 +528,11 @@ class PlaybackService : MediaLibraryService() {
                                 key.keyCode
                             ).removePrefix("KEYCODE_")} from ${who(session, controllerInfo)}"
                         )
+                    }
+                    if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN &&
+                        key.keyCode in PLAY_PAUSE_BUTTONS
+                    ) {
+                        controlled.beforePlayPauseButton()
                     }
                     if (intent.getBooleanExtra(
                             MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY,
@@ -847,21 +854,7 @@ class PlaybackService : MediaLibraryService() {
         restartOutput()
     }
 
-    /**
-     * Closes the audio output and opens a new one, and the song goes on where it was. A player that
-     * stopped on an error starts again as well.
-     */
-    private fun restartOutput() {
-        if (player.playbackState == Player.STATE_IDLE && player.playerError == null) return
-        val index = player.currentMediaItemIndex
-        if (index == C.INDEX_UNSET) return
-        val position = player.currentPosition
-        val playWhenReady = player.playWhenReady
-        player.stop()
-        player.seekTo(index, position)
-        player.prepare()
-        player.playWhenReady = playWhenReady
-    }
+    private fun restartOutput() = player.reopenOutput()
 
     /**
      * A bit-perfect connection failed: the phone returns the song with fewer bits than it holds,
@@ -877,10 +870,11 @@ class PlaybackService : MediaLibraryService() {
         song: DebugLog.Song?
     ) {
         val label = failure.label
-        if (failure.reduced) {
+        if (failure.reducedTo != null) {
             app.debugLog.fault(
                 Fault.BIT_PERFECT_REDUCED,
-                "this phone returns $label with 16 bits, ${failure.dac.name} plays",
+                "this phone returns $label with ${failure.reducedTo} bits, " +
+                    "${failure.dac.name} plays",
                 song = song
             )
             stopFor(OutputStop.BitPerfectReduced(label))
@@ -916,26 +910,12 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /**
-     * A song of more than 16 bits that reaches the device with 16, while an output that opens now
-     * asks a USB DAC for a bit-perfect connection. The connection would carry the reduced song, so
-     * the song is turned down. Null while no such connection is asked for: the song then plays
-     * through the mixer of Android, and the audio details say that it is reduced.
-     */
-    private fun reducedOnBitPerfect(sourceBits: Int, format: Format): Exception? {
-        val dac = bitPerfect?.playing() ?: return null
-        return BitPerfectReducedException(
-            dac,
-            io.github.yyan115.opentune.core.formatLabel(sourceBits, format.sampleRate)
-        )
-    }
-
     /** The failure that [error] reports when a song was turned down as reduced, or null. */
     private fun reducedOf(error: PlaybackException): BitPerfectFailure? =
         generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<BitPerfectReducedException>()
             .firstOrNull()
-            ?.let { BitPerfectFailure(it.dac, it.label, reduced = true) }
+            ?.let { BitPerfectFailure(it.dac, it.label, reducedTo = it.bits) }
 
     /**
      * Pauses and says why. The device is left as it was before the app asked for anything, so that
@@ -1074,7 +1054,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** What the decoder returns for the stream that begins. Called on the thread of the player. */
     private fun streamConfigured(sourceBits: Int?, decoderEncoding: Int) {
-        val decoder = bitsOf(decoderEncoding)
+        val decoder = BitPerfectOutputProvider.bitsOf(decoderEncoding)
         PlaybackPath.change { it.copy(sourceBits = sourceBits ?: decoder, decoderBits = decoder) }
     }
 
@@ -1085,7 +1065,7 @@ class PlaybackService : MediaLibraryService() {
         synchronized(playedFrames) { playedFrames.clear() }
         PlaybackPath.change {
             it.copy(
-                outputBits = bitsOf(opened.encoding),
+                outputBits = BitPerfectOutputProvider.bitsOf(opened.encoding),
                 outputRate = opened.sampleRate,
                 bitPerfect = opened.bitPerfect != null
             )
@@ -1150,14 +1130,6 @@ class PlaybackService : MediaLibraryService() {
             frames?.let { "$it frames played in ${playedFrames.size - 1} s" },
             OutputReads.report(track)
         ).joinToString(", ")
-    }
-
-    private fun bitsOf(encoding: Int): Int? = when (encoding) {
-        C.ENCODING_PCM_8BIT -> 8
-        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
-        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-        else -> null
     }
 
     /**
@@ -1440,6 +1412,10 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val MAX_SKIPPED = 5
+        private val PLAY_PAUSE_BUTTONS = setOf(
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_HEADSETHOOK
+        )
 
         /**
          * Kept while the process lives, so that a service that starts again does not give out the

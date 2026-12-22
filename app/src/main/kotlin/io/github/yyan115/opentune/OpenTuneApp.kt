@@ -40,6 +40,9 @@ class OpenTuneApp : Application() {
      */
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
+
+    /** Whether a music video plays now. The player of the songs is paused then. */
+    @Volatile var videoPlays = false
     val library by lazy { LibraryStore(this) }
 
     /**
@@ -160,8 +163,8 @@ sealed interface OutputStop {
     data class BitPerfectUnavailable(val label: String) : OutputStop
 
     /**
-     * The phone returns a song in the format of [label] with 16 bits, so a bit-perfect connection
-     * would carry less than the song holds.
+     * The phone returns a song in the format of [label] with fewer bits, so a bit-perfect
+     * connection would carry less than the song holds.
      */
     data class BitPerfectReduced(val label: String) : OutputStop
 }

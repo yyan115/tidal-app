@@ -88,7 +88,7 @@ object CoveringArray {
                 }
             }
             cover(best!!)
-            rows += best!!
+            rows += best
         }
         return rows.map { row -> row.mapIndexed { index, value -> settings[index][value] } }
     }

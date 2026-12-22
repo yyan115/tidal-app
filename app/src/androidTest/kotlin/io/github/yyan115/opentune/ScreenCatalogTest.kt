@@ -22,10 +22,33 @@ class ScreenCatalogTest {
 
     @Test fun theScreensThatLoadDataAreRenderedWhileTheyLoadAndAfterIt() {
         val states = ScreenCatalog.cases().groupBy({ it.screen }, { it.state })
-        for (screen in listOf("DetailScreen", "SearchScreen", "CreditsSheet")) {
+        for (screen in listOf(
+            "DetailScreen",
+            "SearchScreen",
+            "CreditsSheet",
+            "ListenScreen",
+            "DebugLogPage",
+            "AvoidRepeatsPage",
+            "StatisticsPage"
+        )) {
             assertTrue(
                 "$screen has a loading state: ${states[screen]}",
                 states[screen].orEmpty().any { it.contains("load") || it.contains("search") }
+            )
+        }
+    }
+
+    @Test fun thePagesThatWaitForTheirContentAreRenderedWithTheirLoadingSign() {
+        val states = ScreenCatalog.cases().groupBy({ it.screen }, { it.state })
+        for (screen in listOf(
+            "PageScreen",
+            "LibraryScreen",
+            "LicencesPage",
+            "LicenceDocumentPage"
+        )) {
+            assertTrue(
+                "$screen has a loading state: ${states[screen]}",
+                states[screen].orEmpty().any { it.contains("loading") }
             )
         }
     }

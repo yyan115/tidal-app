@@ -26,7 +26,7 @@ lint {
     abortOnError = true
     checkTestSources = false
 }
-val pitest: Configuration by configurations.creating
+val pitest: Configuration = configurations.create("pitest")
 
 // The fuzz tests of the readers have a source set of their own, because they run on the platform of
 // JUnit 5 and the other tests of the module run on JUnit 4.

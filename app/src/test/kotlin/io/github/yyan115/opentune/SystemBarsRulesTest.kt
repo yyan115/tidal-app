@@ -9,7 +9,8 @@ import org.junit.Test
 /**
  * The system draws a bar of its own behind the three buttons, and a veil over it where the app lets
  * it. The activity, every sheet and every pop-up clear that veil, so that the strip has the colour
- * of the screen on every version of Android.
+ * of the screen on every version of Android. Controls and labels keep clear of the bars at every
+ * edge of the screen.
  */
 class SystemBarsRulesTest {
     private val ui = File("src/main/kotlin/io/github/yyan115/opentune")
@@ -86,6 +87,39 @@ class SystemBarsRulesTest {
                 SourceText.holds(text, "isNavigationBarContrastEnforced = false")
             )
         }
+    }
+
+    /** The places of the code, without its comments and spaces, that [pattern] finds. */
+    private fun places(pattern: Regex) = screens.flatMap { file ->
+        pattern.findAll(SourceText.squeeze(SourceText.code(file.readText()))).map {
+            "${file.name}: ${it.value}"
+        }.toList()
+    }
+
+    /**
+     * With the phone on its side, the buttons and the camera are at the left or at the right, by
+     * the way it is turned. A screen that keeps clear of one side has its controls under them the
+     * other way.
+     */
+    // Fixes: Buttons under the system buttons and cut navigation labels with the phone on its side
+    @Test fun noScreenKeepsClearOfOneSideOnly() {
+        val wrong = places(Regex("""WindowInsetsSides\.(Start|End|Left|Right)\b"""))
+        assertTrue("Keep clear of both sides, with Horizontal: $wrong", wrong.isEmpty())
+    }
+
+    /** An element that is as wide as its content needs loses a part of it to the padding. */
+    // Fixes: Buttons under the system buttons and cut navigation labels with the phone on its side
+    @Test fun noElementOfAFixedWidthTakesTheSidesFromItsOwnWidth() {
+        val arguments = """[^()]*+(?:\([^()]*+(?:\([^()]*+\)[^()]*+)*+\)[^()]*+)*+"""
+        val pattern = Regex(
+            """\.(?:requiredWidth|width|size)\([\d.]+\.dp\)(?:\.\w+\($arguments\))*?""" +
+                """\.(?:\w+(?:Drawing|Content|Bars|Cutout)Padding\(\)|""" +
+                """windowInsetsPadding\(WindowInsets\.\w+\))"""
+        )
+        val rail = "Modifier.width(84.dp).fillMaxHeight().safeDrawingPadding()"
+        assertTrue("The rule finds an element that breaks it", pattern.containsMatchIn(rail))
+        val wrong = places(pattern)
+        assertTrue("Keep clear of the sides outside the element: $wrong", wrong.isEmpty())
     }
 
     @Test fun theWindowBehindTheAppHasTheColourOfTheTheme() {

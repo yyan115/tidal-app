@@ -85,7 +85,7 @@ class DownloadScaleTest(private val size: Int) {
     @After fun removeTheFiles() {
         queue.clear()
         val saved = app.library.localTracks().filter { it.album == "Scale Album" }
-        saved.forEach { runCatching { app.downloadFiles.delete(Uri.parse(it.localUri)) } }
+        saved.forEach { val _ = runCatching { app.downloadFiles.delete(Uri.parse(it.localUri)) } }
         val ids = saved.map { it.id }
         app.library.writableDatabase.run {
             ids.chunked(500).forEach { part ->

@@ -262,7 +262,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	bound	minOf(view.remaining(), SAMPLES_TO_CHECK)	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	const	SAMPLES_TO_CHECK = 512	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	coerce	coerceAtLeast(1)	1	open	
-app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	compare	val reduced = bits > 16	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackPath.kt	sdk	if (Build.VERSION.SDK_INT >= 33	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	if (Build.VERSION.SDK_INT >= 34	1	exempt	service
@@ -301,6 +300,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	LOW
 app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	HIGH = 1.12	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MIN_COVERED_US = 2_000L	1	open	
 app/src/main/kotlin/io/github/yyan115/opentune/playback/StreamGuard.kt	const	MAX_SAMPLE = 64f	1	open	
+app/src/main/kotlin/io/github/yyan115/opentune/playback/VideoPlayback.kt	sdk	private val androidBitPerfect = if (Build.VERSION.SDK_INT >= 34	1	exempt	version
+app/src/main/kotlin/io/github/yyan115/opentune/playback/VideoPlayback.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/AppLinks.kt	sdk	fun applies() = Build.VERSION.SDK_INT >= 31	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/AppLinks.kt	sdk	allowed(context: Context): Boolean = if (Build.VERSION.SDK_INT >= 31	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/AppLinks.kt	sdk	Build.VERSION.SDK_INT >= 31	1	exempt	version

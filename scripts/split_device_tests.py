@@ -21,8 +21,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-# The first part of each version also runs scripts/check_outside_events.sh after its tests, which takes this many seconds.
-OUTSIDE_EVENTS = 40.0
+# What two parts of each version run after their tests, by the number of the part: the script and the seconds that it takes.
+OTHER_WORK = {1: ("scripts/check_outside_events.sh", 40.0), 5: ("scripts/check_first_press.sh", 80.0)}
 
 FOLDER_NAME = re.compile(r"^android-(\d+(?:\.\d+)?)-part-\d+-results$")
 
@@ -54,10 +54,10 @@ def read_times(root: pathlib.Path) -> dict[str, dict[str, float]]:
     return {version: {name: sum(values) / len(values) for name, values in tests.items()} for version, tests in found.items()}
 
 
-def split(tests: dict[str, float], parts: int, first: float = 0.0) -> tuple[dict[str, int], list[float]]:
-    """The part of each test, numbered from 1, and the time of each part. The first part has other work of the length [first]. Equal times are ordered
-    by name, so the result is always the same."""
-    totals = [first] + [0.0] * (parts - 1)
+def split(tests: dict[str, float], parts: int, other: dict[int, float] | None = None) -> tuple[dict[str, int], list[float]]:
+    """The part of each test, numbered from 1, and the time of each part. A part has the other work that [other] gives it in seconds. Equal times are
+    ordered by name, so the result is always the same."""
+    totals = [(other or {}).get(number, 0.0) for number in range(1, parts + 1)]
     chosen: dict[str, int] = {}
     for name, seconds in sorted(tests.items(), key=lambda item: (-item[1], item[0])):
         index = min(range(parts), key=lambda number: (totals[number], number))
@@ -78,7 +78,7 @@ def main(arguments: list[str]) -> int:
         return 1
     result = {"parts": parts, "source": arguments[2] if len(arguments) == 3 else str(root), "seconds": {}, "versions": {}}
     for version in sorted(times, key=lambda text: float(text)):
-        chosen, totals = split(times[version], parts, OUTSIDE_EVENTS)
+        chosen, totals = split(times[version], parts, {part: seconds for part, (_, seconds) in OTHER_WORK.items()})
         result["versions"][version] = chosen
         result["seconds"][version] = [round(total) for total in totals]
         print(f"Android {version}: {len(chosen)} tests, parts of " + ", ".join(f"{round(total)} s" for total in totals), file=sys.stderr)

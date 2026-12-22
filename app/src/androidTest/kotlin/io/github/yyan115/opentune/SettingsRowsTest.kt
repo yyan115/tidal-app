@@ -6,7 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -62,7 +62,7 @@ class SettingsRowsTest {
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
             ?.let { read ->
                 val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                read(results)
+                val _ = read(results)
                 results.first()
             }
         org.junit.Assert.assertEquals("The title is on one line", 1, layout!!.lineCount)

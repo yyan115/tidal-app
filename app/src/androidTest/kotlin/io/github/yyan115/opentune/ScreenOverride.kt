@@ -10,18 +10,42 @@ import androidx.test.platform.app.InstrumentationRegistry
  * keeps the screen of the run and does not fall back to the screen the device was built with.
  */
 class ScreenOverride private constructor(val size: String?, val density: String?) {
+    /** The size and the density that the display runs with. */
+    data class Screen(val width: Int, val height: Int, val density: Int) {
+        val smallestWidthDp get() = minOf(width, height) * 160 / density
+    }
+
     /**
      * Puts back the size and the density that were set when this was read, or none when none was
-     * set.
+     * set, and waits until the bars of the system are done with the change. The density comes
+     * first: with the density of a small screen, the size of a phone would be a large screen for a
+     * moment.
      */
-    fun restore() {
-        shell("wm size ${size ?: "reset"}")
+    fun restore() = SystemBarWindows.settleAfter {
         shell("wm density ${density ?: "reset"}")
+        shell("wm size ${size ?: "reset"}")
     }
 
     companion object {
         /** What is set over the display now. */
         fun read() = ScreenOverride(value("size"), value("density"))
+
+        /**
+         * Sets a [size], such as "720x1280", and a [density] over those of the display, and waits
+         * until the bars of the system are done with the change.
+         */
+        fun set(size: String, density: String) = SystemBarWindows.settleAfter {
+            shell("wm size $size")
+            shell("wm density $density")
+        }
+
+        /** What the display runs with now. Android prints the value in force as the last line. */
+        fun now(): Screen {
+            fun inForce(of: String) =
+                shell("wm $of").trim().lines().last().substringAfter(":").trim()
+            val (width, height) = inForce("size").split("x").map(String::toInt)
+            return Screen(width, height, inForce("density").toInt())
+        }
 
         /**
          * The line that Android prints for a value that is set over the one of the display, such as

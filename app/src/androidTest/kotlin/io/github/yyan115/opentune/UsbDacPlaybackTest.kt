@@ -7,7 +7,7 @@ import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.net.Uri
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,8 +60,11 @@ private object MixerProbe {
 @SdkSuppress(minSdkVersion = 34)
 @RunWith(AndroidJUnit4::class)
 class UsbDacPlaybackTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -178,7 +181,7 @@ class UsbDacPlaybackTest {
 
     private fun playsFor(ms: Long, within: Long = 20_000) {
         compose.waitUntil(within) {
-            model.position.value >= ms || model.state.value.playback.error != null ||
+            outputs.playedMs() >= ms || model.state.value.playback.error != null ||
                 app.outputStopped.value != null
         }
         assertNull(
@@ -187,8 +190,8 @@ class UsbDacPlaybackTest {
         )
         assertNull("The output stopped:\n" + lines().joinToString("\n"), app.outputStopped.value)
         assertTrue(
-            "Playback stood still at ${model.position.value} ms:\n" + lines().joinToString("\n"),
-            model.position.value >= ms
+            "Playback stood still at ${outputs.playedMs()} ms:\n" + lines().joinToString("\n"),
+            outputs.playedMs() >= ms
         )
     }
 

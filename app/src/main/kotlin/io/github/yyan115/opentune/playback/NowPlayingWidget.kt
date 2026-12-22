@@ -95,16 +95,20 @@ class NowPlayingWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) ids.forEach { manager.updateAppWidget(it, views(context)) }
         }
 
-        private fun mediaButton(context: Context, code: Int): PendingIntent =
-            PendingIntent.getService(
-                context,
-                code,
-                Intent(Intent.ACTION_MEDIA_BUTTON).setClass(
-                    context,
-                    PlaybackService::class.java
-                ).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code)),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            )
+        private fun mediaButton(context: Context, code: Int): PendingIntent {
+            val button = Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setClass(context, PlaybackService::class.java)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, code))
+            val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            // Android starts the service of an app that does not run only as one of the
+            // foreground. The button of play starts it that way. The other buttons need a queue in
+            // the player, so they reach a service that runs.
+            return if (code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
+                PendingIntent.getForegroundService(context, code, button, flags)
+            } else {
+                PendingIntent.getService(context, code, button, flags)
+            }
+        }
 
         fun views(context: Context): RemoteViews {
             val snapshot = WidgetState.read(context)
