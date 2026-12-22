@@ -220,8 +220,7 @@ object TidalSteps {
             ACCOUNT,
             Variant(
                 others = mapOf("POST auth token" to Reply(TOKEN)),
-                session = null,
-                covers = NetworkFault.entries.toSet() - NetworkFault.CUT_IN_BODY
+                session = null
             )
         ) { signIn() },
         // A code of the browser is used up by the first try, so every failure of the exchange says
