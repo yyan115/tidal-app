@@ -72,7 +72,9 @@ object Readability {
      * its own, is looked at in the same way as the rest. A text is found by its place on the
      * screen. [keep] names a file for the first picture, and [keepProblems] one for the last
      * picture that was found to have a problem. When the picture shows one colour from edge to
-     * edge, the list begins with what [BlankPicture] says about the screen.
+     * edge, the list begins with what [BlankPicture] says about the screen. When a window of the
+     * system or of another app lies over the app and stays, the test ends with its name, see
+     * [DisplayPicture].
      */
     fun problems(
         compose: ComposeTestRule,
@@ -92,8 +94,7 @@ object Readability {
             if (found.isEmpty()) return found
             toast = toast || toastShows()
             Thread.sleep(400)
-            val again = problemsOnce(compose, minimum, null, keepProblems).toSet()
-            found = found.filter { it in again }
+            found = stillHardToRead(found, problemsOnce(compose, minimum, null, keepProblems))
         }
         if (found.isEmpty()) return found
         if (!(toast || toastShows())) return BlankPicture.explained(found, blank)
@@ -104,8 +105,7 @@ object Readability {
         // screen. What is wrong with the app itself stays wrong, so it is in every one of these
         // readings, and a toast that is on its way out is not.
         repeat(5) {
-            val last = problemsOnce(compose, minimum, null, keepProblems).toSet()
-            found = found.filter { it in last }
+            found = stillHardToRead(found, problemsOnce(compose, minimum, null, keepProblems))
             if (found.isEmpty()) return found
             Thread.sleep(500)
         }
@@ -131,7 +131,7 @@ object Readability {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.ofTheApp()
         blank = BlankPicture.colourOf(bitmap)
         fun save(name: String) {
             val output = InstrumentationRegistry.getArguments()
@@ -219,7 +219,7 @@ object Readability {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.ofTheApp()
         try {
             return coloursOf(
                 compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode(),
@@ -322,3 +322,16 @@ object Readability {
         return foreground to background
     }
 }
+
+/**
+ * The findings of the reading [again] whose text was hard to read at the same place in the reading
+ * before it. The colours are left out of the comparison, because they change while Android ends the
+ * dimming under a window that has just gone. A text that is hard to read in every reading would
+ * otherwise be passed over.
+ */
+internal fun stillHardToRead(before: List<String>, again: List<String>): List<String> {
+    val places = before.map { it.replace(coloursOfAFinding, "") }.toSet()
+    return again.filter { it.replace(coloursOfAFinding, "") in places }
+}
+
+private val coloursOfAFinding = Regex(""" has contrast \S+ \(text #\w+ on #\w+\)""")
