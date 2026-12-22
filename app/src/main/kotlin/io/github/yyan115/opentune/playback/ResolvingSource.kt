@@ -6,6 +6,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.source.CompositeMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaPeriod
@@ -68,20 +70,15 @@ class ResolvingSource(
                     }.build()
                     val offlineCopy =
                         app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
+                    val manifest = app.sources.manifest(resolved)
                     handler.post {
                         if (scope === owner) {
-                            val factory = DefaultMediaSourceFactory(
-                                app.sources.dataSource(
-                                    app.settings.state.value.offline || offlineCopy ||
-                                        track.localUri?.startsWith("opentune-offline:") == true
-                                )
+                            val source = sourceOf(
+                                resolved,
+                                manifest,
+                                app.settings.state.value.offline || offlineCopy ||
+                                    track.localUri?.startsWith("opentune-offline:") == true
                             )
-                            drmProvider?.let(factory::setDrmSessionManagerProvider)
-                            factory.setLoadErrorHandlingPolicy(
-                                loadPolicy
-                                    ?: DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)
-                            )
-                            val source = factory.createMediaSource(resolved)
                             // Preparation may immediately publish a timeline and request a period.
                             child = source
                             prepareChildSource(Unit, source)
@@ -100,6 +97,29 @@ class ResolvingSource(
                 }
             }
         }
+    }
+
+    /**
+     * The source of the resolved song. The manifest of a stream is part of the answer of TIDAL, so
+     * the source gets it as it is. A source that loads its manifest itself keeps the thread and the
+     * buffer that it loaded it with until the song leaves the queue, and every song that was played
+     * would then hold a thread.
+     */
+    private fun sourceOf(
+        resolved: MediaItem,
+        manifest: DashManifest?,
+        offlineOnly: Boolean
+    ): MediaSource {
+        val data = app.sources.dataSource(offlineOnly)
+        val policy = loadPolicy ?: DefaultLoadErrorHandlingPolicy(LOAD_RETRIES)
+        if (manifest != null) {
+            val factory = DashMediaSource.Factory(data).setLoadErrorHandlingPolicy(policy)
+            drmProvider?.let(factory::setDrmSessionManagerProvider)
+            return factory.createMediaSource(manifest, resolved)
+        }
+        val factory = DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy)
+        drmProvider?.let(factory::setDrmSessionManagerProvider)
+        return factory.createMediaSource(resolved)
     }
 
     override fun maybeThrowSourceInfoRefreshError() {
