@@ -71,6 +71,13 @@ class TidalClient(
      */
     @Volatile var beforeSignIn: (suspend (account: String) -> Unit)? = null
 
+    /**
+     * Called when a change was sent and nobody can say whether TIDAL made it: its answer was lost,
+     * cannot be read or comes from a server that is down. The change is not sent again, so the app
+     * looks at what TIDAL holds.
+     */
+    @Volatile var onChangeUnconfirmed: (() -> Unit)? = null
+
     fun beginPkce(): PkceLogin {
         fun random(size: Int): String =
             java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
@@ -463,7 +470,8 @@ class TidalClient(
         request(
             "users/${userId()}/playlists",
             method = "POST",
-            form = mapOf("title" to title, "description" to "")
+            form = mapOf("title" to title, "description" to ""),
+            needsBody = true
         ),
         ReleaseType.PLAYLIST
     ).copy(ownerId = userId())
@@ -585,7 +593,8 @@ class TidalClient(
                         "my-collection/playlists/folders/create-folder",
                         mapOf("name" to name.trim(), "folderId" to parentId),
                         method = "PUT",
-                        base = apiBaseV2
+                        base = apiBaseV2,
+                        needsBody = true
                     )
                 )
             )
@@ -903,20 +912,22 @@ class TidalClient(
         )
     }
 
+    /** [needsBody] says whether the caller uses the answer to a change beyond its status. */
     private suspend fun request(
         path: String,
         parameters: Map<String, String> = emptyMap(),
         method: String = "GET",
         form: Map<String, String>? = null,
         match: String? = null,
-        base: String = apiBase
+        base: String = apiBase,
+        needsBody: Boolean = method == "GET"
     ): JSONObject {
         val account = generation.get()
         for (attempt in 0..1) {
             currentCoroutineContext().ensureActive()
             val token = accessToken(account, force = attempt == 1)
             val country = sessions.read()?.country ?: "US"
-            val result = withContext(Dispatchers.IO) {
+            val result = asked {
                 val url = (base + path).toHttpUrl().newBuilder().addQueryParameter(
                     "countryCode",
                     country
@@ -941,8 +952,7 @@ class TidalClient(
                             }
                     ).build()
                 send(request, account) { response ->
-                    val text = response.body.string()
-                    Triple(response.code, text, response.header("ETag"))
+                    Triple(response.code, body(response, needsBody), response.header("ETag"))
                 }
             }
             currentCoroutineContext().ensureActive()
@@ -958,6 +968,8 @@ class TidalClient(
             }
             if (result.first == 401 && attempt == 0) continue
             if (result.first !in 200..299) {
+                // A server in front of TIDAL answers so when TIDAL did not answer it in time.
+                if (method != "GET" && result.first >= 500) onChangeUnconfirmed?.invoke()
                 throw ServiceException(result.first, errorMessage(result.first))
             }
             result.third?.let { etags[path] = it }
@@ -976,6 +988,7 @@ class TidalClient(
                         OutsideJson.jsonObject(result.second)
                     }
                 } catch (error: Exception) {
+                    if (method != "GET") onChangeUnconfirmed?.invoke()
                     throw ServiceException(
                         502,
                         "TIDAL returned an unreadable response.",
@@ -990,6 +1003,29 @@ class TidalClient(
             "Your session could not be renewed.",
             Problem.SESSION_NOT_RENEWED
         )
+    }
+
+    /** Runs a request off the main thread, and reports a change whose answer was lost. */
+    private suspend fun <T> asked(work: () -> T): T = try {
+        withContext(Dispatchers.IO) { work() }
+    } catch (error: IOException) {
+        if (AnswerLostException.isIn(error)) onChangeUnconfirmed?.invoke()
+        throw error
+    }
+
+    /**
+     * The body of an answer. The status of the answer to a change says whether the change was made,
+     * so a body that breaks off after it is missed only by a caller that [needsBody].
+     */
+    private fun body(response: Response, needsBody: Boolean): String = try {
+        response.body.string()
+    } catch (error: IOException) {
+        //noinspection SilentCatch: the status is the whole answer to a change whose body nobody reads, and every other failure is thrown
+        when {
+            response.request.method == "GET" -> throw error
+            needsBody && response.isSuccessful -> throw AnswerLostException(error)
+            else -> ""
+        }
     }
 
     private fun form(path: String, values: Map<String, String>, account: Long): JSONObject {
