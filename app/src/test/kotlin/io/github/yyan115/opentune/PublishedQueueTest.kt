@@ -62,8 +62,8 @@ class PublishedQueueTest : PlayerBase() {
         RecordedMediaSession.title = null
     }
 
-    private fun openSession() {
-        val published = PublishedQueue(h.player, PlaybackCommands.ofEveryController)
+    private fun openSession(version: Int = 29) {
+        val published = PublishedQueue(h.player, PlaybackCommands.ofEveryController, version)
         h.player.addListener(published)
         session = MediaSession.Builder(context, h.player).setCallback(
             object : MediaSession.Callback {
@@ -114,6 +114,14 @@ class PublishedQueueTest : PlayerBase() {
             assertEquals("$size songs in the app", size, app.mediaItemCount)
             assertEquals("$size songs", if (shown) size else null, queues.last())
         }
+    }
+
+    @Test fun android11AndLaterShowAQueueOfEveryLength() {
+        openSession(version = 30)
+        connect(notification = true)
+        h.setQueue(songs(5_000))
+        idle()
+        assertEquals(5_000, queues.last())
     }
 
     @Test fun aChangeOfTheLengthGivesBackNoOtherCommand() {

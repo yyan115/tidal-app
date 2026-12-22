@@ -8,7 +8,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 - Round loading indicator on every page
 - Same search field on every page
-- Play queue listed on car and watch displays up to 500 songs
+- Play queue listed on car and watch displays up to 500 songs on Android 10
 ### Added
 
 - Download button on mix and radio pages
