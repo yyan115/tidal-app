@@ -40,6 +40,8 @@ scripts/check_line_length.py | The job Release scripts runs it.
 scripts/check_release_file.py | The release runs it.
 scripts/check_strings.py | The job Release scripts runs it.
 scripts/compare_pictures.py | The picture jobs run it.
+scripts/known-weaknesses.txt | The nightly run and the release read it.
+scripts/known_weaknesses.py | The nightly run and the release run it.
 scripts/list_limits.py | A test of the scripts runs it.
 scripts/long_play_result.py | The nightly run holds the long play to its budgets with it.
 scripts/monkey_holder.py | The nightly run judges the random touches with it.
