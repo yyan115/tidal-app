@@ -384,6 +384,11 @@ jobs:
           name: long-run-results
           retention-days: 7
           path: long-results/
+      # A check of the threads that would pass without the lock that it is for is no check. This step takes the lock of each of them out of the code and asks
+      # the check to find that. It writes over the results of the checks, so it comes after the steps that keep them.
+      - name: Take out the locks and see that the checks find it
+        if: always()
+        run: scripts/missing_locks.py
 
   # When the jobs with tests have ended, this job puts the tests that failed in the last runs of the nightly workflow into the summary of the run, from the records that
   # the jobs keep.

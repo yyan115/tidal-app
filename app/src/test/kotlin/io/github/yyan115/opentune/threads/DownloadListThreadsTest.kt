@@ -83,13 +83,22 @@ class DownloadListThreadsTest {
         return DownloadList(library)
     }
 
+    private fun call(name: String) = calls.first { it.name == name }
+
+    /** Two screens queue the same song at the same moment, and it waits once. */
+    private val sameSong = ThreadHistories.Scenario(
+        emptyList(),
+        List(2) { listOf(call("add(1)"), call("waiting()")) },
+        listOf(call("rows()"))
+    )
+
     @Test fun stress() {
         val scenarios = ThreadHistories.scenarios(calls, ThreadHistories.count(SCENARIOS))
-        ThreadHistories.check(scenarios, INVOCATIONS, ::create, { Sequential() })
+        ThreadHistories.check(scenarios + sameSong, INVOCATIONS, ::create, { Sequential() })
     }
 
     private companion object {
         const val SCENARIOS = 8
-        const val INVOCATIONS = 6
+        const val INVOCATIONS = 50
     }
 }
