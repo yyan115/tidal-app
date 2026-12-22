@@ -3,9 +3,11 @@ package io.github.yyan115.opentune
 /**
  * The servers that the app may talk to. OpenTune promises that it has no tracking, no analytics
  * and no server of its own: it talks to TIDAL, to the scrobbling server that the listener chose and
- * to GitHub for the check for a new release. This list makes that promise a checked fact.
- * NetworkRulesTest fails when a host in the code or the manifest of the app is not here, and when
- * the privacy text of the README does not name the service that a host belongs to.
+ * to GitHub for the check for a new release. This list makes that promise a checked fact:
+ * - NetworkRulesTest fails when a host in the code or the manifest of the app is not here, and when
+ *   the privacy text of the README does not name the service that a host belongs to.
+ * - A device test fails when the app reaches a server that is neither here nor the server of the
+ *   test (see [SeenServers]).
  *
  * The list is test code and not part of the app, so it refuses no request of a listener. The hosts
  * of streams and pictures change by region, and the released app must never refuse one.

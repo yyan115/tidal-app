@@ -14,6 +14,35 @@ class DeviceTestRulesTest {
     ).walkTopDown().filter { it.extension == "kt" }.toList()
 
     /**
+     * The runner DeviceTestRunner starts the checks that every device test passes. A test that runs
+     * with another runner, or that takes the checks away, would pass without them in silence.
+     */
+    @Test fun everyDeviceTestRunsWithTheRunnerThatStartsTheChecks() {
+        val runner = "io.github.yyan115.opentune.DeviceTestRunner"
+        val build = SourceText.code(File("build.gradle.kts").readText())
+        assertTrue(SourceText.holds(build, "testInstrumentationRunner = \"$runner\""))
+        val lines = File("../scripts").walkTopDown().filter { it.extension == "sh" }
+            .flatMap { it.readLines() }.toList()
+        val calls = lines.filter { "Runner\"" in it || it.endsWith("Runner") }
+        assertTrue("No script that starts tests is found", calls.isNotEmpty())
+        assertEquals(emptyList<String>(), calls.filter { "/$runner" !in it })
+        // The builder of the runners knows a test by this package.
+        val classes = tests + File("../core/src/brokenInput").walkTopDown().filter { it.isFile }
+        assertEquals(
+            "Test classes outside the package of the app run without the checks",
+            emptyList<String>(),
+            classes.filter { !it.readText().startsWith("package io.github.yyan115.opentune") }
+                .map { it.name }
+        )
+        val change = Regex("""ProxySelector\.setDefault\(|setVmPolicy\(""")
+        assertEquals(
+            "These take away what the checks see",
+            listOf("DeviceChecks.kt", "DeviceChecksTest.kt"),
+            tests.filter { change.containsMatchIn(it.readText()) }.map { it.name }.sorted()
+        )
+    }
+
+    /**
      * A call that puts a song or a playlist into the library of the app, also one that is handed
      * over as a reference, as in `songs.forEach(app.library::save)`.
      */

@@ -7,7 +7,7 @@
 # Usage: scripts/usb_dac/start_emulator.sh AVD [WAV_FILE]
 # The emulator runs in the foreground. Then, in another terminal:
 #   adb shell am instrument -w -e usbDac refuses -e class io.github.yyan115.opentune.UsbDacPlaybackTest \
-#     io.github.yyan115.opentune.debug.test/androidx.test.runner.AndroidJUnitRunner
+#     io.github.yyan115.opentune.debug.test/io.github.yyan115.opentune.DeviceTestRunner
 # The sound system of the emulator refuses the bit-perfect output, or opens it and then fails to take the audio. The second happens on the first
 # bit-perfect output after the sound system starts, and `adb root; adb shell killall audioserver` starts it again.
 set -euo pipefail
