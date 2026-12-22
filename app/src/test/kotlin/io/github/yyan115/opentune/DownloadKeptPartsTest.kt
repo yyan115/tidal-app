@@ -6,6 +6,7 @@ import io.github.yyan115.opentune.core.PartInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.PartialDownload
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -42,6 +43,18 @@ class DownloadKeptPartsTest {
         app.downloads.end(app.downloads.begin(wifiOnly))
         assertFalse("The part of the cancelled song is gone", cancelled.part.exists())
         assertFalse(other.id in PartialDownload.kept(app))
+    }
+
+    // Fixes: Parts of a cancelled download left on the device after the app was stopped
+    @Test fun aStreamDescriptionThatWasCutGoesWithItsSong() {
+        // The app was stopped while it wrote the description of the stream, and the song was
+        // cancelled after the next start.
+        queued(other)
+        PartialDownload.keepProgress(app, other.id, 0)
+        val cut = File(app.sources.offlineFile(other.id).path + ".tmp")
+        cut.writeText("{\"requested\":\"LOSS")
+        app.downloads.cancel(other.id)
+        assertFalse("The cut description is gone", cut.exists())
     }
 
     @Test fun theKeptPartsOfASongThatWaitsStayForItsNextTry() {

@@ -1,13 +1,16 @@
 package io.github.yyan115.opentune
 
+import android.database.sqlite.SQLiteException
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Downloads
 import io.github.yyan115.opentune.data.UnsavedFiles
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -16,7 +19,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * What the next start of the app does with the downloads that a stop left: a song that waits has a
- * job, and a file without its song goes.
+ * job, a file without its song goes, and an old download has one copy. A song that waits has a job
+ * as well when only a part of its list could be added.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -75,4 +79,44 @@ class DownloadNextStartTest {
             stage.cleanUp()
             assertEquals(emptyList<String>(), stage.wrong())
         }
+
+    // Fixes: Old copy of a download left after the app was stopped while moving it
+    // Fixes the kind (table): Old copy of a download left after the app was stopped while moving it
+    @Test fun anEndOfTheAppWhileAnOldDownloadMovesLeavesOneCopyOfTheSong() =
+        DownloadStage(segments = true, picked = false, renames = true).use { stage ->
+            stage.makeOld()
+            assertEquals(emptyList<String>(), stage.wrong())
+            val photos = photos(stage, stage::move)
+            assertTrue("The download did not move: ${stage.log()}", stage.saved && !stage.old)
+            assertEquals("After a move that nothing stopped", emptyList<String>(), stage.wrong())
+            val wrong = photos.flatMap { (place, photo) ->
+                stage.startFrom(photo)
+                stage.cleanUp()
+                val first = stage.wrong() + if (stage.saved) emptyList() else listOf("no song")
+                if (stage.old) stage.move()
+                val then = stage.wrong() + if (stage.old) listOf("not moved") else emptyList()
+                (first + then).map { "$place: $it" }
+            }
+            assertEquals("", wrong.joinToString("\n"))
+        }
+
+    // Fixes: Part of a long list waiting without end in the download queue
+    // Fixes the kind (table): Part of a long list waiting without end in the download queue
+    @Test fun theSongsThatWereAddedBeforeAnErrorHaveAJobWhicheverPartFails() {
+        for (added in listOf(500, 1_000)) {
+            app.library.writableDatabase.execSQL(
+                "CREATE TRIGGER full BEFORE INSERT ON download_queue " +
+                    "WHEN (SELECT COUNT(*) FROM download_queue) >= $added " +
+                    "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+            )
+            assertThrows(SQLiteException::class.java) {
+                app.downloads.add((1..1_100).map { Track("26$it", "Song $it", "List Artist") })
+            }
+            assertEquals("The part before the error waits", added, app.downloads.list.waiting())
+            untilOneJobWaits()
+            app.library.writableDatabase.execSQL("DROP TRIGGER full")
+            app.downloads.cancelAll()
+            manager.cancelUniqueWork(Downloads.WORK).result.get()
+        }
+    }
 }
