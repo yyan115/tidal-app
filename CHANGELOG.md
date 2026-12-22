@@ -107,6 +107,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Noise when playing some M4A files with uncompressed 8-bit audio
 - Wrong format or length shown for some song files
 - Message to sign in again and failed downloads during an outage of TIDAL
+- Wrong message when the connection broke during sign-in or renewal of the session
 
 ## [0.8.5] - 2026-12-20
 
