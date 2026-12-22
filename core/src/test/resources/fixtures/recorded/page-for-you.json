@@ -1,0 +1,426 @@
+{
+ "request": "DYNAMIC pageJson",
+ "path": "v1/pages/for_you?countryCode={country}&locale=en_US&deviceType=PHONE",
+ "status": 200,
+ "etag": "\"example-etag-3\"",
+ "body": {
+  "selfLink": null,
+  "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDEyIiwicFYiOjF9",
+  "title": "Example title 1",
+  "rows": [
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDEyIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "MIX_LIST",
+      "width": 100,
+      "scroll": null,
+      "title": "Custom mixes",
+      "description": "",
+      "showMore": null,
+      "listFormat": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000014",
+       "limit": 10,
+       "offset": 0,
+       "totalNumberOfItems": 3,
+       "items": [
+        {
+         "id": "fff000000000000000000000000003",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "DISCOVERY_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        },
+        {
+         "id": "fff000000000000000000000000004",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "NEW_RELEASE_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        }
+       ]
+      },
+      "supportsPaging": false,
+      "layout": null,
+      "quickPlay": false,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDEyIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTUiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "MIX_LIST",
+      "width": 100,
+      "scroll": null,
+      "title": "Custom mixes",
+      "description": "",
+      "showMore": null,
+      "listFormat": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000016",
+       "limit": 6,
+       "offset": 0,
+       "totalNumberOfItems": 4,
+       "items": [
+        {
+         "id": "fff000000000000000000000000005",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "DAILY_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        },
+        {
+         "id": "fff000000000000000000000000006",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "DAILY_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        }
+       ]
+      },
+      "supportsPaging": false,
+      "layout": null,
+      "quickPlay": false,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDEyIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTciLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "MIX_LIST",
+      "width": 100,
+      "scroll": null,
+      "title": "Radio stations for you",
+      "description": "",
+      "showMore": null,
+      "listFormat": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000018",
+       "limit": 15,
+       "offset": 0,
+       "totalNumberOfItems": 5,
+       "items": [
+        {
+         "id": "fff000000000000000000000000007",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "ARTIST_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        },
+        {
+         "id": "fff000000000000000000000000008",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "ARTIST_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        }
+       ]
+      },
+      "supportsPaging": false,
+      "layout": null,
+      "quickPlay": false,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDEyIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTkiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "ALBUM_LIST",
+      "width": 100,
+      "scroll": null,
+      "title": "Because you listened to Example title",
+      "description": "",
+      "showMore": null,
+      "listFormat": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000020?albumId=900000003",
+       "limit": 16,
+       "offset": 0,
+       "totalNumberOfItems": 6,
+       "items": [
+        {
+         "id": 900000003,
+         "title": "Example title 0",
+         "cover": "00000000-0000-4000-8000-000000000000",
+         "vibrantColor": "#808080",
+         "videoCover": null,
+         "url": "https://example.invalid/0",
+         "artists": [
+          {
+           "id": 900000004,
+           "name": "Example name 0",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000000",
+           "handle": null,
+           "userId": null,
+           "contributionLinkUrl": null
+          }
+         ],
+         "explicit": false,
+         "streamReady": true,
+         "streamStartDate": "2020-01-01T00:00:00.000+00:00",
+         "allowStreaming": true,
+         "payToStream": false,
+         "numberOfTracks": 10,
+         "numberOfVideos": 0,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "releaseDate": "2020-01-01",
+         "duration": 180,
+         "upload": false,
+         "ai": false,
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS",
+           "HIRES_LOSSLESS"
+          ]
+         }
+        },
+        {
+         "id": 900000005,
+         "title": "Example title 0",
+         "cover": "00000000-0000-4000-8000-000000000000",
+         "vibrantColor": "#808080",
+         "videoCover": null,
+         "url": "https://example.invalid/0",
+         "artists": [
+          {
+           "id": 900000006,
+           "name": "Example name 0",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000000",
+           "handle": null,
+           "userId": null,
+           "contributionLinkUrl": null
+          }
+         ],
+         "explicit": false,
+         "streamReady": true,
+         "streamStartDate": "2020-01-01T00:00:00.000+00:00",
+         "allowStreaming": true,
+         "payToStream": false,
+         "numberOfTracks": 10,
+         "numberOfVideos": 0,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "releaseDate": "2020-01-01",
+         "duration": 180,
+         "upload": false,
+         "ai": false,
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS",
+           "HIRES_LOSSLESS"
+          ]
+         }
+        }
+       ]
+      },
+      "header": null,
+      "supportsPaging": false,
+      "layout": null,
+      "quickPlay": false,
+      "preTitle": ""
+     }
+    ]
+   }
+  ]
+ }
+}

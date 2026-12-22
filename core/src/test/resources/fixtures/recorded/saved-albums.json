@@ -1,0 +1,129 @@
+{
+ "request": "GET v1 users/{}/favorites/albums",
+ "path": "v1/users/{user}/favorites/albums?countryCode={country}&limit=100&offset=0",
+ "status": 200,
+ "etag": "\"1577923200000\"",
+ "body": {
+  "limit": 100,
+  "offset": 0,
+  "totalNumberOfItems": 22,
+  "items": [
+   {
+    "created": "2020-01-03T00:00:00.000+0000",
+    "item": {
+     "id": 112706876,
+     "title": "Example title 3",
+     "duration": 2715,
+     "streamReady": true,
+     "payToStream": false,
+     "adSupportedStreamReady": true,
+     "djReady": true,
+     "stemReady": false,
+     "streamStartDate": "2019-07-12T00:00:00.000+0000",
+     "allowStreaming": true,
+     "premiumStreamingOnly": false,
+     "numberOfTracks": 14,
+     "numberOfVideos": 0,
+     "numberOfVolumes": 1,
+     "releaseDate": "2002-02-26",
+     "copyright": "Example copyright 3",
+     "type": "ALBUM",
+     "version": null,
+     "url": "https://example.invalid/6",
+     "cover": "00000000-0000-4000-8000-000000000004",
+     "vibrantColor": "#808080",
+     "videoCover": null,
+     "explicit": false,
+     "upc": "EX0000000005",
+     "popularity": 87,
+     "audioQuality": "LOSSLESS",
+     "audioModes": [
+      "STEREO"
+     ],
+     "mediaMetadata": {
+      "tags": [
+       "LOSSLESS",
+       "HIRES_LOSSLESS"
+      ]
+     },
+     "upload": false,
+     "ai": false,
+     "artist": {
+      "id": 10249,
+      "name": "Example name 1",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000003"
+     },
+     "artists": [
+      {
+       "id": 10249,
+       "name": "Example name 1",
+       "handle": null,
+       "type": "MAIN",
+       "picture": "00000000-0000-4000-8000-000000000003"
+      }
+     ]
+    }
+   },
+   {
+    "created": "2020-01-01T00:00:00.000+0000",
+    "item": {
+     "id": 900000007,
+     "title": "Example title 0",
+     "duration": 180,
+     "streamReady": true,
+     "payToStream": false,
+     "adSupportedStreamReady": true,
+     "djReady": true,
+     "stemReady": false,
+     "streamStartDate": "2020-01-01T00:00:00.000+0000",
+     "allowStreaming": true,
+     "premiumStreamingOnly": false,
+     "numberOfTracks": 10,
+     "numberOfVideos": 0,
+     "numberOfVolumes": 1,
+     "releaseDate": "2020-01-01",
+     "copyright": "Example copyright 0",
+     "type": "ALBUM",
+     "version": null,
+     "url": "https://example.invalid/0",
+     "cover": "00000000-0000-4000-8000-000000000000",
+     "vibrantColor": "#808080",
+     "videoCover": null,
+     "explicit": false,
+     "upc": "EX0000000000",
+     "popularity": 50,
+     "audioQuality": "LOSSLESS",
+     "audioModes": [
+      "STEREO"
+     ],
+     "mediaMetadata": {
+      "tags": [
+       "LOSSLESS",
+       "HIRES_LOSSLESS"
+      ]
+     },
+     "upload": false,
+     "ai": false,
+     "artist": {
+      "id": 900000008,
+      "name": "Example name 0",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000000"
+     },
+     "artists": [
+      {
+       "id": 900000008,
+       "name": "Example name 0",
+       "handle": null,
+       "type": "MAIN",
+       "picture": "00000000-0000-4000-8000-000000000000"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
