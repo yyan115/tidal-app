@@ -3,7 +3,6 @@ package io.github.yyan115.opentune.ui
 import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -93,9 +91,7 @@ fun DebugLogContent(state: DebugLogState) {
         })
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (lines == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Spinner()
-            }
+            LoadingArea(Modifier.weight(1f))
         } else {
             val list = rememberLazyListState(
                 initialFirstVisibleItemIndex = (lines.size - 1).coerceAtLeast(0)

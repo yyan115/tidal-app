@@ -520,6 +520,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 base.evaluate()
             } finally {
                 app.replaceTidal(null)
+                // The server does not stop while a request waits, and that failure would stand in
+                // the place of the failure of the test.
+                hold = null
                 server.shutdown()
             }
         }

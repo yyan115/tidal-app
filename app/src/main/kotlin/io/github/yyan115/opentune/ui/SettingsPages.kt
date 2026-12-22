@@ -362,7 +362,7 @@ fun AvoidRepeatsPage(state: AppState, vm: MainViewModel) {
             }
             val tracks = excluded
             when {
-                tracks == null -> item { Spinner(Modifier.padding(24.dp)) }
+                tracks == null -> loadingItem()
 
                 tracks.isEmpty() -> item {
                     Text(
@@ -474,7 +474,7 @@ fun StatisticsPage(vm: MainViewModel) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val current = stats
             when {
-                current == null -> Spinner(Modifier.align(Alignment.Center))
+                current == null -> LoadingArea()
 
                 current.plays == 0 -> Text(
                     stringResource(R.string.stats_empty),

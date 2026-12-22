@@ -202,7 +202,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
     ) {
         ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (!playing && error == null && position == 0L) {
-            Spinner(Modifier.align(Alignment.Center), color = Color.White)
+            LoadingArea(color = Color.White)
         }
         error?.let {
             Text(
