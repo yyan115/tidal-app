@@ -161,6 +161,7 @@ class OutputSinkPauseTest {
     // and resets, in 300 orders: after every step the output in use was told what the player said,
     // and the other one was told to pause.
     // Fixes: Sound playing while paused after a change between 16-bit and 24-bit songs
+    // Fixes the kind (generated): Sound playing while paused after a change between 16-bit and 24-bit songs
     @Test fun onlyTheOutputInUseIsEverToldToPlay() {
         repeat(300) { round ->
             val random = Random(round.toLong())
