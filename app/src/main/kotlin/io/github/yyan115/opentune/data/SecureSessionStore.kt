@@ -26,8 +26,13 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
     private val preferences = context.getSharedPreferences("private_session", Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
     private val alias = "opentune.session.v1"
-    private var sessionLoaded = false
-    private var cachedSession: Session? = null
+    private val session = CachedSession(object : CachedSession.Storage {
+        override fun load() = loadSession()
+
+        override fun save(session: Session) = saveSession(session)
+
+        override fun remove() = preferences.edit().remove("session").apply()
+    })
 
     @Synchronized private fun key(): SecretKey {
         keySource?.let { return it() }
@@ -97,57 +102,49 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
 
     private fun readEncrypted(name: String): String? = (load(name) as? Stored.Value)?.text
 
-    @Synchronized override fun read(): Session? {
-        if (!sessionLoaded) {
-            val stored = load("session")
-            // After a failure that can pass, the session is not known yet, so the next call reads
-            // it again.
-            if (stored == Stored.Unavailable) return null
-            cachedSession = (stored as? Stored.Value)?.text?.let { text ->
-                try {
-                    val value = JSONObject(text)
-                    Session(
-                        value.getString("accessToken"),
-                        value.getString("refreshToken"),
-                        value.getLong("expiresAt"),
-                        value.optString("userId"),
-                        value.optString("country", "US")
-                    )
-                } catch (error: Exception) {
-                    // The message of a JSON failure can quote the text, which holds the tokens, so
-                    // only the kind of the failure is written.
-                    appContext.logFault(
-                        Fault.SESSION_UNREADABLE,
-                        "session fields: ${error.javaClass.simpleName}"
-                    )
-                    null
-                }
+    override fun read(): Session? = session.read()
+
+    override fun write(session: Session) = this.session.write(session)
+
+    override fun clear() = session.clear()
+
+    /** The stored session, or null after a failure that can pass. */
+    private fun loadSession(): CachedSession.Stored? {
+        val stored = load("session")
+        if (stored == Stored.Unavailable) return null
+        val session = (stored as? Stored.Value)?.text?.let { text ->
+            try {
+                val value = JSONObject(text)
+                Session(
+                    value.getString("accessToken"),
+                    value.getString("refreshToken"),
+                    value.getLong("expiresAt"),
+                    value.optString("userId"),
+                    value.optString("country", "US")
+                )
+            } catch (error: Exception) {
+                // The message of a JSON failure can quote the text, which holds the tokens, so only
+                // the kind of the failure is written.
+                appContext.logFault(
+                    Fault.SESSION_UNREADABLE,
+                    "session fields: ${error.javaClass.simpleName}"
+                )
+                null
             }
-            sessionLoaded = true
         }
-        return cachedSession
+        return CachedSession.Stored(session)
     }
 
-    @Synchronized override fun write(session: Session) {
-        writeEncrypted(
-            "session",
-            JSONObject().apply {
-                put("accessToken", session.accessToken)
-                put("refreshToken", session.refreshToken)
-                put("expiresAt", session.expiresAt)
-                put("userId", session.userId)
-                put("country", session.country)
-            }.toString()
-        )
-        cachedSession = session
-        sessionLoaded = true
-    }
-
-    @Synchronized override fun clear() {
-        preferences.edit().remove("session").apply()
-        cachedSession = null
-        sessionLoaded = true
-    }
+    private fun saveSession(session: Session) = writeEncrypted(
+        "session",
+        JSONObject().apply {
+            put("accessToken", session.accessToken)
+            put("refreshToken", session.refreshToken)
+            put("expiresAt", session.expiresAt)
+            put("userId", session.userId)
+            put("country", session.country)
+        }.toString()
+    )
 
     fun savePkce(login: PkceLogin) = writeEncrypted(
         "pending_pkce",
