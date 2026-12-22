@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.playback.manualMarks
 
@@ -12,6 +13,14 @@ class Seen(h: PlayerHarness) {
     val manual = h.player.manualMarks()
     val index = h.player.currentMediaItemIndex
     val mediaId: String? = h.player.currentMediaItem?.mediaId
+
+    /**
+     * The mark that the player gives to the entry of the queue that plays. It stays when the queue
+     * gets another order, and a song that is in the queue twice has two of them.
+     */
+    val entry: Any? = h.player.currentTimeline.let {
+        if (it.isEmpty) null else it.getWindow(index, Timeline.Window()).uid
+    }
     val positionMs = h.player.currentPosition
     val playWhenReady = h.player.playWhenReady
     val isPlaying = h.player.isPlaying
@@ -122,8 +131,7 @@ class PlayerRules(private val h: PlayerHarness) {
             val repeating = before?.repeat != Player.REPEAT_MODE_OFF ||
                 a.repeat != Player.REPEAT_MODE_OFF
             if (before != null && step.effect != Effect.MOVES && !repeating &&
-                a.mediaId == before.mediaId && a.index == before.index &&
-                a.positionMs < before.positionMs
+                a.entry == before.entry && a.positionMs < before.positionMs
             ) {
                 "the position went from ${before.positionMs} to ${a.positionMs} ms in ${a.mediaId}"
             } else {
