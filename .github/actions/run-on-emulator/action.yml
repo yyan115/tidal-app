@@ -23,24 +23,14 @@ runs:
   steps:
     - id: first
       continue-on-error: true
-      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      shell: bash
       env:
         EMULATOR_ATTEMPT: '1'
-      with:
-        api-level: ${{ inputs.api-level }}
-        arch: x86_64
-        target: google_apis
-        profile: ${{ inputs.profile }}
-        ram-size: 2048M
-        cores: ${{ inputs.cores }}
-        # The Android 17 image leaves too little room for the app in the default data partition.
-        disk-size: 6G
-        disable-animations: true
-        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-        # The emulators of the checks boot in 20 to 60 seconds, and in two minutes on a slow day. The default wait is ten minutes.
-        emulator-boot-timeout: 240
-        pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ inputs.api-level }}
-        script: ${{ inputs.script }}
+        EMULATOR_CORES: ${{ inputs.cores }}
+        API: ${{ inputs.api-level }}
+        PROFILE: ${{ inputs.profile }}
+        COMMANDS: ${{ inputs.script }}
+      run: scripts/run_on_emulator.sh "$API" "$PROFILE"
     - id: stop
       if: steps.first.outcome == 'failure' && hashFiles('build-log/emulator-ready') == ''
       shell: bash
@@ -48,27 +38,19 @@ runs:
         echo "::warning::The emulator did not come up, or it went offline, before the device tests started. The emulator is started again, once."
         # What is left of the first emulator would hold the port of the second.
         pkill -f qemu-system || true
-        adb kill-server || true
+        "$ANDROID_HOME/platform-tools/adb" kill-server || true
         sleep 3
     - id: second
       if: steps.stop.outcome == 'success'
       continue-on-error: true
-      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      shell: bash
       env:
         EMULATOR_ATTEMPT: '2'
-      with:
-        api-level: ${{ inputs.api-level }}
-        arch: x86_64
-        target: google_apis
-        profile: ${{ inputs.profile }}
-        ram-size: 2048M
-        cores: ${{ inputs.cores }}
-        disk-size: 6G
-        disable-animations: true
-        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-        emulator-boot-timeout: 240
-        pre-emulator-launch-script: scripts/fix_avd_target.sh ${{ inputs.api-level }}
-        script: ${{ inputs.script }}
+        EMULATOR_CORES: ${{ inputs.cores }}
+        API: ${{ inputs.api-level }}
+        PROFILE: ${{ inputs.profile }}
+        COMMANDS: ${{ inputs.script }}
+      run: scripts/run_on_emulator.sh "$API" "$PROFILE"
     - name: Stop the job when the emulator failed
       if: always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'
       shell: bash

@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Starts a new emulator for a device job and waits until Android has started on it. The emulator has no window, no sound and no data of an earlier run.
+#
+# Usage: scripts/boot_emulator.sh API [PROFILE]
+# API is the version in the name of the system image, such as 29 or 37.0, which scripts/install_emulator.py has installed. PROFILE is the hardware profile of the
+# device, such as pixel_6, and the default of the emulator when it is left out.
+# EMULATOR_CORES is the number of cores of the emulator, 2 when it is not set. EMULATOR_BOOT_SECONDS limits the start, 240 when it is not set: the emulators of
+# the checks start in 20 to 60 seconds, and in two minutes on a slow day. EMULATOR_LOG is the file with the words of the emulator.
+set -eu
+api="$1"; profile="${2:-}"
+log="${EMULATOR_LOG:-build-log/emulator-start-${EMULATOR_ATTEMPT:-1}.txt}"
+limit="${EMULATOR_BOOT_SECONDS:-240}"
+sdk="$ANDROID_HOME"
+# avdmanager and the emulator look for the device in the same folder, whatever other settings of the runner say.
+export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+mkdir -p "$ANDROID_AVD_HOME" "$(dirname "$log")"
+
+device=()
+[ -z "$profile" ] || device=(--device "$profile")
+echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --force --name test --package "system-images;android-$api;google_apis;x86_64" "${device[@]}" > "$log" 2>&1 ||
+  { cat "$log"; exit 1; }
+# The Android 17 image leaves too little room for the app in the default data partition.
+printf '%s\n' "hw.cpu.ncore=${EMULATOR_CORES:-2}" hw.ramSize=2048M disk.dataPartition.size=6G >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+"$(dirname "$0")/fix_avd_target.sh" "$api"
+
+adb start-server > /dev/null 2>&1
+nohup "$sdk/emulator/emulator" -avd test -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics \
+  >> "$log" 2>&1 < /dev/null &
+emulator=$!
+began=$SECONDS
+until [ "$(timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = "1" ]; do
+  reason=""
+  kill -0 "$emulator" 2> /dev/null || reason="The emulator ended before Android had started."
+  [ $((SECONDS - began)) -lt "$limit" ] || reason="Android did not start on the emulator within $limit seconds."
+  if [ -n "$reason" ]; then
+    echo "::warning::$reason"
+    tail -n 40 "$log"
+    exit 1
+  fi
+  sleep 1
+done
+echo "Android has started after $((SECONDS - began)) seconds."
+# The key that opens the lock screen.
+adb shell input keyevent 82
+for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$setting" 0
+done
