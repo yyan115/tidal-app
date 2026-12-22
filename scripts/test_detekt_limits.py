@@ -117,7 +117,10 @@ class DetektLimits(unittest.TestCase):
         self.assertEqual(sorted(folders), sorted(listed), "Every folder with Kotlin code is held to the limits, and a folder that is gone leaves the list")
         # Each run reads its list and nothing else.
         self.assertEqual(["detektMainSource"], re.findall(r"source\.setFrom\((.*?)\)", build))
-        self.assertEqual(["detektMainSource", "detektTestSource"], re.findall(r"setSource\((.*?)\)", build))
+        self.assertEqual(["detektMainSource", "detektTestSource", "sources"], re.findall(r"setSource\((.*?)\)", build))
+        # The runs that measure read the same lists as the runs that check.
+        self.assertEqual([("main.yml", "detektMainSource"), ("composables.yml", "detektMainSource"), ("tests.yml", "detektTestSource")],
+                         re.findall(r'Triple\("\w+", "([\w.]+)", (\w+)\)', build))
 
     def test_no_setting_of_a_rule_takes_code_out_of_the_count(self):
         for name in sorted(path.name for path in CONFIGS.iterdir()):
