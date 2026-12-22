@@ -240,7 +240,7 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                     if (activity != null) {
                         IconButton(onClick = { activity.enterVideoPip() }) {
                             Icon(
-                                OpenTuneIcons.Fullscreen,
+                                OpenTuneIcons.PictureInPicture,
                                 stringResource(R.string.video_pip),
                                 tint = Color.White
                             )
