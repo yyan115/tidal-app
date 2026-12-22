@@ -625,8 +625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         query.value = ""
         // The player takes the songs of TIDAL out of its queue and saves the rest. A player that
         // is not there cannot, so its saved queue goes as a whole.
-        preferences.edit().remove("source")
-            .apply { if (controller == null) remove("queue") }.apply()
+        savedQueue.forgetSource(songsToo = controller == null)
         ui.update { it.signedOut() }
         work.end()
     }
