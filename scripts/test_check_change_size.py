@@ -54,10 +54,11 @@ class ChangeSize(unittest.TestCase):
     def branch(self, name: str = "change") -> None:
         self.git("checkout", "-q", "-b", name)
 
-    def check(self, branch: str = "change", base: str | None = None, head: str | None = None, merged: str | None = None):
+    def check(self, branch: str = "change", base: str | None = None, head: str | None = None, merged: str | None = None, summary: pathlib.Path | None = None):
         """Runs the check for the last commit as the head. Without a merge of its own, the merge is the head, as for a branch that has the base."""
         head = head or self.git("rev-parse", "HEAD").strip()
-        return subprocess.run([sys.executable, str(SCRIPT), base or self.base, head, merged or head, branch], cwd=self.folder, env=ENVIRONMENT,
+        environment = {**ENVIRONMENT, **({"GITHUB_STEP_SUMMARY": str(summary)} if summary else {})}
+        return subprocess.run([sys.executable, str(SCRIPT), base or self.base, head, merged or head, branch], cwd=self.folder, env=environment,
                               capture_output=True, text=True)
 
     def settings(self, **changes) -> None:
@@ -154,13 +155,68 @@ class ChangeSize(unittest.TestCase):
         self.commit("change")
         self.assertEqual(1, self.check().returncode)
 
-    def test_a_large_change_with_an_exception_for_its_branch_passes_and_prints_the_reason(self):
+    def test_a_large_change_with_an_exception_for_its_branch_passes_and_the_reason_is_named_where_it_is_seen(self):
+        self.branch("large-change")
+        self.settings(exceptions=[*SETTINGS["exceptions"], {"branch": "large-change", "reason": "One change\nby a tool."}])
+        self.write("big.txt", lines(500))
+        self.commit("change")
+        summary = self.folder / ".git" / "summary.md"
+        done = self.check("large-change", summary=summary)
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertRegex(done.stdout, r"(?m)^::warning title=Exception to the size limit::.*for the branch large-change: One change by a tool\.$")
+        self.assertIn("It has an exception for the branch large-change: One change\nby a tool.", summary.read_text(encoding="utf-8"))
+        again = self.check("large-change")
+        self.assertIn("for the branch large-change: One change by a tool.", again.stdout)
+        self.assertNotIn("::warning", again.stdout, "The script of the base runs again without a summary, and it gives no second warning")
+
+    def test_an_exception_counts_only_in_the_pull_request_that_adds_it(self):
+        # The base got this exception with the change that needed it. A later branch, or the branch of a fork, can have the same name.
         self.branch("format-code")
         self.write("big.txt", lines(500))
         self.commit("change")
         done = self.check("format-code")
-        self.assertEqual(0, done.returncode, done.stdout)
-        self.assertIn("It has an exception for the branch format-code: The formatter changes every file once.", done.stdout)
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("The base has an exception for the branch format-code. An exception counts once", done.stdout)
+        self.settings(exceptions=[{"branch": "format-code", "reason": "Another reason."}])
+        self.commit("the same exception with another reason")
+        self.assertEqual(1, self.check("format-code").returncode)
+
+    def test_a_pull_request_does_not_raise_the_limit_for_itself(self):
+        self.branch()
+        self.settings(limit=1000)
+        self.write("big.txt", lines(500))
+        head = self.commit("change")
+        done = self.check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("over the limit of 100 lines", done.stdout)
+        self.assertIn("The limit of 1000 lines counts from the next pull request on.", done.stdout)
+        self.branch("next")
+        self.write("other.txt", lines(500))
+        self.commit("next change")
+        self.assertEqual(0, self.check("next", base=head).returncode)
+
+    def test_a_pull_request_does_not_leave_its_own_files_out_of_the_count(self):
+        self.branch()
+        self.settings(ignored_paths=[*SETTINGS["ignored_paths"], {"pattern": "*", "reason": "Everything is written by a tool."}])
+        self.write("big.txt", lines(500))
+        head = self.commit("change")
+        done = self.check()
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("The files of * are counted, because this pull request adds the pattern to ignored_paths.", done.stdout)
+        self.branch("next")
+        self.write("other.txt", lines(500))
+        self.commit("next change")
+        self.assertEqual(0, self.check("next", base=head).returncode)
+
+    def test_a_text_file_that_an_attribute_calls_binary_is_counted(self):
+        for attributes in ("*.txt binary\n", "*.txt -diff\n"):
+            self.git("checkout", "-q", "-B", "change", self.base)
+            self.write(".gitattributes", attributes)
+            self.write("big.txt", lines(500))
+            self.commit("change")
+            done = self.check()
+            self.assertEqual(1, done.returncode, done.stdout)
+            self.assertIn("changes 501 lines", done.stdout)
 
     def test_an_exception_for_another_branch_does_not_count(self):
         self.branch("other-branch")
@@ -271,8 +327,8 @@ class ChangeSize(unittest.TestCase):
         done = self.check("old", base=base, head=head, merged=merged)
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn("changes 60 lines (60 added, 0 removed), over the limit of 50 lines", done.stdout)
-        # The settings of the branch alone still hold the old limit.
-        self.assertEqual(0, self.check("old", base=base, head=head, merged=head).returncode)
+        # The settings of the branch alone still hold the old limit, and the smaller one counts.
+        self.assertEqual(1, self.check("old", base=base, head=head, merged=head).returncode)
 
     def test_the_lines_are_counted_between_the_base_and_the_head_and_not_from_the_merge(self):
         self.git("checkout", "-q", "-b", "old")
@@ -309,7 +365,6 @@ class Settings(unittest.TestCase):
             self.assertTrue(entry["reason"].strip(), entry)
 
     def test_every_exception_has_a_branch_and_a_reason(self):
-        self.assertIn({"branch": "format-code", "reason": "The formatter changes the layout of every Kotlin file once."}, self.settings["exceptions"])
         for entry in self.settings["exceptions"]:
             self.assertTrue(entry["branch"].strip() and entry["reason"].strip(), entry)
 
