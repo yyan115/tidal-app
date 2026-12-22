@@ -789,8 +789,11 @@ class TidalClient(
                 if (!result.isSuccessful) {
                     throw ServiceException(result.code, errorMessage(result.code))
                 }
+                // A body that breaks off is a lost connection, so its IOException is not caught
+                // below.
+                val text = result.body.string()
                 try {
-                    OutsideJson.jsonObject(result.body.string())
+                    OutsideJson.jsonObject(text)
                 } catch (error: Exception) {
                     throw ServiceException(
                         502,
