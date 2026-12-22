@@ -28,8 +28,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BitPerfectSwitchTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -43,10 +46,6 @@ class BitPerfectSwitchTest {
             model.stopPlayback()
             model.settings { it.copy(bitPerfect = false, offline = false) }
         }
-    }
-
-    private fun opened(since: Long) = app.debugLog.entries().count {
-        it.at >= since && it.text.startsWith("output opened in ")
     }
 
     @Test fun theSwitchReopensTheOutputOnlyForAConnectedUsbDac() {
@@ -75,7 +74,9 @@ class BitPerfectSwitchTest {
             }
         }
         screen.runOnIdle { model.play(listOf(song), 0, "", shuffle = false) }
-        screen.waitUntil(20_000) { model.state.value.playback.playing }
+        screen.waitUntil(20_000) {
+            model.state.value.playback.playing && outputs.playedMs() > 200
+        }
         val dac = app.getSystemService(
             AudioManager::class.java
         ).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -83,9 +84,10 @@ class BitPerfectSwitchTest {
                 it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
                     it.type == AudioDeviceInfo.TYPE_USB_HEADSET
             }
-        Thread.sleep(1_000)
         for (on in listOf(true, false)) {
             val since = System.currentTimeMillis()
+            val before = outputs.opened
+            val played = outputs.playedMs()
             screen.runOnIdle { model.settings { it.copy(bitPerfect = on) } }
             val expected = "bit-perfect setting ${if (on) "on" else "off"}: " +
                 if (dac) "output reopens for " else "no USB DAC, output kept"
@@ -98,10 +100,14 @@ class BitPerfectSwitchTest {
             assertEquals(
                 "Outputs opened after the switch ${if (on) "on" else "off"}",
                 if (dac) 1 else 0,
-                opened(since).coerceAtMost(1)
+                (outputs.opened - before).coerceAtMost(1)
             )
-            if (!dac) assertEquals("No output opened without a USB DAC", 0, opened(since))
             assertTrue("The music plays on", model.state.value.playback.playing)
+            if (!dac) {
+                assertEquals("No output opened without a USB DAC", before, outputs.opened)
+                val now = outputs.playedMs()
+                assertTrue("The output went from $played ms to $now ms", now > played + 500)
+            }
         }
     }
 }
