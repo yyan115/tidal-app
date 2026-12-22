@@ -1,6 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.media.AudioFormat
+import android.media.AudioTimestamp
+import android.media.AudioTrack
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
@@ -190,6 +194,7 @@ class OutputSequenceTest {
     @Test fun songsOfDifferentDepthsRunIntoEachOtherAndKeepTheirEnds() {
         fun named(asset: String) = queue.first { it.first.asset == asset }.second
         val songs = List(3) { listOf(named("table-wav16.wav"), named("table-wav24.wav")) }.flatten()
+        val lagBefore = clockLag()
         val begin = System.currentTimeMillis()
         fun at(text: String) = app.debugLog.entries().firstOrNull {
             it.at >= begin && it.text.startsWith(text)
@@ -201,15 +206,49 @@ class OutputSequenceTest {
         }
         val played = checkNotNull(at("queue ended")) - checkNotNull(at("sound starts"))
         val length = songs.size * 1_500L
-        // Each change to the other depth plays the output of the song before to its end and opens
-        // a new one. An emulator takes about a second for that, 1.1 s in the slowest runs. Two
-        // seconds for each change are far less than the five seconds after which an output that
-        // stands still is given up.
-        val changes = songs.size - 1
+        // Every song has an output of its own here, which plays until its clock says that the last
+        // sound was heard, and then the next one opens within half a second.
+        val lag = maxOf(lagBefore, clockLag())
         assertTrue(
-            "The songs last $length ms, and they played for $played ms",
-            played in length - 150..length + changes * 2_000L
+            "The songs last $length ms, and they played for $played ms. The clock of the output " +
+                "lies $lag ms behind.",
+            played in length - 150..length + songs.size * (lag + 500)
         )
+    }
+
+    /**
+     * How many milliseconds the clock of the audio output lies behind the frames that the output
+     * has played, measured without the player. On the emulators of Android 11 and 12 it falls back
+     * by about 66 ms each time the output wakes, up to a second in a long run, and the player waits
+     * that long at the end of an output. The clock runs only after that time has passed, so it is
+     * read after two and a half seconds of silence.
+     */
+    private fun clockLag(): Long {
+        val rate = 48_000
+        val format = AudioFormat.Builder().setSampleRate(rate)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
+        // The silence fills the buffer, because an output starts when its buffer is full.
+        val silence = ShortArray(rate * 3 * 2)
+        val output = AudioTrack.Builder().setAudioFormat(format)
+            .setBufferSizeInBytes(silence.size * Short.SIZE_BYTES).build()
+        try {
+            output.write(silence, 0, silence.size)
+            output.play()
+            val end = SystemClock.uptimeMillis() + 10_000
+            while (output.playbackHeadPosition < rate * 5 / 2) {
+                assertTrue("The output plays silence", SystemClock.uptimeMillis() < end)
+                Thread.sleep(10)
+            }
+            val clock = AudioTimestamp()
+            // An output without a clock is judged by the frames that it has played.
+            if (!output.getTimestamp(clock)) return 0
+            val since = System.nanoTime() - clock.nanoTime
+            val heard = clock.framePosition + since * rate / 1_000_000_000
+            return ((output.playbackHeadPosition - heard) * 1_000 / rate).coerceAtLeast(0)
+        } finally {
+            output.release()
+        }
     }
 
     // Fixes: Sound playing while paused after a change between 16-bit and 24-bit songs
