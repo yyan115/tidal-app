@@ -57,6 +57,11 @@ dependencies {
     "fuzzImplementation"(libs.jazzer)
     "fuzzRuntimeOnly"(libs.junit.jupiter.engine)
     "fuzzRuntimeOnly"(libs.junit.platform.launcher)
+    constraints {
+        pitest(libs.commons.lang) {
+            because("Commons Text asks for 3.12.0, which has the weakness CVE-2025-48924")
+        }
+    }
 }
 // The tests with generated input run here and on Android, which reads JSON and addresses with code
 // of its own (see app/build.gradle.kts).
