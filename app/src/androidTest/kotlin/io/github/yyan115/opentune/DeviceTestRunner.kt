@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.app.Application
 import android.content.Context
 import android.content.res.Resources
+import android.os.Build
 import android.os.Bundle
 import androidx.test.runner.AndroidJUnitRunner
 import leakcanary.AppWatcher
@@ -73,6 +74,16 @@ class DeviceTestRunner : AndroidJUnitRunner() {
                 ),
                 description = "The jank monitor of Android keeps the window of an activity until " +
                     "its trace ends, a few seconds after the activity."
+            ),
+            // The fault of Android 12 and earlier that androidx/media#70 describes.
+            LibraryLeakReferenceMatcher(
+                pattern = ReferencePattern.InstanceFieldPattern(
+                    "android.service.media.MediaBrowserService\$ServiceBinder",
+                    "this\$0"
+                ),
+                description = "The system keeps the binder of a media browser after its service " +
+                    "ended, and the binder keeps the service. Android 13 fixed it.",
+                patternApplies = { Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU }
             )
         )
     }

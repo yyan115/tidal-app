@@ -36,6 +36,12 @@ class DeviceChecksRulesTest {
         assertHolds(runner, "DeviceTestRunner", "it is RootViewWatcher")
     }
 
+    @Test fun aLeakThatAndroidCausesIsLeftOutOnlyOnTheVersionsWithTheFault() {
+        val runner = source("DeviceTestRunner.kt")
+        assertHolds(runner, "DeviceTestRunner", "ServiceBinder")
+        assertHolds(runner, "DeviceTestRunner", "SDK_INT < Build.VERSION_CODES.TIRAMISU")
+    }
+
     @Test fun leakCanaryIsADependencyOfTheTestAppOnly() {
         val lines = build.lines().filter { "leakcanary" in it.lowercase() }
         assertTrue("No dependency on LeakCanary in build.gradle.kts", lines.isNotEmpty())
