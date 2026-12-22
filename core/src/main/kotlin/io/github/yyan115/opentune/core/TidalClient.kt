@@ -852,24 +852,45 @@ class TidalClient(
             }
         } catch (error: OAuthException) {
             stayWith(account, error)
-            // TIDAL refused the app and not the session. The listener stays signed in, so that a
-            // new version can restore access.
-            if (error.code in setOf("invalid_client", "unauthorized_client")) {
-                throw ServiceException(
-                    401,
-                    "TIDAL no longer accepts this version of OpenTune. Update the app and try again.",
-                    Problem.SIGN_IN_CONFIG_REJECTED,
-                    error
-                )
-            }
-            throw ServiceException(
-                401,
-                "Your TIDAL session expired. Sign in again.",
-                Problem.SESSION_EXPIRED,
-                error
-            )
+            throw renewalRefused(error)
         }
         tokenSession(response, session).also { saveSession(it, account) }.accessToken
+    }
+
+    /**
+     * What the listener is told when the token address did not renew the session. Only an error
+     * that says that the grant is gone, `invalid_grant` of RFC 6749 section 5.2, tells the listener
+     * to sign in again. When TIDAL refuses the app and not the session, the listener stays signed
+     * in, so that a new version can restore access. Every other answer leaves the session as it is
+     * and is told as what it is: a server that is down or busy, or an answer that OpenTune cannot
+     * read or does not know. The status of the last is 502, because a status of 400 to 499 would
+     * count as a refusal of the request that needed the renewal, and that request would not be
+     * sent again.
+     */
+    private fun renewalRefused(error: OAuthException): ServiceException = when {
+        error.status == 429 || error.status >= 500 ->
+            ServiceException(error.status, errorMessage(error.status), cause = error)
+
+        error.code in APP_REFUSED -> ServiceException(
+            401,
+            "TIDAL no longer accepts this version of OpenTune. Update the app and try again.",
+            Problem.SIGN_IN_CONFIG_REJECTED,
+            error
+        )
+
+        error.code == "invalid_grant" -> ServiceException(
+            401,
+            "Your TIDAL session expired. Sign in again.",
+            Problem.SESSION_EXPIRED,
+            error
+        )
+
+        else -> ServiceException(
+            502,
+            "TIDAL returned an unreadable response.",
+            Problem.UNREADABLE_RESPONSE,
+            error
+        )
     }
 
     private suspend fun request(
@@ -965,24 +986,31 @@ class TidalClient(
         val body = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
         val request = Request.Builder().url(authBase + path).post(body).build()
         return send(request, account) { response ->
+            // A server that is busy or down says nothing about the grant, whatever its page holds.
+            if (response.code == 429 || response.code >= 500) {
+                throw OAuthException(response.code, null)
+            }
             val json = try {
                 OutsideJson.jsonObject(response.body.string())
             } catch (error: Exception) {
                 // The message of a JSON failure can quote the answer, which can hold sign-in
                 // values, so the cause names only the kind of the failure.
-                throw ServiceException(
+                throw OAuthException(
                     response.code,
-                    "TIDAL rejected this sign-in request. Start a new sign-in and try again.",
-                    Problem.SIGN_IN_FAILED,
+                    null,
                     IllegalStateException(
                         "The sign-in answer is no JSON: ${error.javaClass.simpleName}"
                     )
                 )
             }
-            if (!response.isSuccessful) throw OAuthException(json.optString("error", "unknown"))
+            if (!response.isSuccessful) throw OAuthException(response.code, errorName(json))
             json
         }
     }
+
+    // A name that is not made of the signs of an error name of OAuth is not copied into a log.
+    private fun errorName(json: JSONObject): String =
+        json.optString("error").takeIf { OAUTH_ERROR.matches(it) } ?: "unknown"
 
     private fun tokenSession(response: JSONObject, previous: Session? = null) = Session(
         // The token goes into the header of each request, which holds printable signs only.
@@ -1013,9 +1041,14 @@ class TidalClient(
             setOf(4004, 4005)
     }.getOrDefault(false)
 
-    // The code of TIDAL, such as invalid_grant, is no secret and names why a sign-in failed.
-    private class OAuthException(val code: String) :
-        Exception("TIDAL refused the sign-in with $code")
+    // The code of TIDAL, such as invalid_grant, is no secret and names why a sign-in failed. It is
+    // null when the answer has none: a server that is busy or down, or an answer that is no JSON.
+    private class OAuthException(val status: Int, val code: String?, cause: Throwable? = null) :
+        Exception(
+            code?.let { "TIDAL refused the sign-in with $it" }
+                ?: "TIDAL gave no usable answer to the sign-in request (status $status)",
+            cause
+        )
     private fun errorMessage(status: Int) = when (status) {
         401 -> "Your TIDAL session expired. Sign in again."
 
@@ -1037,6 +1070,10 @@ class TidalClient(
         const val PKCE_REDIRECT = SignInCallback.NATIVE
         const val ROOT_FOLDER = "root"
         private const val MAX_EMPTY_PAGES = 20
+
+        /** The errors of the token address that refuse the app and not the grant. */
+        private val APP_REFUSED = setOf("invalid_client", "unauthorized_client")
+        private val OAUTH_ERROR = Regex("[A-Za-z0-9_.-]{1,64}")
 
         /** A list of TIDAL holds 10,000 items at most. */
         private const val MAX_PAGES = 500
