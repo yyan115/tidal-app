@@ -57,6 +57,10 @@ class BitPerfectReducedException(val dac: Dac, val label: String, val bits: Int)
  * never goes through the mixer of Android in place of a bit-perfect connection. A stream that no
  * bit-perfect connection takes does not play either (see [carriedBits]). [events] hears of it, and
  * the player reports the failure.
+ *
+ * [made] gets every output that Android opened and returns the one that takes the samples. It is
+ * the last place before Android, after every change that the app makes to a sample, so a test that
+ * puts an output of its own there sees what the device gets.
  */
 @UnstableApi
 class BitPerfectOutputProvider(
@@ -64,7 +68,8 @@ class BitPerfectOutputProvider(
     private val control: () -> BitPerfectControl?,
     private val opened: (OpenedOutput) -> Unit,
     private val events: Events = object : Events {},
-    private val releaseLimitMs: Long = 1_000
+    private val releaseLimitMs: Long = 1_000,
+    private val made: (AudioOutput) -> AudioOutput = { it }
 ) : ForwardingAudioOutputProvider(provider) {
 
     /** What the provider reports beside the outputs that it opens. */
@@ -189,7 +194,7 @@ class BitPerfectOutputProvider(
                 (System.nanoTime() - started) / 1_000_000
             )
         )
-        return output
+        return made(output)
     }
 
     /**

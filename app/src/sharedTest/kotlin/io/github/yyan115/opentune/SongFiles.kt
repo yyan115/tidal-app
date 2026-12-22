@@ -44,37 +44,53 @@ object SongFiles {
     }
 
     /**
-     * A FLAC file of 32-bit samples that are stored as they are. The number of frames is rounded up
-     * to a whole block, and a block is counted in one byte, so the file has 127 blocks at most.
+     * A FLAC file of whole numbers of [bits], which is 16, 24 or 32. The samples are stored as they
+     * are. The last block holds what is left of [frames], as in a real file. A block is counted in
+     * one byte, so the file has 127 blocks at most. Each block names its rate and its bits, as the
+     * blocks of an encoder do, because the decoder of Android forgets STREAMINFO when a song goes
+     * on after a seek or runs into one of the same format. Only 32 bits are left to STREAMINFO,
+     * because the decoder of an older Android does not know their name.
      */
-    fun flac32(rate: Int, frames: Int, sample: (Int) -> Int): ByteArray {
+    fun flac(bits: Int, rate: Int, frames: Int, sample: (Int) -> Int): ByteArray {
         val blocks = (frames + BLOCK - 1) / BLOCK
         require(blocks <= 127) { "$frames frames are more than the writer can count" }
-        val size = 6 + CHANNELS * (1 + BLOCK * 4) + 2
-        val data = ByteBuffer.allocate(42 + blocks * size).order(ByteOrder.BIG_ENDIAN)
+        val rateCode = checkNotNull(FLAC_RATES[rate]) { "FLAC has no short name for $rate Hz" }
+        val bitsCode = checkNotNull(FLAC_BITS[bits]) { "The writer knows no $bits bits" }
+        val width = bits / 8
+        val last = frames - (blocks - 1) * BLOCK
+        fun size(block: Int) = (if (block == BLOCK) 6 else 8) + CHANNELS * (1 + block * width) + 2
+        val whole = (blocks - 1) * size(BLOCK) + size(last)
+        val data = ByteBuffer.allocate(42 + whole).order(ByteOrder.BIG_ENDIAN)
         // The block STREAMINFO, which is the last block before the audio: the least and the most
         // samples and bytes of a block, the sample rate, the channels, the bits and the number of
         // samples, and a checksum of the samples, which is not given.
         data.put("fLaC".toByteArray()).put(0x80.toByte()).put(0).putShort(34)
         data.putShort(BLOCK.toShort()).putShort(BLOCK.toShort())
-        repeat(2) { data.put((size shr 16).toByte()).putShort(size.toShort()) }
+        for (size in listOf(size(last), size(if (blocks > 1) BLOCK else last))) {
+            data.put((size shr 16).toByte()).putShort(size.toShort())
+        }
         data.putLong(
-            (rate.toLong() shl 44) or ((CHANNELS - 1L) shl 41) or (31L shl 36) or
-                (blocks.toLong() * BLOCK)
+            (rate.toLong() shl 44) or ((CHANNELS - 1L) shl 41) or ((bits - 1L) shl 36) or
+                frames.toLong()
         )
         data.put(ByteArray(16))
         for (block in 0 until blocks) {
             val start = data.position()
-            // The start of a frame, 4,096 samples at the rate of STREAMINFO, two channels with the
-            // bits of STREAMINFO, and the number of the frame.
-            data.put(0xFF.toByte()).put(0xF8.toByte()).put(0xC0.toByte()).put(0x10)
+            val length = if (block < blocks - 1) BLOCK else last
+            // The start of a frame, 4,096 samples or the number that follows below, the rate, two
+            // channels, the bits, and the number of the frame.
+            data.put(0xFF.toByte()).put(0xF8.toByte())
+            data.put(((if (length == BLOCK) 0xC0 else 0x70) or rateCode).toByte())
+            data.put((0x10 or (bitsCode shl 1)).toByte())
             data.put(block.toByte())
+            if (length != BLOCK) data.putShort((length - 1).toShort())
             data.put(checksum(data.array(), start, data.position(), 8, 0x07).toByte())
             for (channel in 0 until CHANNELS) {
                 // Samples that are stored as they are.
                 data.put(0x02)
-                for (frame in 0 until BLOCK) {
-                    data.putInt(sample((block * BLOCK + frame) * CHANNELS + channel))
+                for (frame in 0 until length) {
+                    val value = sample((block * BLOCK + frame) * CHANNELS + channel)
+                    for (byte in width - 1 downTo 0) data.put((value shr (8 * byte)).toByte())
                 }
             }
             data.putShort(checksum(data.array(), start, data.position(), 16, 0x8005).toShort())
@@ -96,4 +112,15 @@ object SongFiles {
     }
 
     private const val BLOCK = 4_096
+
+    /** The codes of the rates and of the bits in the header of a FLAC frame. */
+    private val FLAC_RATES = mapOf(
+        88_200 to 1,
+        176_400 to 2,
+        192_000 to 3,
+        44_100 to 9,
+        48_000 to 10,
+        96_000 to 11
+    )
+    private val FLAC_BITS = mapOf(16 to 4, 24 to 6, 32 to 0)
 }
