@@ -17,6 +17,9 @@ import java.nio.ByteBuffer
 class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
     private val dac = Dac(98, "Made up DAC")
 
+    /** Android refuses every format, as it does for a DAC that no longer answers. */
+    @Volatile var refuses = false
+
     /** The format that Android holds now. */
     @Volatile var held: DacFormat? = null
         private set
@@ -27,8 +30,8 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
         DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO)
     }
     override fun prefer(dac: Dac, format: DacFormat): Boolean {
-        held = format
-        return true
+        if (!refuses) held = format
+        return !refuses
     }
     override fun preferred(dac: Dac) = held
     override fun clear(dac: Dac) {

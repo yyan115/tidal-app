@@ -123,6 +123,7 @@ class PlaybackService : MediaLibraryService() {
         ).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build()
     }
     private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34 && app.settings.state.value.bitPerfect
+    private fun waitsForTheVideo() = bitPerfectOn() && app.videoPlays
     private var bitPerfectWas = false
     private val stall = StallDetector()
     private val stallPolicy = StallPolicy()
@@ -245,7 +246,8 @@ class PlaybackService : MediaLibraryService() {
             { bitPerfect },
             ::outputOpened,
             outputEvents,
-            { app.audioOutputs(it) }
+            { app.audioOutputs(it) },
+            waits = ::waitsForTheVideo
         )
         val renderers = OpenTuneRenderers(
             this,
