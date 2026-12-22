@@ -34,6 +34,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadConnectionTest {
+    @get:Rule(order = -1)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = 0)
     val tidal = FakeTidal()
 

@@ -64,6 +64,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ListDesignTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 

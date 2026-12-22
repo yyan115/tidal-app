@@ -19,11 +19,18 @@ import org.junit.rules.ExternalResource
  * This rule runs before the screen starts, so the screen finds neither queue. Repeat and shuffle
  * are turned off as well: the player keeps them while its service lives, so a test that left repeat
  * on made the single song of a later test start again and again. After the test, the rule checks
- * that the player had no error inside itself.
+ * that the player had no error inside itself. [LibraryCleanup] empties the player when a test has
+ * ended, so that no song of it goes on into the next test.
  */
 @UnstableApi
 class EmptyPlayer : ExternalResource() {
     override fun before() {
+        empty()
+        started = System.currentTimeMillis()
+    }
+
+    /** Takes the queue out of the player and out of the store, and waits until both are empty. */
+    fun empty() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val saved = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
@@ -71,7 +78,6 @@ class EmptyPlayer : ExternalResource() {
         while (savedTracks() > 0 && System.currentTimeMillis() < end) Thread.sleep(50)
         instrumentation.runOnMainSync { player.release() }
         check(savedTracks() == 0) { "The saved queue of an earlier test is still there" }
-        started = System.currentTimeMillis()
     }
 
     private var started = 0L

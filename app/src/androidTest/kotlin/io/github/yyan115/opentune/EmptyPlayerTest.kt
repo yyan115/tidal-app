@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.Description
 import org.junit.runner.RunWith
@@ -24,6 +25,9 @@ import org.junit.runners.model.Statement
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class EmptyPlayerTest {
+    @get:Rule(order = -1)
+    val cleanup = LibraryCleanup()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     private fun connect(): MediaController {
