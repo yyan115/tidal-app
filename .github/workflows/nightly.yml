@@ -287,11 +287,89 @@ jobs:
             lint-rules/build/reports/tests/
             app/build/reports/tests/
 
+  # The runs that take too long for the checks of a pull request. The player gets random actions from 2,000 seeds that no earlier night had, and every order of its events
+  # up to five instead of three. The outputs and the bit-perfect connection get every order of their events up to seven instead of six, and random orders from the
+  # seed of the night. The checks of the threads take more scenarios, those of the stress tests from the same seed, and run with Android too. A failure names its seed
+  # or the order of its events, and the variable of the test repeats it, as in PLAYER_SEED=7 ./gradlew :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest'.
+  long-runs:
+    name: Long runs and thread checks
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run the player, the outputs and the threads for longer
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+          OUTPUT_WALK_LENGTH: '7'
+          OUTPUT_WALK_RUNS: '100000'
+          CONNECTION_WALK_LENGTH: '7'
+          CONNECTION_WALK_RUNS: '100000'
+          LINCHECK_ANDROID: '1'
+          LINCHECK_SCENARIOS: '150'
+        run: |
+          echo "The seed of this run is $SEED."
+          export PLAYER_SEED="$(seq -s, "$SEED" "$((SEED + 1999))")"
+          export OUTPUT_WALK_SEED="$SEED" CONNECTION_WALK_SEED="$SEED" LINCHECK_SEED="$SEED"
+          status=0
+          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest' --tests '*.OutputWalkTest' --tests '*.ConnectionWalkTest' :app:threadChecks || status=1
+          mkdir -p long-results && cp -r app/build/test-results long-results/first
+          exit "$status"
+      # The walk makes a player for each of its 130,000 orders, and the test tools of Android get slower with every player of a process and give up before the last one.
+      # So a process of its own walks each quarter of the orders.
+      - name: Walk through every order of five events of the player
+        if: always()
+        env:
+          PLAYER_WALK_LENGTH: '5'
+        run: |
+          status=0
+          mkdir -p long-results
+          for part in 1 2 3 4; do
+            PLAYER_WALK_PART="$part/4" scripts/gradle_with_retry.sh --no-daemon :app:testDebugUnitTest --tests '*.PlayerWalkTest' || status=1
+            cp -r app/build/test-results/testDebugUnitTest "long-results/walk-$part"
+          done
+          exit "$status"
+      - name: Record the result of every test
+        if: always()
+        env:
+          JOB: Long runs and thread checks
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json long-results --kind unit --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-long-runs
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+      - name: Upload the reports of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: long-run-results
+          retention-days: 7
+          path: long-results/
+
   # When the jobs with tests have ended, this job puts the tests that failed in the last runs of the nightly workflow into the summary of the run, from the records that
   # the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, generated-cases]
+    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -450,7 +528,7 @@ jobs:
   # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, steady-pictures, unit-tests, flaky-tests, generated-cases, fuzz]
+    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, fuzz]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

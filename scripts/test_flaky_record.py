@@ -163,7 +163,7 @@ class Reader(unittest.TestCase):
 class Nightly(unittest.TestCase):
     def test_every_job_that_runs_tests_keeps_a_record_for_90_days_and_the_last_job_prints_the_table(self):
         jobs = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))["jobs"]
-        for key in ("device", "large-queues", "unit-tests"):
+        for key in ("device", "large-queues", "unit-tests", "long-runs"):
             steps = jobs[key]["steps"]
             writers = [step for step in steps if "scripts/record_tests.py" in step.get("run", "")]
             uploads = [step for step in steps if step.get("uses", "").startswith("actions/upload-artifact") and str(step["with"]["name"]).startswith("test-record-")]
@@ -175,7 +175,7 @@ class Nightly(unittest.TestCase):
         last = jobs["flaky-tests"]
         self.assertEqual("always()", last["if"])
         # It waits for every job that runs tests, so that the table holds the records of this night.
-        self.assertEqual({"device", "large-queues", "unit-tests", "generated-cases"}, {"device", "large-queues", "unit-tests", "generated-cases"} & set(last["needs"]))
+        self.assertLessEqual({"device", "large-queues", "unit-tests", "long-runs", "generated-cases"}, set(last["needs"]))
         self.assertIn("scripts/flaky_record.py", str(last["steps"]))
         self.assertEqual("read", last["permissions"]["actions"])
 
