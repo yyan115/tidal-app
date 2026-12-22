@@ -44,7 +44,11 @@ class DownloadDetailsTest {
         val bytes = audio
         app.settings.update { it.copy(downloadFolder = "") }
         val stored = runBlocking {
-            app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") {
+            app.downloadFiles.create(
+                "2300001",
+                "OpenTune details test - Night Walk.flac",
+                "audio/flac"
+            ) {
                 it.write(bytes)
             }
         }

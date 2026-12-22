@@ -218,7 +218,7 @@ class TrackMenuRowsTest {
         val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
         ).use { it.readBytes() }
-        val stored = app.downloadFiles.create("Menu Download test.flac", "audio/flac") {
+        val stored = app.downloadFiles.create("2300020", "Menu Download test.flac", "audio/flac") {
             it.write(bytes)
         }
         downloadUri = stored.uri
