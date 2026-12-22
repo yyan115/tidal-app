@@ -17,7 +17,7 @@ kover {
     reports {
         verify {
             rule {
-                minBound(95, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                minBound(96, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
             }
         }
     }
@@ -191,10 +191,11 @@ tasks.register<JavaExec>("pitest") {
             // The generated tests make thousands of cases, and a run for each change would take
             // hours.
             "--excludedTestClasses" to "io.github.yyan115.opentune.core.Broken*",
-            // The share of changes that the tests notice. It was 68% when this check was added and
-            // 70% after the tests of the requests of the client, and it may only go up, so the
-            // build fails below it.
-            "--mutationThreshold" to "71",
+            // The share of changes that the tests notice, as the whole percent that the report
+            // gives. It was 68% when this check was added, 70% after the tests of the requests of
+            // the client and 77% after the tests of the limits of the readers. It may only go up,
+            // so the build fails below it.
+            "--mutationThreshold" to "77",
             // A change runs in a process of its own, and the changes run side by side, as many as
             // the machine has processors. With two at a time the job took seven of its eight
             // minutes.
