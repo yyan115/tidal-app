@@ -44,7 +44,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,10 +64,12 @@ import io.github.yyan115.opentune.data.RepeatWindow
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /** The pages that open from the Settings list. Each one has its own title in the top bar. */
 enum class SettingsPage(@StringRes val title: Int) {
@@ -132,13 +133,58 @@ private suspend fun BringIntoViewRequester.broughtIntoView(): Boolean = try {
 }
 
 /**
+ * Keeps an entry of a list in view as a whole. A list by itself keeps only the field with the focus
+ * in view when the keyboard takes room from it, and not the line below the fields.
+ *
+ * Each layout that can move the entry out of view is recorded here, and the record stays until the
+ * page has looked at where the entry is. The height of the keyboard would not do. The keyboard goes
+ * and comes back when the next field takes the focus, and the list moves its entries down in
+ * between. A page that looks after that finds the height that it knows already.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private class EntryInView {
+    private val requester = BringIntoViewRequester()
+    private val layouts = Channel<Unit>(Channel.CONFLATED)
+    private var room = 0
+
+    /**
+     * For the entry. It scrolls into view when it appears, because on a small screen it starts
+     * below the options, and when its size changes, as it does for the line of an error.
+     */
+    val modifier =
+        Modifier.bringIntoViewRequester(requester).onSizeChanged { layouts.trySend(Unit) }
+
+    /**
+     * For each new [height] of the list. A list that gets more room keeps what is in view, and
+     * without a keyboard the list stays where the listener left it.
+     */
+    fun listResized(height: Int, keyboardOpen: Boolean) {
+        if (keyboardOpen && height < room) layouts.trySend(Unit)
+        room = height
+    }
+
+    /**
+     * Looks at the entry after the recorded layouts. The keyboard can move for several frames, so
+     * the scroll waits for two frames without a new record. A scroll that another one cancelled
+     * starts again.
+     */
+    suspend fun keep() = layouts.receiveAsFlow().collectLatest {
+        repeat(SCROLL_TRIES) {
+            withFrameNanos { }
+            withFrameNanos { }
+            if (requester.broughtIntoView()) return@collectLatest
+        }
+    }
+}
+
+/**
  * The fields of a custom time window: days, hours and minutes. A valid time applies at once, and an
  * invalid one leaves the window as it was. The fields stand side by side, and one under the other
  * when the text is large.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
+internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     val start = RepeatWindow.parts(minutes)
     var days by rememberSaveable { mutableStateOf(start.days.toString()) }
     var hours by rememberSaveable { mutableStateOf(start.hours.toString()) }
@@ -160,26 +206,7 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
         else -> R.string.repeats_error_large
     }
     val valid = error == null
-    // The entry scrolls into view when it appears, because on a small screen it starts below the
-    // options. It does so again while the keyboard opens and when the line of the error has its
-    // place, so that the keyboard covers neither the fields nor that line.
-    val requester = remember { BringIntoViewRequester() }
-    val density = LocalDensity.current
-    val keyboard = WindowInsets.ime
-    var height by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        snapshotFlow { keyboard.getBottom(density) to height }.collectLatest {
-            // The page takes its new height in the frame after the change, and until then the entry
-            // counts as in view. The field with the focus scrolls for itself as well, and of two
-            // scrolls the later one cancels the other. So the scroll waits for the layout, and one
-            // that was cancelled starts again.
-            repeat(SCROLL_TRIES) {
-                withFrameNanos { }
-                withFrameNanos { }
-                if (requester.broughtIntoView()) return@collectLatest
-            }
-        }
-    }
+
     @Composable fun Field(
         value: String,
         onValue: (String) -> Unit,
@@ -201,9 +228,7 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit) {
         )
     }
     Column(
-        Modifier.bringIntoViewRequester(requester).onSizeChanged {
-            height = it.height
-        }.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)
+        modifier.fillMaxWidth().padding(start = 64.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)
     ) {
         if (LocalDensity.current.fontScale > 1.3f) {
             Field(days, {
@@ -290,12 +315,17 @@ fun AvoidRepeatsContent(
     }
     val dateFormat =
         remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    val customEntry = remember { EntryInView() }
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
     // The list ends above the keyboard. The page already stands above the navigation bar, which the
     // height of the keyboard includes.
     androidx.compose.foundation.lazy.LazyColumn(
         Modifier.fillMaxSize().consumeWindowInsets(
             WindowInsets.navigationBars
-        ).imePadding().testTag("repeats-list"),
+        ).imePadding().onSizeChanged {
+            customEntry.listResized(it.height, keyboard.getBottom(density) > 0)
+        }.testTag("repeats-list"),
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item {
@@ -364,13 +394,15 @@ fun AvoidRepeatsContent(
         }
         if (custom) {
             item {
+                LaunchedEffect(Unit) { customEntry.keep() }
                 CustomWindow(
                     if (minutes > 0) {
                         minutes
                     } else {
                         2 * 1440
                     },
-                    onWindow
+                    onWindow,
+                    customEntry.modifier
                 )
             }
         }
