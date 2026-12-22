@@ -60,6 +60,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Crash after a press of Play on a headset with no saved queue
 - Library showing 0 tracks while it loads
 - Library and playlist folders shown as empty when they could not load
+- On device page and download queue shown as empty when the app starts
 
 ## [0.8.5] - 2026-12-20
 

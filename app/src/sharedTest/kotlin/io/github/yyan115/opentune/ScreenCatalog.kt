@@ -126,7 +126,8 @@ object ScreenCatalog {
     private val nothingFound = AppState(
         signedIn = true,
         searchQuery = "zzzz",
-        search = SearchResult(query = "zzzz")
+        search = SearchResult(query = "zzzz"),
+        library = Fixtures.library
     )
 
     /** The states of a screen that wait for its content or did not get it. */
@@ -203,7 +204,8 @@ object ScreenCatalog {
                     AppState(
                         signedIn = true,
                         searchQuery = "number",
-                        searchError = Fixtures.failure
+                        searchError = Fixtures.failure,
+                        library = Fixtures.library
                     ),
                 "signed out" to AppState(),
                 screen = "SearchScreen",
@@ -257,7 +259,11 @@ object ScreenCatalog {
         }
         addAll(
             state(
-                "empty" to AppState(),
+                "empty" to
+                    AppState(
+                        library = Fixtures.library,
+                        downloads = DownloadQueueState(emptyList())
+                    ),
                 "files and playlists" to
                     AppState(
                         local = Fixtures.tracks(12, files = true),
@@ -308,7 +314,7 @@ object ScreenCatalog {
         val failed = Fixtures.track(2)
         addAll(
             state(
-                "empty" to AppState(),
+                "empty" to AppState(downloads = DownloadQueueState(emptyList())),
                 "waiting and failed" to
                     AppState(
                         downloads = DownloadQueueState(
@@ -680,6 +686,17 @@ object ScreenCatalog {
         add(
             ScreenCase("LibraryScreen", "playlists loading", known = false) { vm ->
                 LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
+            }
+        )
+        // The app starts, and the library and the queue of downloads were not read yet.
+        add(
+            ScreenCase("OnDeviceScreen", "loading", known = false) { vm ->
+                OnDeviceScreen(AppState(), vm, {}, {}, {}, {}, {}, {})
+            }
+        )
+        add(
+            ScreenCase("DownloadQueuePage", "loading", known = false) { vm ->
+                DownloadQueuePage(AppState(), vm)
             }
         )
         add(ScreenCase("LicencesPage", "loading", known = false) { LicencesContent(null) {} })

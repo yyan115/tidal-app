@@ -13,10 +13,15 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.DownloadQueuePage
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.ListenScreen
 import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.OnDeviceScreen
 import io.github.yyan115.opentune.ui.OpenTuneTheme
+import io.github.yyan115.opentune.ui.SearchScreen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -98,5 +103,27 @@ class UnknownListsTest {
     // Fixes: Library and playlist folders shown as empty when they could not load
     @Test fun noTabOfTheLibraryIsEmptyWhenNothingLoadsAndItsListIsNotThere() {
         assertEquals(emptyList<String>(), claims(tabs(unknown.first())))
+    }
+
+    // Fixes: On device page and download queue shown as empty when the app starts
+    // Fixes the kind (table): On device page and download queue shown as empty when the app starts
+    @Test fun noPageSaysThatNothingIsThereBeforeTheLibraryWasRead() {
+        val offline = AppState(signedIn = true, settings = Settings(offline = true))
+        val search = AppState(searchQuery = "night")
+        val pages = listOf(
+            Page("On device", listOf(AppState()), R.string.device_empty_title) { state, model ->
+                OnDeviceScreen(state, model, {}, {}, {}, {}, {}, {})
+            },
+            Page("Queue", listOf(AppState()), R.string.downloads_queue_empty) { state, model ->
+                DownloadQueuePage(state, model)
+            },
+            Page("Home", listOf(offline), R.string.home_empty_title) { state, model ->
+                ListenScreen(state, model, {}, {}, {}, {}, {}, {})
+            },
+            Page("Search", listOf(search), R.string.search_none) { state, model ->
+                SearchScreen(state, model, {}, {})
+            }
+        )
+        assertEquals(emptyList<String>(), claims(pages))
     }
 }

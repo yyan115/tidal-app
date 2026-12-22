@@ -249,8 +249,11 @@ fun OnDeviceScreen(
             }
 
             if (state.local.isEmpty()) {
+                if (!state.library.read || !state.downloads.read) {
+                    loadingItem()
+                }
                 // The icon, the title and the text sit in the middle of the free space.
-                if (state.downloads.size == 0) {
+                else if (state.downloads.size == 0) {
                     item {
                         CenteredInFreeSpace(.5f) {
                             EmptyState(

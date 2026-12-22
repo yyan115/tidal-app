@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadList
 import io.github.yyan115.opentune.data.DownloadTransfer
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.downloadErrorText
@@ -43,7 +44,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * What the screens know of the queue of downloads. [waiting] counts the downloads that have not
  * finished, with the one that runs, and [failed] the ones that failed. [head] holds the first rows
  * of the queue. The page reads the other rows when they come near the screen, so that a queue of
- * thousands of songs is never read as a whole. [revision] changes with the stored queue.
+ * thousands of songs is never read as a whole. [revision] changes with the stored queue. [read] is
+ * false until the stored queue was read for the first time, and an empty queue says nothing before.
  */
 data class DownloadQueueState(
     val waiting: Int = 0,
@@ -51,7 +53,8 @@ data class DownloadQueueState(
     val first: Download? = null,
     val head: List<Download> = emptyList(),
     val transfer: DownloadTransfer? = null,
-    val revision: Long = 0
+    val revision: Long = 0,
+    val read: Boolean = false
 ) {
     val size: Int get() = waiting + failed
 
@@ -62,7 +65,8 @@ data class DownloadQueueState(
             downloads.count { it.failed },
             downloads.firstOrNull { !it.failed },
             downloads,
-            transfer
+            transfer,
+            read = true
         )
 
     fun transfers(download: Download): Boolean =
@@ -71,6 +75,16 @@ data class DownloadQueueState(
     companion object {
         /** How many rows [head] holds. */
         const val HEAD = 50
+
+        /** The stored queue as [list] has it now. It must be read off the main thread. */
+        fun of(list: DownloadList, revision: Long) = DownloadQueueState(
+            list.waiting(),
+            list.failed(),
+            list.next(),
+            list.rows(0, HEAD),
+            revision = revision,
+            read = true
+        )
     }
 }
 
@@ -211,7 +225,9 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
         state = list,
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        if (queue.size == 0) {
+        if (!queue.read) {
+            loadingItem()
+        } else if (queue.size == 0) {
             item {
                 CenteredInFreeSpace(.6f) {
                     Text(
@@ -241,9 +257,11 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                         )
                         Text(
                             when {
+                                download == null -> ""
+
                                 transferring -> stringResource(R.string.download_progress, percent)
 
-                                download?.failed == true -> context.downloadErrorText(
+                                download.failed -> context.downloadErrorText(
                                     download.error
                                 )
 

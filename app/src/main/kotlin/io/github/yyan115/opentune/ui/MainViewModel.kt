@@ -420,13 +420,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.conflate().collect { (revision, playing) ->
                 val (queue, queued) = withContext(Dispatchers.IO) {
                     val list = app.downloads.list
-                    DownloadQueueState(
-                        list.waiting(),
-                        list.failed(),
-                        list.next(),
-                        list.rows(0, DownloadQueueState.HEAD),
-                        revision = revision
-                    ) to
+                    DownloadQueueState.of(list, revision) to
                         (playing != null && list.waits(playing))
                 }
                 ui.update {
