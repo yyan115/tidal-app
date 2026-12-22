@@ -26,10 +26,13 @@ def fake_adb(folder: pathlib.Path, body: str) -> dict:
 class Limit(unittest.TestCase):
     """A step of a device job that waits for the emulator ends at its limit and says what it waited for. Without it, a job of the checks waited for an hour."""
 
-    def run_limit(self, *arguments: str, env: dict | None = None):
-        began = time.monotonic()
-        done = subprocess.run([str(LIMIT), *arguments], capture_output=True, text=True, env={**(env or os.environ), "LIMIT_KILL_AFTER": "1"}, timeout=60)
-        return done, time.monotonic() - began
+    def run_limit(self, *arguments: str, adb_body: str = 'echo "List of devices attached"\n'):
+        # The script asks adb for its devices when the limit is reached, and the real adb would start its server for that.
+        with tempfile.TemporaryDirectory() as name:
+            env = {**fake_adb(pathlib.Path(name), adb_body), "LIMIT_KILL_AFTER": "1"}
+            began = time.monotonic()
+            done = subprocess.run([str(LIMIT), *arguments], capture_output=True, text=True, env=env, timeout=60)
+            return done, time.monotonic() - began
 
     def test_the_result_of_a_command_that_ends_in_time_is_passed_on(self):
         self.assertEqual(0, self.run_limit("5", "A step", "true")[0].returncode)
@@ -60,10 +63,8 @@ class Limit(unittest.TestCase):
         self.assertEqual(124, self.run_limit("-i", "1", "A step", "sleep", "30")[0].returncode)
 
     def test_the_devices_that_adb_sees_are_listed_when_the_limit_is_reached(self):
-        with tempfile.TemporaryDirectory() as name:
-            env = fake_adb(pathlib.Path(name), 'echo "emulator-5554 offline"\n')
-            done, _ = self.run_limit("1", "A step", "sleep", "30", env=env)
-            self.assertIn("emulator-5554 offline", done.stdout)
+        done, _ = self.run_limit("1", "A step", "sleep", "30", adb_body='echo "emulator-5554 offline"\n')
+        self.assertIn("emulator-5554 offline", done.stdout)
 
     def test_wrong_arguments_are_refused(self):
         for arguments in ((), ("5", "A step"), ("soon", "A step", "true")):

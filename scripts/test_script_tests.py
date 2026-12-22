@@ -31,6 +31,11 @@ class Never(unittest.TestCase):
     def test_it_never_runs(self):
         self.assertEqual(1, 2)
 """
+CALLS_ADB = """import os, subprocess, unittest
+class Calls(unittest.TestCase):
+    def test_it_asks_for_the_devices(self):
+        subprocess.run(["adb", "devices", "-l"], env=os.environ | ADDED)
+"""
 # The test passes only while the test of the other file runs: each waits for the mark that the other one sets.
 WAITS_FOR_THE_OTHER_FILE = """import pathlib, tempfile, time, unittest
 class Waits(unittest.TestCase):
@@ -68,6 +73,20 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("left 1 files or folders in the temporary folder", done.stdout)
         self.assertIn("budgets.json", done.stdout)
+
+    def test_a_test_that_calls_the_adb_of_the_computer_fails_the_run_and_is_named(self):
+        done = self.run_with(clean=CLEAN, calls=CALLS_ADB.replace("ADDED", "{}"))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("called the adb of the computer", done.stdout)
+        self.assertIn("test_calls.py: adb devices -l", done.stdout)
+
+    def test_a_test_with_a_stand_in_for_adb_passes(self):
+        stand_in = self.folder / "stand-in"
+        stand_in.mkdir()
+        (stand_in / "adb").write_text("#!/bin/sh\necho 'List of devices attached'\n")
+        (stand_in / "adb").chmod(0o755)
+        done = self.run_with(calls=CALLS_ADB.replace("ADDED", f"{{'PATH': '{stand_in}:' + os.environ['PATH']}}"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_a_failed_test_fails_the_run(self):
         done = self.run_with(clean=CLEAN, fails=FAILS)
