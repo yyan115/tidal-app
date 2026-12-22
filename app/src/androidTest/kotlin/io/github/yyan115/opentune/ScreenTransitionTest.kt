@@ -72,7 +72,7 @@ class ScreenTransitionTest {
             "DetailScreen loading to failed",
             listOf(
                 "loading" to AppState(detail = release, detailLoading = true),
-                "failed" to AppState(detail = release, error = Fixtures.failure)
+                "failed" to AppState(detail = release, detailError = Fixtures.failure)
             ),
             listOf("Play", "Download all tracks")
         ) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },

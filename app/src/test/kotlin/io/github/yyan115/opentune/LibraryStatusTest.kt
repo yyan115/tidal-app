@@ -15,10 +15,13 @@ import io.github.yyan115.opentune.ui.ListStatus.Known
 import io.github.yyan115.opentune.ui.ListStatus.Loading
 import io.github.yyan115.opentune.ui.ListStatus.Offline
 import io.github.yyan115.opentune.ui.PageUi
+import io.github.yyan115.opentune.ui.deviceRelease
 import io.github.yyan115.opentune.ui.failureAboveRows
 import io.github.yyan115.opentune.ui.knows
 import io.github.yyan115.opentune.ui.statusOf
+import io.github.yyan115.opentune.ui.statusOfDetail
 import io.github.yyan115.opentune.ui.statusOfPlaylists
+import io.github.yyan115.opentune.ui.tracksIn
 import io.github.yyan115.opentune.ui.whileLibraryLoads
 import io.github.yyan115.opentune.ui.withCopies
 import io.github.yyan115.opentune.ui.withFolder
@@ -150,6 +153,32 @@ class LibraryStatusTest {
         val kept = read.withFolder("folder", listOf(release)).withoutFolder("folder", Failed(why))
         assertEquals("A list from before stays", listOf(release), kept.folders["folder"])
         assertEquals(Known, kept.statusOf(3, null, "folder"))
+    }
+
+    // Fixes: Playlist shown as empty after a failed load or in offline mode
+    // Fixes the kind (table): Playlist shown as empty after a failed load or in offline mode
+    @Test fun aPlaylistIsEmptyOnlyWhenItsSongsCame() {
+        val open = read.copy(detail = release)
+        val without = open.copy(detailError = why)
+        val cases = listOf(
+            Triple("the songs load", open.copy(detailLoading = true), Loading),
+            Triple("the songs did not come", without, Failed(why)),
+            Triple("the library loads again after that", without.whileLibraryLoads(), Failed(why)),
+            Triple("the load of the library failed", open.copy(library = failed.library), Known),
+            Triple("there are no songs", open, Known)
+        )
+        for ((name, state, status) in cases) assertEquals(name, status, state.statusOfDetail())
+    }
+
+    @Test fun theNumberOfSongsOfAPlaylistIsTheOneOfTheLibraryUntilTheSongsCame() {
+        val own = LocalPlaylist("local:1", "On the device", listOf("1", "2"))
+        val open = read.copy(detail = deviceRelease(own), detailLoading = true)
+        val there = open.copy(localPlaylists = listOf(own))
+        assertNull("The library was not read", open.tracksIn(deviceRelease(own)))
+        assertEquals(2, there.tracksIn(deviceRelease(own)))
+        assertEquals(2, there.copy(detailError = why).tracksIn(deviceRelease(own)))
+        val loaded = there.copy(detailLoading = false, detailTracks = listOf(song))
+        assertEquals("The songs that came", 1, loaded.tracksIn(deviceRelease(own)))
     }
 
     @Test fun theMixesAreKnownWithTheirPage() {

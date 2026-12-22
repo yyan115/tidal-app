@@ -67,6 +67,7 @@ import io.github.yyan115.opentune.ui.SourceDetailsSheet
 import io.github.yyan115.opentune.ui.TurnOffBitPerfectDialog
 import io.github.yyan115.opentune.ui.TurnOnBitPerfectDialog
 import io.github.yyan115.opentune.ui.WelcomeScreen
+import io.github.yyan115.opentune.ui.deviceRelease
 import io.github.yyan115.opentune.ui.licenceAsset
 import io.github.yyan115.opentune.ui.licenceEntries
 
@@ -175,7 +176,7 @@ object ScreenCatalog {
                 "loading" to AppState(detail = Fixtures.playlist, detailLoading = true),
                 "loaded" to AppState(detail = Fixtures.playlist, detailTracks = songs),
                 "empty" to AppState(detail = Fixtures.playlist),
-                "failed" to AppState(detail = Fixtures.playlist, error = Fixtures.failure),
+                "failed" to AppState(detail = Fixtures.playlist, detailError = Fixtures.failure),
                 "everything on the device" to
                     AppState(
                         detail = Fixtures.playlist,
@@ -686,6 +687,20 @@ object ScreenCatalog {
         add(
             ScreenCase("LibraryScreen", "playlists loading", known = false) { vm ->
                 LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
+            }
+        )
+        val files = LocalPlaylist("local:p1", "A playlist of files", listOf("1", "2", "3"))
+        add(
+            ScreenCase("DetailScreen", "playlist of the device loading", known = false) { vm ->
+                DetailScreen(
+                    AppState(
+                        detail = deviceRelease(files),
+                        detailLoading = true,
+                        localPlaylists = listOf(files)
+                    ),
+                    vm,
+                    { _, _ -> }
+                )
             }
         )
         // The app starts, and the library and the queue of downloads were not read yet.

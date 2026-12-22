@@ -61,6 +61,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Library showing 0 tracks while it loads
 - Library and playlist folders shown as empty when they could not load
 - On device page and download queue shown as empty when the app starts
+- Playlist on the device showing 0 tracks while it loads
+- Playlist shown as empty after a failed load or in offline mode
 
 ## [0.8.5] - 2026-12-20
 

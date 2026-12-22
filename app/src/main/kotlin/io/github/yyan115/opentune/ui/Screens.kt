@@ -1112,12 +1112,13 @@ fun DetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             LocalBadge(Modifier.padding(end = 8.dp))
+                            // The library knows the number before the songs are read. The line
+                            // keeps its height without one.
+                            val count = state.tracksIn(release)
                             Text(
-                                pluralStringResource(
-                                    R.plurals.track_count,
-                                    state.detailTracks.size,
-                                    state.detailTracks.size
-                                ),
+                                count?.let {
+                                    pluralStringResource(R.plurals.track_count, it, it)
+                                }.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1164,8 +1165,6 @@ fun DetailScreen(
                     }
                 }
             }
-            if (state.detailLoading) loadingItem()
-            state.error?.let { item { ErrorCard(it) { vm.open(release) } } }
             // Every row has its place in the list. The songs of a playlist or a mix come from many
             // albums, so each shows its cover as well.
             val covers = release.type != ReleaseType.ALBUM
@@ -1181,8 +1180,8 @@ fun DetailScreen(
                     cover = covers
                 )
             }
-            if (!state.detailLoading && state.detailTracks.isEmpty() && state.error == null) {
-                item {
+            if (state.detailTracks.isEmpty()) {
+                insteadOfRows(state.statusOfDetail(), { vm.open(release) }) {
                     EmptyState(
                         OpenTuneIcons.PlaylistPlay,
                         stringResource(R.string.detail_no_tracks),
