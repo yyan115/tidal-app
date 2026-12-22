@@ -12,10 +12,17 @@ change that the base branch got after the pull request began is not counted. Eve
   reason of each pattern. A pattern holds * for any text, also across folders.
 
 A pull request over the limit fails, unless the settings name its branch in exceptions and give a reason. The settings are read from MERGED, the
-commit that the job has checked out, which is what the base will be after the merge. A pull request that was opened before the settings existed
-has them there, and a limit that the base tightened after the branch began counts. A large pull request carries its own exception, because the
-change of the settings file is in the merge, and its reason shows in its diff. An exception without a reason, or for another branch, does not
-count. The check prints the reason of an exception that it used, so that the log of the run names it.
+commit that the job has checked out, which is what the base will be after the merge, and from the base. A large pull request carries its own
+exception, because the change of the settings file is in the merge, and its reason shows in its diff. An exception without a reason, or for another
+branch, does not count. The check names an exception that it used, with its reason, in a warning and in the summary of the job.
+
+A pull request does not loosen the check for itself in another way:
+- An exception counts once, in the pull request that adds it. One that the base has already was used, and a later branch or the branch of a fork
+  with the same name gets nothing from it.
+- The smaller limit of the base and the merge counts, so a higher limit counts from the next pull request on.
+- A pattern of ignored_paths counts when the base has it too, so a new one counts from the next pull request on.
+- The attributes of git are left out, because a .gitattributes file that calls a text file binary would take its lines out of the count. Git sees
+  by the content whether a file is binary.
 
 Usage: scripts/check_change_size.py BASE HEAD MERGED BRANCH
 BASE is the commit that the pull request goes into, and HEAD is the last commit of its branch. The lines are counted between them.
@@ -24,11 +31,14 @@ BRANCH is the name of the branch of the pull request.
 """
 import fnmatch
 import json
+import os
 import subprocess
 import sys
 
 SETTINGS = ".github/change-size.json"
 LARGEST = 5
+# The empty tree, which every repository of git knows. It holds no .gitattributes file.
+NO_ATTRIBUTES = "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 class Unusable(Exception):
@@ -38,7 +48,7 @@ class Unusable(Exception):
 def git(*arguments: str) -> str:
     done = subprocess.run(["git", *arguments], capture_output=True, text=True, errors="replace")
     if done.returncode:
-        raise Unusable(f"git {' '.join(arguments[:2])} failed: {done.stderr.strip()}")
+        raise Unusable(f"git {' '.join(arguments[:3])} failed: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -50,13 +60,17 @@ def commit(name: str) -> str:
     return done.stdout.strip()
 
 
-def settings(merged: str) -> dict:
-    """The settings in the merge of the pull request, checked, with the limit and the lists in the form that the check uses."""
-    listed = subprocess.run(["git", "ls-tree", "--name-only", merged, "--", SETTINGS], capture_output=True, text=True)
-    if listed.returncode or not listed.stdout.strip():
+def exists(at: str) -> bool:
+    listed = subprocess.run(["git", "ls-tree", "--name-only", at, "--", SETTINGS], capture_output=True, text=True)
+    return listed.returncode == 0 and bool(listed.stdout.strip())
+
+
+def settings(at: str) -> dict:
+    """The settings of a commit, checked, with the limit and the lists in the form that the check uses."""
+    if not exists(at):
         raise Unusable(f"{SETTINGS} is not in the merge of the pull request with its base.")
     try:
-        data = json.loads(git("show", f"{merged}:{SETTINGS}"))
+        data = json.loads(git("show", f"{at}:{SETTINGS}"))
     except ValueError as error:
         raise Unusable(f"{SETTINGS} is not valid JSON: {error}") from error
     limit = data.get("limit") if isinstance(data, dict) else None
@@ -72,9 +86,24 @@ def settings(merged: str) -> dict:
     return {"limit": limit, "ignored": [entry["pattern"] for entry in ignored], "exceptions": exceptions}
 
 
+def in_force(base: dict, merged: dict) -> tuple[dict, list[str]]:
+    """The settings that count for this pull request, and what of its settings does not count for it."""
+    used = [entry.get("branch") for entry in base["exceptions"] if isinstance(entry, dict)]
+    new = [pattern for pattern in merged["ignored"] if pattern not in base["ignored"]]
+    notes = [f"The files of {pattern} are counted, because this pull request adds the pattern to ignored_paths. It counts from the next one on." for pattern in new]
+    if merged["limit"] > base["limit"]:
+        notes.append(f"The limit of {merged['limit']} lines counts from the next pull request on. This one has the limit of its base.")
+    return {
+        "limit": min(base["limit"], merged["limit"]),
+        "ignored": [pattern for pattern in merged["ignored"] if pattern in base["ignored"]],
+        "exceptions": [entry for entry in merged["exceptions"] if isinstance(entry, dict) and entry.get("branch") not in used],
+        "used": used,
+    }, notes
+
+
 def changes(base: str, head: str) -> list[tuple[int, int, str]]:
     """The added lines, the removed lines and the path of each file that the pull request changes. A binary file has 0 and 0."""
-    output = git("diff", "--numstat", "-z", "-M", "--no-ext-diff", f"{base}...{head}")
+    output = git(NO_ATTRIBUTES, "diff", "--numstat", "-z", "-M", "--no-ext-diff", f"{base}...{head}")
     parts = output.split("\0")
     files = []
     index = 0
@@ -98,6 +127,13 @@ def exception_of(branch: str, exceptions: list) -> str | None:
     return None
 
 
+def summarize(text: str) -> None:
+    """Writes a line into the summary of the job on GitHub, where the page of the run shows it."""
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"### Size of the change\n\n{text}\n\n")
+
+
 def main(arguments: list[str]) -> int:
     if len(arguments) != 4:
         print("Usage: scripts/check_change_size.py BASE HEAD MERGED BRANCH", file=sys.stderr)
@@ -105,7 +141,8 @@ def main(arguments: list[str]) -> int:
     branch = arguments[3]
     try:
         base, head, merged = commit(arguments[0]), commit(arguments[1]), commit(arguments[2])
-        rules = settings(merged)
+        merged_rules = settings(merged)
+        rules, notes = in_force(settings(base) if exists(base) else {**merged_rules, "exceptions": []}, merged_rules)
         counted = [item for item in changes(base, head) if not any(fnmatch.fnmatchcase(item[2], pattern) for pattern in rules["ignored"])]
     except Unusable as error:
         print(f"::error::{error}")
@@ -114,14 +151,23 @@ def main(arguments: list[str]) -> int:
     removed = sum(item[1] for item in counted)
     total, limit = added + removed, rules["limit"]
     summary = f"This pull request changes {total} lines ({added} added, {removed} removed)"
+    for note in notes:
+        print(note)
     if total <= limit:
         print(f"{summary}, within the limit of {limit} lines.")
         return 0
     reason = exception_of(branch, rules["exceptions"])
     if reason:
-        print(f"{summary}, over the limit of {limit} lines. It has an exception for the branch {branch}: {reason}")
+        text = f"{summary}, over the limit of {limit} lines. It has an exception for the branch {branch}: {reason}"
+        # The script of the base runs without a summary after this one, and one warning is enough.
+        warning = "::warning title=Exception to the size limit::" if os.environ.get("GITHUB_STEP_SUMMARY") else ""
+        print(warning + " ".join(text.split()))
+        summarize(text)
         return 0
     print(f"::error::{summary}, over the limit of {limit} lines in {SETTINGS}.")
+    if branch in rules["used"]:
+        print(f"The base has an exception for the branch {branch}. An exception counts once, in the pull request that adds it, and this one was used. Give the "
+              "branch another name when this change cannot be split either.")
     print(f"The {LARGEST} largest files:")
     for lines, path in sorted(((item[0] + item[1], item[2]) for item in counted), key=lambda item: (-item[0], item[1]))[:LARGEST]:
         print(f"  {lines:>6}  {path}")

@@ -24,7 +24,8 @@
    "file": ".github/time-budgets.json",
    "path": ["tests", "*", "seconds"],
    "direction": "down",
-   "subject": "test"
+   "subject": "test",
+   "bound": ["test_seconds"]
   },
   {
    "name": "Mutation score in percent",

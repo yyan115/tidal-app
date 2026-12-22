@@ -2,7 +2,8 @@
 """Fails when a job of the checks, or the whole check, took longer than its time budget, and lists the time of every job and step.
 
 The budgets are in .github/time-budgets.json: check_minutes for the whole check and job_minutes for each job, from its start to its end, by its
-name. A name may hold * for any text, such as the Android version. A job without a budget fails the check, so that each new job gets one.
+name. A name may hold * for any text, such as the Android version. The smallest budget counts when more than one name fits a job, so that a name
+that is added for another job gives no job more time. A job without a budget fails the check, so that each new job gets one.
 
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
 creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
@@ -17,6 +18,9 @@ waiting and built the app itself keeps that time, and a job without a notice kee
 
 When only the failed jobs of a run are started again, the creation time and the number of a job that ran before are read from the attempt
 that ran it, so that its wait is known in every attempt.
+
+A job that was over its budget and is started again can pass on a faster runner. The check judges the last attempt, and it names every job that was
+over its budget in an earlier attempt of the run, in the summary and in a warning, so that a pass after a slow attempt is seen.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry its wait as build_wait, with
@@ -117,10 +121,8 @@ def own_name(name: str) -> str:
 
 
 def budget_of(name: str, budgets: dict) -> float | None:
-    for pattern, minutes in budgets["job_minutes"].items():
-        if fnmatch.fnmatchcase(own_name(name), pattern):
-            return float(minutes)
-    return None
+    """The smallest budget whose name fits the job."""
+    return min((float(minutes) for pattern, minutes in budgets["job_minutes"].items() if fnmatch.fnmatchcase(own_name(name), pattern)), default=None)
 
 
 def listed(repository: str, run: str, attempt: int) -> list[dict]:
@@ -150,11 +152,34 @@ def read_jobs(path: str | None, budgets: dict) -> list[dict]:
     if any(carried_over(job) for job in jobs):
         first_runs(jobs, [job for number in range(attempt - 1, 0, -1) for job in listed(repository, run, number)])
     for job in jobs:
-        if any(fnmatch.fnmatchcase(own_name(job["name"]), pattern) for pattern in budgets.get("waits_for") or {}):
-            report = wait_in(notices(repository, job))
-            if report:
-                job["build_wait"] = report
+        read_wait(repository, job, budgets)
     return jobs
+
+
+def read_wait(repository: str, job: dict, budgets: dict) -> None:
+    """Gives a job that takes the build of another job the wait that its notice tells."""
+    if any(fnmatch.fnmatchcase(own_name(job["name"]), pattern) for pattern in budgets.get("waits_for") or {}):
+        report = wait_in(notices(repository, job))
+        if report:
+            job["build_wait"] = report
+
+
+def earlier_overruns(budgets: dict) -> list[str]:
+    """The jobs that were over their budget in the earlier attempts of this run, each with its attempt, its time and its budget."""
+    repository, run, attempt = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])
+    found = []
+    for number in range(1, attempt):
+        jobs = [job for job in listed(repository, run, number) if own_name(job["name"]) != SELF and job.get("conclusion") != "skipped"]
+        for job in jobs:
+            limit, took = budget_of(job["name"], budgets), seconds(job.get("started_at"), job.get("completed_at"))
+            # A job that an even earlier attempt ran is named with that attempt.
+            if limit is None or took is None or took <= limit * 60 or carried_over(job):
+                continue
+            read_wait(repository, job, budgets)
+            took -= wait_for_the_runner_of_another_job(job, jobs, budgets)
+            if took > limit * 60:
+                found.append(f"{job['name']} took {took / 60:.1f} min in attempt {number}, over its budget of {limit:.0f} min")
+    return found
 
 
 def main(arguments: list[str]) -> int:
@@ -194,10 +219,15 @@ def main(arguments: list[str]) -> int:
         errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
               f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
+    before = [] if arguments else earlier_overruns(budgets)
+    if before:
+        report += "\nOver the budget in an earlier attempt of this run:\n\n" + "".join(f"- {text}\n" for text in before)
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write("### Job times\n\n" + report + "\n")
+    for text in before:
+        print(f"::warning title=Over the budget before::{text}")
     for error in errors:
         print(f"::error::{error}")
     return 1 if errors else 0
