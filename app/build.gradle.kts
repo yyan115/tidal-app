@@ -125,7 +125,8 @@ android {
             // resource.
             isPseudoLocalesEnabled = true
             // Coverage of the tests slows them down, so it is a switch: ./gradlew -Pcoverage
-            // :app:createDebugCoverageReport writes the report to app/build/reports/coverage.
+            // -PlibraryLocks=off :app:createDebugCoverageReport writes the report to
+            // app/build/reports/coverage. It adds JaCoCo, which is not in the lock files.
             if (providers.gradleProperty("coverage").isPresent) {
                 enableAndroidTestCoverage = true
                 enableUnitTestCoverage = true

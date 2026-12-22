@@ -2,6 +2,14 @@
  "limit": 1000,
  "ignored_paths": [
   {
+   "pattern": "*gradle.lockfile",
+   "reason": "Written by Gradle from the versions of the libraries and the plugins, by scripts/update_locked_libraries.sh."
+  },
+  {
+   "pattern": "gradle/verification-metadata.xml",
+   "reason": "Written by Gradle: the SHA-256 checksum of every file of the libraries and the plugins, by scripts/update_locked_libraries.sh."
+  },
+  {
    "pattern": "app/src/androidTest/assets/device-test-parts.json",
    "reason": "Written by scripts/split_device_tests.py from the times of earlier check runs."
   }
