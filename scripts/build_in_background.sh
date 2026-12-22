@@ -10,6 +10,9 @@
 # is not set. BUILD_UNLESS is a command that runs first and can bring what the tasks would build, such as scripts/apps_handoff.py, which takes the
 # apps of the build job of the run. Gradle does not start when it succeeds. It does not start either when the command ends with 4, which says that
 # the build job failed: the same build would fail here too, so the wait fails at once. After any other result Gradle builds the tasks.
+#
+# The command wait writes the moment at which it was called, when the tests waited for nothing but the apps, and the moment at which they were there.
+# scripts/check_job_times.py reads both from the log of the job and finds out how much the build delayed the tests.
 set -u
 folder="${BUILD_LOG_FOLDER:-build-log}"
 gradle="$(dirname "$0")/gradle_with_retry.sh"
@@ -43,6 +46,7 @@ case "${1:-}" in
     ;;
   wait)
     limit="${BUILD_WAIT_SECONDS:-1800}"
+    asked="$(date -u +%FT%TZ)"
     waited=0
     while [ ! -f "$folder/result" ]; do
       if [ ! -d "$folder" ]; then echo "No build was started in the background." >&2; exit 2; fi
@@ -57,6 +61,8 @@ case "${1:-}" in
     cat "$folder/output.txt" 2>/dev/null
     result="$(cat "$folder/result")"
     echo "The build ended with $result after a wait of $waited seconds."
+    echo "Moment of the job: tests_ready $asked"
+    echo "Moment of the job: build_ended $(date -u -r "$folder/result" +%FT%TZ)"
     exit "$result"
     ;;
   *)

@@ -21,10 +21,8 @@ GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GH_TOKEN say which run 
 HANDOFF_WAIT_SECONDS limits the wait, 420 when it is not set, HANDOFF_BUILD_SECONDS is the time that a running build job gets more, 300 when it is not
 set, and HANDOFF_POLL_SECONDS is the time between two questions, 5 when it is not set. The name of the build job ends with BUILD_JOB.
 
-A wait of HANDOFF_NOTICE_SECONDS or more, 210 when it is not set, is told as a notice of the job, with its start. A build job that got its
-runner at once hands over after about two and a half minutes, so a longer wait is the sign of a build job that waited for a runner.
-scripts/check_job_times.py reads the notice and does not count the part of the wait in which the build job had no runner against the time
-budget of the job.
+The script writes the moments at which the wait began and ended into the log. scripts/check_job_times.py reads them and does not count the time by
+which the wait delayed the tests against the time budget of the job.
 """
 import datetime
 import json
@@ -37,7 +35,6 @@ import time
 
 ARTIFACT = "apps-for-device-tests"
 FAILED = "apps-for-device-tests-failed"
-NOTICE = "Wait for the build"
 BUILD_JOB = "build for device tests"
 # The folder of the artifact, and what it has to hold.
 FOLDER = pathlib.Path("app/build/outputs/apk")
@@ -49,6 +46,10 @@ def say(text: str) -> None:
     print(text, flush=True)
 
 
+def now() -> str:
+    return f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
+
+
 class Handoff:
     def __init__(self, environment: dict[str, str]):
         self.repository = environment["GITHUB_REPOSITORY"]
@@ -57,7 +58,6 @@ class Handoff:
         self.limit = float(environment.get("HANDOFF_WAIT_SECONDS", "420"))
         self.more = float(environment.get("HANDOFF_BUILD_SECONDS", "300"))
         self.poll = float(environment.get("HANDOFF_POLL_SECONDS", "5"))
-        self.notice = float(environment.get("HANDOFF_NOTICE_SECONDS", "210"))
         self.tags: dict[str, str] = {}
         self.complained: set[str] = set()
 
@@ -109,11 +109,10 @@ class Handoff:
         return True
 
     def fetch(self) -> int:
-        began_at, began = datetime.datetime.now(datetime.timezone.utc), time.monotonic()
-        result = self.wait(began)
-        waited = time.monotonic() - began
-        if waited >= self.notice:
-            say(f"::notice title={NOTICE}::Waited {waited:.0f} seconds for the build, from {began_at:%Y-%m-%dT%H:%M:%SZ}.")
+        say(f"Moment of the job: apps_asked {now()}")
+        result = self.wait(time.monotonic())
+        # The download takes a second, so the moment after it stands for the moment at which the apps were there.
+        say(f"Moment of the job: {'apps_came' if result == TAKEN else 'apps_missed'} {now()}")
         return result
 
     def wait(self, began: float) -> int:
