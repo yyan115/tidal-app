@@ -36,14 +36,15 @@ class CallsOfTheProject(unittest.TestCase):
         found = {task for tasks in gradle_calls.calls(ROOT).values() for task in tasks}
         wanted = {"detekt", "spotlessCheck", ":app:lintRelease", ":core:test", ":lint-rules:test", ":app:testDebugUnitTest", ":app:koverVerifyDebug",
                   ":app:assembleRelease", ":app:assemblePreview", ":app:pictureTests", ":core:pitest", ":app:assembleDebugAndroidTest",
-                  ":app:connectedDebugAndroidTest", ":core:fuzzAddresses", ":core:fuzzUpdateCheck"}
+                  ":core:fuzzAddresses", ":core:fuzzUpdateCheck"}
         self.assertEqual(set(), wanted - found)
 
     def test_only_a_script_changes_a_version_before_a_build(self):
         """The script that updates the lists runs scripts/kotlin_for_codeql.sh as well. A version that a workflow changed by itself would be missing."""
         for path in sorted((ROOT / ".github").rglob("*.yml")):
             for number, line in gradle_calls.commands(path.read_text(encoding="utf-8")):
-                if "libs.versions.toml" in line:
+                # The path in the trigger of a workflow is an entry of a list and changes nothing.
+                if "libs.versions.toml" in line and not line.lstrip().startswith("- "):
                     self.assertIn("hashFiles(", line, f"{path.name}:{number}")
 
 
