@@ -8,6 +8,9 @@
 # touches reached. The Monkey stops at the first crash or the first app that does not answer, and the result holds the stack. For an app that does not answer
 # the stack of its main thread is read from the traces of Android.
 #
+# With MONKEY_TEST_APK, the test app of the same build, the debug app runs signed in to the fake TIDAL (see scripts/monkey_holder.sh). The run then fails as well
+# when the touches never opened the full player, when they reached fewer pages than MONKEY_PAGES, and when the app asked a server outside the phone.
+#
 # Usage: scripts/monkey_run.sh APK PACKAGE SEED EVENTS OUTPUT_FOLDER [LOGCAT_FILE]
 # SEED is a whole number, and the same seed sends the same touches. MONKEY_THROTTLE is the pause between two events in milliseconds, 150 when it is not
 # set. MONKEY_MAPPING is the mapping file of the shrinking, which turns the names in a stack back into the names of the source.
@@ -28,6 +31,10 @@ echo "$installed" > "$out/install.txt"
 if ! grep -q '^Success' <<< "$installed"; then
   echo "::error::The app could not be installed: $installed"
   exit 1
+fi
+
+if [ -n "${MONKEY_TEST_APK:-}" ]; then
+  "$here/monkey_holder.sh" start "$MONKEY_TEST_APK" "$package" "$out" || exit 1
 fi
 
 # A picture of the screen and the app that is in front, every MONKEY_SHOT_SECONDS. The window service names the app in front on every version of Android.
@@ -60,6 +67,7 @@ code="${PIPESTATUS[0]}"
 seconds=$((SECONDS - began))
 kill "$sampler" 2> /dev/null
 sample final "$seconds"
+[ -z "${MONKEY_TEST_APK:-}" ] || "$here/monkey_holder.sh" stop "$package" "$out"
 
 # The Monkey cannot read the traces that Android writes for an app that does not answer, and says so. The emulators of the checks allow root, so the traces of
 # the ANR are read here: the newest file of the folder holds the stacks of the threads at the time of the ANR, also when the app has not woken since.
@@ -75,4 +83,5 @@ arguments=(--log "$out/monkey.txt" --events "$events" --seed "$seed" --package "
 [ -n "$logcat" ] && arguments+=(--logcat "$logcat")
 [ -s "$out/anr-traces.txt" ] && arguments+=(--anr-traces "$out/anr-traces.txt")
 [ -n "${MONKEY_MAPPING:-}" ] && arguments+=(--mapping "$MONKEY_MAPPING")
+[ -n "${MONKEY_TEST_APK:-}" ] && arguments+=(--holder "$out/holder.txt" --network "$out/network.txt" --crash-log "$out/crash.txt" --pages "${MONKEY_PAGES:?Set MONKEY_PAGES to the pages that a run has to reach}")
 python3 "$here/monkey_result.py" "${arguments[@]}"

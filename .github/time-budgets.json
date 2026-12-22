@@ -74,6 +74,7 @@
    "Fuzzing of the readers, *": 51,
    "Build the release app for the Monkey": 7,
    "Random touches, Android *": 32,
+   "Random touches with the fake TIDAL, Android *": 38,
    "Long play, Android *": 60,
    "Pictures drawn three times, * screen": 13,
    "Time budgets of the night": 2
