@@ -55,6 +55,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs not sent through Bit-perfect USB output in rare cases
 - Bit-perfect USB output skipped when Android does not report the DAC
 - Bit-perfect USB output skipped after a switch from Bluetooth
+- Bit-perfect USB output skipped after another app used the DAC
 - 32-bit songs sent as 24-bit on Bit-perfect USB output
 - Music videos not sent through Bit-perfect USB output
 - Loading indicator at the top of a page that is still empty
