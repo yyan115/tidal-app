@@ -5,6 +5,7 @@ import android.os.Handler
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.Player
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -19,6 +20,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
@@ -26,6 +28,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder
 import io.github.yyan115.opentune.core.formatLabel
+import java.nio.ByteBuffer
 
 /**
  * The renderers of the player. The output keeps the depth of 24-bit audio and lets the visualizer
@@ -34,7 +37,8 @@ import io.github.yyan115.opentune.core.formatLabel
  * [output] makes one output of the platform: [floatSamples] says whether it sends floating point
  * samples. [configured] hears of every stream that the output configures, and [rendererBuilt] gets
  * the audio renderer that the player uses. [refuse] is asked about a stream that reaches the device
- * with fewer bits than its song holds, and a stream that it turns down does not play. [adapters]
+ * with fewer bits than its song holds, and a stream that it turns down does not play. [stands] is
+ * asked when the player starts again, and the player opens a new output when it says no. [adapters]
  * makes the factory of the decoders of the phone.
  */
 @UnstableApi
@@ -48,6 +52,7 @@ class OpenTuneRenderers(
     private val configured: (sourceBits: Int?, decoderEncoding: Int) -> Unit = { _, _ -> },
     private val refuse: (sourceBits: Int, format: Format) -> Exception? = { _, _ -> null },
     private val rendererBuilt: (OpenTuneAudioRenderer) -> Unit = {},
+    private val stands: () -> Boolean = { true },
     private val adapters: (Context) -> MediaCodecAdapter.Factory = {
         DefaultMediaCodecAdapterFactory(it)
     }
@@ -97,7 +102,8 @@ class OpenTuneRenderers(
                 enableDecoderFallback,
                 eventHandler,
                 eventListener,
-                audioSink
+                audioSink,
+                stands = stands
             ).also(rendererBuilt)
         }
     }
@@ -108,8 +114,14 @@ class OpenTuneRenderers(
  * comes from a [BitPerfectOutputProvider], so that none opens without its decision. The playback
  * service and the tests of the outputs build them here, so that both run the same outputs.
  *
- * [refusal] decides about a song that would arrive with fewer bits than it holds, so the player of
- * these outputs asks it.
+ * [refusal] decides about a song that would arrive with fewer bits than it holds, and [stands]
+ * about an output that lost its connection during a pause, so the player of these outputs asks
+ * both.
+ *
+ * Android keeps one format of a USB DAC for the whole app, so two players of the app take the
+ * connection from each other. A player opens its output also while it is paused. So a paused
+ * player opens none while [waits] says that another one plays, and the connection of the other one
+ * stays.
  *
  * [control], [opened] and [events] go to the [BitPerfectOutputProvider]. [made] gets every output
  * that opened and returns the one that the player uses, which tests replace. [platform] opens the
@@ -121,10 +133,14 @@ class PlatformOutputs(
     private val opened: (OpenedOutput) -> Unit,
     private val events: BitPerfectOutputProvider.Events,
     private val made: (AudioOutput) -> AudioOutput = { it },
+    private val waits: () -> Boolean = { false },
     private val platform: (Context) -> AudioOutputProvider = {
         AudioTrackAudioOutputProvider.Builder(it).build()
     }
 ) {
+    /** The output that the player writes to, or null while none is open. */
+    @Volatile private var open: OpenedOutput? = null
+
     fun build(
         context: Context,
         floatSamples: Boolean,
@@ -136,6 +152,7 @@ class PlatformOutputs(
             control,
             {
                 waiting.opened(it.bitPerfect != null)
+                open = it
                 opened(it)
             },
             events
@@ -156,7 +173,52 @@ class PlatformOutputs(
         } else {
             sink
         }
-        return LeadInSink(whole, waiting)
+        return TurnSink(LeadInSink(whole, waiting))
+    }
+
+    /** Knows when an output closes, and opens none for a paused player that has to wait. */
+    private inner class TurnSink(sink: AudioSink) : ForwardingAudioSink(sink) {
+        private var playing = false
+
+        override fun play() {
+            playing = true
+            super.play()
+        }
+
+        override fun pause() {
+            playing = false
+            super.pause()
+        }
+
+        override fun handleBuffer(
+            buffer: ByteBuffer,
+            presentationTimeUs: Long,
+            encodedAccessUnitCount: Int
+        ): Boolean = (open != null || playing || !waits()) &&
+            super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+
+        override fun flush() {
+            open = null
+            super.flush()
+        }
+
+        override fun reset() {
+            open = null
+            playing = false
+            super.reset()
+        }
+    }
+
+    /**
+     * Whether the output of the player still has the connection that it opened with. Another player
+     * can have taken it, and a USB device can have come, while this one was paused. When it has
+     * not, the player opens a new output, which asks for the connection again.
+     */
+    fun stands(): Boolean {
+        val output = open ?: return true
+        if (control()?.stands(output.bitPerfect) != false) return true
+        open = null
+        return false
     }
 
     /**
@@ -201,6 +263,22 @@ fun buildOpenTunePlayer(
         // stays the natural order.
         it.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
     }
+
+/**
+ * Closes the audio output of the player and opens a new one, and playback goes on where it was. A
+ * player that stopped on an error starts again as well.
+ */
+fun ExoPlayer.reopenOutput() {
+    if (playbackState == Player.STATE_IDLE && playerError == null) return
+    val index = currentMediaItemIndex
+    if (index == C.INDEX_UNSET) return
+    val position = currentPosition
+    val plays = playWhenReady
+    stop()
+    seekTo(index, position)
+    prepare()
+    playWhenReady = plays
+}
 
 /**
  * Lossless tracks run at several megabits per second, and the default limit of 12.5 MB holds

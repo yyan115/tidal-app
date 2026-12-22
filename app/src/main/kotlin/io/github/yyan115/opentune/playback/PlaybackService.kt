@@ -252,7 +252,8 @@ class PlaybackService : MediaLibraryService() {
             outputs::build,
             ::streamConfigured,
             refuse = outputs::refusal,
-            rendererBuilt = { audioRenderer = it }
+            rendererBuilt = { audioRenderer = it },
+            stands = outputs::stands
         )
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
         player.addListener(shuffled)
@@ -834,21 +835,7 @@ class PlaybackService : MediaLibraryService() {
         restartOutput()
     }
 
-    /**
-     * Closes the audio output and opens a new one, and the song goes on where it was. A player that
-     * stopped on an error starts again as well.
-     */
-    private fun restartOutput() {
-        if (player.playbackState == Player.STATE_IDLE && player.playerError == null) return
-        val index = player.currentMediaItemIndex
-        if (index == C.INDEX_UNSET) return
-        val position = player.currentPosition
-        val playWhenReady = player.playWhenReady
-        player.stop()
-        player.seekTo(index, position)
-        player.prepare()
-        player.playWhenReady = playWhenReady
-    }
+    private fun restartOutput() = player.reopenOutput()
 
     /**
      * A bit-perfect connection failed: the phone returns the song with fewer bits than it holds,

@@ -57,4 +57,16 @@ class OutputWayRulesTest {
             places("ExoPlayer.Builder(")
         )
     }
+
+    /**
+     * A player that does not ask these two questions sends a reduced song to a bit-perfect
+     * connection, or goes on through the mixer after another player took its connection.
+     */
+    @Test fun everyPlayerAsksItsOutputsAboutAReducedSongAndALostConnection() {
+        val players = places("OpenTuneRenderers(") - "PlayerFactory.kt"
+        assertEquals(listOf("PlaybackService.kt"), players)
+        for (question in listOf("refuse = outputs::refusal", "stands = outputs::stands")) {
+            assertEquals(question, players, places(question))
+        }
+    }
 }
