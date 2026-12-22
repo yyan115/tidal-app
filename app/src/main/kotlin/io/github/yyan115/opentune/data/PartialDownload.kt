@@ -51,6 +51,7 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
 
     /** Removes the segments of an earlier try and the description of their stream. */
     fun dropSegments() {
+        app.sources.unfinishedOfflineFile(trackId).delete()
         if (app.sources.offlineFile(trackId).exists()) app.sources.removeOffline(trackId)
     }
 
