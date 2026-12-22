@@ -40,7 +40,7 @@ androidComponents {
 // Robolectric downloads the Android classes of its tests into the home folder of the user. Gradle
 // fetches them here instead, so that they are cached with the other libraries and need no folder of
 // their own.
-val robolectricAndroid: Configuration by configurations.creating
+val robolectricAndroid: Configuration = configurations.create("robolectricAndroid")
 val robolectricFolder = layout.buildDirectory.dir("robolectric")
 // The pictures of the picture tests. They are never part of the repository. A run that draws them a
 // second time puts them into the folder beside it that -PpicturesFolder names.

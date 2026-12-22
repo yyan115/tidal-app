@@ -178,7 +178,8 @@ class SystemBarsTest {
                 useUnmergedTree = true
             ).fetchSemanticsNodes().mapNotNull { node ->
                 val results = mutableListOf<TextLayoutResult>()
-                node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                    ?.action?.invoke(results)
                 val layout = results.firstOrNull() ?: return@mapNotNull null
                 val text = layout.layoutInput.text.text
                 text.takeIf { layout.getLineEnd(0, visibleEnd = true) < text.length }
@@ -190,7 +191,7 @@ class SystemBarsTest {
      * moment before its controls move, so what is found is looked for again.
      */
     private fun lasting(find: () -> List<String>): List<String> {
-        runCatching { compose.waitUntil(3_000) { find().isEmpty() } }
+        val _ = runCatching { compose.waitUntil(3_000) { find().isEmpty() } }
         return find()
     }
 

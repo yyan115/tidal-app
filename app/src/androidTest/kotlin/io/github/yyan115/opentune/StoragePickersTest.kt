@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.content.IntentCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.ui.CreateDocumentAtRoot
@@ -20,8 +21,11 @@ import org.junit.runner.RunWith
 class StoragePickersTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private fun start(intent: Intent): Uri? =
-        intent.getParcelableExtra(DocumentsContract.EXTRA_INITIAL_URI)
+    private fun start(intent: Intent): Uri? = IntentCompat.getParcelableExtra(
+        intent,
+        DocumentsContract.EXTRA_INITIAL_URI,
+        Uri::class.java
+    )
 
     @Test fun theRootIsTheTopOfTheInternalStorage() {
         assertEquals(

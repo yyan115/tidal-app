@@ -130,7 +130,7 @@ class TidalClientTest {
         server.enqueue(MockResponse().setBody("""{"items":[]}"""))
         server.enqueue(MockResponse().setResponseCode(500))
         client.probeLibrary(setOf(LibraryList.Albums))
-        runCatching { client.setFavorite("555", true) }
+        val _ = runCatching { client.setFavorite("555", true) }
         assertTrue(written.isEmpty())
     }
 
@@ -815,7 +815,7 @@ class TidalClientTest {
         )
         val result = client.search("top")
         assertEquals("Top Artist", result.topRelease!!.title)
-        assertEquals(ReleaseType.ARTIST, result.topRelease!!.type)
+        assertEquals(ReleaseType.ARTIST, result.topRelease.type)
         assertEquals(ReleaseType.VIDEO, result.videos.single().type)
         assertTrue(server.takeRequest().requestUrl!!.queryParameter("types")!!.contains("VIDEOS"))
     }

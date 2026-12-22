@@ -476,7 +476,7 @@ class PlaybackService : MediaLibraryService() {
                         .buildUpon().remove(
                             Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
                         ).build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
                         .setAvailablePlayerCommands(playerCommands).build()
                 }

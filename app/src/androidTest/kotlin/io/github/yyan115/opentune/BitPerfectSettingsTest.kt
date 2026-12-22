@@ -80,7 +80,7 @@ class BitPerfectSettingsTest {
     /** The parts of the text [text] on the screen that are drawn heavier than the rest. */
     private fun heavy(text: String): List<String> {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(
+        val _ = compose.onNodeWithText(
             text
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val shown = layouts.first().layoutInput.text

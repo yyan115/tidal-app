@@ -143,7 +143,7 @@ class LongListsTest(private val size: Int) {
         } else {
             compose.onNodeWithTag(
                 "fast-scroll"
-            ).performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+            ).performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(1f) }
         }
     }
 

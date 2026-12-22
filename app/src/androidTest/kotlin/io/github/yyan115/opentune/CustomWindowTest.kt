@@ -52,7 +52,7 @@ class CustomWindowTest {
 
     private fun digitsAreWhole(tag: String): Boolean {
         val results = ArrayList<TextLayoutResult>()
-        compose.onNodeWithTag(
+        val _ = compose.onNodeWithTag(
             tag
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         return results.isNotEmpty() && results.all { !it.didOverflowWidth && it.lineCount == 1 }

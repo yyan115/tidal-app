@@ -101,7 +101,7 @@ class EqualizerSheetTest {
         assertTrue("The band labels are on the screen", labels.size >= 6)
         labels.forEach { node ->
             val layout = ArrayList<TextLayoutResult>().also {
-                node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+                val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
             }.first()
             assertTrue(
                 "\"${node.config[SemanticsProperties.Text].joinToString()}\" is on one line and not cut off",

@@ -49,7 +49,7 @@ class TrackRowNumberTest {
         }
         val label = "%02d".format(index + 1)
         val layouts = ArrayList<TextLayoutResult>()
-        compose.onNode(
+        val _ = compose.onNode(
             hasText(label),
             useUnmergedTree = true
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)

@@ -62,7 +62,7 @@ class SettingsRowsTest {
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action
             ?.let { read ->
                 val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                read(results)
+                val _ = read(results)
                 results.first()
             }
         org.junit.Assert.assertEquals("The title is on one line", 1, layout!!.lineCount)

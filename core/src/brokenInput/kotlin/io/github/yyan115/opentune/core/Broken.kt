@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.core
 
+import io.kotest.common.ExperimentalKotest
 import io.kotest.property.Arb
 import io.kotest.property.PropTestConfig
 import io.kotest.property.arbitrary.arbitrary
@@ -30,12 +31,14 @@ object Generated {
     private val android = System.getProperty("java.vm.name") == "Dalvik"
 
     /** The setting of a test with [times] cases on the PC and a tenth of them on Android. */
+    @OptIn(ExperimentalKotest::class)
     fun cases(times: Int) = PropTestConfig(
         seed = seed,
         iterations = (if (android) (times / 10).coerceAtLeast(1) else times) * factor
     )
 
     /** The setting of a test that runs on Android only. */
+    @OptIn(ExperimentalKotest::class)
     fun onAndroid(times: Int) = PropTestConfig(seed = seed, iterations = times * factor)
 }
 

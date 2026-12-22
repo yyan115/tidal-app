@@ -83,8 +83,8 @@ class DownloadMigrationTest {
     @After fun cleanUp() {
         app.library.get(track.id)?.localUri?.takeIf {
             !it.startsWith("opentune-offline:")
-        }?.let { runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
-        runCatching {
+        }?.let { val _ = runCatching { app.downloadFiles.delete(Uri.parse(it)) } }
+        val _ = runCatching {
             if (app.sources.offlineFile(track.id).exists()) app.sources.removeOffline(track.id)
         }
         app.library.removeLocal(track.id)

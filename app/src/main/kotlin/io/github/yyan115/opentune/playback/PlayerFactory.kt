@@ -159,7 +159,7 @@ class PlatformOutputs(
         )
         val sink = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(floatSamples)
-            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
             .setAudioOutputProvider(object : ForwardingAudioOutputProvider(decided) {
                 override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
                     made(super.getAudioOutput(config))

@@ -107,7 +107,7 @@ class FolderScannerTest {
     @Test fun aRootThatCannotBeReadFailsTheScanInsteadOfLookingEmpty() {
         val scanner = FolderScanner(TreeReader { throw IOException("not available") })
         try {
-            scanner.audioFiles("root").toList()
+            val _ = scanner.audioFiles("root").toList()
             fail("A root that cannot be read must not look like an empty folder")
         } catch (_: IOException) { }
     }

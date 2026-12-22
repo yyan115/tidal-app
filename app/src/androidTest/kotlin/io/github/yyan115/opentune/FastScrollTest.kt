@@ -126,7 +126,7 @@ class FastScrollTest {
         // beside the thumb, not under it.
         val name = compose.onNode(hasText("Part ${middle / 100}"), useUnmergedTree = true)
         val layouts = mutableListOf<TextLayoutResult>()
-        name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        name.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { val _ = it(layouts) }
         // The flag of an overflow of the width is set whenever the width is not limited, so the
         // width is compared with what the text needs.
         val layout = layouts.single()
@@ -163,12 +163,12 @@ class FastScrollTest {
         val slider = compose.onNodeWithTag("fast-scroll").fetchSemanticsNode()
         assertEquals("Fast scroll", slider.config[SemanticsProperties.ContentDescription].single())
         compose.onNodeWithTag("fast-scroll").performSemanticsAction(SemanticsActions.SetProgress) {
-            it(1f)
+            val _ = it(1f)
         }
         compose.waitForIdle()
         assertTrue(state.layoutInfo.visibleItemsInfo.any { it.index == 499 })
         compose.onNodeWithTag("fast-scroll").performSemanticsAction(SemanticsActions.SetProgress) {
-            it(0f)
+            val _ = it(0f)
         }
         compose.waitForIdle()
         assertEquals(0, state.firstVisibleItemIndex)

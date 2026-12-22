@@ -35,7 +35,7 @@ class LibraryArtworkLiveTest {
 
     private fun shell(command: String) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            val _ = android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
     }
 

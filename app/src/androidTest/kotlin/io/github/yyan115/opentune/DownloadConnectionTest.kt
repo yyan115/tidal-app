@@ -59,7 +59,7 @@ class DownloadConnectionTest {
 
     @After fun clean() {
         app.library.get(track.id)?.localUri?.let {
-            runCatching { app.downloadFiles.delete(Uri.parse(it)) }
+            val _ = runCatching { app.downloadFiles.delete(Uri.parse(it)) }
         }
         app.library.removeLocal(track.id)
         DownloadRetry.forget(track.id)
