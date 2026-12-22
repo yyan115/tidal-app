@@ -63,6 +63,7 @@
    "Android *, *": 102,
    "Download queue of * songs, Android *": 111,
    "Unit tests of the night": 11,
+   "Long runs and thread checks": 75,
    "Failed and flaky tests": 9,
    "Damaged answers and files": 23,
    "Fuzzing of the readers, *": 51,

@@ -93,8 +93,8 @@ tasks.register<Test>("threadChecks") {
     // is no result for them.
     inputs.property(
         "threadChecks",
-        listOf("LINCHECK_SCENARIOS", "LINCHECK_INVOCATIONS", "LINCHECK_ANDROID").map {
-            System.getenv(it).orEmpty()
+        listOf("SCENARIOS", "INVOCATIONS", "SEED", "ANDROID").map {
+            System.getenv("LINCHECK_$it").orEmpty()
         }
     )
 }
@@ -222,7 +222,8 @@ android {
                     "CONNECTION_WALK_LENGTH",
                     "CONNECTION_WALK_RUNS",
                     "CONNECTION_WALK_SEED",
-                    "PLAYER_WALK_LENGTH"
+                    "PLAYER_WALK_LENGTH",
+                    "PLAYER_WALK_PART"
                 ).map {
                     System.getenv(it).orEmpty()
                 }
@@ -231,6 +232,9 @@ android {
                 "repeated",
                 listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
             )
+            // Fifty runs share one process, and each test of the player leaves an app and a player
+            // behind.
+            if (System.getenv("REPEAT_TESTS") != null) test.maxHeapSize = "2g"
             // The picture tests draw every screen at every size and take minutes, so the unit tests
             // leave them out. The task pictureTests runs them alone, and
             // -PpicturesFilter=NormalScreenPictures* limits a run by hand to the classes of one

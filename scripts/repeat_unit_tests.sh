@@ -5,7 +5,13 @@
 # TESTS names each test with the module that it is in (core, app or lint-rules), with a space between the tests. Each module runs in one run of
 # Gradle, and the runner in core/src/repeat runs each test REPEAT_RUNS times, 50 when the number is left out. The first run that has a failure ends
 # the runs of its module, and the message of the failure names the number of the run. A module that failed does not keep the next one from running.
+#
+# A walk or a random run tries thousands of cases by itself, and the job Unit tests runs all of them. Fifty times all of them takes longer than the
+# job may, so each run here takes a short walk and a few seeds, unless the environment gives other numbers.
 set -u
+export PLAYER_SEEDS="${PLAYER_SEEDS:-2}" PLAYER_WALK_LENGTH="${PLAYER_WALK_LENGTH:-1}"
+export OUTPUT_WALK_LENGTH="${OUTPUT_WALK_LENGTH:-3}" OUTPUT_WALK_RUNS="${OUTPUT_WALK_RUNS:-50}"
+export CONNECTION_WALK_LENGTH="${CONNECTION_WALK_LENGTH:-3}" CONNECTION_WALK_RUNS="${CONNECTION_WALK_RUNS:-50}"
 : "${TESTS:?Name the tests, such as core:package.Class#method}"
 runs="${REPEAT_RUNS:-50}"
 [[ "$runs" =~ ^[1-9][0-9]*$ ]] || { echo "::error::$runs is not a number of runs."; exit 2; }
