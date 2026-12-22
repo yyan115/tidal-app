@@ -13,13 +13,10 @@ class SmallScreen(private val size: String = "480x854", private val density: Str
 
     override fun before() {
         before = ScreenOverride.read()
-        ScreenOverride.shell("wm size $size")
-        ScreenOverride.shell("wm density $density")
-        Thread.sleep(1_000)
+        ScreenOverride.set(size, density)
     }
 
     override fun after() {
         before?.restore()
-        Thread.sleep(500)
     }
 }
