@@ -1,3 +1,4 @@
+import java.util.Properties
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 
@@ -72,11 +73,12 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // A test that stops answering fails after four minutes with its stack, so that it does not
-        // hold the whole run until the time limit of the job.
-        testInstrumentationRunnerArguments["timeout_msec"] = "240000"
-        testInstrumentationRunnerArguments["listener"] =
-            "io.github.yyan115.opentune.DebugLogOnFailure"
+        // The arguments of every run of the device tests. The checks start the tests without Gradle
+        // and read the same file.
+        Properties().apply { file("device-tests.properties").reader().use(::load) }
+            .forEach { (name, value) ->
+                testInstrumentationRunnerArguments[name.toString()] = value.toString()
+            }
     }
     fun signingValue(name: String) = providers.environmentVariable("OPENTUNE_$name")
     val releaseKeyPath = signingValue("KEYSTORE").orNull
