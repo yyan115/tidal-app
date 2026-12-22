@@ -16,9 +16,9 @@ import androidx.compose.ui.unit.dp
  * well.
  */
 object LayoutRules {
-    private fun placed(node: SemanticsNode) =
-        node.layoutInfo.isPlaced && !node.config.contains(SemanticsProperties.InvisibleToUser) &&
-            !node.boundsInRoot.isEmpty && Readability.insideItsParents(node)
+    private fun placed(node: SemanticsNode) = node.layoutInfo.isPlaced &&
+        !node.config.contains(SemanticsProperties.HideFromAccessibility) &&
+        !node.boundsInRoot.isEmpty && Readability.insideItsParents(node)
 
     private fun textOf(node: SemanticsNode) =
         node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
@@ -58,7 +58,7 @@ object LayoutRules {
 
     private fun lines(node: SemanticsNode): List<Rect> {
         val results = ArrayList<TextLayoutResult>()
-        node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+        val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.firstOrNull() ?: return listOf(node.boundsInRoot)
         // The ends of a line are those of its first and its last character, as the left edge of an
         // indented line is not that of its words.

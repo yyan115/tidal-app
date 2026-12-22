@@ -112,7 +112,7 @@ class AppDialogTest {
 
     private fun styleOf(text: String) = run {
         val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(
+        val _ = compose.onNodeWithText(
             text
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
         results.first().layoutInput.style

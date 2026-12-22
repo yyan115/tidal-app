@@ -61,7 +61,6 @@ class AiContentRowsTest {
                     LocalAiGate provides AiGate(allowed) { told++ },
                     LocalQueueTrack provides { track: Track, _: Boolean ->
                         queued += track.id
-                        Unit
                     }
                 ) {
                     LazyColumn(Modifier.testTag("rows")) {

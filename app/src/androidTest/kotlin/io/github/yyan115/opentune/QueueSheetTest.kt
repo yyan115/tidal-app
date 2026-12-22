@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.up
 import androidx.compose.ui.test.width
 import androidx.core.view.ViewCompat
@@ -308,5 +310,84 @@ class QueueSheetTest {
             up()
         }
         compose.waitForIdle()
+    }
+
+    @Test fun aSongSwipedAcrossItsRowLeavesTheQueue() {
+        play(5)
+        openQueue(5)
+        compose.onNode(hasText("Sheet Song 3")).performTouchInput { swipeRight() }
+        compose.waitUntil(10_000) { model.state.value.playback.queue.size == 4 }
+        assertEquals(
+            listOf("local:sheet-1", "local:sheet-2", "local:sheet-4", "local:sheet-5"),
+            model.state.value.playback.queue.map { it.id }
+        )
+        compose.onAllNodesWithText("Sheet Song 3").assertCountEquals(0)
+    }
+
+    private fun row(title: String) = compose.onNode(hasText(title))
+    private fun leftOf(title: String) = row(title).fetchSemanticsNode().positionInRoot.x
+
+    @Test fun aSongMovedBackBeforeItIsLetGoStaysInTheQueue() {
+        play(5)
+        openQueue(5)
+        val left = leftOf("Sheet Song 3")
+        row("Sheet Song 3").performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.7f, 0f))
+        }
+        compose.waitForIdle()
+        assertTrue("The row follows the finger", leftOf("Sheet Song 3") > left)
+        assertEquals("While the finger holds the row", 5, model.state.value.playback.queue.size)
+        row("Sheet Song 3").performTouchInput {
+            moveBy(Offset(-width * 0.65f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals("After the row is let go", 5, model.state.value.playback.queue.size)
+        assertEquals("The row is back in its place", left, leftOf("Sheet Song 3"), 1f)
+    }
+
+    /**
+     * A song that leaves while another one is dragged would change the place that the dragged one
+     * is moved from.
+     */
+    @Test fun aSongSwipedWhileAnotherOneIsDraggedComesBackAndCanLeaveLater() {
+        play(5)
+        openQueue(5)
+        val left = leftOf("Sheet Song 3")
+        val sheet = compose.onNodeWithTag("queue-sheet")
+        val corner = sheet.fetchSemanticsNode().positionInRoot
+        val handle = compose.onNodeWithContentDescription(
+            "Reorder Sheet Song 1",
+            useUnmergedTree = true
+        ).fetchSemanticsNode().boundsInRoot.center - corner
+        val swiped = row("Sheet Song 3").fetchSemanticsNode().boundsInRoot.center - corner
+        sheet.performTouchInput {
+            down(0, handle)
+            moveBy(0, Offset(0f, viewConfiguration.touchSlop + 5f))
+            down(1, swiped)
+            moveBy(1, Offset(width * 0.7f, 0f))
+        }
+        compose.waitForIdle()
+        assertTrue("The row follows the finger", leftOf("Sheet Song 3") > left)
+        // The finger touches the row once more on its way back, which stops the row there.
+        sheet.performTouchInput {
+            up(1)
+            advanceEventTime(100)
+            down(1, swiped)
+            advanceEventTime(50)
+            up(1)
+        }
+        compose.waitForIdle()
+        assertEquals("While Song 1 is dragged", 5, model.state.value.playback.queue.size)
+        assertEquals("The row is back in its place", left, leftOf("Sheet Song 3"), 1f)
+        sheet.performTouchInput { up(0) }
+        compose.waitForIdle()
+        row("Sheet Song 3").performTouchInput { swipeRight() }
+        compose.waitUntil(10_000) { model.state.value.playback.queue.size == 4 }
+        assertEquals(
+            listOf("local:sheet-1", "local:sheet-2", "local:sheet-4", "local:sheet-5"),
+            model.state.value.playback.queue.map { it.id }
+        )
     }
 }

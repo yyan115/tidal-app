@@ -94,9 +94,9 @@ class LiveServiceTest {
             assertTrue(app.tidal.allPlaylists().none { it.id == id })
         } finally {
             if (alreadySaved) {
-                runCatching { app.tidal.setPlaylistFavorite(id, true) }
+                val _ = runCatching { app.tidal.setPlaylistFavorite(id, true) }
             } else {
-                runCatching { app.tidal.setPlaylistFavorite(id, false) }
+                val _ = runCatching { app.tidal.setPlaylistFavorite(id, false) }
             }
         }
     }
@@ -127,8 +127,8 @@ class LiveServiceTest {
             )
             assertTrue(app.tidal.playlistFolder().any { it.id == playlist.id })
         } finally {
-            runCatching { app.tidal.deletePlaylist(playlist.id) }
-            runCatching { app.tidal.removeFolder(folder.id) }
+            val _ = runCatching { app.tidal.deletePlaylist(playlist.id) }
+            val _ = runCatching { app.tidal.removeFolder(folder.id) }
         }
         assertTrue(app.tidal.playlistFolder().none { it.id == folder.id })
     }
@@ -176,7 +176,7 @@ class LiveServiceTest {
                 InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
                     command
                 )
-            ).use { it.readBytes() }
+            ).use { val _ = it.readBytes() }
         }
         compose.runOnIdle {
             model.settings { it.copy(offline = false) }

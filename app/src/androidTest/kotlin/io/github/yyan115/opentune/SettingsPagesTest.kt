@@ -85,7 +85,9 @@ class SettingsPagesTest {
         val list = compose.onNodeWithTag("settings-list")
         val distance = compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top -
             list.fetchSemanticsNode().boundsInRoot.top
-        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, distance) }
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            val _ = scroll(0f, distance)
+        }
         compose.waitForIdle()
     }
 

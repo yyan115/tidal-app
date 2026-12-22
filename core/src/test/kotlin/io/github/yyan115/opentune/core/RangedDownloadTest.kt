@@ -93,7 +93,7 @@ class RangedDownloadTest {
 
     @Test fun aServerThatSendsTheWholeFileStartsItOver() {
         breaks = 1
-        runCatching { fetch() }
+        val _ = runCatching { fetch() }
         honoursRanges = false
         assertEquals(file.size.toLong(), fetch())
         assertArrayEquals("The part is not appended to a whole file", file, part().readBytes())
@@ -105,7 +105,7 @@ class RangedDownloadTest {
 
     @Test fun aPartOfAnotherQualityStartsOver() {
         breaks = 1
-        runCatching { fetch(quality = "FLAC 24-bit 96 kHz") }
+        val _ = runCatching { fetch(quality = "FLAC 24-bit 96 kHz") }
         assertEquals(file.size.toLong(), fetch(quality = "FLAC 16-bit 44.1 kHz"))
         assertNull("A part of another quality is never continued", ranges.last())
         assertArrayEquals(file, part().readBytes())

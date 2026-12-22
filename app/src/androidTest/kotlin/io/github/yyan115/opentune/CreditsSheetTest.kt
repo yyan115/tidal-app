@@ -138,7 +138,7 @@ class CreditsSheetTest {
         compose.waitForIdle()
         fun sizeOf(text: String): Float {
             val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-            compose.onNodeWithText(
+            val _ = compose.onNodeWithText(
                 text,
                 useUnmergedTree = true
             ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(

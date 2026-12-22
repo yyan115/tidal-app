@@ -423,7 +423,7 @@ class LoadingIndicatorTest {
         }
         // The text is set without the keyboard, which a test that types has to close again.
         compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) {
-            it(AnnotatedString("number"))
+            val _ = it(AnnotatedString("number"))
         }
         awaitSpinner()
         assertOnlyTheRoundSpinner()

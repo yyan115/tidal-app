@@ -179,7 +179,7 @@ object Readability {
         // A list keeps items that it measured for a scroll but did not place, and they are not on
         // the screen.
         if (!node.layoutInfo.isPlaced || node.config.contains(
-                SemanticsProperties.InvisibleToUser
+                SemanticsProperties.HideFromAccessibility
             ) || isDisabled(node) || !insideItsParents(node)
         ) {
             return null

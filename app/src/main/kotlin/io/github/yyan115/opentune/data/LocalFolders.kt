@@ -175,7 +175,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                 known.version >= LocalImporter.VERSION &&
                 known.modified == entry.modified && known.size == entry.size
             val id = if (current) {
-                known!!.trackId
+                known.trackId
             } else {
                 runCatching {
                     val cover = file.cover?.let {
