@@ -395,9 +395,10 @@ jobs:
 
   device-decision:
     name: Decision on the device tests of main
-    # A pull request is up to date with main when it merges, so the merge puts the code on main that the device tests passed on minutes before. This job looks for
-    # the proof of that (scripts/device_tests_of_main.py), and the device tests of main are left out only when it finds it. Without the proof and after any error
-    # they run. The question exists only for a push to main. Every other run of the checks runs the device tests, and this job is skipped there.
+    # A pull request is up to date with main when it merges, so the merge puts the code on main that the device tests passed on minutes before. The merge of a stack of
+    # pull requests does the same with the code of the last one. This job looks for the proof of that (scripts/device_tests_of_main.py), and the device tests of
+    # main are left out only when it finds it. Without the proof and after any error they run. The question exists only for a push to main. Every other run of the
+    # checks runs the device tests, and this job is skipped there.
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -443,7 +444,10 @@ jobs:
         # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
         part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The name of the step tells the list of the jobs which commit this job tests. scripts/device_tests_of_main.py reads it there, because GitHub names the
+      # commit that a run of a pull request has checked out nowhere else.
+      - name: Take the code of ${{ github.sha }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
