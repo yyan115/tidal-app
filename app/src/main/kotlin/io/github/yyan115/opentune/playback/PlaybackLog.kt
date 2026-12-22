@@ -23,6 +23,10 @@ import java.util.Locale
 class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> DebugLog.Song) :
     AnalyticsListener {
     private var queued = 0
+    private var playing = false
+
+    /** Whether the log says that sound starts, and not yet that it stops. */
+    private var sounds = false
 
     private fun song(eventTime: AnalyticsListener.EventTime): DebugLog.Song? {
         val timeline = eventTime.timeline
@@ -93,10 +97,28 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
         )
     }
 
+    /**
+     * The player counts as playing before an output plays, also while the library tries an output
+     * again that was refused. So this says when sound stops, and the output says when it starts.
+     */
     override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) {
+        playing = isPlaying
+        if (!isPlaying && sounds) sound(eventTime, starts = false)
+    }
+
+    /** The output plays. The library says so again after each seek. */
+    override fun onAudioPositionAdvancing(
+        eventTime: AnalyticsListener.EventTime,
+        playoutStartSystemTimeMs: Long
+    ) {
+        if (playing && !sounds) sound(eventTime, starts = true)
+    }
+
+    private fun sound(eventTime: AnalyticsListener.EventTime, starts: Boolean) {
+        sounds = starts
         log.add(
             PLAYER,
-            "${if (isPlaying) "sound starts" else "sound stops"} at ${time(
+            "sound ${if (starts) "starts" else "stops"} at ${time(
                 eventTime.currentPlaybackPositionMs
             )}",
             song(eventTime)
