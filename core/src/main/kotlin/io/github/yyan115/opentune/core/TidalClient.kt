@@ -2,7 +2,6 @@ package io.github.yyan115.opentune.core
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -769,9 +768,7 @@ class TidalClient(
      * finds the request among the ones that wait.
      */
     private fun <T> send(request: Request, account: Long, read: (Response) -> T): T {
-        val call = http.newCall(request).apply {
-            timeout().timeout(callTimeoutMillis, TimeUnit.MILLISECONDS)
-        }
+        val call = http.newCall(request, callTimeoutMillis)
         waiting += call
         try {
             stayWith(account)
