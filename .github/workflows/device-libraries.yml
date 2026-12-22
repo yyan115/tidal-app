@@ -1,0 +1,67 @@
+name: Libraries for the device tests
+
+# The build for the device tests needs a quarter of the libraries of the project, and all device jobs wait for it. The Gradle cache with everything has 2.7 GB and takes 40 to
+# 70 seconds to restore. This workflow makes a cache with the libraries of that build alone: it builds the app and the test app once from an empty Gradle folder, so that
+# the folder holds what this build downloads and nothing else, and it saves the folder. It runs on main when the build files changed, and nothing waits for it. Every morning
+# it looks whether the cache is still there. Until the cache is there, the build for the device tests takes the cache with everything (.github/actions/gradle-cache).
+
+on:
+  push:
+    branches: [main]
+    # The files in the key of the cache, and this workflow.
+    paths:
+      - '**/*.gradle.kts'
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.properties
+      - .github/workflows/device-libraries.yml
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-libraries-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  libraries:
+    name: Libraries for the device tests
+    # A cache of another branch would take the place of the caches of main, and only that branch could read it.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - id: libraries
+        uses: ./.github/actions/gradle-cache
+        with:
+          part: device
+      # What an older cache left would stay in every later one.
+      - name: Start from an empty Gradle folder
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/wrapper"
+      - if: steps.libraries.outputs.cache-hit != 'true'
+        uses: ./.github/actions/maven-mirror
+      # The results of the tasks are no libraries. They would only make the cache larger.
+      - name: Build the app and the test app
+        if: steps.libraries.outputs.cache-hit != 'true'
+        run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Save the libraries for the builds for the device tests
+        if: success() && github.ref == 'refs/heads/main' && steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.libraries.outputs.key }}

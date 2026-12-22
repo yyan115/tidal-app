@@ -46,6 +46,8 @@ jobs:
         with:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
+        with:
+          part: device
       - uses: ./.github/actions/maven-mirror
       - uses: ./.github/actions/build-for-device-tests
 

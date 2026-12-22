@@ -47,15 +47,24 @@ class GradleCache(unittest.TestCase):
         action = yaml.safe_load((ROOT / ".github" / "actions" / "gradle-cache" / "action.yml").read_text(encoding="utf-8"))
         restore = action["runs"]["steps"][0]
         self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
-        # The first of the keys is the newest entry of the layout of today, and the entries of the earlier layout come last.
+        # The first of the keys is the newest entry of the same kind.
         keys = restore["with"]["restore-keys"].splitlines()
         self.assertTrue(restore["with"]["key"].startswith(keys[0]))
-        self.assertEqual(["gradle-v2-${{ runner.os }}-", "gradle-${{ runner.os }}-"], keys)
+        # The build for the device tests has a small entry of its own, and starts from the entry with everything until main has saved the small one.
+        self.assertEqual(["${{ inputs.part == 'device' && 'gradle-device' || 'gradle-v2' }}-${{ runner.os }}-", "gradle-v2-${{ runner.os }}-"], keys)
+        self.assertEqual("all", action["inputs"]["part"]["default"])
+        # Every job that builds only the two apps restores the small entry.
+        users = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()
+                 for step in job.get("steps") or [] if step.get("uses") == CACHE and (step.get("with") or {}).get("part") == "device"]
+        self.assertEqual(["check.yml:device-build", "check.yml:device", "device-libraries.yml:libraries", "nightly.yml:device-build"], users)
+        apps = yaml.safe_load((ACTIONS / "apps-for-device-tests" / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]
+        self.assertEqual({"part": "device"}, next(step for step in apps if step.get("uses") == CACHE)["with"])
 
     def test_only_the_build_job_writes_the_cache(self):
         writers = [f"{name}:{job}" for name, job, steps in gradle_jobs()
                    if any(str(step.get("uses", "")).startswith("actions/cache/save@") for step in steps)]
-        self.assertEqual(["check.yml:build"], writers)
+        # The build for the device tests saves the results of its tasks. The entry with its libraries comes from a workflow of its own.
+        self.assertEqual(["check.yml:device-build", "check.yml:build", "device-libraries.yml:libraries"], writers)
         others = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()
                   if any(str(step.get("uses", "")).startswith("actions/cache@") for step in job.get("steps") or [])]
         self.assertEqual([], others, "A job that uses actions/cache saves at its end")
@@ -75,7 +84,7 @@ class GradleCache(unittest.TestCase):
                     self.assertTrue(any("github.ref == 'refs/heads/main'" in text.split(" && ") and "||" not in text for text in needed),
                                     f"{name}:{job} saves a cache in a run of a branch: {step['name']}")
                     saves.append(step["with"]["key"])
-        self.assertEqual(2, len(saves), saves)
+        self.assertEqual(4, len(saves), saves)
         # An action of the repository restores and never saves, and no action of another project keeps a cache of its own.
         for path in sorted(ACTIONS.glob("*/action.yml")):
             self.assertNotRegex(path.read_text(encoding="utf-8"), r"uses: actions/cache(/save)?@", path.parent.name)
@@ -83,6 +92,31 @@ class GradleCache(unittest.TestCase):
             for step in steps:
                 settings = {setting for setting in step.get("with") or {} if "cache" in setting or "caching" in setting}
                 self.assertLessEqual(settings, {"cache-disabled"}, f"{name}:{job} turns on the cache of {step.get('uses')}")
+
+    def test_the_entry_for_the_device_tests_holds_only_what_their_build_downloads(self):
+        """All device jobs wait for the build for the device tests, so its entry has to stay small. A workflow of its own makes the entry on main, from an empty Gradle folder
+        and with the same tasks, so that nothing of another build and nothing of an earlier entry gets into it."""
+        flow = yaml.safe_load((WORKFLOWS / "device-libraries.yml").read_text(encoding="utf-8"))
+        job = flow["jobs"]["libraries"]
+        steps = job["steps"]
+        self.assertEqual("github.ref == 'refs/heads/main'", job["if"])
+        restore = next(step for step in steps if step.get("id") == "libraries")
+        self.assertEqual({"part": "device"}, restore["with"])
+        empty, _, build, save = steps[steps.index(restore) + 1:]
+        # Every step after the restore is left out when the entry of these build files is there, and no way leads around the empty folder.
+        for step in (empty, _, build, save):
+            self.assertIn("steps.libraries.outputs.cache-hit != 'true'", step["if"])
+        self.assertEqual('rm -rf "$HOME/.gradle/caches" "$HOME/.gradle/wrapper"', empty["run"])
+        self.assertIn("--no-build-cache", build["run"])
+        built = (ACTIONS / "build-for-device-tests" / "action.yml").read_text(encoding="utf-8")
+        for task in (":app:assembleDebug", ":app:assembleDebugAndroidTest"):
+            self.assertIn(task, build["run"].split())
+            self.assertIn(task, built.split())
+        self.assertEqual("${{ steps.libraries.outputs.key }}", save["with"]["key"])
+        # The workflow starts when a file in the key of the entry changes, and each day, because GitHub can remove an entry.
+        key = yaml.safe_load((ACTIONS / "gradle-cache" / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"][0]["with"]["key"]
+        self.assertEqual(sorted([*re.findall(r"'([^']*(?:kts|toml|properties))'", key), ".github/workflows/device-libraries.yml"]), sorted(flow[True]["push"]["paths"]))
+        self.assertIn("schedule", flow[True])
 
     def test_the_job_that_writes_the_cache_builds_what_the_other_jobs_need(self):
         tasks = {word for step in jobs("check.yml")["build"]["steps"] for word in str(step.get("run", "")).split()}
