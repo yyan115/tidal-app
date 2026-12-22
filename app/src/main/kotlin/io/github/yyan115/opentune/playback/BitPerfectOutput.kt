@@ -32,19 +32,19 @@ class BitPerfectRefusedException(message: String) : Exception(message)
 class BitPerfectUnavailableException(message: String) : Exception(message)
 
 /**
- * The phone returns a song of more than 16 bits with 16, so a bit-perfect connection to [dac] would
- * carry the reduced song, and the song does not play. [label] is the format of the song, such as
+ * The phone returns a song with only [bits], so a bit-perfect connection to [dac] would carry the
+ * reduced song, and the song does not play. [label] is the format of the song, such as
  * "24-bit 96 kHz".
  */
-class BitPerfectReducedException(val dac: Dac, val label: String) :
-    Exception("This phone returns $label with 16 bits")
+class BitPerfectReducedException(val dac: Dac, val label: String, val bits: Int) :
+    Exception("This phone returns $label with $bits bits")
 
 /**
  * Opens the outputs of the player. A bit-perfect connection takes only whole numbers in a format
  * that the device offers, while the player hands over float samples for a 24-bit song. So when
  * [control] gets a format of the device, the output is opened in that format and every sample is
- * written into it exactly. While the setting is off or no USB device plays, the output is opened as
- * the player asks for it.
+ * written into it exactly. A song of 32-bit whole numbers comes as it is (see [WholeNumberSink]).
+ * While the setting is off or no USB device plays, the output is opened as the player asks for it.
  *
  * Android reopens the connection to the device when a bit-perfect format is asked for while an
  * output of the app still plays on it. So the outputs of earlier songs are released first, then the
@@ -81,15 +81,26 @@ class BitPerfectOutputProvider(
         fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {}
     }
 
+    /** Gives the samples that a [WholeNumberSink] renamed their own name back. */
+    override fun getOutputConfig(
+        formatConfig: AudioOutputProvider.FormatConfig
+    ): AudioOutputProvider.OutputConfig {
+        val config = super.getOutputConfig(formatConfig)
+        if (formatConfig.format.customData != WholeNumbers) return config
+        return config.buildUpon().setEncoding(C.ENCODING_PCM_32BIT).build()
+    }
+
     /**
      * The bits of a song that a bit-perfect connection carries in the samples of [config], or null
-     * for a stream that it does not take. The player hands over float samples for a song of more
-     * than 16 bits and samples of 16 bits for every other song. An offloaded stream is decoded by
-     * the phone, a tunneled one is played by the phone in step with a video, and a compressed one
-     * holds no samples, so none of them reaches the device as the samples of the song.
+     * for a stream that it does not take. The player hands over whole numbers of 32 bits for a song
+     * that holds them, float samples for every other song of more than 16 bits, and samples of 16
+     * bits for the rest. An offloaded stream is decoded by the phone, a tunneled one is played by
+     * the phone in step with a video, and a compressed one holds no samples, so none of them
+     * reaches the device as the samples of the song.
      */
     private fun carriedBits(config: AudioOutputProvider.OutputConfig): Int? = when {
         config.isOffload || config.isTunneling -> null
+        config.encoding == C.ENCODING_PCM_32BIT -> 32
         config.encoding == C.ENCODING_PCM_FLOAT -> 24
         config.encoding == C.ENCODING_PCM_16BIT -> 16
         else -> null

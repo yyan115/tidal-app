@@ -17,7 +17,6 @@ import android.os.SystemClock
 import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -142,14 +141,14 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * [label] is the format of the song, such as "24-bit 96 kHz". [offered] is false when Android
-     * has no bit-perfect format for it, and [reduced] is true when the phone returns the song with
-     * 16 bits. No other try changes either.
+     * has no bit-perfect format for it, and [reducedTo] is the number of bits when the phone
+     * returns the song with fewer than it holds. No other try changes either.
      */
     private data class BitPerfectFailure(
         val dac: Dac,
         val label: String,
         val offered: Boolean = true,
-        val reduced: Boolean = false
+        val reducedTo: Int? = null
     )
 
     /**
@@ -242,16 +241,17 @@ class PlaybackService : MediaLibraryService() {
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
         }
+        val outputs = PlatformOutputs(
+            { bitPerfect },
+            ::outputOpened,
+            outputEvents,
+            { app.audioOutputs(it) }
+        )
         val renderers = OpenTuneRenderers(
             this,
-            PlatformOutputs(
-                { bitPerfect },
-                ::outputOpened,
-                outputEvents,
-                { app.audioOutputs(it) }
-            )::build,
+            outputs::build,
             ::streamConfigured,
-            refuse = ::reducedOnBitPerfect,
+            refuse = outputs::refusal,
             rendererBuilt = { audioRenderer = it }
         )
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
@@ -864,10 +864,11 @@ class PlaybackService : MediaLibraryService() {
         song: DebugLog.Song?
     ) {
         val label = failure.label
-        if (failure.reduced) {
+        if (failure.reducedTo != null) {
             app.debugLog.fault(
                 Fault.BIT_PERFECT_REDUCED,
-                "this phone returns $label with 16 bits, ${failure.dac.name} plays",
+                "this phone returns $label with ${failure.reducedTo} bits, " +
+                    "${failure.dac.name} plays",
                 song = song
             )
             stopFor(OutputStop.BitPerfectReduced(label))
@@ -903,26 +904,12 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /**
-     * A song of more than 16 bits that reaches the device with 16, while an output that opens now
-     * asks a USB DAC for a bit-perfect connection. The connection would carry the reduced song, so
-     * the song is turned down. Null while no such connection is asked for: the song then plays
-     * through the mixer of Android, and the audio details say that it is reduced.
-     */
-    private fun reducedOnBitPerfect(sourceBits: Int, format: Format): Exception? {
-        val dac = bitPerfect?.playing() ?: return null
-        return BitPerfectReducedException(
-            dac,
-            io.github.yyan115.opentune.core.formatLabel(sourceBits, format.sampleRate)
-        )
-    }
-
     /** The failure that [error] reports when a song was turned down as reduced, or null. */
     private fun reducedOf(error: PlaybackException): BitPerfectFailure? =
         generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<BitPerfectReducedException>()
             .firstOrNull()
-            ?.let { BitPerfectFailure(it.dac, it.label, reduced = true) }
+            ?.let { BitPerfectFailure(it.dac, it.label, reducedTo = it.bits) }
 
     /**
      * Pauses and says why. The device is left as it was before the app asked for anything, so that

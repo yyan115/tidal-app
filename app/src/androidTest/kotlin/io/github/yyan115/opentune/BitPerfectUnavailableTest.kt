@@ -36,7 +36,7 @@ import org.junit.runner.RunWith
 /**
  * A song for which Android has no bit-perfect format of the USB DAC, from the real player to the
  * message on the screen. The DAC is one of the test, which offers 48 and 96 kHz and no 44.1 kHz, as
- * the one of a listener on an Oppo phone does.
+ * the one of a listener on an Oppo phone does. It offers no 32 bits.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -120,13 +120,15 @@ class BitPerfectUnavailableTest {
     }
 
     private fun song(asset: String): Track {
-        val file = File(app.filesDir, asset)
-        InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        return song(asset, assets.open(asset).use { it.readBytes() })
+    }
+
+    private fun song(name: String, content: ByteArray): Track {
+        val file = File(app.filesDir, name).apply { writeBytes(content) }
         return Track(
-            "local:$asset",
-            "Song of $asset",
+            "local:$name",
+            "Song of $name",
             "DAC test",
             localUri = Uri.fromFile(file).toString(),
             durationMs = 8_000
@@ -172,6 +174,25 @@ class BitPerfectUnavailableTest {
         compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
         assertNull(model.state.value.playback.error)
+    }
+
+    // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun aSongOf32BitsPausesWithAMessageThatNamesItsFormat() {
+        val content = SongFiles.wav(32, 96_000, 96_000) { it * 1_640_531_527 }
+        val song = song("whole-32-96.wav", content)
+        compose.runOnIdle { model.play(listOf(song)) }
+        compose.waitUntil(25_000) { app.outputStopped.value != null }
+        compose.waitForIdle()
+        assertTrue(
+            "The message names the format: ${app.outputStopped.value}, ${lines()}",
+            shown("Android offers no bit-perfect format for 32-bit 96 kHz on this USB DAC.")
+        )
+        assertFalse("The song is paused", model.state.value.playback.playing)
+        assertEquals(
+            "Nothing was sent to the mixer: ${lines()}",
+            0,
+            lines().count { it.startsWith("output opened in ") }
+        )
     }
 
     // Fixes: Songs not sent through Bit-perfect USB output in rare cases
