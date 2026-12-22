@@ -234,9 +234,15 @@ class BitPerfectControl(
      */
     @Synchronized fun stands(format: DacFormat?): Boolean {
         val dac = playing() ?: return true
-        return format != null &&
-            ask("read the held format", null) { port.preferred(dac) } == format
+        return holds(dac, format)
     }
+
+    /**
+     * Whether Android holds [format] for [dac]. Null is the format of an output that opened through
+     * the mixer, which Android never holds.
+     */
+    @Synchronized fun holds(dac: Dac, format: DacFormat?): Boolean = format != null &&
+        ask("read the held format", null) { port.preferred(dac) } == format
 
     private fun clearIfHeld(dac: Dac) {
         if (ask("read the held format", null) { port.preferred(dac) } == null) return

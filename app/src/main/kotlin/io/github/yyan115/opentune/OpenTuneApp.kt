@@ -44,6 +44,16 @@ class OpenTuneApp : Application() {
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
 
+    /**
+     * The USB device that a track of Android plays to, or null for another device. Tests put a USB
+     * DAC of their own in its place.
+     */
+    @androidx.annotation.VisibleForTesting
+    @Volatile var routedDac: (
+        android.media.AudioTrack
+    ) -> io.github.yyan115.opentune.playback.Dac? =
+        io.github.yyan115.opentune.playback.OutputReads::usbDac
+
     /** The USB DACs that Android reported, for the moments in which it gives no answer. */
     val reportedDacs = io.github.yyan115.opentune.playback.ReportedDacs()
 

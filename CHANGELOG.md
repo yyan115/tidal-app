@@ -54,6 +54,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Saved songs not loading when a date in an answer of TIDAL is out of range
 - Songs not sent through Bit-perfect USB output in rare cases
 - Bit-perfect USB output skipped when Android does not report the DAC
+- Bit-perfect USB output skipped after a switch from Bluetooth
 - 32-bit songs sent as 24-bit on Bit-perfect USB output
 - Music videos not sent through Bit-perfect USB output
 - Loading indicator at the top of a page that is still empty

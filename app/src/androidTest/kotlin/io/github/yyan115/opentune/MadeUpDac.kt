@@ -33,6 +33,9 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) :
     /** Android refuses every format, as it does for a DAC that no longer answers. */
     @Volatile var refuses = false
 
+    /** Android names another device as the one that media plays on. */
+    @Volatile var elsewhere = false
+
     /** The format that Android holds now. */
     @Volatile var held: DacFormat? = null
         private set
@@ -45,7 +48,7 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) :
     }
 
     override fun connected() = listOf(dac)
-    override fun playing() = dac
+    override fun playing() = dac.takeUnless { elsewhere }
     override fun offered(dac: Dac) = formats.map { (rate, bits) ->
         DacFormat(rate, bits, AudioFormat.CHANNEL_OUT_STEREO)
     }
