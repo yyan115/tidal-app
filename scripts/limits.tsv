@@ -17,12 +17,16 @@
 # The reasons version, timeout, service, screen and viewmodel say where a limit sits, and not that it needs no test. The number of their rows is a limit
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
-# rows	timeout	7
+# rows	timeout	3
 # rows	service	55
 # rows	screen	103
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
 core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	tested	LimitsRulesTest#aChosenTrackIsAPlaceInTheListAndTheFirstOneThatMayPlay
+core/src/main/kotlin/io/github/yyan115/opentune/core/AppHttp.kt	const	CONNECT_TIMEOUT_SECONDS = 20L	1	tested	LimitsClientTest#theClientOfTheAppWaitsTwentySecondsToConnectAndFortyFiveForTheNextBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/AppHttp.kt	const	READ_TIMEOUT_SECONDS = 45L	1	tested	LimitsClientTest#theClientOfTheAppWaitsTwentySecondsToConnectAndFortyFiveForTheNextBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/AppHttp.kt	time	connectTimeout(CONNECT_TIMEOUT_SECONDS)	1	tested	LimitsClientTest#theClientOfTheAppWaitsTwentySecondsToConnectAndFortyFiveForTheNextBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/AppHttp.kt	time	readTimeout(READ_TIMEOUT_SECONDS)	1	tested	LimitsClientTest#theClientOfTheAppWaitsTwentySecondsToConnectAndFortyFiveForTheNextBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 26	1	tested	LimitsFormatTest#aFlacHeaderNeedsItsFirstTwentySixBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 36	1	tested	LimitsFormatTest#aWavHeaderNeedsThirtySixBytesAndTheWholeFormatChunk
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	while (position + 8 <=	1	tested	LimitsFormatTest#theFormatChunkBehindAnotherChunkNeedsItsOwnSixteenBytes
@@ -148,8 +152,6 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	PEAK_FALL
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	MAX_STEP_SECONDS = 0.1f	1	tested	LimitsRulesTest#aBarMovesNoMoreThanOneTenthOfASecondAtATime
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	IDLE_BELOW = 0.003f	1	tested	LimitsRulesTest#theSpectrumRestsWhenEveryBarIsBelowThreeThousandths
 core/src/main/kotlin/io/github/yyan115/opentune/core/StreamManifest.kt	compare	if (manifest.length > 2_000_000	1	tested	LimitsFormatTest#aManifestOfTwoMillionSignsIsReadAndOneMoreIsRefused
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	connectTimeout(20)	1	exempt	timeout
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	readTimeout(30)	1	exempt	timeout
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	time	currentTimeMillis() + 15 * 60_000	1	tested	LimitsClientTest#aLoginLastsFifteenMinutesAndAnEndedLoginIsRefused
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	call	allPages(50)	1	tested	TidalClientScaleTest#playlistsOfEverySizeAroundAPageOfFiftyAreLoadedWhole
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	pageSize = 100	1	tested	TidalClientScaleTest#savedTracksOfEverySizeAroundAPageAreLoadedWholeInOrder
@@ -173,8 +175,6 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	cut	drop(2)	1	
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalLink.kt	compare	if (parts.size != 2	1	tested	LimitsRulesTest#aLinkOfTidalNeedsTwoPartsAfterTheNamesThatAreLeftOut
 app/src/main/kotlin/io/github/yyan115/opentune/MainActivity.kt	const	PLAYER_WAIT_MS = 2_000L	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/MainActivity.kt	sdk	if (android.os.Build.VERSION.SDK_INT >= 29	1	exempt	version
-app/src/main/kotlin/io/github/yyan115/opentune/OpenTuneApp.kt	time	connectTimeout(20)	1	exempt	timeout
-app/src/main/kotlin/io/github/yyan115/opentune/OpenTuneApp.kt	time	readTimeout(45)	1	exempt	timeout
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	const	MAX_DEPTH = 8	1	tested	StoredLibraryTest#aBackupNestsEightLevelsDeepAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	range	1..1	1	tested	StoredLibraryTest#aBackupOfVersionOneIsReadAndAnyOtherIsRefused
 app/src/main/kotlin/io/github/yyan115/opentune/data/BackupManager.kt	coerce	coerceIn(0, RepeatWindow.MAX_MINUTES)	1	tested	StoredLibraryTest#anAvoidRepeatWindowOfABackupIsHeldBetweenZeroAndAYear

@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.app.Application
 import android.net.ConnectivityManager
+import io.github.yyan115.opentune.core.AppHttp
 import io.github.yyan115.opentune.core.Placeholders
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.data.AppSettings
@@ -11,11 +12,9 @@ import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.data.OfflineExporter
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.playback.AudioSources
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import okhttp3.OkHttpClient
 
 @androidx.media3.common.util.UnstableApi
 class OpenTuneApp : Application() {
@@ -72,10 +71,7 @@ class OpenTuneApp : Application() {
         })
     }
     val http by lazy {
-        OkHttpClient.Builder().connectTimeout(
-            20,
-            TimeUnit.SECONDS
-        ).readTimeout(45, TimeUnit.SECONDS)
+        AppHttp.builder()
             .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
             .addInterceptor { chain ->
                 if (settings.state.value.offline) {
