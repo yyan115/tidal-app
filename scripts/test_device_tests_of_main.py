@@ -275,7 +275,7 @@ class DecisionInTheChecks(unittest.TestCase):
         names = decision.device_jobs((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))
         matrix = self.jobs["device"]["strategy"]["matrix"]
         self.assertEqual(len(matrix["api"]) * (len(matrix["part"]) + 1), len(names))
-        self.assertIn("Android 37.0 device tests, part 8 of 8", names)
+        self.assertIn("Android 37.0 device tests, part 10 of 10", names)
         self.assertIn("Android 29 device tests", names)
 
     def test_no_event_but_a_push_can_leave_out_the_device_tests(self):
