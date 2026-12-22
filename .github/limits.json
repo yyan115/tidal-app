@@ -39,6 +39,18 @@
    "direction": "down"
   },
   {
+   "name": "Time that a step of a service may take from its job in seconds",
+   "file": ".github/time-budgets.json",
+   "path": ["service_steps", "*", "counted_seconds"],
+   "direction": "up"
+  },
+  {
+   "name": "Time of a step of a service in seconds",
+   "file": ".github/time-budgets.json",
+   "path": ["service_steps", "*", "limit_seconds"],
+   "direction": "down"
+  },
+  {
    "name": "Time of a device test in seconds",
    "file": ".github/time-budgets.json",
    "path": ["test_seconds"],

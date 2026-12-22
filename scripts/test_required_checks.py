@@ -175,7 +175,7 @@ class RequiredChecks(unittest.TestCase):
         asked = dict(checks.get("permissions") or {})
         for job in checks["jobs"].values():
             asked.update(job.get("permissions") or {})
-        self.assertEqual({"contents": "read", "actions": "read", "checks": "read", "pull-requests": "read"}, asked, "The checks only read")
+        self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read"}, asked, "The checks only read")
         callers = []
         for path in WORKFLOWS.glob("*.yml"):
             for name, job in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items():
