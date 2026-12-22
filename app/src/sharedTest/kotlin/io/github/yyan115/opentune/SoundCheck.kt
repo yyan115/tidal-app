@@ -19,6 +19,10 @@ class KnownSong(
 ) {
     val samples get() = frames * 2
 
+    /** What is left of the song from [frame] on. */
+    fun from(frame: Int) =
+        KnownSong("$title from frame $frame", bits, rate, frames - frame) { sample(it + frame * 2) }
+
     companion object {
         /**
          * A song that a test makes up. Its samples use the whole range and every bit, and each one
