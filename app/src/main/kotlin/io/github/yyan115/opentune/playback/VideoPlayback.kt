@@ -55,9 +55,10 @@ class VideoPlayback(
     // Written on the thread of the player, which reports a failure to the main thread afterwards.
     @Volatile private var stop: Stop? = null
 
-    /** The connection that the output opened on, or null for an output through the mixer. */
-    @Volatile private var connection: DacFormat? = null
+    /** The output that opened last. */
+    @Volatile private var output: OpenedOutput? = null
     private var triedAgain = false
+    private val main = Handler(Looper.getMainLooper())
 
     private fun controlOf(port: MixerPort) = BitPerfectControl(
         port,
@@ -72,7 +73,7 @@ class VideoPlayback(
             reason: String,
             cause: Throwable?
         ) {
-            stop = failedOn(format, "${dac.name}, $reason")
+            stop = failedOn(format.label(), "${dac.name}, $reason")
             app.debugLog.fault(
                 Fault.BIT_PERFECT_REFUSED,
                 "${format.label()} on ${dac.name}: $reason",
@@ -89,16 +90,21 @@ class VideoPlayback(
                 "no $label format on ${dac.name}"
             )
         }
+
+        override fun playsThroughMixer(dac: Dac, output: OpenedOutput) {
+            main.post { this@VideoPlayback.playsThroughMixer(dac, output) }
+        }
     }
 
     private val outputs = PlatformOutputs(
         { bitPerfect },
         {
             stop = null
-            connection = it.bitPerfect
+            output = it
         },
         events,
-        { app.audioOutputs(it) }
+        { app.audioOutputs(it) },
+        routed = { app.routedDac(it) }
     )
 
     val player: ExoPlayer = buildVideoPlayer(
@@ -120,22 +126,51 @@ class VideoPlayback(
         override fun onPlayerError(error: PlaybackException) {
             val reason = reducedBy(error) ?: stop ?: brokenBy(error)
             stop = null
-            if (reason?.shown is OutputStop.BitPerfect && !triedAgain) {
-                triedAgain = true
-                app.debugLog.add(
-                    Category.AUDIO,
-                    "bit-perfect output reopens once: ${error.errorCodeName}",
-                    video
-                )
-                player.reopenOutput()
-                return
-            }
-            if (reason != null) {
-                app.debugLog.fault(reason.fault, reason.detail, song = video)
-                bitPerfect?.release()
-                app.outputStopped.value = reason.shown
-            }
-            failed()
+            if (reason == null) failed() else stopFor(reason, error.errorCodeName)
+        }
+    }
+
+    /**
+     * The video stops for [reason]. A connection that failed is tried once more before that.
+     * [cause] names the failure in the log.
+     */
+    private fun stopFor(reason: Stop, cause: String) {
+        if (reason.shown is OutputStop.BitPerfect && !triedAgain) {
+            triedAgain = true
+            app.debugLog.add(Category.AUDIO, "bit-perfect output reopens once: $cause", video)
+            player.reopenOutput()
+            return
+        }
+        app.debugLog.fault(reason.fault, reason.detail, song = video)
+        bitPerfect?.release()
+        player.pause()
+        app.outputStopped.value = reason.shown
+        failed()
+    }
+
+    /**
+     * Android sends the sound of [output] to [dac] through its mixer. The output opens again and
+     * asks for a connection, and when none can be asked for, that counts as a connection that
+     * failed, as for a song.
+     */
+    private fun playsThroughMixer(dac: Dac, output: OpenedOutput) {
+        if (output !== this.output || !player.playWhenReady) return
+        val label = formatLabel(
+            BitPerfectOutputProvider.bitsOf(output.encoding) ?: 16,
+            output.sampleRate
+        )
+        app.debugLog.add(
+            Category.AUDIO,
+            "bit-perfect output missing: ${dac.name} gets $label through the mixer",
+            video
+        )
+        if (output.bitPerfect == null && bitPerfect?.wanted() == true) {
+            player.reopenOutput()
+        } else {
+            stopFor(
+                failedOn(label, "${dac.name}, sent through the mixer"),
+                "sent through the mixer"
+            )
         }
     }
 
@@ -161,13 +196,13 @@ class VideoPlayback(
 
     init {
         player.addListener(listener)
-        audio.registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
+        audio.registerAudioDeviceCallback(devices, main)
     }
 
-    private fun failedOn(format: DacFormat, detail: String) = Stop(
-        OutputStop.BitPerfect(format.label()),
+    private fun failedOn(label: String, detail: String) = Stop(
+        OutputStop.BitPerfect(label),
         Fault.BIT_PERFECT_FAILED,
-        "${format.label()} on $detail"
+        "$label on $detail"
     )
 
     /** The sound would arrive with fewer bits than the video holds. */
@@ -183,18 +218,19 @@ class VideoPlayback(
 
     /** A connection that opened and then failed to take the sound. */
     private fun brokenBy(error: PlaybackException): Stop? {
-        val format = connection ?: return null
+        val format = output?.bitPerfect ?: return null
         if (error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED &&
             error.errorCode != PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
         ) {
             return null
         }
-        return failedOn(format, "${bitPerfect?.playing()?.name}, ${error.errorCodeName}")
+        return failedOn(format.label(), "${bitPerfect?.playing()?.name}, ${error.errorCodeName}")
     }
 
     fun release() {
         audio.unregisterAudioDeviceCallback(devices)
         player.removeListener(listener)
+        output = null
         player.release()
         app.videoPlays = false
     }

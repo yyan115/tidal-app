@@ -12,6 +12,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.label
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.playback.OutputReads
 import io.github.yyan115.opentune.playback.VideoPlayback
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -82,6 +83,7 @@ class VideoBitPerfectTest {
             model.settings { it.copy(offline = false, bitPerfect = false) }
         }
         app.audioOutputs = { it }
+        app.routedDac = OutputReads::usbDac
     }
 
     private fun sample(index: Int) = ((index * 7_919L + 1_000) % 12_000_001).toInt() - 6_000_000
@@ -143,6 +145,25 @@ class VideoBitPerfectTest {
         assertEquals("Other tries: $log", 1, tries)
         val reasons = log.count { it.startsWith("${Fault.BIT_PERFECT_FAILED.text}: 16-bit 48 kHz") }
         assertEquals("Lines that say why: $log", 1, reasons)
+        assertFalse("A song would wait for the video", app.videoPlays)
+    }
+
+    // Fixes: Bit-perfect USB output skipped after a switch from Bluetooth
+    @Test fun aVideoThatAndroidSendsToTheDacWhileItNamesAnotherDeviceStopsWithTheNotice() {
+        val since = System.currentTimeMillis()
+        dac.elsewhere = true
+        app.routedDac = { dac.connected().single() }
+        play(file(16, 48_000))
+        compose.waitUntil(25_000) { failures > 0 || outputs.size > 2 }
+        compose.waitForIdle()
+        val log = app.debugLog.entries().filter { it.at >= since }.map { it.text }
+        assertTrue(
+            "The notice names the format: ${app.outputStopped.value}, $log",
+            compose.onAllNodesWithText("The USB DAC stopped responding at 16-bit 48 kHz.")
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        assertEquals("One more output was tried: $log", 2, outputs.size)
+        assertEquals("The screen was told once", 1, failures)
         assertFalse("A song would wait for the video", app.videoPlays)
     }
 
