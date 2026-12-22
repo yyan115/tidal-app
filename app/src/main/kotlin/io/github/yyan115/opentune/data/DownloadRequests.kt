@@ -26,6 +26,7 @@ object DownloadRequests {
      */
     fun afterPlay(app: OpenTuneApp, track: Track) {
         val settings = app.settings.state.value
+        val account = app.tidal.accountId
         if (!settings.downloadPlayed || settings.offline || !app.tidal.signedIn || track.isFile ||
             !hasRoom(app)
         ) {
@@ -33,5 +34,7 @@ object DownloadRequests {
         }
         if (app.library.get(track.id)?.onDevice == true) return
         app.downloads.add(listOf(track))
+        // The last song can count as played during a sign-out, which has emptied the queue then.
+        if (app.tidal.accountId != account) app.downloads.cancel(track.id)
     }
 }
