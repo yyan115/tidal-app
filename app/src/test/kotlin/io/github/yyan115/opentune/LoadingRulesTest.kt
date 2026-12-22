@@ -67,11 +67,6 @@ class LoadingRulesTest {
 
     private fun code(file: File) = SourceText.code(file.readText())
 
-    /** The name of the function that holds the character at [index] of [code]. */
-    private fun functionAround(code: String, index: Int): String =
-        Regex("""(?m)^(?:@?\w+ )*fun (?:\w+\.)?(\w+)\(""")
-            .findAll(code.substring(0, index)).lastOrNull()?.groupValues?.get(1).orEmpty()
-
     private fun placesOf(name: String, code: String): List<Place> =
         Regex("(?<![A-Za-z0-9_])$name\\(").findAll(code).filterNot {
             code.substring(0, it.range.first).endsWith("fun ")
@@ -81,36 +76,6 @@ class LoadingRulesTest {
                 "line ${SourceText.lineAt(code, call.range.first)}"
             )
         }.toList()
-
-    /** The calls whose blocks are open at [index] of [code], from the inside to the outside. */
-    private fun blocksAround(code: String, index: Int): List<String> {
-        val blocks = mutableListOf<String>()
-        var depth = 0
-        for (i in index - 1 downTo 0) {
-            if (code[i] == '}') depth++
-            if (code[i] == '{' && --depth < 0) {
-                depth = 0
-                blocks += callBefore(code, i)
-            }
-        }
-        return blocks
-    }
-
-    /** The call that the block at [open] belongs to, with its arguments. */
-    private fun callBefore(code: String, open: Int): String {
-        val end = code.substring(0, open).trimEnd().length
-        var start = end
-        var depth = 0
-        while (start > 0) {
-            val sign = code[start - 1]
-            if (sign == ')') depth++
-            if (sign == '(') depth--
-            val inTheName = sign.isLetterOrDigit() || sign in "_()"
-            if (depth < 0 || (depth == 0 && !inTheName)) break
-            start--
-        }
-        return code.substring(start, end)
-    }
 
     /**
      * The calls of LoadingArea in [code] that do not have the whole empty area of their page: in an
