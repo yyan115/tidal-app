@@ -1362,6 +1362,8 @@ class PlaybackService : MediaLibraryService() {
         )
         // The service ends its own scope a moment after the last listen was finished, so the play
         // is recorded in the scope of the app, which is never cancelled.
+        // The work must not hold the service, which has ended by then.
+        val app = app
         app.background.launch {
             runCatching { app.library.recordPlay(track, listened, startedAt) }.onFailure {
                 app.debugLog.fault(
