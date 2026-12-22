@@ -34,6 +34,7 @@ import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.PlaybackRecovery
 import io.github.yyan115.opentune.playback.ShuffledQueue
 import io.github.yyan115.opentune.playback.SongDataSource
+import io.github.yyan115.opentune.playback.SongExtractors
 import io.github.yyan115.opentune.playback.SongLoadPolicy
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import io.github.yyan115.opentune.playback.manualMarks
@@ -360,8 +361,9 @@ class RecordingSink(
 @UnstableApi
 private class FileSources(context: Context, private val songs: Songs, loads: PlayerLoads) :
     MediaSource.Factory {
-    private val files = DefaultMediaSourceFactory(context).setDownloadExecutor { loads }
-        .setLoadErrorHandlingPolicy(SongLoadPolicy())
+    private val files =
+        DefaultMediaSourceFactory(context, SongExtractors()).setDownloadExecutor { loads }
+            .setLoadErrorHandlingPolicy(SongLoadPolicy())
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
         apply { files.setDrmSessionManagerProvider(provider) }
