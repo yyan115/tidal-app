@@ -20,7 +20,8 @@ class UnsavedFiles(private val app: OpenTuneApp) {
     /** The file at [uri], written for the song with [trackId]. */
     data class Entry(val trackId: String, val uri: String)
 
-    private val file = File(app.filesDir, "unsaved-download-files.txt")
+    // Found on first use, which is off the main thread: the folder of the app is read from disk.
+    private val file by lazy { File(app.filesDir, "unsaved-download-files.txt") }
 
     // The notes of this run of the app that wait for their song. A note of an earlier run is a
     // leftover.
