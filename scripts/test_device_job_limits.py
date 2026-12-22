@@ -124,13 +124,13 @@ class DeviceJobRules(unittest.TestCase):
 
     def test_the_device_jobs_of_the_checks_and_of_the_nightly_run_are_all_covered(self):
         found = sorted(f"{name}:{key}" for name, key, _, _ in device_steps())
-        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues"], found)
+        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey"], found)
         for name in ("check.yml", "nightly.yml"):
             self.assertNotIn("reactivecircus/android-emulator-runner", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
     def test_every_command_that_waits_for_the_emulator_runs_under_a_limit(self):
         waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "close_notices.sh", "run_device_tests.sh",
-                 "run_tests_with_adb.py", "gradle_with_retry.sh", "check_outside_events.sh", "check_first_press.sh", "getprop")
+                 "run_tests_with_adb.py", "gradle_with_retry.sh", "check_outside_events.sh", "check_first_press.sh", "monkey_run.sh", "getprop")
         for name, key, _, step in device_steps():
             for line in step["with"]["script"].splitlines():
                 if any(word in line for word in waits):
@@ -169,7 +169,7 @@ class DeviceJobRules(unittest.TestCase):
                 if line.rstrip().endswith("&"):
                     found += 1
                     self.assertRegex(line, r" > .+\.txt 2>&1 < /dev/null &$", f"{name}:{key}")
-        self.assertEqual(3, found)
+        self.assertEqual(5, found)
 
     def test_the_marker_of_a_ready_emulator_comes_after_its_preparation_and_before_the_tests(self):
         for name, key, _, step in device_steps():
@@ -177,7 +177,7 @@ class DeviceJobRules(unittest.TestCase):
             marker = script.index("touch build-log/emulator-ready")
             for before in ("scripts/prepare_emulator.sh", "scripts/ensure_network.sh", "scripts/quiet_emulator_log.sh"):
                 self.assertLess(script.index(before), marker, f"{name}:{key} {before}")
-            tests = min(script.index(word) for word in ("run_device_tests.sh", "run_tests_with_adb.py") if word in script)
+            tests = min(script.index(word) for word in ("run_device_tests.sh", "run_tests_with_adb.py", "monkey_run.sh") if word in script)
             self.assertLess(marker, script.index("scripts/emulator_alive.sh"), f"{name}:{key}")
             self.assertLess(script.index("scripts/emulator_alive.sh"), tests, f"{name}:{key}")
             # The log of each start of the emulator is kept apart.
