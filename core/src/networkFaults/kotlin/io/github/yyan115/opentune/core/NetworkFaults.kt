@@ -1,14 +1,20 @@
 package io.github.yyan115.opentune.core
 
 import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
@@ -113,11 +119,12 @@ class FaultRoute(notation: String) {
         path = Regex(full.split("{}").joinToString("[^/]+") { Regex.escape(it) })
     }
 
-    fun matches(request: RecordedRequest) =
-        request.method == method && path.matches(request.requestUrl!!.encodedPath)
+    /** Whether a request with [method] for [target], a path with or without a query, goes here. */
+    fun matches(method: String?, target: String?) =
+        method == this.method && path.matches(target.orEmpty().substringBefore('?'))
 }
 
-/** What a call of a row works with: the server, a client that fits the fault, and the fault. */
+/** What a call of a row works with: the server, the client of the app, and the fault. */
 class Wire(val server: FaultServer, val http: OkHttpClient, val fault: NetworkFault?)
 
 /** What a call returned or how it failed, and what is wrong with what it left behind. */
@@ -143,12 +150,15 @@ class FaultRow(
     private val route = FaultRoute(aim)
     private val before = others.mapKeys { FaultRoute(it.key) }
 
-    fun aims(request: RecordedRequest) = route.matches(request)
+    fun aims(request: RecordedRequest) = route.matches(request.method, request.path)
+
+    fun aims(request: Request) = route.matches(request.method, request.url.encodedPath)
 
     /** The good answer to [request], or null for a request that the row does not expect. */
     fun answer(request: RecordedRequest): MockResponse? {
         if (aims(request)) return serve(request)
-        val reply = before.entries.firstOrNull { it.key.matches(request) }?.value ?: return null
+        val reply = before.entries.firstOrNull { it.key.matches(request.method, request.path) }
+            ?.value ?: return null
         val answer = MockResponse().setBody(reply.body)
         reply.etag?.let { answer.addHeader("ETag", it) }
         return answer
@@ -161,21 +171,59 @@ class FaultRow(
 }
 
 /**
- * A server of one case. [answer] gives the good answer to a request, or null for a request that
- * the case does not expect. A request for which [aimedAt] is true gets [fault] put into its answer.
- * With [cutAt], a body that is cut is cut after that many bytes and not in the middle.
+ * The client of the app, see [AppHttp], for one case, and a watch on what goes through it. OkHttp
+ * sends a request again by itself after some failures, so the times that the code under test asks
+ * for the request that gets the fault, [asked], and the times that the client sends it, [sent], are
+ * two counts. With [patienceMs] the client waits that long for the next byte of that request, and
+ * it waits as long as the app does for every other one.
+ */
+class WatchedClient(row: FaultRow, patienceMs: Int? = null) : AutoCloseable {
+    private val asks = AtomicInteger()
+    private val sends = AtomicInteger()
+    val asked get() = asks.get()
+    val sent get() = sends.get()
+    val http: OkHttpClient = AppHttp.builder()
+        .socketFactory(FreedPorts)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            if (!row.aims(request)) return@addInterceptor chain.proceed(request)
+            asks.incrementAndGet()
+            val patient =
+                patienceMs?.let { chain.withReadTimeout(it, TimeUnit.MILLISECONDS) } ?: chain
+            patient.proceed(request)
+        }
+        .addNetworkInterceptor { chain ->
+            if (row.aims(chain.request())) sends.incrementAndGet()
+            chain.proceed(chain.request())
+        }.build()
+
+    /** Closes the connections that wait for a further request. */
+    override fun close() = http.connectionPool.evictAll()
+}
+
+/**
+ * The server of one case. It answers the requests that [row] expects, and [shape] puts [fault] into
+ * the good answer to the request that gets it.
  */
 class FaultServer(
+    private val row: FaultRow,
     private val fault: NetworkFault?,
-    private val aimedAt: (RecordedRequest) -> Boolean,
-    private val answer: (RecordedRequest) -> MockResponse?,
-    private val cutAt: Int? = null
+    private val shape: (MockResponse) -> MockResponse = { it }
 ) : AutoCloseable {
     private val server = promptServer()
+
+    // Nothing listens at the address of a refused connection. The socket holds the port of the
+    // address, so that no other server of the tests gets it.
+    private val closedPort = if (fault == NetworkFault.REFUSED) {
+        Socket().apply { bind(InetSocketAddress(InetAddress.getLoopbackAddress(), 0)) }
+    } else {
+        null
+    }
     private val base: HttpUrl
+    private val arrivals = Semaphore(0)
     val requests = CopyOnWriteArrayList<RecordedRequest>()
 
-    /** The requests that the case does not expect. */
+    /** The requests that the row does not expect. */
     val strays = CopyOnWriteArrayList<String>()
 
     /** The length of the body of the last good answer to a request that was aimed at. */
@@ -186,35 +234,44 @@ class FaultServer(
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
-                val good = answer(request) ?: run {
+                if (row.aims(request)) arrivals.release()
+                val good = row.answer(request) ?: run {
                     strays += "${request.method} ${request.path}"
                     return MockResponse().setResponseCode(404)
                 }
-                if (!aimedAt(request)) return good
+                if (!row.aims(request)) return good
                 aimedSize = good.getBody()?.size ?: 0L
-                return when {
-                    fault == null -> good
-
-                    fault == NetworkFault.CUT_IN_BODY && cutAt != null ->
-                        Cuts.cut(good, cutAt)
-
-                    else -> NetworkFaults.shape(fault, good)
-                }
+                return if (fault == null) good else shape(good)
             }
         }
         server.start()
-        base = server.url("/")
-        // Nothing listens at the address any more, which is what a refused connection is.
-        if (fault == NetworkFault.REFUSED) server.shutdown()
+        val address = server.url("/")
+        base = closedPort?.let { address.newBuilder().port(it.localPort).build() } ?: address
     }
 
     /** The address of [path] on this server. */
     fun url(path: String): String = base.resolve(path)!!.toString()
 
     /** How many requests arrived that [fault] was put into. */
-    val aimed get() = requests.count(aimedAt)
+    val aimed get() = requests.count(row::aims)
 
-    override fun close() = server.shutdown()
+    /**
+     * Waits until the request that gets the fault arrived [count] times. The server reads a request
+     * when its thread gets its turn, and on a busy machine that can be after a client that waits
+     * for a short time gave up.
+     */
+    fun awaitArrivals(count: Int) {
+        arrivals.tryAcquire(count, ARRIVAL_SECONDS, TimeUnit.SECONDS)
+    }
+
+    override fun close() {
+        closedPort?.close()
+        server.shutdown()
+    }
+
+    private companion object {
+        const val ARRIVAL_SECONDS = 10L
+    }
 }
 
 /** The cuts of a body: where a connection that breaks off in the middle of it breaks. */
@@ -255,14 +312,24 @@ object Cuts {
     }
 }
 
+/**
+ * One case of a table: [row] under [fault]. [shape] puts the fault into a good answer. For
+ * [patienceMs] see [WatchedClient].
+ */
+class Trial(
+    val row: FaultRow,
+    val fault: NetworkFault,
+    val name: String = row.name,
+    val patienceMs: Int? = NetworkFaults.patience(fault),
+    val shape: (MockResponse) -> MockResponse = { NetworkFaults.shape(fault, it) }
+)
+
 object NetworkFaults {
     private const val PAGE = "<html><body>Log in to use this network.</body></html>"
     private const val ERROR = """{"status":500,"userMessage":"Something went wrong"}"""
     private const val SLOW_PARTS = 4L
     private const val SLOW_PERIOD_MS = 150L
-    private const val NO_ANSWER_TIMEOUT_MS = 300L
-    private const val SLOW_TIMEOUT_MS = 450L
-    private const val TIMEOUT_MS = 5_000L
+    private const val NO_ANSWER_PATIENCE_MS = 300
     private const val CUT_SWEEP_SECONDS = 300L
 
     /** The good answer of a server that always sends [body]. */
@@ -311,23 +378,12 @@ object NetworkFaults {
     }
 
     /**
-     * A client whose timeouts fit [fault]: a wait for an answer that never comes ends at once, and
-     * a body that takes longer than the timeout in all, but never stops for that long, passes. The
-     * client does not send a request again by itself, so that a count of the requests that arrived
-     * is a count of the tries of the code under test.
+     * How long the client waits for the next byte of a request that gets [fault], or null for the
+     * time of the app. With the time of the app, an answer that never comes would hold every run of
+     * a pull request for 45 seconds. The run of the night waits as long as the app does.
      */
-    fun client(fault: NetworkFault?): OkHttpClient = OkHttpClient.Builder()
-        .socketFactory(FreedPorts)
-        .retryOnConnectionFailure(false)
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(
-            when (fault) {
-                NetworkFault.NO_ANSWER -> NO_ANSWER_TIMEOUT_MS
-                NetworkFault.SLOW_BODY -> SLOW_TIMEOUT_MS
-                else -> TIMEOUT_MS
-            },
-            TimeUnit.MILLISECONDS
-        ).build()
+    fun patience(fault: NetworkFault): Int? =
+        NO_ANSWER_PATIENCE_MS.takeIf { fault == NetworkFault.NO_ANSWER && !Cuts.fullSweep }
 
     /** What a call returned or how it failed. */
     fun attempt(block: () -> Any?): Outcome = try {
@@ -345,60 +401,72 @@ object NetworkFaults {
         else -> value.toString().replace(Regex("addedAt=\\d+"), "addedAt=0")
     }
 
-    /** Makes the call of [row] on a client of its own, whose connections close after it. */
-    private fun act(row: FaultRow, server: FaultServer, fault: NetworkFault? = null): Done {
-        val http = client(fault)
-        try {
-            return row.act(Wire(server, http, fault))
-        } finally {
-            http.connectionPool.evictAll()
+    /** What is wrong with the row of [trial] under its fault, or null. */
+    private fun check(trial: Trial, sweep: Sweep): String? {
+        val row = trial.row
+        val expected = row.expectation(trial.fault)
+        val unchanged = if (expected is Expect.Unchanged) {
+            sweep.serve(FaultServer(row, null)) { server ->
+                (act(row, server).first.outcome as? Outcome.Returned)?.value
+            }
+        } else {
+            null
         }
-    }
-
-    /** What is wrong with the row under [fault], or null. */
-    fun check(row: FaultRow, fault: NetworkFault, sweep: Sweep, cutAt: Int? = null): String? {
-        val unchanged = if (row.expectation(fault) is Expect.Unchanged) withoutFault(row) else null
-        val server = sweep.own(FaultServer(fault, row::aims, row::answer, cutAt))
-        try {
-            val done = act(row, server, fault)
-            return row.expectation(fault).complaint(done.outcome, unchanged)
+        return sweep.serve(FaultServer(row, trial.fault, trial.shape)) { server ->
+            val (done, client) = act(row, server, trial.fault, trial.patienceMs)
+            expected.complaint(done.outcome, unchanged)
                 ?: done.left
-                ?: strayOrMissing(row, fault, server)
-        } finally {
-            sweep.release(server)
+                ?: miscount(trial, server, client)
         }
     }
 
-    private fun strayOrMissing(row: FaultRow, fault: NetworkFault, server: FaultServer) = when {
-        fault != NetworkFault.REFUSED && server.aimed == 0 -> "${row.aim} was never sent"
-        server.aimed > 1 -> "${row.aim} was sent ${server.aimed} times"
+    /** Makes the call of [row] and waits until [server] has read what the client sent. */
+    private fun act(
+        row: FaultRow,
+        server: FaultServer,
+        fault: NetworkFault? = null,
+        patienceMs: Int? = null
+    ): Pair<Done, WatchedClient> {
+        WatchedClient(row, patienceMs).use { client ->
+            val done = row.act(Wire(server, client.http, fault))
+            server.awaitArrivals(client.sent)
+            return done to client
+        }
+    }
+
+    private fun miscount(trial: Trial, server: FaultServer, client: WatchedClient) = when {
+        client.asked > 1 -> "${trial.row.aim} was asked for ${client.asked} times"
+
+        trial.fault != NetworkFault.REFUSED && server.aimed == 0 ->
+            "${trial.row.aim} was never sent"
+
         server.strays.isNotEmpty() -> "requests that the row does not know: ${server.strays}"
+
         else -> null
     }
 
-    private fun withoutFault(row: FaultRow): String? =
-        FaultServer(null, row::aims, row::answer).use { server ->
-            (act(row, server).outcome as? Outcome.Returned)?.value
-        }
-
     /** The cases of [rows] under [fault] that went wrong, one line for each. */
-    fun problems(rows: List<FaultRow>, fault: NetworkFault): List<String> = Sweep().use { sweep ->
-        sweep.run(rows.filter { fault in it.covers }.map { it.name to { check(it, fault, sweep) } })
+    fun problems(rows: List<FaultRow>, fault: NetworkFault): List<String> =
+        problems(rows.filter { fault in it.covers }.map { Trial(it, fault) })
+
+    /** The cases of [trials] that went wrong, one line for each. */
+    fun problems(trials: List<Trial>): List<String> = Sweep().use { sweep ->
+        sweep.run(trials.map { it.name to { check(it, sweep) } })
     }
 
     /** The cases that go wrong when the body of a row is cut at the lengths of [Cuts.lengths]. */
     fun cutProblems(rows: List<FaultRow>): List<String> = Sweep().use { sweep ->
-        val cases = rows.filter { NetworkFault.CUT_IN_BODY in it.covers }.flatMap { row ->
-            val size = FaultServer(null, row::aims, row::answer).use { server ->
+        val trials = rows.filter { NetworkFault.CUT_IN_BODY in it.covers }.flatMap { row ->
+            val size = sweep.serve(FaultServer(row, null)) { server ->
                 act(row, server)
                 server.aimedSize.toInt()
             }
             Cuts.lengths(size).map { length ->
-                "${row.name} cut after $length of $size bytes" to
-                    { check(row, NetworkFault.CUT_IN_BODY, sweep, length) }
+                val name = "${row.name} cut after $length of $size bytes"
+                Trial(row, NetworkFault.CUT_IN_BODY, name) { Cuts.cut(it, length) }
             }
         }
-        sweep.run(cases, seconds = CUT_SWEEP_SECONDS)
+        sweep.run(trials.map { it.name to { check(it, sweep) } }, seconds = CUT_SWEEP_SECONDS)
     }
 
     /** The rows that do not work without a fault, which would make every fault look the same. */
@@ -406,14 +474,15 @@ object NetworkFaults {
         sweep.run(
             rows.map { row ->
                 row.name to {
-                    val server = sweep.own(FaultServer(null, row::aims, row::answer))
-                    val done = act(row, server)
-                    when {
-                        done.outcome is Outcome.Failed -> "failed: ${describe(done.outcome)}"
-                        done.left != null -> done.left
-                        server.aimed != 1 -> "sent its request ${server.aimed} times"
-                        server.strays.isNotEmpty() -> "sent ${server.strays}, not known to the row"
-                        else -> null
+                    sweep.serve(FaultServer(row, null)) { server ->
+                        val (done, _) = act(row, server)
+                        when {
+                            done.outcome is Outcome.Failed -> "failed: ${describe(done.outcome)}"
+                            done.left != null -> done.left
+                            server.aimed != 1 -> "sent its request ${server.aimed} times"
+                            server.strays.isNotEmpty() -> "sent also ${server.strays}"
+                            else -> null
+                        }
                     }
                 }
             }
@@ -430,20 +499,25 @@ object NetworkFaults {
 class Sweep : AutoCloseable {
     private val owned = CopyOnWriteArrayList<AutoCloseable>()
 
-    /** Keeps [item] to close it when the sweep ends, also when the case that opened it hangs. */
-    fun <T : AutoCloseable> own(item: T): T {
-        owned += item
-        return item
-    }
-
-    /** Closes [item] now, when its case has ended. */
-    fun release(item: AutoCloseable) {
-        owned -= item
-        val _ = runCatching(item::close)
+    /**
+     * Runs [work] with [server] and closes the server then. The sweep closes it at its end when
+     * the case hangs.
+     */
+    fun <T> serve(server: FaultServer, work: (FaultServer) -> T): T {
+        owned += server
+        try {
+            return work(server)
+        } finally {
+            owned -= server
+            val _ = runCatching(server::close)
+        }
     }
 
     /** Runs the cases and gives one line for each case that went wrong. */
-    fun run(cases: List<Pair<String, () -> String?>>, seconds: Long = 30): List<String> {
+    fun run(
+        cases: List<Pair<String, () -> String?>>,
+        seconds: Long = if (Cuts.fullSweep) PATIENT_SECONDS else SECONDS
+    ): List<String> {
         val pool = Executors.newFixedThreadPool(cases.size.coerceIn(1, 128))
         try {
             val calls = cases.map { (_, body) -> Callable { body() } }
@@ -469,5 +543,12 @@ class Sweep : AutoCloseable {
     /** Closes the items of the cases that hang, together, because each waits for its threads. */
     override fun close() {
         owned.map { item -> thread { val _ = runCatching(item::close) } }.forEach(Thread::join)
+    }
+
+    private companion object {
+        const val SECONDS = 30L
+
+        /** Longer than a call that waits for an answer as long as the app does. */
+        const val PATIENT_SECONDS = 120L
     }
 }
