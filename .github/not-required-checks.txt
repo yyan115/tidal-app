@@ -1,0 +1,7 @@
+# The checks of a pull request that the ruleset "Protect main" does not wait for, each with its reason. Every other check of a pull request is in
+# required-checks.txt. scripts/test_required_checks.py fails when a job of a workflow that runs for pull requests is in neither of the two files.
+#
+# A line holds the name of a job as its workflow writes it, which covers every value of its matrix, then " | " and the reason.
+# The reason "counted by NAME" is for a job in parts: the job NAME of the same workflow needs it, runs always and is required.
+Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8 | counted by Android ${{ matrix.api }} device tests
+Picture tests, ${{ matrix.size }} screen | counted by Picture tests

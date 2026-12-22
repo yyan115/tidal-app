@@ -690,6 +690,8 @@ class RegistryOfThisRepository(unittest.TestCase):
             self.assertTrue(fnmatch.filter(files, pattern), f"{pattern} matches no file")
         for script in ("check_limits", "check_change_size", "check_job_times", "check_test_times", "changed_tests", "new_tests_result"):
             self.assertTrue(any(fnmatch.fnmatchcase(f"scripts/{script}.py", pattern) for pattern in check_limits.GATES), script)
+        for name in ("required-checks", "not-required-checks"):
+            self.assertTrue(any(fnmatch.fnmatchcase(f".github/{name}.txt", pattern) for pattern in check_limits.GATES), name)
 
 
 if __name__ == "__main__":
