@@ -1,0 +1,124 @@
+name: Locked libraries
+
+# A pull request of Dependabot changes the version of a library, a plugin or Gradle. Every build of it then fails, because the lists of the locked libraries do
+# not hold the new version (see build.gradle.kts). Dependabot can write the lock files, but not the checksums. This workflow writes both with
+# scripts/update_locked_libraries.sh and commits them to the branch of the pull request. The summary of the run names every library that came and went, for the
+# review before the merge.
+#
+# The build runs the new version, which nobody has reviewed yet, so no job runs it with a right to write.
+# - The first job runs the build. Its token can only read, it has no secret, and it leaves no cache for another run. It hands the lists over as files.
+# - The second job can write to the branches of the repository. It runs the script of main and no code of the pull request, and it takes the lists only when they
+#   are nothing but lists that fit the ones of the branch (scripts/locked_lists.py).
+#
+# Only a change that Dependabot itself pushed starts the jobs, so the branch holds nothing that a person wrote. Every other pull request with a changed library
+# keeps failing with the line that names the command, and so does one of Dependabot to which a person has pushed. The comment "@dependabot recreate" on such a
+# pull request makes Dependabot write its branch again, which starts this workflow. A pull request that changes only lock files is left out, because the script
+# writes them from the versions of the build files and would take the change back.
+#
+# GitHub starts the checks of a commit that a workflow made after a person with the right to write has chosen "Approve workflows to run" in the pull request. The
+# push that brings the branch up to date with main starts them as well. A run that this workflow could start by itself (workflow_dispatch) does not count for the
+# required checks.
+
+on:
+  pull_request:
+    paths:
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.properties
+      - '**.gradle.kts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: locked-libraries-${{ github.event.pull_request.number }}
+  # A new version of the branch from Dependabot ends the run for the old one. The commit of the second job must not end its own run.
+  cancel-in-progress: ${{ github.actor == 'dependabot[bot]' }}
+
+jobs:
+  lists:
+    name: Lists of the locked libraries
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    # The two builds of the script take 12 to 16 minutes. A refused download is tried again after a wait.
+    timeout-minutes: 45
+    steps:
+      # The lists belong to the commit that Dependabot pushed and not to its merge with main, which can hold other libraries.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The job reads no saved cache, because a checksum has to come from a file that was just downloaded.
+      - uses: ./.github/actions/maven-mirror
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Write the lists again
+        run: scripts/update_locked_libraries.sh
+      - name: Hand the lists over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locked-lists
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            gradle/verification-metadata.xml
+            *gradle.lockfile
+            */*gradle.lockfile
+
+  commit:
+    name: Lists committed to the pull request
+    needs: lists
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # A pull request is judged by the script of main, so that it cannot change the script for itself.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      # This checkout keeps the token for the push below.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: branch
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: locked-lists
+          path: lists
+      - name: Take the lists into the branch
+        shell: bash
+        run: |
+          python3 main/scripts/locked_lists.py accept lists branch | tee changes.txt
+          { echo '### Libraries that came and went'; echo; sed 's/^/- /' changes.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # The push fails when the branch has a newer commit than the one that the lists were written for. The last line of the message lets Dependabot replace this
+      # commit when it writes its branch again. Without it, Dependabot leaves a branch alone that somebody else has pushed to.
+      - name: Commit the lists to the branch of the pull request
+        working-directory: branch
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git add --update
+          if git diff --cached --quiet; then
+            echo "The lists of the pull request fit already."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --quiet --file=- <<'END'
+          Write the lists of the locked libraries again
+
+          The lists did not hold the versions of this pull request, so its builds
+          failed. The lock files and the checksums are written again with
+          scripts/update_locked_libraries.sh.
+
+          [dependabot skip]
+          END
+          git push origin "HEAD:refs/heads/$BRANCH"

@@ -173,7 +173,8 @@ class UpdateScript(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.folder)
         for name in ("scripts", ".github/workflows", "gradle", "app"):
             (self.folder / name).mkdir(parents=True)
-        for name in ("update_locked_libraries.sh", "update_locked_libraries.init.gradle", "gradle_calls.py", "kotlin_for_codeql.sh"):
+        for name in ("update_locked_libraries.sh", "update_locked_libraries.init.gradle", "gradle_calls.py", "kotlin_for_codeql.sh", "locked_lists.py",
+                     "gradle_with_retry.sh"):
             shutil.copy(ROOT / "scripts" / name, self.folder / "scripts")
         for name, text in {".github/workflows/check.yml": CHECK, ".github/workflows/codeql.yml": CODEQL, METADATA: OLD, "gradlew": FAKE,
                            "gradle/libs.versions.toml": CATALOG, **dict.fromkeys(LOCKS, "old")}.items():
