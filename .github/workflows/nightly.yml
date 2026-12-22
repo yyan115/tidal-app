@@ -333,3 +333,34 @@ jobs:
             core/src/test/resources/**/Fuzz*Inputs/*/oom-*
             core/src/test/resources/**/Fuzz*Inputs/*/leak-*
             core/build/reports/tests/
+
+  # The last job. Each job and the whole run have a time budget in the section nightly of .github/time-budgets.json. The run has more jobs than the account has
+  # runners, so the budget of all jobs together holds its length, and a job that is added needs a faster one somewhere when the budget is used up. A run over a
+  # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
+  budgets:
+    name: Time budgets of the night
+    needs: [device-build, device, large-queues, steady-pictures, generated-cases, fuzz]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the times and the logs of the jobs of this run and of the newest runs of the checks.
+      actions: read
+      # Reads the notices of the device jobs of the checks, which tell how long they waited for the build.
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every job and the whole run kept within their time budgets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMES_JOB: Time budgets of the night
+          TIMES_SECTION: nightly
+        run: python3 scripts/check_job_times.py
+      - name: Slack of the limits
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/limit_slack.py propose

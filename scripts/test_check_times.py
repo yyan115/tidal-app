@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -49,10 +50,11 @@ class Times(unittest.TestCase):
         result_file(self.folder / "results" / "0", cases)
         return subprocess.run([sys.executable, str(TESTS), str(self.folder / "results"), str(self.budgets)], capture_output=True, text=True)
 
-    def check_jobs(self, jobs: list[dict]):
+    def check_jobs(self, jobs: list[dict], environment: dict | None = None):
         path = self.folder / "jobs.txt"
         path.write_text("\n".join(json.dumps(item) for item in jobs))
-        return subprocess.run([sys.executable, str(JOBS), str(path), str(self.budgets)], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+        return subprocess.run([sys.executable, str(JOBS), str(path), str(self.budgets)], capture_output=True, text=True,
+                              env={"PATH": "/usr/bin:/bin", **(environment or {})})
 
     def test_tests_within_their_budgets_pass(self):
         done = self.check_tests({"a.Short#one": 39.0, "a.Long#slow": 119.0, "a.Matrix#rows[Search]": 59.0})
@@ -267,6 +269,57 @@ esac
         done = self.check_jobs([job("Android 33 device tests, part 1 of 4", "00:00", "08:00"), job("Android 33 device tests", "08:00", "10:30", created="08:00")])
         self.assertEqual(done.returncode, 1)
         self.assertIn("The check took 10.5 min without its waits for runners", done.stdout)
+
+    def night(self, *jobs: dict, **budgets):
+        """Runs the check as the last job of a nightly run, whose budgets are a section of the file."""
+        section = {"check_minutes": 30, "machine_minutes": 40, "job_minutes": {"Android *, *": 25, "Damaged answers": 5}, **budgets}
+        self.budgets.write_text(json.dumps({**BUDGETS, "nightly": section}))
+        return self.check_jobs([*jobs, job("Times of the night", "50:00", None)], {"TIMES_JOB": "Times of the night", "TIMES_SECTION": "nightly"})
+
+    def test_a_workflow_with_budgets_of_its_own_is_held_to_them_and_not_to_those_of_the_checks(self):
+        done = self.night(job("Android 36, phone", "00:00", "20:00"), job("Damaged answers", "00:00", "04:00"))
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("Its budget is 30 min", done.stdout)
+        slow = self.night(job("Android 36, phone", "00:00", "26:00"), job("Damaged answers", "00:00", "04:00"))
+        self.assertEqual(slow.returncode, 1)
+        self.assertIn("::error::Android 36, phone took 26.0 min, over its budget of 25 min", slow.stdout)
+        # A job of the checks has no budget there, and the job that runs the script is left out by its name.
+        other = self.night(job("Build and lint", "00:00", "05:00"))
+        self.assertIn("::error::Build and lint has no time budget", other.stdout)
+        self.assertNotIn("Times of the night has not ended", other.stdout)
+
+    def test_the_jobs_of_a_run_together_have_a_budget_of_their_own(self):
+        # Each job and the longest one are within their budgets. With more jobs than runners the sum says how long the run takes.
+        done = self.night(*[job(f"Android {api}, phone", "00:00", "20:00") for api in (34, 35)])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| **All jobs together** | 40 min | 40 min |", done.stdout)
+        more = self.night(*[job(f"Android {api}, phone", "00:00", "20:00") for api in (34, 35)], job("Damaged answers", "00:00", "01:00"))
+        self.assertEqual(more.returncode, 1)
+        self.assertIn("::error::All jobs together took 41 min, over their budget of 40 min", more.stdout)
+
+    def test_the_last_job_of_the_night_checks_the_times_of_every_job_before_it(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())["nightly"]
+        jobs = yaml.safe_load((FOLDER.parent / ".github" / "workflows" / "nightly.yml").read_text())["jobs"]
+        last = jobs["budgets"]
+        self.assertEqual("always()", last["if"], "The times are checked also when a job failed")
+        for key, item in jobs.items():
+            # A job that runs after the times were read waits for them, so that nobody takes it for a measured one.
+            if key != "budgets" and key not in last["needs"]:
+                self.assertIn("budgets", item.get("needs", []), f"The job {key} of the nightly run is not measured")
+        names = {re.sub(r"\$\{\{.*?\}\}", "*", jobs[key]["name"]) for key in (*last["needs"], "budgets")}
+        self.assertEqual(names, set(budgets["job_minutes"]))
+        step = next(step for step in last["steps"] if "check_job_times" in step.get("run", ""))
+        self.assertEqual("python3 scripts/check_job_times.py", step["run"])
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "TIMES_JOB": last["name"], "TIMES_SECTION": "nightly"}, step["env"])
+        self.assertNotIn("continue-on-error", str(last))
+        self.assertEqual({"contents": "read", "actions": "read", "checks": "read"}, last["permissions"])
+
+    def test_a_job_of_the_night_has_no_more_time_than_the_workflow_gives_it(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())["nightly"]
+        for item in yaml.safe_load((FOLDER.parent / ".github" / "workflows" / "nightly.yml").read_text())["jobs"].values():
+            name = re.sub(r"\$\{\{.*?\}\}", "*", item["name"])
+            if name in budgets["job_minutes"]:
+                self.assertLess(budgets["job_minutes"][name], item["timeout-minutes"], name)
 
     def test_a_job_without_a_budget_fails(self):
         done = self.check_jobs([job("New job", "00:00", "01:00")])
