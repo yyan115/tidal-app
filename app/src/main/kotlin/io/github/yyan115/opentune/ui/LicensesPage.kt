@@ -96,7 +96,7 @@ fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
 @Composable
 fun LicencesContent(entries: List<LicenceEntry>?, onOpen: (SettingsPage) -> Unit) {
     if (entries == null) {
-        Spinner(Modifier.padding(24.dp))
+        LoadingArea()
     } else {
         LazyColumn(
             Modifier.fillMaxSize().testTag("licences-list"),
@@ -134,15 +134,13 @@ fun LicenceDocumentPage(page: SettingsPage) {
 /** The text of a licence, and a spinner while [text] is not read yet. */
 @Composable
 fun LicenceDocumentContent(text: String?) {
-    Column(
-        Modifier.fillMaxSize().testTag(
-            "licence-document"
-        ).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)
-    ) {
-        if (text == null) {
-            Spinner(Modifier.padding(top = 16.dp))
-        } else {
-            SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) }
-        }
+    if (text == null) {
+        LoadingArea()
+    } else {
+        Column(
+            Modifier.fillMaxSize().testTag("licence-document")
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp).padding(bottom = 24.dp)
+        ) { SelectionContainer { Text(text, style = MaterialTheme.typography.bodySmall) } }
     }
 }

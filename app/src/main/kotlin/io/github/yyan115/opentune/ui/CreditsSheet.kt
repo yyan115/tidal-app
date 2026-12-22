@@ -53,7 +53,7 @@ fun CreditsSheet(credits: CreditsUi, onClose: () -> Unit, onPerson: (Contributor
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    credits.loading -> Spinner(Modifier.align(Alignment.Center))
+                    credits.loading -> LoadingArea()
 
                     credits.error != null -> Text(
                         credits.error,

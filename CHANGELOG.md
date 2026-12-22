@@ -52,6 +52,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs not sent through Bit-perfect USB output in rare cases
 - 32-bit songs sent as 24-bit on Bit-perfect USB output
 - Music videos not sent through Bit-perfect USB output
+- Loading indicator at the top of a page that is still empty
 
 ## [0.8.5] - 2026-12-20
 

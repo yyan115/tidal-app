@@ -81,7 +81,7 @@ class PageContext(
     val source: String = ""
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The page of TIDAL that [route] names, which loads when it opens. */
 @UnstableApi
 @Composable
 fun PageScreen(
@@ -92,12 +92,26 @@ fun PageScreen(
     onMenu: (Track) -> Unit
 ) {
     val entries by pages.state.collectAsStateWithLifecycle()
-    val entry = entries[route.key] ?: PageUi()
+    LaunchedEffect(route.key, state.signedIn, state.settings.offline) { pages.load(route) }
+    PageScreenContent(route, entries[route.key] ?: PageUi(), state, vm, pages, onMenu)
+}
+
+/** The page of [route] as [entry] holds it: while it loads, loaded or failed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
+@Composable
+fun PageScreenContent(
+    route: PageRoute,
+    entry: PageUi,
+    state: AppState,
+    vm: MainViewModel,
+    pages: PagesViewModel,
+    onMenu: (Track) -> Unit
+) {
     val scope = rememberCoroutineScope()
     val context = remember(state, vm, pages, scope, onMenu, route.title) {
         PageContext(state, vm, pages, scope, onMenu, route.title)
     }
-    LaunchedEffect(route.key, state.signedIn, state.settings.offline) { pages.load(route) }
     val page = entry.page
     val list = rememberLazyListState()
     PullToRefreshBox(isRefreshing = entry.loading && page != null, onRefresh = {
@@ -114,15 +128,12 @@ fun PageScreen(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             if (page == null) {
-                item(key = "state") {
-                    if (entry.error != null) {
+                if (entry.error != null) {
+                    item(key = "state") {
                         ErrorCard(entry.error) { pages.load(route, force = true) }
-                    } else {
-                        Box(
-                            Modifier.fillMaxWidth().padding(64.dp),
-                            contentAlignment = Alignment.Center
-                        ) { Spinner() }
                     }
+                } else {
+                    loadingItem()
                 }
             } else {
                 val headerless = page.modules.none {

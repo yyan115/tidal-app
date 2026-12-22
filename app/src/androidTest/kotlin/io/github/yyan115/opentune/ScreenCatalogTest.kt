@@ -29,4 +29,19 @@ class ScreenCatalogTest {
             )
         }
     }
+
+    @Test fun thePagesThatWaitForTheirContentAreRenderedWithTheirLoadingSign() {
+        val states = ScreenCatalog.cases().groupBy({ it.screen }, { it.state })
+        for (screen in listOf(
+            "PageScreen",
+            "LibraryScreen",
+            "LicencesPage",
+            "LicenceDocumentPage"
+        )) {
+            assertTrue(
+                "$screen has a loading state: ${states[screen]}",
+                states[screen].orEmpty().any { it.contains("loading") }
+            )
+        }
+    }
 }

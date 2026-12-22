@@ -35,6 +35,7 @@ import io.github.yyan115.opentune.ui.DialogDismiss
 import io.github.yyan115.opentune.ui.DownloadQueuePage
 import io.github.yyan115.opentune.ui.DownloadQueueState
 import io.github.yyan115.opentune.ui.EqualizerSheet
+import io.github.yyan115.opentune.ui.LibraryContent
 import io.github.yyan115.opentune.ui.LibraryScreen
 import io.github.yyan115.opentune.ui.LicenceDocumentContent
 import io.github.yyan115.opentune.ui.LicenceDocuments
@@ -49,6 +50,9 @@ import io.github.yyan115.opentune.ui.NormalizationDialog
 import io.github.yyan115.opentune.ui.NowPlayingScreen
 import io.github.yyan115.opentune.ui.OnDeviceScreen
 import io.github.yyan115.opentune.ui.OutputStopDialog
+import io.github.yyan115.opentune.ui.PageRoute
+import io.github.yyan115.opentune.ui.PageScreenContent
+import io.github.yyan115.opentune.ui.PageUi
 import io.github.yyan115.opentune.ui.PermissionsPage
 import io.github.yyan115.opentune.ui.PlaybackState
 import io.github.yyan115.opentune.ui.PlayerSheet
@@ -387,8 +391,7 @@ object ScreenCatalog {
                         )
                     ),
                     vm,
-                    {
-                    },
+                    {},
                     {}
                 )
             }
@@ -520,6 +523,7 @@ object ScreenCatalog {
             }
         )
         audioOutputDialogs()
+        pagesThatLoad()
         add(
             ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") { vm ->
                 SourceDetailsSheet(
@@ -646,5 +650,43 @@ object ScreenCatalog {
         for ((state, stop) in stops) {
             add(ScreenCase("OutputStopDialog", state) { OutputStopDialog(stop, {}, {}) })
         }
+    }
+
+    /** The pages that have nothing to show yet, because their content still loads. */
+    private fun MutableList<ScreenCase>.pagesThatLoad() {
+        add(
+            ScreenCase("PageScreen", "album loading") { vm ->
+                PageScreenContent(
+                    PageRoute.album("fx-album1", "Album number 1"),
+                    PageUi(loading = true),
+                    AppState(signedIn = true),
+                    vm,
+                    androidx.lifecycle.viewmodel.compose.viewModel(),
+                    {}
+                )
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "loading for the first time") { vm ->
+                LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 0, {})
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "mixes loading") { vm ->
+                LibraryContent(
+                    AppState(signedIn = true),
+                    vm,
+                    androidx.lifecycle.viewmodel.compose.viewModel(),
+                    PageUi(loading = true),
+                    {},
+                    {},
+                    {},
+                    4,
+                    {}
+                )
+            }
+        )
+        add(ScreenCase("LicencesPage", "loading") { LicencesContent(null) {} })
+        add(ScreenCase("LicenceDocumentPage", "loading") { LicenceDocumentContent(null) })
     }
 }
