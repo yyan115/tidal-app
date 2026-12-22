@@ -49,6 +49,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloaded song listed twice after the app was stopped while saving it
 - Parts of a cancelled download left on the device after the app was stopped
 - Screen reader reading a changing position text over a playing video
+- Memory growing with every song that played in a queue
 - Saved songs not loading when a date in an answer of TIDAL is out of range
 - Songs not sent through Bit-perfect USB output in rare cases
 - 32-bit songs sent as 24-bit on Bit-perfect USB output

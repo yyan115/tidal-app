@@ -16,6 +16,8 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.dash.manifest.DashManifest
+import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ServiceException
@@ -179,9 +181,21 @@ class AudioSources(private val app: OpenTuneApp) {
         trackMetadata(track, manual)
 
     fun manifestUri(stream: StreamInfo): String =
-        "data:application/dash+xml;base64," + Base64.getEncoder().encodeToString(
+        MANIFEST_ADDRESS + Base64.getEncoder().encodeToString(
             requireNotNull(stream.dashManifest).toByteArray(Charsets.UTF_8)
         )
+
+    /**
+     * The manifest that the address of [item] holds. Null for a song that is one file, and for a
+     * manifest that changes while it plays, which the player has to load again and again.
+     */
+    fun manifest(item: MediaItem): DashManifest? {
+        val address = item.localConfiguration?.uri ?: return null
+        val encoded = address.toString()
+        if (!encoded.startsWith(MANIFEST_ADDRESS)) return null
+        val text = Base64.getDecoder().decode(encoded.removePrefix(MANIFEST_ADDRESS))
+        return DashManifestParser().parse(address, text.inputStream()).takeUnless { it.dynamic }
+    }
 
     fun offlineFile(id: String): File = File(app.filesDir, "downloads").apply {
         mkdirs()
@@ -241,6 +255,9 @@ class AudioSources(private val app: OpenTuneApp) {
     }
 
     companion object {
+        /** The start of an address that holds the manifest of a stream. */
+        private const val MANIFEST_ADDRESS = "data:application/dash+xml;base64,"
+
         fun safeId(id: String): String =
             MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
                 .joinToString("") { "%02x".format(it) }.take(32)
