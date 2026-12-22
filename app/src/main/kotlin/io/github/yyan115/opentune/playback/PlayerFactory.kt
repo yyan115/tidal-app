@@ -19,7 +19,6 @@ import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
@@ -123,9 +122,8 @@ class OpenTuneRenderers(
  * also while it is paused. So a paused player opens none while [waits] says that the other one
  * plays, and the connection of the other one stays.
  *
- * [control], [opened] and [events] go to the [BitPerfectOutputProvider]. [made] gets every output
- * that opened and returns the one that the player uses, which tests replace. [platform] opens the
- * outputs of Android.
+ * [control], [opened], [events] and [made] go to the [BitPerfectOutputProvider]. [platform] opens
+ * the outputs of Android.
  */
 @UnstableApi
 class PlatformOutputs(
@@ -155,15 +153,13 @@ class PlatformOutputs(
                 open = it
                 opened(it)
             },
-            events
+            events,
+            made = made
         )
         val sink = DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(floatSamples)
             .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
-            .setAudioOutputProvider(object : ForwardingAudioOutputProvider(decided) {
-                override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
-                    made(super.getAudioOutput(config))
-            })
+            .setAudioOutputProvider(decided)
             .build()
         // Only the output for float samples passes the renamed samples of a song of 32 bits on. The
         // setting decides, and not the device, so that a device that is plugged in later gets the

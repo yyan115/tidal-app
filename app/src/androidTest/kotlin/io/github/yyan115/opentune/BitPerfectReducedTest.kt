@@ -194,7 +194,7 @@ class BitPerfectReducedTest {
         OutputPolicy.state.clear()
         val sample = { index: Int -> index * 1_640_531_527 }
         val songs = listOf(
-            song("whole-32-48.flac", SongFiles.flac32(48_000, 96_000, sample)),
+            song("whole-32-48.flac", SongFiles.flac(32, 48_000, 96_000, sample)),
             song("float-32-48.wav", SongFiles.floatWav(32, 48_000, 96_000) { sample(it) / 3e9 })
         )
         for (song in songs) {
