@@ -112,7 +112,8 @@ class ResolvingSource(
             drmProvider?.let(factory::setDrmSessionManagerProvider)
             return factory.createMediaSource(manifest, resolved)
         }
-        val factory = DefaultMediaSourceFactory(data).setLoadErrorHandlingPolicy(policy)
+        val factory = DefaultMediaSourceFactory(data, SongExtractors())
+            .setLoadErrorHandlingPolicy(policy)
         drmProvider?.let(factory::setDrmSessionManagerProvider)
         return factory.createMediaSource(resolved)
     }

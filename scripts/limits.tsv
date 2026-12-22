@@ -89,6 +89,20 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	SWI
 core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	compare	else -> progress >= 0.5f	1	tested	LimitsRulesTest#thePlayerOpensFromHalfWayOrFromAFlingOfAThirdOfItsHeightPerSecond
 core/src/main/kotlin/io/github/yyan115/opentune/core/PlayerGestures.kt	const	RESISTANCE = 0.3f	1	exempt	layout
 core/src/main/kotlin/io/github/yyan115/opentune/core/QueueOrder.kt	coerce	coerceIn(0, manual.size)	1	tested	LimitsRulesTest#aNewTrackGoesAfterTheCurrentOneAndNeverOutsideTheQueue
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	TYPE = 4	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	VERSION = 16	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	SAMPLE_BITS = 26	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	FIRST_FORM = 36	1	tested	QuickTimeSamplesTest#aBoxCountsOnlyWhenAllOfItIsThere
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	SECOND_FORM = 52	1	tested	QuickTimeSamplesTest#aDescriptionWithoutRoomForTheBoxStaysAsItIs
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	THIRD_FORM = 72	1	tested	QuickTimeSamplesTest#theThirdFormStaysOnlyWhenTheSamplesFollowEachOther
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	" ", " " -> if (data.short(start + SAMPLE_BITS) == 8	1	tested	QuickTimeSamplesTest#samplesOf8BitsWithASignGetATypeThatNoReaderTakes
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	" " -> if (version == 2	1	tested	QuickTimeSamplesTest#theThirdFormStaysOnlyWhenTheSamplesFollowEachOther
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	data.name(at) == " " && last - at >= 10	1	tested	QuickTimeSamplesTest#aBoxCountsOnlyWhenAllOfItIsThere
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	table	listOf(16, 24, 32)	1	tested	QuickTimeSamplesTest#theThirdFormStaysWhenTheReaderKnowsItsSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	table	listOf(8, 16, 24, 32)	1	tested	QuickTimeSamplesTest#theThirdFormStaysWhenTheReaderKnowsItsSamples
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	SIGNED = 4	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	APART = 32	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	if (size < 8	1	tested	QuickTimeSamplesTest#aBoxCountsOnlyWhenAllOfItIsThere
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	const	limit = 2L * 1024 * 1024 * 1024	1	tested	LimitsClientTest#aDownloadMayHoldUpToItsLimitInBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	(answer.code == 416	1	exempt	code
@@ -298,6 +312,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	time	dela
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ShuffledQueue.kt	compare	if (count - first < 2	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	PATIENCE_US = 10_000_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	REST_US = 500_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SongExtractors.kt	const	BOX_HEADER = 8	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongLoadPolicy.kt	const	LOAD_RETRIES = 8	1	tested	SongLoadPolicyTest#onlyAFailureThatCanPassLoadsAgainAndEightTimesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	(bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16	1	tested	LimitsPlaybackTest#aSongOfMoreThanSixteenBitsIsHighResolution
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead

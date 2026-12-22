@@ -76,6 +76,8 @@ class SongKindsTest : PlayerBase() {
 
     // Fixes: Song file ending at once without a message when it cannot be played
     // Fixes the kind (table): Song file ending at once without a message when it cannot be played
+    // Fixes the kind (table): Some M4A files with uncompressed audio of more than 16 bits not playing
+    // Fixes the kind (table): Noise when playing some M4A files with uncompressed 8-bit audio
     @Test fun everyKindOfFilePlaysOrStopsThePlayerWithAnError() {
         val refused = "error ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED"
         val seen = SongKinds.all.associate { it.name to played(it) }
