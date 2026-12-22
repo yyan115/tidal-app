@@ -28,6 +28,7 @@ import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.PlatformOutputs
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
+import io.github.yyan115.opentune.playback.buildVideoPlayer
 import io.github.yyan115.opentune.playback.reopenOutput
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
@@ -47,10 +48,10 @@ import org.robolectric.RobolectricTestRunner
 private const val STEREO = 12
 
 /**
- * Two players of the app on one USB DAC, one for songs and one for videos. Android keeps one
- * format of the DAC for the whole app and sends every other sound of the app through its mixer.
- * Each output of the test writes down whether Android holds its format while it plays, and no
- * sound of either player may go through the mixer, whichever of them took the DAC last.
+ * The player of the songs and the one of a music video on one USB DAC. Android keeps one format of
+ * the DAC for the whole app and sends every other sound of the app through its mixer. Each output
+ * of the test writes down whether Android holds its format while it plays, and no sound of either
+ * player may go through the mixer, whichever of them took the DAC last.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -187,15 +188,14 @@ class TwoPlayersOneDacTest {
         prepare()
     }
 
-    private fun player(name: String, waits: () -> Boolean = { false }): ExoPlayer {
-        val clock = FakeClock(true)
+    private fun song(clock: Clock = FakeClock(true)): ExoPlayer {
         val sources = DefaultMediaSourceFactory(context)
-        return buildOpenTunePlayer(context, renderers(name, clock, waits), sources, clock)
+        val renderers = renderers("song", clock) { videoPlays }
+        return buildOpenTunePlayer(context, renderers, sources, clock).load(24, 96_000)
     }
 
-    private fun song() = player("song") { videoPlays }.load(24, 96_000)
-
-    private fun video() = player("video").load(16, 48_000)
+    private fun video(clock: Clock = FakeClock(true)): ExoPlayer =
+        buildVideoPlayer(context, renderers("video", clock) { false }, clock).load(16, 48_000)
 
     @After fun release() = players.forEach { it.release() }
 

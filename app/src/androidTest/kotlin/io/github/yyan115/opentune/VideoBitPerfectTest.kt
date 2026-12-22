@@ -1,0 +1,204 @@
+package io.github.yyan115.opentune
+
+import android.net.Uri
+import android.os.Build
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.label
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.playback.VideoPlayback
+import io.github.yyan115.opentune.ui.MainViewModel
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.CopyOnWriteArrayList
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+
+/**
+ * The sound of a music video on a USB DAC with the setting for bit-perfect output on. It arrives
+ * sample for sample, and a song that goes on after the video does as well. The video of the test
+ * is a file with sound alone, whose samples the test knows, and the USB DAC is made up. It takes
+ * 16 bits at 48 kHz and 24 bits at 96 kHz.
+ */
+@UnstableApi
+@RunWith(AndroidJUnit4::class)
+class VideoBitPerfectTest {
+    private val dac = MadeUpDac(48_000 to 16, 96_000 to 24)
+
+    /**
+     * The service reads what Android offers when it starts, so the device is there before the
+     * screen connects to it.
+     */
+    @get:Rule(order = -2)
+    val device = object : ExternalResource() {
+        private val app
+            get() = InstrumentationRegistry.getInstrumentation()
+                .targetContext.applicationContext as OpenTuneApp
+        override fun before() {
+            app.mixerPort = dac
+        }
+        override fun after() {
+            app.mixerPort = null
+        }
+    }
+
+    @get:Rule(order = -4)
+    val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val cleanup = LibraryCleanup()
+
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val app get() = compose.activity.application as OpenTuneApp
+    private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+    private val outputs = CopyOnWriteArrayList<RecordedOutput>()
+    private var playback: VideoPlayback? = null
+
+    /** How often the screen was told that the video does not play. */
+    @Volatile private var failures = 0
+
+    @Before fun prepare() {
+        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+        app.audioOutputs = { output -> RecordedOutput(output).also { outputs += it } }
+        compose.runOnIdle {
+            model.clearQueue()
+            model.settings {
+                it.copy(
+                    offline = true,
+                    welcomeDone = true,
+                    setupPending = false,
+                    visualizer = false,
+                    equalizer = false,
+                    normalization = "off",
+                    bitPerfect = true
+                )
+            }
+        }
+    }
+
+    @After fun restore() {
+        compose.runOnIdle {
+            playback?.release()
+            app.outputStopped.value = null
+            model.stopPlayback()
+            model.settings { it.copy(offline = false, bitPerfect = false) }
+        }
+        app.audioOutputs = { it }
+    }
+
+    private fun sample(index: Int) = ((index * 7_919L + 1_000) % 12_000_001).toInt() - 6_000_000
+
+    private fun file(bits: Int, rate: Int) = File(app.filesDir, "video-$bits-$rate.wav").apply {
+        writeBytes(SongFiles.wav(bits, rate, rate * 4) { sample(it) shr (24 - bits) })
+    }
+
+    private fun play(sound: File) = compose.runOnIdle {
+        playback = VideoPlayback(app, DebugLog.Song("55", "\"A video\" by Artist")) { failures++ }
+            .also {
+                it.player.setMediaItem(MediaItem.fromUri(Uri.fromFile(sound)))
+                it.player.prepare()
+                it.player.playWhenReady = true
+            }
+    }
+
+    /** The samples of output number [output] after its silence, once there are [count] of them. */
+    private fun written(output: Int, bits: Int, rate: Int, count: Int): List<Int> {
+        val lead = rate / 50 * 2
+        val size = if (bits == 16) 2 else 4
+        compose.waitUntil(40_000) {
+            outputs.size > output && outputs[output].bytes().size >= (lead + count) * size
+        }
+        val data = ByteBuffer.wrap(outputs[output].bytes()).order(ByteOrder.LITTLE_ENDIAN)
+        // A song of 24 bits comes as float samples, and the output below writes whole numbers.
+        val all = List(lead + count) {
+            if (bits == 16) {
+                data.getShort().toInt()
+            } else {
+                Math.round(data.getFloat() * 8_388_608f)
+            }
+        }
+        assertTrue("The output begins with silence", all.take(lead).all { it == 0 })
+        return all.drop(lead)
+    }
+
+    // Fixes: Music videos not sent through Bit-perfect USB output
+    @Test fun theSoundReachesTheDeviceUnchanged() {
+        play(file(16, 48_000))
+        val samples = written(output = 0, bits = 16, rate = 48_000, count = 96_000)
+        assertEquals("16-bit 48 kHz", dac.held?.label())
+        samples.forEachIndexed { index, value ->
+            assertEquals("Sample $index", sample(index) shr 8, value)
+        }
+        assertEquals("Reported as failed", 0, failures)
+    }
+
+    @Test fun aConnectionThatAndroidRefusesIsTriedOnceMoreAndThenTheNoticeComes() {
+        val since = System.currentTimeMillis()
+        dac.refuses = true
+        play(file(16, 48_000))
+        compose.waitUntil(25_000) { failures > 0 }
+        compose.waitForIdle()
+        val log = app.debugLog.entries().filter { it.at >= since }.map { it.text }
+        assertTrue(
+            "The notice names the format: ${app.outputStopped.value}, $log",
+            compose.onAllNodesWithText("The USB DAC stopped responding at 16-bit 48 kHz.")
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        assertEquals("Outputs that opened", 0, outputs.size)
+        assertEquals("The screen was told once", 1, failures)
+        val tries = log.count { it.startsWith("bit-perfect output reopens once") }
+        assertEquals("Other tries: $log", 1, tries)
+        val reasons = log.count { it.startsWith("${Fault.BIT_PERFECT_FAILED.text}: 16-bit 48 kHz") }
+        assertEquals("Lines that say why: $log", 1, reasons)
+        assertFalse("A song would wait for the video", app.videoPlays)
+    }
+
+    // Fixes: Music videos not sent through Bit-perfect USB output
+    @Test fun aSongThatGoesOnAfterAVideoHasItsOwnConnectionAgain() {
+        val song = Track(
+            "local:before-video",
+            "Song before the video",
+            "Bit-perfect checks",
+            localUri = Uri.fromFile(file(24, 96_000)).toString(),
+            durationMs = 4_000
+        ).also(app.library::save)
+        compose.runOnIdle { model.play(listOf(song)) }
+        written(output = 0, bits = 24, rate = 96_000, count = 96_000)
+        play(file(16, 48_000))
+        written(output = 1, bits = 16, rate = 48_000, count = 48_000)
+        compose.waitUntil(10_000) { !model.state.value.playback.playing }
+        assertTrue("A paused song waits for the video", app.videoPlays)
+        assertEquals("16-bit 48 kHz", dac.held?.label())
+        compose.runOnIdle {
+            playback?.release()
+            playback = null
+            model.togglePlay()
+        }
+        val samples = written(output = 2, bits = 24, rate = 96_000, count = 19_200)
+        assertEquals("24-bit 96 kHz", dac.held?.label())
+        // The song goes on where it was, which is somewhere in its first seconds.
+        val from = (0 until 96_000 * 6 step 2).firstOrNull { start ->
+            (0 until 64).all { samples[it] == sample(start + it) }
+        }
+        assertTrue("The sound is no part of the song: ${samples.take(8)}", from != null)
+        samples.forEachIndexed { index, value ->
+            assertEquals("Sample ${from!! + index}", sample(from + index), value)
+        }
+    }
+}

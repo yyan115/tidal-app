@@ -90,6 +90,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      */
     @Volatile var manifest: String? = null
 
+    /** The address of the stream of every music video. */
+    @Volatile var video: String? = null
+
     /** What the answer for a stream says: FULL, or PREVIEW for a clip of 30 seconds. */
     @Volatile var presentation = "FULL"
     val audio = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
@@ -132,6 +135,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             asset("search.json").getJSONObject("playlists").getJSONArray("items").getJSONObject(0)
         }
         fun copy(value: JSONObject) = JSONObject(value.toString())
+    }
+
+    private fun videoStream(address: String): String {
+        val manifest = JSONObject().put("urls", JSONArray().put(address)).toString()
+        return JSONObject().put("assetPresentation", "FULL").put(
+            "manifest",
+            java.util.Base64.getEncoder().encodeToString(manifest.toByteArray())
+        ).toString()
     }
 
     private fun track(id: Int) = Real.copy(Real.track).put("id", id).put("title", "Song $id").put(
@@ -211,6 +222,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 pages(path, url.queryParameter("offset")?.toIntOrNull() ?: 0)?.let {
                     return MockResponse().setBody(it)
                 }
+            }
+            if (path.matches(Regex("videos/[^/]+/playbackinfopostpaywall"))) {
+                video?.let { return MockResponse().setBody(videoStream(it)) }
             }
             return when {
                 request.method == "GET" &&
