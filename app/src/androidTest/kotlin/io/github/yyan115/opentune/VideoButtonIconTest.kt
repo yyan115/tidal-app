@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +24,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.OpenTuneIcons
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.VideoPlayerOverlay
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,6 +41,16 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class VideoButtonIconTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Whether the player is on the screen, in place of the icons to compare it with. */
+    private val player = mutableStateOf(false)
+
+    @After fun close() {
+        compose.runOnIdle { player.value = false }
+        // The screen lets go of the player here, on the main thread. What is left when the rule
+        // ends runs on the thread of the test, which the player refuses.
+        compose.waitForIdle()
+    }
 
     /** The sign of full screen, which no control of the app has. */
     private val fullScreenSign = ImageVector.Builder("FullScreen", 24.dp, 24.dp, 24f, 24f).addPath(
@@ -87,7 +98,6 @@ class VideoButtonIconTest {
     // Fixes: Picture in picture icon on the video button
     @Test fun theButtonThatShrinksTheVideoShowsThePictureInPictureIcon() {
         val video = Release("video1", "A video", "An artist", type = ReleaseType.VIDEO)
-        val player = mutableStateOf(false)
         compose.setContent {
             OpenTuneTheme("dark") {
                 if (player.value) {

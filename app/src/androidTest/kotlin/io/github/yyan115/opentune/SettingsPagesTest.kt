@@ -7,7 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +22,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.AppVersion
 import io.github.yyan115.opentune.ui.MainViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +36,15 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SettingsPagesTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // The page of Avoid repeats follows each change of the keyboard, which goes for a moment when
+    // the next field takes the focus. The default dispatcher of the rule tells the page of a change
+    // only when the test waits for the screen, so the page can miss that moment and leave the line
+    // of the error under the keyboard. This dispatcher tells the page at once, as the app does.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>(
+        effectContext = UnconfinedTestDispatcher()
+    )
 
     @get:Rule(order = 1)
     val closedKeyboard = ClosedKeyboard()

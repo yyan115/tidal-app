@@ -3,7 +3,7 @@ package io.github.yyan115.opentune
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,6 +18,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.ui.MainViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,7 +34,14 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AvoidRepeatsKeyboardTest {
-    private val compose = createAndroidComposeRule<MainActivity>()
+    // The keyboard goes for a moment when the next field takes the focus, and the page follows each
+    // change of it. The default dispatcher of the rule tells the page of a change only when the
+    // test waits for the screen, so the page can miss that moment and leave the line of the error
+    // under the keyboard. This dispatcher tells the page at once, as the app does.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val compose = createAndroidComposeRule<MainActivity>(
+        effectContext = UnconfinedTestDispatcher()
+    )
 
     // The screen of a small phone, 360 dp by 640 dp, on which the fields of a custom time stand at
     // the bottom of the page.
