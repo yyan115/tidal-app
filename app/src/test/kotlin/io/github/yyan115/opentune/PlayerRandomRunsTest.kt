@@ -6,6 +6,7 @@ import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.playback.manualMarks
 import java.util.Collections
 import java.util.Random
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
@@ -29,9 +30,11 @@ import org.junit.Test
  */
 @UnstableApi
 class PlayerRandomRunsTest : PlayerBase() {
-    @Test fun everyRuleHoldsAfterEveryAction() {
-        val seeds: Iterable<Long> = System.getenv("PLAYER_SEED")?.split(',')?.map(String::toLong)
+    private val seeds: Iterable<Long> =
+        System.getenv("PLAYER_SEED")?.split(',')?.map(String::toLong)
             ?: (0L until (setting("PLAYER_SEEDS") ?: SEEDS))
+
+    @Test fun everyRuleHoldsAfterEveryAction() {
         val faults = mutableListOf<String>()
         for (seed in seeds) faults += runSeed(seed)
         if (faults.isNotEmpty()) {
@@ -42,21 +45,39 @@ class PlayerRandomRunsTest : PlayerBase() {
         }
     }
 
-    /** The faults of the run of this seed. */
-    private fun runSeed(seed: Long): List<String> {
+    /** The machine can be busy, so the time that a song takes to load must not change a run. */
+    @Test fun aSeedMakesTheSameRunHoweverLongTheSongsLoad() {
+        for (seed in seeds.take(SEEDS_RUN_TWICE)) {
+            val fast = mutableListOf<String>()
+            val slow = mutableListOf<String>()
+            h.loads.slowMs = 0
+            runSeed(seed, fast)
+            h.loads.slowMs = SLOW_MS
+            runSeed(seed, slow)
+            assertEquals("Seed $seed", fast.joinToString("\n"), slow.joinToString("\n"))
+        }
+    }
+
+    /** The faults of the run of this seed. [seen] gets what the player showed after each action. */
+    private fun runSeed(seed: Long, seen: MutableList<String> = mutableListOf()): List<String> {
         val random = Random(seed)
         h.kill()
         h.preferences.edit().clear().commit()
         h.build()
         val run = run("seed $seed")
-        run.run(newQueue(random))
+        val start = h.clock.elapsedRealtime()
+        seen += run.run(newQueue(random)).line(start)
         repeat((setting("PLAYER_ACTIONS") ?: ACTIONS).toInt()) {
-            run.run(nextStep(random))
+            seen += run.run(nextStep(random)).line(start)
             // A run goes on after its first fault only to find the next one at the same place.
             if (run.faults.isNotEmpty()) return run.faults.take(1)
         }
         return run.faults
     }
+
+    /** What a run that is repeated must show again, with the time since [start]. */
+    private fun Seen.line(start: Long) = "${at - start} ms: state $state, playing $isPlaying, " +
+        "$mediaId at $positionMs ms, place $index of $queue, bytes $floatBytes and $integerBytes"
 
     private fun newQueue(random: Random): Step {
         val count = 1 + random.nextInt(h.songs.tracks.size)
@@ -148,6 +169,10 @@ class PlayerRandomRunsTest : PlayerBase() {
         const val SEEDS = 120L
         const val ACTIONS = 40L
         const val MAX_REPORTED = 12
+
+        /** The first seeds run a second time, with songs that take [SLOW_MS] each to load. */
+        const val SEEDS_RUN_TWICE = 4
+        const val SLOW_MS = 3L
 
         fun setting(name: String) = System.getenv(name)?.toLongOrNull()
     }
