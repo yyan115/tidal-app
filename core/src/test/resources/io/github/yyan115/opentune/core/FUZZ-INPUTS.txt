@@ -12,6 +12,9 @@ Files named crash-*, timeout-* or oom-* followed by a hash are inputs that made 
 fuzzer writes them here, and each one stays with the fix of its fault. The test that proves the fix
 is marked with a comment "Fixes:" in core/src/test.
 
+The nightly run prints such an input in the log of its job. To write the file here, save the log and
+run python3 scripts/fuzz_findings.py restore LOG.
+
 The first byte of an input chooses a variant for these tests:
 - FuzzFlacMp4.flacHeader: bit 0 adds tags to the header, bit 1 adds a cover picture.
 - FuzzAnswers.streamManifests: an even byte is a manifest of one address, an odd byte is a DASH
