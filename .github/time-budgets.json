@@ -10,6 +10,7 @@
   "Release scripts": 2,
   "Build and lint": 9,
   "Unit tests": 7,
+  "Thread checks": 6,
   "Release build": 6,
   "Preview app": 7,
   "Picture tests, * screen": 10,

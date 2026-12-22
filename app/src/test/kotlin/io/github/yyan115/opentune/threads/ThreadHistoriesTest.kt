@@ -1,4 +1,4 @@
-package io.github.yyan115.opentune
+package io.github.yyan115.opentune.threads
 
 import java.util.concurrent.atomic.AtomicInteger
 import org.jetbrains.lincheck.Lincheck

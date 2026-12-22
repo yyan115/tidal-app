@@ -1,5 +1,6 @@
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
     alias(libs.plugins.android.application)
@@ -60,6 +61,42 @@ val drawsPictures = gradle.startParameter.taskNames.any {
 val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
     from(robolectricAndroid)
     into(robolectricFolder)
+}
+
+/**
+ * Gives a task with tests the Android classes of Robolectric from the folder of the build, and lets
+ * it print the whole message of a failure, which holds the calls or the seed that led to it.
+ */
+fun Test.useRobolectricFolder() {
+    testLogging.exceptionFormat = TestExceptionFormat.FULL
+    dependsOn(copyRobolectricAndroid)
+    inputs.dir(robolectricFolder)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricFolder.get().asFile.path)
+}
+
+// The checks of the threads are the tests of the package threads. Lincheck changes every class that
+// is loaded when a check starts, which takes a minute after thousands of tests and reaches the
+// tests that follow. So the unit tests leave the package out, this task runs it alone, and each
+// class of it has a process of its own.
+val threadChecksPattern = "io.github.yyan115.opentune.threads.*"
+tasks.register<Test>("threadChecks") {
+    group = "verification"
+    description = "Runs the checks of the threads with Lincheck."
+    val unitTests = tasks.named<Test>("testDebugUnitTest").get()
+    testClassesDirs = unitTests.testClassesDirs
+    classpath = unitTests.classpath
+    useRobolectricFolder()
+    filter.includeTestsMatching(threadChecksPattern)
+    setForkEvery(1)
+    // The number of the scenarios and of their runs comes from here, and a result of other numbers
+    // is no result for them.
+    inputs.property(
+        "threadChecks",
+        listOf("LINCHECK_SCENARIOS", "LINCHECK_INVOCATIONS", "LINCHECK_ANDROID").map {
+            System.getenv(it).orEmpty()
+        }
+    )
 }
 
 android {
@@ -168,8 +205,8 @@ android {
         animationsDisabled = true
         unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
-            test.dependsOn(copyRobolectricAndroid)
-            test.inputs.dir(robolectricFolder)
+            test.useRobolectricFolder()
+            test.filter.excludeTestsMatching(threadChecksPattern)
             // The runs of the player take their length and their seed from here, and a result of
             // other runs is no result for them.
             test.inputs.property(
@@ -193,19 +230,6 @@ android {
             test.inputs.property(
                 "repeated",
                 listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
-            )
-            // The checks of the threads take the number of their scenarios and of their runs from
-            // here, and a result of other numbers is no result for them.
-            test.inputs.property(
-                "threadChecks",
-                listOf("LINCHECK_SCENARIOS", "LINCHECK_INVOCATIONS", "LINCHECK_ANDROID").map {
-                    System.getenv(it).orEmpty()
-                }
-            )
-            test.systemProperty("robolectric.offline", "true")
-            test.systemProperty(
-                "robolectric.dependency.dir",
-                robolectricFolder.get().asFile.path
             )
             // The picture tests draw every screen at every size and take minutes, so the unit tests
             // leave them out. The task pictureTests runs them alone, and
@@ -235,6 +259,9 @@ android {
                 test.maxParallelForks = 3
             } else {
                 test.filter.excludeTestsMatching(picturePattern)
+                // The long walks of the player and of the outputs take most of the time, so the
+                // classes are shared by two processes.
+                test.maxParallelForks = 2
             }
         }
     }
