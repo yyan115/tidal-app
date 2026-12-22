@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 import kotlinx.kover.gradle.plugin.dsl.AggregationType
 import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
@@ -33,9 +34,15 @@ abstract class CopyNotices : DefaultTask() {
 val copyNotices = tasks.register<CopyNotices>("copyNotices") {
     notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt"))
 }
+// The manifest of the release app after the merge with those of its libraries, which
+// MergedManifestRulesTest reads.
+val releaseManifest: RegularFileProperty = objects.fileProperty()
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copyNotices, CopyNotices::directory)
+        if (variant.name == "release") {
+            releaseManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+        }
     }
 }
 
@@ -265,6 +272,10 @@ android {
                 test.maxParallelForks = 3
             } else {
                 test.filter.excludeTestsMatching(picturePattern)
+                test.inputs.file(releaseManifest)
+                test.doFirst {
+                    test.systemProperty("releaseManifest", releaseManifest.get().asFile.path)
+                }
                 // The long walks of the player and of the outputs take most of the time, so the
                 // classes are shared by two processes.
                 test.maxParallelForks = 2
