@@ -1,7 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.database.sqlite.SQLiteDatabase
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore

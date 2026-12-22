@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.lifecycle.ViewModelProvider
@@ -19,6 +19,8 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.VideoStateKey
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,7 +46,14 @@ class VideoSpokenStateTest {
     @get:Rule(order = -2)
     val tidal = FakeTidal()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // The video player may be used on the main thread only. The default dispatcher of the rule runs
+    // the effects of a composition on the thread of the test, where the effects of the video fail,
+    // so this test runs them on the dispatcher that the old rule used.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @get:Rule
+    val compose = createAndroidComposeRule<MainActivity>(
+        effectContext = UnconfinedTestDispatcher()
+    )
 
     @get:Rule(order = 1)
     val closedKeyboard = ClosedKeyboard()

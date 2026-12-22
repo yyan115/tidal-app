@@ -1,7 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
