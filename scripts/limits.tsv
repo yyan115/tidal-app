@@ -155,10 +155,14 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	call	allPage
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	pageSize = 100	1	tested	TidalClientScaleTest#savedTracksOfEverySizeAroundAPageAreLoadedWholeInOrder
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (error.status == 404	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	limit = 50	1	tested	LimitsClientTest#moreItemsOfAModuleAreAskedFiftyAtATimeUnlessTheCallerSaysOtherwise
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	error.status == 429	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	error.status == 429 || error.status >= 500	1	tested	TokenRenewalOutageTest#anAnswerThatDoesNotSayTheGrantIsGoneKeepsTheSessionAndIsToldAsWhatItIs
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	0..1	1	tested	TidalClientTest#renewsOnceAfter401AndKeepsRotatedRefreshToken
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	2	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	200..299	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (response.code == 429	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (response.code == 429 || response.code >= 500	1	tested	TokenRenewalOutageTest#anAnswerThatDoesNotSayTheGrantIsGoneKeepsTheSessionAndIsToldAsWhatItIs
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	500..599	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_EMPTY_PAGES = 20	1	tested	TidalClientScaleTest#twentyPagesWithNothingNewEndTheList
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	MAX_PAGES = 500	1	tested	TidalClientScaleTest#aListThatNeverEndsIsReadFiveHundredPagesAtMost
