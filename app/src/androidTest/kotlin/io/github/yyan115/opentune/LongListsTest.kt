@@ -56,6 +56,7 @@ class LongListsTest(private val size: Int) {
         private const val MAX_GROWTH_MB = 16
         private const val MAX_GROWTH_KB_PER_SONG = 6
         private const val SONG_SECONDS = 240
+        private const val LOG_LINE = 280
     }
 
     @get:Rule(order = -3)
@@ -124,7 +125,13 @@ class LongListsTest(private val size: Int) {
         val freezes = app.debugLog.entries().filter {
             it.at >= started && "main thread blocked" in it.text
         }.map { it.text }
-        assertEquals("The screen froze with $size songs", emptyList<String>(), freezes)
+        // The log of a job shows the start of each of the first lines of a failure, so the place of
+        // the freeze is broken into lines.
+        assertTrue(
+            "The screen froze with $size songs\n" +
+                freezes.joinToString("\n") { it.chunked(LOG_LINE).joinToString("\n") },
+            freezes.isEmpty()
+        )
         val allowed = MAX_GROWTH_MB * 1024L + size * MAX_GROWTH_KB_PER_SONG
         assertTrue(
             "A list of $size songs held $growth KB, and it may hold $allowed KB",
