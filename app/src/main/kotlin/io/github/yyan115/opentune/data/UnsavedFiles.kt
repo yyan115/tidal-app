@@ -9,11 +9,11 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * The files of downloads that are written and not saved in the library yet. A file is noted when it
- * is whole and leaves the note when its song is saved. If the app is stopped between the two, the
- * file has no song and no record, and a scan of the music folder would list it as a song of its
- * own. The note, kept on the device, names it, so that the next start removes it and removes
- * nothing else. A file whose song is being saved by this run of the app is never removed.
+ * The files of downloads that are not saved in the library yet. A file is noted as soon as its
+ * address is known, and it leaves the note when its song is saved. If the app is stopped between
+ * the two, the file has no song and no record, and a scan of the music folder would list it as a
+ * song of its own. The note, kept on the device, names it, so that the next start removes it and
+ * removes nothing else. A file that this run of the app writes or saves is never removed.
  */
 @UnstableApi
 class UnsavedFiles(private val app: OpenTuneApp) {
@@ -36,14 +36,16 @@ class UnsavedFiles(private val app: OpenTuneApp) {
 
     @Synchronized
     fun add(entry: Entry) {
-        busy += entry
         write((entries() - entry + entry).takeLast(LIMIT))
+        busy += entry
     }
 
     @Synchronized
     private fun remove(entry: Entry) {
-        write(entries() - entry)
+        // The file is nobody's from here on. A note that cannot be written stays as a leftover.
         busy -= entry
+        val noted = entries()
+        if (entry in noted) write(noted - entry)
     }
 
     @Synchronized
@@ -84,9 +86,10 @@ class UnsavedFiles(private val app: OpenTuneApp) {
 
     /**
      * Removes a file that was not saved, and its note. A failure keeps the note, so that the next
-     * start tries again.
+     * run tries again.
      */
     fun discard(entry: Entry) {
+        synchronized(this) { busy -= entry }
         try {
             app.downloadFiles.delete(Uri.parse(entry.uri))
             remove(entry)

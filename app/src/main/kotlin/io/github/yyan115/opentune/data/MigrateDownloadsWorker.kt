@@ -36,16 +36,14 @@ class DownloadMigration(private val app: OpenTuneApp) {
         val stream = app.sources.readOffline(track.id)
         val spec = app.exporter.spec(track, stream)
         val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
-        val stored = app.downloadFiles.create(spec.fileName, spec.mimeType) { output ->
+        val stored = app.downloadFiles.create(track.id, spec.fileName, spec.mimeType) { output ->
             app.exporter.writeDash(track, output, cover)
         }
-        if (!app.downloadFiles.readable(stored.uri)) {
-            app.downloadFiles.delete(stored.uri)
-            throw IOException("The audio file could not be read after it was written.")
-        }
         val entry = UnsavedFiles.Entry(track.id, stored.uri.toString())
-        app.downloads.unsaved.add(entry)
         try {
+            if (!app.downloadFiles.readable(stored.uri)) {
+                throw IOException("The audio file could not be read after it was written.")
+            }
             app.library.saveDownload(
                 (app.library.get(track.id) ?: track).copy(localUri = stored.uri.toString()),
                 stored.key
