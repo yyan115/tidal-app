@@ -24,7 +24,19 @@ OFF = {"comments", "coroutines", "empty-blocks", "exceptions", "naming", "perfor
 # The functions that the run of the composable functions takes over from the run of the other code.
 COMPOSABLE_RULES = {"CognitiveComplexMethod", "CyclomaticComplexMethod", "LongMethod", "LongParameterList"}
 NUMBERS = re.compile(r"threshold|thresholdIn\w+|functionThreshold|constructorThreshold|max", re.IGNORECASE)
-SETTINGS_OF_THE_BUILD = {"build", "config", "processors", "console-reports", "output-reports"}
+SETTINGS_OF_THE_BUILD = {"build": {"maxIssues": 0}, "config": {"validation": True, "warningsAsErrors": True}}
+# What a rule may have besides its thresholds. Each of the other settings of detekt takes code out of the count, by a path, an annotation, the kind of
+# the function or a weight of the rule.
+SETTINGS = {
+    "ComplexInterface": {"includeStaticDeclarations": True, "includePrivateDeclarations": True, "ignoreOverloaded": False},
+    "CyclomaticComplexMethod": {"ignoreSingleWhenExpression": False, "ignoreSimpleWhenEntries": False, "ignoreNestingFunctions": False},
+    "LongParameterList": {"ignoreDefaultParameters": False, "ignoreDataClasses": False, "ignoreAnnotatedParameter": []},
+    "TooManyFunctions": {"ignoreDeprecated": False, "ignorePrivate": False, "ignoreOverridden": False},
+    "ReturnCount": {"excludeLabeled": False, "excludeReturnFromLambda": False, "excludeGuardClauses": False},
+    "ThrowsCount": {"excludeGuardClauses": False},
+}
+# The other name that detekt knows for one of the rules.
+ALIASES = {"ComplexMethod"}
 
 
 def configuration(name: str) -> dict:
@@ -43,6 +55,17 @@ def rules(name: str):
 
 def thresholds(settings: dict) -> dict:
     return {key: value for key, value in settings.items() if NUMBERS.fullmatch(key) and isinstance(value, int)}
+
+
+def suppressed(text: str) -> set[str]:
+    """What the annotations of a Kotlin file suppress in detekt. A rule, its rule set or everything can be named, with detekt and a point or a colon in
+    front, and @SuppressWarnings of Java counts as well."""
+    rules_of = {rule for group in ALLOWED.values() for rule in group} | ALIASES
+    names = rules_of | set(ALLOWED) | {f"{group}{sign}{rule}" for group in ALLOWED for sign in ".:" for rule in rules_of} | {"all", "All", "ALL"}
+    found = set()
+    for arguments in re.findall(r"\bSuppress(?:Warnings)?\s*\(([^)]*)\)", text):
+        found |= {name for name in re.findall(r'"([^"]*)"', arguments) if re.sub(r"(?i)^detekt[.:]", "", name) in names}
+    return found
 
 
 class DetektLimits(unittest.TestCase):
@@ -77,22 +100,33 @@ class DetektLimits(unittest.TestCase):
 
     def test_the_configuration_is_built_from_nothing_and_fails_on_a_finding_or_a_mistake(self):
         for name in sorted(path.name for path in CONFIGS.iterdir()):
-            settings = configuration(name)
-            self.assertEqual(0, settings["build"]["maxIssues"], name)
-            self.assertIs(True, settings["config"]["validation"], name)
-            self.assertIs(True, settings["config"]["warningsAsErrors"], name)
+            self.assertEqual(SETTINGS_OF_THE_BUILD, {key: value for key, value in configuration(name).items() if key in SETTINGS_OF_THE_BUILD}, name)
         build = "\n".join(line for line in (ROOT / "build.gradle.kts").read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("//"))
         self.assertIn("buildUponDefaultConfig = false", build)
-        for forbidden in ("allRules", "baseline", "disableDefaultRuleSets", "ignoreFailures", "autoCorrect"):
+        for forbidden in ("allRules", "baseline", "disableDefaultRuleSets", "ignoreFailures", "autoCorrect", "exclude", "setIncludes", "include("):
             self.assertNotIn(forbidden, build)
+
+    def test_no_setting_of_a_rule_takes_code_out_of_the_count(self):
+        for name in sorted(path.name for path in CONFIGS.iterdir()):
+            for _, rule, settings in rules(name):
+                others = {key: value for key, value in settings.items() if key not in thresholds(settings) and key not in ("active", "ignoreAnnotated")}
+                self.assertEqual(SETTINGS.get(rule, {}), others, f"{name}: {rule}")
 
     def test_there_is_no_baseline_and_no_suppression(self):
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
         self.assertEqual([], [path for path in files if "baseline" in path.lower() and path.endswith(".xml")])
-        names = "|".join(sorted(rule for group in ALLOWED.values() for rule in group))
-        suppression = re.compile(rf"@Suppress\([^)]*\b(?:{names}|detekt\.\w+|all)\b|//\s*detekt|@file:Suppress\([^)]*(?:{names})")
-        found = [path for path in files if path.endswith(".kt") and suppression.search((ROOT / path).read_text(encoding="utf-8"))]
-        self.assertEqual([], found, "A threshold is the record, so no code is excluded from a rule")
+        found = {path: names for path in files if path.endswith((".kt", ".kts")) and (names := suppressed((ROOT / path).read_text(encoding="utf-8")))}
+        self.assertEqual({}, found, "A threshold is the record, so no code is excluded from a rule")
+        comments = [path for path in files if path.endswith(".kt") and re.search(r"//\s*detekt", (ROOT / path).read_text(encoding="utf-8"))]
+        self.assertEqual([], comments)
+
+    def test_every_way_to_name_a_rule_in_a_suppression_is_found(self):
+        for name in ("LongMethod", "ComplexMethod", "complexity", "style", "complexity:LongMethod", "complexity.LongMethod", "detekt:LongMethod", "detekt.style",
+                     "Detekt:complexity:LongMethod", "all", "ALL", "All"):
+            for text in (f'@Suppress("{name}")\nfun long() {{}}', f'@Suppress(\n    "unused",\n    "{name}"\n)', f'@file:Suppress("{name}")', f'@SuppressWarnings("{name}")',
+                         f'@[Composable Suppress("{name}")]', f'@kotlin.Suppress("{name}")'):
+                self.assertEqual({name}, suppressed(text), text)
+        self.assertEqual(set(), suppressed('@Suppress("DEPRECATION", "unused")\nfun allowed() {}'))
 
     def test_the_composable_functions_have_limits_of_their_own_that_the_other_code_does_not_share(self):
         main = {rule: settings for _, rule, settings in rules("main.yml")}

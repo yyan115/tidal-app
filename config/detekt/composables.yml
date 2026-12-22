@@ -1,5 +1,6 @@
 # Limits for the length, the branches and the parameters of the functions that are marked @Composable, which the first run leaves out. A
-# number is the first value that fails, so the largest composable function of today has the value before it. The rule sets that are
+# number is the first value that fails, so the largest composable function of today has the value before it. Only the functions that
+# scripts/large_composables.tsv names may be over the limits that main.yml sets for the lines and the branches of the other code. The rule sets that are
 # off are listed so that no rule of them can run.
 build:
   maxIssues: 0
