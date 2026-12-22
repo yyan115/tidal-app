@@ -8,9 +8,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.Description
 import org.junit.runner.JUnitCore
 import org.junit.runner.Result
 import org.junit.runner.RunWith
+import org.junit.runner.Runner
+import org.junit.runner.notification.Failure
+import org.junit.runner.notification.RunNotifier
 import org.junit.runners.Parameterized
 
 /** What the sample tests did, in order. */
@@ -82,6 +86,30 @@ class RepeatRunnerTest {
         assertEquals(1, result.failureCount)
         assertTrue(result.failures[0].message!!.startsWith("Run 3 of 5 failed"))
         assertEquals(listOf("run 1", "run 2", "run 3"), calls)
+    }
+
+    /** A check around the runner that fails the test in its second run. */
+    private class Checked(private val tests: Runner, private val run: Int) : Runner() {
+        override fun getDescription(): Description = tests.description
+
+        override fun run(notifier: RunNotifier) {
+            tests.run(notifier)
+            if (run != 2) return
+            val test = description.children.single()
+            notifier.fireTestFailure(Failure(test, AssertionError("The check failed")))
+        }
+    }
+
+    @Test fun aFailureOfTheChecksAroundTheTestsStopsTheRunsAsWell() {
+        var built = -1
+        val repeats = RepeatRunner(
+            RepeatedUnitTests::class.java,
+            listOf("$samples#passes"),
+            5
+        ) { Checked(it, ++built) }
+        val result = JUnitCore().run(repeats)
+        assertEquals(listOf("passes", "passes"), calls)
+        assertTrue(result.failures.single().message!!.startsWith("Run 2 of 5 failed"))
     }
 
     @Test fun theOtherTestsOfTheFailingRunFinishBeforeTheRunsStop() {

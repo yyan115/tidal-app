@@ -12,7 +12,7 @@ trap 'rm -rf "$raw"' EXIT
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk > /dev/null
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > /dev/null
 adb shell am instrument -w -e liveAccount true -e captureFixtures true -e class io.github.yyan115.opentune.LiveContractTest#theAnswersOfTidalHaveTheShapeOfTheFixtures \
-  "$package.test/androidx.test.runner.AndroidJUnitRunner" | tail -3 || true
+  "$package.test/io.github.yyan115.opentune.DeviceTestRunner" | tail -3 || true
 adb pull "/sdcard/Android/data/$package/files/capture/." "$raw" > /dev/null
 
 for name in artist album home search favorites; do
