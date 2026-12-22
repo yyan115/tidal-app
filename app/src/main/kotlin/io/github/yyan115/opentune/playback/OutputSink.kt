@@ -24,8 +24,9 @@ import java.nio.ByteOrder
  * or less needs. It is the output of 0.7.0. [float] sends floating point samples, which keep the
  * full depth of 24-bit audio. Only a song of more than 16 bits uses it, and only on a phone that
  * passed the check below. On a bit-perfect connection the output below it writes the samples as
- * whole numbers of the device. The output is chosen when a stream is configured, so a change
- * applies from the next stream.
+ * whole numbers of the device, and a song of 32-bit whole numbers keeps its own samples (see
+ * [WholeNumberSink]). The output is chosen when a stream is configured, so a change applies from
+ * the next stream.
  *
  * A decoder that is asked for float samples may return them without saying so, and the player then
  * reads every sample as two. The first buffers of such a stream are therefore held back and checked
@@ -33,9 +34,11 @@ import java.nio.ByteOrder
  * the phone is marked in [policy], and the player starts the song again without asking for float
  * samples.
  *
- * A song of more than 16 bits reaches the device with 16 on a phone that is marked, and on one
- * whose decoder returns 16. [refuse] is asked about such a stream before it starts, and a stream
- * that it turns down does not play: a bit-perfect connection would carry the reduced song.
+ * A song can reach the device with fewer bits than it holds. A song of more than 16 bits does so on
+ * a phone that is marked, and on one whose decoder returns 16. A song of more than 24 bits does so
+ * when it comes as float samples, from a decoder or from its file. [refuse] is asked about such a
+ * stream before it starts, with the bits of the song and the format that would reach the device. A
+ * stream that it turns down does not play: a bit-perfect connection would carry the reduced song.
  *
  * Every buffer is copied before the output below gets it. The memory of a buffer belongs to the
  * decoder, which takes it back when it is flushed, as after a damaged frame. An output that still
@@ -104,15 +107,19 @@ class OutputSink(
     }
 
     /**
-     * Why a stream does not play, or null. Only a stream of more than 16 bits that reaches the
-     * device with 16 is one that [refuse] is asked about.
+     * Why a stream does not play, or null. Only a stream that reaches the device with fewer bits
+     * than its song holds is one that [refuse] is asked about.
      */
     private fun refusal(stream: Waiting): Exception? {
         val bits = stream.sourceBits ?: return null
         val format = stream.config.format
-        val reduced = bits > 16 &&
-            (outputFor(stream) === integer || format.pcmEncoding == C.ENCODING_PCM_16BIT)
-        return if (reduced) refuse(bits, format) else null
+        val sent = if (outputFor(stream) === integer) {
+            format.buildUpon().setPcmEncoding(C.ENCODING_PCM_16BIT).build()
+        } else {
+            format
+        }
+        val carried = BitPerfectOutputProvider.bitsOf(sent.pcmEncoding) ?: 0
+        return if (bits > carried) refuse(bits, sent) else null
     }
 
     /**

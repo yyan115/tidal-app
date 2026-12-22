@@ -1,21 +1,14 @@
 package io.github.yyan115.opentune
 
-import android.media.AudioFormat
 import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.audio.AudioOutput
-import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.core.Track
-import io.github.yyan115.opentune.playback.Dac
-import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.ui.MainViewModel
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -39,86 +32,36 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BitPerfectSamplesTest {
-    /**
-     * A USB DAC that takes 16 bits at 48 kHz and 24 bits at 96 kHz. Android holds whatever format
-     * the app asks for, and the audio goes to the output of this phone.
-     */
-    private class MadeUpDac : MixerPort {
-        private val dac = Dac(98, "Made up DAC")
-
-        @Volatile private var held: DacFormat? = null
-        override fun connected() = listOf(dac)
-        override fun playing() = dac
-        override fun offered(dac: Dac) = listOf(
-            DacFormat(48_000, 16, AudioFormat.CHANNEL_OUT_STEREO),
-            DacFormat(96_000, 24, AudioFormat.CHANNEL_OUT_STEREO)
-        )
-        override fun prefer(dac: Dac, format: DacFormat): Boolean {
-            held = format
-            return true
-        }
-        override fun preferred(dac: Dac) = held
-        override fun clear(dac: Dac) {
-            held = null
-        }
-    }
-
-    /** Writes down every byte that the output takes from the player library. */
-    private class Recording(output: AudioOutput) : ForwardingAudioOutput(output) {
-        private val taken = ByteArrayOutputStream()
-
-        override fun write(
-            buffer: ByteBuffer,
-            encodedAccessUnitCount: Int,
-            presentationTimeUs: Long
-        ): Boolean {
-            val offered = buffer.duplicate()
-            val done = super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
-            val bytes = ByteArray(buffer.position() - offered.position())
-            offered.get(bytes)
-            synchronized(taken) { taken.write(bytes) }
-            return done
-        }
-
-        fun bytes(): ByteArray = synchronized(taken) { taken.toByteArray() }
-    }
-
-    /** A song of two channels whose samples follow a rule. [bits] is 16 or 24. */
+    /** A song of two channels whose samples follow a rule. [bits] is 16, 24 or 32. */
     private class Song(val bits: Int, val rate: Int, val frames: Int, private val seed: Int) {
         lateinit var track: Track
 
         // Every sample differs from the one before it and is far from silence most of the time, so
         // a sample that was faded, moved or left out shows.
         fun sample(index: Int): Int {
-            val span = if (bits == 16) 60_001 else 12_000_001
-            return ((index.toLong() * 7_919 + seed) % span).toInt() - span / 2
+            val span = when (bits) {
+                16 -> 60_001
+                24 -> 12_000_001
+                else -> 2_000_000_001
+            }
+            // The low 8 bits of a song of 32 bits change as well. Float samples do not hold them.
+            val step = if (bits == 32) 1_640_531_527L else 7_919L
+            return ((index * step + seed) % span).toInt() - span / 2
         }
 
-        fun file(): ByteArray {
-            val width = bits / 8
-            val data = ByteBuffer.allocate(44 + frames * 2 * width).order(ByteOrder.LITTLE_ENDIAN)
-            data.put("RIFF".toByteArray()).putInt(36 + frames * 2 * width)
-            data.put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(rate)
-            data.putInt(rate * 2 * width).putShort((2 * width).toShort()).putShort(bits.toShort())
-            data.put("data".toByteArray()).putInt(frames * 2 * width)
-            for (index in 0 until frames * 2) {
-                val value = sample(index)
-                data.put(value.toByte()).put((value shr 8).toByte())
-                if (bits == 24) data.put((value shr 16).toByte())
-            }
-            return data.array()
-        }
+        fun file(): ByteArray = SongFiles.wav(bits, rate, frames, ::sample)
 
         /**
-         * The samples that the library writes for this song: whole numbers for 16 bits, and float
-         * samples for 24 bits, which the output below turns into whole numbers of 24 bits again.
+         * The samples that the library writes for this song: whole numbers for 16 and 32 bits, and
+         * float samples for 24 bits, which the output below turns into whole numbers of 24 bits
+         * again.
          */
         fun written(bytes: ByteArray): IntArray {
             val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            return if (bits == 16) {
-                IntArray(bytes.size / 2) { data.getShort().toInt() }
-            } else {
-                IntArray(bytes.size / 4) { Math.round(data.getFloat() * 8_388_608f) }
+            return when (bits) {
+                16 -> IntArray(bytes.size / 2) { data.getShort().toInt() }
+                24 -> IntArray(bytes.size / 4) { Math.round(data.getFloat() * 8_388_608f) }
+                else -> IntArray(bytes.size / 4) { data.getInt() }
             }
         }
 
@@ -126,7 +69,7 @@ class BitPerfectSamplesTest {
         val lead get() = rate / 50 * 2
     }
 
-    private val dac = MadeUpDac()
+    private val dac = MadeUpDac(48_000 to 16, 48_000 to 32, 96_000 to 24, 96_000 to 32)
 
     /**
      * The service reads what Android offers when it starts, so the device is there before the
@@ -154,12 +97,12 @@ class BitPerfectSamplesTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private val recordings = CopyOnWriteArrayList<Recording>()
+    private val recordings = CopyOnWriteArrayList<RecordedOutput>()
     private val songs = mutableListOf<Song>()
 
     @Before fun prepare() {
         assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
-        app.audioOutputs = { output -> Recording(output).also { recordings += it } }
+        app.audioOutputs = { output -> RecordedOutput(output).also { recordings += it } }
         compose.runOnIdle {
             model.clearQueue()
             model.settings {
@@ -266,6 +209,11 @@ class BitPerfectSamplesTest {
         fromTheFirstSampleAndAfterASeek(bits = 24, rate = 96_000)
     }
 
+    // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun aSongOf32BitsReachesTheDeviceUnchangedFromItsFirstSampleAndAfterASeek() {
+        fromTheFirstSampleAndAfterASeek(bits = 32, rate = 96_000)
+    }
+
     /**
      * Two songs of the same format share one output. The second one follows the last sample of the
      * first one, with no silence between them.
@@ -286,9 +234,13 @@ class BitPerfectSamplesTest {
      * A song of another format gets a new output. The first song keeps its end, and the second one
      * is unchanged from its first sample.
      */
-    @Test fun aSongOfAnotherFormatKeepsItsFirstSamplesAndTheSongBeforeItKeepsItsEnd() {
-        val first = song(16, 48_000, seconds = 2)
-        val next = song(24, 96_000, seconds = 3)
+    @Test fun aSongOfAnotherFormatKeepsItsFirstSamplesAndTheSongBeforeItKeepsItsEnd() =
+        fromOneFormatToAnother(song(16, 48_000, seconds = 2), song(24, 96_000, seconds = 3))
+
+    @Test fun aSongOf32BitsAfterOneOf24BitsKeepsItsFirstSamplesAndTheOtherItsEnd() =
+        fromOneFormatToAnother(song(24, 96_000, seconds = 2), song(32, 96_000, seconds = 3))
+
+    private fun fromOneFormatToAnother(first: Song, next: Song) {
         compose.runOnIdle { model.play(listOf(first.track, next.track)) }
         val start = written(next, output = 1, samples = next.lead + 96_000)
         assertLead(next, start)
