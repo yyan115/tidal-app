@@ -26,6 +26,7 @@ import io.github.yyan115.opentune.problemsPerWindow
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.Locale
+import java.util.Random
 import java.util.TimeZone
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -71,6 +72,8 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
     /** The next test of this process needs the threads, also after a test that failed. */
     @After fun letTheWorkInTheBackgroundEnd() = background.finish()
 
+    private val judged = System.getProperty("picture.rules") != "off"
+
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
     companion object {
@@ -87,14 +90,20 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
          * states, so that the parts take about the same time.
          */
         fun screensOf(part: Int): List<Array<Any>> {
+            // A run that draws some screens a second time names them, and a run that looks for a
+            // screen that depends on the ones before it gives them another order.
+            val named = System.getProperty("picture.screens")?.split(",")
+            val order = System.getProperty("picture.order")?.let { Random(it.toLong()) }
             val states = ScreenCatalog.cases().groupingBy { it.screen }.eachCount()
             val parts = List(PARTS) { mutableListOf<String>() }
-            (ScreenRegistry.rendered - PictureGaps.screens.keys).sorted()
+            val screens = (ScreenRegistry.rendered - PictureGaps.screens.keys).sorted()
+                .filter { named == null || it in named }
+            (order?.let { screens.shuffled(it) } ?: screens)
                 .sortedByDescending { states.getValue(it) }
                 .forEach { screen ->
                     parts.minBy { taken -> taken.sumOf { states.getValue(it) } } += screen
                 }
-            return parts[part].map { arrayOf(it) }
+            return (order?.let { parts[part].shuffled(it) } ?: parts[part]).map { arrayOf(it) }
         }
 
         private fun slug(text: String) =
@@ -150,12 +159,19 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
         compose.waitForIdle()
     }
 
-    /** Draws the screen and breaks the rules down into the problems of this render. */
+    /**
+     * Draws the screen and breaks the rules down into the problems of this render. A run whose
+     * pictures are only compared, such as the one of the base, is not held to the rules.
+     */
     private fun problemsOf(case: ScreenCase, file: File): List<String> {
-        val layout = LayoutRules.problems(compose, case.screen) + blank()
+        val layout = if (judged) {
+            LayoutRules.problems(compose, case.screen) + blank()
+        } else {
+            emptyList()
+        }
         file.parentFile!!.mkdirs()
         captureScreenRoboImage(file)
-        return layout + Readability.problemsPerWindow(compose)
+        return if (judged) layout + Readability.problemsPerWindow(compose) else layout
     }
 
     @Test fun everyScreenInEveryStateKeepsTheRulesAndIsDrawn() {
@@ -180,7 +196,7 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
                 try {
                     val file = fileOf(case, row)
                     problemsOf(case, file).forEach { failures += "$where: $it" }
-                    if (row === fullest) {
+                    if (judged && row === fullest) {
                         background.change(file)?.let { failures += "$where: $it" }
                         background.hold()
                     }

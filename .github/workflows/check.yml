@@ -268,10 +268,10 @@ jobs:
     name: Picture tests, ${{ matrix.size }} screen
     # The picture tests draw every screen of the app at every size, text size and theme of the matrix on the build machine, hold each picture to the layout
     # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
-    # a pull request as well and lists in its summary which pictures differ, which never fails it. The pictures are no part of the repository, and the job
-    # uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix, so
-    # that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
-    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
+    # a pull request as well and lists in its summary which pictures differ, which never fails it. A picture that the same code draws in two ways fails it. The
+    # pictures are no part of the repository, and the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each
+    # draws the screens of one size of the matrix, so that all of them take about the same time. The screens of a size are shared by three test classes, which
+    # the build runs side by side. The base is the newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -306,9 +306,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MATRIX_SIZE: ${{ matrix.size }}
         run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*"
+      # The screens whose pictures differ are drawn a second time, so that a picture that is not the same in every run fails here. The shell stops at a
+      # failure of the script, although its output goes on to the summary.
       - name: List the pictures that differ
         if: always() && github.event_name == 'pull_request'
-        run: python3 scripts/compare_pictures.py "$RUNNER_TEMP/base-pictures" app/build/picture-tests/pictures --changed picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          MATRIX_SIZE: ${{ matrix.size }}
+        run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -316,7 +321,7 @@ jobs:
           name: pictures-${{ matrix.size }}
           retention-days: 14
           path: |
-            app/build/picture-tests/pictures/
+            app/build/picture-tests/
             picture-changes/
             app/build/reports/tests/testDebugUnitTest/
 

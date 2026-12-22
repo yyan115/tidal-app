@@ -42,8 +42,11 @@ androidComponents {
 // their own.
 val robolectricAndroid: Configuration by configurations.creating
 val robolectricFolder = layout.buildDirectory.dir("robolectric")
-// The pictures of the picture tests. They are never part of the repository.
-val picturesFolder = layout.buildDirectory.dir("picture-tests/pictures")
+// The pictures of the picture tests. They are never part of the repository. A run that draws them a
+// second time puts them into the folder beside it that -PpicturesFolder names.
+val picturesFolder = layout.buildDirectory.dir(
+    "picture-tests/" + providers.gradleProperty("picturesFolder").getOrElse("pictures")
+)
 // Draws every screen of the catalog in every state at every size, text size and theme of the
 // matrix, and writes a picture of each to build/picture-tests/pictures. It runs the unit tests that
 // are in the package pictures, which the other runs of the unit tests leave out.
@@ -188,6 +191,14 @@ android {
                 test.outputs.cacheIf { false }
                 test.outputs.dir(picturesFolder)
                 test.systemProperty("picture.output", picturesFolder.get().asFile.path)
+                // -PpicturesScreens names the only screens to draw, with commas. -PpicturesOrder
+                // is a number that gives the screens another order. -PpicturesRules=off draws them
+                // without the rules, for a run whose pictures are only compared.
+                for (name in listOf("Screens", "Order", "Rules")) {
+                    providers.gradleProperty("pictures$name").orNull?.let {
+                        test.systemProperty("picture.${name.lowercase()}", it)
+                    }
+                }
                 test.systemProperty("roborazzi.test.record", "true")
                 test.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 test.maxHeapSize = "2g"

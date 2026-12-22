@@ -217,6 +217,70 @@ jobs:
             app/build/outputs/androidTest-results/
             logcat/
 
+  # Every screen of the picture tests, drawn three times from the same code. A picture that is not the same each time fails the job, which names it. The checks of
+  # a pull request compare its pictures with those of its base, so a picture has to be the same in every run. The second drawing gives the screens another
+  # order in every night, which finds a screen that depends on the ones before it. The third one runs a hundred days later by the clock of the machine, in another
+  # time zone and language, which finds a screen that shows the day or the settings of the machine. Gradle reads no address while the clock is wrong. The first
+  # drawing is held to the rules, and the other two are only compared with it.
+  steady-pictures:
+    name: Pictures drawn three times, ${{ matrix.size }} screen
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [small, normal, wide]
+    env:
+      MATRIX_SIZE: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Draw the screens as the checks do
+        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
+      - name: Draw the screens in another order
+        env:
+          ORDER: ${{ github.run_id }}
+        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*" "-PpicturesOrder=$ORDER" -PpicturesFolder=other-order -PpicturesRules=off
+      - name: Draw the screens on another day, in another time zone and language
+        env:
+          JAVA_TOOL_OPTIONS: -Duser.timezone=Pacific/Auckland -Duser.language=de -Duser.country=DE
+        run: |
+          sudo systemctl stop chrony systemd-timesyncd 2> /dev/null || true
+          sudo date --set '+100 days'
+          trap "sudo date --set '-100 days'" EXIT
+          scripts/gradle_with_retry.sh --no-daemon --offline :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*" -PpicturesFolder=other-day -PpicturesRules=off
+      - name: Compare the three drawings
+        if: always()
+        shell: bash
+        run: |
+          status=0
+          for again in other-order other-day; do
+            python3 scripts/compare_pictures.py app/build/picture-tests/pictures "app/build/picture-tests/$again" --same-code | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit "$status"
+      - name: Upload the pictures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: steady-pictures-${{ matrix.size }}
+          retention-days: 7
+          path: app/build/picture-tests/
+
   # The tests with damaged answers, addresses and files make forty times as many cases as in the checks of a pull request, and other ones each night. A
   # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
   generated-cases:
