@@ -6,7 +6,7 @@ A line may be longer for one of these reasons:
 - It is a package or an import line.
 - A string literal makes it too long: the line is within the limit when every literal is taken out. A literal cannot be broken without changing it.
 - It holds a link, because a link cannot be broken.
-- It is a comment that a test or a script reads as one line: `//noinspection`, `// Fixes:` and `// i18n-ignore`.
+- It is a comment that a test or a script reads as one line: `//noinspection`, `// Fixes:`, `// Fixes the kind (...):` and `// i18n-ignore`.
 """
 import pathlib
 import re
@@ -15,7 +15,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULES = ["app", "core", "lint-rules"]
 LIMIT = 100
-MARKER = re.compile(r"//\s*noinspection|//\s*Fixes:|i18n-ignore")
+MARKER = re.compile(r"//\s*noinspection|//\s*Fixes(?: the kind \(\w+\))?:|i18n-ignore")
 LINK = re.compile(r"https?://")
 
 

@@ -50,8 +50,11 @@ class PullRequestChecks(unittest.TestCase):
     def test_the_limits_are_read_from_the_commit_that_the_job_checked_out(self):
         self.assertEqual("${{ github.sha }}", self.step_of("scripts/check_limits.py")["env"]["MERGED_SHA"])
 
+    def test_the_fixes_are_checked_for_a_pull_request(self):
+        self.check_step("scripts/check_fixes.py", "Check that every fix has a test of the kind of its fault", '"$BASE_SHA"', ("BASE_SHA",), '"$BASE_SHA"')
+
     def test_the_steps_have_no_way_to_continue_after_a_failure(self):
-        for script in ("scripts/check_change_size.py", "scripts/check_limits.py"):
+        for script in ("scripts/check_change_size.py", "scripts/check_fixes.py", "scripts/check_limits.py"):
             step = self.step_of(script)
             self.assertNotIn("continue-on-error", step)
             self.assertNotIn("|| true", step["run"])
