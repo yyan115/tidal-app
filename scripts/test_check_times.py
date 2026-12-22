@@ -147,7 +147,7 @@ esac
                  {**job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00", conclusion="failure"), "id": 2}]
         again = [{**job("Build for device tests", "06:00", "09:00", created="20:00"), "id": 3},
                  {**job("Android 29 device tests, part 4 of 4", "20:10", "26:00", created="20:00"), "id": 4}]
-        done, summary = self.run_attempt([first, again], {2: "Waited 420 seconds for the build cache, from 2026-12-14T10:00:40Z."})
+        done, summary = self.run_attempt([first, again], {2: "Waited 420 seconds for the build, from 2026-12-14T10:00:40Z."})
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertNotIn("earlier attempt", summary)
         self.assertNotIn("::warning", done.stdout)
