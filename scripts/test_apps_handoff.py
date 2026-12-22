@@ -42,7 +42,7 @@ if args[0] == "api" and "/attempts/" in args[1]:
     step = next_step("build-job", "queued")
     if step == "refused":
         sys.exit(1)
-    print("completed Decision on the device tests\\n" + ("" if step == "missing" else step + " Build for device tests\\n") + "in_progress Android 36 device tests, part 1 of 10")
+    print("completed Decision on the device tests\\n" + ("" if step == "missing" else step + " Build for device tests\\n") + "in_progress Android 36 device tests, part 1 of 8")
 elif args[0] == "api":
     name = args[-1].split("name=")[1]
     sent = [args[i + 1] for i, arg in enumerate(args) if arg == "-H"]

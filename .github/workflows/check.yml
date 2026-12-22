@@ -443,13 +443,13 @@ jobs:
         run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
 
   device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 10
+    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8
     needs: device-decision
     # A job that needs a skipped or a failed job is skipped unless its condition names the state of the run, so it does, and a decision that was not made or that
     # failed leaves the device tests running.
     if: ${{ !cancelled() && !((github.event_name == 'push' || github.event_name == 'pull_request') && needs.device-decision.outputs.device_tests == 'skip') }}
     runs-on: ubuntu-24.04
-    # The slowest part takes about nine minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
+    # The slowest part takes six and a half minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
     permissions:
       contents: read
@@ -460,10 +460,10 @@ jobs:
       matrix:
         # Android 17 is written with its minor version, which is how its system image is named.
         api: [29, 33, 36, "37.0"]
-        # The device tests of each version run in ten parts, each in its own job and emulator, at the same time. The slowest part sets the
+        # The device tests of each version run in eight parts, each in its own job and emulator, at the same time. The slowest part sets the
         # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
         # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       # The name of the step tells the list of the jobs which commit this job tests. scripts/device_tests_of_main.py reads it there, because GitHub names the
       # commit that a run of a pull request has checked out nowhere else.
@@ -506,8 +506,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. The normal times are
-      # from the checks of 2026-12-20: the emulator boots in 20 to 60 seconds (two minutes on a slow day), the preparation takes up to 13 seconds, the network
-      # check 14, and the tests of a part take 2.3 to 6.6 minutes. An emulator that does not come up, or that goes offline before the
+      # from the checks of 2026-12-22: the emulator and its image are there after 18 to 45 seconds, Android starts in 17 to 52 seconds (two minutes on a slow day),
+      # the preparation takes up to 16 seconds, the network check 11, and the tests of a part take 1.7 to 4.7 minutes. An emulator that does not come up, or that goes offline before the
       # tests start, is started again once, and the log says so. A test that failed is never run again.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
@@ -534,7 +534,7 @@ jobs:
             touch build-log/emulator-ready
             BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
             scripts/emulator_alive.sh
-            scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 10 ${{ matrix.part }}
+            scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 8 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
             if [ "${{ matrix.part }}" = 5 ]; then scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh; fi
@@ -578,7 +578,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEVICE_TESTS: ${{ needs.device-decision.outputs.device_tests }}
           DEVICE_JOBS: ${{ needs.device.result }}
-        run: scripts/device_result.sh ${{ matrix.api }} 10
+        run: scripts/device_result.sh ${{ matrix.api }} 8
 
   budgets:
     name: Time budgets
