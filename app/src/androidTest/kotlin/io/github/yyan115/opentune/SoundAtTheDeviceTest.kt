@@ -28,9 +28,10 @@ import org.junit.runner.RunWith
 /**
  * The sound that Android takes from the app is the sound of the song, from its first sample to its
  * last one. The songs are FLAC, which is the format of every lossless stream and of most files, so
- * they pass the decoder of the phone. Each test plays its songs one after another through the whole
- * player, and [SoundCheck] compares what the outputs of Android took with every sample of them.
- * What is compared is behind every change that the app makes to a sample.
+ * they pass the decoder of the phone. They come from files, and from the fake TIDAL as streams of
+ * MP4 segments over DASH. Each test plays its songs one after another through the whole player, and
+ * [SoundCheck] compares what the outputs of Android took with every sample of them. What is
+ * compared is behind every change that the app makes to a sample.
  *
  * On a bit-perfect connection every sample arrives, behind 20 ms of silence.
  *
@@ -49,6 +50,9 @@ class SoundAtTheDeviceTest {
 
     @get:Rule(order = -4)
     val cleanup = LibraryCleanup()
+
+    @get:Rule(order = -3)
+    val tidal = FakeTidal()
 
     /**
      * A device that takes each rate in one way or two, so that songs of 16 bits arrive with 16, 24
@@ -72,6 +76,7 @@ class SoundAtTheDeviceTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val outputs = CopyOnWriteArrayList<RecordedOutput>()
     private val files = mutableListOf<File>()
+    private val streams = mutableMapOf<String, FlacStream>()
 
     /** A song with the track that plays it. */
     private class Song(val sound: KnownSong, val track: Track)
@@ -114,13 +119,25 @@ class SoundAtTheDeviceTest {
 
     /** A song of a little more than a second, whose last block is a part of one. */
     private fun sound(bits: Int, rate: Int): KnownSong {
-        val number = files.size + 1
+        val number = files.size + streams.size + 1
         return KnownSong.madeUp("song $number ($bits-bit $rate Hz)", bits, rate, rate + 7, number)
     }
 
     private fun file(bits: Int, rate: Int): Song {
         val sound = sound(bits, rate)
         return file(sound, SongFiles.flac(bits, rate, sound.frames, sound.sample))
+    }
+
+    /** A song of TIDAL, whose stream has the files of its own under its id. */
+    private fun stream(bits: Int, rate: Int): Song {
+        val sound = sound(bits, rate)
+        val id = "${4_400_000 + streams.size}"
+        val stream = FlacStream(SongFiles.flac(bits, rate, sound.frames, sound.sample))
+        streams[id] = stream
+        stream.files().forEach { (name, content) -> tidal.audio["$id/$name"] = content }
+        tidal.manifestFor = { streams[it]?.manifest("${tidal.audioAddress}$it/") }
+        val length = sound.frames * 1_000L / rate
+        return Song(sound, Track(id, sound.title, "Sound checks", durationMs = length))
     }
 
     /**
@@ -144,12 +161,15 @@ class SoundAtTheDeviceTest {
         return file(sound, asset("table-flac24.flac"))
     }
 
-    /** Plays [songs] one after another to the end of the last one, with every effect off. */
-    private fun play(songs: List<Song>, bitPerfect: Boolean) {
+    /**
+     * Plays [songs] one after another to the end of the last one, with every effect off. [during]
+     * runs when they have started.
+     */
+    private fun play(songs: List<Song>, bitPerfect: Boolean, during: () -> Unit = {}) {
         compose.runOnIdle {
             model.settings {
                 it.copy(
-                    offline = true,
+                    offline = streams.isEmpty(),
                     welcomeDone = true,
                     setupPending = false,
                     visualizer = false,
@@ -162,6 +182,7 @@ class SoundAtTheDeviceTest {
         val since = System.currentTimeMillis()
         fun lines() = app.debugLog.entries().filter { it.at >= since }
         compose.runOnIdle { model.play(songs.map { it.track }, 0, "", shuffle = false) }
+        during()
         // The comparison says where the sound broke off when the queue does not come to its end.
         ended = runCatching {
             compose.waitUntil(30_000) {
@@ -242,8 +263,53 @@ class SoundAtTheDeviceTest {
         )
     }
 
+    @Test fun everySampleOfAStreamReachesABitPerfectDevice() {
+        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+        val rates = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
+        assertSound(
+            listOf(stream(16, 44_100), stream(16, 44_100)) + rates.map { stream(24, it) },
+            bitPerfect = true,
+            formats = listOf(
+                C.ENCODING_PCM_16BIT to 44_100,
+                C.ENCODING_PCM_24BIT to 44_100,
+                C.ENCODING_PCM_24BIT to 48_000,
+                C.ENCODING_PCM_24BIT to 88_200,
+                C.ENCODING_PCM_24BIT to 96_000,
+                C.ENCODING_PCM_32BIT to 176_400,
+                C.ENCODING_PCM_32BIT to 192_000
+            )
+        )
+    }
+
+    /** A seek opens a new output, and the decoder starts again inside the song. */
+    @Test fun aStreamGoesOnWithItsOwnSamplesAfterASeek() {
+        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+        val song = stream(24, 96_000)
+        play(listOf(song), bitPerfect = true) {
+            compose.waitUntil(20_000) {
+                outputs.isNotEmpty() && model.state.value.playback.playing
+            }
+            compose.runOnIdle { model.seek(500) }
+        }
+        assertTrue("The queue did not come to its end. Faults in the log: $faults", ended)
+        assertEquals("Outputs, one before the seek and one after it", 2, outputs.size)
+        // The player goes on with the first block that starts after the position, which is frame
+        // 48,000. A block has 4,096 frames.
+        val rest = listOf(song.sound.from(12 * 4_096))
+        val after = outputs.last().sound()
+        val difference = SoundCheck.difference(after, rest, SoundCheck.Start.SILENCE)
+        assertTrue("$difference", difference == null)
+    }
+
+    /** Files and streams in turn, and a stream runs into a file of the same format. */
     @Test fun everySampleReachesTheMixerOfAndroidAfterAFadeOf20Ms() = assertSound(
-        listOf(file(16, 44_100), file(16, 44_100), encoded(), file(24, 96_000), file(24, 192_000)),
+        listOf(
+            stream(16, 44_100),
+            file(16, 44_100),
+            encoded(),
+            stream(24, 96_000),
+            file(24, 192_000)
+        ),
         bitPerfect = false,
         formats = listOf(
             C.ENCODING_PCM_16BIT to 44_100,
