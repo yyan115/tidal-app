@@ -111,6 +111,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Message about an unreadable account when the connection broke at the end of sign-in
 - Login page of a network saved as a song
 - Endless wait for a very slow answer of TIDAL
+- Download failing for good after the app was stopped while saving the part of a song
 
 ## [0.8.5] - 2026-12-20
 

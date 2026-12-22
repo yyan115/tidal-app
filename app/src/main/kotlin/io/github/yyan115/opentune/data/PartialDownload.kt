@@ -6,6 +6,10 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.PartInfo
 import io.github.yyan115.opentune.playback.AudioSources
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import org.json.JSONObject
 
 /**
@@ -26,20 +30,48 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
     /** What the part belongs to: the quality that TIDAL sent and the length of the whole file. */
     private val partInfo = File(directory, "$name.part.json")
 
-    /** What [part] belongs to, or null when no part is kept. */
+    /** The new description, under its own name until it is whole. */
+    private val next = File(directory, "$name.part.json.new")
+
+    /**
+     * What [part] belongs to, or null when no part is kept or its description cannot be read. A
+     * part without a description starts over.
+     */
     fun partOf(): PartInfo? {
         if (!part.exists() || !partInfo.exists()) return null
-        val json = JSONObject(partInfo.readText())
-        return PartInfo(json.getString("quality"), json.optLong("length", -1))
+        return app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "description of a part") {
+            val json = JSONObject(partInfo.readText())
+            PartInfo(json.getString("quality"), json.optLong("length", -1))
+        }
     }
 
-    fun describePart(info: PartInfo) = partInfo.writeText(
-        JSONObject().put("quality", info.quality).put("length", info.length).toString()
-    )
+    // The new description replaces the old one in one step, after it reached the storage, so that
+    // a stop during the write keeps the old one.
+    fun describePart(info: PartInfo) {
+        FileOutputStream(next).use { output ->
+            output.write(
+                JSONObject().put("quality", info.quality).put("length", info.length).toString()
+                    .toByteArray()
+            )
+            output.fd.sync()
+        }
+        try {
+            Files.move(
+                next.toPath(),
+                partInfo.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (error: IOException) {
+            next.delete()
+            throw error
+        }
+    }
 
     fun dropPart() {
         part.delete()
         partInfo.delete()
+        next.delete()
     }
 
     /**
