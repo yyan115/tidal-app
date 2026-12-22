@@ -10,6 +10,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "locked-libraries.yml"
+CHECK = ROOT / ".github" / "workflows" / "check.yml"
 METADATA = "gradle/verification-metadata.xml"
 
 
@@ -86,6 +87,14 @@ class LockedLibrariesWorkflow(unittest.TestCase):
         tracked = subprocess.run(["git", "ls-files", "*gradle.lockfile"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
         self.assertGreater(len(tracked), 5)
         self.assertEqual([], [path for path in tracked if path.count("/") > 1], "The patterns reach one folder deep")
+
+    def test_the_key_of_the_preview_app_is_kept_from_every_pull_request_of_dependabot(self):
+        """A person or a workflow that pushes to the branch of Dependabot starts a run that has the secrets."""
+        text = CHECK.read_text(encoding="utf-8")
+        used = re.findall(r"\$\{\{[^}]*secrets\.[^}]*\}\}", text)
+        self.assertEqual(2, len(used))
+        for expression in used:
+            self.assertRegex(expression, r"^\$\{\{ github\.event\.pull_request\.user\.login != 'dependabot\[bot\]' && secrets\.PREVIEW_\w+ \|\| '' \}\}$")
 
 
 class CommitStep(unittest.TestCase):
