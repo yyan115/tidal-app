@@ -270,7 +270,8 @@ jobs:
     # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
     # a pull request as well and lists in its summary which pictures differ, which never fails it. The pictures are no part of the repository, and the job
     # uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix, so
-    # that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side.
+    # that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
+    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -290,6 +291,7 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'

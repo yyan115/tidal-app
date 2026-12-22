@@ -25,7 +25,11 @@ import io.github.yyan115.opentune.ScreenRegistry
 import io.github.yyan115.opentune.problemsPerWindow
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.util.Locale
+import java.util.TimeZone
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
@@ -36,6 +40,10 @@ import org.robolectric.Shadows.shadowOf
  * each render. The window has the size of the screen, so a sheet or a dialog is as large as it is
  * on that phone. The subclasses set the size and take a part of the screens each.
  *
+ * A picture is the same in every run. The screens get their data from the catalog, the time zone
+ * and the language are fixed, and the work of the app in the background waits while a picture is
+ * drawn. Each state is drawn a second time after that work, and a picture that it changes fails.
+ *
  * The pictures go to the folder that the build names in picture.output. They are no part of the
  * repository: the job of the check uploads them.
  */
@@ -43,6 +51,25 @@ import org.robolectric.Shadows.shadowOf
 @UnstableApi
 abstract class ScreenPicturesTest(private val screen: String, private val size: String) {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val zone = TimeZone.getDefault()
+    private val language = Locale.getDefault()
+
+    /** A date or a number on a screen does not depend on the settings of the machine. */
+    @Before fun fixTheTimeZoneAndTheLanguage() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        Locale.setDefault(Locale.US)
+    }
+
+    @After fun restoreTheTimeZoneAndTheLanguage() {
+        TimeZone.setDefault(zone)
+        Locale.setDefault(language)
+    }
+
+    private val background = BackgroundWork(compose::waitForIdle)
+
+    /** The next test of this process needs the threads, also after a test that failed. */
+    @After fun letTheWorkInTheBackgroundEnd() = background.finish()
 
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
@@ -56,11 +83,19 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
 
         /**
          * The screens of one part, one test for each, so that the report names the screen. The
-         * screens are dealt out in turn in the order of their names.
+         * screens with the most states are dealt out first, each to the part that has the fewest
+         * states, so that the parts take about the same time.
          */
-        fun screensOf(part: Int): List<Array<Any>> =
+        fun screensOf(part: Int): List<Array<Any>> {
+            val states = ScreenCatalog.cases().groupingBy { it.screen }.eachCount()
+            val parts = List(PARTS) { mutableListOf<String>() }
             (ScreenRegistry.rendered - PictureGaps.screens.keys).sorted()
-                .filterIndexed { index, _ -> index % PARTS == part }.map { arrayOf(it) }
+                .sortedByDescending { states.getValue(it) }
+                .forEach { screen ->
+                    parts.minBy { taken -> taken.sumOf { states.getValue(it) } } += screen
+                }
+            return parts[part].map { arrayOf(it) }
+        }
 
         private fun slug(text: String) =
             text.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
@@ -135,12 +170,20 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
         val failures = mutableListOf<String>()
         var renders = 0
         val rows = ScreenMatrix.rows().filter { it.size.name == size }
+        // The row with the smallest text shows the most of a screen.
+        val fullest = rows.minBy { it.scale }
+        background.hold()
         for (case in ScreenCatalog.cases().filter { it.screen == screen }) {
             for (row in rows) {
                 show(shown, Shown(case, row, ++renders))
                 val where = ScreenMatrix.where(case, row)
                 try {
-                    problemsOf(case, fileOf(case, row)).forEach { failures += "$where: $it" }
+                    val file = fileOf(case, row)
+                    problemsOf(case, file).forEach { failures += "$where: $it" }
+                    if (row === fullest) {
+                        background.change(file)?.let { failures += "$where: $it" }
+                        background.hold()
+                    }
                 } catch (error: Throwable) {
                     failures += "$where: the rules could not run: " +
                         "${error.javaClass.simpleName} ${error.message?.take(120)} at " +

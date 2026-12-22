@@ -73,4 +73,57 @@ class PictureTestsRulesTest {
             "captureScreenRoboImage(file)"
         ).forEach { assertTrue("ScreenPicturesTest has to call $it", it in text) }
     }
+
+    /**
+     * A picture that differs from run to run hides a change and blames the wrong pull request. The
+     * picture tests fix what the machine gives, and draw each state again after the work in the
+     * background.
+     */
+    @Test fun thePictureTestsHoldBackWhatWouldMakeAPictureDifferFromRunToRun() {
+        val text = code("ScreenPicturesTest.kt")
+        listOf(
+            "TimeZone.setDefault(TimeZone.getTimeZone(\"UTC\"))",
+            "Locale.setDefault(Locale.US)",
+            "background.hold() for (case in ScreenCatalog.cases()",
+            "background.change(file)?.let { failures +="
+        ).forEach {
+            assertTrue("ScreenPicturesTest has to call $it", SourceText.squeeze(it) in text)
+        }
+        assertTrue(
+            "A picture that depends on the phone belongs to the device tests",
+            "deviceCases" !in text
+        )
+    }
+
+    /**
+     * A screen that shows the time or a random number is another one in every run. The places that
+     * read them are listed here with what they use them for, and none of them is on a picture.
+     */
+    @Test fun theScreensReadTheClockOnlyWhereItIsListed() {
+        val reads = Regex(
+            """currentTimeMillis\(|elapsedRealtime\(|uptimeMillis\(|nanoTime\(|\bDate\(\)|""" +
+                """\.now\(|Calendar\.getInstance|\bRandom\b|\.shuffled\(\)|randomUUID"""
+        )
+        val listed = mapOf(
+            // How long the load of a cover took, for the debug log.
+            "Components.kt" to 3,
+            // The name of the file that the log is saved as.
+            "DebugLogPage.kt" to 1,
+            // How long the lyrics stay where a finger moved them.
+            "LyricsPanel.kt" to 2,
+            // The minutes that a running sleep timer has left.
+            "PlayerSheets.kt" to 1,
+            // AvoidRepeatsPage hands the time to AvoidRepeatsContent, which draws it.
+            "SettingsPages.kt" to 2
+        )
+        val found = File("src/main/kotlin/io/github/yyan115/opentune/ui").listFiles().orEmpty()
+            .filter { it.extension == "kt" && !it.name.endsWith("ViewModel.kt") }
+            .associate { it.name to reads.findAll(SourceText.code(it.readText())).count() }
+            .filterValues { it > 0 }
+        assertEquals(
+            "Give the time to the part that draws, or list the place with its use",
+            listed,
+            found
+        )
+    }
 }

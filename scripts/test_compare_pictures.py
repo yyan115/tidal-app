@@ -69,10 +69,10 @@ class ComparePictures(unittest.TestCase):
         self.assertEqual(b"head", (kept / "head" / "Search" / "a.png").read_bytes())
         self.assertFalse((kept / "head" / "Search" / "b.png").exists())
 
-    def test_pictures_of_the_data_of_the_machine_are_left_out(self):
-        draw(self.base, {"DebugLogPage/of-this-device--dark.png": b"1", "DebugLogPage/loading--dark.png": b"1"})
-        draw(self.head, {"DebugLogPage/of-this-device--dark.png": b"2", "DebugLogPage/loading--dark.png": b"1"})
-        self.assertIn("No picture differs.", self.run_script().stdout)
+    def test_no_picture_is_left_out_of_the_comparison(self):
+        draw(self.base, {"DebugLogPage/loaded--dark.png": b"1", "DebugLogPage/loading--dark.png": b"1"})
+        draw(self.head, {"DebugLogPage/loaded--dark.png": b"2", "DebugLogPage/loading--dark.png": b"2"})
+        self.assertIn("| Changed | 2 |", self.run_script().stdout)
 
     def test_a_head_without_pictures_is_a_wrong_call(self):
         done = self.run_script()

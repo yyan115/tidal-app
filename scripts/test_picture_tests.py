@@ -30,6 +30,8 @@ class PictureTests(unittest.TestCase):
         self.assertIn('it.substringAfterLast(\':\') == "pictureTests"', build)
         self.assertIn("test.filter.excludeTestsMatching(picturePattern)", build)
         self.assertIn("test.filter.includeTestsMatching(", build)
+        # The coverage is measured in every run of the unit tests that draws no picture.
+        self.assertIn("disabledForAll = drawsPictures", build)
         self.assertNotIn("pictureTests", str(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["unit-tests"]["steps"]))
 
     def test_the_job_has_the_caches_and_the_pinned_actions_of_the_other_jobs(self):
