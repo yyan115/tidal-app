@@ -5,6 +5,6 @@ import org.junit.Test
 
 class ShareLinkTest {
     @Test fun aTrackIsSharedWithTheLinkThatOpensOnOtherServices() {
-        assertEquals("https://tidal.com/track/3029402/u", ShareLink.track("3029402"))
+        assertEquals("https://tidal.com/track/112706877/u", ShareLink.track("112706877"))
     }
 }

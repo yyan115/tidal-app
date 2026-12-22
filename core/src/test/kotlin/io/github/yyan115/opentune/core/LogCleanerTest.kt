@@ -14,7 +14,7 @@ class LogCleanerTest {
             "9f8e7d6c5b4a39281706f5e4d3c2b1a0f1e2d3c4",
             "abc123",
             "sessionid=42",
-            "17000000"
+            "1000000001"
         )
         val lines = listOf(
             "Sign-in failed for someone@example.org",
@@ -23,7 +23,7 @@ class LogCleanerTest {
             "401 with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxIn0.sig",
             "Token 9f8e7d6c5b4a39281706f5e4d3c2b1a0f1e2d3c4 rejected",
             "authorization code=abc123 was refused",
-            "GET https://api.tidal.com/v1/users/17000000/favorites?sessionid=42 returned 500"
+            "GET https://api.tidal.com/v1/users/1000000001/favorites?sessionid=42 returned 500"
         ).map(LogCleaner::clean)
         lines.forEach { line ->
             secrets.forEach { assertFalse("$it stayed in: $line", line.contains(it)) }
@@ -61,11 +61,11 @@ class LogCleanerTest {
             "java.lang.IllegalStateException (No such document 1A2B-3C4D:Secret Folder/The Title.flac)",
             "java.io.IOException (home:The Artist - The Title.flac could not be created)",
             "java.io.FileNotFoundException (raw:/storage/emulated/0/Download/The Title.flac)",
-            "org.json.JSONException (Value {\"userId\":17000000,\"countryCode\":\"SG\"} at session of type org.json.JSONObject cannot be converted to String)",
+            "org.json.JSONException (Value {\"userId\":1000000001,\"countryCode\":\"ZZ\"} at session of type org.json.JSONObject cannot be converted to String)",
             "org.json.JSONException (Value The Title of type java.lang.String cannot be converted to JSONObject)"
         ).map(LogCleaner::clean)
         lines.forEach { line ->
-            listOf("Secret", "Artist", "Title", "17000000", "SG").forEach {
+            listOf("Secret", "Artist", "Title", "1000000001", "ZZ").forEach {
                 assertFalse("$it stayed in: $line", line.contains(it))
             }
         }

@@ -11,7 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TidalLinkTest {
-    private val playlist = "36ea71a8-445e-41a4-82ab-6628c581535d"
+    private val playlist = "80027568-f5ed-4a6c-b32f-f64d8933e4c2"
 
     @Test fun readsEveryKindOfPage() {
         mapOf(

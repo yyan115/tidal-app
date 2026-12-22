@@ -59,7 +59,7 @@ class DebugLogTest {
             Fault.LIBRARY_LOAD_FAILED,
             null,
             java.io.IOException(
-                "https://api.tidal.com/v1/users/12345678/favorites?token=abcdef was reset for anna@example.org"
+                "https://api.tidal.com/v1/users/1000000001/favorites?token=abcdef was reset for anna@example.org"
             )
         )
         log.fault(
@@ -76,15 +76,15 @@ class DebugLogTest {
                 "Failed to connect to api.tidal.com/2606:4700:4400::6812:2414%9:443"
             )
         )
-        log.add(Category.AUDIO, "Device 4C:87:5D:0A:11:F2 left, countryCode=SG")
+        log.add(Category.AUDIO, "Device AA:BB:CC:DD:EE:FF left, countryCode=ZZ")
         log.crash(
             IllegalStateException("content://media/external/audio/media/42 is gone\nsecond line")
         )
         log.entries()
         val text = file.readText()
         listOf(
-            "Anna", "Track.flac", "12345678", "abcdef", "anna@example.org", "media/42", "104.18",
-            "192.168", "2606:4700", "6812", "4C:87", "SG"
+            "Anna", "Track.flac", "1000000001", "abcdef", "anna@example.org", "media/42", "104.18",
+            "192.168", "2606:4700", "6812", "AA:BB", "ZZ"
         ).forEach { assertFalse("$it is in the file: $text", text.contains(it)) }
         assertTrue(text.contains("java.io.IOException"))
         assertTrue(text.contains("at io.github.yyan115.opentune.DebugLogTest"))
@@ -186,15 +186,15 @@ class DebugLogTest {
 
     @Test fun aRequestKeepsItsPathWithoutIdentifiersAndWithoutParameters() {
         val url = (
-            "https://api.tidal.com/v1/users/183456789/favorites/tracks" +
-                "?countryCode=SG&query=secret"
+            "https://api.tidal.com/v1/users/1000000001/favorites/tracks" +
+                "?countryCode=ZZ&query=secret"
             ).toHttpUrl()
         assertEquals("/v1/users/{id}/favorites/tracks", RequestLog.shape(url))
         assertEquals(
             "/v1/playlists/{id}/items",
             RequestLog.shape(
                 (
-                    "https://api.tidal.com/v1/playlists/36ea71a8-445e-41a4-82ab-6628c581535d" +
+                    "https://api.tidal.com/v1/playlists/80027568-f5ed-4a6c-b32f-f64d8933e4c2" +
                         "/items"
                     ).toHttpUrl()
             )
@@ -202,7 +202,7 @@ class DebugLogTest {
         assertEquals(
             "/v1/mixes/{id}/items",
             RequestLog.shape(
-                "https://api.tidal.com/v1/mixes/0016c4a8a6d8a0a1b5bd90b1d2f0a1/items".toHttpUrl()
+                "https://api.tidal.com/v1/mixes/000677013868a58ee74f90daf2dfd6/items".toHttpUrl()
             )
         )
         assertEquals(
