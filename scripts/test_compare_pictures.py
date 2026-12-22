@@ -1,3 +1,4 @@
+import json
 import pathlib
 import shutil
 import subprocess
@@ -17,19 +18,76 @@ def draw(folder: pathlib.Path, pictures: dict[str, bytes]) -> None:
 
 class ComparePictures(unittest.TestCase):
     """The job of the picture tests draws the screens of the base and of the head and lists what differs. A reviewer reads the list, so a changed, an
-    added and a removed picture each have to show, and a change alone has to leave the exit code at 0. A picture that the same code draws in two
-    ways is no change, and it fails the run of the code that draws it."""
+    added and a removed picture each have to show, and each fails the run unless the pull request names its screen. A picture that the same code
+    draws in two ways is no change, and it fails the run of the code that draws it."""
 
     def setUp(self):
         self.folder = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder, True)
         self.base = self.folder / "base"
         self.head = self.folder / "head"
+        self.named = self.folder / "picture-changes.json"
+        self.name([{"branch": "new-look", "screens": ["*"], "reason": "A new theme"}])
 
-    def run_script(self, *extra: str):
-        return subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.base), str(self.head), *extra], capture_output=True, text=True)
+    def name(self, changes: list) -> None:
+        self.named.write_text(json.dumps({"changes": changes}))
 
-    def test_a_changed_an_added_and_a_removed_picture_are_listed_and_the_run_does_not_fail(self):
+    def run_script(self, *extra: str, branch: str = "new-look"):
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), str(self.base), str(self.head), "--named", str(self.named), "--branch", branch, *extra],
+                              capture_output=True, text=True)
+
+    def test_a_pull_request_that_names_no_screen_fails_for_a_changed_an_added_and_a_removed_picture(self):
+        self.name([])
+        for base, head in (({"Queue/a.png": b"1"}, {"Queue/a.png": b"2"}), ({"Queue/a.png": b"1"}, {"Queue/a.png": b"1", "Queue/b.png": b"1"}),
+                           ({"Queue/a.png": b"1", "Queue/b.png": b"1"}, {"Queue/a.png": b"1"})):
+            with self.subTest(base=base, head=head):
+                shutil.rmtree(self.base, True)
+                shutil.rmtree(self.head, True)
+                draw(self.base, base)
+                draw(self.head, head)
+                done = self.run_script(branch="move-the-queue")
+                self.assertEqual(1, done.returncode)
+                self.assertIn("changes pictures of Queue and does not say so", done.stderr)
+                # The message holds the entry to add, for the branch and the screens of this run.
+                self.assertIn('{"branch": "move-the-queue", "screens": ["Queue"], "reason": "The reason"}', done.stderr)
+
+    def test_a_pull_request_that_changes_no_picture_passes_without_an_entry(self):
+        self.name([])
+        draw(self.base, {"Queue/a.png": b"1"})
+        draw(self.head, {"Queue/a.png": b"1"})
+        self.assertEqual(0, self.run_script(branch="move-the-queue").returncode)
+
+    def test_only_the_named_screens_may_change_and_only_for_the_branch_of_the_entry(self):
+        self.name([{"branch": "queue-look", "screens": ["Queue"], "reason": "Larger covers"}])
+        draw(self.base, {"Queue/a.png": b"1", "Search/a.png": b"1"})
+        draw(self.head, {"Queue/a.png": b"2", "Search/a.png": b"1"})
+        self.assertEqual(0, self.run_script(branch="queue-look").returncode)
+        self.assertEqual(1, self.run_script(branch="another-branch").returncode)
+        draw(self.head, {"Search/a.png": b"2"})
+        done = self.run_script(branch="queue-look")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("changes pictures of Search and does not say so", done.stderr)
+
+    def test_an_entry_without_a_branch_a_screen_or_a_reason_fails_the_run(self):
+        draw(self.base, {"Queue/a.png": b"1"})
+        draw(self.head, {"Queue/a.png": b"1"})
+        whole = {"branch": "queue-look", "screens": ["Queue"], "reason": "Larger covers"}
+        for entry in ({**whole, "reason": " "}, {**whole, "screens": []}, {**whole, "screens": "Queue"}, {**whole, "branch": ""},
+                      {"branch": "queue-look", "screens": ["Queue"]}, "queue-look"):
+            with self.subTest(entry=entry):
+                self.name([entry])
+                self.assertEqual(2, self.run_script(branch="another-branch").returncode)
+        self.named.write_text("not JSON")
+        self.assertEqual(2, self.run_script().returncode)
+        self.named.unlink()
+        self.assertEqual(2, self.run_script().returncode)
+
+    def test_an_unsteady_picture_fails_the_run_of_a_pull_request_that_names_every_screen(self):
+        draw(self.base, {"Statistics/a.png": b"list"})
+        draw(self.head, {"Statistics/a.png": b"spinner"})
+        self.assertEqual(1, self.run_script(*self.again("head", {"Statistics/a.png": b"list"})).returncode)
+
+    def test_a_changed_an_added_and_a_removed_picture_are_listed_and_do_not_fail_a_run_that_names_them(self):
         draw(self.base, {"Search/a.png": b"1", "Search/b.png": b"1", "Queue/gone.png": b"1", "Queue/same.png": b"1"})
         draw(self.head, {"Search/a.png": b"2", "Search/b.png": b"1", "Queue/new.png": b"1", "Queue/same.png": b"1"})
         done = self.run_script()
@@ -50,11 +108,11 @@ class ComparePictures(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("No picture differs.", done.stdout)
 
-    def test_a_base_without_pictures_has_nothing_to_compare_with(self):
+    def test_a_base_without_pictures_fails_the_run_because_nothing_was_compared(self):
         draw(self.head, {"Search/a.png": b"1"})
         done = self.run_script()
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("nothing to compare with", done.stdout)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("The base drew no pictures", done.stdout)
 
     def test_a_long_list_is_cut_and_says_how_many_more(self):
         draw(self.base, {f"Search/{i}.png": b"1" for i in range(50)})

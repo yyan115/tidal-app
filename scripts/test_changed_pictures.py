@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import shutil
@@ -24,7 +25,8 @@ def draw(folder: pathlib.Path, pictures: dict[str, str]) -> None:
 
 class ChangedPictures(unittest.TestCase):
     """The job of the picture tests draws a screen a second time when one of its pictures differs from the base. A picture that is not the same
-    twice has to fail the job of the pull request that draws it, and a pull request that changes no picture has to pay nothing for it."""
+    twice has to fail the job of the pull request that draws it, and a pull request that changes no picture has to pay nothing for it. A change
+    fails the job unless the pull request names its screen."""
 
     def setUp(self):
         folder = pathlib.Path(tempfile.mkdtemp())
@@ -36,6 +38,9 @@ class ChangedPictures(unittest.TestCase):
         gradle = self.head / "scripts" / "gradle_with_retry.sh"
         gradle.write_text(GRADLE)
         gradle.chmod(0o755)
+        (self.head / ".github").mkdir()
+        (self.head / ".github" / "picture-changes.json").write_text(
+            json.dumps({"changes": [{"branch": "new-search", "screens": ["Search"], "reason": "A new field"}]}))
         (self.base / "app").mkdir(parents=True)
         (self.base / "app" / "build.gradle.kts").write_text("picturesScreens")
 
@@ -45,9 +50,9 @@ class ChangedPictures(unittest.TestCase):
         draw(self.base / "again", base_again)
         draw(self.head / "again", head_again)
 
-    def run_script(self) -> subprocess.CompletedProcess:
+    def run_script(self, branch: str = "new-search") -> subprocess.CompletedProcess:
         return subprocess.run(["scripts/changed_pictures.sh", str(self.base), "SmallScreenPictures*", "pictures", "changes"], cwd=self.head,
-                              env={**os.environ, "CALLS": str(self.calls)}, capture_output=True, text=True)
+                              env={**os.environ, "CALLS": str(self.calls), "BRANCH": branch}, capture_output=True, text=True)
 
     def called(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -76,6 +81,12 @@ class ChangedPictures(unittest.TestCase):
         self.assertEqual("2", (self.head / "changes" / "head" / "Search" / "a.png").read_text())
         # The output goes into the summary of the job, which holds the list and nothing of Gradle.
         self.assertNotIn("Gradle", done.stdout)
+
+    def test_a_change_of_a_screen_that_the_branch_does_not_name_fails_the_job(self):
+        self.pictures({"Search/a.png": "1"}, {"Search/a.png": "2"}, {"Search/a.png": "1"}, {"Search/a.png": "2"})
+        done = self.run_script(branch="move-the-search")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("changes pictures of Search and does not say so", done.stderr)
 
     def test_a_base_that_does_not_know_the_switches_is_not_drawn_again(self):
         (self.base / "app" / "build.gradle.kts").write_text("picturesFilter")

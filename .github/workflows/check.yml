@@ -268,10 +268,11 @@ jobs:
     name: Picture tests, ${{ matrix.size }} screen
     # The picture tests draw every screen of the app at every size, text size and theme of the matrix on the build machine, hold each picture to the layout
     # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
-    # a pull request as well and lists in its summary which pictures differ, which never fails it. A picture that the same code draws in two ways fails it. The
-    # pictures are no part of the repository, and the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each
-    # draws the screens of one size of the matrix, so that all of them take about the same time. The screens of a size are shared by three test classes, which
-    # the build runs side by side. The base is the newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
+    # a pull request as well and lists in its summary which pictures differ. A picture that differs fails it, unless .github/picture-changes.json names its
+    # screen for the branch of the pull request, and so does a picture that the same code draws in two ways. The pictures are no part of the repository, and
+    # the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix,
+    # so that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
+    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -313,6 +314,7 @@ jobs:
         shell: bash
         env:
           MATRIX_SIZE: ${{ matrix.size }}
+          BRANCH: ${{ github.head_ref }}
         run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the pictures
         if: always()
