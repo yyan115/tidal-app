@@ -320,15 +320,11 @@ fun OpenTuneRoot(
             vm.setDownloadFolder(tree, announce = false)
         }, onContinue = vm::finishSetup)
     } else {
+        // The system buttons and the cutout of the camera lie at the left or the right edge when
+        // the phone is on its side, so both sides keep clear of them.
         Row(
-            Modifier.fillMaxSize().then(
-                if (landscape) {
-                    Modifier.windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
-                    )
-                } else {
-                    Modifier
-                }
+            Modifier.fillMaxSize().windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
             )
         ) {
             if (rail && navigation) OpenTuneRail(destinations, destination, select)
