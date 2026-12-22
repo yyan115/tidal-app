@@ -32,7 +32,11 @@ object NothingThere {
         R.string.downloads_queue_empty,
         R.string.playlist_add_empty,
         R.string.folder_none_hint,
-        R.string.source_added_by_hand
+        R.string.source_added_by_hand,
+        R.string.device_filter_empty,
+        R.string.queue_empty_title,
+        R.string.lyrics_none,
+        R.string.eq_unavailable
     )
     val counts = listOf(R.plurals.track_count, R.plurals.stats_listens)
 

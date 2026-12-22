@@ -29,6 +29,11 @@
    "branch": "pages-without-content",
    "screens": ["PageScreen", "ListenScreen", "SourceDetailsSheet"],
    "reason": "A mix without songs says that nothing is there, and two states are drawn for the first time."
+  },
+  {
+   "branch": "empty-texts-checked",
+   "screens": ["AddToPlaylistSheet"],
+   "reason": "The sheet is drawn without its playlists for the first time."
   }
  ]
 }
