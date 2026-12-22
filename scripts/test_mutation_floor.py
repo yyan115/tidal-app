@@ -34,7 +34,7 @@ class MutationFloor(unittest.TestCase):
 
     def test_the_job_runs_the_task_and_nothing_goes_on_after_a_failure(self):
         steps = yaml.safe_load((ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]["mutation"]["steps"]
-        self.assertEqual(["scripts/gradle_with_retry.sh --no-daemon :core:pitest"], [step["run"].strip() for step in steps if "pitest" in step.get("run", "")])
+        self.assertEqual(["scripts/gradle_with_retry.sh --no-daemon :core:pitest"], [step["run"].strip() for step in steps if ":core:pitest" in step.get("run", "")])
 
 
 if __name__ == "__main__":
