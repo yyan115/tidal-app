@@ -105,6 +105,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playback stopping at a song file that cannot be read
 - Some M4A files with uncompressed audio of more than 16 bits not playing
 - Noise when playing some M4A files with uncompressed 8-bit audio
+- Wrong format or length shown for some song files
 
 ## [0.8.5] - 2026-12-20
 
