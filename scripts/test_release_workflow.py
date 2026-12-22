@@ -75,8 +75,41 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertEqual({"contents": "write"}, publish["permissions"])
 
     def test_only_the_build_and_the_publish_job_can_write(self):
-        for name in ("check", "upgrade", "verify"):
+        for name in ("nightly", "check", "upgrade", "verify"):
             self.assertNotIn("write", (self.jobs[name].get("permissions") or {}).values(), name)
+
+    def test_nothing_is_checked_or_built_before_the_nightly_run_of_the_commit_is_known_to_be_green(self):
+        self.assertNotIn("needs", self.jobs["nightly"])
+        self.assertNotIn("if", self.jobs["nightly"])
+        self.assertNotIn("continue-on-error", str(self.jobs["nightly"]))
+        self.assertEqual("nightly", self.jobs["check"]["needs"])
+        self.assertEqual("check", self.jobs["build"]["needs"])
+        # The steps of the later jobs run only after a success of the job that they need, unless a condition says otherwise.
+        for name in ("check", "build", "upgrade", "verify", "publish"):
+            self.assertNotRegex(str(self.jobs[name].get("if", "")), r"always\(\)|cancelled\(\)|failure\(\)", name)
+
+    def test_the_nightly_run_is_read_with_the_permission_to_read_runs_and_no_other(self):
+        self.assertEqual({"contents": "read", "actions": "read"}, self.jobs["nightly"]["permissions"])
+
+    def test_a_release_without_a_green_nightly_run_stops_and_a_dry_run_says_so(self):
+        step = self.step("nightly", "Check the nightly run")
+        for refused, dry_run, code, shown in ((False, "false", 0, "run 7 is green"), (True, "false", 1, "::error title=Nightly run::error: no nightly run"),
+                                              (True, "", 1, "::error title=Nightly run::error: no nightly run"),
+                                              (True, "true", 0, "::warning title=Nightly run::A release would stop here. error: no nightly run")):
+            with self.subTest(refused=refused, dry_run=dry_run), tempfile.TemporaryDirectory() as directory:
+                script = pathlib.Path(directory) / "scripts" / "release.py"
+                script.parent.mkdir()
+                script.write_text("import sys\nassert sys.argv[1:] == ['nightly', 'abc123'], sys.argv\n"
+                                  + ("sys.exit('error: no nightly run')\n" if refused else "print('run 7 is green')\n"))
+                result, _ = self.run_step(step, directory, {"DRY_RUN": dry_run})
+                self.assertEqual(code, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(shown, result.stdout.strip())
+
+    def test_the_description_of_a_release_names_the_nightly_run_and_the_check_of_the_service(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        description = text[text.index("# Cutting a release"):text.index("# Testing a change")]
+        for part in ("gh workflow run nightly.yml --ref main", "scripts/release.py nightly COMMIT", "scripts/release.py checked X.Y.Z", "scripts/tidal_service_check.py login"):
+            self.assertIn(part, description)
 
     def step(self, job, name):
         return next(step for step in self.jobs[job]["steps"] if step.get("name") == name)
