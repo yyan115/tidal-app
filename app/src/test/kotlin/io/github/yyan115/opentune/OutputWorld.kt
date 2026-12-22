@@ -72,6 +72,7 @@ class FakeOutput(
     private val retain: Boolean,
     private val blocked: () -> Boolean,
     private val reduced: (name: String, encoding: Int) -> Boolean,
+    private val opened: () -> Unit,
     private val delivered: (String, Int) -> Unit
 ) : ForwardingAudioSink(NOTHING) {
     var told = false
@@ -92,6 +93,7 @@ class FakeOutput(
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         if (failToOpen) throw AudioSink.ConfigurationException("no output", audioSinkConfig.format)
+        opened()
         val encoding = audioSinkConfig.format.pcmEncoding
         encodings += encoding
         configured = true
@@ -250,8 +252,10 @@ class SinkWorld(private val retain: Boolean = false, private val refuseReduced: 
     private val reduced = { name: String, encoding: Int ->
         refuseReduced && latestBits > 16 && (name == "integer" || encoding == C.ENCODING_PCM_16BIT)
     }
-    val float = FakeOutput("float", retain, { !policy.floatAllowed }, reduced, ::delivered)
-    val integer = FakeOutput("integer", retain, { !policy.floatAllowed }, reduced, ::delivered)
+    val float =
+        FakeOutput("float", retain, { !policy.floatAllowed }, reduced, ::opened, ::delivered)
+    val integer =
+        FakeOutput("integer", retain, { !policy.floatAllowed }, reduced, ::opened, ::delivered)
 
     // The service turns down a song of more than 16 bits that reaches a bit-perfect connection
     // with 16.
@@ -279,6 +283,14 @@ class SinkWorld(private val retain: Boolean = false, private val refuseReduced: 
     var thrown: Exception? = null
         private set
     private var broken = false
+
+    /**
+     * An output opens for a new stream. A stream that waits for the end of the one before it opens
+     * later than the player configured it, and until then a failed check belongs to the one before.
+     */
+    private fun opened() {
+        failed = false
+    }
 
     private fun delivered(output: String, number: Int) {
         if (number <= lastDelivered) {
@@ -349,8 +361,6 @@ class SinkWorld(private val retain: Boolean = false, private val refuseReduced: 
             .setPcmEncoding(encoding).setChannelCount(2).setSampleRate(RATE).build()
         sink.expectFloat(floatSamples)
         sink.configure(AudioSink.AudioSinkConfig.Builder(format).build())
-        // A new stream starts at once unless buffers are held, and none are held after a failure.
-        if (probe.waiting == null) failed = false
     }
 
     private fun offer(valid: Boolean, refuse: Boolean, bytes: Int = BYTES) {
