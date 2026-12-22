@@ -21,7 +21,7 @@ def step_named(steps: list[dict], text: str) -> dict:
 
 class BuildResultsCache(unittest.TestCase):
     """The build job and the job of the unit tests take the results of the tasks of the newest build of main, so that a task whose inputs did not
-    change is not run again. A pull request only reads them, and a test is never taken from them."""
+    change is not run again. Only a run of main saves them, and a test is never taken from them."""
 
     def setUp(self):
         self.action = yaml.safe_load(ACTION.read_text(encoding="utf-8"))
@@ -49,17 +49,15 @@ class BuildResultsCache(unittest.TestCase):
         self.assertIn("tasks.withType(org.gradle.api.tasks.testing.Test).configureEach", script)
         self.assertIn("outputs.cacheIf { false }", script)
 
-    def test_a_pull_request_never_saves_the_results(self):
+    def test_only_a_run_of_main_saves_the_results(self):
         save = step_named(self.steps, "Save the results of the tasks")
         find = step_named(self.steps, "Find out whether the build added results")
         self.assertEqual("steps.results.outputs.added == 'true'", save["if"])
         self.assertEqual("results", find["id"])
-        self.assertIn("github.ref == 'refs/heads/main'", find["if"])
-        self.assertIn("github.event_name == 'workflow_dispatch'", find["if"])
+        # The whole condition is fixed, so that no other event is added to it. A run that was started by hand on a branch is no run of main.
+        self.assertEqual("success() && github.ref == 'refs/heads/main'", find["if"])
         # Results that nobody used for three days are deleted before the folder is saved.
         self.assertIn("gradle_cache_housekeeping.py expire", find["run"])
-        self.assertNotIn("pull_request", find["if"])
-        self.assertTrue(find["if"].startswith("success()"))
 
     def test_the_results_are_saved_under_the_key_that_the_restore_looks_for(self):
         save = step_named(self.steps, "Save the results of the tasks")

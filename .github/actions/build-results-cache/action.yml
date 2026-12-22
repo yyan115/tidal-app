@@ -1,8 +1,8 @@
 name: Build results of main
 description: Gives Gradle the results of the tasks of the newest build of main, from a folder of its own, so that a task whose inputs did not change is not run again.
 # Gradle keeps the result of a task under a key made from the content of all its inputs, and takes the result when a later build has the same key, so a result is never
-# taken for other inputs. The build job saves the folder at the end of a build of main and of a run that was started by hand. A run of a pull request restores the folder
-# of main and never saves, so that code of a pull request cannot write a result that the checks of main take later.
+# taken for other inputs. The build job saves the folder at the end of a run of main. A run of a pull request or of another branch restores the folder of main and never
+# saves, so that code of a branch cannot write a result that the checks of main take later, and so that its cache does not take the place of the caches of main.
 # The results of the tests are not kept. A test runs in every build, because a test that passed once can fail with the same inputs on another day or on another run,
 # and the checks must see that.
 runs:
