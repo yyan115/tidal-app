@@ -83,6 +83,28 @@ class DeviceTestRulesTest {
     }
 
     /**
+     * The screen moves the position of a song on by the clock while the player counts as playing,
+     * also when the output stands still. So a wait for the position to pass a point is over in a
+     * song that nobody hears.
+     */
+    @Test fun aTestThatWaitsForASongToGoOnAsksTheOutputs() {
+        val passing = Regex("""position\.value>[^=]""")
+        fun trusts(test: String) =
+            waits(test).any { "outputs" !in it && passing.containsMatchIn(it) }
+        assertTrue(trusts("compose.waitUntil(5_000) { model.position.value > nearEnd + 500 }"))
+        assertFalse(trusts("compose.waitUntil(5_000) { outputs.playedMs() > 500 }"))
+        assertFalse(
+            "The place of a seek",
+            trusts("compose.waitUntil(9) { position.value in 1..2 }")
+        )
+        assertEquals(
+            "These tests take the position of the screen for sound, see AndroidOutputs",
+            emptyList<String>(),
+            tests.filter { trusts(it.readText()) }.map { it.name }
+        )
+    }
+
+    /**
      * The player counts as playing while the library tries an output that was refused again, and
      * the screen moves its position on by the clock. A test that took this for a song took a
      * notice that was still to come for a song that went around the bit-perfect connection, and it
