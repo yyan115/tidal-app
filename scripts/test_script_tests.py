@@ -1,3 +1,4 @@
+import os
 import pathlib
 import shutil
 import subprocess
@@ -21,6 +22,28 @@ FAILS = """import unittest
 class Fails(unittest.TestCase):
     def test_it_fails(self):
         self.assertEqual(1, 2)
+"""
+# The file ends by itself before its test class is read, with the exit code of a pass.
+ENDS_BEFORE_ITS_TESTS = """import os
+os._exit(0)
+import unittest
+class Never(unittest.TestCase):
+    def test_it_never_runs(self):
+        self.assertEqual(1, 2)
+"""
+# The test passes only while the test of the other file runs: each waits for the mark that the other one sets.
+WAITS_FOR_THE_OTHER_FILE = """import pathlib, tempfile, time, unittest
+class Waits(unittest.TestCase):
+    def test_the_other_file_runs_at_the_same_time(self):
+        folder = pathlib.Path(tempfile.gettempdir())
+        mine, other = folder / "here-MINE", folder / "here-OTHER"
+        mine.write_text("")
+        self.addCleanup(lambda: mine.unlink(missing_ok=True))
+        end = time.monotonic() + 30
+        while not other.exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertTrue(other.exists(), "the other file did not run at the same time")
+        time.sleep(1)
 """
 
 
@@ -50,6 +73,41 @@ class ScriptTests(unittest.TestCase):
         done = self.run_with(clean=CLEAN, fails=FAILS)
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("temporary folder", done.stdout)
+
+    def test_the_tests_of_all_files_are_counted_together(self):
+        done = self.run_with(clean=CLEAN, other=CLEAN.replace("class Clean", "class Other"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("Ran 2 tests of 2 files", done.stdout)
+        self.assertIn("\nOK\n", done.stdout)
+
+    def test_a_failed_file_is_named_with_its_output_and_the_other_files_still_run(self):
+        done = self.run_with(clean=CLEAN, fails=FAILS)
+        self.assertIn("::error::test_fails.py failed", done.stdout)
+        self.assertIn("AssertionError: 1 != 2", done.stdout)
+        self.assertIn("Ran 2 tests of 2 files", done.stdout)
+        self.assertNotIn("\nOK\n", done.stdout)
+
+    def test_a_file_that_is_no_python_fails_the_run(self):
+        done = self.run_with(clean=CLEAN, broken="def (:\n")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("::error::test_broken.py failed", done.stdout)
+
+    def test_a_file_that_ends_before_its_tests_run_fails_the_run(self):
+        done = self.run_with(clean=CLEAN, early=ENDS_BEFORE_ITS_TESTS)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("::error::test_early.py ran no test", done.stdout)
+
+    def test_a_folder_without_a_test_file_fails_the_run(self):
+        done = self.run_with()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("No test file", done.stdout)
+
+    @unittest.skipIf((os.cpu_count() or 1) < 2, "A computer with one processor runs one file at a time")
+    def test_the_files_run_side_by_side(self):
+        first = WAITS_FOR_THE_OTHER_FILE.replace("MINE", "first").replace("OTHER", "second")
+        second = WAITS_FOR_THE_OTHER_FILE.replace("MINE", "second").replace("OTHER", "first")
+        done = self.run_with(first=first, second=second)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_the_check_runs_the_tests_of_the_scripts_through_this_script(self):
         workflow = (SCRIPT.parent.parent / ".github" / "workflows" / "check.yml").read_text()
