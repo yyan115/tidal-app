@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -42,7 +43,10 @@ class QueueRestoreAtStartTest {
                 localUri = Uri.fromFile(file).toString()
             ).also(app.library::save)
         }
-        context.getSharedPreferences("playback", android.content.Context.MODE_PRIVATE).edit()
+        // An earlier version of the app wrote the source with the songs.
+        val saved = SavedQueueFiles(context)
+        saved.place.edit().clear().commit()
+        saved.songs.edit().clear()
             .putString("queue", JsonCodec.encodeTracks(songs)).putInt("index", 2)
             .putString("source", "Saved list").commit()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
