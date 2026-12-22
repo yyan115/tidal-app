@@ -164,6 +164,36 @@ class RegressionProof(unittest.TestCase):
                           "ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.secondFails",
                           "ARGS --no-daemon :core:test -x :core:fuzzRegression --tests *.CoreFixTest.coreFails"], self.calls())
 
+    def test_the_test_of_the_kind_of_a_new_fix_must_fail_on_the_base_as_well(self):
+        self.new_fix()
+        for method, code in (("everyCaseFails", 0), ("everyCasePasses", 1)):
+            text = test_class("NewRulesTest", ("New fix line", method)).replace("// Fixes: ", "// Fixes the kind (rule): ")
+            self.write("core/src/test/kotlin/NewRulesTest.kt", text)
+            self.commit()
+            done = self.run_script()
+            self.assertEqual(code, done.returncode, done.stdout)
+            self.assertEqual(f"ARGS --no-daemon :core:test -x :core:fuzzRegression --tests *.NewRulesTest.{method}", self.calls()[-1])
+
+    def test_a_marked_test_that_runs_on_a_device_as_well_is_not_proved_on_the_build_machine(self):
+        self.new_fix()
+        self.write("core/src/brokenInput/kotlin/BrokenTest.kt", test_class("BrokenTest", ("New fix line", "worksOnTheBuildMachinePasses")))
+        self.write("app/src/androidTest/kotlin/DeviceTest.kt", test_class("DeviceTest", ("New fix line", "onlyOnADeviceFails")))
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("No unit test of this change proves a fix.", done.stdout)
+        self.assertEqual([], self.calls())
+
+    def test_a_test_with_several_markers_is_run_once_and_when_one_of_its_fixes_is_new(self):
+        self.new_fix()
+        markers = "".join(f"    // Fixes{kind}: {line} fix{end}\n" for line, end in (("Released", ""), ("New", " line")) for kind in ("", " the kind (table)"))
+        self.write("app/src/test/kotlin/NewFixTest.kt", f"class NewFixTest {{\n{markers}    @Test fun everyCaseFails() {{}}\n}}\n")
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.everyCaseFails"], self.calls())
+        self.assertNotIn("already in the base", done.stdout)
+
     # A fix that is in the base already
 
     def test_an_old_marked_test_in_a_changed_file_is_named_and_not_run(self):
@@ -284,9 +314,29 @@ class RegressionProof(unittest.TestCase):
 class Choice(unittest.TestCase):
     """The choice of the tests, without a script around it."""
 
+    def markers(self, text: str) -> list[tuple]:
+        return [(marker.line, marker.form, marker.method) for marker in regression_tests.markers(text)]
+
     def test_a_marker_names_the_first_test_within_two_lines_under_it(self):
         text = "// Fixes: One\n@Test fun first() {}\n\n  // Fixes: Two\n  @Ignore\n  @Test fun second() {}\n\n// Fixes: Three\n\n\n@Test fun far() {}\n"
-        self.assertEqual([("One", "first"), ("Two", "second")], regression_tests.markers(text))
+        self.assertEqual([("One", None, "first"), ("Two", None, "second"), ("Three", None, None)], self.markers(text))
+
+    def test_a_marker_of_the_kind_gives_the_form_of_its_test(self):
+        for form in regression_tests.FORMS:
+            self.assertEqual([("One, two: three", form, "a")], self.markers(f"    // Fixes the kind ({form}): One, two: three\n    @Test fun a() {{}}\n"))
+        self.assertEqual([], self.markers("// Fixes the kind (case): One\n@Test fun a() {}\n// Fixes the kind: Two\n@Test fun b() {}\n"))
+
+    def test_several_markers_and_comments_can_stand_above_one_test(self):
+        text = "// Fixes: One\n// Fixes the kind (table): One\n// Fixes the kind (table): Two\n// Every size.\n@Test fun a() {}\n"
+        self.assertEqual([("One", None, "a"), ("One", "table", "a"), ("Two", "table", "a")], self.markers(text))
+
+    def test_every_form_of_a_test_is_found(self):
+        for test in ("@Test fun a() {}", "@Test\nfun a() {}", "@Test(timeout = 5_000) fun a() {}", "@FuzzTest fun a(data: ByteArray?) = b()"):
+            self.assertEqual([("One", None, "a")], self.markers(f"// Fixes: One\n{test}\n"), test)
+        self.assertEqual([("One", "rule", "testAnError")], self.markers("// Fixes the kind (rule): One\nfun testAnError() {\n"))
+        # A class or a helper is no test.
+        for other in ("class ATest {", "private fun a() {}", "@TestOnly fun a() {}"):
+            self.assertEqual([("One", None, None)], self.markers(f"// Fixes: One\n{other}\n"), other)
 
     def test_a_mention_of_the_marker_in_a_comment_is_not_a_marker(self):
         self.assertEqual([], regression_tests.markers(" * comment, `// Fixes: <line>`, so that\n@Test fun x() {}\n"))

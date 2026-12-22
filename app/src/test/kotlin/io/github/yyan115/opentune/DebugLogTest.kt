@@ -349,6 +349,7 @@ class DebugLogTest {
     }
 
     // Fixes: Song title in the debug log for a damaged library entry
+    // Fixes the kind (table): Song title in the debug log for a damaged library entry
     @Test fun noMessageOfAFailureToReadTextReachesTheLogUnderAnyFault() {
         val log = bigLog()
         val texts = damaged().filterIndexed { index, _ -> index % 4 == 0 }

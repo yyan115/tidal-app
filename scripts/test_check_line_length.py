@@ -49,6 +49,8 @@ class Scan(unittest.TestCase):
         self.assertEqual([], self.found(f"// see https://example.org/{LONG}"))
         self.assertEqual([], self.found(f"    //noinspection SilentCatch: {LONG}"))
         self.assertEqual([], self.found(f"    // Fixes: {LONG}"))
+        self.assertEqual([], self.found(f"    // Fixes the kind (table): {LONG}"))
+        self.assertEqual(1, len(self.found(f"    // Fixes the kind of {LONG}")))
         self.assertEqual([], self.found(f'    Text("a") // i18n-ignore: {LONG}'))
 
 

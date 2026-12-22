@@ -41,6 +41,7 @@ class OfflineFileNameTest {
         assertEquals(160 + ".flac".length, name("A", "t".repeat(1_000)).length)
     }
 
+    // Fixes the kind (table): Name of a downloaded file cut inside an emoji
     @Test fun everyCutOfAnEmojiTitleEndsAfterAWholeSign() {
         for (before in 150..170) {
             val cut = name("A", "x".repeat(before) + emoji.repeat(3)).removeSuffix(".flac")
