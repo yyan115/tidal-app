@@ -227,14 +227,21 @@ class BitPerfectControl(
 
     /**
      * Whether an output that opened in [format] still sends its samples as an output that opens now
-     * would. Android keeps one format of a device for the whole app, so another player of the app
-     * that asked for its own format has taken it away, and the samples would go through the mixer.
-     * [format] is null for an output that opened through the mixer, which no longer holds once a
-     * USB device plays. True while no output asks for a connection.
+     * would. Asked when a player starts again. Android keeps one format of a device for the whole
+     * app, so another player of the app that asked for its own format has taken it away, and the
+     * samples would go through the mixer. [format] is null for an output that opened through the
+     * mixer, which no longer holds once a USB device plays. True while no output asks for a
+     * connection.
+     *
+     * Android keeps the format for the app that asked for it last, and it tells the format and not
+     * the app. Another app that asked for the same format during a pause has the connection then.
+     * So the format is asked for again, which gives it back to this app and changes nothing when
+     * this app had it.
      */
     @Synchronized fun stands(format: DacFormat?): Boolean {
         val dac = playing() ?: return true
-        return holds(dac, format)
+        return format != null && holds(dac, format) &&
+            ask("set ${format.label()}", false) { port.prefer(dac, format) }
     }
 
     /**
