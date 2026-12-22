@@ -178,8 +178,11 @@ class BitPerfectUnavailableTest {
     @Test fun aSongForADeviceThatAndroidFailsToNamePausesWithAMessage() {
         dac.unnamed = true
         compose.runOnIdle { model.play(listOf(song("usb-dac-16-48.flac"))) }
+        // The position alone can be the one of the song of an earlier test, so the wait also ends
+        // when this song plays, which the checks below then report.
         compose.waitUntil(25_000) {
-            shown("Bit-perfect output failed") || model.position.value > 200
+            shown("Bit-perfect output failed") ||
+                (model.state.value.playback.playing && model.position.value > 200)
         }
         assertTrue(
             "The message names the format: ${lines()}",
