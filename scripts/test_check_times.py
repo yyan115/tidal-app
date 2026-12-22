@@ -239,7 +239,7 @@ esac; done
                 "name": name, "created_at": at(created), "started_at": at(start), "completed_at": at(end), "status": "completed", "conclusion": "success", **more}
             return [
                 listed(BUILD, "05:06:15", "05:27:36", "05:30:34"),
-                listed("Android 36 device tests, part 1 of 8", "05:06:15", "05:21:37", end, moments={
+                listed("Android 36 device tests, part 1 of 10", "05:06:15", "05:21:37", end, moments={
                     "cache_asked": at("05:22:17"), "cache_missed": at("05:29:19"), "build_ended": at("05:31:46"), "tests_ready": at("05:24:35"),
                     "emulator_install_began": at("05:22:18"), "emulator_installed": at("05:23:03")}),
                 listed("Android 36 device tests", *result),
@@ -247,13 +247,13 @@ esac; done
         self.budgets.write_text((FOLDER.parent / ".github" / "time-budgets.json").read_text())
         done = self.check_jobs(run("05:37:32", ("05:37:32", "05:37:34", "05:37:40")))
         self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertIn("| **Android 36 device tests, part 1 of 8** | 8.9 min | 10 min |", done.stdout)
+        self.assertIn("| **Android 36 device tests, part 1 of 10** | 8.9 min | 10 min |", done.stdout)
         self.assertIn("Not counted: Wait for the build cache | 422 s |", done.stdout)
         self.assertIn("The check took 9.0 min without its waits for runners, and 31.4 min from its start to its end", done.stdout)
         # Tests that take 70 seconds longer are over the budget, with the same wait.
         slow = self.check_jobs(run("05:38:42", ("05:38:42", "05:38:44", "05:38:50")))
         self.assertEqual(slow.returncode, 1)
-        self.assertIn("::error::Android 36 device tests, part 1 of 8 took 10.1 min, over its budget of 10 min", slow.stdout)
+        self.assertIn("::error::Android 36 device tests, part 1 of 10 took 10.1 min, over its budget of 10 min", slow.stdout)
 
     def test_a_job_that_stopped_waiting_and_built_the_app_itself_keeps_the_time_of_its_build(self):
         # The job waited from 00:40 to 07:40 and built the app until 13:00. The build job got its runner after 20 min. Without the wait the build would
@@ -388,7 +388,7 @@ esac; done
             "PATH": f"{gh.parent}:/usr/bin:/bin", "FAKE_GH": str(answers), "GITHUB_REPOSITORY": "owner/repository", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1"})
 
     def test_the_logs_of_the_device_jobs_are_read_from_github(self):
-        names = ["Android 36 device tests, part 1 of 8", "Android 36 device tests, part 2 of 8"]
+        names = ["Android 36 device tests, part 1 of 10", "Android 36 device tests, part 2 of 10"]
         jobs = [{**job(BUILD, "06:00", "09:00", created="00:00"), "id": 1}, *({**job(name, "00:30", "13:30", created="00:00"), "id": number} for number, name in enumerate(names, 2))]
         told = "".join(f"2026-12-14T10:09:31.0Z Moment of the job: {name} 2026-12-14T10:{at}Z\n" for name, at in LATE_BUILD.items())
         done = self.fake_github(jobs, {2: f"\x1b[36;1mcolours\x1b[0m\n{told}"})
