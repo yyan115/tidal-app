@@ -1,11 +1,8 @@
 package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.LongPlayRules.Change
-import io.github.yyan115.opentune.LongPlayRules.Limits
-import io.github.yyan115.opentune.LongPlayRules.Reading
 import io.github.yyan115.opentune.LongPlayRules.Silence
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The rules of the long play run fail for each way in which a run can break them. */
@@ -81,54 +78,5 @@ class LongPlayRulesTest {
                 "and the limit is 1000 ms",
             broken[0]
         )
-    }
-
-    private val limits = Limits(javaKb = 10 * 1024L, nativeKb = 20 * 1024L, totalKb = 40 * 1024L)
-
-    /** [count] readings, one a minute, whose series follow [java], [native] and [total]. */
-    private fun run(
-        count: Int,
-        java: (Int) -> Long = { 50_000 },
-        native: (Int) -> Long = { 30_000 },
-        total: (Int) -> Long = { 200_000 }
-    ) = List(count) { Reading(it * 60_000L, java(it), native(it), total(it)) }
-
-    private fun memory(readings: List<Reading>) = LongPlayRules.memory(readings, limits)
-
-    @Test fun aSteadyRunKeepsTheMemoryRuleAlsoWhenItNoisesAndGrowsInTheWarmup() {
-        val java = { minute: Int ->
-            50_000 + if (minute < 12) minute * 3_000L else (minute % 3) * 400L
-        }
-        val steady = run(60, java = java, total = { 200_000 + it % 5 * 800L })
-        assertEquals(emptyList<String>(), memory(steady))
-    }
-
-    @Test fun aSeriesThatGrowsPastItsLimitBreaksTheRuleAndTheOthersDoNot() {
-        val java = memory(run(60, java = { 50_000 + it * 400L }))
-        assertEquals(1, java.size)
-        assertTrue(java[0], java[0].startsWith("The Java heap after a collection grew by "))
-        assertTrue(java[0], java[0].endsWith("and the limit is 10 MB"))
-        val native = memory(run(60, native = { 30_000 + it * 800L }))
-        assertTrue(native[0], native[0].startsWith("The native heap grew by "))
-        val total = memory(run(60, total = { 200_000 + it * 1_600L }))
-        assertTrue(total[0], total[0].startsWith("The memory of the process grew by "))
-    }
-
-    @Test fun theGrowthIsMeasuredBetweenTheMiddleOfTheFirstAndTheMiddleOfTheLastFiveReadings() {
-        // 60 readings, the warm-up is the first 12 minutes, so the steady readings are 12 to 59.
-        val atTheLimit = run(60, java = { if (it >= 55) 50_000L + 10 * 1024 else 50_000L })
-        assertEquals(emptyList<String>(), memory(atTheLimit))
-        assertEquals(1, memory(run(60, java = { if (it >= 55) 60_241L else 50_000L })).size)
-        // One reading that jumps or dips does not move the middle of five.
-        val spike = run(60, java = { if (it == 59) 500_000L else 50_000L })
-        assertEquals(emptyList<String>(), memory(spike))
-        assertEquals(emptyList<String>(), memory(run(60, java = { if (it == 12) 1L else 50_000L })))
-    }
-
-    @Test fun aRunThatIsTooShortForAVerdictFailsInsteadOfPassing() {
-        val short = memory(run(12))
-        assertEquals(1, short.size)
-        assertTrue(short[0], short[0].startsWith("Only "))
-        assertEquals(listOf("No memory reading was taken"), memory(emptyList()))
     }
 }

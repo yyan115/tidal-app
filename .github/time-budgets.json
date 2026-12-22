@@ -79,5 +79,15 @@
    "Pictures drawn three times, * screen": 13,
    "Time budgets of the night": 2
   }
+ },
+ "long_play": {
+  "java_kb_per_minute": { "29": 18, "36": 20 },
+  "native_kb_per_minute": { "29": 47, "36": 12 },
+  "process_kb_per_minute": { "29": 84, "36": 54 },
+  "threads_per_minute": { "29": 0.1, "36": 0.1 },
+  "processor_seconds_per_minute": { "29": 2.9, "36": 1.5 },
+  "kb_per_song": { "29": 1900, "36": 1900 },
+  "cache_percent_of_data": { "29": 100, "36": 100 },
+  "files_kb": { "29": 950, "36": 940 }
  }
 }
