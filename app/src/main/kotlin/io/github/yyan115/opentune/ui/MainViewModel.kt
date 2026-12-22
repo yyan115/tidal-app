@@ -57,6 +57,7 @@ import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
@@ -187,6 +188,10 @@ private suspend fun <T> OpenTuneApp.copyOf(account: String, name: String, read: 
 private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
     edit().putString("recent", org.json.JSONArray(next).toString().wellFormed()).apply()
 
+/** Keeps a list of the account on the device, for the next start and for offline mode. */
+private suspend fun LibraryStore.keep(account: String, name: String, list: List<Release>) =
+    withContext(Dispatchers.IO) { cache(account, name, JsonCodec.encodeReleases(list)) }
+
 @OptIn(FlowPreview::class)
 @UnstableApi
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -289,6 +294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun connect() {
         app.tidal.onLibraryWritten = ::rememberOwnChange
+        app.tidal.onChangeUnconfirmed = ::lookAgain
         app.account.add(accountHolder)
         controllerFuture.addListener({
             try {
@@ -424,8 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.downloads.list.changes,
                 ui.map { it.playback.track?.id }.distinctUntilChanged()
             ) { revision, playing ->
-                revision to
-                    playing
+                revision to playing
             }.conflate().collect { (revision, playing) ->
                 val (queue, queued) = withContext(Dispatchers.IO) {
                     val list = app.downloads.list
@@ -613,6 +618,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var libraryProbes: Map<LibraryList, ListProbe>? = null
     private var foregroundJob: Job? = null
 
+    // Whether a change was sent whose answer was lost, until the library was loaded after it.
+    private var unconfirmed = false
+
     // When the last load of the library failed. The app looks for changes again only after a wait,
     // so that a service that answers with an error is not asked every minute.
     private var syncFailedAt: Long? = null
@@ -621,6 +629,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val accountHolder = AccountHolder {
         cloudFavorites = emptyList()
         libraryProbes = null
+        unconfirmed = false
         syncFailedAt = null
         query.value = ""
         // The player takes the songs of TIDAL out of its queue and saves the rest. A player that
@@ -644,6 +653,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             libraryProbes = libraryProbes?.plus(now)
+        }
+    }
+
+    /**
+     * TIDAL may hold a change whose answer was lost, and the listener sees a failure. The library
+     * loads again as soon as TIDAL answers, and a playlist that is open with it, so that the screen
+     * shows what is there before the listener makes the change a second time.
+     */
+    private fun lookAgain() {
+        work.launch {
+            libraryProbes = null
+            unconfirmed = true
+            checkLibrary()
         }
     }
 
@@ -723,23 +745,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshLocal()
                 ui.update { it.knows(LibraryList.Favorites) }
                 val albums = app.tidal.allFavoriteAlbums()
-                withContext(Dispatchers.IO) {
-                    app.library.cache(account, "albums", JsonCodec.encodeReleases(albums))
-                }
+                app.library.keep(account, "albums", albums)
                 ui.update { it.copy(albums = albums).knows(LibraryList.Albums) }
                 val playlists = app.tidal.allPlaylists()
-                withContext(Dispatchers.IO) {
-                    app.library.cache(account, "playlists", JsonCodec.encodeReleases(playlists))
-                }
+                app.library.keep(account, "playlists", playlists)
                 ui.update { it.copy(playlists = playlists).knows(LibraryList.Playlists) }
-                loadFolder().join()
+                if (unconfirmed) refreshFolders() else loadFolder().join()
                 val artists = app.tidal.followedArtists()
-                withContext(Dispatchers.IO) {
-                    app.library.cache(account, "artists", JsonCodec.encodeReleases(artists))
-                }
+                app.library.keep(account, "artists", artists)
                 ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
                 before?.let { libraryProbes = it }
                 syncFailedAt = null
+                ui.value.detail?.takeIf { unconfirmed && canEdit(it) }?.let { open ->
+                    openDetail(playlists.firstOrNull { it.id == open.id } ?: open)
+                }
+                unconfirmed = false
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 syncFailedAt = SystemClock.elapsedRealtime()
@@ -1912,9 +1932,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         try {
             val list = app.tidal.playlistFolder(id)
-            withContext(Dispatchers.IO) {
-                app.library.cache(account, "folder:$id", JsonCodec.encodeReleases(list))
-            }
+            app.library.keep(account, "folder:$id", list)
             ui.update { it.withFolder(id, list) }
         } catch (error: Exception) {
             logged(error, Fault.LIBRARY_LOAD_FAILED, "playlist folder")
@@ -1967,10 +1985,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }) { follow ->
             app.tidal.setArtistFollowed(artist.id, follow)
             ui.update { it.copy(artists = it.artists.withSaved(artist, follow, Release::id)) }
-            val next = ui.value.artists
-            withContext(Dispatchers.IO) {
-                app.library.cache(app.tidal.accountId, "artists", JsonCodec.encodeReleases(next))
-            }
+            app.library.keep(app.tidal.accountId, "artists", ui.value.artists)
         }
     }
 
@@ -2188,11 +2203,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notify(app.getString(R.string.notify_tidal_playlist_created))
     }
 
-    fun addToCloudPlaylist(playlist: Release, track: Track) = accountAction {
-        app.tidal.addToPlaylist(playlist.id, track.id)
-        notify(app.getString(R.string.notify_added_to, playlist.title))
-    }
-
     fun renamePlaylist(release: Release, title: String) = work.launch {
         if (!canEdit(release) || title.isBlank()) return@launch
         try {
@@ -2348,6 +2358,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         app.tidal.onLibraryWritten = null
+        app.tidal.onChangeUnconfirmed = null
         app.account.remove(accountHolder)
         if (networkCallbackRegistered) {
             runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
