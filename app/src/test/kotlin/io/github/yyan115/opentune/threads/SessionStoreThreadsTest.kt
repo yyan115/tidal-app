@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.PkceLogin
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.data.SecureSessionStore
+import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +17,8 @@ import org.robolectric.annotation.Config
 /**
  * The store of the account session and of the other secrets is used by the client of the service
  * on its threads, by the screen of the sign-in and by the settings. Whatever was written last is
- * read, and what was cleared is gone. The key of the keystore is a fixed key of a test.
+ * read, and what was cleared is gone. The key is made at its first use, as the key of the keystore
+ * is, so two values that are stored first at the same moment need the same key.
  */
 @RunWith(LincheckRobolectricRunner::class)
 @Config(application = Application::class)
@@ -58,6 +61,26 @@ class SessionStoreThreadsTest {
         Call("clearPkce()", { it.clearPkce() }) { it.clearPkce() }
     )
 
+    /** A keystore like the one of Android, where a new key takes the place of the old one. */
+    private class Keystore {
+        @Volatile private var key: SecretKey? = null
+
+        fun key(): SecretKey {
+            key?.let { return it }
+            Thread.yield()
+            return SecretKeySpec(Random.nextBytes(KEY_BYTES), "AES").also { key = it }
+        }
+    }
+
+    private fun call(name: String) = calls.single { it.name == name }
+
+    /** The first two values of a new store, which need the key at the same moment. */
+    private val firstValues = ThreadHistories.Scenario(
+        emptyList(),
+        listOf(listOf(call("setToken(1)")), listOf(call("savePkce(1)"))),
+        listOf(call("token()"), call("pendingPkce()"))
+    )
+
     @Before fun enabled() = AndroidThreadChecks.assumeEnabled()
 
     private fun create(): SecureSessionStore {
@@ -67,12 +90,12 @@ class SessionStoreThreadsTest {
             "private_session",
             Context.MODE_PRIVATE
         ).edit().clear().commit()
-        return SecureSessionStore(context) { SecretKeySpec(ByteArray(KEY_BYTES), "AES") }
+        return SecureSessionStore(context, Keystore()::key)
     }
 
     @Test fun stress() {
         val scenarios = ThreadHistories.scenarios(calls, ThreadHistories.count(SCENARIOS))
-        ThreadHistories.check(scenarios, INVOCATIONS, ::create, { Sequential() })
+        ThreadHistories.check(scenarios + firstValues, INVOCATIONS, ::create, { Sequential() })
     }
 
     private companion object {
