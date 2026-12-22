@@ -153,6 +153,17 @@ class DeviceChecksRulesTest {
         assertNull(KnownFindings.problem("ATest#aTest", emptyList()))
     }
 
+    @Test fun aLeakIsNamedByThePlaceThatOpenedIt() {
+        val found = Finding(
+            "LeakedClosableViolation",
+            listOf("dalvik.system.CloseGuard.warnIfOpen(CloseGuard.java:1)"),
+            listOf("a.Source.open(Source.kt:3)", "io.github.yyan115.opentune.Run.go(Run.kt:9)")
+        )
+        assertEquals("io.github.yyan115.opentune.Run.go", found.appFrame)
+        val message = KnownFindings.problem("T#t", listOf(found))!!.message!!
+        assertTrue(message.contains("a.Source.open") && !message.contains("CloseGuard"))
+    }
+
     @Test fun aKnownFaultAndACauseOfAndroidAreLeftOutOfTheFailure() {
         KnownFaults.all.forEach { fault ->
             fault.kinds.forEach { kind ->

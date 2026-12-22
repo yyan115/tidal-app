@@ -48,8 +48,8 @@ object StrictChecks {
         return generateSequence { found.poll() }.map { violation ->
             KnownFindings.Finding(
                 violation.javaClass.simpleName,
-                (violation.stackTrace.toList() + violation.cause?.stackTrace.orEmpty())
-                    .map(StackTraceElement::toString)
+                violation.stackTrace.map(StackTraceElement::toString),
+                violation.cause?.stackTrace?.map(StackTraceElement::toString)
             )
         }.toList()
     }

@@ -16,9 +16,12 @@ object KnownFindings {
 
     /**
      * A violation of StrictMode: its kind, such as DiskReadViolation, and its frames. A leaked
-     * object has the frames of the finalizer, then the frames of the place that opened it.
+     * object is reported by the thread that finds it, so its frames are the ones of the place that
+     * opened it ([opened]) and not the ones of [stack].
      */
-    class Finding(val kind: String, val frames: List<String>) {
+    class Finding(val kind: String, stack: List<String>, opened: List<String>? = null) {
+        val frames = opened ?: stack
+
         /** The class and method of the first frame in the app or in its tests, or null. */
         val appFrame: String? = frames.firstOrNull { frame ->
             frame.startsWith(APP) && checks.none { "$APP$it" in frame }
