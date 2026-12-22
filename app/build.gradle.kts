@@ -373,4 +373,20 @@ dependencies {
     androidTestImplementation(libs.kotest.property)
     debugImplementation(libs.compose.test.manifest)
     debugImplementation(libs.compose.tooling)
+    constraints {
+        implementation(libs.guava.android) {
+            because("Media3 asks for 33.3.1, which has the weakness CVE-2026-102554")
+        }
+        // The accessibility checks of the tests bring both.
+        for (configuration in listOf("testImplementation", "androidTestImplementation")) {
+            add(configuration, libs.jsoup) {
+                because(
+                    "1.15.1 has the weaknesses CVE-2022-36033, CVE-2026-71497 and CVE-2026-75140"
+                )
+            }
+            add(configuration, libs.protobuf.javalite) {
+                because("3.19.1 has the weaknesses CVE-2022-3171, CVE-2022-3510 and CVE-2024-7254")
+            }
+        }
+    }
 }
