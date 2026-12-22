@@ -272,6 +272,36 @@
   "file": "config/detekt/tests.yml",
   "pattern": "\\n  ThrowsCount:\\n(?:    .*\\n)*?    max: (\\d+)",
   "direction": "down"
+ },
+ {
+  "name": "Limits without a test that need a version of Android",
+  "file": "scripts/limits.tsv",
+  "pattern": "^# rows\\tversion\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Limits without a test that are a timeout of a network call",
+  "file": "scripts/limits.tsv",
+  "pattern": "^# rows\\ttimeout\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Limits without a test in a service or a worker",
+  "file": "scripts/limits.tsv",
+  "pattern": "^# rows\\tservice\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Limits without a test in a composable",
+  "file": "scripts/limits.tsv",
+  "pattern": "^# rows\\tscreen\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Limits without a test in a ViewModel",
+  "file": "scripts/limits.tsv",
+  "pattern": "^# rows\\tviewmodel\\t(\\d+)$",
+  "direction": "down"
  }
  ]
 }

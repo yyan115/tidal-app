@@ -5,15 +5,22 @@
 # reason	animation	A time of an animation or of a loop that runs while a screen shows. No decision depends on the value.
 # reason	code	A name for a case, such as an HTTP status, a request code, an identifier or a marker of a file format. It is no bound.
 # reason	version	A version of Android that a feature needs, or a version of the data of the app. The Android classes of the unit tests are of one version.
-# reason	timeout	A timeout of a network call. A test would have to wait for it, and the value is set where the client is built.
+# reason	timeout	A timeout of a network call. No test holds the value yet. A test server can answer late, and a test can read the value from the client that is built.
 # reason	config	A setting of a library or of the player that no code of the app reads back.
-# reason	service	Inside a service, a worker or a class that is reached only through them and needs the Android host. A unit test has no way in.
-# reason	screen	Inside a composable. The device tests check the screens, and a unit test cannot call a composable.
-# reason	viewmodel	Inside a ViewModel, which needs the whole app. No test covers the value, and the report lists it as a gap.
+# reason	service	Inside a service, a worker or a class that is reached only through them. No test holds the value yet. Robolectric has the Android classes that they need.
+# reason	screen	Inside a composable. The device tests and the picture tests draw the screens, and no test holds the value yet. The picture tests call composables on the build machine.
+# reason	viewmodel	Inside a ViewModel, which needs the app around it. No test holds the value yet.
 # reason	storage	A step of the upgrade of the database. The device tests run the upgrade on databases of earlier releases.
 # reason	internal	Not reachable from outside the function, or no input tells the value from another one, such as a buffer size or a prefix of a hash.
 # reason	unreachable	The input cannot hold more than the limit, because a pattern or a type holds it first.
 # reason	tuning	A constant of the look of an analysis or an animation. It is a continuous value without an edge to cross.
+# The reasons version, timeout, service, screen and viewmodel say where a limit sits, and not that it needs no test. The number of their rows is a limit
+# of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
+# rows	version	17
+# rows	timeout	7
+# rows	service	65
+# rows	screen	103
+# rows	viewmodel	16
 file	form	expression	position	status	evidence
 core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	tested	LimitsRulesTest#aChosenTrackIsAPlaceInTheListAndTheFirstOneThatMayPlay
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioHeaders.kt	compare	if (head.size < 26	1	tested	LimitsFormatTest#aFlacHeaderNeedsItsFirstTwentySixBytes
