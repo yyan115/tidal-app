@@ -15,6 +15,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.CutFileRecord
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.data.DownloadRetry
 import io.github.yyan115.opentune.data.DownloadWorker
 import io.github.yyan115.opentune.data.PartialDownload
@@ -43,6 +44,9 @@ import org.json.JSONObject
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+
+/** The address of a download that an earlier version kept as segments begins with this. */
+private const val SEGMENTS = "opentune-offline:"
 
 /** The files in which the app notes the files of downloads that are not saved. */
 private val notes = listOf("unsaved-download-files.txt", "cut-download-files.txt")
@@ -266,6 +270,25 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         atEach = {}
     }
 
+    /**
+     * Makes the song a download of an earlier version, which is the segments of the song and no
+     * file of its own.
+     */
+    fun makeOld() {
+        queue()
+        run { if (places[it] == "before the new row") stopByAndroid() }
+        app.downloads.list.remove(song.id)
+        PartialDownload.forgetProgress(app, song.id)
+        app.library.save(song.copy(localUri = "$SEGMENTS//${song.id}", quality = "AAC"))
+    }
+
+    val old get() = app.library.get(song.id)?.localUri?.startsWith(SEGMENTS) == true
+
+    /** Moves the download of an earlier version into a file. */
+    fun move(at: (Int) -> Unit = {}) = pass(at) {
+        DownloadMigration(app).move(app.library.get(song.id)!!)
+    }
+
     /** Android stops the job, as it does when the network of its rule goes away. */
     fun stopByAndroid() {
         ReflectionHelpers.callInstanceMethod<Unit>(
@@ -345,7 +368,8 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
 
     fun wrongFiles(): List<String> = buildList {
         val files = storage.files()
-        val songs = app.library.localTracks().map { it.localUri }
+        val songs = app.library.localTracks().map { it.localUri.orEmpty() }
+            .filterNot { it.startsWith(SEGMENTS) }
         files.filter { it.uri !in songs }.forEach { add("the file ${it.name} has no song") }
         songs.filter { uri -> files.none { it.uri == uri } }.forEach { add("a song has no file") }
         files.filter { it.uri in songs && (it.hidden || !it.bytes.contentEquals(whole)) }
@@ -358,7 +382,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         if (CutFileRecord(File(app.filesDir, notes[1])).entries().isNotEmpty()) {
             add("a file is still on record as cut")
         }
-        if (!waits) {
+        if (!waits && !old) {
             if (PartialDownload.kept(app).isNotEmpty()) add("a percentage is kept")
             File(app.filesDir, "downloads").list().orEmpty().forEach {
                 add("${it.take(4)} is kept")
