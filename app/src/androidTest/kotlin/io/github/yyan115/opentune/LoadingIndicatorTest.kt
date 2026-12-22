@@ -78,6 +78,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LoadingIndicatorTest {
+    @get:Rule(order = -3)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -2)
     val tidal = FakeTidal()
 

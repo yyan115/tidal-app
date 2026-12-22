@@ -38,6 +38,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ChoiceSemanticsTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext

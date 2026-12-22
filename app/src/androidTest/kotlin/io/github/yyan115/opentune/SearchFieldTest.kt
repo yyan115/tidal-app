@@ -38,6 +38,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SearchFieldTest {
+    @get:Rule(order = -3)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -2)
     val keyboard = ClosedKeyboard()
 

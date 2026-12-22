@@ -36,6 +36,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class WideScreenTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val size = mutableStateOf(DpSize(1280.dp, 800.dp))
 
