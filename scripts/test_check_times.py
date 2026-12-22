@@ -216,6 +216,17 @@ class Times(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertNotIn("Fix tests", done.stdout)
 
+    def test_a_run_of_main_without_its_device_jobs_is_measured_by_the_jobs_that_ran(self):
+        # GitHub lists a skipped job of a matrix once, with the name that the workflow writes.
+        done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Build for device tests", "00:00", "03:00"),
+                                job("Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 4", "00:20", "00:20", "skipped"),
+                                job("Android ${{ matrix.api }} device tests", "00:21", "00:21", "skipped")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("The check took 5.0 min without its waits for runners", done.stdout)
+        self.assertNotIn("matrix.api", done.stdout)
+        slow = self.check_jobs([job("Build and lint", "00:00", "09:30"), job("Android ${{ matrix.api }} device tests", "00:21", "00:21", "skipped")])
+        self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", slow.stdout)
+
     def test_a_job_that_has_not_ended_fails(self):
         done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 36 device tests", "05:00", None)])
         self.assertEqual(done.returncode, 1)

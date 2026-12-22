@@ -1,0 +1,36 @@
+name: Decision on the device tests of main
+
+# Answers for one commit of main whether the checks leave out its device tests, with the proof in the summary of the run. The checks ask the same script on every
+# push to main. This run changes nothing and starts no test.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: A commit of main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  device-decision:
+    name: Decision on the device tests of main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the checks and the results of their jobs.
+      actions: read
+      # Reads the pull request that was merged as the commit.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for device tests that passed on the same code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: python3 scripts/device_tests_of_main.py "$COMMIT"

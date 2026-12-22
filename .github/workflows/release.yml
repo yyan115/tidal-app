@@ -88,6 +88,8 @@ jobs:
       contents: read
       actions: read
       checks: read
+      # The checks ask for it to read the merged pull request on a push to main. A release does not use it.
+      pull-requests: read
     uses: ./.github/workflows/check.yml
 
   build:
