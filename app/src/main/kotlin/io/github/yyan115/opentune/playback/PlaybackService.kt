@@ -39,7 +39,6 @@ import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
 import io.github.yyan115.opentune.core.Normalization
-import io.github.yyan115.opentune.core.QueueSnapshot
 import io.github.yyan115.opentune.core.RepeatPolicy
 import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.ServiceException
@@ -225,15 +224,10 @@ class PlaybackService : MediaLibraryService() {
     // The tracks in a row that could not play and were skipped. A queue in which nothing plays, for
     // example after the account signed out, does not run through.
     private var skipped = 0
-    private val playbackPreferences by lazy { getSharedPreferences("playback", MODE_PRIVATE) }
-    private var saveJob: Job? = null
+    private val queueSaver by lazy {
+        QueueSaver(player, scope) { getSharedPreferences("playback", MODE_PRIVATE) }
+    }
     private var queueHeld = false
-
-    // Each write of the queue has a number, and a write that a later one has overtaken is dropped,
-    // so that an older queue never replaces a newer one.
-    private val writeLock = Any()
-    private var snapshotsTaken = 0L
-    private var snapshotsWritten = 0L
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             val error = player.playerError ?: return
@@ -258,13 +252,9 @@ class PlaybackService : MediaLibraryService() {
         if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
         }
-        // The queue that the player holds now is saved at once. A saved queue that did not reach
-        // the player goes as a whole.
-        if (player.mediaItemCount > 0) {
-            saveQueue(wait = false)
-        } else {
-            playbackPreferences.edit().remove("queue").apply()
-        }
+        // The queue that the player holds now is saved, and an empty one at once. So a saved queue
+        // that did not reach the player goes as a whole.
+        queueSaver.save()
         null
     }
 
@@ -358,11 +348,10 @@ class PlaybackService : MediaLibraryService() {
                 // leaves the saved one for [QueueResumption] to bring back.
                 if (player.mediaItemCount > 0) {
                     queueHeld = true
-                    saveQueueSoon()
+                    queueSaver.saveSoon()
                 } else if (queueHeld) {
                     queueHeld = false
-                    saveJob?.cancel()
-                    saveQueue(wait = false)
+                    queueSaver.save()
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
@@ -449,7 +438,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             while (true) {
                 delay(10_000)
-                if (player.isPlaying) saveQueue(wait = false)
+                if (player.isPlaying) queueSaver.save()
             }
         }
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
@@ -1424,7 +1413,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         session
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (player.mediaItemCount > 0) saveQueue(wait = true)
+        if (player.mediaItemCount > 0) queueSaver.saveNow()
         val current = session?.player
         val stops = current == null || !current.playWhenReady || current.mediaItemCount == 0
         app.debugLog.add(
@@ -1436,7 +1425,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         app.debugLog.add(Category.APP, "playback service stopped")
         app.account.remove(accountHolder)
-        if (player.mediaItemCount > 0) saveQueue(wait = true)
+        if (player.mediaItemCount > 0) queueSaver.saveNow()
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
         runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
@@ -1505,42 +1494,6 @@ class PlaybackService : MediaLibraryService() {
          */
         @Volatile var retries = 0
             private set
-    }
-
-    /**
-     * The queue and the place in it are written here and not by the screen, so that they are kept
-     * when the app is swiped away, and also when the service plays without the app, as in a car. A
-     * change is written a moment after it, so that a burst of changes is one write.
-     */
-    private fun saveQueueSoon() {
-        saveJob?.cancel()
-        saveJob = scope.launch {
-            delay(1_000)
-            saveQueue(wait = false)
-        }
-    }
-
-    private fun saveQueue(wait: Boolean) {
-        val snapshot = player.queueSnapshot()
-        val number = ++snapshotsTaken
-        fun write() {
-            synchronized(writeLock) {
-                if (number <= snapshotsWritten) return
-                snapshotsWritten = number
-                val editor = playbackPreferences.edit().putQueue(snapshot)
-                if (wait) editor.commit() else editor.apply()
-            }
-        }
-        // The texts of the tracks are written as they are, off the main thread, so that a queue of
-        // thousands of tracks does not stall the player. An empty queue is written at once, because
-        // the service may stop a moment after the queue was emptied.
-        if (wait ||
-            snapshot.tracks.isEmpty()
-        ) {
-            write()
-        } else {
-            scope.launch(Dispatchers.Default) { write() }
-        }
     }
 
     /**
