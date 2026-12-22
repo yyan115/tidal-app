@@ -1,0 +1,88 @@
+{
+ "request": "GET v1 tracks/{}/credits",
+ "path": "v1/tracks/112706877/credits?countryCode={country}",
+ "status": 200,
+ "etag": "\"example-etag-12\"",
+ "body": [
+  {
+   "type": "Producer",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    },
+    {
+     "name": "Example name 6",
+     "id": 4309471
+    },
+    {
+     "name": "Example name 8",
+     "id": 5971826
+    }
+   ]
+  },
+  {
+   "type": "Composer",
+   "contributors": [
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    }
+   ]
+  },
+  {
+   "type": "Lyricist",
+   "contributors": [
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    }
+   ]
+  },
+  {
+   "type": "Acoustic Guitar",
+   "contributors": [
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    }
+   ]
+  },
+  {
+   "type": "BassVocalist",
+   "contributors": [
+    {
+     "name": "Example name 21",
+     "id": 5530610
+    }
+   ]
+  },
+  {
+   "type": "Drum Kit",
+   "contributors": [
+    {
+     "name": "Example name 25",
+     "id": 6374919
+    }
+   ]
+  },
+  {
+   "type": "Piano",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Vocalist",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  }
+ ]
+}

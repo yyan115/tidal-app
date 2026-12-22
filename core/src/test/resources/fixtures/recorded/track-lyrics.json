@@ -1,0 +1,14 @@
+{
+ "request": "GET v1 tracks/{}/lyrics",
+ "path": "v1/tracks/156230/lyrics?countryCode={country}&locale=en_US&deviceType=PHONE",
+ "status": 200,
+ "body": {
+  "trackId": 156230,
+  "lyricsProvider": "MUSIXMATCH",
+  "providerCommontrackId": "301733610",
+  "providerLyricsId": "50751030",
+  "lyrics": "Example line 1\nExample line 2\nExample line 3\nExample line 4\n\nExample line 6\nExample line 7\nExample line 8\nExample line 9\n",
+  "subtitles": "[00:11.42]Example line 1\n[00:17.74]Example line 2\n[00:23.90]Example line 3\n[00:30.38]Example line 4\n[00:35.77]Example line 5\n[00:42.42]Example line 6\n[00:47.73]Example line 7\n[00:52.82]Example line 8\n[00:55.91]Example line 9\n[01:02.19]Example line 10",
+  "isRightToLeft": false
+ }
+}

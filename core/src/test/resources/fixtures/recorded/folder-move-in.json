@@ -1,0 +1,5 @@
+{
+ "request": "PUT v2 my-collection/playlists/folders/move",
+ "path": "v2/my-collection/playlists/folders/move?countryCode={country}&folderId={folder}&trns=trn%3Aplaylist%3A{playlist}",
+ "status": 204
+}

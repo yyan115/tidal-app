@@ -1,0 +1,40 @@
+{
+ "request": "POST auth token",
+ "path": "v1/oauth2/token",
+ "form": "client_id={client_id}&client_secret={client_secret}&grant_type=refresh_token&refresh_token={refresh_token}",
+ "status": 200,
+ "body": {
+  "access_token": "example-access-token",
+  "clientName": "example",
+  "expires_in": 14400,
+  "scope": "r_usr w_usr",
+  "token_type": "Bearer",
+  "user": {
+   "acceptedEULA": false,
+   "accountLinkCreated": false,
+   "address": null,
+   "appleUid": null,
+   "birthday": 0,
+   "channelId": 0,
+   "city": null,
+   "countryCode": "ZZ",
+   "created": 0,
+   "email": "example",
+   "emailVerified": false,
+   "firstName": null,
+   "fullName": null,
+   "googleUid": null,
+   "lastName": null,
+   "newUser": false,
+   "nickname": null,
+   "parentId": 0,
+   "phoneNumber": null,
+   "postalcode": null,
+   "updated": 0,
+   "usState": null,
+   "userId": 1000000001,
+   "username": "example"
+  },
+  "user_id": 1000000001
+ }
+}

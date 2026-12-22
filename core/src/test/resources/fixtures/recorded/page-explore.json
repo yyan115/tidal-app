@@ -1,0 +1,189 @@
+{
+ "request": "DYNAMIC pageJson",
+ "path": "v1/pages/explore?countryCode={country}&locale=en_US&deviceType=PHONE",
+ "status": 200,
+ "etag": "\"example-etag-9\"",
+ "body": {
+  "selfLink": null,
+  "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjF9",
+  "title": "Example title 1",
+  "rows": [
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDQiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "FEATURED_PROMOTIONS",
+      "width": 100,
+      "title": "Featured",
+      "description": "",
+      "items": [
+       {
+        "header": "Example text 17",
+        "shortHeader": "Example text 18",
+        "shortSubHeader": "Example text 19",
+        "imageId": "00000000-0000-4000-8000-000000000001",
+        "type": "CATEGORY_PAGES",
+        "artifactId": "pages/UPLOAD_PAGE_ALBUMS/view-all?vibe=uploads",
+        "text": "",
+        "featured": false
+       },
+       {
+        "header": "Example text 20",
+        "shortHeader": "Example text 21",
+        "shortSubHeader": "Example text 22",
+        "imageId": "00000000-0000-4000-8000-000000000002",
+        "type": "EXTURL",
+        "artifactId": "https://example.invalid/1",
+        "text": "",
+        "featured": false
+       }
+      ],
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDUiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "PAGE_LINKS_CLOUD",
+      "width": 100,
+      "title": "Genres",
+      "description": "",
+      "showMore": {
+       "title": "Example title 2",
+       "apiPath": "pages/genre_page"
+      },
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000006",
+       "limit": 40,
+       "offset": 0,
+       "totalNumberOfItems": 18,
+       "items": [
+        {
+         "title": "Example title 3",
+         "icon": "hiphop",
+         "apiPath": "pages/genre_hip_hop",
+         "imageId": "00000000-0000-4000-8000-000000000003"
+        },
+        {
+         "title": "Example title 4",
+         "icon": "pop",
+         "apiPath": "pages/genre_pop",
+         "imageId": "00000000-0000-4000-8000-000000000004"
+        }
+       ]
+      },
+      "lines": 1,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDciLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "PAGE_LINKS_CLOUD",
+      "width": 100,
+      "title": "Moods & Activities",
+      "description": "",
+      "showMore": {
+       "title": "Example title 2",
+       "apiPath": "pages/moods_page"
+      },
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000008",
+       "limit": 15,
+       "offset": 0,
+       "totalNumberOfItems": 22,
+       "items": [
+        {
+         "title": "Example title 5",
+         "icon": null,
+         "apiPath": "pages/genre_holiday",
+         "imageId": null
+        },
+        {
+         "title": "Example title 6",
+         "icon": null,
+         "apiPath": "pages/best_of_2026",
+         "imageId": null
+        }
+       ]
+      },
+      "lines": 1,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMDkiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "PAGE_LINKS_CLOUD",
+      "width": 100,
+      "title": "Decades",
+      "description": "",
+      "showMore": {
+       "title": "Example title 2",
+       "apiPath": "pages/genre_decades"
+      },
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000010",
+       "limit": 15,
+       "offset": 0,
+       "totalNumberOfItems": 7,
+       "items": [
+        {
+         "title": "Example title 7",
+         "icon": "1950s",
+         "apiPath": "pages/m_1950s",
+         "imageId": "00000000-0000-4000-8000-000000000005"
+        },
+        {
+         "title": "Example title 8",
+         "icon": "1960s",
+         "apiPath": "pages/m_1960s",
+         "imageId": "00000000-0000-4000-8000-000000000006"
+        }
+       ]
+      },
+      "lines": 1,
+      "preTitle": null
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDAzIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMTEiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "PAGE_LINKS",
+      "width": 100,
+      "title": "",
+      "description": "",
+      "pagedList": {
+       "limit": 10,
+       "offset": 0,
+       "totalNumberOfItems": 5,
+       "items": [
+        {
+         "title": "Example title 9",
+         "icon": "new",
+         "apiPath": "pages/explore_new_music",
+         "imageId": null
+        },
+        {
+         "title": "Example title 10",
+         "icon": "top",
+         "apiPath": "pages/explore_top_music",
+         "imageId": null
+        }
+       ]
+      },
+      "preTitle": null
+     }
+    ]
+   }
+  ]
+ }
+}
