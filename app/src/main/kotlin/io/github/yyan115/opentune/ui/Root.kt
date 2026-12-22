@@ -173,7 +173,7 @@ fun OpenTuneRoot(
         pageKeys
     )
     val onStack = ScreenStack.onStack(
-        destination.name.lowercase(),
+        destinations.map { it.name.lowercase() },
         settings,
         settingsPageOpen,
         downloadQueue,
