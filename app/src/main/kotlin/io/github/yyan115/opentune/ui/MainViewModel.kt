@@ -2183,15 +2183,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
 
-    /**
-     * Searches TIDAL for tracks, for the sheet that adds songs to a playlist. A failed search finds
-     * nothing.
-     */
-    suspend fun searchTracks(text: String): List<Track> = try {
-        app.tidal.search(text).tracks
+    /** Searches TIDAL for tracks, for the sheet that adds songs to a playlist. */
+    suspend fun searchTracks(text: String): FoundSongs = try {
+        FoundSongs(text, app.tidal.search(text).tracks)
     } catch (error: Exception) {
         logged(error, Fault.SEARCH_FAILED, "songs to add")
-        emptyList()
+        FoundSongs(text, error = userMessage(error))
     }
 
     private val playlistLock = kotlinx.coroutines.sync.Mutex()

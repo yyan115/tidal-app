@@ -413,7 +413,13 @@ class LoadingIndicatorTest {
         holdThePages()
         tidal.hold = "search"
         compose.setContent {
-            OpenTuneTheme("dark") { AddSongsSheet(playlist, AppState(signedIn = true), model) {} }
+            OpenTuneTheme("dark") {
+                AddSongsSheet(
+                    playlist,
+                    AppState(signedIn = true, library = Fixtures.library),
+                    model
+                ) {}
+            }
         }
         // The text is set without the keyboard, which a test that types has to close again.
         compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) {

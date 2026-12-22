@@ -442,6 +442,8 @@ object ScreenCatalog {
                     (1..4).map {
                         Release("f$it", "Folder $it", "", null, type = ReleaseType.FOLDER)
                     },
+                    ListStatus.Known,
+                    {},
                     {},
                     {}
                 )
@@ -760,6 +762,23 @@ object ScreenCatalog {
                 3,
                 folder = folder
             )
+        )
+        val withoutFolders = mapOf("loading" to ListStatus.Loading, "folders not loaded" to failed)
+        for ((state, status) in withoutFolders) {
+            add(
+                ScreenCase("MoveToFolderDialog", state, known = false) {
+                    MoveToFolderDialog(Fixtures.playlist, emptyList(), status, {}, {}, {})
+                }
+            )
+        }
+        add(
+            ScreenCase("AddSongsSheet", "saved tracks not loaded", known = false) { vm ->
+                AddSongsSheet(
+                    Fixtures.playlist,
+                    AppState(signedIn = true, library = without),
+                    vm
+                ) {}
+            }
         )
         add(
             tab(

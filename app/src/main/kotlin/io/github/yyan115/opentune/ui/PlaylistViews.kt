@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -251,6 +252,22 @@ fun AddToPlaylistSheet(
     }
 }
 
+/** What TIDAL found for [text]: its [songs], or [error], which says why no answer came. */
+class FoundSongs(val text: String, val songs: List<Track> = emptyList(), val error: String? = null)
+
+/**
+ * What the sheet knows of the songs to add for [text], with [found] as the answer of TIDAL to it.
+ * Without a text it lists the saved tracks, and in offline mode it searches the device alone.
+ */
+internal fun AppState.statusOfSongsToAdd(text: String, found: FoundSongs?): ListStatus = when {
+    text.isBlank() -> statusOfTracks()
+    !library.read -> ListStatus.Loading
+    !signedIn || settings.offline -> ListStatus.Known
+    found == null -> ListStatus.Loading
+    found.error != null -> ListStatus.Failed(found.error)
+    else -> ListStatus.Known
+}
+
 /**
  * Adds tracks to a playlist without leaving it. The sheet searches TIDAL and the files on the
  * device, and lists the saved tracks while the search is empty. A track that the playlist holds
@@ -263,14 +280,19 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
     var text by remember { mutableStateOf("") }
     val online = state.signedIn && !state.settings.offline
     val inPlaylist = state.detailTracks.map(Track::id).toSet()
-    // The songs that TIDAL found last, with the text that they were found for.
-    val answer by produceState<Pair<String, List<Track>>?>(null, text, online) {
+    var tries by remember { mutableIntStateOf(0) }
+    val answer by produceState<FoundSongs?>(null, text, online, tries) {
+        // A search that failed is asked for again, and the earlier answer is gone until then.
+        if (value?.error != null) value = null
         if (text.isBlank() || !online) return@produceState
         delay(350)
-        value = text to vm.searchTracks(text)
+        value = vm.searchTracks(text)
     }
-    val remote = answer?.takeIf { online && it.first == text }?.second
-    val searching = online && text.isNotBlank() && remote == null
+    val found = answer?.takeIf { online && it.text == text }
+    val status = state.statusOfSongsToAdd(text, found)
+    fun retry() {
+        if (text.isBlank()) vm.sync() else tries++
+    }
     val local = remember(state.local, text) {
         if (text.isBlank()) {
             emptyList()
@@ -282,7 +304,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
         }
     }
     val results = (
-        if (text.isBlank()) state.favorites + state.local else local + remote.orEmpty()
+        if (text.isBlank()) state.favorites + state.local else local + found?.songs.orEmpty()
         ).distinctBy(Track::id).filter { playlist.isDevicePlaylist || !it.isFile }
     AppSheet(onDismissRequest = onClose) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -310,6 +332,10 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
+                // The songs of the device stay below the reason why TIDAL has none.
+                if (results.isNotEmpty() && status is ListStatus.Failed) {
+                    status.message?.let { item { ErrorCard(it, ::retry) } }
+                }
                 items(results, key = { it.id }) { track ->
                     val added = track.id in inPlaylist
                     Row(
@@ -363,10 +389,8 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
                         }
                     }
                 }
-                if (results.isEmpty() && searching) {
-                    loadingItem()
-                } else if (results.isEmpty()) {
-                    item {
+                if (results.isEmpty()) {
+                    insteadOfRows(status, ::retry) {
                         Text(
                             stringResource(
                                 if (text.isBlank()) {

@@ -2,11 +2,15 @@ package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
@@ -14,6 +18,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.ui.AddSongsSheet
+import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
@@ -25,7 +31,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A playlist whose songs did not come says why until they do, whatever the app does meanwhile. */
+/**
+ * A playlist whose songs did not come says why until they do, whatever the app does meanwhile, and
+ * so does the sheet that adds songs to it.
+ */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaylistNotLoadedTest {
@@ -93,6 +102,34 @@ class PlaylistNotLoadedTest {
         compose.onNodeWithText(text(R.string.action_retry)).performClick()
         settled()
         compose.onNodeWithText(text(R.string.detail_no_tracks)).assertIsDisplayed()
+        assertEquals(0, count(R.string.action_retry))
+    }
+
+    // Fixes: Add songs shown as empty while it loads or after a failed search
+    @Test fun aSearchForSongsToAddThatFailedSaysWhyUntilTryingAgainFindsThem() {
+        tidal.found += 21
+        tidal.refuse = "search" to 404
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                AddSongsSheet(
+                    playlist,
+                    AppState(signedIn = true, library = Fixtures.library),
+                    model
+                ) {}
+            }
+        }
+        // The text is set without the keyboard, which a test that types has to close again.
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) {
+            val _ = it(AnnotatedString("night"))
+        }
+        compose.waitUntil(30_000) { count(R.string.action_retry) == 1 }
+        assertEquals(0, count(R.string.search_no_tracks))
+        tidal.refuse = null
+        compose.onNodeWithText(text(R.string.action_retry)).performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(hasText("Song 21", substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(0, count(R.string.action_retry))
     }
 
