@@ -1,0 +1,243 @@
+{
+ "request": "DYNAMIC pageJson",
+ "path": "v1/pages/mix?countryCode={country}&locale=en_US&deviceType=PHONE&mixId=000677013868a58ee74f90daf2dfd6",
+ "status": 200,
+ "etag": "\"example-etag-10\"",
+ "body": {
+  "selfLink": null,
+  "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDIxIiwicFYiOjF9",
+  "title": "Example title 21",
+  "rows": [
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDIxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjIiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "MIX_HEADER",
+      "width": 100,
+      "description": "",
+      "mix": {
+       "id": "000677013868a58ee74f90daf2dfd6",
+       "title": "Example title 21",
+       "subTitle": "Example text 12",
+       "description": null,
+       "graphic": {
+        "type": "SQUARES_GRID",
+        "text": "Example text 15",
+        "images": [
+         {
+          "id": "dummy-placeholder",
+          "vibrantColor": "#808080",
+          "type": "ARTIST"
+         }
+        ]
+       },
+       "images": {
+        "SMALL": {
+         "width": 320,
+         "height": 320,
+         "url": "https://example.invalid/21"
+        },
+        "MEDIUM": {
+         "width": 640,
+         "height": 640,
+         "url": "https://example.invalid/22"
+        },
+        "LARGE": {
+         "width": 1500,
+         "height": 1500,
+         "url": "https://example.invalid/23"
+        }
+       },
+       "sharingImages": null,
+       "mixType": "ARTIST_MIX",
+       "mixNumber": null,
+       "contentBehavior": "UNRESTRICTED",
+       "master": false,
+       "titleColor": "#E1CD80",
+       "subTitleColor": "#E1CD80",
+       "descriptionColor": null,
+       "detailImages": {
+        "SMALL": {
+         "width": 320,
+         "height": 320,
+         "url": "https://example.invalid/24"
+        },
+        "MEDIUM": {
+         "width": 640,
+         "height": 640,
+         "url": "https://example.invalid/25"
+        },
+        "LARGE": {
+         "width": 1500,
+         "height": 1500,
+         "url": "https://example.invalid/26"
+        }
+       },
+       "shortSubtitle": "Example text 3"
+      },
+      "playbackControls": [
+       {
+        "shuffle": false,
+        "playbackMode": "PLAY",
+        "title": "Example title 22",
+        "icon": "play_tracks",
+        "targetModuleId": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDIxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9"
+       },
+       {
+        "shuffle": true,
+        "playbackMode": "SHUFFLE",
+        "title": "Example title 23",
+        "icon": "shuffle_tracks",
+        "targetModuleId": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDIxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9"
+       }
+      ],
+      "title": "",
+      "preTitle": ""
+     }
+    ]
+   },
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDIxIiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjMiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "TRACK_LIST",
+      "width": 100,
+      "title": "",
+      "description": "",
+      "listFormat": "COVERS",
+      "scroll": "VERTICAL",
+      "showMore": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000024?mixId=000677013868a58ee74f90daf2dfd6",
+       "limit": 100,
+       "offset": 0,
+       "totalNumberOfItems": 100,
+       "items": [
+        {
+         "id": 112706877,
+         "title": "Example title 24",
+         "duration": 187,
+         "version": null,
+         "url": "https://example.invalid/27",
+         "artists": [
+          {
+           "id": 10249,
+           "name": "Example name 4",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000009",
+           "handle": null,
+           "userId": null
+          }
+         ],
+         "album": {
+          "id": 112706876,
+          "title": "Example title 25",
+          "cover": "00000000-0000-4000-8000-000000000010",
+          "vibrantColor": "#808080",
+          "videoCover": null,
+          "url": "https://example.invalid/28",
+          "releaseDate": "2002-02-26",
+          "ai": false
+         },
+         "explicit": false,
+         "volumeNumber": 1,
+         "trackNumber": 1,
+         "popularity": 86,
+         "doublePopularity": 0.8612754405965463,
+         "allowStreaming": true,
+         "streamReady": true,
+         "streamStartDate": "2019-07-12T00:00:00.000+0000",
+         "adSupportedStreamReady": true,
+         "djReady": true,
+         "stemReady": false,
+         "editable": false,
+         "replayGain": -10.05,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "mixes": {
+          "TRACK_MIX": "00188faa4c02e6e6bb68458c5be9e6"
+         },
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS",
+           "HIRES_LOSSLESS"
+          ]
+         },
+         "upload": false,
+         "payToStream": false,
+         "accessType": "PUBLIC",
+         "spotlighted": false,
+         "ai": false
+        },
+        {
+         "id": 122876,
+         "title": "Example title 26",
+         "duration": 215,
+         "version": null,
+         "url": "https://example.invalid/29",
+         "artists": [
+          {
+           "id": 9040,
+           "name": "Example name 5",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000011",
+           "handle": null,
+           "userId": null
+          }
+         ],
+         "album": {
+          "id": 122873,
+          "title": "Example title 27",
+          "cover": "00000000-0000-4000-8000-000000000012",
+          "vibrantColor": "#808080",
+          "videoCover": null,
+          "url": "https://example.invalid/30",
+          "releaseDate": "2006-03-07",
+          "ai": false
+         },
+         "explicit": false,
+         "volumeNumber": 1,
+         "trackNumber": 3,
+         "popularity": 76,
+         "doublePopularity": 0.7630241442095653,
+         "allowStreaming": true,
+         "streamReady": true,
+         "streamStartDate": "2006-02-27T00:00:00.000+0000",
+         "adSupportedStreamReady": true,
+         "djReady": true,
+         "stemReady": false,
+         "editable": false,
+         "replayGain": -7.52,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "mixes": {
+          "TRACK_MIX": "0011aecc440583e1d72b6918b0bb48"
+         },
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS"
+          ]
+         },
+         "upload": false,
+         "payToStream": false,
+         "accessType": "PUBLIC",
+         "spotlighted": false,
+         "ai": false
+        }
+       ]
+      },
+      "supportsPaging": false,
+      "showTableHeaders": true,
+      "layout": "LIST",
+      "quickPlay": false,
+      "preTitle": null
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "request": "GET v1 users/{}/favorites/artists",
+ "path": "v1/users/{user}/favorites/artists?countryCode={country}&limit=1",
+ "status": 200,
+ "etag": "\"1577923200000\"",
+ "body": {
+  "limit": 1,
+  "offset": 0,
+  "totalNumberOfItems": 23,
+  "items": [
+   {
+    "created": "2020-01-01T00:00:00.000+0000",
+    "item": {
+     "id": 900000001,
+     "name": "Example name 0",
+     "artistTypes": [
+      "ARTIST"
+     ],
+     "url": "https://example.invalid/0",
+     "picture": "00000000-0000-4000-8000-000000000000",
+     "selectedAlbumCoverFallback": "00000000-0000-4000-8000-000000000000",
+     "popularity": 50,
+     "artistRoles": [
+      {
+       "categoryId": -1,
+       "category": "Artist"
+      }
+     ],
+     "mixes": {
+      "ARTIST_MIX": "fff000000000000000000000000001"
+     },
+     "handle": null,
+     "userId": null,
+     "spotlighted": false
+    }
+   }
+  ]
+ }
+}

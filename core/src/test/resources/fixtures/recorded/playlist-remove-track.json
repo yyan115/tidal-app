@@ -1,0 +1,6 @@
+{
+ "request": "DELETE v1 playlists/{}/items/{}",
+ "path": "v1/playlists/{playlist}/items/1?countryCode={country}",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

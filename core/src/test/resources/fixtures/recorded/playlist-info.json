@@ -1,0 +1,36 @@
+{
+ "request": "GET v1 playlists/{}",
+ "path": "v1/playlists/80027568-f5ed-4a6c-b32f-f64d8933e4c2?countryCode={country}",
+ "status": 200,
+ "etag": "\"1578009600000\"",
+ "body": {
+  "uuid": "80027568-f5ed-4a6c-b32f-f64d8933e4c2",
+  "title": "Example title 35",
+  "numberOfTracks": 25,
+  "numberOfVideos": 0,
+  "creator": {
+   "id": 0
+  },
+  "description": "Example text 16",
+  "duration": 5522,
+  "lastUpdated": "2020-01-03T00:00:00.000+0000",
+  "created": "2020-01-01T00:00:00.000+0000",
+  "type": "EDITORIAL",
+  "publicPlaylist": true,
+  "url": "https://example.invalid/43",
+  "image": "00000000-0000-4000-8000-000000000017",
+  "popularity": 0,
+  "squareImage": "00000000-0000-4000-8000-000000000018",
+  "customImageUrl": null,
+  "promotedArtists": [
+   {
+    "id": 10249,
+    "name": "Example name 4",
+    "handle": null,
+    "type": "MAIN",
+    "picture": null
+   }
+  ],
+  "lastItemAddedAt": "2020-01-02T00:00:00.000+0000"
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "request": "GET v1 albums/{}",
+ "path": "v1/albums/112706876?countryCode={country}",
+ "status": 200,
+ "body": {
+  "id": 112706876,
+  "title": "Example title 25",
+  "duration": 2715,
+  "streamReady": true,
+  "payToStream": false,
+  "adSupportedStreamReady": false,
+  "djReady": true,
+  "stemReady": false,
+  "streamStartDate": "2019-07-12T00:00:00.000+0000",
+  "allowStreaming": true,
+  "premiumStreamingOnly": false,
+  "numberOfTracks": 14,
+  "numberOfVideos": 0,
+  "numberOfVolumes": 1,
+  "releaseDate": "2002-02-26",
+  "copyright": "Example copyright 1",
+  "type": "ALBUM",
+  "version": null,
+  "url": "https://example.invalid/35",
+  "cover": "00000000-0000-4000-8000-000000000010",
+  "vibrantColor": "#808080",
+  "videoCover": null,
+  "explicit": false,
+  "upc": "EX0000000001",
+  "popularity": 87,
+  "audioQuality": "HI_RES_LOSSLESS",
+  "audioModes": [
+   "STEREO"
+  ],
+  "mediaMetadata": {
+   "tags": [
+    "HIRES_LOSSLESS",
+    "LOSSLESS"
+   ]
+  },
+  "upload": false,
+  "ai": false,
+  "artist": {
+   "id": 10249,
+   "name": "Example name 4",
+   "handle": null,
+   "type": "MAIN",
+   "picture": "00000000-0000-4000-8000-000000000009"
+  },
+  "artists": [
+   {
+    "id": 10249,
+    "name": "Example name 4",
+    "handle": null,
+    "type": "MAIN",
+    "picture": "00000000-0000-4000-8000-000000000009"
+   }
+  ]
+ }
+}

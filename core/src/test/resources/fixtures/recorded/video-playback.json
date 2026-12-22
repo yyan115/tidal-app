@@ -1,0 +1,14 @@
+{
+ "request": "GET v1 videos/{}/playbackinfopostpaywall",
+ "path": "v1/videos/544107832/playbackinfopostpaywall?countryCode={country}&videoquality=HIGH&playbackmode=STREAM&assetpresentation=FULL",
+ "status": 200,
+ "body": {
+  "videoId": 544107832,
+  "streamType": "ON_DEMAND",
+  "assetPresentation": "FULL",
+  "videoQuality": "HIGH",
+  "manifestMimeType": "application/vnd.tidal.emu",
+  "manifestHash": "EX0000000014",
+  "manifest": "eyJtaW1lVHlwZSI6ImFwcGxpY2F0aW9uL3ZuZC5hcHBsZS5tcGVndXJsIiwidXJscyI6WyJodHRwczovL2V4YW1wbGUuaW52YWxpZC9hdWRpby8xIl19"
+ }
+}

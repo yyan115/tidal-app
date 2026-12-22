@@ -1,0 +1,7 @@
+{
+ "request": "POST v1 playlists/{}",
+ "path": "v1/playlists/{playlist}?countryCode={country}",
+ "form": "title=opentune-recording-301401-renamed",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}
