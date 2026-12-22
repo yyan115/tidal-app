@@ -110,6 +110,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Wrong message when the connection broke during sign-in or renewal of the session
 - Message about an unreadable account when the connection broke at the end of sign-in
 - Login page of a network saved as a song
+- Endless wait for a very slow answer of TIDAL
 
 ## [0.8.5] - 2026-12-20
 

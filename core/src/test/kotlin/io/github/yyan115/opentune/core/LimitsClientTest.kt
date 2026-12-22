@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune.core
 
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -71,6 +73,38 @@ class LimitsClientTest {
                 )
             }
         }
+    }
+
+    /** The time that each call through the client of [watched] may take in all, in milliseconds. */
+    private val callLimits = CopyOnWriteArrayList<Long>()
+
+    private fun watched() = OkHttpClient.Builder().addInterceptor { chain ->
+        callLimits += TimeUnit.NANOSECONDS.toMillis(chain.call().timeout().timeoutNanos())
+        chain.proceed(chain.request())
+    }.build()
+
+    // Fixes: Endless wait for a very slow answer of TIDAL
+    @Test fun aCallToTidalMayTakeAMinuteInAll() {
+        val token = """{"access_token":"fresh","refresh_token":"renewed","expires_in":3600}"""
+        val tidal = TidalClient(
+            { ClientIdentity("test-client", "test-secret") },
+            Memory(Session("old", "refresh", System.currentTimeMillis() - 1_000, "1", "IN")),
+            watched(),
+            apiBase = server.url("/v1/").toString(),
+            authBase = server.url("/oauth/").toString()
+        )
+        for (body in listOf(token, "{}", token, """{"userId":456,"countryCode":"IN"}""")) {
+            server.enqueue(MockResponse().setBody(body))
+        }
+        runBlocking {
+            // The session ran out, so a renewal comes before the request.
+            tidal.pageJson("page")
+            val login = tidal.beginPkce()
+            val answer = "${TidalClient.PKCE_REDIRECT}?code=one-time-code&state=${login.state}"
+            // The exchange of the code and the account request.
+            tidal.completePkce(login, answer)
+        }
+        assertEquals(List(4) { 60_000L }, callLimits)
     }
 
     @Test fun aLoginLastsFifteenMinutesAndAnEndedLoginIsRefused() {
