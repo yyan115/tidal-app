@@ -44,6 +44,9 @@ class OpenTuneApp : Application() {
     @androidx.annotation.VisibleForTesting
     @Volatile var mixerPort: io.github.yyan115.opentune.playback.MixerPort? = null
 
+    /** The USB DACs that Android reported, for the moments in which it gives no answer. */
+    val reportedDacs = io.github.yyan115.opentune.playback.ReportedDacs()
+
     /** Whether a music video plays now. The player of the songs is paused then. */
     @Volatile var videoPlays = false
     val library by lazy { LibraryStore(this) }

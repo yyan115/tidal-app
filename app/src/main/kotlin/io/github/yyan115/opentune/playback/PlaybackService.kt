@@ -157,7 +157,7 @@ class PlaybackService : MediaLibraryService() {
     }
     private fun controlOf(port: MixerPort) = BitPerfectControl(port, {
         app.debugLog.add(Category.AUDIO, it, streamSong())
-    }, ::bitPerfectOn)
+    }, app.reportedDacs, ::bitPerfectOn)
     private val mediaAttributes: android.media.AudioAttributes by lazy {
         android.media.AudioAttributes.Builder().setUsage(
             android.media.AudioAttributes.USAGE_MEDIA
@@ -984,8 +984,8 @@ class PlaybackService : MediaLibraryService() {
             return null
         }
         val format = lastOutput?.bitPerfect ?: return null
-        val dac = connectedDac() ?: return null
-        return BitPerfectFailure(Dac(dac.id, dac.productName.toString()), format.label())
+        val dac = bitPerfect?.connected() ?: return null
+        return BitPerfectFailure(dac, format.label())
     }
 
     /**
@@ -1027,11 +1027,6 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** A USB DAC that is connected, or null. Bit-perfect output only concerns such a device. */
-    private fun connectedDac(): AudioDeviceInfo? =
-        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .firstOrNull { PlaybackPath.kind(it.type) == OutputDevice.USB }
-
     private fun applyBitPerfectChange() {
         val on = bitPerfectOn()
         if (on == bitPerfectWas) return
@@ -1039,11 +1034,11 @@ class PlaybackService : MediaLibraryService() {
         if (!on) bitPerfect?.release()
         // The setting changes only what goes to a USB DAC. Without one the output stays open, so
         // the music does not stop.
-        val dac = connectedDac()
+        val dac = bitPerfect?.connected()
         app.debugLog.add(
             Category.AUDIO,
             "bit-perfect setting ${if (on) "on" else "off"}: " + if (dac != null) {
-                "output reopens for ${dac.productName}"
+                "output reopens for ${dac.name}"
             } else {
                 "no USB DAC, output kept"
             }
@@ -1052,6 +1047,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun devicesChanged(devices: Array<out AudioDeviceInfo>, change: String) {
+        devices.filter { it.isSink && PlaybackPath.kind(it.type) == OutputDevice.USB }.map {
+            Dac(it.id, it.productName.toString())
+        }.forEach {
+            if (change == "connected") app.reportedDacs.came(it) else app.reportedDacs.went(it)
+        }
         devices.filter { it.isSink }.forEach { device ->
             val name = DebugReport.device(device.type, device.productName) ?: return@forEach
             val formats = if (change == "connected" &&

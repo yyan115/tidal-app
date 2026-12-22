@@ -61,7 +61,8 @@ class VideoPlayback(
 
     private fun controlOf(port: MixerPort) = BitPerfectControl(
         port,
-        { app.debugLog.add(Category.AUDIO, it, video) }
+        { app.debugLog.add(Category.AUDIO, it, video) },
+        app.reportedDacs
     ) { app.settings.state.value.bitPerfect }
 
     private val events = object : BitPerfectOutputProvider.Events {
