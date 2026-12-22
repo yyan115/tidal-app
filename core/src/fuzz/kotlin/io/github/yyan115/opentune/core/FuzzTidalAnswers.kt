@@ -79,6 +79,7 @@ class FuzzTidalAnswers {
      */
     private fun budget() = Reader.MAX_ALLOCATION + requests * ALLOCATION_OF_A_REQUEST
 
+    // Fixes the kind (generated): Saved songs not loading when a date in an answer of TIDAL is out of range
     @FuzzTest fun requests(data: ByteArray?) = Reader.reading(
         data,
         *Reader.cleanFailures,

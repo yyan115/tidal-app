@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The unit tests that a pull request adds or changes for a fix, marked `// Fixes: <line of the changelog>`, run on the code of main, where the
-# fault is still there, so each of them must fail there. A test that passes on the code of main does not prove its fix. The tests on a device
-# of a fix are proved the same way by hand, and the pull request says so.
+# fault is still there, so each of them must fail there. A test that passes on the code of main does not prove its fix. The tests of the kind of a
+# fault, marked `// Fixes the kind (<form>): <line of the changelog>`, run the same way, because the fault is one of its kind. A new line under Fixed has
+# at least one such unit test (scripts/check_fixes.py). The tests on a device of a fix are proved by hand, and the pull request says so.
 #
 # Only a fix that the pull request adds is proved. Its line of the changelog is in Unreleased at the head and not in Unreleased at the base. A
 # marked test of an older fix, in a file that the pull request only reformats or edits, passes on the code of main, because the fault is gone
