@@ -506,7 +506,7 @@ jobs:
             scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
             scripts/limit.sh 30 "The read of the properties of the emulator" bash -c "adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'"
             mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}-start-$EMULATOR_ATTEMPT.txt &
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
             scripts/emulator_alive.sh
