@@ -56,6 +56,10 @@ class LongListsTest(private val size: Int) {
         private const val MAX_GROWTH_MB = 16
         private const val MAX_GROWTH_KB_PER_SONG = 6
         private const val SONG_SECONDS = 240
+        private const val LOG_LINE = 280
+
+        /** A collection that frees less than this has found no garbage worth a further one. */
+        private const val FREED_BYTES = 256 * 1024
     }
 
     @get:Rule(order = -3)
@@ -77,9 +81,27 @@ class LongListsTest(private val size: Int) {
     private var before = 0L
     private var most = 0L
 
-    private fun held(): Long {
+    private fun reading(): Long {
         Runtime.getRuntime().gc()
         return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+    }
+
+    /**
+     * What the app holds in memory. Android collects the garbage while the app goes on, and it
+     * takes everything that the app makes during a collection for held. So the app comes to rest
+     * first, and the readings go on until three in a row free nothing more. A reading that is not
+     * above [known] changes no maximum, so it ends them as well.
+     */
+    private fun held(known: Long = 0): Long {
+        compose.waitForIdle()
+        var least = reading()
+        var same = 0
+        while (same < 3 && least > known) {
+            val next = reading()
+            same = if (next < least - FREED_BYTES) 0 else same + 1
+            least = minOf(least, next)
+        }
+        return least
     }
 
     @Before fun begin() {
@@ -113,7 +135,7 @@ class LongListsTest(private val size: Int) {
         act()
         compose.waitUntil(maxOf(limit * 4, 20_000)) { done() }
         val took = System.currentTimeMillis() - from
-        most = maxOf(most, held())
+        most = maxOf(most, held(most))
         Log.i(TAG, "$size songs, $name: $took ms, ${(most - before) / 1024 / 1024} MB")
         assertTrue("$name took $took ms with $size songs, and it may take $limit ms", took <= limit)
     }
@@ -124,7 +146,13 @@ class LongListsTest(private val size: Int) {
         val freezes = app.debugLog.entries().filter {
             it.at >= started && "main thread blocked" in it.text
         }.map { it.text }
-        assertEquals("The screen froze with $size songs", emptyList<String>(), freezes)
+        // The log of a job shows the start of each of the first lines of a failure, so the place of
+        // the freeze is broken into lines.
+        assertTrue(
+            "The screen froze with $size songs\n" +
+                freezes.joinToString("\n") { it.chunked(LOG_LINE).joinToString("\n") },
+            freezes.isEmpty()
+        )
         val allowed = MAX_GROWTH_MB * 1024L + size * MAX_GROWTH_KB_PER_SONG
         assertTrue(
             "A list of $size songs held $growth KB, and it may hold $allowed KB",

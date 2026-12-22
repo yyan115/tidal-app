@@ -78,7 +78,12 @@ class FreezeWatch(
          * reports an app that does not respond after 5 s.
          */
         const val LIMIT_MS = 2_000L
-        private const val FRAMES = 8
+
+        /**
+         * A call that hands a long queue to Android stands more than twenty frames below the player
+         * that started it, so the part of the stack that is written reaches down to the main loop.
+         */
+        private const val FRAMES = 40
 
         /**
          * The top frames of the stack, as class, method and line. Classes and methods name code and
