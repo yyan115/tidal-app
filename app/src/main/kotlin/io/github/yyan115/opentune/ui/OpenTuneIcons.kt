@@ -10,15 +10,26 @@ import androidx.compose.ui.unit.dp
 
 /** OpenTune's 24-unit icon grid. Strokes share the same weight, joins and optical inset. */
 object OpenTuneIcons {
+    /**
+     * One part of an icon. A part is an outline, or solid with no stroke, or [filled], which is an
+     * outline with its inside painted.
+     */
+    private fun ImageVector.Builder.part(
+        data: String,
+        solid: Boolean = false,
+        filled: Boolean = false
+    ) = addPath(
+        pathData = PathParser().parsePathString(data).toNodes(),
+        fill = if (solid || filled) SolidColor(Color.Black) else null,
+        stroke = if (solid) null else SolidColor(Color.Black),
+        strokeLineWidth = 1.5f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    )
+
     private fun glyph(name: String, data: String, solid: Boolean = false, mirror: Boolean = false) =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror).addPath(
-            pathData = PathParser().parsePathString(data).toNodes(),
-            fill = if (solid) SolidColor(Color.Black) else null,
-            stroke = if (solid) null else SolidColor(Color.Black),
-            strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round
-        ).build()
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f, autoMirror = mirror)
+            .part(data, solid).build()
 
     val Notifications by lazy {
         glyph("Notifications", "M6 17V11A6 6 0 0 1 18 11V17L19.5 18.5H4.5Z M10 21A2 2 0 0 0 14 21")
@@ -56,7 +67,18 @@ object OpenTuneIcons {
             "M16 8A4 4 0 1 1 8 8A4 4 0 0 1 16 8Z M4.5 20.5C5.5 16.5 8.5 15 12 15C15.5 15 18.5 16.5 19.5 20.5"
         )
     }
-    val Fullscreen by lazy { glyph("Fullscreen", "M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15") }
+
+    /** A screen with a small window in its lower right corner, the sign of picture in picture. */
+    val PictureInPicture by lazy {
+        ImageVector.Builder("PictureInPicture", 24.dp, 24.dp, 24f, 24f)
+            .part(
+                "M4.5 5H19.5A1.5 1.5 0 0 1 21 6.5V17.5A1.5 1.5 0 0 1 19.5 19H4.5A1.5 1.5 0 0 1 3 17.5V6.5A1.5 1.5 0 0 1 4.5 5Z"
+            )
+            .part(
+                "M12.5 11H16A1 1 0 0 1 17 12V14.5A1 1 0 0 1 16 15.5H12.5A1 1 0 0 1 11.5 14.5V12A1 1 0 0 1 12.5 11Z",
+                filled = true
+            ).build()
+    }
     val Folder by lazy { glyph("Folder", "M3 6.5H10L12 9H21V19H3Z") }
     val Device by lazy {
         glyph(
