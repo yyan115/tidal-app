@@ -290,6 +290,14 @@ class Plan(unittest.TestCase):
                                     [], [], [], {f"io.github.R#t{number}" for number in range(11)})
         self.assertEqual(3, len(changed_tests.plan(heavy, 0)["unit"]["parts"]))
 
+    def test_a_test_that_is_slower_than_its_kind_counts_with_its_own_time(self):
+        for name, seconds in changed_tests.SLOW_TESTS.items():
+            class_name, method = name.rsplit(".", 1)[-1].split("#")
+            self.assertIn(f"fun {method}(", (ROOT / APP / f"{class_name}.kt").read_text(encoding="utf-8"))
+            self.assertGreater(seconds, changed_tests.UNIT_SECONDS["robolectric"])
+            plan = changed_tests.plan(self.found(app={name: "new test", "io.github.A#t": "new test"}), 0)
+            self.assertEqual(2, len(plan["unit"]["parts"]))
+
     def test_a_test_that_two_groups_list_counts_once_in_each_kind(self):
         plan = changed_tests.plan(self.found(core={"io.A#t": "new test"}, device={"io.A#t": "new test"}), 0)
         self.assertEqual((1, 1), (plan["unit"]["count"], plan["device"]["count"]))
