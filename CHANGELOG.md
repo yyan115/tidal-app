@@ -100,6 +100,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Download failing for good after the app was stopped while saving the part of a song
 - Playlist or folder created more than once when the connection broke
 - Change that TIDAL made shown as failed after a lost connection
+- Endless wait for a very slow answer of the scrobbling server
 
 ## [0.8.5] - 2026-12-20
 
