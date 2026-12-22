@@ -31,6 +31,9 @@ class BitPerfectRefusedException(message: String) : Exception(message)
 /** Android offers no bit-perfect format for the song, so no output was opened. */
 class BitPerfectUnavailableException(message: String) : Exception(message)
 
+/** Another player of the app took the connection while this one was paused. */
+class BitPerfectLostException : Exception("The bit-perfect connection was taken during a pause")
+
 /**
  * The phone returns a song with only [bits], so a bit-perfect connection to [dac] would carry the
  * reduced song, and the song does not play. [label] is the format of the song, such as
