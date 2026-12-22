@@ -39,18 +39,19 @@ object ScreenStack {
     }
 
     /**
-     * Every screen that is on the stack. The four main screens stay for the whole run of the app.
+     * Every screen that is on the stack. The main screens, [destinations], stay as long as the app
+     * offers them. Most of them need the account of TIDAL, so a sign-out forgets what they
+     * remember, such as the open folder and the text in the search field of the library.
      */
     fun onStack(
-        destination: String,
+        destinations: List<String>,
         settingsOpen: Boolean,
         settingsPage: SettingsPage?,
         downloadsOpen: Boolean,
         detailId: String?,
         pageKeys: List<String>
     ): Set<String> = buildSet {
-        addAll(MAIN)
-        add(destination)
+        addAll(destinations)
         if (settingsOpen) {
             add(SETTINGS)
             var page = settingsPage
@@ -66,5 +67,4 @@ object ScreenStack {
 
     const val SETTINGS = "settings"
     const val DOWNLOADS = "downloads"
-    private val MAIN = listOf("home", "search", "library", "device")
 }
