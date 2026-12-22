@@ -17,7 +17,7 @@ APP = "io.github.yyan115.opentune"
 CHECKS = ("DeviceChecks", "KnownFindings", "StrictChecks", "CheckedTestRunner", "CheckedParametersRunnerFactory", "DeviceTestRunner")
 # A failure that the checks of the device tests raise: a violation of StrictMode, or a leak that LeakCanary found.
 RULE = ("StrictMode in ", "leakcanary.")
-APP_LINES = 40
+APP_LINES = 60
 
 
 def failures(folder: pathlib.Path) -> dict[str, str]:
@@ -37,14 +37,14 @@ def failures(folder: pathlib.Path) -> dict[str, str]:
 
 
 def app_lines(lines: list[str]) -> list[int]:
-    """The positions of the lines that name the app, and in front of the first of them the line before it.
+    """The positions of the lines that name the app or, in a leak, a reference from one object to the next, and the line before the first.
 
     A violation of StrictMode is a block of frames that begins with its name, and a failure can hold several. A leak is one block.
     """
     starts = [i for i, line in enumerate(lines) if "StrictMode in " in line] or [0]
     found: list[int] = []
     for begin, end in zip(starts, [*starts[1:], len(lines)]):
-        named = [i for i in range(begin + 1, end) if APP in lines[i] and not any(f"{APP}.{name}" in lines[i] for name in CHECKS)]
+        named = [i for i in range(begin + 1, end) if "↓" in lines[i] or (APP in lines[i] and not any(f"{APP}.{name}" in lines[i] for name in CHECKS))]
         if named:
             found += [named[0] - 1, *named[:APP_LINES]]
     return found

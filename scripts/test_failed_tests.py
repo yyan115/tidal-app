@@ -89,6 +89,8 @@ class FailedTests(unittest.TestCase):
             "",
             "┬───",
             "│ GC Root: Thread object",
+            "├─ android.app.ActivityThread instance",
+            "│    ↓ ActivityThread.mServices",
             "├─ java.lang.Thread instance",
             "│    ↓ Thread.contextClassLoader",
             "├─ io.github.yyan115.opentune.playback.OutputPolicyState instance",
@@ -97,6 +99,7 @@ class FailedTests(unittest.TestCase):
         shown = [line.strip() for line in done.stdout.splitlines()]
         place = shown.index("├─ io.github.yyan115.opentune.playback.OutputPolicyState instance")
         self.assertEqual("│    ↓ Thread.contextClassLoader", shown[place - 1])
+        self.assertIn("│    ↓ ActivityThread.mServices", shown)
         self.assertNotIn("Leaking: YES", done.stdout)
 
     def test_a_failure_of_another_kind_keeps_its_first_lines_only(self):
