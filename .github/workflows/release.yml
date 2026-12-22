@@ -11,23 +11,29 @@ name: Release
 #   key is rotated on purpose.
 #
 # Cutting a release
-#   main is protected, so a release has three parts.
+#   main is protected, so a release has four parts.
 #   1. A pull request that prepares the version. List every change that users can see under Unreleased in CHANGELOG.md. On a
 #      branch run "python3 scripts/release.py prepare X.Y.Z", commit VERSION, CHANGELOG.md and fastlane, and open a pull request
 #      titled "Release X.Y.Z". Merge it when the checks pass.
-#   2. A run of this workflow on main with the same version. "dry_run" builds and tests without creating a release.
-#      The workflow runs the checks, verifies VERSION and the changelog entry, builds and signs the APK, checks its certificate,
-#      attests its provenance, installs the previous release on Android 10, 16 and 17 emulators, installs the new APK over it,
-#      starts both and fails when the app stops or logs a crash, and then creates a draft release. The draft has four files:
+#   2. A green nightly run of the merged commit, with every Android version and screen: "gh workflow run nightly.yml --ref main".
+#      Merge nothing else until part 3 has started, because this workflow releases the newest commit of main, and only the nightly
+#      run of that commit counts. "python3 scripts/release.py nightly COMMIT" says whether it is green. The newest run of the commit
+#      that has finished decides, and every one of its jobs must have passed.
+#   3. A run of this workflow on main with the same version. "dry_run" builds and tests without creating a release.
+#      The workflow stops at once when part 2 is missing or red, and a dry run says so and goes on. It runs the checks, verifies
+#      VERSION and the changelog entry, builds and signs the APK, checks its certificate, attests its provenance, installs the
+#      previous release on Android 10, 16 and 17 emulators, installs the new APK over it, starts both and fails when the app
+#      stops or logs a crash, and then creates a draft release. The draft has four files:
 #      opentune-X.Y.Z.apk, opentune-X.Y.Z-mapping.txt.gz (the R8 mapping of that APK, compressed because it is about 70 MB),
 #      opentune-X.Y.Z.apk.sigstore.json (its provenance attestation) and SHA256SUMS, which lists the other three. The workflow
 #      checks the APK against the provenance file when it writes the files. The job "Verify the release files" checks the files
 #      again in every run, a dry run included, and the draft is created only after that job.
 #      Versions below 1.0.0 are marked as prereleases. A draft is invisible to downloaders and to the update check in the app.
 #      A draft of the same version from an earlier run is replaced.
-#   3. Download the APK from the draft. Run scripts/check_release_file.py with it and the APK of the previous release on an
-#      emulator, and see that "python3 scripts/release.py checked X.Y.Z" passes, which shows that the file of the draft was checked.
-#      Install the APK on a phone,
+#   4. Download the APK from the draft. Run scripts/check_release_file.py with it and the APK of the previous release on an
+#      emulator, and see that "python3 scripts/release.py checked X.Y.Z" passes. It shows that the file of the draft was checked and
+#      that the nightly run of its commit is green, and it runs the check of the real TIDAL service, which needs the session that
+#      "python3 scripts/tidal_service_check.py login" stores on this computer. Install the APK on a phone,
 #      and publish the draft on GitHub or with "gh release edit vX.Y.Z --draft=false".
 #
 # Testing a change before it is merged
@@ -82,7 +88,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  nightly:
+    name: Nightly run of the release commit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the workflow Nightly and their jobs.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the nightly run
+        # A dry run creates no release, so it goes on and says what a release would stop at.
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if message=$(python3 scripts/release.py nightly "$GITHUB_SHA" 2>&1); then
+            echo "$message"
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::warning title=Nightly run::A release would stop here. $message"
+          else
+            echo "::error title=Nightly run::$message"
+            exit 1
+          fi
+
   check:
+    needs: nightly
     # The checks read the results and the notices of their own jobs. A called workflow gets no permission that the calling job does not have.
     permissions:
       contents: read
