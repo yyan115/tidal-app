@@ -26,9 +26,6 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioOutput
-import androidx.media3.exoplayer.audio.AudioOutputProvider
-import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
-import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -247,28 +244,12 @@ class PlaybackService : MediaLibraryService() {
         }
         val renderers = OpenTuneRenderers(
             this,
-            { context, floatSamples, enableAudioTrackPlaybackParams ->
-                val opened = OpenedOutputs()
-                val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(floatSamples)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
-                        BitPerfectOutputProvider(
-                            AudioTrackAudioOutputProvider.Builder(context).build(),
-                            { bitPerfect },
-                            {
-                                opened.opened(it.bitPerfect != null)
-                                outputOpened(it)
-                            },
-                            outputEvents
-                        )
-                    ) {
-                        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
-                            app.audioOutputs(super.getAudioOutput(config))
-                    })
-                    .build()
-                LeadInSink(sink, opened)
-            },
+            PlatformOutputs(
+                { bitPerfect },
+                ::outputOpened,
+                outputEvents,
+                { app.audioOutputs(it) }
+            )::build,
             ::streamConfigured,
             refuse = ::reducedOnBitPerfect,
             rendererBuilt = { audioRenderer = it }

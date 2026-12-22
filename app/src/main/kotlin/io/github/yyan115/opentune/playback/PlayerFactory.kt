@@ -12,8 +12,13 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
@@ -94,6 +99,52 @@ class OpenTuneRenderers(
                 audioSink
             ).also(rendererBuilt)
         }
+    }
+}
+
+/**
+ * Makes the outputs of the platform for [OpenTuneRenderers]. Every output that the player opens
+ * comes from a [BitPerfectOutputProvider], so that none opens without its decision. The playback
+ * service and the tests of the outputs build them here, so that both run the same outputs.
+ *
+ * [control], [opened] and [events] go to the [BitPerfectOutputProvider]. [made] gets every output
+ * that opened and returns the one that the player uses, which tests replace. [platform] opens the
+ * outputs of Android.
+ */
+@UnstableApi
+class PlatformOutputs(
+    private val control: () -> BitPerfectControl?,
+    private val opened: (OpenedOutput) -> Unit,
+    private val events: BitPerfectOutputProvider.Events,
+    private val made: (AudioOutput) -> AudioOutput = { it },
+    private val platform: (Context) -> AudioOutputProvider = {
+        AudioTrackAudioOutputProvider.Builder(it).build()
+    }
+) {
+    fun build(
+        context: Context,
+        floatSamples: Boolean,
+        enableAudioTrackPlaybackParams: Boolean
+    ): AudioSink {
+        val waiting = OpenedOutputs()
+        val decided = BitPerfectOutputProvider(
+            platform(context),
+            control,
+            {
+                waiting.opened(it.bitPerfect != null)
+                opened(it)
+            },
+            events
+        )
+        val sink = DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(floatSamples)
+            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioOutputProvider(object : ForwardingAudioOutputProvider(decided) {
+                override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
+                    made(super.getAudioOutput(config))
+            })
+            .build()
+        return LeadInSink(sink, waiting)
     }
 }
 
