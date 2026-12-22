@@ -92,6 +92,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Whole play queue written to the storage again every ten seconds during playback
 - Freeze when AI content is switched off with thousands of songs in the play queue
 - Avoid repeats list jumping back when the keyboard closes
+- Song skipped after a short failure of the decoder or sound output
 
 ## [0.8.5] - 2026-12-20
 

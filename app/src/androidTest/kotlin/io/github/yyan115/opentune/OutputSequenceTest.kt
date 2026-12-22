@@ -10,13 +10,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.OutputFormat
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -130,8 +134,14 @@ class OutputSequenceTest {
      * still be the one that opened last. The player opens an output when it starts a song, so a
      * change to another song waits for a new output. A song that starts again, such as a jump to
      * the song that plays, can go on with the output that it has.
+     *
+     * A song can fail before its output opens. When it is skipped then, the output belongs to the
+     * next one. So the song is read again with the output, and a failure names what the player
+     * wrote about its errors.
      */
     private fun heard(index: Int, step: String, command: () -> Unit) {
+        val began = System.currentTimeMillis()
+        val known = failures.size
         val opened = outputs.opened
         val played = outputs.playedMs()
         compose.runOnIdle(command)
@@ -163,9 +173,17 @@ class OutputSequenceTest {
             failures +=
                 "$step, ${kind.asset}: the check blocked the output: ${OutputPolicy.state.blockedReason}"
         }
-        if (model.state.value.playback.error != null) {
-            failures +=
-                "$step, ${kind.asset}: the player reports ${model.state.value.playback.error}"
+        val playback = model.state.value.playback
+        if (playback.error != null) {
+            failures += "$step, ${kind.asset}: the player reports ${playback.error}"
+        }
+        if (playback.track?.id != track.id) {
+            failures += "$step, ${kind.asset}: the player went on to ${playback.track?.title}"
+        }
+        if (failures.size > known) {
+            failures += app.debugLog.entries().filter {
+                it.at >= began && it.text.startsWith(Fault.PLAYBACK_ERROR.text)
+            }.map { "$step, ${kind.asset}: ${it.text}" }
         }
     }
 
@@ -188,6 +206,41 @@ class OutputSequenceTest {
                 failures.joinToString("\n"),
             failures.isEmpty()
         )
+    }
+
+    // Fixes: Song skipped after a short failure of the decoder or sound output
+
+    /**
+     * The song follows another one of 24 bits, and the one after it has 16. Android opens no output
+     * for a while, as when it starts its audio service again.
+     */
+    @Test fun aSongOf24BitsKeepsItsBitsWhenItsOutputDoesNotOpenAtOnce() {
+        val before = queue.indexOfFirst { it.first.asset == "table-wav24.wav" }
+        val index = queue.indexOfFirst { it.first.asset == "night-walk.flac" }
+        repeatMode(Player.REPEAT_MODE_ONE)
+        heard(before, "start") {
+            model.play(queue.map { it.second }, before, "", shuffle = false)
+        }
+        // The output stays closed for longer than the player library tries to open it, which is a
+        // fifth of a second, and opens before the next song has used its own time up. The library
+        // counts that time only while no earlier output is being released.
+        val releases = AudioTrackAudioOutputProvider.Builder(app).build()
+        val closedSince = AtomicLong()
+        val recorded = app.audioOutputs
+        app.audioOutputs = { output ->
+            closedSince.compareAndSet(0, SystemClock.elapsedRealtime())
+            if (SystemClock.elapsedRealtime() - closedSince.get() < 350) {
+                output.release()
+                while (releases.hasPendingReleases()) Thread.sleep(1)
+                throw AudioOutputProvider.InitializationException()
+            }
+            recorded(output)
+        }
+        val began = System.currentTimeMillis()
+        heard(index, "jump to $index") { model.jumpTo(index) }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
+        val tries = app.debugLog.entries().filter { Fault.PLAYBACK_ERROR.text in it.text }
+        assertTrue("The player hears of the closed output", tries.any { it.at >= began })
     }
 
     // Fixes: End of a song cut off when the next one has a different bit depth

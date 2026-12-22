@@ -20,7 +20,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
@@ -39,9 +38,6 @@ import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
 import io.github.yyan115.opentune.core.Normalization
-import io.github.yyan115.opentune.core.RepeatPolicy
-import io.github.yyan115.opentune.core.RetryBackoff
-import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.StallDetector
 import io.github.yyan115.opentune.core.StallPolicy
 import io.github.yyan115.opentune.core.Track
@@ -218,24 +214,18 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
-    private var retryJob: Job? = null
-    private val backoff = RetryBackoff()
-
-    // The tracks in a row that could not play and were skipped. A queue in which nothing plays, for
-    // example after the account signed out, does not run through.
-    private var skipped = 0
+    private val recovery by lazy {
+        PlaybackRecovery(
+            player,
+            scope,
+            { app.debugLog.add(Category.PLAYER, it) },
+            { app.videoPlays }
+        )
+    }
     private val queueSaver by lazy { QueueSaver(player, scope, SavedQueueFiles(this)) }
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            val error = player.playerError ?: return
-            if (isTransient(error)) {
-                android.util.Log.i("OpenTune", "Network is back, preparing the player again")
-                app.debugLog.add(Category.PLAYER, "network back: retrying song")
-                backoff.reset()
-                player.prepare()
-            }
-        }
+        override fun onAvailable(network: Network) = recovery.connected()
     }
 
     // Listening time of the current track, for the history and for scrobbling.
@@ -291,6 +281,7 @@ class PlaybackService : MediaLibraryService() {
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
         player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
+        player.addAnalyticsListener(recovery)
         player.addListener(AutoplayListener(app, player, scope))
         resumption = QueueResumption(app, player, scope)
         player.addListener(object : Player.Listener {
@@ -302,7 +293,6 @@ class PlaybackService : MediaLibraryService() {
                 if (timeline.isEmpty) notificationNumber.next()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                backoff.reset()
                 finishListening()
                 val track = mediaItem?.let(::trackOf)
                 if (track != null) {
@@ -334,11 +324,6 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) finishListening()
-                if (playbackState == Player.STATE_READY) {
-                    retryJob?.cancel()
-                    backoff.reset()
-                    skipped = 0
-                }
             }
             override fun onEvents(player: Player, events: Player.Events) {
                 // An empty queue is written once, when the listener empties a queue, so that the
@@ -360,20 +345,20 @@ class PlaybackService : MediaLibraryService() {
                     bitPerfectFailed(failure, error.errorCodeName, song)
                     return
                 }
-                val transient = isTransient(error)
-                android.util.Log.w(
-                    "OpenTune",
-                    "Playback error ${error.errorCodeName}, transient=$transient, " +
-                        "chain=${generateSequence<Throwable>(error) { it.cause }
-                            .joinToString(" > ") { it.javaClass.simpleName }}"
-                )
-                app.debugLog.fault(
-                    Fault.PLAYBACK_ERROR,
-                    "${error.errorCodeName}, ${if (transient) "retrying" else "skipping"}",
-                    error,
-                    song
-                )
-                if (transient) scheduleRetry() else skipUnplayable()
+                recovery.failed(error) { again ->
+                    android.util.Log.w(
+                        "OpenTune",
+                        "Playback error ${error.errorCodeName}, again=$again, " +
+                            "chain=${generateSequence<Throwable>(error) { it.cause }
+                                .joinToString(" > ") { it.javaClass.simpleName }}"
+                    )
+                    app.debugLog.fault(
+                        Fault.PLAYBACK_ERROR,
+                        "${error.errorCodeName}, ${if (again) "retrying" else "skipping"}",
+                        error,
+                        song
+                    )
+                }
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 // Effects of the phone and of other apps attach to the session, so its number shows
@@ -387,11 +372,6 @@ class PlaybackService : MediaLibraryService() {
                     sleepAtTrackEnd
                 ) {
                     clearSleepTimer()
-                }
-                // The listener asked to play, so a failure after this starts with the shortest
-                // wait.
-                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
-                    backoff.reset()
                 }
             }
         })
@@ -535,7 +515,7 @@ class PlaybackService : MediaLibraryService() {
                     // The limit of songs that fail in a row stops a queue that cannot play. A song
                     // that the listener then chooses starts the count again, so that its queue
                     // skips a song that cannot play, as any queue does.
-                    if (PlaybackLog.choosesWhatPlays(playerCommand)) skipped = 0
+                    if (PlaybackLog.choosesWhatPlays(playerCommand)) recovery.chosen()
                     return SessionResult.RESULT_SUCCESS
                 }
 
@@ -1446,28 +1426,7 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
-    /**
-     * A lost connection or an overloaded server passes by, and an expired stream address is
-     * replaced when the player prepares again. Other failures, such as a track that no longer
-     * exists, do not pass.
-     */
-    private fun isTransient(error: PlaybackException): Boolean {
-        val chain = generateSequence<Throwable>(error) { it.cause }.toList()
-        // A file that is gone stays gone, so another try cannot help.
-        if (chain.any { it is java.io.FileNotFoundException }) return false
-        chain.filterIsInstance<ServiceException>().firstOrNull()?.let {
-            return it.status == 429 || it.status in 500..599
-        }
-        chain.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {
-            return it.responseCode == 403 || it.responseCode == 429 || it.responseCode in 500..599
-        }
-        return error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
-            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
-            chain.any { it is java.io.IOException }
-    }
-
     companion object {
-        private const val MAX_SKIPPED = 5
         private val PLAY_PAUSE_BUTTONS = setOf(
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             android.view.KeyEvent.KEYCODE_HEADSETHOOK
@@ -1486,66 +1445,5 @@ class PlaybackService : MediaLibraryService() {
          */
         @Volatile internal var openSession: MediaLibrarySession? = null
             private set
-
-        /**
-         * How often the service prepared the player again after a failure, for tests and reports.
-         */
-        @Volatile var retries = 0
-            private set
-    }
-
-    /**
-     * A track that cannot play, such as one that was removed, is skipped, so that the queue goes on
-     * with the next track.
-     */
-    private fun skipUnplayable() {
-        if (!player.hasNextMediaItem() || skipped >= MAX_SKIPPED) {
-            app.debugLog.add(
-                Category.PLAYER,
-                if (skipped >= MAX_SKIPPED) {
-                    "playback stopped: $skipped songs in a row failed"
-                } else {
-                    "playback stopped: no next song"
-                }
-            )
-            return
-        }
-        skipped++
-        app.debugLog.add(Category.PLAYER, "skipping to next song: $skipped skipped in a row")
-        android.util.Log.i("OpenTune", "Skipping a track that cannot play ($skipped in a row)")
-        player.seekToNextMediaItem()
-        player.prepare()
-    }
-
-    /**
-     * Prepares the player again after a wait. Each failure in a row waits longer, and after the
-     * last wait the service stops trying. The waits start again when playback resumes, the track
-     * changes, the connection returns or the listener presses play.
-     */
-    private fun scheduleRetry() {
-        retryJob?.cancel()
-        val wait = backoff.next() ?: run {
-            android.util.Log.i("OpenTune", "Retry stopped: every try is used")
-            app.debugLog.add(Category.PLAYER, "retries used up")
-            return
-        }
-        app.debugLog.add(Category.PLAYER, "retry in ${wait / 1000} s")
-        retryJob = scope.launch {
-            delay(wait)
-            if (player.playerError == null || !player.playWhenReady) {
-                android.util.Log.i(
-                    "OpenTune",
-                    "Retry stopped: error=${player.playerError != null} playWhenReady=${player.playWhenReady}"
-                )
-                app.debugLog.add(
-                    Category.PLAYER,
-                    "retry dropped: ${if (player.playerError == null) "song playing again" else "paused"}"
-                )
-                return@launch
-            }
-            android.util.Log.i("OpenTune", "Retrying playback after ${wait / 1000} s")
-            retries++
-            player.prepare()
-        }
     }
 }
