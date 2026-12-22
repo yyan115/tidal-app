@@ -222,7 +222,7 @@ object JsonCodec {
     }
 
     /**
-     * A time of TIDAL, such as 2026-11-19T07:05:30.375+0000, in milliseconds. A time that cannot be
+     * A time of TIDAL, such as 2020-01-02T03:04:05.678+0000, in milliseconds. A time that cannot be
      * read is 0, which is no time.
      */
     fun time(text: String): Long {

@@ -14,7 +14,7 @@ class ReaderFaultsTest {
     @Test fun aDateOutOfRangeIsNoTime() {
         assertEquals(0L, JsonCodec.time("+999999999-12-31T23:59:59Z"))
         assertEquals(0L, JsonCodec.time("+999999999-12-31T23:59:59"))
-        assertEquals(0L, JsonCodec.time("-999999999-11-19T07:06-01"))
+        assertEquals(0L, JsonCodec.time("-999999999-01-02T03:04-01"))
     }
 
     // The app reads a stored list through a guard that takes any failure, so nothing changes for

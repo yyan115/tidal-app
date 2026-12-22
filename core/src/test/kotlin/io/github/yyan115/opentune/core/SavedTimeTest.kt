@@ -12,12 +12,12 @@ import org.junit.Test
 class SavedTimeTest {
     @Test fun aTimeOfTidalIsReadWithItsOffset() {
         assertEquals(
-            java.time.Instant.parse("2026-11-19T07:05:30.375Z").toEpochMilli(),
-            JsonCodec.time("2026-11-19T07:05:30.375+0000")
+            java.time.Instant.parse("2020-01-02T03:04:05.678Z").toEpochMilli(),
+            JsonCodec.time("2020-01-02T03:04:05.678+0000")
         )
         assertEquals(
-            java.time.Instant.parse("2026-11-19T05:05:30Z").toEpochMilli(),
-            JsonCodec.time("2026-11-19T07:05:30+02:00")
+            java.time.Instant.parse("2020-01-02T01:04:05Z").toEpochMilli(),
+            JsonCodec.time("2020-01-02T03:04:05+02:00")
         )
     }
 
@@ -38,7 +38,7 @@ class SavedTimeTest {
         try {
             server.enqueue(
                 MockResponse().setBody(
-                    """{"totalNumberOfItems":1,"items":[{"created":"2026-11-19T07:05:30.375+0000","item":{"id":555,"title":"Song"}}]}"""
+                    """{"totalNumberOfItems":1,"items":[{"created":"2020-01-02T03:04:05.678+0000","item":{"id":555,"title":"Song"}}]}"""
                 )
             )
             val sessions = object : SessionStore {
@@ -67,7 +67,7 @@ class SavedTimeTest {
             )
             val saved = kotlinx.coroutines.runBlocking { client.favorites() }.single()
             assertEquals(
-                java.time.Instant.parse("2026-11-19T07:05:30.375Z").toEpochMilli(),
+                java.time.Instant.parse("2020-01-02T03:04:05.678Z").toEpochMilli(),
                 saved.addedAt
             )
         } finally {
