@@ -255,9 +255,7 @@ class ConnectionWorld {
         }
         val song = outcome != "-"
         val wanted = setting && connected.isNotEmpty()
-        if (song && wanted && outcome == "mixer" && event != ConnectionEvent.BROKEN &&
-            event != ConnectionEvent.SONG_OFFLOAD
-        ) {
+        if (song && wanted && outcome == "mixer") {
             found += "Mixer: a song went through the mixer, with the setting on and a USB device"
         }
         if (song && outcome.startsWith("bp")) {
