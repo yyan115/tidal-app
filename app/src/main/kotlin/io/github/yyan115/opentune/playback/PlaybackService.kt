@@ -66,7 +66,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Custom commands that the app sends to the playback service. */
+/** Custom commands that the app sends to the playback service, and what a controller may do. */
+@UnstableApi
 object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
@@ -88,6 +89,28 @@ object PlaybackCommands {
     const val ARG_END_OF_TRACK = "endOfTrack"
     const val EXTRA_ENDS_AT = "sleepEndsAt"
     const val EXTRA_AT_TRACK_END = "sleepAtTrackEnd"
+
+    /**
+     * The commands of the player that every controller gets, such as the notification, a car, a
+     * watch, a Bluetooth device, an assistant and the screen of the app.
+     *
+     * No controller may change the sound. Another speed or volume of the player alters the samples,
+     * also on a bit-perfect connection. Other audio attributes take the sound off that connection,
+     * and the selection of the tracks can ask for audio offload or turn the sound off. The app
+     * neither shows nor sets any of them, so a listener could neither see nor undo such a change in
+     * the app, and it would stay for every later song. That holds with every output, so the
+     * commands do not depend on the setting for bit-perfect output.
+     *
+     * The volume keys, a car and a watch change the volume of the phone through Android and not
+     * through the player.
+     */
+    val ofThePlayer: Player.Commands =
+        MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon().removeAll(
+            Player.COMMAND_SET_SPEED_AND_PITCH,
+            Player.COMMAND_SET_VOLUME,
+            Player.COMMAND_SET_AUDIO_ATTRIBUTES,
+            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
+        ).build()
 }
 
 @UnstableApi
@@ -497,15 +520,9 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
-                    // The selection of the tracks can ask for audio offload or turn the audio off.
-                    // The app selects no tracks, so no controller may.
-                    val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
-                        .buildUpon().remove(
-                            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
-                        ).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
-                        .setAvailablePlayerCommands(playerCommands).build()
+                        .setAvailablePlayerCommands(PlaybackCommands.ofThePlayer).build()
                 }
 
                 override fun onDisconnected(
