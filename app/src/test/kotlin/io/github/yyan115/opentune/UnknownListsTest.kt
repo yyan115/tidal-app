@@ -13,8 +13,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.DownloadQueuePage
 import io.github.yyan115.opentune.ui.LibraryScreen
 import io.github.yyan115.opentune.ui.ListenScreen
@@ -103,6 +106,19 @@ class UnknownListsTest {
     // Fixes: Library and playlist folders shown as empty when they could not load
     @Test fun noTabOfTheLibraryIsEmptyWhenNothingLoadsAndItsListIsNotThere() {
         assertEquals(emptyList<String>(), claims(tabs(unknown.first())))
+    }
+
+    // Fixes: Playlist on the device showing 0 tracks while it loads
+    // Fixes the kind (table): Playlist on the device showing 0 tracks while it loads
+    @Test fun noOpenPlaylistCountsItsSongsBeforeTheyWereRead() {
+        val pages = listOf("local:p1", "p1").map { id ->
+            val playlist = Release(id, "Night drives", "", null, type = ReleaseType.PLAYLIST)
+            val loading = AppState(detail = playlist, detailLoading = true)
+            Page("playlist $id", listOf(loading), R.string.detail_no_tracks) { state, model ->
+                DetailScreen(state, model, { _, _ -> })
+            }
+        }
+        assertEquals(emptyList<String>(), claims(pages))
     }
 
     // Fixes: On device page and download queue shown as empty when the app starts

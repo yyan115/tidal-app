@@ -14,6 +14,11 @@
    "branch": "first-read-of-the-device",
    "screens": ["OnDeviceScreen", "DownloadQueuePage", "ListenScreen"],
    "reason": "The start of the app, before the library is read, is drawn for the first time."
+  },
+  {
+   "branch": "playlist-page-states",
+   "screens": ["DetailScreen"],
+   "reason": "A playlist of the device is drawn while it loads."
   }
  ]
 }

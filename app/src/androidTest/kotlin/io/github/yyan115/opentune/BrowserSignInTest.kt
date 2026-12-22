@@ -141,6 +141,5 @@ class BrowserSignInTest {
         screen.runOnIdle { model.beginBrowserLogin() }
         screen.runOnIdle { model.cancelLogin() }
         assertNull(app.sessions.pendingPkce())
-        assertNull(model.state.value.pkceLogin)
     }
 }

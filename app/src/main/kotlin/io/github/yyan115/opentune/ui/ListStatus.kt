@@ -156,6 +156,22 @@ private fun AppState.statusOfFolder(folder: String): ListStatus {
     }
 }
 
+/** What the app knows of the songs of the album or the playlist that is open. */
+internal fun AppState.statusOfDetail(): ListStatus = when {
+    detailLoading -> ListStatus.Loading
+    detailError != null -> ListStatus.Failed(detailError)
+    else -> ListStatus.Known
+}
+
+/**
+ * How many songs the playlist of the device that is open as [playlist] holds, or null when that is
+ * not known. The library has the number of each playlist before the songs of this one are read.
+ */
+internal fun AppState.tracksIn(playlist: Release): Int? = when (statusOfDetail()) {
+    ListStatus.Known -> detailTracks.size
+    else -> localPlaylists.firstOrNull { it.id == playlist.id }?.trackIds?.size
+}
+
 private fun AppState.statusOfMixes(mixes: PageUi?): ListStatus = when {
     mixes?.page != null || !signedIn -> ListStatus.Known
     settings.offline -> ListStatus.Offline

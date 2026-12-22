@@ -140,14 +140,15 @@ data class AppState(
     val syncing: Boolean = false,
     /** What the app has of the library, and why the rest of it is not there. */
     val library: LibraryState = LibraryState(),
-    /** Why the last sign-in failed or the release that is open did not load. */
+    /** Why the last sign-in failed. */
     val error: String? = null,
     val message: String? = null,
     val signingIn: Boolean = false,
-    val pkceLogin: PkceLogin? = null,
     val detail: Release? = null,
     val detailTracks: List<Track> = emptyList(),
     val detailLoading: Boolean = false,
+    /** Why the release that is open did not load. */
+    val detailError: String? = null,
     val downloads: DownloadQueueState = DownloadQueueState(),
     val playback: PlaybackState = PlaybackState(),
     /** Whether the song that plays waits for its download or is downloaded now. */
@@ -191,7 +192,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AppState(
             signedIn = app.tidal.signedIn,
             settings = app.settings.state.value,
-            pkceLogin = app.sessions.pendingPkce(),
             recentSearches = application.getSharedPreferences(
                 "search",
                 Application.MODE_PRIVATE
@@ -541,7 +541,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loginJob?.cancel()
         val login = app.tidal.beginPkce()
         app.sessions.savePkce(login)
-        ui.update { it.copy(pkceLogin = login, signingIn = false, error = null) }
+        ui.update { it.copy(signingIn = false, error = null) }
         return login
     }
 
@@ -559,9 +559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.tidal.completePkce(pending, callback)
                 app.sessions.clearPkce()
                 app.debugLog.add(Category.APP, "signed in to TIDAL")
-                ui.update {
-                    it.copy(pkceLogin = null, signedIn = true, signingIn = false, error = null)
-                }
+                ui.update { it.copy(signedIn = true, signingIn = false, error = null) }
                 notify(app.getString(R.string.settings_connected))
                 sync()
                 // The permissions page comes once, after the first sign-in.
@@ -582,7 +580,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelLogin() {
         loginJob?.cancel()
         app.sessions.clearPkce()
-        ui.update { it.copy(signingIn = false, pkceLogin = null, error = null) }
+        ui.update { it.copy(signingIn = false, error = null) }
     }
     fun signOut() {
         app.debugLog.add(Category.APP, "signed out of TIDAL")
@@ -878,7 +876,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (state.routes.lastOrNull()?.key == route.key) {
             state
         } else {
-            state.copy(routes = state.routes + route, error = null)
+            state.copy(routes = state.routes + route)
         }
     }
 
@@ -889,7 +887,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 detail = release,
                 detailLoading = true,
                 detailTracks = emptyList(),
-                error = null
+                detailError = null
             )
         }
         detailJob = viewModelScope.launch {
@@ -912,10 +910,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         val saved = app.library.localTracks()
                         val byId = saved.associateBy(Track::id)
-                        cached?.mapNotNull { byId[it.id] }
+                        val songs = cached?.mapNotNull { byId[it.id] }
                             ?: saved.filter {
                                 release.type == ReleaseType.ALBUM && it.albumId == release.id
                             }
+                        // Songs that are not on the device are no reason to call the list empty.
+                        songs.takeIf { it.isNotEmpty() || cached?.isEmpty() == true }
                     }
 
                     else -> app.tidal.allTracks(release).also { tracks ->
@@ -928,10 +928,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                ui.update { it.copy(detailTracks = tracks, detailLoading = false) }
+                val missing = app.getString(R.string.page_error_offline).takeIf { tracks == null }
+                ui.update {
+                    it.copy(
+                        detailTracks = tracks.orEmpty(),
+                        detailLoading = false,
+                        detailError = missing
+                    )
+                }
             } catch (error: Exception) {
                 logged(error, Fault.DETAIL_LOAD_FAILED, release.type.name.lowercase())
-                ui.update { it.copy(detailLoading = false, error = userMessage(error)) }
+                ui.update { it.copy(detailLoading = false, detailError = userMessage(error)) }
             }
         }
     }
@@ -941,12 +948,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         detailJob?.cancel()
-        ui.update { it.copy(detail = null, detailTracks = emptyList(), error = null) }
+        ui.update { it.copy(detail = null, detailTracks = emptyList(), detailError = null) }
     }
     fun closeAll() {
         detailJob?.cancel()
         ui.update {
-            it.copy(routes = emptyList(), detail = null, detailTracks = emptyList(), error = null)
+            it.copy(
+                routes = emptyList(),
+                detail = null,
+                detailTracks = emptyList(),
+                detailError = null
+            )
         }
     }
 
