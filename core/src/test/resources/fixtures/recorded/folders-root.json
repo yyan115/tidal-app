@@ -1,0 +1,68 @@
+{
+ "request": "GET v2 my-collection/playlists/folders",
+ "path": "v2/my-collection/playlists/folders?countryCode={country}&folderId=root&limit=50&order=NAME&orderDirection=ASC&includeOnly=",
+ "status": 200,
+ "etag": "\"example-etag-2\"",
+ "body": {
+  "items": [
+   {
+    "trn": "trn:folder:00000000-0000-4000-9000-000000000001",
+    "itemType": "FOLDER",
+    "addedAt": "2020-01-02T00:00:00.000+0000",
+    "lastModifiedAt": "2020-01-02T00:00:00.000+0000",
+    "name": "Example name 0",
+    "parent": null,
+    "data": {
+     "trn": "trn:folder:00000000-0000-4000-9000-000000000001",
+     "name": "Example name 0",
+     "createdAt": "2020-01-01T00:00:00.000+0000",
+     "lastModifiedAt": "2020-01-01T00:00:00.000+0000",
+     "totalNumberOfItems": 3,
+     "id": "00000000-0000-4000-9000-000000000001",
+     "itemType": "FOLDER"
+    }
+   },
+   {
+    "trn": "trn:playlist:00000000-0000-4000-9000-000000000002",
+    "itemType": "PLAYLIST",
+    "addedAt": "2020-01-01T00:00:00.000+0000",
+    "lastModifiedAt": "2020-01-03T00:00:00.000+0000",
+    "name": "Example name 0",
+    "parent": null,
+    "data": {
+     "uuid": "00000000-0000-4000-9000-000000000002",
+     "type": "USER",
+     "creator": {
+      "id": 1000000001,
+      "name": "Example name 0",
+      "picture": "00000000-0000-4000-8000-000000000000",
+      "type": "USER"
+     },
+     "curators": [],
+     "contentBehavior": "UNRESTRICTED",
+     "sharingLevel": "PRIVATE",
+     "status": "READY",
+     "source": "Example text 0",
+     "title": "Example title 0",
+     "description": "Example text 0",
+     "image": "00000000-0000-4000-8000-000000000000",
+     "squareImage": "00000000-0000-4000-8000-000000000000",
+     "customImageUrl": null,
+     "url": "https://example.invalid/0",
+     "created": "2020-01-01T00:00:00.000+0000",
+     "lastUpdated": "2020-01-01T00:00:00.000+0000",
+     "lastItemAddedAt": "2020-01-01T00:00:00.000+0000",
+     "duration": 180,
+     "numberOfTracks": 10,
+     "numberOfVideos": 0,
+     "promotedArtists": [],
+     "trn": "trn:playlist:00000000-0000-4000-9000-000000000002",
+     "itemType": "PLAYLIST"
+    }
+   }
+  ],
+  "lastModifiedAt": "2020-01-04T00:00:00.000+0000",
+  "totalNumberOfItems": 25,
+  "cursor": null
+ }
+}

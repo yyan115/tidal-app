@@ -1,0 +1,59 @@
+{
+ "request": "GET v2 my-collection/playlists/folders",
+ "path": "v2/my-collection/playlists/folders?countryCode={country}&folderId={folder}&limit=50&order=NAME&orderDirection=ASC&includeOnly=",
+ "status": 200,
+ "etag": "\"example-etag-1\"",
+ "body": {
+  "items": [
+   {
+    "trn": "trn:playlist:00000000-0000-4000-9000-000000000001",
+    "itemType": "PLAYLIST",
+    "addedAt": "2020-01-04T00:00:00.000+0000",
+    "lastModifiedAt": "2020-01-03T00:00:00.000+0000",
+    "name": "Example name 8",
+    "parent": {
+     "id": "00000000-0000-4000-9000-000000000004",
+     "name": "Example name 6",
+     "atRoot": false,
+     "parentId": "00000000-0000-4000-9000-000000000004",
+     "parentIdAsNodeId": "00000000-0000-4000-9000-000000000004",
+     "parentIdAsReferenceId": "trn:folder:00000000-0000-4000-9000-000000000004",
+     "parentIdAsTidalResourceName": "trn:folder:00000000-0000-4000-9000-000000000004"
+    },
+    "data": {
+     "uuid": "00000000-0000-4000-9000-000000000001",
+     "type": "USER",
+     "creator": {
+      "id": 1000000001,
+      "name": null,
+      "picture": null,
+      "type": "USER"
+     },
+     "curators": [],
+     "contentBehavior": "UNRESTRICTED",
+     "sharingLevel": "PRIVATE",
+     "status": "READY",
+     "source": "Example text 1",
+     "title": "Example title 1",
+     "description": "",
+     "image": "00000000-0000-4000-8000-000000000013",
+     "squareImage": "00000000-0000-4000-8000-000000000014",
+     "customImageUrl": null,
+     "url": "https://example.invalid/1",
+     "created": "2020-01-01T00:00:00.000+0000",
+     "lastUpdated": "2020-01-03T00:00:00.000+0000",
+     "lastItemAddedAt": "2020-01-02T00:00:00.000+0000",
+     "duration": 198,
+     "numberOfTracks": 1,
+     "numberOfVideos": 0,
+     "promotedArtists": [],
+     "trn": "trn:playlist:00000000-0000-4000-9000-000000000001",
+     "itemType": "PLAYLIST"
+    }
+   }
+  ],
+  "lastModifiedAt": "2020-01-05T00:00:00.000+0000",
+  "totalNumberOfItems": 1,
+  "cursor": null
+ }
+}

@@ -1,0 +1,5 @@
+{
+ "request": "PUT v2 my-collection/playlists/folders/rename",
+ "path": "v2/my-collection/playlists/folders/rename?countryCode={country}&trn=trn%3Afolder%3A{folder}&name=opentune-recording-renamed-47aeba",
+ "status": 204
+}

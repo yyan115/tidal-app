@@ -1,0 +1,115 @@
+{
+ "request": "DYNAMIC pageJson",
+ "path": "v1/pages/my_collection_my_mixes?countryCode={country}&locale=en_US&deviceType=PHONE",
+ "status": 200,
+ "etag": "\"example-etag-4\"",
+ "body": {
+  "selfLink": null,
+  "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDI1IiwicFYiOjF9",
+  "title": "Example title 20",
+  "rows": [
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDI1IiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjYiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "MIX_LIST",
+      "width": 100,
+      "scroll": "VERTICAL",
+      "title": "",
+      "description": "",
+      "showMore": null,
+      "listFormat": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000027",
+       "limit": 20,
+       "offset": 0,
+       "totalNumberOfItems": 3,
+       "items": [
+        {
+         "id": "fff000000000000000000000000003",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "DISCOVERY_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        },
+        {
+         "id": "fff000000000000000000000000005",
+         "title": "Example title 0",
+         "subTitle": "Example text 0",
+         "description": "Example text 0",
+         "graphic": {
+          "type": "SQUARES_GRID",
+          "text": "Example text 0",
+          "images": [
+           {
+            "id": "00000000-0000-4000-9000-000000000005",
+            "vibrantColor": "#808080",
+            "type": "ARTIST"
+           }
+          ]
+         },
+         "images": {
+          "SMALL": {
+           "width": 320,
+           "height": 320,
+           "url": "https://example.invalid/0"
+          },
+          "MEDIUM": {
+           "width": 640,
+           "height": 640,
+           "url": "https://example.invalid/0"
+          },
+          "LARGE": {
+           "width": 1500,
+           "height": 1500,
+           "url": "https://example.invalid/0"
+          }
+         },
+         "sharingImages": null,
+         "mixType": "DAILY_MIX",
+         "contentBehavior": "UNRESTRICTED",
+         "shortSubtitle": "Example text 0"
+        }
+       ]
+      },
+      "supportsPaging": false,
+      "layout": null,
+      "quickPlay": true,
+      "preTitle": null
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,6 @@
+{
+ "request": "DELETE v1 users/{}/favorites/playlists/{}",
+ "path": "v1/users/{user}/favorites/playlists/80027568-f5ed-4a6c-b32f-f64d8933e4c2?countryCode={country}",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

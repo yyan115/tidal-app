@@ -1,0 +1,5 @@
+{
+ "request": "DELETE v1 playlists/{}",
+ "path": "v1/playlists/{playlist}?countryCode={country}",
+ "status": 204
+}
