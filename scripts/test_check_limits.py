@@ -648,10 +648,12 @@ class RegistryOfThisRepository(unittest.TestCase):
             found.update({(entry["file"], entry["name"], keys): value for keys, value in check_limits.values(entry, Folder().read(entry["file"])).items()})
         times = {name: value for (file, name, keys), value in found.items() if file == BUDGETS_FILE and keys}
         # The numbers are the budgets of the jobs and of the tests, the two budgets of the checks, the budget of the whole run of each other workflow of a
-        # pull request, the budgets of the nightly run and of its jobs, and the two limits of each step of a service.
+        # pull request, the budgets of the nightly run and of its jobs, the budgets of the long play run for each version of Android, and the two limits of
+        # each step of a service.
         night = budgets["nightly"]
         self.assertEqual({"check_minutes", "machine_minutes", "job_minutes"}, set(night))
-        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2 + len(budgets["workflows"]) + len(night["job_minutes"]) + 2 +
+        long_play = sum(len(versions) for versions in budgets["long_play"].values())
+        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2 + len(budgets["workflows"]) + len(night["job_minutes"]) + 2 + long_play +
                          2 * len(budgets["service_steps"]),
                          len([key for key in found if key[0] == BUDGETS_FILE]))
         self.assertTrue(times)

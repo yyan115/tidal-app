@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
-import android.os.Debug
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,7 +12,6 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.yyan115.opentune.LongPlayRules.Reading
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
@@ -30,9 +28,11 @@ import org.junit.runner.RunWith
 /**
  * Songs play back to back for a set time with the fake TIDAL, as a listener plays them for an
  * evening: the app asks the fake service for every stream, the player loads the next song while the
- * one before plays, and nobody touches it. The run keeps three rules, see [LongPlayRules]: every
- * song plays to its end in the order of the queue and none is skipped, the sound never stops
- * between songs for longer than a limit, and the memory stays steady.
+ * one before plays, and nobody touches it. The run keeps two rules, see [LongPlayRules]: every song
+ * plays to its end in the order of the queue and none is skipped, and the sound never stops between
+ * songs for longer than a limit. What the run costs the phone goes into long-play.json, see
+ * [LongPlayMeasure], and the nightly run holds it to budgets: the growth of the memory, the
+ * processor time, the data of each song and the files that the app keeps.
  *
  * The runner argument longPlayMinutes sets the time and starts the run. Without it the test is
  * skipped, so the checks of a pull request leave it out and the nightly run starts it.
@@ -110,15 +110,6 @@ class LongPlayTest {
         return onMain { MediaController.Builder(context, token).buildAsync() }.get()
     }
 
-    /** What the process holds now: the Java heap after a collection, the native heap and all. */
-    private fun read(atMs: Long): Reading {
-        Runtime.getRuntime().gc()
-        val info = Debug.MemoryInfo().also(Debug::getMemoryInfo)
-        val java = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1024
-        val native = Debug.getNativeHeapAllocatedSize() / 1024
-        return Reading(atMs, java, native, info.totalPss.toLong())
-    }
-
     /** The lines of the debug log since [since] about a fault of the player or a skipped song. */
     private fun playerFaults(since: Long): List<String> {
         val faults = listOf(
@@ -135,31 +126,7 @@ class LongPlayTest {
         }.map { it.text }
     }
 
-    private fun report(
-        minutes: Long,
-        queued: Int,
-        observer: Observer,
-        readings: List<Reading>,
-        problems: List<String>
-    ): String {
-        val longest = observer.silences.maxOfOrNull { it.lengthMs } ?: 0
-        val table = readings.joinToString("\n") {
-            val memory = "java ${it.javaKb} kB, native ${it.nativeKb} kB, process ${it.totalKb} kB"
-            "${it.atMs / 1000} s: $memory"
-        }
-        val verdict = if (problems.isEmpty()) {
-            "No rule was broken."
-        } else {
-            "Broken rules:\n" + problems.joinToString("\n")
-        }
-        val played = observer.changes.size
-        return "Long play run of $minutes minutes, $queued songs queued, $played songs " +
-            "played to their end, longest silence $longest ms, " +
-            "${observer.errors.size} player errors.\n" +
-            "$verdict\nMemory readings:\n$table\n"
-    }
-
-    @Test fun songsPlayBackToBackWithTheSoundNeverStoppingAndTheMemorySteady() {
+    @Test fun songsPlayBackToBackAndTheSoundNeverStops() {
         val argument = InstrumentationRegistry.getArguments().getString("longPlayMinutes")
         val minutes = argument?.toLongOrNull()
         assumeTrue("The long play run belongs to the nightly run", minutes != null)
@@ -184,7 +151,7 @@ class LongPlayTest {
         val observer = Observer(elapsed)
         val controller = connect()
         onMain { controller.addListener(observer) }
-        val readings = mutableListOf<Reading>()
+        val measure = LongPlayMeasure(app)
         val problems = mutableListOf<String>()
         try {
             compose.runOnIdle {
@@ -205,13 +172,13 @@ class LongPlayTest {
             var nextReading = 0L
             while (elapsed() < runMs && problems.isEmpty()) {
                 if (elapsed() >= nextReading) {
-                    readings += read(elapsed())
+                    measure.read(elapsed())
                     nextReading += READING_MS
                 }
                 Thread.sleep(500)
                 problems += breakSoFar(observer, elapsed(), songMs)
             }
-            if (problems.isEmpty()) problems += LongPlayRules.memory(readings)
+            measure.read(elapsed())
             val fewest = runMs / (songMs + LongPlayRules.MAX_SILENCE_MS) - 1
             if (problems.isEmpty() && observer.changes.size < fewest) {
                 problems += "Only ${observer.changes.size} songs played in $minutes minutes"
@@ -225,13 +192,18 @@ class LongPlayTest {
                 controller.release()
             }
         }
-        val text = report(minutes, queued, observer, readings, problems)
+        val longest = observer.silences.maxOfOrNull { it.lengthMs } ?: 0
+        val played = observer.changes.size
+        val text = "$played of $queued songs played to their end in $minutes minutes, longest " +
+            "silence $longest ms, ${observer.errors.size} player errors"
+        Log.i("LongPlay", text)
         val extras = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (extras?.let(::File) ?: File(app.getExternalFilesDir(null), "reports"))
-        File(directory.apply { mkdirs() }, "long-play.txt").writeText(text)
-        Log.i("LongPlay", text)
+        File(directory.apply { mkdirs() }, "long-play.json")
+            .writeText(measure.report(played, longest, problems, tidal.served))
         if (problems.isNotEmpty()) {
-            fail("The long play run broke ${problems.size} rules. ${problems.first()}\n$text")
+            val all = problems.joinToString("\n")
+            fail("The long play run broke ${problems.size} rules. ${problems.first()}\n$text\n$all")
         }
     }
 
