@@ -9,7 +9,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,7 +26,7 @@ import org.junit.runners.model.Statement
  * and it answers the lists page by page as TIDAL does.
  */
 class FakeTidal(private val signedIn: Boolean = true) : TestRule {
-    private val server = MockWebServer()
+    private val server = promptServer()
     val tracks = CopyOnWriteArrayList<Int>()
     val albums = CopyOnWriteArrayList<Int>()
     val artists = CopyOnWriteArrayList<Int>()

@@ -32,7 +32,6 @@ import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,7 +99,7 @@ class AppFaultsTest {
 
     // Fixes: Crash on Check in the scrobbling settings
     @Test fun aScrobbleServerThatAnswersWithoutJsonIsWrittenAndTold() {
-        val server = MockWebServer()
+        val server = promptServer()
         server.enqueue(MockResponse().setBody("<html>Welcome to nginx</html>"))
         server.start()
         try {

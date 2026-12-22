@@ -18,7 +18,6 @@ import java.io.File
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -349,7 +348,7 @@ class DebugLogEventsTest {
     }
 
     @Test fun requestsAreWrittenDownAndNothingOfTheirParameters() {
-        val server = MockWebServer()
+        val server = promptServer()
         server.enqueue(MockResponse().setBody("{}"))
         server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7"))
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))

@@ -35,7 +35,7 @@ class TidalClientScaleTest {
     private val offsets = mutableListOf<Int>()
 
     @Before fun setUp() {
-        server = MockWebServer()
+        server = promptServer()
         server.start()
         client = TidalClient(
             { ClientIdentity("test-client", "test-secret") },

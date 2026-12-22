@@ -4,7 +4,6 @@ import java.io.File
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.After
@@ -22,7 +21,7 @@ import org.junit.rules.TemporaryFolder
  */
 class RangedDownloadCompleteTest {
     @get:Rule val folder = TemporaryFolder()
-    private val server = MockWebServer()
+    private val server = promptServer()
     private val quality = "FLAC"
     private val ranges = mutableListOf<String?>()
     private val notes = mutableListOf<String>()
