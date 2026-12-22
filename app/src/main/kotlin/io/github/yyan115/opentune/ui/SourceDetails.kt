@@ -273,12 +273,14 @@ fun SourceDetailsSheet(
                             )
                         )
                     }
-                    if (stored.isFile) {
+                    // A file without a folder was added by hand. That is known once the library
+                    // was asked for its folder.
+                    if (stored.isFile && facts != null) {
                         add(
                             Triple(
                                 "source-folder",
                                 stringResource(R.string.source_folder),
-                                facts?.folder ?: stringResource(R.string.source_added_by_hand)
+                                facts.folder ?: stringResource(R.string.source_added_by_hand)
                             )
                         )
                     }

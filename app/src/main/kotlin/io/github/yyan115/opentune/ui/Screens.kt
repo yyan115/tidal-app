@@ -378,7 +378,10 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                     items(releases, key = {
                         "${it.type}:${it.id}"
                     }) { release -> ReleaseRow(release) { open(release) } }
-                    if (releases.isEmpty() && !waiting && state.searchError == null) {
+                    if (state.settings.offline) {
+                        // Only TIDAL has these, and the app does not ask it in offline mode.
+                        item { ErrorCard(stringResource(R.string.page_error_offline)) }
+                    } else if (releases.isEmpty() && !waiting && state.searchError == null) {
                         item {
                             EmptyState(
                                 OpenTuneIcons.SearchOff,

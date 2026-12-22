@@ -24,6 +24,11 @@
    "branch": "sheets-that-did-not-load",
    "screens": ["AddSongsSheet", "MoveToFolderDialog"],
    "reason": "The sheet and the question are drawn without their lists for the first time."
+  },
+  {
+   "branch": "pages-without-content",
+   "screens": ["PageScreen", "ListenScreen", "SourceDetailsSheet"],
+   "reason": "A mix without songs says that nothing is there, and two states are drawn for the first time."
   }
  ]
 }

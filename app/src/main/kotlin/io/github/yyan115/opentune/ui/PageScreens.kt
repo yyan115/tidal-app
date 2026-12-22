@@ -136,9 +136,7 @@ fun PageScreenContent(
                     loadingItem()
                 }
             } else {
-                val headerless = page.modules.none {
-                    it is ArtistHeader || it is AlbumHeader || it is MixHeader
-                }
+                val headerless = page.modules.none(::isHeader)
                 if (headerless) {
                     item(key = "title") {
                         Text(
@@ -155,7 +153,8 @@ fun PageScreenContent(
                     context,
                     viewAll = headerless && page.modules.size == 1
                 )
-                if (page.modules.isEmpty()) {
+                // A mix without songs has a header and nothing below it.
+                if (page.modules.all(::isHeader)) {
                     item(key = "empty") {
                         EmptyState(
                             OpenTuneIcons.SearchOff,
@@ -168,6 +167,9 @@ fun PageScreenContent(
         }
     }
 }
+
+private fun isHeader(module: PageModule) =
+    module is ArtistHeader || module is AlbumHeader || module is MixHeader
 
 /**
  * Adds the rows of a page. [viewAll] lists every item of the single module instead of a preview.
@@ -737,12 +739,14 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+        // The buttons are dimmed when there is no song that they could play or download.
+        val songs = firstTracks(page) != null
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
-        }, modifier = Modifier.padding(top = 18.dp)) {
+        }, modifier = Modifier.padding(top = 18.dp), enabled = songs) {
             DownloadAllButton(tracks = {
                 firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty()
-            }, onDownload = ctx.vm::downloadAll)
+            }, onDownload = ctx.vm::downloadAll, enabled = songs)
         }
     }
 }
