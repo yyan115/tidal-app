@@ -646,7 +646,10 @@ class RegistryOfThisRepository(unittest.TestCase):
         for entry in entries.values():
             found.update({(entry["file"], entry["name"], keys): value for keys, value in check_limits.values(entry, Folder().read(entry["file"])).items()})
         times = {name: value for (file, name, keys), value in found.items() if file == BUDGETS_FILE and keys}
-        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2, len([key for key in found if key[0] == BUDGETS_FILE]))
+        # The numbers are the budgets of the jobs and of the tests, the two budgets of the checks, and the budgets of the nightly run and of its jobs.
+        night = budgets["nightly"]
+        self.assertEqual({"check_minutes", "machine_minutes", "job_minutes"}, set(night))
+        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2 + len(night["job_minutes"]) + 2, len([key for key in found if key[0] == BUDGETS_FILE]))
         self.assertTrue(times)
         floor = [value for (file, name, _), value in found.items() if file == BUILD_FILE and name == "Mutation score in percent"]
         self.assertEqual(1, len(floor))

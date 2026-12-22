@@ -35,6 +35,11 @@ REGISTRY = {"limits": [
     {"name": "Throws", "file": "config/detekt/main.yml", "pattern": "\\n  ThrowsCount:\\n(?:    .*\\n)*?    max: (\\d+)", "direction": "down"},
     {"name": "Gaps", "file": "gaps.md", "pattern": "^Gaps: (\\d+)$", "direction": "down"},
 ]}
+NIGHT = [
+    {"name": "Whole night", "file": ".github/time-budgets.json", "path": ["nightly", "check_minutes"], "direction": "down"},
+    {"name": "Jobs of the night together", "file": ".github/time-budgets.json", "path": ["nightly", "machine_minutes"], "direction": "down"},
+    {"name": "Job of the night", "file": ".github/time-budgets.json", "path": ["nightly", "job_minutes", "*"], "direction": "down", "subject": "job"},
+]
 BUDGETS = {"check_minutes": 10, "job_minutes": {"Build and lint": 9, "Android * device tests, part * of 2": 10, "Build for device tests": 5},
            "waits_for": {"Android * device tests, part * of 2": "Build for device tests"}, "test_seconds": 40, "tests": {}}
 CONFIGURATION = """complexity:
@@ -242,6 +247,20 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
         self.assertEqual("", self.row(done.stdout, "Job, Build and lint")[-1])
         self.assertEqual("74", self.row(done.stdout, "Score")[-1])
 
+    def test_the_nights_give_their_own_times_and_a_job_that_failed_counts_there(self):
+        self.write(".github/limits.json", json.dumps({"limits": REGISTRY["limits"] + NIGHT}))
+        self.write(".github/time-budgets.json", json.dumps({**BUDGETS, "nightly": {"check_minutes": 114, "machine_minutes": 200, "job_minutes": {"Android *, *": 102}}}))
+        self.many_runs(2)
+        for nights, wanted in ((6, ["", "", ""]), (7, ["59", "97", "59"])):
+            runs = [{"id": 300 + number, "event": "schedule", "conclusion": "failure"} for number in range(nights)]
+            (self.answers / "actions_workflows_nightly.yml_runs").write_text(json.dumps({"workflow_runs": runs}))
+            for number in range(nights):
+                self.jobs(300 + number, [job("Android 36, phone", 48.5 if number == 3 else 40, 1, conclusion="failure"), job("Android 29, phone", 32, 2),
+                                         job("Time budgets of the night", 1, 3)])
+            done, _ = self.run_script("propose", "2")
+            self.assertEqual(0, done.returncode, done.stderr)
+            self.assertEqual(wanted, [self.row(done.stdout, name)[-1] for name in ("Job of the night, Android *, *", "Jobs of the night together", "Whole night")])
+
     def test_the_tighter_values_are_written_and_the_check_of_the_limits_takes_them(self):
         def git(*arguments: str) -> str:
             identity = ["-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "init.defaultBranch=main", "-c", "core.excludesFile=/dev/null"]
@@ -292,6 +311,10 @@ class Wiring(unittest.TestCase):
         steps = [step for step in self.jobs["budgets"]["steps"] if "run" in step]
         self.assertEqual(["python3 scripts/check_job_times.py", "python3 scripts/limit_slack.py report"], [step["run"] for step in steps])
         self.assertEqual("always()", steps[1]["if"])
+
+    def test_the_last_job_of_the_night_reports_from_the_newest_runs(self):
+        steps = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]["budgets"]["steps"]
+        self.assertEqual([("python3 scripts/limit_slack.py propose", "always()")], [(step["run"], step["if"]) for step in steps if "limit_slack" in step.get("run", "")])
 
     def test_every_limit_of_detekt_names_a_rule_and_a_setting_that_the_script_reads(self):
         for entry, _, _ in limit_slack.limits(ROOT):

@@ -20,5 +20,17 @@
   "Android * device tests, part * of 8": "Build for device tests"
  },
  "test_seconds": 40,
- "tests": {}
+ "tests": {},
+ "nightly": {
+  "check_minutes": 114,
+  "machine_minutes": 3580,
+  "job_minutes": {
+   "Build for nightly device tests": 5,
+   "Android *, *": 102,
+   "Download queue of * songs, Android *": 111,
+   "Damaged answers and files": 23,
+   "Fuzzing of the readers, *": 51,
+   "Time budgets of the night": 2
+  }
+ }
 }
