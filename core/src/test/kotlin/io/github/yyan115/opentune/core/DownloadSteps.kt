@@ -39,8 +39,7 @@ object DownloadSteps {
         name,
         "GET /song.flac",
         ::serve,
-        base = ::expectation,
-        covers = NetworkFault.entries.toSet() - NetworkFault.NOT_JSON
+        base = ::expectation
     ) { wire ->
         val folder = Files.createTempDirectory("download").toFile()
         try {

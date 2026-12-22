@@ -72,6 +72,7 @@ class RangedDownload(
             if (!response.isSuccessful) {
                 throw IOException("The audio download failed (HTTP ${response.code}).")
             }
+            requireSong(response)
             val range = response.header("Content-Range")
             val total = if (have > 0 && fitsPart(response, have, earlier)) {
                 earlier!!.length
@@ -112,6 +113,18 @@ class RangedDownload(
         }
     }
 
+    /**
+     * A network that asks for a login answers with a page and the status 200, which is no song. A
+     * type that a page has stops the fetch before it writes or deletes anything, and the part of
+     * an earlier try stays. A song of any other type, or of none, passes.
+     */
+    private fun requireSong(response: Response) {
+        val type = response.header("Content-Type").orEmpty().lowercase()
+        if (PAGE_TYPES.any { it in type }) {
+            throw IOException("The server sent a page of the type $type and not the song.")
+        }
+    }
+
     /** Whether [response] is the rest of the file of the part: it starts where the part ends. */
     private fun fitsPart(response: Response, have: Long, earlier: PartInfo?): Boolean {
         val range = response.header("Content-Range")
@@ -136,4 +149,9 @@ class RangedDownload(
     private fun holdsWholeFile(contentRange: String?, have: Long, earlier: PartInfo): Boolean =
         earlier.length == have &&
             contentRange?.trim()?.removePrefix("bytes */")?.toLongOrNull() == have
+
+    private companion object {
+        /** The parts of the content type of a page, such as the login page of a network. */
+        val PAGE_TYPES = listOf("text", "html", "xml", "json")
+    }
 }
