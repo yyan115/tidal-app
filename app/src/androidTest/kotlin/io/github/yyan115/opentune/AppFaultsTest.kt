@@ -5,7 +5,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.DocumentsContract
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -232,6 +232,8 @@ class AppFaultsTest {
             screen.runOnIdle { model.importBackup(Uri.fromFile(file)) }
             val line = line(Fault.RESTORE_FAILED)
             assertTrue(line, line.contains("BackupException"))
+            // The listener is told after the fault is written, so the test waits for the text.
+            screen.waitUntil(5_000) { model.state.value.message != null }
             assertEquals(app.getString(R.string.error_backup_invalid), model.state.value.message)
         } finally {
             file.delete()

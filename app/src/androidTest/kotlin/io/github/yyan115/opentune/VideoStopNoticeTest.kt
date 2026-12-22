@@ -3,7 +3,7 @@ package io.github.yyan115.opentune
 import android.os.Build
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -85,6 +85,9 @@ class VideoStopNoticeTest {
             model.closeVideo()
             model.settings { it.copy(bitPerfect = false) }
         }
+        // The screen lets go of the player here, on the main thread. What is left when the rule
+        // ends runs on the thread of the test, which the player refuses.
+        compose.waitForIdle()
         app.audioOutputs = { it }
     }
 
