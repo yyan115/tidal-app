@@ -56,7 +56,7 @@ jobs:
       # commits and the folders of both sides without the files, which git reads from the repository when the diff needs them. The repository is
       # public, so the fetch needs no credentials. The lines are counted between the base and the head of the branch, and the settings are read from
       # the merge of the two, which is the commit that the job has checked out. The values of the event reach the script through the environment
-      # and not through the command.
+      # and not through the command. The script of the base judges the change as well, so that a change of the script does not judge itself.
       - name: Check the size of the change
         if: github.event_name == 'pull_request'
         env:
@@ -67,6 +67,8 @@ jobs:
         run: |
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
           python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
+          git show "$BASE_SHA:scripts/check_change_size.py" > "$RUNNER_TEMP/check_change_size.py"
+          GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_change_size.py" "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
       # A line under Fixed names a test that covers the kind of its fault. A line that the base does not have names a unit test as well, which the job
       # "Fix tests on the code of main" runs on the code of main. The step fetches the base in the same way as the step before.
       - name: Check that every fix has a test of the kind of its fault
@@ -78,7 +80,8 @@ jobs:
           python3 scripts/check_fixes.py "$BASE_SHA"
       # A limit that the project has set for itself only gets tighter. The step compares the limits of the base with those of the merge, which is the
       # commit that the job has checked out, so that a limit that the base tightened after the branch began is not blamed on the pull request. The
-      # step has no exception, so that a pull request cannot switch it off. It fetches the base in the same way as the step before.
+      # step has no exception, so that a pull request cannot switch it off. It fetches the base in the same way as the step before, and the script of
+      # the base judges the change as well.
       - name: Check that no limit is loosened
         if: github.event_name == 'pull_request'
         env:
@@ -87,6 +90,8 @@ jobs:
         run: |
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
           python3 scripts/check_limits.py "$BASE_SHA" "$MERGED_SHA"
+          git show "$BASE_SHA:scripts/check_limits.py" > "$RUNNER_TEMP/check_limits.py"
+          GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_limits.py" "$BASE_SHA" "$MERGED_SHA"
 
   build:
     name: Build and lint
