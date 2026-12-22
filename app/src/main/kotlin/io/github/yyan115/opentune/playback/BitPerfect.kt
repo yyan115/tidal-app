@@ -39,7 +39,7 @@ sealed interface BitPerfectRequest {
 
     /**
      * Android offers no format of the device that holds a song of [songBits] at [sampleRate]
-     * unchanged. The song does not play.
+     * unchanged, or no bit-perfect connection takes the stream. The song does not play.
      */
     data class Unavailable(val dac: Dac, val songBits: Int, val sampleRate: Int) : BitPerfectRequest
 
@@ -148,6 +148,22 @@ class BitPerfectControl(
         }
         note("bit-perfect confirmed by Android: ${format.label()}")
         return BitPerfectRequest.Granted(dac, format)
+    }
+
+    /**
+     * Called before an output opens for a stream that no bit-perfect connection takes, such as a
+     * compressed one. [songBits] and [sampleRate] name the song. Nothing is asked of Android, and
+     * what was asked before is removed. The song does not play while a USB device plays and the
+     * setting is on.
+     */
+    @Synchronized fun refuse(sampleRate: Int, songBits: Int): BitPerfectRequest {
+        val dac = playing()
+        release()
+        return if (dac == null) {
+            BitPerfectRequest.Off
+        } else {
+            BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
+        }
     }
 
     private fun clearIfHeld(dac: Dac) {

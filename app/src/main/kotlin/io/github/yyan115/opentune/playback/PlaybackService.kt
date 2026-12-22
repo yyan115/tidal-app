@@ -1055,7 +1055,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** What the decoder returns for the stream that begins. Called on the thread of the player. */
     private fun streamConfigured(sourceBits: Int?, decoderEncoding: Int) {
-        val decoder = bitsOf(decoderEncoding)
+        val decoder = BitPerfectOutputProvider.bitsOf(decoderEncoding)
         PlaybackPath.change { it.copy(sourceBits = sourceBits ?: decoder, decoderBits = decoder) }
     }
 
@@ -1066,7 +1066,7 @@ class PlaybackService : MediaLibraryService() {
         synchronized(playedFrames) { playedFrames.clear() }
         PlaybackPath.change {
             it.copy(
-                outputBits = bitsOf(opened.encoding),
+                outputBits = BitPerfectOutputProvider.bitsOf(opened.encoding),
                 outputRate = opened.sampleRate,
                 bitPerfect = opened.bitPerfect != null
             )
@@ -1131,14 +1131,6 @@ class PlaybackService : MediaLibraryService() {
             frames?.let { "$it frames played in ${playedFrames.size - 1} s" },
             OutputReads.report(track)
         ).joinToString(", ")
-    }
-
-    private fun bitsOf(encoding: Int): Int? = when (encoding) {
-        C.ENCODING_PCM_8BIT -> 8
-        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
-        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-        else -> null
     }
 
     /**
