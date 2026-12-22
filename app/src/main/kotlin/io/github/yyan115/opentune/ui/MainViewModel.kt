@@ -51,6 +51,8 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
+import io.github.yyan115.opentune.data.AccountData
+import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Download
@@ -193,7 +195,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             signedIn = app.tidal.signedIn,
             settings = app.settings.state.value,
             recentSearches = application.getSharedPreferences(
-                "search",
+                AccountData.SEARCHES,
                 Application.MODE_PRIVATE
             ).getString("recent", null)
                 ?.let {
@@ -239,12 +241,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             //noinspection SilentCatch: the failed future reaches the listener of the controller, which writes PLAYER_UNREACHABLE
             com.google.common.util.concurrent.Futures.immediateFailedFuture(error)
         }
+    private val work = AccountWork(viewModelScope)
+
     private var loginJob: Job? = null
     private var detailJob: Job? = null
-    private var syncJob: Job? = null
     private var lyricsJob: Job? = null
     private val searchPreferences = application.getSharedPreferences(
-        "search",
+        AccountData.SEARCHES,
         Application.MODE_PRIVATE
     )
     private val missingLyrics = mutableSetOf<String>()
@@ -281,6 +284,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun connect() {
         app.tidal.onLibraryWritten = ::rememberOwnChange
+        app.account.add(accountHolder)
         controllerFuture.addListener({
             try {
                 val player = controllerFuture.get()
@@ -556,6 +560,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loginJob = viewModelScope.launch {
             ui.update { it.copy(signingIn = true, error = null) }
             try {
+                app.account.settled()
                 app.tidal.completePkce(pending, callback)
                 app.sessions.clearPkce()
                 app.debugLog.add(Category.APP, "signed in to TIDAL")
@@ -584,57 +589,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun signOut() {
         app.debugLog.add(Category.APP, "signed out of TIDAL")
-        val account = app.tidal.accountId
-        val saved = ui.value.local.filter { track -> cloudFavorites.any { it.id == track.id } }
-        cancelLogin()
-        syncJob?.cancel()
-        detailJob?.cancel()
-        // Nothing downloads without the account. The song that runs stops, and the songs that wait
-        // leave the queue before the account is gone, so that none of them asks TIDAL for its
-        // address and fails. Files that are complete stay.
         app.debugLog.add(
             Category.DL,
             "${ui.value.downloads.waiting} downloads cancelled by sign-out"
         )
-        // A library that cannot be changed keeps its waiting downloads. The fault is written, and
-        // the sign-out goes on.
-        val running = try {
-            app.downloads.stopAll()
-        } catch (error: android.database.sqlite.SQLiteException) {
-            logged(error, Fault.LIBRARY_WRITE_FAILED, "waiting downloads not removed")
-            null
-        }
-        app.tidal.signOut()
-        cloudFavorites = emptyList()
-        // The offline switch belongs to the account, so it cannot stay on once the account is gone.
-        app.settings.update { it.copy(offline = false) }
-        ui.update {
-            it.copy(
-                signedIn = false, syncing = false, albums = emptyList(),
-                playlists = emptyList(), artists = emptyList(), folders = emptyMap(),
-                library = LibraryState(read = true), search = SearchResult(),
-                searchError = null, detail = null, routes = emptyList()
-            )
-        }
+        val ofAccount = cloudFavorites.mapTo(HashSet(), Track::id)
+        val saved = ui.value.local.filter { it.id in ofAccount }
+        cancelLogin()
         viewModelScope.launch {
-            // What the tries of the downloads that left the queue kept is removed.
-            libraryWrite(
-                Fault.LIBRARY_WRITE_FAILED,
-                "parts of cancelled downloads not removed",
-                tell = false
-            ) { app.downloads.dropKept(running) }
-            // The saved songs of the account stay on the device together with the end of its
-            // cache, or neither of them happens.
-            libraryWrite(
-                Fault.LIBRARY_WRITE_FAILED,
-                "songs of the account not kept",
-                tell = false
-            ) {
-                app.library.atomically {
-                    saved.forEach { app.library.setFavorite(it, true) }
-                    app.library.clearCache(account)
-                }
-            }
+            app.account.signOut(saved).join()
             refreshLocal()
         }
     }
@@ -648,13 +611,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // so that a service that answers with an error is not asked every minute.
     private var syncFailedAt: Long? = null
 
+    /** Forgets what this model holds of the account. The state of the screens is made anew. */
+    private val accountHolder = AccountHolder {
+        cloudFavorites = emptyList()
+        libraryProbes = null
+        syncFailedAt = null
+        query.value = ""
+        ui.update { it.signedOut() }
+        work.end()
+    }
+
     /**
      * A change that the app made itself is not a change elsewhere. The probe of that list is taken
      * again, so that the change does not start a load of the whole library.
      */
     private fun rememberOwnChange(list: LibraryList) {
         if (libraryProbes == null) return
-        viewModelScope.launch {
+        work.launch {
             val now = try {
                 app.tidal.probeLibrary(setOf(list))
             } catch (error: Exception) {
@@ -676,7 +649,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (!LibraryFreshness.mayLook(syncFailedAt, SystemClock.elapsedRealtime())) return
-        viewModelScope.launch {
+        work.launch {
             val now = try {
                 app.tidal.probeLibrary()
             } catch (error: Exception) {
@@ -706,7 +679,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sync() {
         if (!app.tidal.signedIn || ui.value.settings.offline || ui.value.syncing) return
-        syncJob = viewModelScope.launch {
+        work.launch {
             ui.update { it.whileLibraryLoads() }
             try {
                 var before: Map<LibraryList, ListProbe>? = null
@@ -778,7 +751,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openLink(link: TidalLink) {
         app.debugLog.add(Category.APP, "link opened: ${link.type.name.lowercase()}")
         linkJob?.cancel()
-        linkJob = viewModelScope.launch { load(link) }
+        linkJob = work.launch { load(link) }
     }
 
     private var linkJob: kotlinx.coroutines.Job? = null
@@ -890,7 +863,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 detailError = null
             )
         }
-        detailJob = viewModelScope.launch {
+        detailJob = work.launch {
             try {
                 val account = app.tidal.accountId
                 val tracks = when {
@@ -1144,7 +1117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun favorite(track: Track) = viewModelScope.launch {
+    fun favorite(track: Track) = work.launch {
         val account = app.tidal.accountId
         val saved = switches.flip(
             "track:${track.id}",
@@ -1327,7 +1300,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download(track: Track, quiet: Boolean = false) = viewModelScope.launch {
+    fun download(track: Track, quiet: Boolean = false) = work.launch {
         // A track that may not play is not downloaded either, whichever rule or button asked for
         // it.
         if (AiContent.blocked(track, aiAllowed)) {
@@ -1360,7 +1333,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Downloads the songs of a whole page. They go into the queue in one step, however many they
      * are.
      */
-    fun downloadAll(tracks: List<Track>) = viewModelScope.launch {
+    fun downloadAll(tracks: List<Track>) = work.launch {
         if (tracks.size == 1) {
             download(tracks.single())
             return@launch
@@ -1522,7 +1495,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         lyricsJob?.cancel()
-        lyricsJob = viewModelScope.launch {
+        lyricsJob = work.launch {
             ui.update {
                 it.copy(
                     lyrics = null,
@@ -1586,7 +1559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Plays the best matches for a spoken request such as "play Nujabes". */
-    fun playFromSearch(query: String) = viewModelScope.launch {
+    fun playFromSearch(query: String) = work.launch {
         val text = query.trim()
         if (text.isEmpty()) return@launch
         val local = withContext(Dispatchers.IO) {
@@ -1802,7 +1775,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun showCredits(kind: String, id: String, title: String) {
         ui.update { it.copy(credits = CreditsUi(title)) }
-        viewModelScope.launch {
+        work.launch {
             try {
                 val credits = app.tidal.credits(kind, id)
                 ui.update { state ->
@@ -1906,7 +1879,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Loads the playlists and folders inside a folder. The last result stays on screen until a new
      * one arrives. A folder without its list keeps the reason, which its page shows.
      */
-    fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = viewModelScope.launch {
+    fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = work.launch {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
         ui.update { it.withoutFolder(id, null) }
@@ -2004,7 +1977,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * only go to the device.
      */
     fun saveQueueAsPlaylist(title: String, home: PlaylistHome = PlaylistHome.Device) =
-        viewModelScope.launch(Dispatchers.IO) {
+        work.launch(Dispatchers.IO) {
             val queue = ui.value.playback.queue
             if (title.isBlank() || queue.isEmpty()) return@launch
             try {
@@ -2197,30 +2170,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Adds a track to a playlist of the account or to a playlist made on the device. A page of the
      * playlist that is open shows the new track.
      */
-    fun addToPlaylist(playlist: Release, track: Track, quiet: Boolean = false) =
-        viewModelScope.launch {
-            if (!canEdit(playlist)) return@launch
-            try {
-                playlistLock.withLock {
-                    if (playlist.isDevicePlaylist) {
-                        withContext(Dispatchers.IO) {
-                            app.library.addToPlaylist(playlist.id, track)
-                        }
-                    } else {
-                        if (!app.tidal.signedIn || ui.value.settings.offline) {
-                            notify(app.getString(R.string.notify_account_change))
-                            return@withLock
-                        }
-                        app.tidal.addToPlaylist(playlist.id, track.id)
+    fun addToPlaylist(playlist: Release, track: Track, quiet: Boolean = false) = work.launch {
+        if (!canEdit(playlist)) return@launch
+        try {
+            playlistLock.withLock {
+                if (playlist.isDevicePlaylist) {
+                    withContext(Dispatchers.IO) {
+                        app.library.addToPlaylist(playlist.id, track)
                     }
+                } else {
+                    if (!app.tidal.signedIn || ui.value.settings.offline) {
+                        notify(app.getString(R.string.notify_account_change))
+                        return@withLock
+                    }
+                    app.tidal.addToPlaylist(playlist.id, track.id)
                 }
-                if (ui.value.detail?.id == playlist.id) openDetail(playlist)
-                if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
-            } catch (error: Exception) {
-                logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not added", DebugLog.song(track))
-                notify(userMessage(error))
             }
+            if (ui.value.detail?.id == playlist.id) openDetail(playlist)
+            if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
+        } catch (error: Exception) {
+            logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not added", DebugLog.song(track))
+            notify(userMessage(error))
         }
+    }
 
     /** Creates a playlist on the account or on the device and puts [initialTrack] in it. */
     fun createPlaylist(title: String, home: PlaylistHome, initialTrack: Track? = null) {
@@ -2243,7 +2215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notify(app.getString(R.string.notify_added_to, playlist.title))
     }
 
-    fun renamePlaylist(release: Release, title: String) = viewModelScope.launch {
+    fun renamePlaylist(release: Release, title: String) = work.launch {
         if (!canEdit(release) || title.isBlank()) return@launch
         try {
             if (release.isDevicePlaylist) {
@@ -2270,7 +2242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun removeFromPlaylist(release: Release, track: Track, index: Int) = viewModelScope.launch {
+    fun removeFromPlaylist(release: Release, track: Track, index: Int) = work.launch {
         if (!canEdit(release)) return@launch
         try {
             if (release.isDevicePlaylist) {
@@ -2285,7 +2257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun moveInPlaylist(release: Release, position: Int, delta: Int) = viewModelScope.launch {
+    fun moveInPlaylist(release: Release, position: Int, delta: Int) = work.launch {
         val tracks = ui.value.detailTracks
         val target = position + delta
         if (!canEdit(release) || position !in tracks.indices || target !in tracks.indices) {
@@ -2306,7 +2278,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deletePlaylist(release: Release) = viewModelScope.launch {
+    fun deletePlaylist(release: Release) = work.launch {
         if (!canEdit(release)) return@launch
         try {
             if (release.isDevicePlaylist) {
@@ -2345,7 +2317,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun accountAction(action: suspend () -> Unit) = viewModelScope.launch {
+    private fun accountAction(action: suspend () -> Unit) = work.launch {
         if (!app.tidal.signedIn || ui.value.settings.offline) {
             notify(app.getString(R.string.notify_account_change))
             return@launch
@@ -2398,6 +2370,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         app.tidal.onLibraryWritten = null
+        app.account.remove(accountHolder)
         if (networkCallbackRegistered) {
             runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
                 .onFailure {
