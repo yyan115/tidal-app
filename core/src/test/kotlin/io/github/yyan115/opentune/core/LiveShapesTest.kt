@@ -10,7 +10,8 @@ import org.junit.Test
  * The parser against answers of the real service, with the text made up and the shape kept (see
  * scripts/sanitize_fixture.py). A fixture written by hand shows what its author expected. These
  * show what the service sent: the kinds of module, the fields of a track and the mark for
- * AI-generated music. The answers were taken on 2026-11-26.
+ * AI-generated music. In the answers of an account the items and the totals are made up too, and
+ * only the fields and the kinds of value are what the service sent.
  */
 class LiveShapesTest {
     private fun raw(name: String) =
@@ -52,7 +53,7 @@ class LiveShapesTest {
             assertTrue(
                 track.artistId.isNotBlank() && track.albumId.isNotBlank() && track.durationMs > 0
             )
-            assertFalse("A track of the test account is not AI-generated", track.ai)
+            assertFalse("A track of this artist is not AI-generated", track.ai)
         }
         assertTrue(
             "The service sends the AI mark on every track of a list",
@@ -109,9 +110,9 @@ class LiveShapesTest {
 
     @Test fun theSavedTracksAnswerNamesItsTotalAndItsItems() {
         val favorites = raw("favorites.json")
-        assertTrue(favorites.getInt("totalNumberOfItems") >= 2)
+        assertEquals(3, favorites.getInt("totalNumberOfItems"))
         val tracks = JsonCodec.items(favorites).map(JsonCodec::track)
-        assertEquals(2, tracks.size)
-        assertTrue(tracks.all { it.id.isNotBlank() && it.title.isNotBlank() })
+        assertEquals(listOf("900000001", "900000004"), tracks.map { it.id })
+        assertTrue(tracks.all { it.title.isNotBlank() && it.durationMs == 180_000L })
     }
 }

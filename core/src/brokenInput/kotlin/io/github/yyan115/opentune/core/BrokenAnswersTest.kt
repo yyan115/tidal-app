@@ -132,7 +132,7 @@ class BrokenAnswersTest {
     @Test fun playlistFolders() = broken(
         3_000,
         mapOf(
-            "lastModifiedAt" to "2026-11-19T07:05:30.375+0000",
+            "lastModifiedAt" to "2020-01-02T03:04:05.678+0000",
             "cursor" to "abc",
             "items" to listOf(
                 mapOf(

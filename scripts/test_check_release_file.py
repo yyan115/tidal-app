@@ -40,9 +40,9 @@ MEDIA_SESSION = """MEDIA SESSION SERVICE (dumpsys media_session)
 Audio playback (lastly played comes first)
 """
 
-FILES = """54729094|1797000133|/sdcard/Music/OpenTune/The Beatles - I Want You (She's So Heavy) (Remastered 2009).flac
+FILES = """50000000|1797000133|/sdcard/Music/OpenTune/The Example Band - A Song (That's So Long) (Remastered 2009).flac
 1000|1797000140|/sdcard/Music/OpenTune/.pending-1-hidden.flac
-43819364|1797000200|/sdcard/Music/OpenTune/Daft Punk - Get Lucky | live.flac
+40000000|1797000200|/sdcard/Music/OpenTune/Daft Punk - Get Lucky | live.flac
 """
 
 
@@ -265,7 +265,7 @@ class Files(unittest.TestCase):
     def test_file_list_has_names_sizes_and_times_without_hidden_files(self):
         files = check.parse_file_list(FILES)
         self.assertEqual(len(files), 2)
-        self.assertEqual(files["The Beatles - I Want You (She's So Heavy) (Remastered 2009).flac"], (54729094, 1797000133))
+        self.assertEqual(files["The Example Band - A Song (That's So Long) (Remastered 2009).flac"], (50000000, 1797000133))
         self.assertIn("Daft Punk - Get Lucky | live.flac", files)
 
     def test_new_and_rewritten_files_are_listed(self):
