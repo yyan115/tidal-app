@@ -1,0 +1,407 @@
+{
+ "without_answer": 1,
+ "requests": {
+  "DELETE v1 playlists/{}": {
+   "answers": [
+    "recorded/playlist-delete.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aPlaylistIsDeletedAndTheAnswerHasNoBody"
+   ]
+  },
+  "DELETE v1 playlists/{}/items/{}": {
+   "answers": [
+    "recorded/playlist-remove-track.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aTrackIsRemovedAfterTheTrackAtItsPlaceWasCheckedAndWithTheETag"
+   ]
+  },
+  "DELETE v1 users/{}/favorites/albums/{}": {
+   "answers": [
+    "recorded/favorite-album-remove.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#anAlbumIsSavedAndUnsaved"
+   ]
+  },
+  "DELETE v1 users/{}/favorites/artists/{}": {
+   "answers": [
+    "recorded/favorite-artist-remove.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#anArtistIsFollowedAndUnfollowed"
+   ]
+  },
+  "DELETE v1 users/{}/favorites/playlists/{}": {
+   "answers": [
+    "recorded/favorite-playlist-remove.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aPlaylistOfSomeoneElseIsSavedByItsUuidAndRemoved"
+   ]
+  },
+  "DELETE v1 users/{}/favorites/tracks/{}": {
+   "answers": [
+    "recorded/favorite-track-remove.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aTrackIsSavedAndUnsaved"
+   ]
+  },
+  "DYNAMIC moduleItems": {
+   "answers": [
+    "recorded/module-items-tracks.json",
+    "recorded/module-items-albums.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#moreSongsOfAModuleComeByThePathOfTheModuleAsAListWithItsTotal",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#moreAlbumsOfAModuleComeByThePathOfTheModuleAsAListWithItsTotal"
+   ]
+  },
+  "DYNAMIC pageJson": {
+   "answers": [
+    "live/home.json",
+    "live/artist.json",
+    "live/album.json",
+    "recorded/page-explore.json",
+    "recorded/page-for-you.json",
+    "recorded/page-my-mixes.json",
+    "recorded/page-mix.json",
+    "recorded/page-show-more.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/LiveShapesTest.kt#theHomePageHasSectionsThatTheAppCanShow",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/LiveShapesTest.kt#anArtistPageHasEverySectionInTheOrderOfTheService",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/LiveShapesTest.kt#anAlbumPageHasItsHeaderAndNumberedTracks",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#theExplorePageHasLinksThatOpenOtherPagesInOneCloudForEachKind",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#theForYouPageHasRowsOfMixesAndOneOfAlbumsThatNamesWhatWasPlayed",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#theMixesOfTheListenerAreOneRowOfMixes",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#aMixPageHasItsHeaderAndItsSongsWithTheirTotal",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedPagesTest.kt#thePageBehindShowMoreHoldsTheWholeListOfOneModule"
+   ]
+  },
+  "GET login authorize": {
+   "reason": "The address opens the sign-in page of TIDAL in the browser of the person who signs in, and the app reads no answer of it. A page that a person fills in is no answer of the session of an account."
+  },
+  "GET v1 albums/{}": {
+   "answers": [
+    "recorded/album-info.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#anAlbumIsReadWithItsCoverItsYearAndItsQualityTags"
+   ]
+  },
+  "GET v1 albums/{}/credits": {
+   "answers": [
+    "recorded/album-credits.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theCreditsOfAnAlbumNameRolesAndPeople"
+   ]
+  },
+  "GET v1 albums/{}/tracks": {
+   "answers": [
+    "recorded/album-tracks.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theTracksOfAnAlbumHaveTheirNumbersTheirDurationAndTheirQuality"
+   ]
+  },
+  "GET v1 artists/{}": {
+   "answers": [
+    "recorded/artist-info.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#anArtistIsReadWithItsPictureAtTheSizeOfAnArtist"
+   ]
+  },
+  "GET v1 artists/{}/albums": {
+   "answers": [
+    "recorded/artist-albums.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theAlbumsOfAnArtistAreAlbumsWithTheirCovers"
+   ]
+  },
+  "GET v1 artists/{}/radio": {
+   "answers": [
+    "recorded/artist-radio.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theRadioOfAnArtistIsAListOfCompleteTracks"
+   ]
+  },
+  "GET v1 artists/{}/toptracks": {
+   "answers": [
+    "recorded/artist-top-tracks.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theTopTracksOfAnArtistAreCompleteTracks"
+   ]
+  },
+  "GET v1 mixes/{}/items": {
+   "answers": [
+    "recorded/mix-items.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theTracksOfAMixAreCompleteTracks"
+   ]
+  },
+  "GET v1 playlists/{}": {
+   "answers": [
+    "recorded/playlist-info.json",
+    "recorded/playlist-own-info.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#anEditorialPlaylistIsReadWithItsNumberOfTracksAndWithoutAnOwner",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#aPlaylistOfTheAccountIsReadWithItsOwnerAndItsETag"
+   ]
+  },
+  "GET v1 playlists/{}/items": {
+   "answers": [
+    "recorded/playlist-items.json",
+    "recorded/playlist-own-items.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theTracksOfAPlaylistAreCompleteTracks",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theTracksOfAPlaylistOfTheAccountAreCompleteTracks"
+   ]
+  },
+  "GET v1 search": {
+   "answers": [
+    "live/search.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/LiveShapesTest.kt#aSearchAnswerHasTracksAlbumsAndArtists"
+   ]
+  },
+  "GET v1 sessions": {
+   "answers": [
+    "recorded/session.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theSignInKeepsTheUserAndTheCountryThatTheSessionAnswerNames"
+   ]
+  },
+  "GET v1 tracks/{}": {
+   "answers": [
+    "recorded/track-info.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aTrackIsReadWithItsQualityTagsItsGainAndItsAlbum"
+   ]
+  },
+  "GET v1 tracks/{}/credits": {
+   "answers": [
+    "recorded/track-credits.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theCreditsOfATrackNameRolesAndPeople"
+   ]
+  },
+  "GET v1 tracks/{}/lyrics": {
+   "answers": [
+    "recorded/track-lyrics.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theLyricsOfATrackHaveTimedLinesAndAProvider"
+   ]
+  },
+  "GET v1 tracks/{}/playbackinfopostpaywall": {
+   "answers": [
+    "recorded/track-playback-hi-res.json",
+    "recorded/track-playback-lossless.json",
+    "recorded/track-playback-high.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aStreamOfHighResolutionLosslessNamesItsFormatInTheManifestAndAround",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aStreamOfLosslessQualityIsFlacAtSixteenBitsAndTheCdRate",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aStreamOfHighQualityIsAacWithTheRateOfItsManifest"
+   ]
+  },
+  "GET v1 tracks/{}/radio": {
+   "answers": [
+    "recorded/track-radio.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#theRadioOfATrackIsAListOfCompleteTracks"
+   ]
+  },
+  "GET v1 users/{}/favorites/albums": {
+   "answers": [
+    "recorded/saved-albums.json",
+    "recorded/saved-albums-probe.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theSavedAlbumsAreAlbumsWithTheirCovers",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theLookForChangesReadsTheTotalAndTheFirstItemOfEachList"
+   ]
+  },
+  "GET v1 users/{}/favorites/artists": {
+   "answers": [
+    "recorded/followed-artists.json",
+    "recorded/followed-artists-probe.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theFollowedArtistsAreArtistsWithTheirPictures",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theLookForChangesReadsTheTotalAndTheFirstItemOfEachList"
+   ]
+  },
+  "GET v1 users/{}/favorites/tracks": {
+   "answers": [
+    "live/favorites.json",
+    "recorded/saved-tracks.json",
+    "recorded/saved-tracks-probe.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/LiveShapesTest.kt#theSavedTracksAnswerNamesItsTotalAndItsItems",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theSavedTracksComeNewestFirstWithThePlaceInTheListAndTheTimeTheyWereSaved",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theLookForChangesReadsTheTotalAndTheFirstItemOfEachList"
+   ]
+  },
+  "GET v1 users/{}/playlistsAndFavoritePlaylists": {
+   "answers": [
+    "recorded/playlists-of-account.json",
+    "recorded/playlists-of-account-probe.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#thePlaylistsOfTheAccountNameTheirOwnerSoThatTheAppKnowsWhichOnesAreEditable",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theLookForChangesReadsTheTotalAndTheFirstItemOfEachList"
+   ]
+  },
+  "GET v1 videos/{}": {
+   "answers": [
+    "recorded/video-info.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aVideoIsReadWithItsPictureAndItsLength"
+   ]
+  },
+  "GET v1 videos/{}/playbackinfopostpaywall": {
+   "answers": [
+    "recorded/video-playback.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedReadsTest.kt#aVideoHasTheAddressOfItsStream"
+   ]
+  },
+  "GET v2 my-collection/playlists/folders": {
+   "answers": [
+    "recorded/folders-root.json",
+    "recorded/folders-inside.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theTopLevelOfTheFoldersHoldsFoldersAndPlaylistsInTheOrderOfTheService",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#aFolderHoldsThePlaylistsThatWereMovedIntoIt"
+   ]
+  },
+  "POST auth token": {
+   "answers": [
+    "recorded/token-refresh.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theRefreshOfTheSignInGivesATokenThatLivesForTheTimeThatTheAnswerNames",
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedLibraryTest.kt#theSignInKeepsTheUserAndTheCountryThatTheSessionAnswerNames"
+   ],
+   "note": "The answer is the answer to the refresh of the sign-in. The exchange of the code at the first sign-in needs a person who signs in in a browser, and no answer of it is recorded."
+  },
+  "POST v1 playlists/{}": {
+   "answers": [
+    "recorded/playlist-rename.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aPlaylistIsRenamedByAFormWithTheNewTitle"
+   ]
+  },
+  "POST v1 playlists/{}/items": {
+   "answers": [
+    "recorded/playlist-add-track.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aTrackIsAddedAtTheEndWithTheETagOfTheReadBefore"
+   ]
+  },
+  "POST v1 playlists/{}/items/{}": {
+   "answers": [
+    "recorded/playlist-move-track.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aTrackIsMovedAfterTheTrackAtItsPlaceWasChecked"
+   ]
+  },
+  "POST v1 users/{}/favorites/albums": {
+   "answers": [
+    "recorded/favorite-album-add.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#anAlbumIsSavedAndUnsaved"
+   ]
+  },
+  "POST v1 users/{}/favorites/artists": {
+   "answers": [
+    "recorded/favorite-artist-add.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#anArtistIsFollowedAndUnfollowed"
+   ]
+  },
+  "POST v1 users/{}/favorites/playlists": {
+   "answers": [
+    "recorded/favorite-playlist-add.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aPlaylistOfSomeoneElseIsSavedByItsUuidAndRemoved"
+   ]
+  },
+  "POST v1 users/{}/favorites/tracks": {
+   "answers": [
+    "recorded/favorite-track-add.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aTrackIsSavedAndUnsaved"
+   ]
+  },
+  "POST v1 users/{}/playlists": {
+   "answers": [
+    "recorded/playlist-create.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aNewPlaylistIsMadeWithATitleAndAnEmptyDescriptionAndIsAnswered201"
+   ]
+  },
+  "PUT v2 my-collection/playlists/folders/create-folder": {
+   "answers": [
+    "recorded/folder-create.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aFolderIsMadeAtTheTopLevelAndTheAnswerNamesItsIdentifier"
+   ]
+  },
+  "PUT v2 my-collection/playlists/folders/move": {
+   "answers": [
+    "recorded/folder-move-in.json",
+    "recorded/folder-move-out.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aPlaylistIsMovedIntoAFolderAndBackToTheTopLevel"
+   ]
+  },
+  "PUT v2 my-collection/playlists/folders/remove": {
+   "answers": [
+    "recorded/folder-remove.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aFolderIsRenamedAndRemovedByItsResourceName"
+   ]
+  },
+  "PUT v2 my-collection/playlists/folders/rename": {
+   "answers": [
+    "recorded/folder-rename.json"
+   ],
+   "tests": [
+    "core/src/test/kotlin/io/github/yyan115/opentune/core/RecordedChangesTest.kt#aFolderIsRenamedAndRemovedByItsResourceName"
+   ]
+  }
+ }
+}
