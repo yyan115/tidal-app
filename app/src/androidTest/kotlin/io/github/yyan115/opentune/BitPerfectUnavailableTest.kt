@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DacFormat
@@ -21,6 +23,7 @@ import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.nio.ByteBuffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,19 +51,34 @@ class BitPerfectUnavailableTest {
 
         /** Android fails to say which device plays. */
         @Volatile var unnamed = false
-        override fun connected() = if (playing) listOf(dac) else emptyList()
+
+        /** Android gives no answer about its devices at all. */
+        @Volatile var silent = false
+
+        /** The DAC takes 16-bit 48 kHz, and Android holds that format when it is asked for. */
+        @Volatile var takes = false
+        private var held: DacFormat? = null
+        override fun connected(): List<Dac> {
+            check(!silent) { "no answer" }
+            return if (playing) listOf(dac) else emptyList()
+        }
         override fun playing(): Dac? {
-            check(!unnamed) { "no answer" }
+            check(!unnamed && !silent) { "no answer" }
             return dac.takeIf { playing }
         }
         override fun offered(dac: Dac) =
             listOf(DacFormat(48_000, 16, 12), DacFormat(96_000, 24, 12))
 
-        // The test plays no song that this device takes, because an emulator has no such output to
-        // open.
-        override fun prefer(dac: Dac, format: DacFormat) = false
-        override fun preferred(dac: Dac): DacFormat? = null
-        override fun clear(dac: Dac) = Unit
+        // An emulator has no output of a DAC, so the sound of a song that the device takes goes to
+        // the speaker.
+        override fun prefer(dac: Dac, format: DacFormat): Boolean {
+            if (takes) held = format
+            return takes
+        }
+        override fun preferred(dac: Dac) = held
+        override fun clear(dac: Dac) {
+            held = null
+        }
     }
     private val dac = FakeDac()
 
@@ -116,6 +134,8 @@ class BitPerfectUnavailableTest {
     @After fun restore() {
         dac.playing = false
         dac.unnamed = false
+        dac.silent = false
+        dac.takes = false
         compose.runOnIdle {
             app.outputStopped.value = null
             model.stopPlayback()
@@ -213,6 +233,70 @@ class BitPerfectUnavailableTest {
             1,
             lines().count { it.startsWith("bit-perfect output reopens once") }
         )
+    }
+
+    private fun current() = model.state.value.playback.track?.title
+
+    /** The song stops with the notice of a connection that failed, after a second try. */
+    private fun stopsAsAFailedConnection() {
+        assertTrue(
+            "The message names the format: ${lines()}",
+            shown("The USB DAC stopped responding at 16-bit 48 kHz.")
+        )
+        assertFalse("The song is paused", model.state.value.playback.playing)
+        assertEquals("No other song plays", "Song of usb-dac-16-48.flac", current())
+        assertEquals(
+            "The connection was tried twice: ${lines()}",
+            1,
+            lines().count { it.startsWith("bit-perfect output reopens once") }
+        )
+    }
+
+    // Fixes: Bit-perfect USB output skipped when Android does not report the DAC
+    @Test fun aSongPausesWithAMessageWhileAndroidGivesNoAnswerAboutItsDevices() {
+        dac.silent = true
+        compose.runOnIdle { model.play(listOf(song("usb-dac-16-48.flac"))) }
+        stopsWith("Bit-perfect output failed")
+        stopsAsAFailedConnection()
+    }
+
+    // Fixes: Bit-perfect USB output skipped when Android does not report the DAC
+    @Test fun aSongPausesWhenTheSettingIsTurnedOnWhileAndroidGivesNoAnswer() {
+        compose.runOnIdle { model.settings { it.copy(bitPerfect = false) } }
+        compose.runOnIdle { model.play(listOf(song("usb-dac-16-48.flac"))) }
+        compose.waitUntil(20_000) { outputs.playedMs() > 200 }
+        dac.silent = true
+        val before = outputs.opened
+        compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
+        compose.waitUntil(5_000) { shown("Bit-perfect output failed") || outputs.opened > before }
+        assertEquals("Outputs that opened with the setting on: ${lines()}", before, outputs.opened)
+        stopsAsAFailedConnection()
+    }
+
+    /** A DAC that is lost in a song, and Android does not list its devices in that moment. */
+    @Test fun aConnectionThatBreaksWhileAndroidGivesNoAnswerPausesTheSongWithTheMessage() {
+        dac.takes = true
+        val recorded = app.audioOutputs
+        app.audioOutputs = { output ->
+            object : ForwardingAudioOutput(recorded(output)) {
+                override fun write(
+                    buffer: ByteBuffer,
+                    encodedAccessUnitCount: Int,
+                    presentationTimeUs: Long
+                ): Boolean {
+                    if (dac.silent) throw AudioOutput.WriteException(-32, false)
+                    return super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
+                }
+            }
+        }
+        val songs = listOf(song("usb-dac-16-48.flac"), song("usb-dac-16-44.flac"))
+        compose.runOnIdle { model.play(songs) }
+        compose.waitUntil(20_000) { outputs.playedMs() > 200 }
+        dac.silent = true
+        compose.waitUntil(10_000) { app.outputStopped.value != null || current() != songs[0].title }
+        compose.waitForIdle()
+        stopsAsAFailedConnection()
+        assertEquals("Outputs that opened: ${lines()}", 1, outputs.opened)
     }
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
