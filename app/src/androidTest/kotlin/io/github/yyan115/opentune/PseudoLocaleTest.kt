@@ -420,7 +420,7 @@ class PseudoLocaleTest {
             output?.let(::File)
                 ?: File(activity.getExternalFilesDir(null), "screenshots")
             ).apply { mkdirs() }
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.asItIs() ?: return
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }

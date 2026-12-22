@@ -381,7 +381,7 @@ class PlayerLayoutTest {
             ).apply { mkdirs() }
         // Some system versions return no screenshot while a window changes, so the view hierarchy
         // is the fallback.
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.asItIs()
             ?: runCatching { compose.onRoot().captureToImage().asAndroidBitmap() }.getOrNull()
             ?: return
         File(directory, "$name.png").outputStream().use {
