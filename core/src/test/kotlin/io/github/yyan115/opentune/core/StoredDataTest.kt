@@ -72,7 +72,7 @@ class StoredDataTest {
     @Test fun aListOfTracksComesBackFromItsText() = runBlocking<Unit> {
         checkAll(Generated.cases(100), arbitrary { it.random.nextInt(0, 40) }) {
             val list = MadeUp.tracks(Random(it.toLong()), it)
-            assertEquals(list, JsonCodec.decodeTracks(JsonCodec.encodeTracks(list).toString()))
+            assertEquals(list, JsonCodec.decodeTracks(JsonCodec.encodeTracks(list)))
         }
     }
 

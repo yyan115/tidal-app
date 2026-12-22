@@ -235,7 +235,11 @@ android {
         checkDependencies = true
     }
 }
-kotlin { jvmToolchain(21) }
+kotlin {
+    jvmToolchain(21)
+    // A warning of the compiler fails the build, in the code of the app and in its tests.
+    compilerOptions { allWarningsAsErrors = true }
+}
 // Kover counts the lines of this module that the unit tests run. These are the tests of
 // :app:testDebugUnitTest, which run on the build machine. The tests of the device are not part of
 // it, because Kover cannot measure tests that run on a device, so most of the screens count as not
