@@ -1,41 +1,126 @@
 package io.github.yyan115.opentune
 
+import android.app.ActivityManager
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.provider.MediaStore
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkQuery
+import io.github.yyan115.opentune.data.PartialDownload
+import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.playback.PlaybackService
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.job
 import org.junit.rules.ExternalResource
 
 /**
- * Takes out of the library what a test put into it, so that the next test finds the library as this
- * one found it. The device tests share one app, and a song that stays behind shows twice in a list
- * of a later test.
+ * Leaves the data of the app as a test found it. The device tests share one app, and a later test,
+ * or the same one in a second run, finds what a test leaves. A song that stays behind shows twice
+ * in a list. A song that stays behind as downloaded, without the file that its test removed, is
+ * never downloaded again, and a test that waits for its download waits for nothing.
+ *
+ * Every row of the library and every setting is put back, also the ones that were there before and
+ * that the test changed. The player is emptied first, because it writes each song of its queue into
+ * the library. A download is ended by the test that starts it, see [EmptyDownloadQueue].
+ * A test that leaves a job, a part of a song or a file in the music folder fails here and names
+ * them. The songs that a test copies into the folder of the app for itself are not looked at.
  */
 @UnstableApi
 class LibraryCleanup : ExternalResource() {
-    private val library
-        get() = (
-            InstrumentationRegistry.getInstrumentation()
-                .targetContext.applicationContext as OpenTuneApp
-            ).library
-    private var songs = emptySet<String>()
-    private var playlists = emptySet<String>()
-
-    private fun ids(table: String): Set<String> =
-        library.readableDatabase.rawQuery("SELECT id FROM $table", null).use { rows ->
-            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
-        }
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
+    private val library get() = app.library
+    private val number = numbers.incrementAndGet()
+    private var settings: Settings? = null
+    private var tables = emptyList<String>()
+    private var downloads = emptySet<String>()
 
     override fun before() {
-        songs = ids("tracks")
-        playlists = ids("playlists")
+        settings = app.settings.state.value
+        downloads = downloads()
+        library.atomically {
+            val database = library.writableDatabase
+            tables = tablesOf(database)
+            // The database keeps the copy itself, so that a long list costs no memory here.
+            tables.forEach {
+                database.execSQL("CREATE TEMP TABLE ${copyOf(it)} AS SELECT * FROM main.$it")
+            }
+        }
     }
 
     override fun after() {
-        (ids("playlists") - playlists).forEach(library::deletePlaylist)
-        (ids("tracks") - songs).forEach { id ->
-            listOf("playlist_tracks", "local_sources", "folder_tracks", "download_files").forEach {
-                library.writableDatabase.delete(it, "track_id=?", arrayOf(id))
+        if (playerRuns()) EmptyPlayer().empty()
+        // A player whose service has ended leaves its queue, and the next screen takes that over.
+        app.getSharedPreferences("playback", Context.MODE_PRIVATE).edit().remove("queue").commit()
+        waitFor { app.background.coroutineContext.job.children.none() }
+        library.atomically {
+            val database = library.writableDatabase
+            // A row can name a row of a table that is put back later.
+            database.execSQL("PRAGMA defer_foreign_keys = ON")
+            tables.forEach { database.execSQL("DELETE FROM main.$it") }
+            tables.forEach {
+                database.execSQL("INSERT INTO main.$it SELECT * FROM temp.${copyOf(it)}")
+                database.execSQL("DROP TABLE temp.${copyOf(it)}")
             }
-            library.writableDatabase.delete("tracks", "id=?", arrayOf(id))
         }
+        settings?.let { found -> app.settings.update { found } }
+        failForADownloadThatStays()
+    }
+
+    private fun copyOf(table: String) = "kept_${number}_$table"
+
+    // Android gives an app only its own services.
+    @Suppress("DEPRECATION")
+    private fun playerRuns() = app.getSystemService(ActivityManager::class.java)
+        .getRunningServices(Int.MAX_VALUE)
+        .any { it.service.className == PlaybackService::class.java.name }
+
+    private fun failForADownloadThatStays() {
+        var left = emptySet<String>()
+        // Android takes a cancelled job and a deleted file off its lists a moment later.
+        waitFor {
+            left = downloads() - downloads
+            left.isEmpty()
+        }
+        if (left.isNotEmpty()) throw AssertionError("The test leaves on the device: $left")
+    }
+
+    private fun waitFor(done: () -> Boolean) {
+        val end = System.currentTimeMillis() + SETTLE_MILLIS
+        while (!done() && System.currentTimeMillis() < end) Thread.sleep(20)
+    }
+
+    /** The unfinished jobs of the app, the parts of songs that it keeps and its files of songs. */
+    private fun downloads(): Set<String> = buildSet {
+        val unfinished = WorkInfo.State.entries.filterNot { it.isFinished }
+        WorkManager.getInstance(app).getWorkInfos(WorkQuery.fromStates(unfinished)).get()
+            .forEach { add("the job ${it.id} with the tags ${it.tags}, ${it.state}") }
+        PartialDownload.kept(app).forEach { add("the progress of the song $it") }
+        File(app.filesDir, "downloads").listFiles().orEmpty().forEach { add("the part ${it.name}") }
+        app.contentResolver.query(
+            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME}=?",
+            arrayOf(app.packageName),
+            null
+        )?.use { while (it.moveToNext()) add("the file ${it.getString(1)} (${it.getString(0)})") }
+    }
+
+    private fun tablesOf(database: SQLiteDatabase): List<String> = database.rawQuery(
+        "SELECT name FROM main.sqlite_master WHERE type='table' " +
+            "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%'",
+        null
+    ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
+
+    private companion object {
+        const val SETTLE_MILLIS = 5_000L
+
+        /** Each rule has copies of its own, so that a test of the rule can run another one. */
+        val numbers = AtomicInteger()
     }
 }

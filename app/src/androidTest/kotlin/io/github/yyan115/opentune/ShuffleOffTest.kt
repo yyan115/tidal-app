@@ -23,6 +23,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ShuffleOffTest {
+    @get:Rule(order = -3)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -2)
     val emptyPlayer = EmptyPlayer()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()

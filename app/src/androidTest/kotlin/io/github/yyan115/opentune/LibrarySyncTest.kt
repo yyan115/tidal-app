@@ -30,6 +30,9 @@ class LibrarySyncTest {
     private val fake = FakeTidal()
     private val screen = createAndroidComposeRule<MainActivity>()
 
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     // The fake takes the place of the client first, because the view model reads the client when
     // the screen starts.
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)

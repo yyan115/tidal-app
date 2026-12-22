@@ -35,6 +35,9 @@ class LiveContractTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val account = LiveAccount.rule()
 
     private val http = OkHttpClient()
