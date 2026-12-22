@@ -145,15 +145,33 @@ class BitPerfectControlTest {
         assertEquals(setOf(dac.id), port.asked.keys)
     }
 
-    @Test fun aFailingCallToAndroidIsWrittenDownAndPlaysAsUsual() {
+    // Fixes: Songs not sent through Bit-perfect USB output in rare cases
+    @Test fun aDeviceThatAndroidFailsToNameIsTheOneThatIsConnected() {
         val port = port().apply { broken = true }
-        assertEquals(BitPerfectRequest.Off, control(port).request(96_000, stereo, 24))
+        assertTrue("A song asks for a connection", control(port).wanted())
+        assertEquals(
+            BitPerfectRequest.Granted(dac, DacFormat(96_000, 24, stereo)),
+            control(port).request(96_000, stereo, 24)
+        )
         assertTrue(
             notes.toString(),
             "bit-perfect: Android failed to name the playing device: " +
                 "IllegalStateException (audio service died)" in
                 notes
         )
+        assertEquals(
+            "The song stops when the device takes no format for it",
+            BitPerfectRequest.Unavailable(dac, 16, 48_000),
+            control(port).request(48_000, stereo, 16)
+        )
+    }
+
+    @Test fun aSongPlaysAsUsualWhenTheCallFailsAndNoUsbDeviceIsConnected() {
+        val port = port().apply {
+            broken = true
+            connected = emptyList()
+        }
         assertFalse(control(port).wanted())
+        assertEquals(BitPerfectRequest.Off, control(port).request(96_000, stereo, 24))
     }
 }
