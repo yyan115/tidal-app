@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.DacTable
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
 import io.github.yyan115.opentune.playback.BitPerfectRequest
+import io.github.yyan115.opentune.playback.BitPerfectUnavailableException
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.playback.OpenedOutput
@@ -68,7 +69,10 @@ private val encodings = mapOf(
     "8-bit" to C.ENCODING_PCM_8BIT
 )
 
-/** What the provider does with a request for an output, in the words of the tables. */
+/**
+ * What the provider does with a request for an output, in the words of the tables. A song that
+ * stops is told to the service with its depth and rate, which the message on the screen names.
+ */
 private fun outcome(
     encoding: Int,
     rate: Int,
@@ -90,10 +94,16 @@ private fun outcome(
         }
     } as AudioOutputProvider
     val port = DecisionPort(Dac(3, "DAC"), true, formats, "KEEPS")
+    var message: String? = null
     val provider = BitPerfectOutputProvider(
         base,
         { BitPerfectControl(port) { setting } },
-        { opened += it }
+        { opened += it },
+        object : BitPerfectOutputProvider.Events {
+            override fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {
+                message = "unavailable $songBits-bit $sampleRate Hz"
+            }
+        }
     )
     val config = AudioOutputProvider.OutputConfig.Builder().setEncoding(encoding)
         .setSampleRate(rate).setChannelMask(mask).setBufferSize(19_200)
@@ -108,15 +118,16 @@ private fun outcome(
             "bit-perfect ${format.bits}-bit ${format.sampleRate} Hz"
         }
     } catch (stopped: AudioOutputProvider.InitializationException) {
-        "stops: ${stopped.cause?.javaClass?.simpleName}"
+        check(stopped.cause is BitPerfectUnavailableException) { "Stopped for ${stopped.cause}" }
+        check(opened.isEmpty()) { "The song stopped and an output opened" }
+        "stops: $message"
     }
 }
 
 /**
  * What the app does with a song on a USB DAC, as tables. Each row of a table is one test, and the
- * rows are every combination of the inputs. A row that ends in "# bypass" is today's result for a
- * case where the song goes through the mixer of Android although bit-perfect output is on. None
- * of these cases is reached by the app today, and each is named in the report.
+ * rows are every combination of the inputs. While bit-perfect output is on, no row ends at the
+ * mixer of Android: the song goes out on a bit-perfect connection, or it stops with a message.
  */
 @UnstableApi
 @RunWith(Enclosed::class)
@@ -191,12 +202,13 @@ class OutputDecisionTest {
     /**
      * The output for a song of 44.1 kHz in stereo: the setting, whether the player asks for
      * offload, whether it asks for tunneling, and the encoding of the song. The device offers 16
-     * and 24 bits at that rate and plays on USB.
+     * and 24 bits at that rate and plays on USB. A connection takes 16-bit and float samples, so
+     * the song stops in every other encoding, and also when it is offloaded or tunneled.
      */
     @RunWith(Parameterized::class)
     class Provider(private val row: String) {
         @Test fun theOutputOpensAsTheTableSays() {
-            val (inputs, result) = row.split("|", limit = 2).map { it.substringBefore('#').trim() }
+            val (inputs, result) = row.split("|", limit = 2).map(String::trim)
             val (setting, offload, tunneling, encoding) = inputs.split(Regex(" +"))
             assertEquals(
                 row,
@@ -240,26 +252,34 @@ class OutputDecisionTest {
                 "off yes yes 8-bit  | mixer 8-bit",
                 "on  no  no  16-bit | bit-perfect 16-bit 44100 Hz",
                 "on  no  no  float  | bit-perfect 24-bit 44100 Hz",
-                "on  no  no  24-bit | mixer 24-bit # bypass",
-                "on  no  no  32-bit | mixer 32-bit # bypass",
-                "on  no  no  8-bit  | mixer 8-bit # bypass",
-                "on  no  yes 16-bit | mixer 16-bit # bypass",
-                "on  no  yes float  | mixer float # bypass",
-                "on  no  yes 24-bit | mixer 24-bit # bypass",
-                "on  no  yes 32-bit | mixer 32-bit # bypass",
-                "on  no  yes 8-bit  | mixer 8-bit # bypass",
-                "on  yes no  16-bit | mixer 16-bit # bypass",
-                "on  yes no  float  | mixer float # bypass",
-                "on  yes no  24-bit | mixer 24-bit # bypass",
-                "on  yes no  32-bit | mixer 32-bit # bypass",
-                "on  yes no  8-bit  | mixer 8-bit # bypass",
-                "on  yes yes 16-bit | mixer 16-bit # bypass",
-                "on  yes yes float  | mixer float # bypass",
-                "on  yes yes 24-bit | mixer 24-bit # bypass",
-                "on  yes yes 32-bit | mixer 32-bit # bypass",
-                "on  yes yes 8-bit  | mixer 8-bit # bypass"
+                "on  no  no  24-bit | stops: unavailable 24-bit 44100 Hz",
+                "on  no  no  32-bit | stops: unavailable 32-bit 44100 Hz",
+                "on  no  no  8-bit  | stops: unavailable 8-bit 44100 Hz",
+                "on  no  yes 16-bit | stops: unavailable 16-bit 44100 Hz",
+                "on  no  yes float  | stops: unavailable 24-bit 44100 Hz",
+                "on  no  yes 24-bit | stops: unavailable 24-bit 44100 Hz",
+                "on  no  yes 32-bit | stops: unavailable 32-bit 44100 Hz",
+                "on  no  yes 8-bit  | stops: unavailable 8-bit 44100 Hz",
+                "on  yes no  16-bit | stops: unavailable 16-bit 44100 Hz",
+                "on  yes no  float  | stops: unavailable 24-bit 44100 Hz",
+                "on  yes no  24-bit | stops: unavailable 24-bit 44100 Hz",
+                "on  yes no  32-bit | stops: unavailable 32-bit 44100 Hz",
+                "on  yes no  8-bit  | stops: unavailable 8-bit 44100 Hz",
+                "on  yes yes 16-bit | stops: unavailable 16-bit 44100 Hz",
+                "on  yes yes float  | stops: unavailable 24-bit 44100 Hz",
+                "on  yes yes 24-bit | stops: unavailable 24-bit 44100 Hz",
+                "on  yes yes 32-bit | stops: unavailable 32-bit 44100 Hz",
+                "on  yes yes 8-bit  | stops: unavailable 8-bit 44100 Hz"
             ).map { arrayOf<Any>(it) }
         }
+    }
+
+    /** A row ends at the mixer of Android only while the setting is off. */
+    class Mixer {
+        @Test fun noRowWithTheSettingOnEndsAtTheMixer() = assertEquals(
+            emptyList<String>(),
+            Provider.rows().map { it[0] as String }.filter { it.startsWith("on") && "mixer" in it }
+        )
     }
 
     /**
@@ -278,7 +298,7 @@ class OutputDecisionTest {
             val given = DacTable.expected(dac, song)
             val expected = when {
                 !setting -> "mixer ${if (song.bits == 24) "float" else "16-bit"}"
-                given == null -> "stops: BitPerfectUnavailableException"
+                given == null -> "stops: unavailable ${song.bits}-bit ${song.rate} Hz"
                 else -> "bit-perfect ${given.bits}-bit ${given.sampleRate} Hz"
             }
             assertEquals(
