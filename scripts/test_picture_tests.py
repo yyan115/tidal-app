@@ -67,6 +67,16 @@ class PictureTests(unittest.TestCase):
         self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "base_pictures.sh").read_text(encoding="utf-8"))
         self.assertIn("-PpicturesRules=off", (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8"))
 
+    def test_one_daemon_of_gradle_serves_every_drawing_of_the_job(self):
+        # The job calls Gradle for the head, for the base and for both again. A call without the daemon starts Gradle and the compiler of Kotlin anew.
+        calls = [step["run"] for step in job()["steps"] if ":app:pictureTests" in step.get("run", "")]
+        for name in ("base_pictures.sh", "changed_pictures.sh"):
+            calls += [line for line in (ROOT / "scripts" / name).read_text(encoding="utf-8").splitlines() if "gradle_with_retry.sh\" " in line]
+        self.assertEqual(3, len(calls))
+        for call in calls:
+            self.assertRegex(call, r'gradle_with_retry\.sh"? --daemon :app:pictureTests ')
+            self.assertNotIn("--no-daemon", call)
+
     def test_a_change_of_a_picture_that_the_pull_request_does_not_name_fails_the_job(self):
         step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
         self.assertEqual("${{ github.head_ref }}", step["env"]["BRANCH"])
