@@ -58,8 +58,8 @@ class OutsideJsonRulesTest {
         Allowed("SongRecord.kt", "JSONObject(it)", own),
         Allowed("MainViewModel.kt", "JSONArray(it)", own),
         Allowed("MainViewModel.kt", "JSONArray(next)", values),
-        Allowed("MainViewModel.kt", "JSONObject(text)", own),
-        Allowed("PagesViewModel.kt", "JSONObject(it)", own)
+        Allowed("PagesViewModel.kt", "JSONObject(it)", own),
+        Allowed("QueueTracks.kt", "JSONObject(record)", own)
     )
 
     private class Call(val file: String, val line: Int, val text: String)
