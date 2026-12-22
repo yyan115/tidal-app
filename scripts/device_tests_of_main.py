@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Decides whether the device tests have to run for a commit of main, and shows the proof.
 
-The ruleset of main asks that a pull request is up to date with main before it merges. The commit that a merge puts on main then has the code of the head of the
-pull request, file for file, and the device tests passed on that code minutes before. Running them again on the same code takes 32 runners and proves
-nothing new, so the checks of main leave them out when GitHub shows all of this:
+The ruleset of main asks that a pull request is up to date with main before it merges. The commit that a merge puts on main then has the code that the checks of the
+pull request had, file for file, and the device tests passed on that code minutes before. Running them again on the same code takes a runner for each of their jobs
+and proves nothing new, so the checks of main leave them out when GitHub shows all of this:
 
-1. One pull request was merged into main as this commit.
-2. The commit and the head of the pull request have the same tree, which is the identifier that git makes from the content of every file.
-3. The head holds the commit that main had before the merge. The checks of a pull request run on the merge of its head with main, and that merge has the tree of
-   the head only then.
-4. Every run of the checks on the head has ended, and one of them is the run of the pull request.
-5. In the first attempt of each of these runs every device job and every job that counts them passed, and no later attempt ran one of them again. The names of
+1. One pull request was merged as this commit. A pull request of a stack counts as well, although it goes into the branch of the one below it: when the stack
+   merges, GitHub puts one commit for each of its pull requests on main.
+2. Every run of the checks on the head of the pull request has ended, and one of them is the run of the pull request.
+3. In the first attempt of each of these runs every device job and every job that counts them passed, and no later attempt ran one of them again. The names of
    the jobs come from the workflow file of the commit, so a job that is missing is found.
+4. Every device job of these runs had checked out one and the same commit, and that commit has the tree of the commit of main. The tree is the identifier that git
+   makes from the content of every file. A pull request is checked on a merge of its head with its base, which GitHub names nowhere in its answers about the
+   run, so each device job writes the commit into the name of its first step.
 
 In every other case the device tests run, and so they do when GitHub does not answer or when an answer cannot be read. The script then says what is missing.
 A run of the checks that is started by hand never asks, so it runs the device tests of main at any time.
@@ -31,10 +32,11 @@ import time
 
 import yaml
 
-MAIN = "main"
 WORKFLOW = "check.yml"
 # The jobs of the workflow that are left out, and so the jobs that must have passed on the same code.
 JOBS = ("device", "device-result")
+# The name of the first step of a device job. The commit that the job had checked out follows it.
+STEP = "Take the code of "
 TRIES = 3
 
 
@@ -60,32 +62,33 @@ class GitHub:
 
 
 def pull_request(github, commit: str) -> dict:
-    """The pull request that was merged into main as the commit. GitHub can need some seconds after a merge until it names it."""
+    """The pull request that was merged as the commit. GitHub can need some seconds after a merge until it names it."""
     for attempt in range(1, TRIES + 1):
         merged = [pull for pull in github.get(f"commits/{commit}/pulls?per_page=100")
-                  if pull.get("merged_at") and pull["merge_commit_sha"] == commit and pull["base"]["ref"] == MAIN]
+                  if pull.get("merged_at") and pull["merge_commit_sha"] == commit]
         if merged:
             break
         if attempt < TRIES:
             time.sleep(github.wait)
     if len(merged) != 1:
-        raise NotProved(f"{len(merged)} pull requests were merged into {MAIN} as this commit, and the proof needs one.")
+        raise NotProved(f"{len(merged)} pull requests were merged as this commit, and the proof needs one.")
     return merged[0]
 
 
-def device_jobs(workflow: str) -> list[str]:
-    """The names of the device jobs of a workflow file, with the matrix of each job written out."""
-    jobs, names = yaml.safe_load(workflow)["jobs"], []
+def device_jobs(workflow: str) -> dict[str, list[str]]:
+    """The names that each job of JOBS has in the runs of a workflow file, with its matrix written out."""
+    jobs, names = yaml.safe_load(workflow)["jobs"], {}
     for key in JOBS:
         if key not in jobs:
             raise NotProved(f"The workflow of the commit has no job {key}.")
-        matrix = jobs[key]["strategy"]["matrix"]
+        matrix, names[key] = jobs[key]["strategy"]["matrix"], []
         for values in itertools.product(*matrix.values()):
             name = jobs[key]["name"]
             for variable, value in zip(matrix, values):
                 name = re.sub(r"\$\{\{\s*matrix\." + re.escape(variable) + r"\s*\}\}", str(value), name)
-            names.append(name)
-    if not names or any("${{" in name for name in names) or len(set(names)) != len(names):
+            names[key].append(name)
+    every = [name for key in JOBS for name in names[key]]
+    if not all(names.values()) or any("${{" in name for name in every) or len(set(every)) != len(every):
         raise NotProved("The names of the device jobs could not be read from the workflow of the commit.")
     return names
 
@@ -107,12 +110,20 @@ def named(jobs: list[dict], name: str, where: str) -> dict:
     return found[0]
 
 
-def check_run(github, run: dict, names: list[str]) -> None:
-    """Fails unless every device job passed in the first attempt of the run and never ran again."""
+def code_of(job: dict, where: str) -> str:
+    """The commit that a device job had checked out, from the name of its step."""
+    found = [step["name"].removeprefix(STEP) for step in job["steps"] if step["name"].startswith(STEP)]
+    if len(found) != 1 or not re.fullmatch(r"[0-9a-f]{40}", found[0]):
+        raise NotProved(f"'{job['name']}' of {where} does not say which commit it had checked out.")
+    return found[0]
+
+
+def check_run(github, run: dict, names: dict[str, list[str]]) -> str:
+    """The commit that every device job of the run had checked out. Fails unless each of them passed in the first attempt of the run and never ran again."""
     if run["status"] != "completed":
         raise NotProved(f"Run {run['id']} of the checks on the same code has not ended.")
     first = jobs_of(github, run["id"], 1)
-    passed = {name: named(first, name, f"The first attempt of run {run['id']}") for name in names}
+    passed = {name: named(first, name, f"The first attempt of run {run['id']}") for key in JOBS for name in names[key]}
     for name, job in passed.items():
         if job["conclusion"] != "success":
             raise NotProved(f"'{name}' ended with {job['conclusion']} in the first attempt of run {run['id']}.")
@@ -123,6 +134,10 @@ def check_run(github, run: dict, names: list[str]) -> None:
             listed = named(later, name, f"Attempt {attempt} of run {run['id']}")
             if any(listed[key] != job[key] for key in ("started_at", "completed_at", "conclusion")):
                 raise NotProved(f"'{name}' ran again in attempt {attempt} of run {run['id']}.")
+    codes = {code_of(passed[name], f"run {run['id']}") for name in names[JOBS[0]]}
+    if len(codes) != 1:
+        raise NotProved(f"The device jobs of run {run['id']} had {len(codes)} commits checked out, and the proof needs one.")
+    return codes.pop()
 
 
 def prove(github, commit: str, facts: list[tuple[str, str]]) -> None:
@@ -133,27 +148,22 @@ def prove(github, commit: str, facts: list[tuple[str, str]]) -> None:
 
     pull = pull_request(github, commit)
     head = pull["head"]["sha"]
-    head_tree = github.get(f"git/commits/{head}")["tree"]["sha"]
-    facts.append(("Merged pull request", f"[#{pull['number']}]({github.address}/pull/{pull['number']}), head {head}, tree {head_tree}"))
-    if head_tree != tree:
-        raise NotProved(f"The head of pull request #{pull['number']} has another tree than the commit.")
-
-    parent = pushed["parents"][0]["sha"]
-    behind = github.get(f"compare/{parent}...{head}?per_page=1")["behind_by"]
-    if behind != 0:
-        raise NotProved(f"The head of pull request #{pull['number']} is {behind} commits behind the main that it was merged into.")
-    facts.append(("State of the pull request", f"Up to date with {parent}, which main had before the merge"))
+    facts.append(("Merged pull request", f"[#{pull['number']}]({github.address}/pull/{pull['number']}), head {head}"))
 
     answer = github.get(f"contents/.github/workflows/{WORKFLOW}?ref={commit}")
     names = device_jobs(base64.b64decode(answer["content"]).decode("utf-8"))
+    count = sum(len(names[key]) for key in JOBS)
     answer = github.get(f"actions/workflows/{WORKFLOW}/runs?head_sha={head}&per_page=100")
     runs = answer["workflow_runs"]
     if len(runs) != answer["total_count"] or not any(run["event"] == "pull_request" for run in runs):
         raise NotProved(f"The list of the runs of the checks on the head of pull request #{pull['number']} is not complete, or none is of the pull request.")
     for run in runs:
-        check_run(github, run, names)
-        facts.append(("Run of the checks", f"[{run['id']}]({github.address}/actions/runs/{run['id']}/attempts/1), {len(names)} of {len(names)} device jobs "
-                      "passed in the first attempt and none ran again"))
+        code = check_run(github, run, names)
+        code_tree = github.get(f"git/commits/{code}")["tree"]["sha"]
+        facts.append(("Run of the checks", f"[{run['id']}]({github.address}/actions/runs/{run['id']}/attempts/1), {count} of {count} device jobs passed in the first "
+                      f"attempt and none ran again, on commit {code}, tree {code_tree}"))
+        if code_tree != tree:
+            raise NotProved(f"The device tests of run {run['id']} ran on another tree than that of the commit.")
 
 
 def decide(github, commit: str) -> tuple[bool, str]:

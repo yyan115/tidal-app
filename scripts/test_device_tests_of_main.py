@@ -16,7 +16,7 @@ import device_tests_of_main as decision
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "device_tests_of_main.py"
 WORKFLOWS = ROOT / ".github" / "workflows"
-COMMIT, PARENT, HEAD, TREE, OTHER = ("c" * 40, "a" * 40, "b" * 40, "1" * 40, "2" * 40)
+COMMIT, PARENT, HEAD, CODE, TREE, OTHER = ("c" * 40, "a" * 40, "b" * 40, "d" * 40, "1" * 40, "2" * 40)
 RUN = 77
 WORKFLOW = """
 jobs:
@@ -33,8 +33,11 @@ NAMES = ["Android 29 tests, part 1 of 2", "Android 29 tests, part 2 of 2", "Andr
          "Android 29 tests", "Android 37.0 tests"]
 
 
-def job(name: str, conclusion: str | None = "success", started: str = "10:00") -> dict:
-    return {"name": name, "conclusion": conclusion, "started_at": f"2026-12-22T{started}:00Z", "completed_at": f"2026-12-22T{started}:30Z"}
+def job(name: str, conclusion: str | None = "success", started: str = "10:00", code: str = CODE) -> dict:
+    """A job of a run as GitHub lists it. The first step of a job of the matrix with parts names the commit that it had checked out."""
+    steps = [f"Take the code of {code}", "Run the device tests"] if "part" in name else ["Set up job"]
+    return {"name": name, "conclusion": conclusion, "started_at": f"2026-12-22T{started}:00Z", "completed_at": f"2026-12-22T{started}:30Z",
+            "steps": [{"name": step} for step in steps]}
 
 
 def run(number: int = RUN, event: str = "pull_request", attempts: int = 1, status: str = "completed") -> dict:
@@ -55,8 +58,7 @@ class FakeGitHub:
         self.answers = {
             f"commits/{COMMIT}": {"sha": COMMIT, "commit": {"tree": {"sha": TREE}}, "parents": [{"sha": PARENT}]},
             f"commits/{COMMIT}/pulls": [pull()],
-            f"git/commits/{HEAD}": {"tree": {"sha": TREE}},
-            f"compare/{PARENT}...{HEAD}": {"behind_by": 0},
+            f"git/commits/{CODE}": {"tree": {"sha": TREE}},
             f"contents/.github/workflows/check.yml?ref={COMMIT}": {"content": base64.encodebytes(WORKFLOW.encode()).decode()},
             f"actions/workflows/check.yml/runs?head_sha={HEAD}": {"total_count": 1, "workflow_runs": [run()]},
         }
@@ -95,23 +97,35 @@ class Decision(unittest.TestCase):
 
     def test_the_same_tree_with_every_device_job_passed_leaves_them_out_and_shows_the_proof(self):
         text = self.skips()
-        for proof in ("[#5](https://github.com/owner/app/pull/5)", COMMIT, HEAD, TREE, "[77](https://github.com/owner/app/actions/runs/77/attempts/1)", "6 of 6 device jobs"):
+        run_link = "[77](https://github.com/owner/app/actions/runs/77/attempts/1)"
+        for proof in ("[#5](https://github.com/owner/app/pull/5)", COMMIT, HEAD, CODE, TREE, run_link, "6 of 6 device jobs"):
             self.assertIn(proof, text)
 
-    def test_a_head_with_another_tree_runs_them(self):
-        self.github.answers[f"git/commits/{HEAD}"] = {"tree": {"sha": OTHER}}
-        text = self.runs("another tree than the commit")
+    def test_device_jobs_that_ran_on_another_tree_run_them(self):
+        # The checks of a pull request that is behind its base ran on the merge of the two, which has other files than its head and than main after the merge.
+        self.github.answers[f"git/commits/{CODE}"] = {"tree": {"sha": OTHER}}
+        text = self.runs("on another tree than that of the commit")
         self.assertIn(OTHER, text, "The summary shows both trees")
+        self.assertIn(TREE, text)
 
-    def test_a_head_that_is_behind_main_runs_them(self):
-        # The checks of such a pull request ran on the merge of its head with main, which has other files than the head.
-        self.github.answers[f"compare/{PARENT}...{HEAD}"] = {"behind_by": 2}
-        self.runs("2 commits behind")
+    def test_a_pull_request_of_a_stack_that_went_into_the_branch_below_it_counts(self):
+        self.github.answers[f"commits/{COMMIT}/pulls"] = [pull(base="the-branch-below")]
+        self.skips()
+
+    def test_a_device_job_that_does_not_say_what_it_had_checked_out_runs_them(self):
+        whole = job(NAMES[1])["steps"]
+        for steps in ([], whole[1:], [*whole, whole[0]], [{"name": "Take the code of main"}], [{"name": f"Take the code of {CODE} "}]):
+            self.github.jobs[RUN, 1] = [{**job(name), "steps": steps} if name == NAMES[1] else job(name) for name in NAMES]
+            self.runs(f"'{NAMES[1]}' of run 77 does not say which commit it had checked out")
+
+    def test_device_jobs_with_two_commits_run_them(self):
+        self.github.jobs[RUN, 1] = [job(name, code=COMMIT if name == NAMES[3] else CODE) for name in NAMES]
+        self.runs("had 2 commits checked out")
 
     def test_a_commit_without_one_merged_pull_request_runs_them(self):
-        for pulls in ([], [pull(merged=None)], [pull(commit=OTHER)], [pull(base="release")], [pull(5), pull(6)]):
+        for pulls in ([], [pull(merged=None)], [pull(commit=OTHER)], [pull(5), pull(6)]):
             self.github.answers[f"commits/{COMMIT}/pulls"] = pulls
-            self.runs("pull requests were merged into main as this commit")
+            self.runs("pull requests were merged as this commit")
 
     def test_a_pull_request_that_github_names_a_moment_later_is_found(self):
         answers = [[], [pull()]]
@@ -179,7 +193,7 @@ class Decision(unittest.TestCase):
     def test_an_error_of_any_question_runs_them(self):
         self.skips()
         questions = list(self.github.asked)
-        self.assertEqual(8, len(questions))
+        self.assertEqual(7, len(questions))
         answer = self.github.get
         for error in (decision.NotProved("GitHub gave no answer"), KeyError("sha"), subprocess.TimeoutExpired("gh", 60)):
             for question in questions:
@@ -274,9 +288,17 @@ class DecisionInTheChecks(unittest.TestCase):
         # The script reads every device job of the workflow, and no name is the name of another job.
         names = decision.device_jobs((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))
         matrix = self.jobs["device"]["strategy"]["matrix"]
-        self.assertEqual(len(matrix["api"]) * (len(matrix["part"]) + 1), len(names))
-        self.assertIn("Android 37.0 device tests, part 10 of 10", names)
-        self.assertIn("Android 29 device tests", names)
+        self.assertEqual({"device": len(matrix["api"]) * len(matrix["part"]), "device-result": len(matrix["api"])}, {key: len(found) for key, found in names.items()})
+        self.assertIn("Android 37.0 device tests, part 10 of 10", names["device"])
+        self.assertIn("Android 29 device tests", names["device-result"])
+
+    def test_the_first_step_of_a_device_job_names_the_commit_that_it_takes(self):
+        first, *others = self.jobs["device"]["steps"]
+        self.assertEqual(decision.STEP + "${{ github.sha }}", first["name"])
+        self.assertTrue(first["uses"].startswith("actions/checkout@"))
+        # Without a ref the action takes the commit that the name says, and nothing takes another one after it.
+        self.assertEqual({"persist-credentials": False}, first["with"])
+        self.assertFalse([step for step in others if "checkout" in f"{step.get('uses')} {step.get('run')}" or decision.STEP in step.get("name", "")])
 
     def test_no_event_but_a_push_can_leave_out_the_device_tests(self):
         for key in decision.JOBS:
