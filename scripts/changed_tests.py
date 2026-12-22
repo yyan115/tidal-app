@@ -9,6 +9,8 @@ Kotlin files of the tests at the base and at the head of the pull request, and l
 - its class uses a helper that changed. A helper is a class, a function or a property of the test folders that no test is in. A helper counts as
   changed when it, or a helper that uses it, changed. The class counts as changed as a whole, and all of its tests are listed,
 - its class names a file of the test data that changed (a fixture, an asset).
+A check of the threads is only named and not listed. It runs its scenarios many times by itself in the job "Thread checks", and it changes the classes of
+its process, which the tests that are repeated share.
 A test that only got a new name, with the same text, is not listed: its text ran under the old name. A deleted test is not listed. The test data
 that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
 value, without naming the helper or another changed helper, is not found.
@@ -42,6 +44,8 @@ UNIT_SECONDS_PER_PART = 150
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
 # tests leave room in the budget of ten minutes.
 DEVICE_TESTS_PER_PART = 6
+# The checks of the threads, which are not repeated here.
+THREAD_CHECKS = "io.github.yyan115.opentune.threads."
 # The number of parts of a kind. A list that needs more is a pull request to split.
 MAX_PARTS = 16
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
@@ -338,6 +342,7 @@ class Found:
     deleted: list[str]
     unmapped: list[str]
     heavy: set[str] = dataclasses.field(default_factory=set)  # the tests that use Robolectric
+    threads: list[str] = dataclasses.field(default_factory=list)  # the checks of the threads
 
 
 def find(base: str, head: str) -> Found:
@@ -373,7 +378,10 @@ def find(base: str, head: str) -> Found:
             for tests in listed.values():
                 tests.pop(name, None)
     deleted = sorted(name for names in remaining.values() for name in names)
-    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy)
+    threads = sorted(name for name in listed["app"] if name.startswith(THREAD_CHECKS))
+    for name in threads:
+        del listed["app"][name]
+    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads)
 
 
 def version_for(number: int) -> str:
@@ -432,14 +440,15 @@ def report(found: Found, plan_: dict) -> str:
     rows = [(module, name, reason) for module, tests in found.listed.items() for name, reason in sorted(tests.items())]
     text = []
     if not rows:
-        text.append("No test was added or changed, so no test runs again.")
+        text.append(f"No {'other ' if found.threads else ''}test was added or changed, so no test runs again.")
     else:
         unit, device = plan_["unit"], plan_["device"]
         text.append(f"{unit['count']} unit tests run {unit['runs']} times, in {len(unit['parts'])} parts. "
                     f"{device['count']} device tests run {device['runs']} times on Android {device['api']}, in {len(device['parts'])} parts.\n")
         text += ["| Group | Test | Reason |", "| --- | --- | --- |"]
         text += [f"| {module} | {name.removeprefix('io.github.yyan115.opentune.')} | {reason} |" for module, name, reason in rows]
-    for title, items in (("Renamed with the same text, so not listed", found.renamed), ("Deleted", found.deleted),
+    for title, items in (("Checks of the threads, which the job Thread checks runs", found.threads),
+                         ("Renamed with the same text, so not listed", found.renamed), ("Deleted", found.deleted),
                          ("Test data that no test names, so it belongs to the whole run", found.unmapped)):
         if items:
             text.append(f"\n{title}:\n" + "\n".join(f"- {item}" for item in items))

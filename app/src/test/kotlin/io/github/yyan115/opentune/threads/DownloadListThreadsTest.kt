@@ -1,4 +1,4 @@
-package io.github.yyan115.opentune
+package io.github.yyan115.opentune.threads
 
 import android.app.Application
 import android.content.Context

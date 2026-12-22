@@ -1,15 +1,14 @@
-package io.github.yyan115.opentune
+package io.github.yyan115.opentune.threads
 
 import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Downloads
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.concurrent.thread
-import org.jetbrains.lincheck.Lincheck
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
