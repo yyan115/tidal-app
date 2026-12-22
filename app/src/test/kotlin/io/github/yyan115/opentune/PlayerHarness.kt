@@ -111,6 +111,9 @@ class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) 
         const val RATE = 8_000
         const val CHANNELS = 2
         const val SECONDS_OF_A_SONG = 4
+
+        /** The player reads a WAV file in blocks of this length, and starts again at a block. */
+        const val BLOCK_MS = 100L
         private const val DAMAGED_BYTES = 4_096
     }
 }
@@ -423,9 +426,12 @@ class PlayerHarness(
         clock.advanceTime(WORK_MS)
         loaded()
         // A change of the queue at the end of the song that plays takes the player two passes
-        // to start the outputs again. They follow the player within five.
+        // to start the outputs again. They follow the player within five. A change in the last
+        // block of a song leaves nothing of it to play, so they follow when the next song starts.
+        val lastBlock = songs.seconds * 1_000 - player.currentPosition <= Songs.BLOCK_MS
+        val most = OUTPUT_PASSES + if (lastBlock) Songs.BLOCK_MS / WORK_MS else 0L
         var passes = 0
-        while (passes++ < OUTPUT_PASSES &&
+        while (passes++ < most &&
             player.isPlaying != (float.toldToPlay || integer.toldToPlay)
         ) {
             clock.advanceTime(WORK_MS)
