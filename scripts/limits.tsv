@@ -18,7 +18,7 @@
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
 # rows	timeout	7
-# rows	service	64
+# rows	service	58
 # rows	screen	103
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
@@ -97,6 +97,8 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	i
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	return response.code == 206	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)	1	tested	LimitsRulesTest#everyWaitOfTheRetryIsUsedOnceAndTheNextOneIsRefused
 core/src/main/kotlin/io/github/yyan115/opentune/core/SavedQueue.kt	coerce	coerceIn(tracks.indices)	1	tested	LimitsRulesTest#aSavedPlaceStaysInsideTheSavedQueue
+core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	table	listOf(0L, 1_000L, 3_000L)	1	tested	SongTriesTest#theFirstTryComesAtOnceAndTheLaterOnesWaitLonger
+core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	const	OTHER_PLACE_MS = 5_000L	1	tested	SongTriesTest#everySongAndEveryPlaceHasItsOwnTries
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	SIZE = 4096	1	tested	LimitsRulesTest#anAnalysisReadsFourThousandNinetySixSamples,LimitsRulesTest#anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	FLOOR_DB = -70f	1	exempt	tuning
 core/src/main/kotlin/io/github/yyan115/opentune/core/Spectrum.kt	const	CEILING_DB = -10f	1	exempt	tuning
@@ -269,7 +271,13 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	bound	minOf(view.remaining(), SAMPLES_TO_CHECK)	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	const	SAMPLES_TO_CHECK = 512	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	coerce	coerceAtLeast(1)	1	tested	OutputSinkLimitTest#aStreamWithoutAChannelCountIsCheckedAsOneChannel
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackFailures.kt	compare	return it.status == 429	1	tested	PlaybackFailuresTest#aServerThatIsOverloadedPassesByAndOneThatRefusesTheSongDoesNot
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackFailures.kt	range	500..599	1	tested	PlaybackFailuresTest#aServerThatIsOverloadedPassesByAndOneThatRefusesTheSongDoesNot
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackFailures.kt	compare	return it.responseCode == 403	1	tested	PlaybackRecoveryTest#anExpiredAddressAndAnOverloadedServerPassBy
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackFailures.kt	compare	return it.responseCode == 403 || it.responseCode == 429	1	tested	PlaybackRecoveryTest#anExpiredAddressAndAnOverloadedServerPassBy
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackFailures.kt	range	500..599	2	tested	PlaybackRecoveryTest#anExpiredAddressAndAnOverloadedServerPassBy
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackPath.kt	sdk	if (Build.VERSION.SDK_INT >= 33	1	exempt	version
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	const	MAX_SKIPPED = 5	1	tested	PlaybackRecoveryTest#aQueueWhoseOutputsNeverOpenStopsAfterFiveSongs
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34	1	exempt	service
@@ -281,12 +289,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compa
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceIn(range[0].toInt(), range[1].toInt())	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	bound	minOf(track.durationMs / 2, 240_000L)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceAtLeast(30_000L)	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compare	return it.status == 429	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	range	500..599	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compare	return it.responseCode == 403	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compare	return it.responseCode == 403 || it.responseCode == 429	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	range	500..599	2	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	const	MAX_SKIPPED = 5	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	const	ASK_MS = 1_000L	1	tested	SoundThroughMixerTest#theDeviceIsAskedForOnceASecondWithoutAReportOfAndroid
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setBufferDurationsMs(40_000)	1	exempt	config
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setTargetBufferBytes(64 * 1024 * 1024)	1	exempt	config
