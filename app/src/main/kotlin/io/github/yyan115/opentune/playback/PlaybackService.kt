@@ -458,15 +458,9 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
-                    // The selection of the tracks can ask for audio offload or turn the audio off.
-                    // The app selects no tracks, so no controller may.
-                    val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
-                        .buildUpon().remove(
-                            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
-                        ).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(commands)
-                        .setAvailablePlayerCommands(playerCommands).build()
+                        .setAvailablePlayerCommands(controllerCommands).build()
                 }
 
                 override fun onDisconnected(

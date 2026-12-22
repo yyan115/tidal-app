@@ -58,6 +58,18 @@ class OutputWayRulesTest {
         }
     }
 
+    // Fixes: Speed or volume changed by another app on Bit-perfect USB output
+    // Fixes the kind (rule): Speed or volume changed by another app on Bit-perfect USB output
+    @Test fun nothingChangesTheSpeedOfThePlayerAndNoControllerItsSound() {
+        assertEquals(emptyList<String>(), places("setPlaybackSpeed("))
+        // The output passes on what the renderer tells it.
+        assertEquals(listOf("OutputSink.kt"), places("setPlaybackParameters("))
+        assertEquals(listOf("OutputSink.kt"), places("setSkipSilenceEnabled("))
+        val service = listOf("PlaybackService.kt")
+        assertEquals(service, places("setAvailablePlayerCommands("))
+        assertEquals(service, places("setAvailablePlayerCommands(controllerCommands)"))
+    }
+
     /**
      * A player that does not ask these two questions sends a reduced song to a bit-perfect
      * connection, or goes on through the mixer after another player took its connection.

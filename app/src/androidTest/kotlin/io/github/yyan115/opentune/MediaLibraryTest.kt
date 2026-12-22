@@ -1,7 +1,10 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import android.media.AudioManager
 import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
@@ -173,6 +176,89 @@ class MediaLibraryTest {
             "Another app may select the tracks",
             read { browser.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS) }
         )
+    }
+
+    /** What the player of the service holds: its speed, its volume and the use of its sound. */
+    private fun sound() = read {
+        PlaybackService.openSession!!.player.let {
+            Triple(it.playbackParameters.speed, it.volume, it.audioAttributes.usage)
+        }
+    }
+
+    // Fixes: Speed or volume changed by another app on Bit-perfect USB output
+    @Test fun noOtherAppChangesTheSoundOfThePlayer() {
+        val item = onMain { browser.getChildren("recent", 0, 50, null) }.ok().first {
+            songOf(it) == track.id
+        }
+        instrumentation.runOnMainSync {
+            browser.setMediaItem(item)
+            browser.prepare()
+        }
+        val ready = System.currentTimeMillis() + 20_000
+        while (read { browser.playbackState } != Player.STATE_READY &&
+            System.currentTimeMillis() < ready
+        ) {
+            Thread.sleep(50)
+        }
+        val before = sound()
+        // The controls that Android gives to a car, a headset or a watch.
+        val platform = read {
+            android.media.session.MediaController(
+                context,
+                PlaybackService.openSession!!.platformToken
+            )
+        }
+        platform.transportControls.setPlaybackSpeed(1.5f)
+        instrumentation.runOnMainSync {
+            browser.setPlaybackSpeed(1.5f)
+            browser.volume = 0.5f
+            browser.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_ALARM).build(),
+                false
+            )
+        }
+        // Android and the service take commands in their order, so the player is at the new
+        // position after they took the ones before.
+        platform.transportControls.seekTo(5_000)
+        val deadline = System.currentTimeMillis() + 20_000
+        while (read { browser.currentPosition } < 5_000 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+        }
+        assertEquals("Position after the last command", 5_000, read { browser.currentPosition })
+        onMain { browser.getLibraryRoot(null) }.ok()
+        assertEquals("Speed, volume and use of the sound", before, sound())
+        assertEquals(Triple(1f, 1f, C.USAGE_MEDIA), before)
+        assertEquals(
+            "Android offers the speed to controllers",
+            0L,
+            (platform.playbackState?.actions ?: 0) and
+                android.media.session.PlaybackState.ACTION_SET_PLAYBACK_SPEED
+        )
+    }
+
+    /** A watch and the media controls of Android change the volume of the phone in this way. */
+    @Test fun theVolumeKeysOfAControllerChangeTheVolumeOfThePhone() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val platform = read {
+            android.media.session.MediaController(
+                context,
+                PlaybackService.openSession!!.platformToken
+            )
+        }
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+            platform.adjustVolume(AudioManager.ADJUST_RAISE, 0)
+            val deadline = System.currentTimeMillis() + 10_000
+            while (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 5 &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(50)
+            }
+            assertEquals(6, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        } finally {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
     }
 
     @Test fun unknownFoldersAreEmpty() {
