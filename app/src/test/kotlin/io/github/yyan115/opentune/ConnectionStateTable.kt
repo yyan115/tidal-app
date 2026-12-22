@@ -41,8 +41,8 @@ release | on.h16 on.h24 | on.dac | -
 """
 
     // A song goes out on a connection of its own depth or wider, or nothing opens. The song does
-    // not go through the mixer while the setting is on and a USB device plays, unless Android
-    // cannot say which device plays.
+    // not go through the mixer while the setting is on and a USB device plays. A connection takes
+    // no offloaded song. When Android cannot say which device plays, the connected one counts.
     private const val SONGS = """
 song16 | off.none off.dac on.none | = | mixer
 song16 | on.dac on.h16 on.h24 | on.h16 | bp16
@@ -51,14 +51,15 @@ song24 | on.dac on.h16 on.h24 | on.h24 | bp24
 songHi | off.none off.dac on.none | = | mixer
 songHi | on.dac | = | stop:unavailable
 songHi | on.h16 on.h24 | on.dac | stop:unavailable
-songOffload | off.none off.dac on.none on.dac on.h16 on.h24 | = | mixer
+songOffload | off.none off.dac on.none | = | mixer
+songOffload | on.dac on.h16 on.h24 | on.dac | stop:unavailable
 song24Refused | off.none off.dac on.none | = | mixer
 song24Refused | on.dac on.h16 on.h24 | = | stop:refused
 song24Forgot | off.none off.dac on.none | = | mixer
 song24Forgot | on.dac on.h16 | = | stop:refused
 song24Forgot | on.h24 | = | bp24
-song24Broken | off.none off.dac on.none on.dac | = | mixer
-song24Broken | on.h16 on.h24 | on.dac | mixer
+song24Broken | off.none off.dac on.none | = | mixer
+song24Broken | on.dac on.h16 on.h24 | on.h24 | bp24
 song24OpenFails | off.none off.dac on.none | = | stop:open
 song24OpenFails | on.dac on.h16 on.h24 | on.h24 | stop:open
 """
