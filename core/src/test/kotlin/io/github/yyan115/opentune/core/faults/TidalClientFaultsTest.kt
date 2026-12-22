@@ -10,12 +10,13 @@ import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 
 /**
- * Every request of the client of TIDAL under every fault of the network, see [NetworkFault]. A
- * row ends in the way the fault demands: a lost connection is an IOException that the app shows
- * as such, a status that TIDAL sends and a page that is no JSON are a [ServiceException] with the
- * problem that has its text, and a slow body gives the result of a fast one. Whatever the fault is,
- * the call ends and does not hang, it asks no more than twice, the saved session stays as it
- * was, and a change of the library is reported only when the change was made.
+ * Every request of the client of TIDAL, on the HTTP client of the app, under every fault of the
+ * network, see [NetworkFault]. A row ends in the way the fault demands: a lost connection is an
+ * IOException that the app shows as such, a status that TIDAL sends and a page that is no JSON are
+ * a [ServiceException] with the problem that has its text, and a slow body gives the result of a
+ * fast one. Whatever the fault is, the call ends and does not hang, it asks for its request once,
+ * the saved session stays as it was, and a change of the library is reported only when the change
+ * was made.
  */
 @RunWith(Parameterized::class)
 class TidalClientFaultsTest(private val fault: NetworkFault) {
