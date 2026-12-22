@@ -122,6 +122,32 @@ class PlayerFixedCasesTest : PlayerBase() {
         run.assertNoFaults()
     }
 
+    /**
+     * The next song is the same one again, and it takes the place that the song before it had, so
+     * only the entry of the queue tells the two apart.
+     */
+    @Test fun aSongThatIsInTheQueueTwiceEndsWhileShuffleTurnsOff() {
+        val run = run("the same song twice")
+        run.run(queueOf(0, 0, 1))
+        run.run(shuffle(true))
+        val other = ids().indexOf("song-1")
+        run.run(
+            step("move song 1 to the start", Effect.MOVES, listOf("song-1", "song-0", "song-0")) {
+                player.moveMediaItem(other, 0)
+            }
+        )
+        run.run(play())
+        run.run(seek(4_458))
+        val before = run.last!!
+        run.run(shuffle(false))
+        val after = run.last!!
+        assertEquals(listOf("song-0", "song-0", "song-1"), after.queue)
+        assertEquals(listOf(1, "song-0"), listOf(before.index, before.mediaId))
+        assertEquals(listOf(1, "song-0"), listOf(after.index, after.mediaId))
+        assertTrue("${before.positionMs}", after.positionMs < before.positionMs)
+        run.assertNoFaults()
+    }
+
     @Test fun theQueueChangesWhilePlaying() {
         val run = run("queue changes")
         run.run(queueOf(0, 1, 2))
