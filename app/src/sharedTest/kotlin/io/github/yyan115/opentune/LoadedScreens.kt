@@ -57,13 +57,20 @@ internal object LoadedScreens {
             PageRoute.ForYou.key to PageUi(mixes),
             PageRoute.Home.key to PageUi(albums)
         )
-        val offline = signedIn.copy(settings = Settings(welcomeDone = true, offline = true))
+        val offline = signedIn.copy(
+            settings = Settings(welcomeDone = true, offline = true),
+            library = Fixtures.library
+        )
+        val starting = AppState(signedIn = true, settings = offline.settings)
+        val elsewhere = starting.copy(recent = signedIn.recent, library = Fixtures.library)
         return listOf(
             Triple("signed out and empty", AppState(), emptyMap<String, PageUi>()),
             Triple("signed in, pages loading", signedIn, both(PageUi(loading = true))),
             Triple("signed in, pages loaded", signedIn, loaded),
             Triple("signed in, pages failed", signedIn, both(PageUi(error = Fixtures.failure))),
-            Triple("offline", offline, emptyMap())
+            Triple("offline", offline, emptyMap()),
+            Triple("offline, library loading", starting, emptyMap()),
+            Triple("offline, no played track on the device", elsewhere, emptyMap())
         ).map { (name, state, entries) ->
             ScreenCase("ListenScreen", name, "loading" !in name && "failed" !in name) { vm ->
                 ListenContent(state, vm, viewModel(), entries, {}, {}, {}, {}, {}, {})

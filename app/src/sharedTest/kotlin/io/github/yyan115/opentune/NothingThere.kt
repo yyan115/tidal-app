@@ -27,7 +27,9 @@ object NothingThere {
         R.string.page_empty_title,
         R.string.repeats_none,
         R.string.stats_empty,
-        R.string.home_empty_title
+        R.string.home_empty_title,
+        R.string.device_empty_title,
+        R.string.downloads_queue_empty
     )
     val counts = listOf(R.plurals.track_count, R.plurals.stats_listens)
 

@@ -156,8 +156,9 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     )
     // A result belongs to the text that TIDAL was asked for. The request goes out when the listener
     // stops typing for a moment, and the page waits for its answer from the first letter on.
-    val waiting = online && query.isNotBlank() &&
-        (state.searching || (state.searchError == null && result.query != query))
+    // The songs of the device can be found once the library was read.
+    val asked = online && (state.searching || (state.searchError == null && result.query != query))
+    val waiting = query.isNotBlank() && (asked || !state.library.read)
     val open: (Release) -> Unit = { release ->
         vm.rememberSearch(query)
         keyboard?.hide()

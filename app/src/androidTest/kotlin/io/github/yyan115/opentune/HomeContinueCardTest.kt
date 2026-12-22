@@ -59,7 +59,8 @@ class HomeContinueCardTest {
         val state = AppState(
             settings = Settings(welcomeDone = true, offline = true),
             recent = recent,
-            local = recent
+            local = recent,
+            library = Fixtures.library
         )
         compose.setContent {
             OpenTuneTheme("light") {

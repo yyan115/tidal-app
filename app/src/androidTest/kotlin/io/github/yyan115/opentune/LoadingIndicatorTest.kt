@@ -370,7 +370,9 @@ class LoadingIndicatorTest {
         compose.onAllNodes(hasText(compose.activity.getString(text))).fetchSemanticsNodes().size
 
     @Test fun theSearchWaitsFromTheFirstLetterOnAndSaysOnlyThenThatNothingWasFound() {
-        val state = mutableStateOf(AppState(signedIn = true, searchQuery = "n"))
+        val state = mutableStateOf(
+            AppState(signedIn = true, searchQuery = "n", library = Fixtures.library)
+        )
         compose.setContent { OpenTuneTheme("dark") { SearchScreen(state.value, model, {}, {}) } }
         awaitSpinner()
         assertOnlyTheRoundSpinner()

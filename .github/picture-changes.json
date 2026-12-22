@@ -9,6 +9,11 @@
    "branch": "library-states-drawn",
    "screens": ["LibraryScreen"],
    "reason": "The states of the library without its lists are drawn for the first time."
+  },
+  {
+   "branch": "first-read-of-the-device",
+   "screens": ["OnDeviceScreen", "DownloadQueuePage", "ListenScreen"],
+   "reason": "The start of the app, before the library is read, is drawn for the first time."
   }
  ]
 }

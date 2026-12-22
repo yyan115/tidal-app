@@ -132,7 +132,8 @@ class ScreenTransitionTest {
                     AppState(
                         signedIn = true,
                         searchQuery = "zzzz",
-                        search = SearchResult(query = "zzzz")
+                        search = SearchResult(query = "zzzz"),
+                        library = Fixtures.library
                     )
             ),
             listOf("text field")
