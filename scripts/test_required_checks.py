@@ -49,8 +49,9 @@ class RequiredChecks(unittest.TestCase):
         jobs = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))["jobs"]
         device, result = jobs["device"], jobs["device-result"]
         self.assertEqual("Android ${{ matrix.api }} device tests", result["name"])
-        # A ruleset counts a skipped job as passed, and a job is skipped when a job that it needs has failed. So the job must always run. The one exception is a push to
-        # main, where no ruleset waits for a check. scripts/test_device_tests_of_main.py holds that no other event leaves the job out.
+        # A ruleset counts a skipped job as passed, and a job is skipped when a job that it needs has failed. So the job must always run, also in a pull request that
+        # left the device tests out. The one exception is a push to main, where no ruleset waits for a check. scripts/test_device_tests_of_main.py holds that no
+        # other event leaves the job out.
         self.assertEqual("${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}", result["if"])
         self.assertEqual(["device", "device-decision"], result["needs"])
         self.assertFalse(result["strategy"]["fail-fast"])

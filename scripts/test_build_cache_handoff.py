@@ -225,7 +225,8 @@ class BuildOnce(unittest.TestCase):
             self.assertNotIn("needs", job, name)
             # The job sets up Gradle like every other job that runs it, with the libraries from the cache of the build files.
             self.assertIn("./.github/actions/gradle-cache", str(job["steps"]), name)
-        self.assertEqual("device-build", next(iter(workflow("check.yml")["jobs"])), "The build job is the first job, so that it gets a runner first")
+        # The device jobs wait for the decision, and the build job waits for nothing, so these two are the first jobs and get a runner first.
+        self.assertEqual(["device-decision", "device-build"], list(workflow("check.yml")["jobs"])[:2])
 
     def test_the_build_job_has_a_time_budget_and_the_time_check_waits_for_it(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text())
@@ -250,8 +251,8 @@ class BuildOnce(unittest.TestCase):
 
     def test_the_check_takes_the_cache_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]
-        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer. The one job that it needs is skipped
-        # at once in a pull request.
+        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer. The one job that it needs asks
+        # GitHub some questions and takes seconds, while the build goes on.
         self.assertEqual("device-decision", device["needs"])
         start = next(step for step in device["steps"] if step.get("name") == "Start the build of the app and the test app")
         self.assertEqual("python3 scripts/build_cache_handoff.py", start["env"]["BUILD_FIRST"])

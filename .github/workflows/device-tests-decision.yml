@@ -1,13 +1,13 @@
-name: Decision on the device tests of main
+name: Decision on the device tests
 
-# Answers for one commit of main whether the checks leave out its device tests, with the proof in the summary of the run. The checks ask the same script on every
-# push to main. This run changes nothing and starts no test.
+# Answers for one commit whether the checks leave out its device tests, with the proof in the summary of the run. The checks ask the same script on every push to
+# main and for every pull request. This run changes nothing and starts no test.
 
 on:
   workflow_dispatch:
     inputs:
       commit:
-        description: A commit of main
+        description: A commit of main, or the merge commit that the checks of a pull request have checked out
         required: true
         type: string
 
@@ -16,20 +16,20 @@ permissions:
 
 jobs:
   device-decision:
-    name: Decision on the device tests of main
+    name: Decision on the device tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       # Reads the runs of the checks and the results of their jobs.
       actions: read
-      # Reads the pull request that was merged as the commit.
+      # Reads the pull requests that were merged as commits of main.
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Look for device tests that passed on the same code
+      - name: Look for device tests that passed on the same inputs
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ inputs.commit }}
