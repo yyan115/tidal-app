@@ -80,6 +80,8 @@ enum class ReleaseType { ALBUM, PLAYLIST, ARTIST, MIX, VIDEO, FOLDER }
 
 /** A playlist made on the device. It can hold TIDAL tracks and files. */
 val Release.isDevicePlaylist get() = isDeviceId(id)
+
+/** What TIDAL found for the text [query], which is blank when nothing was asked for. */
 data class SearchResult(
     val tracks: List<Track> = emptyList(),
     val albums: List<Release> = emptyList(),
@@ -87,7 +89,8 @@ data class SearchResult(
     val playlists: List<Release> = emptyList(),
     val videos: List<Release> = emptyList(),
     val topRelease: Release? = null,
-    val topTrack: Track? = null
+    val topTrack: Track? = null,
+    val query: String = ""
 )
 
 /** The levels of audio quality. The app shows a translated name for each one. */

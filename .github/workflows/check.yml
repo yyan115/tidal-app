@@ -91,9 +91,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it. It builds the debug
-      # app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
+      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it, and only in a run of main. It builds
+      # the debug app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
       # other job only reads, and a job of new build files starts from the newest earlier entry.
+      # The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A cache that a run of
+      # a pull request or of another branch saves can be read by later runs of the same branch only, and GitHub keeps it when the pull request closes. Such
+      # caches of up to 3 GB each took the place of the caches of main, which every branch starts from. So a run of a branch reads the caches of main,
+      # downloads what its own build files add, and saves nothing.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
@@ -111,23 +115,23 @@ jobs:
       - name: Check the format, lint, and build the debug app and the test app
         run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
       - name: Delete from the Gradle cache what no build reads
-        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         run: |
           version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
           python3 scripts/gradle_cache_housekeeping.py home "$HOME/.gradle" "$version"
       - name: Save the Gradle cache for the other jobs
-        if: success() && steps.gradle-cache.outputs.cache-hit != 'true'
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.key }}
-      # Only a build of main and a run that was started by hand save the results. A run of a pull request restores the results of main and writes none, and a build
-      # that added no result leaves the saved results as they are.
+      # Only a run of main saves the results. Every other run restores the results of main and writes none, and a build that added no result leaves the saved
+      # results as they are.
       - name: Find out whether the build added results
         id: results
-        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        if: success() && github.ref == 'refs/heads/main'
         run: |
           python3 scripts/gradle_cache_housekeeping.py expire "$OPENTUNE_BUILD_RESULTS" 3
           echo "added=$(python3 scripts/gradle_cache_housekeeping.py changed "$OPENTUNE_BUILD_RESULTS" "$RUNNER_TEMP/build-results.list")" >> "$GITHUB_OUTPUT"
@@ -264,9 +268,11 @@ jobs:
     name: Picture tests, ${{ matrix.size }} screen
     # The picture tests draw every screen of the app at every size, text size and theme of the matrix on the build machine, hold each picture to the layout
     # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
-    # a pull request as well and lists in its summary which pictures differ, which never fails it. The pictures are no part of the repository, and the job
-    # uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix, so
-    # that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side.
+    # a pull request as well and lists in its summary which pictures differ. A picture that differs fails it, unless .github/picture-changes.json names its
+    # screen for the branch of the pull request, and so does a picture that the same code draws in two ways. The pictures are no part of the repository, and
+    # the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix,
+    # so that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
+    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -286,6 +292,7 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
@@ -300,9 +307,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           MATRIX_SIZE: ${{ matrix.size }}
         run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*"
+      # The screens whose pictures differ are drawn a second time, so that a picture that is not the same in every run fails here. The shell stops at a
+      # failure of the script, although its output goes on to the summary.
       - name: List the pictures that differ
         if: always() && github.event_name == 'pull_request'
-        run: python3 scripts/compare_pictures.py "$RUNNER_TEMP/base-pictures" app/build/picture-tests/pictures --changed picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          MATRIX_SIZE: ${{ matrix.size }}
+          BRANCH: ${{ github.head_ref }}
+        run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -310,7 +323,7 @@ jobs:
           name: pictures-${{ matrix.size }}
           retention-days: 14
           path: |
-            app/build/picture-tests/pictures/
+            app/build/picture-tests/
             picture-changes/
             app/build/reports/tests/testDebugUnitTest/
 
@@ -486,6 +499,7 @@ jobs:
             GRADLE_DAEMON=1 scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 8 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
+            if [ "${{ matrix.part }}" = 5 ]; then scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh; fi
       - name: Upload device reports and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

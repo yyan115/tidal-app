@@ -6,7 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,7 +80,7 @@ class BitPerfectSettingsTest {
     /** The parts of the text [text] on the screen that are drawn heavier than the rest. */
     private fun heavy(text: String): List<String> {
         val layouts = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(
+        val _ = compose.onNodeWithText(
             text
         ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         val shown = layouts.first().layoutInput.text

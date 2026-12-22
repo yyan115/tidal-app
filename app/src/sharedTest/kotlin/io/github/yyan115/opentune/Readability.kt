@@ -71,7 +71,8 @@ object Readability {
      * them. It looks at a picture of the whole screen, so a dialog or a sheet, which is a window of
      * its own, is looked at in the same way as the rest. A text is found by its place on the
      * screen. [keep] names a file for the first picture, and [keepProblems] one for the last
-     * picture that was found to have a problem.
+     * picture that was found to have a problem. When the picture shows one colour from edge to
+     * edge, the list begins with what [BlankPicture] says about the screen.
      */
     fun problems(
         compose: ComposeTestRule,
@@ -94,7 +95,8 @@ object Readability {
             val again = problemsOnce(compose, minimum, null, keepProblems).toSet()
             found = found.filter { it in again }
         }
-        if (found.isEmpty() || !(toast || toastShows())) return found
+        if (found.isEmpty()) return found
+        if (!(toast || toastShows())) return BlankPicture.explained(found, blank)
         // What is wrong then has to be wrong once no message is on the screen.
         val end = System.currentTimeMillis() + 15_000
         while (toastShows() && System.currentTimeMillis() < end) Thread.sleep(200)
@@ -107,8 +109,11 @@ object Readability {
             if (found.isEmpty()) return found
             Thread.sleep(500)
         }
-        return found
+        return BlankPicture.explained(found, blank)
     }
+
+    /** The colour of the last picture when it was one colour from edge to edge, or null. */
+    private var blank: Int? = null
 
     /** Whether a toast of any app is on the screen. */
     internal fun toastShows(): Boolean =
@@ -127,6 +132,7 @@ object Readability {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        blank = BlankPicture.colourOf(bitmap)
         fun save(name: String) {
             val output = InstrumentationRegistry.getArguments()
                 .getString("additionalTestOutputDir")
@@ -173,7 +179,7 @@ object Readability {
         // A list keeps items that it measured for a scroll but did not place, and they are not on
         // the screen.
         if (!node.layoutInfo.isPlaced || node.config.contains(
-                SemanticsProperties.InvisibleToUser
+                SemanticsProperties.HideFromAccessibility
             ) || isDisabled(node) || !insideItsParents(node)
         ) {
             return null

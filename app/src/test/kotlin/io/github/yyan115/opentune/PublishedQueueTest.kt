@@ -70,7 +70,7 @@ class PublishedQueueTest : PlayerBase() {
                 override fun onConnect(
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo
-                ) = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                ) = MediaSession.ConnectionResult.AcceptedResultBuilder()
                     .setAvailableSessionCommands(PlaybackCommands.ofEveryController)
                     .setAvailablePlayerCommands(published.commandsOf(session, controller)).build()
             }

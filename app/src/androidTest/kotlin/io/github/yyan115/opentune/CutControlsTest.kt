@@ -11,9 +11,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -79,10 +81,13 @@ class CutControlsTest {
             1,
             found.count { it.check == "SpeakableTextPresentCheck" }
         )
+        // The finding names its place on the screen, and up to Android 14 the window of the test
+        // starts below the status bar.
+        val top = compose.onRoot().fetchSemanticsNode().positionOnScreen.y
         assertTrue(
-            "It is the first item, which starts at the top: $found",
+            "It is the first item, which starts at the top of the list, at $top: $found",
             found.single { it.check == "SpeakableTextPresentCheck" }.screenBounds.let {
-                it.top <= 1 && it.height() > 0
+                abs(it.top - top) <= 1 && it.height() > 0
             }
         )
     }

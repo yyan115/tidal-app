@@ -6,7 +6,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -36,7 +36,7 @@ import org.junit.runner.RunWith
 /**
  * A song for which Android has no bit-perfect format of the USB DAC, from the real player to the
  * message on the screen. The DAC is one of the test, which offers 48 and 96 kHz and no 44.1 kHz, as
- * the one of a listener on an Oppo phone does.
+ * the one of a listener on an Oppo phone does. It offers no 32 bits.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -81,8 +81,11 @@ class BitPerfectUnavailableTest {
         }
     }
 
-    @get:Rule(order = -4)
+    @get:Rule(order = -5)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -4)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -3)
     val cleanup = LibraryCleanup()
@@ -96,6 +99,7 @@ class BitPerfectUnavailableTest {
         assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         startedAt = System.currentTimeMillis()
         compose.runOnIdle {
+            app.outputStopped.value = null
             model.settings {
                 it.copy(
                     offline = true,
@@ -120,13 +124,15 @@ class BitPerfectUnavailableTest {
     }
 
     private fun song(asset: String): Track {
-        val file = File(app.filesDir, asset)
-        InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use { input ->
-            file.outputStream().use(input::copyTo)
-        }
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        return song(asset, assets.open(asset).use { it.readBytes() })
+    }
+
+    private fun song(name: String, content: ByteArray): Track {
+        val file = File(app.filesDir, name).apply { writeBytes(content) }
         return Track(
-            "local:$asset",
-            "Song of $asset",
+            "local:$name",
+            "Song of $name",
             "DAC test",
             localUri = Uri.fromFile(file).toString(),
             durationMs = 8_000
@@ -136,10 +142,19 @@ class BitPerfectUnavailableTest {
     private fun shown(text: String) =
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
+    /**
+     * Waits for the notice [title]. An output that opens ends the wait as well: the song then goes
+     * around the bit-perfect connection.
+     */
+    private fun stopsWith(title: String) {
+        compose.waitUntil(25_000) { shown(title) || outputs.opened > 0 }
+        outputs.assertNone(lines())
+    }
+
     // Fixes: Songs playing through the Android mixer while Bit-perfect USB output is on
     @Test fun theSongPausesAndTheMessageNamesItsFormat() {
         compose.runOnIdle { model.play(listOf(song("usb-dac-16-44.flac"))) }
-        compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
+        stopsWith("Bit-perfect output unavailable")
         assertTrue(
             shown("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC.")
         )
@@ -147,11 +162,6 @@ class BitPerfectUnavailableTest {
         assertNull(
             "The player blames nothing else, such as the connection",
             model.state.value.playback.error
-        )
-        assertEquals(
-            "Nothing was sent to the mixer: ${lines()}",
-            0,
-            lines().count { it.startsWith("output opened in ") }
         )
         assertEquals(
             "One line says why: ${lines()}",
@@ -172,28 +182,32 @@ class BitPerfectUnavailableTest {
         compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
         assertNull(model.state.value.playback.error)
+        outputs.assertNone(lines())
+    }
+
+    // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun aSongOf32BitsPausesWithAMessageThatNamesItsFormat() {
+        val content = SongFiles.wav(32, 96_000, 96_000) { it * 1_640_531_527 }
+        val song = song("whole-32-96.wav", content)
+        compose.runOnIdle { model.play(listOf(song)) }
+        stopsWith("Bit-perfect output unavailable")
+        assertTrue(
+            "The message names the format: ${app.outputStopped.value}, ${lines()}",
+            shown("Android offers no bit-perfect format for 32-bit 96 kHz on this USB DAC.")
+        )
+        assertFalse("The song is paused", model.state.value.playback.playing)
     }
 
     // Fixes: Songs not sent through Bit-perfect USB output in rare cases
     @Test fun aSongForADeviceThatAndroidFailsToNamePausesWithAMessage() {
         dac.unnamed = true
         compose.runOnIdle { model.play(listOf(song("usb-dac-16-48.flac"))) }
-        // The position alone can be the one of the song of an earlier test, so the wait also ends
-        // when this song plays, which the checks below then report.
-        compose.waitUntil(25_000) {
-            shown("Bit-perfect output failed") ||
-                (model.state.value.playback.playing && model.position.value > 200)
-        }
+        stopsWith("Bit-perfect output failed")
         assertTrue(
             "The message names the format: ${lines()}",
             shown("The USB DAC stopped responding at 16-bit 48 kHz.")
         )
         assertFalse("The song is paused", model.state.value.playback.playing)
-        assertEquals(
-            "Nothing was sent to the mixer: ${lines()}",
-            0,
-            lines().count { it.startsWith("output opened in ") }
-        )
         assertEquals(
             "The connection was tried twice: ${lines()}",
             1,
@@ -203,14 +217,14 @@ class BitPerfectUnavailableTest {
 
     @Test fun theSongPlaysOnceBitPerfectOutputIsOff() {
         compose.runOnIdle { model.play(listOf(song("usb-dac-16-44.flac"))) }
-        compose.waitUntil(25_000) { shown("Bit-perfect output unavailable") }
+        stopsWith("Bit-perfect output unavailable")
         compose.runOnIdle {
             app.outputStopped.value = null
             model.settings { it.copy(bitPerfect = false) }
         }
         compose.runOnIdle { model.togglePlay() }
         compose.waitUntil(20_000) {
-            model.state.value.playback.playing && model.position.value > 200
+            model.state.value.playback.playing && outputs.playedMs() > 200
         }
     }
 }

@@ -10,7 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.left
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -100,15 +100,7 @@ class DownloadQueueTest {
         }
         // The system may open an activity for a tap on a notification. A test that sends the same
         // intent has to ask for that.
-        val options = if (android.os.Build.VERSION.SDK_INT >= 34) {
-            android.app.ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(
-                    android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
-                ).toBundle()
-        } else {
-            null
-        }
-        tap.send(app, 0, null, null, null, null, options)
+        tap.send(app, 0, null, null, null, null, BackgroundStart.options())
         compose.waitUntil(10_000) {
             runCatching { compose.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess
         }

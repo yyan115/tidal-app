@@ -9,6 +9,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Round loading indicator on every page
 - Same search field on every page
 - Play queue listed on car and watch displays up to 500 songs on Android 10
+- Picture in picture icon on the video button
 ### Added
 
 - Download button on mix and radio pages
@@ -51,6 +52,15 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Screen reader reading a changing position text over a playing video
 - Saved songs not loading when a date in an answer of TIDAL is out of range
 - Songs not sent through Bit-perfect USB output in rare cases
+- 32-bit songs sent as 24-bit on Bit-perfect USB output
+- Music videos not sent through Bit-perfect USB output
+- Loading indicator at the top of a page that is still empty
+- Message that nothing is there while a search or a folder loads
+- Buttons under the system buttons and cut navigation labels with the phone on its side
+- Play on a headset or the widget doing nothing or needing two presses
+- Crash after a press of Play on a headset with no saved queue
+- Library showing 0 tracks while it loads
+- Library and playlist folders shown as empty when they could not load
 
 ## [0.8.5] - 2026-12-20
 

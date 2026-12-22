@@ -166,6 +166,24 @@ class BitPerfectControlTest {
         )
     }
 
+    @Test fun anOutputStandsWhileAndroidHoldsItsFormat() {
+        val port = port()
+        val held = DacFormat(96_000, 24, stereo)
+        control(port).request(96_000, stereo, 24)
+        assertTrue("The format is held", control(port).stands(held))
+        // Another player of the app asks for its own format.
+        control(port).request(44_100, stereo, 16)
+        assertFalse("Another format is held", control(port).stands(held))
+        control(port).release()
+        assertFalse("No format is held", control(port).stands(held))
+        assertFalse("An output through the mixer, and a device plays", control(port).stands(null))
+        assertTrue("The setting is off", control(port, on = false).stands(null))
+        port.playing = null
+        assertTrue("No device plays", control(port).stands(null))
+        port.broken = true
+        assertFalse("Android fails to name the device", control(port).stands(null))
+    }
+
     @Test fun aSongPlaysAsUsualWhenTheCallFailsAndNoUsbDeviceIsConnected() {
         val port = port().apply {
             broken = true

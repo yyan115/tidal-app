@@ -1,6 +1,6 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -421,7 +421,7 @@ class LibrarySyncTest {
         fake.tracks.add(0, 900)
         fake.refuse = "favorites/tracks" to 503
         screen.runOnIdle { model.sync() }
-        screen.waitUntil(30_000) { model.state.value.error != null }
+        screen.waitUntil(30_000) { model.state.value.library.error != null }
         val mark = fake.log.size
         repeat(3) { lookForChanges() }
         assertEquals(

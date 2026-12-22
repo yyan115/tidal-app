@@ -5,7 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
@@ -117,7 +117,7 @@ class MixScrollbarTest {
         open(83)
         compose.waitUntil(5_000) { exists("fast-scroll") }
         compose.onNodeWithTag("fast-scroll").performSemanticsAction(SemanticsActions.SetProgress) {
-            it(1f)
+            val _ = it(1f)
         }
         compose.waitUntil(5_000) { shown("Radio song 83") }
     }

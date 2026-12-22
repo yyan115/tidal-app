@@ -1,6 +1,6 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -267,8 +267,8 @@ class PagesLiveTest {
             LiveAccount.screenshot("library-folder-open")
         } finally {
             kotlinx.coroutines.runBlocking {
-                runCatching { app.tidal.deletePlaylist(playlist.id) }
-                runCatching { app.tidal.removeFolder(folder.id) }
+                val _ = runCatching { app.tidal.deletePlaylist(playlist.id) }
+                val _ = runCatching { app.tidal.removeFolder(folder.id) }
             }
             compose.runOnIdle { model.loadFolder() }
         }

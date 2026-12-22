@@ -65,6 +65,9 @@ class BitPerfectControl(
     private val note: (String) -> Unit = {},
     private val enabled: () -> Boolean
 ) {
+    /** Whether the setting is on, whatever device plays. */
+    fun on(): Boolean = enabled()
+
     private fun <T> ask(what: String, fallback: T, call: () -> T): T = try {
         call()
     } catch (error: RuntimeException) {
@@ -164,6 +167,19 @@ class BitPerfectControl(
         } else {
             BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
         }
+    }
+
+    /**
+     * Whether an output that opened in [format] still sends its samples as an output that opens now
+     * would. Android keeps one format of a device for the whole app, so another player of the app
+     * that asked for its own format has taken it away, and the samples would go through the mixer.
+     * [format] is null for an output that opened through the mixer, which no longer holds once a
+     * USB device plays. True while no output asks for a connection.
+     */
+    @Synchronized fun stands(format: DacFormat?): Boolean {
+        val dac = playing() ?: return true
+        return format != null &&
+            ask("read the held format", null) { port.preferred(dac) } == format
     }
 
     private fun clearIfHeld(dac: Dac) {

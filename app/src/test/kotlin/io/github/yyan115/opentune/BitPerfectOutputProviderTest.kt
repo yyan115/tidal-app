@@ -14,6 +14,7 @@ import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.playback.OpenedOutput
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -186,6 +187,19 @@ class BitPerfectOutputProviderTest {
         assertEquals(C.ENCODING_PCM_24BIT, this.opened.single().encoding)
     }
 
+    @Test fun aSongOf32BitWholeNumbersNeedsAConnectionOf32Bits() {
+        val formats = listOf(16, 24, 32).map { DacFormat(48_000, it, stereo) }
+        val whole = config(C.ENCODING_PCM_32BIT)
+        val output = provider(Port(formats)).getAudioOutput(whole)
+        assertEquals(DacFormat(48_000, 32, stereo), opened.single().bitPerfect)
+        assertSame("The samples go out as they come", this.output, output)
+        assertThrows(AudioOutputProvider.InitializationException::class.java) {
+            provider(Port(formats.dropLast(1))).getAudioOutput(whole)
+        }
+        assertEquals(listOf("32-bit 48000: no format"), failures)
+        assertEquals("One output opened", 1, opens)
+    }
+
     @Test fun aSongThatAndroidOffersNoFormatForOpensNoOutputAndIsReported() {
         try {
             provider(
@@ -203,19 +217,23 @@ class BitPerfectOutputProviderTest {
     // Fixes: Songs not sent through Bit-perfect USB output in rare cases
     // Fixes the kind (table): Songs not sent through Bit-perfect USB output in rare cases
     @Test fun aStreamThatNoConnectionTakesOpensNoOutputAndIsReported() {
-        // What a connection takes, and what it does not: whole numbers of another size and
-        // compressed songs. The device offers every depth, so only the kind of the stream decides.
-        val taken = listOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)
+        // What a connection takes, with the bits of the song, and what it does not: whole numbers
+        // of another size and compressed songs. The device offers every depth, so only the kind of
+        // the stream decides.
+        val taken = mapOf(
+            C.ENCODING_PCM_16BIT to 16,
+            C.ENCODING_PCM_FLOAT to 24,
+            C.ENCODING_PCM_32BIT to 32
+        )
         val others = mapOf(
             C.ENCODING_PCM_8BIT to 8,
             C.ENCODING_PCM_24BIT to 24,
-            C.ENCODING_PCM_32BIT to 32,
             C.ENCODING_MP3 to 16,
             C.ENCODING_AAC_LC to 16,
             C.ENCODING_AC3 to 16
         )
         val port = Port(listOf(16, 24, 32).map { DacFormat(48_000, it, stereo) })
-        val streams = (taken + others.keys).flatMap { encoding ->
+        val streams = (taken + others).keys.flatMap { encoding ->
             listOf(false, true).flatMap { offload ->
                 listOf(false, true).map { tunneling ->
                     config(encoding).buildUpon().setIsOffload(offload).setIsTunneling(tunneling)
@@ -223,7 +241,7 @@ class BitPerfectOutputProviderTest {
                 }
             }
         }.filter { it.encoding !in taken || it.isOffload || it.isTunneling }
-        assertEquals(30, streams.size)
+        assertEquals(29, streams.size)
         for (stream in streams) {
             val name = "encoding ${stream.encoding}, offload ${stream.isOffload}, " +
                 "tunneling ${stream.isTunneling}"
@@ -233,7 +251,7 @@ class BitPerfectOutputProviderTest {
                     provider(port).getAudioOutput(stream)
                 }
             assertTrue(name, error.cause is BitPerfectUnavailableException)
-            val bits = others[stream.encoding] ?: if (stream.encoding == taken[0]) 16 else 24
+            val bits = (taken + others)[stream.encoding]
             assertEquals(name, listOf("$bits-bit 48000: no format"), failures)
         }
         assertTrue("Nothing opened and nothing was asked: $events", events.isEmpty())

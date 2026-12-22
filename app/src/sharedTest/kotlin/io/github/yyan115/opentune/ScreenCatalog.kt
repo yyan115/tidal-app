@@ -1,12 +1,12 @@
 package io.github.yyan115.opentune
 
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.Contributor
 import io.github.yyan115.opentune.core.Credit
+import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
@@ -23,7 +23,6 @@ import io.github.yyan115.opentune.ui.AiGate
 import io.github.yyan115.opentune.ui.AppDialog
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.AppearancePage
-import io.github.yyan115.opentune.ui.AvoidRepeatsPage
 import io.github.yyan115.opentune.ui.ChangesAudio
 import io.github.yyan115.opentune.ui.CreditsSheet
 import io.github.yyan115.opentune.ui.CreditsUi
@@ -35,11 +34,13 @@ import io.github.yyan115.opentune.ui.DialogDismiss
 import io.github.yyan115.opentune.ui.DownloadQueuePage
 import io.github.yyan115.opentune.ui.DownloadQueueState
 import io.github.yyan115.opentune.ui.EqualizerSheet
+import io.github.yyan115.opentune.ui.LibraryContent
 import io.github.yyan115.opentune.ui.LibraryScreen
+import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.LicenceDocumentContent
 import io.github.yyan115.opentune.ui.LicenceDocuments
 import io.github.yyan115.opentune.ui.LicencesContent
-import io.github.yyan115.opentune.ui.ListenScreen
+import io.github.yyan115.opentune.ui.ListStatus
 import io.github.yyan115.opentune.ui.LocalAiGate
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.MoveToFolderDialog
@@ -49,6 +50,9 @@ import io.github.yyan115.opentune.ui.NormalizationDialog
 import io.github.yyan115.opentune.ui.NowPlayingScreen
 import io.github.yyan115.opentune.ui.OnDeviceScreen
 import io.github.yyan115.opentune.ui.OutputStopDialog
+import io.github.yyan115.opentune.ui.PageRoute
+import io.github.yyan115.opentune.ui.PageScreenContent
+import io.github.yyan115.opentune.ui.PageUi
 import io.github.yyan115.opentune.ui.PermissionsPage
 import io.github.yyan115.opentune.ui.PlaybackState
 import io.github.yyan115.opentune.ui.PlayerSheet
@@ -60,7 +64,6 @@ import io.github.yyan115.opentune.ui.SettingsScreen
 import io.github.yyan115.opentune.ui.SetupScreen
 import io.github.yyan115.opentune.ui.SleepTimerSheet
 import io.github.yyan115.opentune.ui.SourceDetailsSheet
-import io.github.yyan115.opentune.ui.StatisticsPage
 import io.github.yyan115.opentune.ui.TurnOffBitPerfectDialog
 import io.github.yyan115.opentune.ui.TurnOnBitPerfectDialog
 import io.github.yyan115.opentune.ui.WelcomeScreen
@@ -69,11 +72,13 @@ import io.github.yyan115.opentune.ui.licenceEntries
 
 /**
  * One screen in one state. [screen] is the name of the composable, and [state] says which state of
- * it this is.
+ * it this is. [known] is false while the content of the screen loads and after it did not come. The
+ * screen says then neither that nothing is there nor counts it, see [NothingThere].
  */
 class ScreenCase(
     val screen: String,
     val state: String,
+    val known: Boolean = true,
     val content: @Composable (MainViewModel) -> Unit
 )
 
@@ -110,16 +115,30 @@ object Fixtures {
         Release("fx-album$it", "Album number $it", "Artist number $it", null)
     }
     val failure = "TIDAL could not be reached. Check the connection and try again."
+
+    /** The library once the app has all of it, so a list without rows is empty. */
+    val library = LibraryState(read = true, known = LibraryList.entries.toSet())
 }
 
 /** Every screen of the app in every state that it can be in, built from the real composables. */
 @UnstableApi
 object ScreenCatalog {
+    private val nothingFound = AppState(
+        signedIn = true,
+        searchQuery = "zzzz",
+        search = SearchResult(query = "zzzz")
+    )
+
+    /** The states of a screen that wait for its content or did not get it. */
+    private val withoutContent = Regex("loading|searching|failed")
+
     private fun state(
         vararg parts: Pair<String, AppState>,
         content: @Composable (MainViewModel, AppState) -> Unit,
         screen: String
-    ) = parts.map { (name, s) -> ScreenCase(screen, name) { vm -> content(vm, s) } }
+    ) = parts.map { (name, s) ->
+        ScreenCase(screen, name, !withoutContent.matches(name)) { vm -> content(vm, s) }
+    }
 
     fun cases(): List<ScreenCase> = buildList {
         val songs = Fixtures.tracks(30)
@@ -178,7 +197,7 @@ object ScreenCatalog {
                             artists = Fixtures.albums
                         )
                     ),
-                "no result" to AppState(signedIn = true, searchQuery = "zzzz"),
+                "no result" to nothingFound,
                 "searching" to AppState(signedIn = true, searchQuery = "number", searching = true),
                 "failed" to
                     AppState(
@@ -193,9 +212,11 @@ object ScreenCatalog {
         )
         addAll(
             state(
-                "signed out" to AppState(),
+                "signed out" to AppState(library = Fixtures.library),
                 "signed in" to signed,
-                "signed in and empty" to AppState(signedIn = true),
+                "signed in and empty" to AppState(signedIn = true, library = Fixtures.library),
+                "not loaded again" to
+                    signed.copy(library = Fixtures.library.copy(error = Fixtures.failure)),
                 screen = "LibraryScreen",
                 content = { vm, s -> LibraryScreen(s, vm, {}, {}, {}, 0, {}) }
             )
@@ -273,15 +294,7 @@ object ScreenCatalog {
                 content = { vm, s -> OnDeviceScreen(s, vm, {}, {}, {}, {}, {}, {}) }
             )
         )
-        addAll(
-            state(
-                "signed out and empty" to AppState(),
-                "signed in" to signed,
-                "offline" to signed.copy(settings = Settings(welcomeDone = true, offline = true)),
-                screen = "ListenScreen",
-                content = { vm, s -> ListenScreen(s, vm, {}, {}, {}, {}, {}, {}) }
-            )
-        )
+        addAll(LoadedScreens.cases(signed))
         addAll(
             state(
                 "signed out" to AppState(),
@@ -335,23 +348,16 @@ object ScreenCatalog {
                     }
                 )
         )) {
-            add(ScreenCase("CreditsSheet", name) { CreditsSheet(ui, {}, {}) })
-        }
-        for ((name, track) in listOf(
-            "streamed" to Fixtures.track(1),
-            "downloaded" to Fixtures.track(2, onDevice = true),
-            "file" to Fixtures.track(3, file = true)
-        )) {
             add(
-                ScreenCase("SourceDetailsSheet", name) { vm ->
-                    SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
+                ScreenCase("CreditsSheet", name, !withoutContent.matches(name)) {
+                    CreditsSheet(ui, {}, {})
                 }
             )
         }
         // A phone that failed the check of the 24-bit output says so in the sheet, and the line
         // must fit on every screen.
         add(
-            ScreenCase("SourceDetailsSheet", "24-bit not supported") { vm ->
+            ScreenCase("SourceDetailsSheet", "24-bit not supported") {
                 val before = androidx.compose.runtime.remember { OutputPolicy.state }
                 androidx.compose.runtime.remember {
                     OutputPolicyState().also {
@@ -363,7 +369,7 @@ object ScreenCatalog {
                     onDispose { OutputPolicy.state = before }
                 }
                 val track = Fixtures.track(5).copy(quality = "FLAC · 24-bit · 96 kHz")
-                SourceDetailsSheet(track.quality.orEmpty(), track, vm) {}
+                SourceDetailsSheet(track.quality.orEmpty(), track, null, null, null) {}
             }
         )
         add(ScreenCase("SleepTimerSheet", "idle") { vm -> SleepTimerSheet(AppState(), vm) {} })
@@ -387,8 +393,7 @@ object ScreenCatalog {
                         )
                     ),
                     vm,
-                    {
-                    },
+                    {},
                     {}
                 )
             }
@@ -499,33 +504,16 @@ object ScreenCatalog {
             }
         )
         add(ScreenCase("PermissionsPage", "default") { PermissionsPage() })
-        // The log is read before the page is drawn, as the clock of a test can go on, after work in
-        // the background, on that background thread.
-        add(
-            ScreenCase("DebugLogPage", "loading") {
-                DebugLogContent(androidx.compose.runtime.remember { DebugLogState() })
-            }
-        )
-        add(
-            ScreenCase("DebugLogPage", "of this device") {
-                val app = LocalContext.current.applicationContext as OpenTuneApp
-                DebugLogContent(
-                    androidx.compose.runtime.remember {
-                        DebugLogState().also {
-                            it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
-                            it.entries = app.debugLog.entries()
-                        }
-                    }
-                )
-            }
-        )
         audioOutputDialogs()
+        pagesThatLoad()
+        listsWithoutRows()
         add(
-            ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") { vm ->
+            ScreenCase("SourceDetailsSheet", "24-bit song on a USB device") {
                 SourceDetailsSheet(
                     "FLAC · 24-bit · 96 kHz",
                     Fixtures.track(1),
-                    vm,
+                    null,
+                    facts = null,
                     path = io.github.yyan115.opentune.playback.PlaybackPath(
                         sourceBits = 24,
                         decoderBits = 24,
@@ -555,21 +543,8 @@ object ScreenCatalog {
             }
         )
         add(ScreenCase("WelcomeScreen", "default") { WelcomeScreen({}, {}) })
-        add(
-            ScreenCase("AvoidRepeatsPage", "default") { vm ->
-                AvoidRepeatsPage(AppState(settings = Settings(welcomeDone = true)), vm)
-            }
-        )
-        // The page sits under the top bar of the app. The case gives it the space of the status
-        // bar, so that the clock of the emulator does not draw over its first row.
-        add(
-            ScreenCase("StatisticsPage", "default") { vm ->
-                androidx.compose.foundation.layout.Box(
-                    androidx.compose.ui.Modifier.statusBarsPadding()
-                ) { StatisticsPage(vm) }
-            }
-        )
-        // The licences are read before the pages are drawn, for the same reason as the log.
+        // The licences are read before the pages are drawn, as the clock of a test can go on, after
+        // work in the background, on that background thread.
         add(
             ScreenCase("LicencesPage", "default") {
                 val context = LocalContext.current
@@ -614,6 +589,26 @@ object ScreenCatalog {
         }
     }
 
+    /**
+     * The states that show the data of the phone itself. The device tests show them with the cases
+     * of the catalog. The picture tests leave them out, because the data is not the same in two
+     * runs, and draw the same screen with the data of [LoadedScreens].
+     */
+    fun deviceCases(): List<ScreenCase> = listOf(
+        // The log is read before the page is drawn, for the same reason as the licences.
+        ScreenCase("DebugLogPage", "of this device") {
+            val app = LocalContext.current.applicationContext as OpenTuneApp
+            DebugLogContent(
+                androidx.compose.runtime.remember {
+                    DebugLogState().also {
+                        it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
+                        it.entries = app.debugLog.entries()
+                    }
+                }
+            )
+        }
+    )
+
     /** The dialogs of the audio output: the questions about bit-perfect output and its notices. */
     private fun MutableList<ScreenCase>.audioOutputDialogs() {
         add(
@@ -646,5 +641,114 @@ object ScreenCatalog {
         for ((state, stop) in stops) {
             add(ScreenCase("OutputStopDialog", state) { OutputStopDialog(stop, {}, {}) })
         }
+    }
+
+    /** The pages that have nothing to show yet, because their content still loads. */
+    private fun MutableList<ScreenCase>.pagesThatLoad() {
+        add(
+            ScreenCase("PageScreen", "album loading", known = false) { vm ->
+                PageScreenContent(
+                    PageRoute.album("fx-album1", "Album number 1"),
+                    PageUi(loading = true),
+                    AppState(signedIn = true),
+                    vm,
+                    androidx.lifecycle.viewmodel.compose.viewModel(),
+                    {}
+                )
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "loading for the first time", known = false) { vm ->
+                LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 0, {})
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "mixes loading", known = false) { vm ->
+                LibraryContent(
+                    AppState(signedIn = true),
+                    vm,
+                    androidx.lifecycle.viewmodel.compose.viewModel(),
+                    PageUi(loading = true),
+                    {},
+                    {},
+                    {},
+                    4,
+                    {}
+                )
+            }
+        )
+        add(
+            ScreenCase("LibraryScreen", "playlists loading", known = false) { vm ->
+                LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
+            }
+        )
+        add(ScreenCase("LicencesPage", "loading", known = false) { LicencesContent(null) {} })
+        add(
+            ScreenCase("LicenceDocumentPage", "loading", known = false) {
+                LicenceDocumentContent(null)
+            }
+        )
+    }
+
+    /** A tab of the library without a row, because its list did not come or nothing is in it. */
+    private fun tab(
+        state: String,
+        app: AppState,
+        filter: Int,
+        known: Boolean = false,
+        mixes: PageUi? = null,
+        folder: Release? = null
+    ) = ScreenCase("LibraryScreen", state, known) { vm ->
+        LibraryContent(
+            app,
+            vm,
+            androidx.lifecycle.viewmodel.compose.viewModel(),
+            mixes,
+            {},
+            {},
+            {},
+            filter,
+            {},
+            folder
+        )
+    }
+
+    private fun MutableList<ScreenCase>.listsWithoutRows() {
+        val folder = Release("fx-folder", "A folder", "", null, type = ReleaseType.FOLDER)
+        val failed = ListStatus.Failed(Fixtures.failure)
+        val without = LibraryState(read = true, error = Fixtures.failure)
+        add(tab("tracks not loaded", AppState(signedIn = true, library = without), 0))
+        add(
+            tab(
+                "folder not loaded",
+                AppState(
+                    signedIn = true,
+                    library = Fixtures.library.copy(missingFolders = mapOf(folder.id to failed))
+                ),
+                3,
+                folder = folder
+            )
+        )
+        add(
+            tab(
+                "offline, no saved track on the device",
+                AppState(
+                    signedIn = true,
+                    settings = Settings(welcomeDone = true, offline = true),
+                    favorites = Fixtures.tracks(3),
+                    library = Fixtures.library
+                ),
+                0
+            )
+        )
+        add(
+            tab(
+                "no mixes",
+                AppState(signedIn = true, library = Fixtures.library),
+                4,
+                known = true,
+                mixes = PageUi(PageFixtures.page())
+            )
+        )
     }
 }

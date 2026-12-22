@@ -9,7 +9,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.lifecycle.ViewModelProvider
@@ -52,6 +52,9 @@ class VideoSpokenStateTest {
 
     @After fun close() {
         compose.runOnIdle { model.closeVideo() }
+        // The screen lets go of the player here, on the main thread. What is left when the rule
+        // ends runs on the thread of the test, which the player refuses.
+        compose.waitForIdle()
     }
 
     private fun showVideo(): SemanticsNode {

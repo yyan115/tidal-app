@@ -85,6 +85,12 @@ class TidalClientMoreRequestsTest {
         assertEquals("en_GB", url.queryParameter("locale"))
     }
 
+    @Test fun theAnswerOfASearchNamesTheTextThatItBelongsTo() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"tracks":{"items":[]}}"""))
+        assertEquals("music & friends", client.search("music & friends").query)
+        assertEquals("Nothing was asked for", "", client.search(" ").query)
+    }
+
     @Test fun artistRadioAsksForAHundredTracksOfTheArtist() = runBlocking {
         server.enqueue(MockResponse().setBody(items(track(1), track(2))))
         val tracks = client.artistRadio("77")

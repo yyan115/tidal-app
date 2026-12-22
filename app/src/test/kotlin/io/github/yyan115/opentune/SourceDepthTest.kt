@@ -118,6 +118,27 @@ class SourceDepthTest {
         )
     }
 
+    // Fixes: 32-bit songs sent as 24-bit on Bit-perfect USB output
+    @Test fun everyKindOfRawSamplesNamesItsBits() {
+        val bits = mapOf(
+            C.ENCODING_PCM_8BIT to 8,
+            C.ENCODING_PCM_16BIT to 16,
+            C.ENCODING_PCM_16BIT_BIG_ENDIAN to 16,
+            C.ENCODING_PCM_24BIT to 24,
+            C.ENCODING_PCM_24BIT_BIG_ENDIAN to 24,
+            C.ENCODING_PCM_32BIT to 32,
+            C.ENCODING_PCM_32BIT_BIG_ENDIAN to 32,
+            C.ENCODING_PCM_FLOAT to 32,
+            C.ENCODING_PCM_FLOAT_BIG_ENDIAN to 32,
+            C.ENCODING_PCM_DOUBLE to 64,
+            C.ENCODING_PCM_DOUBLE_BIG_ENDIAN to 64
+        )
+        assertEquals(
+            bits,
+            bits.mapValues { SourceDepth.bits(MimeTypes.AUDIO_RAW, it.key, emptyList()) }
+        )
+    }
+
     // Fixes: Audio details showing reduced for a 16-bit WAV file after a 24-bit song
     @Test fun theDepthOfAStreamIsReadFromItsFormat() {
         fun format(

@@ -7,15 +7,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +60,12 @@ fun OpenTuneRail(
     selected: Destination,
     onSelect: (Destination) -> Unit
 ) {
+    // The sides are kept clear by the row that holds the rail. Padding for them here would take the
+    // width of the labels, since the rail is only 84 dp wide.
     Column(
-        Modifier.width(84.dp).fillMaxHeight().safeDrawingPadding().padding(top = 8.dp),
+        Modifier.width(84.dp).fillMaxHeight().windowInsetsPadding(
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)
+        ).padding(top = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         destinations.forEach { destination ->

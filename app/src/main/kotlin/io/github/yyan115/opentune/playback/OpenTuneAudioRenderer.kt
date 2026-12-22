@@ -6,6 +6,7 @@ import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
@@ -25,6 +26,9 @@ import androidx.media3.exoplayer.source.MediaSource
  * The renderer also knows which song its output plays: the player hands over the next song before
  * the current one ends, so the song that is current in the queue is not always the one whose audio
  * reaches the output. The debug log names the song of an output by [song].
+ *
+ * [stands] says whether the output still has the bit-perfect connection that it opened with. It is
+ * asked each time that the player starts.
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -35,7 +39,8 @@ class OpenTuneAudioRenderer(
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
     private val output: OutputSink,
-    private val policy: () -> OutputPolicyState = { OutputPolicy.state }
+    private val policy: () -> OutputPolicyState = { OutputPolicy.state },
+    private val stands: () -> Boolean = { true }
 ) : MediaCodecAudioRenderer(
     context,
     codecAdapterFactory,
@@ -54,6 +59,23 @@ class OpenTuneAudioRenderer(
      */
     @Volatile var song: MediaItem? = null
         private set
+
+    /**
+     * The player library answers an error that it can recover from with a new output, and playback
+     * goes on where it was. The new output asks for the connection again. Nothing of the output
+     * that lost its connection is heard.
+     */
+    override fun onStarted() {
+        if (!stands()) {
+            throw createRendererException(
+                BitPerfectLostException(),
+                null,
+                true,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+            )
+        }
+        super.onStarted()
+    }
 
     override fun onStreamChanged(
         formats: Array<out Format>,

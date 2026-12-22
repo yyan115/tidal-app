@@ -7,7 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
@@ -138,7 +138,7 @@ class CreditsSheetTest {
         compose.waitForIdle()
         fun sizeOf(text: String): Float {
             val layouts = ArrayList<androidx.compose.ui.text.TextLayoutResult>()
-            compose.onNodeWithText(
+            val _ = compose.onNodeWithText(
                 text,
                 useUnmergedTree = true
             ).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(

@@ -22,6 +22,7 @@ class DeviceTestRun(unittest.TestCase):
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
             shutil.copy(SCRIPT.with_name("gradle_with_retry.sh"), root / "scripts" / "gradle_with_retry.sh")
+            shutil.copy(SCRIPT.with_name("device_crashes.py"), root / "scripts" / "device_crashes.py")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             (root / "build-log").mkdir()
             (root / "build-log" / "emulator-ready").touch()
@@ -58,6 +59,9 @@ case "$*" in
   "shell wm size "*) echo "{cut_to}" > "$root/size"; [ -n "{cut_to}" ] || echo "$4" > "$root/size" ;;
   "shell wm density "*) echo "$4" > "$root/density" ;;
   "shell echo alive") [ -f "$root/offline" ] || echo alive ;;
+  "logcat -b crash -d -v threadtime")
+    echo "12-22 03:42:06.436  6461  6461 E AndroidRuntime: FATAL EXCEPTION: main"
+    echo "12-22 03:42:06.436  6461  6461 E AndroidRuntime: Process: io.github.yyan115.opentune.debug, PID: 6461" ;;
 esac
 exit 0
 """, encoding="utf-8")
@@ -113,6 +117,12 @@ exit 0
         code, calls, _ = self.run_script("failed", shards=2, part="1")
         self.assertNotEqual(0, code)
         self.assertEqual(1, len(calls))
+
+    def test_a_failed_run_prints_the_crashes_of_the_app(self):
+        code, _, _ = self.run_script("failed", shards=2, part="1")
+        self.assertNotEqual(0, code)
+        self.assertIn("Crash 1 of the app that Android wrote down", self.output)
+        self.assertIn("FATAL EXCEPTION: main", self.output)
 
     def test_a_refused_download_is_tried_again(self):
         code, calls, _ = self.run_script("refused refused ok")

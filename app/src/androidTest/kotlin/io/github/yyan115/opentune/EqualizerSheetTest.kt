@@ -10,7 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -101,7 +101,7 @@ class EqualizerSheetTest {
         assertTrue("The band labels are on the screen", labels.size >= 6)
         labels.forEach { node ->
             val layout = ArrayList<TextLayoutResult>().also {
-                node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+                val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
             }.first()
             assertTrue(
                 "\"${node.config[SemanticsProperties.Text].joinToString()}\" is on one line and not cut off",

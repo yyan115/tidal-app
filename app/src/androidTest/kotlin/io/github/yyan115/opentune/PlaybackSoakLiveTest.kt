@@ -1,7 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -190,7 +190,7 @@ class PlaybackSoakLiveTest {
 
     private fun shell(command: String) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            val _ = android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
         }
     }
 

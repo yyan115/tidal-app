@@ -1,10 +1,12 @@
 import pathlib
+import re
 import unittest
 
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
+ACTIONS = ROOT / ".github" / "actions"
 # What the job that writes the cache must run, so that the entry holds the libraries and the outputs of every other job. lintRelease reads
 # the libraries of the release app, which the job Release build then finds in the entry. The unit tests run in a job of their own, so the
 # job that writes the cache compiles them and fetches their libraries with the task fetchTestLibraries of each module.
@@ -57,6 +59,30 @@ class GradleCache(unittest.TestCase):
         others = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()
                   if any(str(step.get("uses", "")).startswith("actions/cache@") for step in job.get("steps") or [])]
         self.assertEqual([], others, "A job that uses actions/cache saves at its end")
+
+    def test_only_a_run_of_main_saves_a_cache(self):
+        """The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A run of a
+        branch that saved its own caches of up to 3 GB each pushed the caches of main out, which every pull request starts from, and only later runs
+        of the same branch can read what it saved. A step that saves needs the condition itself, or it needs the output of a step that has it."""
+        saves = []
+        every_job = [(path.name, key, job.get("steps") or []) for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()]
+        for name, job, steps in every_job:
+            conditions = {step["id"]: step.get("if", "") for step in steps if "id" in step}
+            for step in steps:
+                if str(step.get("uses", "")).startswith("actions/cache/save@"):
+                    own = step.get("if", "")
+                    needed = [own, *(conditions[key] for key in re.findall(r"steps\.([\w-]+)\.outputs", own))]
+                    self.assertTrue(any("github.ref == 'refs/heads/main'" in text.split(" && ") and "||" not in text for text in needed),
+                                    f"{name}:{job} saves a cache in a run of a branch: {step['name']}")
+                    saves.append(step["with"]["key"])
+        self.assertEqual(2, len(saves), saves)
+        # An action of the repository restores and never saves, and no action of another project keeps a cache of its own.
+        for path in sorted(ACTIONS.glob("*/action.yml")):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"uses: actions/cache(/save)?@", path.parent.name)
+        for name, job, steps in every_job:
+            for step in steps:
+                settings = {setting for setting in step.get("with") or {} if "cache" in setting or "caching" in setting}
+                self.assertLessEqual(settings, {"cache-disabled"}, f"{name}:{job} turns on the cache of {step.get('uses')}")
 
     def test_the_job_that_writes_the_cache_builds_what_the_other_jobs_need(self):
         tasks = {word for step in jobs("check.yml")["build"]["steps"] for word in str(step.get("run", "")).split()}

@@ -111,6 +111,28 @@ class ControlRulesTest {
         )
     }
 
+    // Fixes: Picture in picture icon on the video button
+    @Test fun theButtonThatShrinksTheVideoShowsThePictureInPictureIcon() {
+        assertTrue(
+            "The video button for picture in picture has the picture in picture icon",
+            filesWith(
+                "OpenTuneIcons.PictureInPicture, stringResource(R.string.video_pip)"
+            ) == listOf("VideoPlayer.kt")
+        )
+    }
+
+    // Fixes: Picture in picture icon on the video button
+    @Test fun theFullScreenIconIsOnlyOnAControlThatOpensFullScreen() {
+        // A control is the icon with the name that a screen reader says, which comes next.
+        val wrong = sources.flatMap { file ->
+            val code = SourceText.squeeze(SourceText.code(file.readText()))
+            Regex("""OpenTuneIcons\.Fullscreen,stringResource\(R\.string\.(\w+)\)""")
+                .findAll(code).map { it.groupValues[1] }.filter { "fullscreen" !in it }
+                .map { "${file.name}: $it" }.toList()
+        }
+        assertTrue("The full screen icon is on controls for other things: $wrong", wrong.isEmpty())
+    }
+
     @Test fun theCountOfAListOfTracksIsNeverAPlainSectionTitle() {
         // A count of tracks with a word as its action beside an icon was two kinds of control for
         // sibling actions. The title with icons replaces it.

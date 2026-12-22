@@ -55,6 +55,16 @@ class ReadabilitySamplingTest {
         bitmap.recycle()
     }
 
+    @Test fun aPictureOfOneColourIsToldApartFromAPictureWithALineOfText() {
+        val blank = Bitmap.createBitmap(320, 640, Bitmap.Config.ARGB_8888)
+        blank.eraseColor(Color.BLACK)
+        assertEquals(Color.BLACK, BlankPicture.colourOf(blank))
+        // The clock in the bar of the system is enough to tell that the screen is shown.
+        for (x in 20 until 60) for (y in 8 until 18) blank.setPixel(x, y, Color.WHITE)
+        assertEquals(null, BlankPicture.colourOf(blank))
+        blank.recycle()
+    }
+
     @Test fun aCutTextThatShowsLettersAboveTheBarIsStillJudged() {
         val bitmap = picture(Color.WHITE)
         for (x in 4 until 22) {
