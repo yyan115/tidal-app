@@ -50,8 +50,9 @@ class BitPerfectReducedException(val dac: Dac, val label: String) :
  * output of the app still plays on it. So the outputs of earlier songs are released first, then the
  * format is asked for and read back, and only then the output opens. When Android offers no format
  * for the song, refuses the format, or the output does not open in it, nothing plays: the song
- * never goes through the mixer of Android in place of a bit-perfect connection. [events] hears of
- * it, and the player reports the failure.
+ * never goes through the mixer of Android in place of a bit-perfect connection. A stream that no
+ * bit-perfect connection takes does not play either (see [carriedBits]). [events] hears of it, and
+ * the player reports the failure.
  */
 @UnstableApi
 class BitPerfectOutputProvider(
@@ -80,22 +81,31 @@ class BitPerfectOutputProvider(
         fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {}
     }
 
-    override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val songBits = when (config.encoding) {
-            C.ENCODING_PCM_FLOAT -> 24
-            C.ENCODING_PCM_16BIT -> 16
-            else -> 0
-        }
-        val control = if (songBits > 0 && !config.isOffload && !config.isTunneling) {
-            control()
-        } else {
-            null
-        }
-        if (control != null && control.wanted()) awaitReleases()
-        return when (
-            val request = control?.request(config.sampleRate, config.channelMask, songBits)
-                ?: BitPerfectRequest.Off
-        ) {
+    /**
+     * The bits of a song that a bit-perfect connection carries in the samples of [config], or null
+     * for a stream that it does not take. The player hands over float samples for a song of more
+     * than 16 bits and samples of 16 bits for every other song. An offloaded stream is decoded by
+     * the phone, a tunneled one is played by the phone in step with a video, and a compressed one
+     * holds no samples, so none of them reaches the device as the samples of the song.
+     */
+    private fun carriedBits(config: AudioOutputProvider.OutputConfig): Int? = when {
+        config.isOffload || config.isTunneling -> null
+        config.encoding == C.ENCODING_PCM_FLOAT -> 24
+        config.encoding == C.ENCODING_PCM_16BIT -> 16
+        else -> null
+    }
+
+    private fun requestFor(config: AudioOutputProvider.OutputConfig): BitPerfectRequest {
+        val control = control() ?: return BitPerfectRequest.Off
+        val songBits = carriedBits(config)
+            // A compressed song names no bits. A decoder returns it with 16.
+            ?: return control.refuse(config.sampleRate, bitsOf(config.encoding) ?: 16)
+        if (control.wanted()) awaitReleases()
+        return control.request(config.sampleRate, config.channelMask, songBits)
+    }
+
+    override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput =
+        when (val request = requestFor(config)) {
             BitPerfectRequest.Off -> open(config, config.encoding, null)
 
             is BitPerfectRequest.Unavailable -> {
@@ -146,7 +156,6 @@ class BitPerfectOutputProvider(
                 }
             }
         }
-    }
 
     private fun open(
         config: AudioOutputProvider.OutputConfig,
@@ -192,6 +201,15 @@ class BitPerfectOutputProvider(
             C.ENCODING_PCM_16BIT -> 2
             C.ENCODING_PCM_24BIT -> 3
             else -> 4
+        }
+
+        /** The bits of a sample in [encoding], or null for one that holds no samples. */
+        fun bitsOf(encoding: Int): Int? = when (encoding) {
+            C.ENCODING_PCM_8BIT -> 8
+            C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
+            C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
+            C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
+            else -> null
         }
     }
 }

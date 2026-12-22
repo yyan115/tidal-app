@@ -39,7 +39,7 @@ sealed interface BitPerfectRequest {
 
     /**
      * Android offers no format of the device that holds a song of [songBits] at [sampleRate]
-     * unchanged. The song does not play.
+     * unchanged, or no bit-perfect connection takes the stream. The song does not play.
      */
     data class Unavailable(val dac: Dac, val songBits: Int, val sampleRate: Int) : BitPerfectRequest
 
@@ -76,12 +76,26 @@ class BitPerfectControl(
         fallback
     }
 
+    private fun usbDevices() = ask("list the USB devices", emptyList()) { port.connected() }
+
+    /**
+     * The USB device that media plays on, or null. When Android fails to name the device, a USB
+     * device that is connected counts as the one that plays. The song would otherwise go to it
+     * through the mixer of Android, and only the debug log would say so.
+     */
+    private fun playingDac(): Dac? {
+        var answered = false
+        val named = ask("name the playing device", null) {
+            port.playing().also { answered = true }
+        }
+        return if (answered) named else usbDevices().firstOrNull()
+    }
+
     /**
      * The USB device that an output that opens now asks a bit-perfect connection of: the setting is
      * on and the device plays. Null when no output asks for one.
      */
-    fun playing(): Dac? =
-        if (enabled()) ask("name the playing device", null) { port.playing() } else null
+    fun playing(): Dac? = if (enabled()) playingDac() else null
 
     /** Whether an output that opens now asks for a bit-perfect connection. */
     fun wanted(): Boolean = playing() != null
@@ -94,7 +108,7 @@ class BitPerfectControl(
      */
     @Synchronized fun request(sampleRate: Int, channelMask: Int, songBits: Int): BitPerfectRequest {
         val on = enabled()
-        val dac = if (on) ask("name the playing device", null) { port.playing() } else null
+        val dac = if (on) playingDac() else null
         val format = dac?.let {
             DacChoice.choose(
                 ask("list the formats of ${it.name}", emptyList()) { port.offered(it) },
@@ -103,9 +117,7 @@ class BitPerfectControl(
                 songBits
             )
         }
-        ask("list the USB devices", emptyList()) { port.connected() }.filter {
-            it.id != dac?.id || format == null
-        }.forEach(::clearIfHeld)
+        usbDevices().filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
         if (dac == null) {
             if (on) note("bit-perfect off: no USB DAC plays")
             return BitPerfectRequest.Off
@@ -138,15 +150,29 @@ class BitPerfectControl(
         return BitPerfectRequest.Granted(dac, format)
     }
 
+    /**
+     * Called before an output opens for a stream that no bit-perfect connection takes, such as a
+     * compressed one. [songBits] and [sampleRate] name the song. Nothing is asked of Android, and
+     * what was asked before is removed. The song does not play while a USB device plays and the
+     * setting is on.
+     */
+    @Synchronized fun refuse(sampleRate: Int, songBits: Int): BitPerfectRequest {
+        val dac = playing()
+        release()
+        return if (dac == null) {
+            BitPerfectRequest.Off
+        } else {
+            BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
+        }
+    }
+
     private fun clearIfHeld(dac: Dac) {
         if (ask("read the held format", null) { port.preferred(dac) } == null) return
         ask("remove the setting", Unit) { port.clear(dac) }
         note("bit-perfect setting removed from ${dac.name}")
     }
 
-    @Synchronized fun release() = ask("list the USB devices", emptyList()) {
-        port.connected()
-    }.forEach(::clearIfHeld)
+    @Synchronized fun release() = usbDevices().forEach(::clearIfHeld)
 }
 
 /** The mixer settings of Android 14 and later. */

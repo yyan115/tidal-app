@@ -26,9 +26,6 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioOutput
-import androidx.media3.exoplayer.audio.AudioOutputProvider
-import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
-import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -247,28 +244,12 @@ class PlaybackService : MediaLibraryService() {
         }
         val renderers = OpenTuneRenderers(
             this,
-            { context, floatSamples, enableAudioTrackPlaybackParams ->
-                val opened = OpenedOutputs()
-                val sink = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(floatSamples)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioOutputProvider(object : ForwardingAudioOutputProvider(
-                        BitPerfectOutputProvider(
-                            AudioTrackAudioOutputProvider.Builder(context).build(),
-                            { bitPerfect },
-                            {
-                                opened.opened(it.bitPerfect != null)
-                                outputOpened(it)
-                            },
-                            outputEvents
-                        )
-                    ) {
-                        override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
-                            app.audioOutputs(super.getAudioOutput(config))
-                    })
-                    .build()
-                LeadInSink(sink, opened)
-            },
+            PlatformOutputs(
+                { bitPerfect },
+                ::outputOpened,
+                outputEvents,
+                { app.audioOutputs(it) }
+            )::build,
             ::streamConfigured,
             refuse = ::reducedOnBitPerfect,
             rendererBuilt = { audioRenderer = it }
@@ -474,9 +455,15 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(
-                        session
-                    ).setAvailableSessionCommands(commands).build()
+                    // The selection of the tracks can ask for audio offload or turn the audio off.
+                    // The app selects no tracks, so no controller may.
+                    val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+                        .buildUpon().remove(
+                            Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS
+                        ).build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands)
+                        .setAvailablePlayerCommands(playerCommands).build()
                 }
 
                 override fun onDisconnected(
@@ -1074,7 +1061,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** What the decoder returns for the stream that begins. Called on the thread of the player. */
     private fun streamConfigured(sourceBits: Int?, decoderEncoding: Int) {
-        val decoder = bitsOf(decoderEncoding)
+        val decoder = BitPerfectOutputProvider.bitsOf(decoderEncoding)
         PlaybackPath.change { it.copy(sourceBits = sourceBits ?: decoder, decoderBits = decoder) }
     }
 
@@ -1085,7 +1072,7 @@ class PlaybackService : MediaLibraryService() {
         synchronized(playedFrames) { playedFrames.clear() }
         PlaybackPath.change {
             it.copy(
-                outputBits = bitsOf(opened.encoding),
+                outputBits = BitPerfectOutputProvider.bitsOf(opened.encoding),
                 outputRate = opened.sampleRate,
                 bitPerfect = opened.bitPerfect != null
             )
@@ -1150,14 +1137,6 @@ class PlaybackService : MediaLibraryService() {
             frames?.let { "$it frames played in ${playedFrames.size - 1} s" },
             OutputReads.report(track)
         ).joinToString(", ")
-    }
-
-    private fun bitsOf(encoding: Int): Int? = when (encoding) {
-        C.ENCODING_PCM_8BIT -> 8
-        C.ENCODING_PCM_16BIT, C.ENCODING_PCM_16BIT_BIG_ENDIAN -> 16
-        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN, C.ENCODING_PCM_FLOAT -> 24
-        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
-        else -> null
     }
 
     /**

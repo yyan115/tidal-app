@@ -332,8 +332,11 @@ class OutputSink(
     // the decoder is not asked for them.
     override fun supportsFormat(format: Format) = answerFor(format).supportsFormat(format)
     override fun getFormatSupport(format: Format) = answerFor(format).getFormatSupport(format)
+
+    // No song is offloaded. The phone would decode it, and its samples would pass neither the check
+    // of the decoder nor the visualizer, and no bit-perfect connection takes such a stream.
     override fun getFormatOffloadSupport(format: Format): AudioOffloadSupport =
-        answerFor(format).getFormatOffloadSupport(format)
+        AudioOffloadSupport.DEFAULT_UNSUPPORTED
     private fun answerFor(format: Format) = if (policy.floatAllowed) float else integer
 
     override fun getCurrentPositionUs(sourceEnded: Boolean) =

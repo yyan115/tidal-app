@@ -2,6 +2,8 @@ package io.github.yyan115.opentune
 
 import android.content.ComponentName
 import android.net.Uri
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
@@ -16,6 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -148,6 +151,29 @@ class MediaLibraryTest {
      */
     private fun songOf(item: androidx.media3.common.MediaItem) =
         io.github.yyan115.opentune.playback.BrowseTree.entry(item.mediaId)?.second ?: item.mediaId
+
+    // Fixes: Songs not sent through Bit-perfect USB output in rare cases
+    @Test fun noOtherAppTurnsOnAudioOffload() {
+        val offload = AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED).build()
+        instrumentation.runOnMainSync {
+            browser.trackSelectionParameters = browser.trackSelectionParameters.buildUpon()
+                .setAudioOffloadPreferences(offload).build()
+        }
+        // The service takes the calls of a controller in their order, so its answer to this one
+        // comes after it took the one before.
+        onMain { browser.getLibraryRoot(null) }.ok()
+        assertEquals(
+            "The offload mode of the player after another app asked for offload",
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED,
+            read { PlaybackService.openSession?.player?.trackSelectionParameters }
+                ?.audioOffloadPreferences?.audioOffloadMode
+        )
+        assertFalse(
+            "Another app may select the tracks",
+            read { browser.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS) }
+        )
+    }
 
     @Test fun unknownFoldersAreEmpty() {
         assertTrue(
