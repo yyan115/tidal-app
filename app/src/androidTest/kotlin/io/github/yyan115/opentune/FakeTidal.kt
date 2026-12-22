@@ -52,6 +52,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     /** The songs of every album. */
     val albumTracks = CopyOnWriteArrayList<Int>()
     val radio = CopyOnWriteArrayList<Int>()
+
+    /** The songs that a search finds, whatever its text. */
+    val found = CopyOnWriteArrayList<Int>()
     val marked = CopyOnWriteArrayList<Int>()
 
     /**
@@ -277,6 +280,13 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                         path.matches(Regex("artists/[^/]+/toptracks"))
                     ) ->
                     page(request, radio.size) { JSONObject().put("item", track(radio[it])) }
+
+                request.method == "GET" && path == "search" -> MockResponse().setBody(
+                    JSONObject().put(
+                        "tracks",
+                        JSONObject().put("items", JSONArray(found.map(::track)))
+                    ).toString()
+                )
 
                 request.method == "GET" && path.matches(Regex("playlists/[^/]+")) ->
                     MockResponse().addHeader("ETag", "\"1\"").setBody(

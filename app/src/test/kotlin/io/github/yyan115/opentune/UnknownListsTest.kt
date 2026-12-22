@@ -8,6 +8,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
@@ -15,7 +18,10 @@ import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.ui.AddSongsSheet
+import io.github.yyan115.opentune.ui.AddToPlaylistSheet
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DetailScreen
 import io.github.yyan115.opentune.ui.DownloadQueuePage
@@ -54,8 +60,11 @@ class UnknownListsTest {
     private val unknown =
         listOf(AppState(signedIn = true), AppState(signedIn = true, syncing = true))
 
-    /** What the pages say or count wrongly, each page in each of its states. */
-    private fun claims(pages: List<Page>): List<String> {
+    /**
+     * What the pages say or count wrongly, each page in each of its states. [open] opens what the
+     * page shows only after a tap.
+     */
+    private fun claims(pages: List<Page>, open: () -> Unit = {}): List<String> {
         // The playback service does not run here, and the app takes that as a player that is not
         // reachable.
         val application = ApplicationProvider.getApplicationContext<Application>()
@@ -76,6 +85,8 @@ class UnknownListsTest {
             )
             page.states.flatMapIndexed { index, state ->
                 compose.runOnIdle { shown.value = page to state }
+                compose.waitForIdle()
+                open()
                 compose.waitForIdle()
                 texts.filter {
                     compose.onAllNodes(hasText(it), useUnmergedTree = true)
@@ -119,6 +130,41 @@ class UnknownListsTest {
             }
         }
         assertEquals(emptyList<String>(), claims(pages))
+    }
+
+    // Fixes: Add songs shown as empty while it loads or after a failed search
+    // Fixes the kind (table): Add songs shown as empty while it loads or after a failed search
+    @Test fun noSheetSaysThatNothingIsThereBeforeItsListCame() {
+        val playlist = Release("p1", "Night drives", "", null, type = ReleaseType.PLAYLIST)
+        val pages = listOf(
+            Page("songs", unknown, R.string.playlist_add_empty) { state, model ->
+                AddSongsSheet(playlist, state, model) {}
+            },
+            Page("playlists", unknown, R.string.playlist_none) { state, model ->
+                AddToPlaylistSheet(Track("1", "Song", "Artist"), state, model, {}, {})
+            }
+        )
+        assertEquals(emptyList<String>(), claims(pages))
+    }
+
+    // Fixes: No folders yet shown while the playlist folders load
+    // Fixes the kind (table): No folders yet shown while the playlist folders load
+    @Test fun noQuestionForAFolderSaysThatThereIsNoneBeforeTheFoldersCame() {
+        val playlist = Release("p1", "Night drives", "", null, type = ReleaseType.PLAYLIST)
+        val pages = unknown.map { state ->
+            val listed = state.copy(playlists = listOf(playlist))
+            Page("folders", listOf(listed), R.string.folder_none_hint) { shown, model ->
+                LibraryScreen(shown, model, {}, {}, {}, 3, {})
+            }
+        }
+        val move = compose.activity.getString(R.string.playlist_move_description, playlist.title)
+        val found = claims(pages) {
+            compose.onNodeWithContentDescription(move).performClick()
+            compose.onNodeWithText(
+                compose.activity.getString(R.string.move_title, playlist.title)
+            ).assertExists()
+        }
+        assertEquals(emptyList<String>(), found)
     }
 
     // Fixes: On device page and download queue shown as empty when the app starts

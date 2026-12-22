@@ -8,6 +8,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.FoundSongs
 import io.github.yyan115.opentune.ui.LibraryState
 import io.github.yyan115.opentune.ui.ListStatus
 import io.github.yyan115.opentune.ui.ListStatus.Failed
@@ -21,6 +22,7 @@ import io.github.yyan115.opentune.ui.knows
 import io.github.yyan115.opentune.ui.statusOf
 import io.github.yyan115.opentune.ui.statusOfDetail
 import io.github.yyan115.opentune.ui.statusOfPlaylists
+import io.github.yyan115.opentune.ui.statusOfSongsToAdd
 import io.github.yyan115.opentune.ui.tracksIn
 import io.github.yyan115.opentune.ui.whileLibraryLoads
 import io.github.yyan115.opentune.ui.withCopies
@@ -179,6 +181,23 @@ class LibraryStatusTest {
         assertEquals(2, there.copy(detailError = why).tracksIn(deviceRelease(own)))
         val loaded = there.copy(detailLoading = false, detailTracks = listOf(song))
         assertEquals("The songs that came", 1, loaded.tracksIn(deviceRelease(own)))
+    }
+
+    @Test fun theSongsToAddAreKnownOnceTheDeviceAndTidalAnswered() {
+        val found = FoundSongs("night", listOf(song))
+        val refused = FoundSongs("night", error = why)
+        val saved = failed.knows(LibraryList.Favorites)
+        val cases = listOf(
+            Triple("no text, the saved tracks load", loading.statusOfSongsToAdd("", null), Loading),
+            Triple("no text, they failed", failed.statusOfSongsToAdd("", null), Failed(why)),
+            Triple("no text, none is saved", saved.statusOfSongsToAdd("", null), Known),
+            Triple("the app starts", started.statusOfSongsToAdd("night", found), Loading),
+            Triple("TIDAL searches", read.statusOfSongsToAdd("night", null), Loading),
+            Triple("TIDAL answered", read.statusOfSongsToAdd("night", found), Known),
+            Triple("TIDAL refused", read.statusOfSongsToAdd("night", refused), Failed(why)),
+            Triple("offline mode", offline.statusOfSongsToAdd("night", null), Known)
+        )
+        for ((name, status, expected) in cases) assertEquals(name, expected, status)
     }
 
     @Test fun theMixesAreKnownWithTheirPage() {

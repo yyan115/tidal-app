@@ -19,6 +19,11 @@
    "branch": "playlist-page-states",
    "screens": ["DetailScreen"],
    "reason": "A playlist of the device is drawn while it loads."
+  },
+  {
+   "branch": "sheets-that-did-not-load",
+   "screens": ["AddSongsSheet", "MoveToFolderDialog"],
+   "reason": "The sheet and the question are drawn without their lists for the first time."
   }
  ]
 }

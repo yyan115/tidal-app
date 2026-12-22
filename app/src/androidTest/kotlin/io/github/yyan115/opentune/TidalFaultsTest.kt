@@ -97,7 +97,8 @@ class TidalFaultsTest {
     @Test fun aSearchThatTidalRefusesIsWritten() {
         tidal.refuse = "search" to 500
         val found = runBlocking { model.searchTracks("night") }
-        assertTrue("A refused search finds nothing", found.isEmpty())
+        assertTrue("A refused search finds nothing", found.songs.isEmpty())
+        assertTrue("The sheet can say why", !found.error.isNullOrBlank())
         val line = line(Fault.SEARCH_FAILED)
         assertTrue(line, line.startsWith("songs to add: ") && line.contains("500"))
     }

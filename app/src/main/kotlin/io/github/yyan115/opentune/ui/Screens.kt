@@ -604,9 +604,14 @@ fun LibraryContent(
         ) { renaming = null }
     }
     moving?.let { playlist ->
-        MoveToFolderDialog(playlist, state.folders[TidalClient.ROOT_FOLDER].orEmpty(), {
-            vm.moveToFolder(playlist, it)
-        }) { moving = null }
+        val top = TidalClient.ROOT_FOLDER
+        MoveToFolderDialog(
+            playlist,
+            state.folders[top].orEmpty(),
+            state.statusOfFolder(top),
+            onRetry = { vm.loadFolder(top) },
+            onPick = { vm.moveToFolder(playlist, it) }
+        ) { moving = null }
     }
     deleting?.let { folder ->
         AppDialog(

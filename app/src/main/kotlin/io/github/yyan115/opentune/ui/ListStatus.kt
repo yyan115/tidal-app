@@ -145,7 +145,7 @@ internal fun AppState.statusOfPlaylists(): ListStatus {
  * What the app knows of a playlist folder. The list of the top level comes with the library, and
  * every other one when its folder opens.
  */
-private fun AppState.statusOfFolder(folder: String): ListStatus {
+internal fun AppState.statusOfFolder(folder: String): ListStatus {
     val withLibrary = folder == TidalClient.ROOT_FOLDER && !syncing
     return when {
         folder in folders || !signedIn -> ListStatus.Known

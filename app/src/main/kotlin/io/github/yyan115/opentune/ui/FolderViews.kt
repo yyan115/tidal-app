@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
@@ -172,10 +173,16 @@ fun NameDialog(
     )
 }
 
+/**
+ * Asks for the folder that [playlist] moves to. [status] says what the app knows of the [folders],
+ * and [onRetry] asks for them again.
+ */
 @Composable
 fun MoveToFolderDialog(
     playlist: Release,
     folders: List<Release>,
+    status: ListStatus,
+    onRetry: () -> Unit,
     onPick: (String) -> Unit,
     onClose: () -> Unit
 ) {
@@ -193,15 +200,24 @@ fun MoveToFolderDialog(
                     onClose()
                 }) { Text(folder.title) }
             }
-            if (folders.none {
-                    it.type == ReleaseType.FOLDER
-                }
-            ) {
+            if (status == ListStatus.Loading) {
+                Box(Modifier.fillMaxWidth().height(96.dp)) { LoadingArea() }
+            } else if (folders.none { it.type == ReleaseType.FOLDER }) {
                 Text(
-                    stringResource(R.string.folder_none_hint),
+                    when (status) {
+                        is ListStatus.Failed ->
+                            status.message ?: stringResource(R.string.page_error_generic)
+
+                        ListStatus.Offline -> stringResource(R.string.page_error_offline)
+
+                        else -> stringResource(R.string.folder_none_hint)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (status is ListStatus.Failed) {
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                }
             }
         }
     }, confirmButton = {
