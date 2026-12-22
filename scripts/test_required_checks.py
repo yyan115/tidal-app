@@ -11,6 +11,9 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 REQUIRED = ROOT / ".github" / "required-checks.txt"
 NOT_REQUIRED = ROOT / ".github" / "not-required-checks.txt"
 COUNTED_BY = "counted by "
+# The conditions of a job that runs for every pull request, also after a failure. The second one leaves the job out only on a push to main
+# (scripts/test_device_tests_of_main.py).
+ALWAYS = ("always()", "${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}")
 
 
 def lookup(values: dict, path: str):
@@ -104,7 +107,7 @@ def counted(entry: str, reason: str, checks: list[dict], required: list[str]) ->
     needs = counting[0]["job"].get("needs") or []
     if part["id"] not in ([needs] if isinstance(needs, str) else needs):
         return f"'{entry}' is said to be counted by '{counter}', which does not need the job {part['id']}."
-    if counting[0]["job"].get("if") != "always()":
+    if counting[0]["job"].get("if") not in ALWAYS:
         return f"'{entry}' is said to be counted by '{counter}', which does not run always and passes as skipped when a part fails."
     missing = [check["name"] for check in counting if check["name"] not in required]
     return f"'{entry}' is said to be counted by '{counter}', which is not required: {quoted(missing)}." if missing else None
@@ -142,7 +145,7 @@ class RequiredChecks(unittest.TestCase):
     """The ruleset "Protect main" waits for checks by name. A job that is renamed in a workflow would leave the ruleset waiting for a check that never comes,
     and nothing could be merged. A new job that the ruleset does not name lets a change in although the job failed. The names that the ruleset requires
     are kept in .github/required-checks.txt, the other jobs of a pull request in .github/not-required-checks.txt with their reasons, and this test holds
-    both against the workflows."""
+    both against the workflows. scripts/check_ruleset.py holds the ruleset itself against the first file."""
 
     def test_every_check_of_a_pull_request_is_required_or_has_a_reason_why_it_is_not(self):
         required, not_required = listed_lines(REQUIRED), listed_lines(NOT_REQUIRED)
