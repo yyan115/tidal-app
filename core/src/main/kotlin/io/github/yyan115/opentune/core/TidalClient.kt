@@ -1,8 +1,10 @@
 package io.github.yyan115.opentune.core
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -10,12 +12,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
 
 interface SessionStore {
@@ -44,6 +48,9 @@ class TidalClient(
     private val generation = AtomicLong()
     private val accountLock = Any()
     private val etags = ConcurrentHashMap<String, String>()
+
+    /** The requests that wait for their answer, so that a sign-out can end them. */
+    private val waiting = ConcurrentHashMap.newKeySet<Call>()
     val signedIn get() = sessions.read() != null
     val accountId get() = sessions.read()?.userId.orEmpty()
 
@@ -144,7 +151,8 @@ class TidalClient(
                         "scope" to "r_usr w_usr",
                         "code_verifier" to login.verifier,
                         "client_unique_key" to login.uniqueKey
-                    )
+                    ),
+                    expectedGeneration
                 )
             }
         } catch (error: OAuthException) {
@@ -722,28 +730,56 @@ class TidalClient(
         )
     )
 
-    fun signOut() = synchronized(accountLock) {
-        generation.incrementAndGet()
-        sessions.clear()
-        etags.clear()
+    /**
+     * Forgets the session. The requests that wait for their answer end, because the answer is for
+     * the account that is gone.
+     */
+    fun signOut() {
+        synchronized(accountLock) {
+            generation.incrementAndGet()
+            sessions.clear()
+            etags.clear()
+        }
+        waiting.forEach(Call::cancel)
+    }
+
+    /**
+     * Sends [request] for the account that had the number [account], and gives what [read] makes of
+     * the answer. A sign-out either comes before the check, and the request is not sent, or it
+     * finds the request among the ones that wait.
+     */
+    private fun <T> send(request: Request, account: Long, read: (Response) -> T): T {
+        val call = http.newCall(request)
+        waiting += call
+        try {
+            stayWith(account)
+            return call.execute().use(read)
+        } catch (error: IOException) {
+            // The end of a request by a sign-out is no failure of the connection.
+            stayWith(account, error)
+            throw error
+        } finally {
+            waiting -= call
+        }
+    }
+
+    /** Ends the work for the account with the number [account] once that account is gone. */
+    private fun stayWith(account: Long, cause: Throwable? = null) {
+        if (generation.get() != account) throw CancellationException("Account changed", cause)
     }
 
     private fun saveSession(session: Session, expectedGeneration: Long) =
         synchronized(accountLock) {
-            if (generation.get() != expectedGeneration) {
-                throw kotlinx.coroutines.CancellationException("Account changed")
-            }
+            stayWith(expectedGeneration)
             sessions.write(session)
         }
 
     private suspend fun authenticate(response: JSONObject, expectedGeneration: Long) {
         val pending = tokenSession(response)
         val profile = withContext(Dispatchers.IO) {
-            http.newCall(
-                Request.Builder().url(
-                    apiBase + "sessions"
-                ).header("Authorization", "Bearer ${pending.accessToken}").build()
-            ).execute().use { result ->
+            val request = Request.Builder().url(apiBase + "sessions")
+                .header("Authorization", "Bearer ${pending.accessToken}").build()
+            send(request, expectedGeneration) { result ->
                 if (!result.isSuccessful) {
                     throw ServiceException(result.code, errorMessage(result.code))
                 }
@@ -776,17 +812,20 @@ class TidalClient(
             Problem.SIGN_IN_REQUIRED
         )
 
-    private suspend fun accessToken(force: Boolean = false): String = refreshLock.withLock {
-        val (requestGeneration, session) = synchronized(accountLock) {
-            generation.get() to
-                (
-                    sessions.read()
-                        ?: throw ServiceException(
-                            401,
-                            "Sign in to TIDAL to continue.",
-                            Problem.SIGN_IN_REQUIRED
-                        )
-                    )
+    /**
+     * The token of the account with the number [account]. A request can wait here until another one
+     * has renewed the token, and the account can be gone by then. The token of the next account is
+     * not given to it.
+     */
+    private suspend fun accessToken(account: Long, force: Boolean): String = refreshLock.withLock {
+        val session = synchronized(accountLock) {
+            stayWith(account)
+            sessions.read()
+                ?: throw ServiceException(
+                    401,
+                    "Sign in to TIDAL to continue.",
+                    Problem.SIGN_IN_REQUIRED
+                )
         }
         if (!force && !session.needsRefresh()) return@withLock session.accessToken
         val client = identity()
@@ -799,10 +838,12 @@ class TidalClient(
                         "client_secret" to client.secret,
                         "grant_type" to "refresh_token",
                         "refresh_token" to session.refreshToken
-                    )
+                    ),
+                    account
                 )
             }
         } catch (error: OAuthException) {
+            stayWith(account, error)
             // TIDAL refused the app and not the session. The listener stays signed in, so that a
             // new version can restore access.
             if (error.code in setOf("invalid_client", "unauthorized_client")) {
@@ -820,7 +861,7 @@ class TidalClient(
                 error
             )
         }
-        tokenSession(response, session).also { saveSession(it, requestGeneration) }.accessToken
+        tokenSession(response, session).also { saveSession(it, account) }.accessToken
     }
 
     private suspend fun request(
@@ -831,13 +872,10 @@ class TidalClient(
         match: String? = null,
         base: String = apiBase
     ): JSONObject {
-        val requestGeneration = generation.get()
+        val account = generation.get()
         for (attempt in 0..1) {
             currentCoroutineContext().ensureActive()
-            if (generation.get() != requestGeneration) {
-                throw kotlinx.coroutines.CancellationException("Account changed")
-            }
-            val token = accessToken(force = attempt == 1)
+            val token = accessToken(account, force = attempt == 1)
             val country = sessions.read()?.country ?: "US"
             val result = withContext(Dispatchers.IO) {
                 val url = (base + path).toHttpUrl().newBuilder().addQueryParameter(
@@ -863,15 +901,13 @@ class TidalClient(
                                 null
                             }
                     ).build()
-                http.newCall(request).execute().use { response ->
+                send(request, account) { response ->
                     val text = response.body.string()
                     Triple(response.code, text, response.header("ETag"))
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (generation.get() != requestGeneration) {
-                throw kotlinx.coroutines.CancellationException("Account changed")
-            }
+            stayWith(account)
             // A track that was removed answers with 401 and a sub status that says so. A new
             // sign-in does not bring it back.
             if (result.first == 401 && unavailableAsset(result.second)) {
@@ -917,11 +953,10 @@ class TidalClient(
         )
     }
 
-    private fun form(path: String, values: Map<String, String>): JSONObject {
+    private fun form(path: String, values: Map<String, String>, account: Long): JSONObject {
         val body = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
-        return http.newCall(
-            Request.Builder().url(authBase + path).post(body).build()
-        ).execute().use { response ->
+        val request = Request.Builder().url(authBase + path).post(body).build()
+        return send(request, account) { response ->
             val json = try {
                 OutsideJson.jsonObject(response.body.string())
             } catch (error: Exception) {
