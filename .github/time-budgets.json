@@ -6,14 +6,14 @@
   "Build and lint": 9,
   "Unit tests": 7,
   "Release build": 6,
-  "Preview app": 9,
+  "Preview app": 7,
   "Picture tests, * screen": 10,
-  "Picture tests": 2,
+  "Picture tests": 1,
   "Mutation tests": 8,
   "Fix tests on the code of main": 9,
   "Decision on the device tests": 2,
   "Android * device tests, part * of 10": 10,
-  "Android * device tests": 2,
+  "Android * device tests": 1,
   "Time budgets": 2
  },
  "waits_for": {
