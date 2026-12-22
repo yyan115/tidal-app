@@ -70,6 +70,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - File of a folder shown as added individually while its details load
 - 0 minutes shown for a moment on a running sleep timer
 - Action sent to the wrong TIDAL account after a quick sign-out and in
+- Home of the previous TIDAL account shown to the next one
+- Home loading without end after a sign-out while it loads
+- Searches of the previous TIDAL account shown to the next one
+- Failed downloads of the previous TIDAL account kept for the next
 
 ## [0.8.5] - 2026-12-20
 
