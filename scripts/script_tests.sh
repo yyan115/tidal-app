@@ -2,6 +2,8 @@
 # Runs the tests of the scripts with a temporary folder of their own and fails when a test leaves a file or a folder in it. A test that does not
 # remove what it makes fills the temporary folder of the computer over many runs, and on a computer that keeps this folder in memory the runs
 # of a day used all of its file entries.
+# It also fails when a test calls the adb of the computer. A test gives a script that calls adb a stand-in, because the real adb starts its server when none
+# runs, and the server stays after the tests and keeps its log in the temporary folder.
 # The test files run side by side, one process for each file and as many at a time as the computer has processors, because one after the other
 # they took most of the two minutes that their job may take. The output of a file is printed when the file failed.
 # usage: script_tests.sh [FOLDER_OF_THE_TESTS]
@@ -12,9 +14,16 @@ results="$(mktemp -d)"
 trap 'rm -rf "$folder" "$results"' EXIT
 started=$SECONDS
 export TESTS="$tests" RESULTS="$results"
+mkdir "$results/bin"
+cat > "$results/bin/adb" << 'END'
+#!/bin/sh
+echo "$TEST_FILE: adb $*" >> "$RESULTS/adb-calls"
+exit 1
+END
+chmod +x "$results/bin/adb"
 find "$tests" -maxdepth 1 -name 'test_*.py' -printf '%f\n' | sort |
-  TMPDIR="$folder" xargs -r -P "$(nproc)" -I '{}' sh -c \
-    'python3 -m unittest discover -s "$TESTS" -p "$1" > "$RESULTS/$1.log" 2>&1; echo "$?" > "$RESULTS/$1.status"' sh '{}'
+  TMPDIR="$folder" PATH="$results/bin:$PATH" xargs -r -P "$(nproc)" -I '{}' sh -c \
+    'TEST_FILE="$1" python3 -m unittest discover -s "$TESTS" -p "$1" > "$RESULTS/$1.log" 2>&1; echo "$?" > "$RESULTS/$1.status"' sh '{}'
 status=0
 ran=0
 files=0
@@ -45,6 +54,11 @@ if [ -n "$left" ]; then
   for name in $left; do
     echo "$name: $(ls -A "$folder/$name" 2> /dev/null | tr '\n' ' ')"
   done
+  exit 1
+fi
+if [ -e "$results/adb-calls" ]; then
+  echo "::error::The tests of the scripts called the adb of the computer. A test puts a stand-in for adb into the PATH of the script."
+  sort "$results/adb-calls"
   exit 1
 fi
 if [ "$status" -eq 0 ]; then
