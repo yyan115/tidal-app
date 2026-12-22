@@ -19,14 +19,25 @@ creates a job when the jobs that it needs have ended, so the whole check is the 
 without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
 creation. Such a run has no time of the whole check, so only the budget of each job counts.
 
-A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. While the build
-job still waits for its runner, the device job waits with it, and that part of its time is a wait for a runner too. waits_for in the budgets
-names such jobs, by the pattern of their name, and the job that they take from. Such a job says in a notice how long it waited for the build and
-from when (scripts/apps_handoff.py), and the part of that wait in which the other job had no runner is not counted. A job that stopped
-waiting and built the app itself keeps that time, and a job without a notice keeps all of its time.
+Time that a job loses to something that is no work of the change is not counted either. The summary names each part of it with its seconds:
+- A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. waits_for in the
+  budgets names such jobs, by the pattern of their name, and the job that they take from. The time by which the wait for the build cache delayed the
+  tests of such a job is not counted, however late the other job got its runner. The start of the emulator runs at the same time, so the part of
+  the wait that delayed nothing stays. A job that stopped waiting and built the app itself keeps the time of its own build.
+- A step can be the work of a service and not of the job, such as the restore of a cache or the download of the system image of an emulator. Such a
+  step takes about the same time in every run and several times as long on a bad moment of the service. service_steps in the budgets gives
+  counted_seconds for each of them, the time within which 95 of 100 such steps ended, and the time above it is not counted. The step has limits
+  of its own, so that it cannot get slower unseen: no step may take more than its limit_seconds, and when more than half of the jobs of a run
+  need more than counted_seconds, the step is slow by itself and the check fails.
+
+The tests of a device job follow the build job, whoever got its runner first, so the time of the build job stays a part of the whole check. The chain
+of a device job is at least the time of the build job and what the device job needed after it, and never more than the time of the device job.
+
+A device job writes the moments that this needs into its log (scripts/apps_handoff.py, scripts/build_in_background.sh and the action
+run-on-emulator). A job whose log cannot be read or tells no moments keeps all of its time.
 
 When only the failed jobs of a run are started again, the creation time and the number of a job that ran before are read from the attempt
-that ran it, so that its wait is known in every attempt.
+that ran it, so that its log is found in every attempt.
 
 What a person waits for is the time from the start of a run to its end, with every wait for a runner. No budget holds it, because it depends on what
 else the account runs. The summary gives it lines of its own: the time from the first job of this attempt to the job that reads the times, the
@@ -36,24 +47,35 @@ A job that was over its budget and is started again can pass on a faster runner.
 over its budget in an earlier attempt of the run, in the summary and in a warning, so that a pass after a slow attempt is seen.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
-JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry its wait as build_wait, with
-the fields from and seconds. Without the file the jobs of this attempt of the run are read from GitHub with the gh tool, through
-GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, and the waits from the notices of the jobs. The job that runs this script is left out
+JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry the moments of its log as moments,
+with the time of each by its name. Without the file the jobs of this attempt of the run are read from GitHub with the gh tool, through
+GITHUB_REPOSITORY, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT, and the moments from the logs of the jobs. The job that runs this script is left out
 by its name, Time budgets or the one in TIMES_JOB, because it has not ended.
 """
+import concurrent.futures
 import datetime
 import fnmatch
 import json
 import os
 import pathlib
 import re
+import statistics
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
-# The notice of scripts/apps_handoff.py.
-WAITED = re.compile(r"Waited (\d+) seconds for the build, from (\S+?)\.?$")
+# A line that a device job writes into its log, such as "Moment of the job: tests_ready 2026-12-22T05:24:35Z". The moments are:
+# apps_asked                  the job began to wait for the build cache of the build job
+# apps_came or apps_missed   the build cache was there, or the job stopped waiting and built the app itself
+# build_ended                  the build of the job ended, which takes everything from the build cache when it came
+# tests_ready                  the emulator was ready, so that the tests waited for nothing but the build
+# emulator_install_began and emulator_installed
+MOMENT = re.compile(r"Moment of the job: (\w+) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\s*$")
+WAIT = "Wait for the build"
+# The one step of a service that GitHub does not list, because it is a part of the step that runs the tests.
+INSTALL = "Install of the emulator and its system image"
 
 
 def own_job() -> str:
@@ -85,17 +107,29 @@ def moment(text: str) -> datetime.datetime:
     return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def work_time(jobs: list[dict], waits: dict[int, float] | None = None) -> float:
+def work_time(jobs: list[dict], lost: dict[int, float] | None = None, follows: dict[int, tuple[int, float]] | None = None) -> float:
     """The seconds of the longest chain of jobs without their waits for runners. A job created after the first ones waited for the jobs that
-    ended before its creation, so it starts in the chain when the last of them ends there."""
-    parse = lambda text: datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))  # noqa: E731
-    created = {id(job): parse(job.get("created_at") or job["started_at"]) for job in jobs}
+    ended before its creation, so it starts in the chain when the last of them ends there. lost holds the seconds of a job that are not counted, by
+    the id of the job. follows holds the job that a job took its build from and the seconds that it needed after that build."""
+    created = {id(job): moment(job.get("created_at") or job["started_at"]) for job in jobs}
     first = min(created.values())
+    follows = {key: (source, after) for key, (source, after) in (follows or {}).items() if source in created}
+
+    def order(job: dict) -> tuple:
+        # A job comes after the job that it took its build from, also when GitHub created it first.
+        source = follows.get(id(job), (id(job), 0.0))[0]
+        return max(created[id(job)], created[source]), id(job) in follows
+
     ends: dict[int, float] = {}
-    for job in sorted(jobs, key=lambda job: created[id(job)]):
-        before = [ends[id(other)] for other in jobs if id(other) in ends and parse(other["completed_at"]) <= created[id(job)]]
+    for job in sorted(jobs, key=order):
+        before = [ends[id(other)] for other in jobs if id(other) in ends and moment(other["completed_at"]) <= created[id(job)]]
         start = max(before) if before else (created[id(job)] - first).total_seconds()
-        ends[id(job)] = start + seconds(job["started_at"], job["completed_at"]) - (waits or {}).get(id(job), 0.0)
+        took = seconds(job["started_at"], job["completed_at"])
+        ends[id(job)] = start + took - (lost or {}).get(id(job), 0.0)
+        if id(job) in follows:
+            source, after = follows[id(job)]
+            # A chain is never longer than the job was. A job that got its runner after the build had ended did not wait for it.
+            ends[id(job)] = min(start + took, max(ends[id(job)], ends[source] + after))
     return max(ends.values())
 
 
@@ -124,28 +158,77 @@ def waiting(jobs: list[dict]) -> list[str]:
     ]
 
 
-def wait_for_the_runner_of_another_job(job: dict, jobs: list[dict], budgets: dict) -> float:
-    """The seconds that the job waited for the build of another job while that job still waited for a runner. The job says how long it waited and
-    from when. Nothing is taken off for a job that says nothing, and nothing when the creation of the other job is not known."""
-    report = job.get("build_wait")
-    if not report:
-        return 0.0
-    for pattern, source in (budgets.get("waits_for") or {}).items():
-        if not fnmatch.fnmatchcase(own_name(job["name"]), pattern):
+def source_of(job: dict, budgets: dict) -> str | None:
+    """The name of the job that this one takes its build from without needing it."""
+    return next((source for pattern, source in (budgets.get("waits_for") or {}).items() if fnmatch.fnmatchcase(own_name(job["name"]), pattern)), None)
+
+
+def service_times(job: dict, budgets: dict) -> dict[str, float]:
+    """The seconds of each step of the job that is the work of a service."""
+    services = budgets.get("service_steps") or {}
+    times = {step["name"]: seconds(step.get("started_at"), step.get("completed_at")) for step in job.get("steps") or []
+             if step["name"] in services and step.get("conclusion") != "skipped"}
+    at = job.get("moments") or {}
+    if INSTALL in services:
+        times[INSTALL] = seconds(at.get("emulator_install_began"), at.get("emulator_installed"))
+    return {name: took for name, took in times.items() if took is not None}
+
+
+def not_counted(job: dict, budgets: dict) -> dict[str, float]:
+    """The seconds of the job that are no work of the change, by what took them."""
+    services = budgets.get("service_steps") or {}
+    lost = {name: took - services[name]["counted_seconds"] for name, took in service_times(job, budgets).items()}
+    at = {name: moment(text).timestamp() for name, text in (job.get("moments") or {}).items()}
+    left = at.get("apps_came", at.get("apps_missed"))
+    if source_of(job, budgets) and left is not None and {"apps_asked", "build_ended", "tests_ready"} <= at.keys():
+        # The tests started when the emulator was ready and the build had ended. Without the wait the build ends earlier, and with an install of the
+        # usual length the emulator is ready earlier. What is lost is the time by which the later of the two moves.
+        ready, built = at["tests_ready"], at["build_ended"]
+        built_at_once = built - (left - at["apps_asked"])
+        ready_as_usual = ready - lost.get(INSTALL, 0.0)
+        lost[WAIT] = max(ready, built) - max(ready, built_at_once)
+        lost[INSTALL] = max(ready, built_at_once) - max(ready_as_usual, built_at_once)
+    return {name: value for name, value in lost.items() if value > 0}
+
+
+def after_the_build(job: dict) -> float | None:
+    """The seconds that a job needed after the build of the other job: its own build, which takes everything from the cache, and everything from the start of
+    the tests. A job that built the app itself did the work of the other job a second time, so only the time from the start of its tests counts."""
+    at = job.get("moments") or {}
+    if not {"build_ended", "tests_ready"} <= at.keys():
+        return None
+    return seconds(max(at["build_ended"], at["tests_ready"]), job["completed_at"]) + (seconds(at.get("apps_came"), at["build_ended"]) or 0.0)
+
+
+def follow_ups(jobs: list[dict], budgets: dict) -> dict[int, tuple[int, float]]:
+    """For each job that takes the build of another job: the id of that job and the seconds that the job needed after the build."""
+    by_name = {own_name(job["name"]): id(job) for job in jobs}
+    found = {id(job): (by_name.get(source_of(job, budgets)), after_the_build(job)) for job in jobs}
+    return {key: (source, after) for key, (source, after) in found.items() if source is not None and after is not None}
+
+
+def slow_steps(jobs: list[dict], budgets: dict) -> tuple[list[str], list[str]]:
+    """The lines of the summary about the steps that are the work of a service, and the steps that are over their limits."""
+    lines, errors = [], []
+    for name, limits in (budgets.get("service_steps") or {}).items():
+        times = [(took, job["name"]) for job in jobs if (took := service_times(job, budgets).get(name)) is not None]
+        if not times:
             continue
-        for other in jobs:
-            if own_name(other["name"]) != source or carried_over(other):
-                continue
-            began = moment(report["from"])
-            start = max(began, moment(other.get("created_at") or other["started_at"]))
-            end = min(began + datetime.timedelta(seconds=float(report["seconds"])), moment(other["started_at"]))
-            return max(0.0, (end - start).total_seconds())
-    return 0.0
+        counted, limit = limits["counted_seconds"], limits["limit_seconds"]
+        middle = statistics.median(took for took, _ in times)
+        lines.append(f"| {name} | {len(times)} | {middle:.0f} s | {max(times)[0]:.0f} s | {counted} s | {limit} s |")
+        errors += [f"{name} took {took:.0f} s in {job}, over its limit of {limit} s" for took, job in times if took > limit]
+        # One slow step, or two, is a bad moment of the service. The middle of three or more says that the step is slow.
+        if len(times) >= 3 and middle > counted:
+            errors.append(f"{name} took {middle:.0f} s in the median of {len(times)} jobs, over the {counted} s that it may take from a job")
+    if lines:
+        lines = ["", "| Step of a service | Jobs | Median | Longest | Counted up to | Limit |", "| --- | ---: | ---: | ---: | ---: | ---: |", *lines]
+    return lines, errors
 
 
 def first_runs(jobs: list[dict], earlier: list[dict]) -> None:
     """Puts back the creation time and the number of each job that an earlier attempt ran. GitHub lists such a job with a new creation and a new
-    number, and its notices stay with the number of the attempt that ran it. earlier holds the jobs of the attempts before, the newest first."""
+    number, and its log stays with the number of the attempt that ran it. earlier holds the jobs of the attempts before, the newest first."""
     for job in jobs:
         if not carried_over(job):
             continue
@@ -155,13 +238,15 @@ def first_runs(jobs: list[dict], earlier: list[dict]) -> None:
                 break
 
 
-def wait_in(notices: list[dict]) -> dict | None:
-    """The wait for the build that the notices of a job tell, as its start and its seconds."""
-    for notice in notices:
-        found = WAITED.search(str(notice.get("message") or "").strip())
-        if found:
-            return {"from": found.group(2), "seconds": float(found.group(1))}
-    return None
+def moments_in(log: str) -> dict[str, str]:
+    """The moments that a job wrote into its log, by their names. The first one of a name counts, because an emulator that did not come up is started
+    again, and the second start writes its moments again."""
+    found: dict[str, str] = {}
+    for line in log.splitlines():
+        told = MOMENT.search(line)
+        if told:
+            found.setdefault(told.group(1), told.group(2))
+    return found
 
 
 def own_name(name: str) -> str:
@@ -181,16 +266,26 @@ def listed(repository: str, run: str, attempt: int) -> list[dict]:
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
-def notices(repository: str, job: dict) -> list[dict]:
-    """The notices of a job. A list that cannot be read is an empty one, so that the job keeps all of its time."""
-    done = subprocess.run(["gh", "api", f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"], capture_output=True, text=True)
-    try:
-        if done.returncode != 0:
-            raise ValueError((done.stderr or done.stdout).strip())
-        return list(json.loads(done.stdout))
-    except ValueError as error:
-        print(f"The notices of {job['name']} could not be read, so its wait for the build is counted: {error}")
-        return []
+def log_of(repository: str, job: dict) -> str:
+    """The log of a job that has ended. A newer gh refuses to print the colours of a log without the option, and an older one does not know the option. The
+    log of a job that has just ended can be missing for some seconds. A log that cannot be read is empty, so that the job keeps all of its time."""
+    address = f"repos/{repository}/actions/jobs/{job['id']}/logs"
+    for pause in (0, 2, 5):
+        time.sleep(pause)
+        for options in (["--allow-escape-sequences"], []):
+            done = subprocess.run(["gh", "api", *options, address], capture_output=True, text=True, errors="replace")
+            if done.returncode == 0 and done.stdout:
+                return done.stdout
+    print(f"The log of {job['name']} could not be read, so all of its time is counted: {(done.stderr or done.stdout).strip()[:200]}")
+    return ""
+
+
+def read_moments(repository: str, jobs: list[dict], budgets: dict) -> None:
+    """Gives each job that takes the build of another job the moments of its log."""
+    waiting = [job for job in jobs if source_of(job, budgets) and job.get("status") == "completed" and job.get("conclusion") != "skipped"]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for job, log in zip(waiting, pool.map(lambda job: log_of(repository, job), waiting)):
+            job["moments"] = moments_in(log)
 
 
 def read_jobs(path: str | None, budgets: dict) -> list[dict]:
@@ -200,17 +295,8 @@ def read_jobs(path: str | None, budgets: dict) -> list[dict]:
     jobs = listed(repository, run, attempt)
     if any(carried_over(job) for job in jobs):
         first_runs(jobs, [job for number in range(attempt - 1, 0, -1) for job in listed(repository, run, number)])
-    for job in jobs:
-        read_wait(repository, job, budgets)
+    read_moments(repository, jobs, budgets)
     return jobs
-
-
-def read_wait(repository: str, job: dict, budgets: dict) -> None:
-    """Gives a job that takes the build of another job the wait that its notice tells."""
-    if any(fnmatch.fnmatchcase(own_name(job["name"]), pattern) for pattern in budgets.get("waits_for") or {}):
-        report = wait_in(notices(repository, job))
-        if report:
-            job["build_wait"] = report
 
 
 def earlier_overruns(budgets: dict) -> list[str]:
@@ -224,8 +310,8 @@ def earlier_overruns(budgets: dict) -> list[str]:
             # A job that an even earlier attempt ran is named with that attempt.
             if limit is None or took is None or took <= limit * 60 or carried_over(job):
                 continue
-            read_wait(repository, job, budgets)
-            took -= wait_for_the_runner_of_another_job(job, jobs, budgets)
+            read_moments(repository, [job], budgets)
+            took -= sum(not_counted(job, budgets).values())
             if took > limit * 60:
                 found.append(f"{job['name']} took {took / 60:.1f} min in attempt {number}, over its budget of {limit:.0f} min")
     return found
@@ -245,13 +331,13 @@ def main(arguments: list[str]) -> int:
         print("No job of this run has ended, so the times cannot be checked.", file=sys.stderr)
         return 1
     lines = ["| Job or step | Time | Budget |", "| --- | ---: | ---: |"]
-    waits = {id(job): wait_for_the_runner_of_another_job(job, ran, budgets) for job in ran}
-    for job in sorted(ran, key=lambda job: waits[id(job)] - seconds(job["started_at"], job["completed_at"])):
-        took = seconds(job["started_at"], job["completed_at"]) - waits[id(job)]
+    parts = {id(job): not_counted(job, budgets) for job in ran}
+    lost = {key: sum(part.values()) for key, part in parts.items()}
+    for job in sorted(ran, key=lambda job: lost[id(job)] - seconds(job["started_at"], job["completed_at"])):
+        took = seconds(job["started_at"], job["completed_at"]) - lost[id(job)]
         limit = budget_of(job["name"], budgets)
         lines.append(f"| **{job['name']}** | {took / 60:.1f} min | {f'{limit:.0f} min' if limit is not None else 'none'} |")
-        if waits[id(job)] >= 1:
-            lines.append(f"| &nbsp;&nbsp;Wait for the build while the job that builds had no runner, not counted | {waits[id(job)]:.0f} s | |")
+        lines += [f"| &nbsp;&nbsp;Not counted: {name} | {value:.0f} s | |" for name, value in parts[id(job)].items() if value >= 1]
         for step in job.get("steps") or []:
             step_took = seconds(step.get("started_at"), step.get("completed_at"))
             if step_took is not None and step_took >= 1:
@@ -260,20 +346,22 @@ def main(arguments: list[str]) -> int:
             errors.append(f"{job['name']} has no time budget in .github/time-budgets.json")
         elif took > limit * 60:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
+    services, slow = slow_steps(ran, budgets)
+    errors += slow
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
-    whole = work_time(ran, waits)
+    whole = work_time(ran, lost, follow_ups(ran, budgets))
     partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
     elif whole > check_minutes(budgets) * 60:
         errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {check_minutes(budgets):.0f} min")
-    together = sum(seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in ran)
+    together = sum(seconds(job["started_at"], job["completed_at"]) - lost[id(job)] for job in ran)
     if "machine_minutes" in budgets:
         lines.insert(2, f"| **All jobs together** | {together / 60:.0f} min | {budgets['machine_minutes']} min |")
         if together > budgets["machine_minutes"] * 60:
             errors.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
-              f"Its budget is {check_minutes(budgets):.0f} min.\n\n") + "\n".join(lines) + "\n"
+              f"Its budget is {check_minutes(budgets):.0f} min.\n\n") + "\n".join([*lines, *services]) + "\n"
     report = "\n".join(waiting(listed_jobs)) + "\n\n" + report
     before = [] if arguments else earlier_overruns(budgets)
     if before:

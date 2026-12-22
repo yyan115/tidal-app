@@ -7,7 +7,9 @@
 set -eu
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 here="$(dirname "$0")"
+echo "Moment of the job: emulator_install_began $(date -u +%FT%TZ)"
 "$here/install_emulator.py" "$1"
+echo "Moment of the job: emulator_installed $(date -u +%FT%TZ)"
 "$here/boot_emulator.sh" "$1" "${2:-}"
 file="$(mktemp)"
 trap 'rm -f "$file"; adb -s emulator-5554 emu kill > /dev/null 2>&1 || true' EXIT

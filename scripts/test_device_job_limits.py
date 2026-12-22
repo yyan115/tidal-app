@@ -3,6 +3,7 @@ import pathlib
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -196,6 +197,13 @@ class DeviceJobRules(unittest.TestCase):
         self.assertEqual("always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'", final["if"])
         self.assertIn("exit 1", final["run"])
         self.assertIn("failed twice", final["run"])
+
+    def test_the_install_of_the_emulator_is_told_to_the_time_check(self):
+        """The time check takes the time of a slow download of the system image off the time of the job. The script says when the install began and when it was done."""
+        run = (ROOT / "scripts" / "run_on_emulator.sh").read_text(encoding="utf-8").splitlines()
+        told = 'echo "Moment of the job: {} $(date -u +%FT%TZ)"'
+        install = next(number for number, line in enumerate(run) if "install_emulator.py" in line)
+        self.assertEqual([told.format("emulator_install_began"), told.format("emulator_installed")], [run[install - 1], run[install + 1]])
 
     def test_the_start_of_the_emulator_has_a_limit(self):
         # The emulators start in 20 to 60 seconds, and in two minutes on a slow day.

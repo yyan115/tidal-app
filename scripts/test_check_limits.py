@@ -647,10 +647,11 @@ class RegistryOfThisRepository(unittest.TestCase):
             found.update({(entry["file"], entry["name"], keys): value for keys, value in check_limits.values(entry, Folder().read(entry["file"])).items()})
         times = {name: value for (file, name, keys), value in found.items() if file == BUDGETS_FILE and keys}
         # The numbers are the budgets of the jobs and of the tests, the two budgets of the checks, the budget of the whole run of each other workflow of a
-        # pull request, and the budgets of the nightly run and of its jobs.
+        # pull request, the budgets of the nightly run and of its jobs, and the two limits of each step of a service.
         night = budgets["nightly"]
         self.assertEqual({"check_minutes", "machine_minutes", "job_minutes"}, set(night))
-        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2 + len(budgets["workflows"]) + len(night["job_minutes"]) + 2,
+        self.assertEqual(len(budgets["job_minutes"]) + len(budgets["tests"]) + 2 + len(budgets["workflows"]) + len(night["job_minutes"]) + 2 +
+                         2 * len(budgets["service_steps"]),
                          len([key for key in found if key[0] == BUDGETS_FILE]))
         self.assertTrue(times)
         floor = [value for (file, name, _), value in found.items() if file == BUILD_FILE and name == "Mutation score in percent"]
@@ -661,6 +662,10 @@ class RegistryOfThisRepository(unittest.TestCase):
         entries, _ = check_limits.load(Folder(), strict=True)
         directions = {entry["file"]: set() for entry in entries.values()}
         for entry in entries.values():
+            if entry.get("path") == ["service_steps", "*", "counted_seconds"]:
+                # The time of a step of a service above this value is taken off the time of its job, so a lower value would loosen the budget of the job.
+                self.assertEqual("up", entry["direction"])
+                continue
             directions[entry["file"]].add(entry["direction"])
         # The floors stand in the build files. Every other limit is the most that is allowed.
         for file, found in directions.items():

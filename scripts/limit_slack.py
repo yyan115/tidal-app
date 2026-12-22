@@ -198,23 +198,22 @@ def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, l
     ran = [job for job in jobs if job.get("status") == "completed" and job.get("conclusion") != "skipped"
            and check_job_times.seconds(job.get("started_at"), job.get("completed_at")) is not None]
     first = {check_job_times.own_name(job["name"]): job["started_at"] for job in ran}
-    for job in ran:
-        source = next((source for pattern, source in (budgets.get("waits_for") or {}).items() if fits(job, pattern)), None)
-        # Only a job that started before the job that builds for it can have waited for its runner.
-        if source in first and first[source] > job["started_at"]:
-            check_job_times.read_wait(repository, job, budgets)
-    waits = {id(job): check_job_times.wait_for_the_runner_of_another_job(job, ran, budgets) for job in ran}
+    # A job that started before the job that builds for it can have waited for its runner. The other waits are short, and the log of every job is too much.
+    late = [job for job in ran if first.get(check_job_times.source_of(job, budgets), "") > job["started_at"]]
+    check_job_times.read_moments(repository, late, budgets)
+    lost = {id(job): sum(check_job_times.not_counted(job, budgets).values()) for job in ran}
     ended = ("success", "failure") if "machine_minutes" in budgets else ("success",)
     found: dict[str, list[float]] = {}
     for job in ran:
         name = next((pattern for pattern in budgets["job_minutes"] if fits(job, pattern)), None)
         if name and job["conclusion"] in ended:
-            found.setdefault(name, []).append((check_job_times.seconds(job["started_at"], job["completed_at"]) - waits[id(job)]) / 60)
+            found.setdefault(name, []).append((check_job_times.seconds(job["started_at"], job["completed_at"]) - lost[id(job)]) / 60)
     measured = [job for job in ran if not check_job_times.own_name(job["name"]).startswith(check_job_times.SELF)]
     if not measured or any(job["conclusion"] not in ended for job in measured):
         return found, {}
-    together = sum(check_job_times.seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in measured)
-    return found, {"check_minutes": check_job_times.work_time(measured, waits) / 60, "machine_minutes": together / 60}
+    together = sum(check_job_times.seconds(job["started_at"], job["completed_at"]) - lost[id(job)] for job in measured)
+    whole = check_job_times.work_time(measured, lost, check_job_times.follow_ups(measured, budgets))
+    return found, {"check_minutes": whole / 60, "machine_minutes": together / 60}
 
 
 def fits(job: dict, pattern: str) -> bool:
