@@ -1,4 +1,4 @@
-package io.github.yyan115.opentune
+package io.github.yyan115.opentune.threads
 
 import io.github.yyan115.opentune.data.DebugLog
 import java.io.File

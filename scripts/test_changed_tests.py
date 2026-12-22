@@ -208,6 +208,18 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual({"io.github.yyan115.opentune.PlayerTest#a"}, found.heavy)
         self.assertEqual({"io.github.yyan115.opentune.PlayerTest#a", "io.github.yyan115.opentune.PlainTest#b"}, set(found.listed["app"]))
 
+    def test_a_check_of_the_threads_is_named_and_does_not_run_in_the_process_of_the_repeated_tests(self):
+        package = "io.github.yyan115.opentune.threads"
+        found = self.found({}, {APP + "threads/LogThreadsTest.kt": source("LogThreadsTest", "    @Test fun stress() { one() }\n", package=package)})
+        self.assertEqual({}, found.listed["app"])
+        self.assertEqual([f"{package}.LogThreadsTest#stress"], found.threads)
+        plan = changed_tests.plan(found, 0)
+        self.assertEqual(0, plan["unit"]["count"])
+        text = changed_tests.report(found, plan)
+        self.assertIn("No other test was added or changed", text)
+        self.assertIn(f"Checks of the threads, which the job Thread checks runs:\n- {package}.LogThreadsTest#stress", text)
+        self.assertTrue((ROOT / APP / "threads").is_dir())
+
     def test_a_test_of_junit_3_in_the_lint_rules_is_listed_by_its_name(self):
         text = "package io.github.yyan115.opentune.lint\n\nclass RulesTest : LintDetectorTest() {\n    fun testOne() { a() }\n    fun other() { b() }\n}\n"
         found = self.found({LINT + "RulesTest.kt": text}, {LINT + "RulesTest.kt": text.replace("a()", "c()").replace("b()", "d()")})
