@@ -1,10 +1,14 @@
 package io.github.yyan115.opentune.playback
 
 import androidx.annotation.OptIn
+import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.Loader
 import io.github.yyan115.opentune.core.ServiceException
+import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.SocketException
@@ -48,7 +52,7 @@ object PlaybackFailures {
          */
         UNCLEAR(1),
 
-        /** The song cannot play, as when its file is gone. */
+        /** The song cannot play, as when its file is gone. Another try finds the same song. */
         SONG(0)
     }
 
@@ -62,14 +66,22 @@ object PlaybackFailures {
         PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED
     )
 
-    fun kind(error: PlaybackException): Kind = kind(error.errorCode, chain(error))
+    /** The [Kind] of a failure of a song. [onDevice] says whether its audio is on the device. */
+    fun kind(error: PlaybackException, onDevice: Boolean): Kind =
+        kind(error.errorCode, chain(error), onDevice)
 
-    fun kind(errorCode: Int, causes: List<Throwable>): Kind = when {
+    fun kind(errorCode: Int, causes: List<Throwable>, onDevice: Boolean): Kind = when {
         errorCode in ofThePhone -> Kind.PHONE
+
+        // Nothing in the song is audio that the phone decodes. A decoder that returned nothing
+        // has the error code of one that failed.
+        causes.any { it is NoPlayableAudioException || it is SilentDecoderException } -> Kind.SONG
 
         // The player reports the call of a decoder whose service has ended as an error of its own.
         errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
             errorCode == PlaybackException.ERROR_CODE_FAILED_RUNTIME_CHECK -> Kind.UNCLEAR
+
+        onDevice && isOfTheFile(causes) -> Kind.SONG
 
         passes(errorCode, causes) -> Kind.PASSING
 
@@ -95,6 +107,36 @@ object PlaybackFailures {
             causes.any { it is IOException }
     }
 
-    private fun chain(error: PlaybackException) =
-        generateSequence<Throwable>(error) { it.cause }.toList()
+    /**
+     * Whether [error] is a fault of the file when the audio is on the device: the file is gone, the
+     * app may not read it, it ends too early, or the reader does not know it or stumbles over it.
+     * Another try finds the same file. For a stream such a failure can pass by, because its answer
+     * can be cut off or come from the login page of a network.
+     */
+    fun isOfTheFile(error: Throwable): Boolean = isOfTheFile(chain(error))
+
+    private fun isOfTheFile(causes: List<Throwable>) = causes.any {
+        it is FileNotFoundException || it is SecurityException || it is EOFException ||
+            it is ParserException || it is Loader.UnexpectedLoaderException ||
+            (it as? DataSourceException)?.reason ==
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+    }
+
+    private val withoutPlayableAudio = setOf(
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+    )
+
+    /**
+     * Whether the message for [error] is that the file on the device cannot be read. A decoder
+     * that Android took away for another app says nothing about the file.
+     */
+    fun isUnreadableFile(error: PlaybackException): Boolean =
+        isUnreadableFile(error.errorCode, chain(error))
+
+    fun isUnreadableFile(errorCode: Int, causes: List<Throwable>): Boolean =
+        errorCode in withoutPlayableAudio || isOfTheFile(causes)
+
+    private fun chain(error: Throwable) = generateSequence(error) { it.cause }.toList()
 }

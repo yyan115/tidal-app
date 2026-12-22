@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -32,6 +33,8 @@ import io.github.yyan115.opentune.playback.HeldQueue
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.PlaybackRecovery
 import io.github.yyan115.opentune.playback.ShuffledQueue
+import io.github.yyan115.opentune.playback.SongDataSource
+import io.github.yyan115.opentune.playback.SongLoadPolicy
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.putQueue
@@ -49,7 +52,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
 /** Songs of tones in WAV files, of 16 bits and of 24 bits, for the tests of the player. */
-class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) {
+class Songs(private val folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) {
     /** The depth of the song with this id, in bits. */
     val depths = HashMap<String, Int>()
     private val files = HashMap<String, File>()
@@ -83,6 +86,12 @@ class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) 
     }
 
     fun file(id: String): File = files.getValue(id)
+
+    /** A song whose file has these [bytes]. */
+    fun add(id: String, extension: String, bytes: ByteArray): Track {
+        files[id] = File(folder, "$id.$extension").also { it.writeBytes(bytes) }
+        return Track(id, "Song $id", "Artist", "Album", durationMs = seconds * 1_000L)
+    }
 
     private fun wav(file: File, bits: Int, hertz: Double) {
         val bytes = bits / 8
@@ -199,7 +208,7 @@ class RecordingSink(
         AudioSink.SINK_FORMAT_UNSUPPORTED
 
     override fun getFormatSupport(format: Format) =
-        if (format.sampleMimeType == "audio/raw" && format.pcmEncoding in ENCODINGS) {
+        if (format.sampleMimeType == "audio/raw" && Util.isEncodingLinearPcm(format.pcmEncoding)) {
             AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
         } else {
             AudioSink.SINK_FORMAT_UNSUPPORTED
@@ -344,12 +353,6 @@ class RecordingSink(
         const val CAPACITY_MS = 2_000L
         const val OPENING_MS = 200L
         const val EVENTS_KEPT = 12
-        val ENCODINGS = listOf(
-            C.ENCODING_PCM_16BIT,
-            C.ENCODING_PCM_24BIT,
-            C.ENCODING_PCM_32BIT,
-            C.ENCODING_PCM_FLOAT
-        )
     }
 }
 
@@ -358,6 +361,7 @@ class RecordingSink(
 private class FileSources(context: Context, private val songs: Songs, loads: PlayerLoads) :
     MediaSource.Factory {
     private val files = DefaultMediaSourceFactory(context).setDownloadExecutor { loads }
+        .setLoadErrorHandlingPolicy(SongLoadPolicy())
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
         apply { files.setDrmSessionManagerProvider(provider) }
@@ -405,6 +409,9 @@ class PlayerHarness(
     lateinit var integer: RecordingSink
         private set
     val errors = mutableListOf<Throwable>()
+
+    /** The decoders of the phone, for the players that are built from now on. */
+    var decoders: MediaCodecSelector = MediaCodecSelector.DEFAULT
     private var configurations = 0
 
     /** Whether an output opens, asked by its name each time that audio reaches a new one. */
@@ -412,6 +419,9 @@ class PlayerHarness(
 
     /** Whether a music video plays beside the player. */
     var videoPlays = false
+
+    /** Whether the songs count as files on the device, or as streams. */
+    var onDevice = true
 
     /** The lines that the recovery of the player writes. */
     val recoveries = mutableListOf<String>()
@@ -437,6 +447,7 @@ class PlayerHarness(
             // time.
             adapters = { DefaultMediaCodecAdapterFactory(it).forceDisableAsynchronous() }
         )
+        renderers.setMediaCodecSelector(decoders)
         player = buildOpenTunePlayer(
             context,
             renderers,
@@ -462,6 +473,7 @@ class PlayerHarness(
             CoroutineScope(Dispatchers.Unconfined),
             { recoveries += it },
             { videoPlays },
+            { onDevice && SongDataSource.isFile(it) },
             { ms ->
                 val passed = CompletableDeferred<Unit>()
                 sleepers += clock.elapsedRealtime() + ms to passed
