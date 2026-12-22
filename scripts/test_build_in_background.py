@@ -3,11 +3,14 @@ import pathlib
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "build_in_background.sh"
+sys.path.insert(0, str(SCRIPT.parent))
+import apps_handoff  # noqa: E402
 
 
 class BuildInBackground(unittest.TestCase):
@@ -37,7 +40,8 @@ class BuildInBackground(unittest.TestCase):
         self.assertFalse((self.folder / "log" / "result").exists())
         waited = self.run_script("wait")
         self.assertEqual(waited.returncode, 0, waited.stderr)
-        self.assertIn("built --daemon :app:assembleDebug", waited.stdout)
+        # Nothing else in the job needs Gradle, and a daemon that stays would take memory from the emulator.
+        self.assertIn("built --no-daemon :app:assembleDebug", waited.stdout)
 
     def test_wait_fails_with_the_result_of_a_failed_build(self):
         self.gradle('echo "compile error"; exit 3\n')
@@ -59,28 +63,40 @@ class BuildInBackground(unittest.TestCase):
         self.assertEqual(waited.returncode, 1)
         self.assertIn("did not end within 2 seconds", waited.stderr)
 
-    def test_a_command_before_the_build_runs_first_and_its_output_comes_first(self):
-        self.gradle('echo "built $*"; cat "$BUILD_LOG_FOLDER/first"\n')
-        self.env["BUILD_FIRST"] = 'echo "taking the cache" | tee "$BUILD_LOG_FOLDER/first"'
+    def test_a_command_that_brings_the_build_leaves_gradle_out(self):
+        self.gradle('echo "built $*"\n')
+        self.env["BUILD_UNLESS"] = 'echo "taking the apps"'
         self.run_script("start", ":app:assembleDebug")
         waited = self.run_script("wait")
         self.assertEqual(waited.returncode, 0, waited.stderr)
-        self.assertLess(waited.stdout.index("taking the cache"), waited.stdout.index("built --daemon"))
-        # The build saw what the command had done before it started.
-        self.assertEqual(2, waited.stdout.count("taking the cache"))
+        self.assertIn("taking the apps", waited.stdout)
+        self.assertNotIn("built", waited.stdout.replace("The build ended", ""))
 
-    def test_a_command_before_the_build_that_fails_does_not_stop_the_build(self):
-        self.gradle('echo "built"\n')
-        self.env["BUILD_FIRST"] = "echo no cache; exit 4"
+    def test_a_command_that_brings_nothing_leaves_the_build_to_gradle(self):
+        # 3 is the result of scripts/apps_handoff.py for apps that did not come. A command that breaks has the same meaning.
+        for result in (1, 3, 127):
+            self.gradle('echo "built $*"; exit 0\n')
+            self.env["BUILD_UNLESS"] = f"echo no apps; exit {result}"
+            self.run_script("start", ":app:assembleDebug")
+            waited = self.run_script("wait")
+            self.assertEqual(waited.returncode, 0, waited.stderr)
+            self.assertLess(waited.stdout.index("no apps"), waited.stdout.index("built --no-daemon :app:assembleDebug"))
+        self.gradle("exit 7\n")
+        self.run_script("start", ":app:assembleDebug")
+        self.assertEqual(self.run_script("wait").returncode, 7)
+
+    def test_a_build_job_that_failed_fails_the_wait_without_a_second_build(self):
+        self.gradle('echo "built $*"\n')
+        self.env["BUILD_UNLESS"] = f"echo the build job failed; exit {apps_handoff.BUILD_FAILED}"
         self.run_script("start", ":app:assembleDebug")
         waited = self.run_script("wait")
-        self.assertEqual(waited.returncode, 0, waited.stderr)
-        self.assertIn("The command before the build failed with 4.", waited.stdout)
-        self.assertIn("built", waited.stdout)
+        self.assertEqual(waited.returncode, 4)
+        self.assertIn("the build job failed", waited.stdout)
+        self.assertNotIn("built", waited.stdout.replace("The build ended", ""))
 
     def test_the_wait_does_not_end_while_the_command_before_the_build_runs(self):
         self.gradle('echo "built"\n')
-        self.env["BUILD_FIRST"] = "sleep 2"
+        self.env["BUILD_UNLESS"] = "sleep 2"
         self.run_script("start", ":app:assembleDebug")
         self.assertFalse((self.folder / "log" / "result").exists())
         self.assertEqual(self.run_script("wait").returncode, 0)

@@ -28,8 +28,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # The device jobs and the download queues need the same app and test app, and each of them built both. This job builds them once and hands its Gradle build
-  # cache to them, and they take every task of both from the cache. A job whose cache is missing builds the app itself.
+  # The device jobs and the download queues need the same app and test app. This job builds them once and hands them over, and the tests run without Gradle. A job
+  # that finds no apps builds them itself.
   device-build:
     name: Build for nightly device tests
     runs-on: ubuntu-24.04
@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      # Reads the artifacts of this run, where the build job hands over its build cache.
+      # Reads the artifacts of this run, where the build job hands over the apps.
       actions: read
     strategy:
       fail-fast: false
@@ -81,20 +81,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-cache
-      - name: Take the build cache of the build job
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # The build job has ended, so the cache is there or it will not come.
-          HANDOFF_WAIT_SECONDS: '60'
-        run: python3 scripts/build_cache_handoff.py
-      - name: Build the app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: ./.github/actions/apps-for-device-tests
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -154,7 +141,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      # Reads the artifacts of this run, where the build job hands over its build cache.
+      # Reads the artifacts of this run, where the build job hands over the apps.
       actions: read
     strategy:
       fail-fast: false
@@ -171,19 +158,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-cache
-      - name: Take the build cache of the build job
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HANDOFF_WAIT_SECONDS: '60'
-        run: python3 scripts/build_cache_handoff.py
-      - name: Build the app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - uses: ./.github/actions/apps-for-device-tests
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

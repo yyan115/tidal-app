@@ -1,0 +1,24 @@
+name: Apps for the device tests
+description: Takes the app and the test app from the build job of the run, and builds both when that job has none to give.
+# For a job that starts after the build job. The apps are there then, or they will not come. A nightly run whose build job failed still runs its tests, because each job builds
+# the apps itself, with the libraries from the cache.
+runs:
+  using: composite
+  steps:
+    - id: handoff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HANDOFF_WAIT_SECONDS: '60'
+      run: |
+        came=true
+        python3 scripts/apps_handoff.py || came=false
+        echo "came=$came" >> "$GITHUB_OUTPUT"
+    - if: steps.handoff.outputs.came != 'true'
+      uses: ./.github/actions/gradle-cache
+    - if: steps.handoff.outputs.came != 'true'
+      uses: ./.github/actions/maven-mirror
+    - name: Build the app and the test app
+      if: steps.handoff.outputs.came != 'true'
+      shell: bash
+      run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :app:assembleDebug :app:assembleDebugAndroidTest

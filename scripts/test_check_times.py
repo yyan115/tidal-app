@@ -179,8 +179,8 @@ class Times(unittest.TestCase):
         sys.path.insert(0, str(FOLDER))
         import check_job_times
         told = [{"annotation_level": "failure", "message": "a.Test#one: expected 1"},
-                {"annotation_level": "notice", "title": "Wait for the build cache",
-                 "message": "Waited 420 seconds for the build cache, from 2026-12-14T10:00:40Z."}]
+                {"annotation_level": "notice", "title": "Wait for the build",
+                 "message": "Waited 420 seconds for the build, from 2026-12-14T10:00:40Z."}]
         self.assertEqual({"from": "2026-12-14T10:00:40Z", "seconds": 420.0}, check_job_times.wait_in(told))
         self.assertIsNone(check_job_times.wait_in(told[:1]))
         self.assertIsNone(check_job_times.wait_in([]))
