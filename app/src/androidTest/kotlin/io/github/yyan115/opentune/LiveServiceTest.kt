@@ -35,8 +35,11 @@ import org.junit.runners.model.Statement
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class LiveServiceTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -229,7 +232,7 @@ class LiveServiceTest {
         }
         assertNull(model.state.value.playback.error)
         compose.waitUntil(10_000) {
-            model.position.value > 500 && model.state.value.playback.quality.startsWith("FLAC")
+            outputs.playedMs() > 500 && model.state.value.playback.quality.startsWith("FLAC")
         }
         assertTrue(model.state.value.playback.duration > 30_000)
         compose.runOnIdle { model.download(track) }
@@ -249,15 +252,19 @@ class LiveServiceTest {
         app.sources.clearStreamingCache()
         assertFalse(app.tidal.signedIn)
         // The queue metadata predates the download; resolution must still find the saved copy.
+        val streamed = outputs.opened
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(20_000) {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { model.position.value > 500 }
+        compose.waitUntil(5_000) { outputs.opened > streamed && outputs.playedMs() > 500 }
         val nearEnd = model.state.value.playback.duration - 20_000
+        // A seek opens a new output.
+        val beforeTheSeek = outputs.opened
         compose.runOnIdle { model.seek(nearEnd) }
-        compose.waitUntil(10_000) { model.position.value > nearEnd + 500 }
+        compose.waitUntil(10_000) { outputs.opened > beforeTheSeek && outputs.playedMs() > 500 }
+        assertTrue("The song is at ${model.position.value}", model.position.value >= nearEnd)
         assertTrue(model.state.value.playback.playing)
         compose.runOnIdle {
             model.togglePlay()

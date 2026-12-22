@@ -129,7 +129,7 @@ class OutputFormatTableTest {
         // heard before the output is read.
         compose.waitUntil(20_000) {
             model.state.value.playback.playing && OutputFormat.opened > opened &&
-                model.position.value > 200
+                outputs.playedMs() > 200
         }
     }
 
@@ -235,7 +235,8 @@ class OutputFormatTableTest {
         // This is what the guard does when the buffers of a decoder do not fit.
         OutputPolicy.state.block("The test says that the output failed.")
         compose.waitUntil(20_000) {
-            OutputFormat.opened > opened && model.state.value.playback.playing &&
+            OutputFormat.opened > opened && outputs.playedMs() > 200 &&
+                model.state.value.playback.playing &&
                 model.state.value.playback.track?.id == song.id
         }
         assertEquals(
