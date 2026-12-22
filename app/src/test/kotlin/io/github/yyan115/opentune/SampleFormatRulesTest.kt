@@ -15,6 +15,8 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.PcmAudioUtil
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.core.Spectrum
+import io.github.yyan115.opentune.playback.AudioSpectrum
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
 import io.github.yyan115.opentune.playback.BitPerfectReducedException
@@ -25,12 +27,14 @@ import io.github.yyan115.opentune.playback.OutputPolicyState
 import io.github.yyan115.opentune.playback.OutputSink
 import io.github.yyan115.opentune.playback.PlatformOutputs
 import io.github.yyan115.opentune.playback.SourceDepth
+import io.github.yyan115.opentune.playback.SpectrumTap
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.pow
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -47,10 +51,10 @@ private const val FADE = RATE / 50
 
 /**
  * The app knows every PCM format of the player library. A list of formats that leaves one out sends
- * its songs to the output of 16 bits or reads their samples at the wrong size, and no error says
- * so. So each test here goes through every format that the class of the library has. A format of a
- * later version fails them until the app was checked with it. Only the output of Android itself is
- * a stand-in, which writes down the bytes that it gets.
+ * its songs to the output of 16 bits, reads their samples at the wrong size or shows nothing in the
+ * visualizer, and no error says so. So each test here goes through every format that the class of
+ * the library has. A format of a later version fails them until the app was checked with it. Only
+ * the output of Android itself is a stand-in, which writes down the bytes that it gets.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -113,6 +117,11 @@ class SampleFormatRulesTest {
 
     /** A fifth of a second with samples of every size, which use all the bits of a format. */
     private val song = List(RATE / 5) { (it * 7_919L % 20_011) / 20_011.0 * 1.8 - 0.9 }
+
+    @After fun quiet() {
+        AudioSpectrum.enabled = false
+        AudioSpectrum.clear()
+    }
 
     private fun sink(policy: OutputPolicyState = OutputPolicyState()) = OutputSink(
         outputs.build(context, true, false),
@@ -231,6 +240,29 @@ class SampleFormatRulesTest {
         }
     }
 
+    // Fixes: Visualizer standing still for 8-bit and 64-bit files
+    // Fixes the kind (rule): Visualizer standing still for 8-bit and 64-bit files
+    @Test fun everyFormatMovesTheVisualizer() {
+        AudioSpectrum.enabled = true
+        val latest = FloatArray(Spectrum.SIZE)
+        val still = SampleFormats.all().filterNot { format ->
+            AudioSpectrum.clear()
+            val tap = SpectrumTap()
+            tap.configure(format.stream(RATE))
+            tap.accept(format.audio(song))
+            AudioSpectrum.latest(latest).also { moves ->
+                val end = song.takeLast(Spectrum.SIZE)
+                if (moves) {
+                    for ((index, value) in end.withIndex()) {
+                        val seen = latest[index].toDouble()
+                        assertEquals("$format, $index", format.stored(value), seen, 1e-6)
+                    }
+                }
+            }
+        }
+        assertEquals("Formats that the visualizer does not read", emptyList<SampleFormat>(), still)
+    }
+
     /**
      * The tests above run the lists of formats in these files. The player library answers most
      * questions about a format in its class Util, and an answer from there needs no list.
@@ -242,13 +274,7 @@ class SampleFormatRulesTest {
         assertTrue("Found ${sources.size} files", sources.size > 80)
         assertEquals(
             "Files with a list of formats",
-            listOf(
-                "AudioSpectrum.kt",
-                "BitPerfectOutput.kt",
-                "LeadInSink.kt",
-                "OutputSink.kt",
-                "WholeNumberSink.kt"
-            ),
+            listOf("BitPerfectOutput.kt", "LeadInSink.kt", "OutputSink.kt", "WholeNumberSink.kt"),
             sources.filter { "C.ENCODING_PCM_" in it.readText() }.map { it.name }.sorted()
         )
     }
