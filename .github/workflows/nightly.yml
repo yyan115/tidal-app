@@ -129,6 +129,7 @@ jobs:
             scripts/emulator_alive.sh
             scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2
             scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh
+            scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh
       - name: Upload device reports and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

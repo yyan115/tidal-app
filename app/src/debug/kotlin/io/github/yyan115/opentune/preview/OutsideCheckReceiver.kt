@@ -11,9 +11,9 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Used by scripts/check_outside_events.sh, which causes what no test inside the app can: commands
+ * Used by scripts/outside_app.sh, for checks that cause what no test inside the app can: commands
  * of another app, headphones and the network. "seed" puts the audio files of the folder
- * outside-songs into the library and passes the first screens.
+ * outside-songs into the library and passes the first screens. "forget" removes the saved queue.
  */
 @UnstableApi
 class OutsideCheckReceiver : BroadcastReceiver() {
@@ -25,11 +25,17 @@ class OutsideCheckReceiver : BroadcastReceiver() {
             answer.resultData = runCatching {
                 when (intent.getStringExtra("command")) {
                     "seed" -> seed(app)
+                    "forget" -> forget(app)
                     else -> "unknown command"
                 }
             }.getOrElse { "failed: ${it.javaClass.simpleName}" }
             answer.finish()
         }
+    }
+
+    private fun forget(app: OpenTuneApp): String {
+        app.getSharedPreferences("playback", Context.MODE_PRIVATE).edit().clear().commit()
+        return "forgotten"
     }
 
     private fun seed(app: OpenTuneApp): String {

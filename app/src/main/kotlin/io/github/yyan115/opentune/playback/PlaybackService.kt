@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.source.ShuffleOrder
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
@@ -94,6 +95,21 @@ class PlaybackService : MediaLibraryService() {
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }
     private lateinit var resumption: QueueResumption
+    private val notifications by lazy {
+        var shown = notificationNumber.current
+        DefaultMediaNotificationProvider.Builder(this).setNotificationIdProvider {
+            val number = notificationNumber.current
+            // A queue that is emptied and filled again in one step gets a new number while the
+            // notification before it still shows.
+            if (number != shown) {
+                getSystemService(android.app.NotificationManager::class.java).cancel(shown)
+            }
+            number.also { shown = it }
+        }.build()
+    }
+    private val foreground by lazy {
+        EarlyForeground(this, notifications) { notificationNumber.current }
+    }
     private lateinit var app: OpenTuneApp
     private lateinit var player: ExoPlayer
     private var equalizer: Equalizer? = null
@@ -217,20 +233,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         app = application as OpenTuneApp
         app.debugLog.add(Category.APP, "playback service started")
-        var shown = notificationNumber.current
-        setMediaNotificationProvider(
-            androidx.media3.session.DefaultMediaNotificationProvider.Builder(
-                this
-            ).setNotificationIdProvider {
-                val number = notificationNumber.current
-                // A queue that is emptied and filled again in one step gets a new number while the
-                // notification before it still shows.
-                if (number != shown) {
-                    getSystemService(android.app.NotificationManager::class.java).cancel(shown)
-                }
-                number.also { shown = it }
-            }.build()
-        )
+        setMediaNotificationProvider(notifications)
         // A phone that failed the check of the 24-bit output stays on 16-bit until its system build
         // or the version of the app changes. The song that failed starts again at once.
         OutputPolicy.state = OutputPolicyState(
@@ -429,9 +432,18 @@ class PlaybackService : MediaLibraryService() {
             leftover.player.release()
             leftover.release()
         }
+        val controlled = SessionPlayer(
+            player,
+            scope,
+            restoreQueue = { resumption.restore() },
+            beforePlaying = { item ->
+                session?.let { foreground.enter(it, item.mediaMetadata) }
+            },
+            nothingToPlay = { foreground.endWithoutPlaying() }
+        )
         session = MediaLibrarySession.Builder(
             this,
-            player,
+            controlled,
             object : MediaLibrarySession.Callback {
                 override fun onConnect(
                     session: MediaSession,
@@ -516,6 +528,11 @@ class PlaybackService : MediaLibraryService() {
                                 key.keyCode
                             ).removePrefix("KEYCODE_")} from ${who(session, controllerInfo)}"
                         )
+                    }
+                    if (key != null && key.action == android.view.KeyEvent.ACTION_DOWN &&
+                        key.keyCode in PLAY_PAUSE_BUTTONS
+                    ) {
+                        controlled.beforePlayPauseButton()
                     }
                     if (intent.getBooleanExtra(
                             MediaNotification.NOTIFICATION_DISMISSED_EVENT_KEY,
@@ -1395,6 +1412,10 @@ class PlaybackService : MediaLibraryService() {
 
     companion object {
         private const val MAX_SKIPPED = 5
+        private val PLAY_PAUSE_BUTTONS = setOf(
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_HEADSETHOOK
+        )
 
         /**
          * Kept while the process lives, so that a service that starts again does not give out the

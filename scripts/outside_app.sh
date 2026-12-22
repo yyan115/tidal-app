@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The part that the checks from outside the app share: scripts/check_outside_events.sh reads it in with "source". It installs
+# The part that the checks from outside the app share: scripts/check_outside_events.sh and scripts/check_first_press.sh read it in with "source". It installs
 # the debug app and the stand-in for other apps, gives the app three songs, starts to play them, and holds the functions that press buttons and look.
 # It clears the data of the debug app, so it runs on an emulator only.
 
@@ -21,7 +21,7 @@ trap 'adb uninstall "$standin" > /dev/null 2>&1; rm -rf "$work"' EXIT
 # The stand-in is built with the tools of the SDK, so it needs no place in the Gradle build.
 mkdir -p "$work/classes" "$work/dex"
 "$tools/aapt2" link -I "$jar" --manifest scripts/watch_standin/AndroidManifest.xml --min-sdk-version 29 --target-sdk-version 34 -o "$work/unsigned.apk" || exit 1
-"$javac" -nowarn --release 11 -classpath "$jar" -d "$work/classes" scripts/watch_standin/Listener.java || exit 1
+"$javac" -nowarn --release 11 -classpath "$jar" -d "$work/classes" scripts/watch_standin/*.java || exit 1
 "$tools/d8" --lib "$jar" --min-api 29 --output "$work/dex" $(find "$work/classes" -name '*.class') || exit 1
 (cd "$work/dex" && zip -q "$work/unsigned.apk" classes.dex) || exit 1
 "$tools/zipalign" -f 4 "$work/unsigned.apk" "$work/standin.apk" || exit 1
@@ -33,6 +33,7 @@ adb install -r "$work/standin.apk" > /dev/null || exit 1
 adb shell pm clear "$pkg" > /dev/null || exit 1
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 adb shell cmd notification allow_listener "$standin/$standin.Listener" || exit 1
+adb shell appwidget grantbind --package "$standin" --user 0 || exit 1
 
 # Three songs of silence, which the app gets as files of its own. They last ten minutes, so no song ends by itself during a check.
 python3 - "$work" <<'PY'
@@ -53,7 +54,7 @@ done
 # waits behind the background broadcasts of every other app, so the commands go to the line of the foreground, which Android delivers at once.
 answer() { adb shell am broadcast --receiver-foreground --include-stopped-packages "$@" 2>/dev/null | tr -d '\r' | sed -n 's/.*data="\(.*\)"$/\1/p'; }
 app() { answer -n "$pkg/$code.preview.OutsideCheckReceiver" --es command "$1"; }
-watch() { answer -a "$standin.COMMAND" -p "$standin" --es command "$1"; }
+watch() { answer -a "$standin.COMMAND" -p "$standin" --es command "$1" --es app "$pkg"; }
 # The launcher is opened by its intent and not by the Home key: after an app-switch key Android drops every key that is still waiting when the switch
 # takes longer than half a second, and the button of a headset is such a key on a slow emulator.
 home() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null; }

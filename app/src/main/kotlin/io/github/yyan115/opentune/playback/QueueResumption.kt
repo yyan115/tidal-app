@@ -20,9 +20,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Brings back the queue of the last session into an empty player, so that playback that starts
- * without a screen has it: a headset button, Bluetooth, a car, the widget and the resume control of
- * Android ask through Media3, and the screen asks when the app starts. [SavedQueue] reads the queue
- * that the service wrote.
+ * without a screen has it: Bluetooth, a car and the resume control of Android ask through Media3,
+ * the button of a headset and the widget through [SessionPlayer], and the screen asks when the app
+ * starts. [SavedQueue] reads the queue that the service wrote.
  */
 @UnstableApi
 class QueueResumption(
@@ -80,16 +80,18 @@ class QueueResumption(
     fun restoreIfEmpty(): ListenableFuture<SessionResult> {
         val answer = SettableFuture.create<SessionResult>()
         scope.launch {
-            val saved = if (player.mediaItemCount > 0) null else read()
-            // The player can be given a queue while the saved one is read.
-            if (saved == null || player.mediaItemCount > 0) {
-                answer.set(restored(false))
-                return@launch
-            }
-            player.restore(saved.queue, saved.items)
-            answer.set(restored(true))
+            answer.set(restored(restore()))
         }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
         return answer
+    }
+
+    /** Does what [restoreIfEmpty] does, and answers whether the queue came back. */
+    suspend fun restore(): Boolean {
+        val saved = if (player.mediaItemCount > 0) null else read()
+        // The player can be given a queue while the saved one is read.
+        if (saved == null || player.mediaItemCount > 0) return false
+        player.restore(saved.queue, saved.items)
+        return true
     }
 
     private fun restored(restored: Boolean) = SessionResult(

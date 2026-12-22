@@ -56,6 +56,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Loading indicator at the top of a page that is still empty
 - Message that nothing is there while a search or a folder loads
 - Buttons under the system buttons and cut navigation labels with the phone on its side
+- Play on a headset or the widget doing nothing or needing two presses
+- Crash after a press of Play on a headset with no saved queue
 
 ## [0.8.5] - 2026-12-20
 
