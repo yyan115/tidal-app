@@ -36,7 +36,7 @@ OTHER_JOBS = [job("Build and lint"), job("Release scripts"), job("Mutation tests
 
 
 class DeviceResult(unittest.TestCase):
-    def run_script(self, jobs: list[dict], api: str = "29", count: str = "3", fail_first: int = 0):
+    def run_script(self, jobs: list[dict], api: str = "29", count: str = "3", fail_first: int = 0, **decision: str):
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             gh = folder / "gh"
@@ -47,7 +47,7 @@ class DeviceResult(unittest.TestCase):
             calls.write_text("", encoding="utf-8")
             env = {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "GH_JOBS": str(folder / "jobs.json"), "GH_CALLS": str(calls),
                    "FAIL_FIRST": str(fail_first), "DEVICE_RESULT_WAIT": "0", "GITHUB_REPOSITORY": "owner/app", "GITHUB_RUN_ID": "77",
-                   "GITHUB_RUN_ATTEMPT": "2"}
+                   "GITHUB_RUN_ATTEMPT": "2", **decision}
             done = subprocess.run(["bash", str(SCRIPT), api, count], env=env, capture_output=True, text=True, timeout=60)
             return done, calls.read_text(encoding="utf-8").splitlines()
 
@@ -109,6 +109,27 @@ class DeviceResult(unittest.TestCase):
         done, calls = self.run_script(parts("29", ["success"] * 3), fail_first=9)
         self.assertEqual(1, done.returncode)
         self.assertEqual(5, len(calls))
+
+    def test_parts_that_were_left_out_with_proof_pass_the_check(self):
+        # GitHub lists one skipped job for all parts of all versions, with the name as the workflow writes it.
+        left_out = [job("Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 3", "skipped")]
+        done, calls = self.run_script(left_out, DEVICE_TESTS="skip", DEVICE_JOBS="skipped")
+        self.assertEqual((0, []), (done.returncode, calls), done.stdout + done.stderr)
+        self.assertIn("The device tests of Android 29 passed on the same inputs before", done.stdout)
+        self.assertIn("'Decision on the device tests' shows the proof", done.stdout)
+
+    def test_parts_that_did_not_run_without_the_proof_fail_the_check(self):
+        # The answer is empty when the job of the decision failed, was stopped or did not run.
+        for answer in ("", "run", "Skip", "true"):
+            done, _ = self.run_script([], DEVICE_TESTS=answer, DEVICE_JOBS="skipped")
+            self.assertEqual(1, done.returncode, repr(answer))
+
+    def test_the_parts_are_counted_when_they_started_although_the_answer_was_to_leave_them_out(self):
+        for result in ("success", "failure", "cancelled", ""):
+            done, _ = self.run_script(parts("29", ["success", "failure", "success"]), DEVICE_TESTS="skip", DEVICE_JOBS=result)
+            self.assertEqual(1, done.returncode, repr(result))
+        done, _ = self.run_script(parts("29", ["success"] * 3), DEVICE_TESTS="skip", DEVICE_JOBS="success")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
 
     def test_a_wrong_argument_stops_before_any_request(self):
         for api, count in (("29; rm", "3"), ("", "3"), ("29", "0"), ("29", "three")):

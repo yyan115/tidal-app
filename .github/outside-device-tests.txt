@@ -1,5 +1,7 @@
 # The files that cannot reach the device tests. The jobs that build the app for the device tests and run them delete these files right after the checkout
-# (scripts/outside_device_tests.py), so no result of a device test depends on one of them. Every file that is not listed stays, and so does every new one.
+# (scripts/outside_device_tests.py), so no result of a device test depends on one of them. A pull request that changes nothing else takes the result that the
+# device tests have on main and does not run them again (scripts/device_tests_of_main.py). Every other file, and so every new one, makes them run. This list is
+# no part of itself, so the pull request that adds a line runs all device tests without the file.
 #
 # A line holds a path, then " | " and the reason. A path that ends with a slash is a folder with all that is in it. A * stands for any text without a slash.
 #

@@ -3,7 +3,7 @@
 
 The jobs that build the app for the device tests and run them start with this script, which deletes the files from their checkout. A device test that passes
 then passes without them, so a change of one of them cannot change its result. A file that a build or a script of these jobs needs makes them fail from the
-moment it is put on the list.
+moment it is put on the list. scripts/device_tests_of_main.py reads the same list and leaves the device tests out for a change of these files alone.
 
 Usage: scripts/outside_device_tests.py remove
 It deletes files of the checkout that it is started in, so it is not for a folder with work in it.
