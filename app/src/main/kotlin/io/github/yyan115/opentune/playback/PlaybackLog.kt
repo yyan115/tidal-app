@@ -274,10 +274,6 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
 
             Player.COMMAND_SET_REPEAT_MODE -> "repeat"
 
-            Player.COMMAND_SET_SPEED_AND_PITCH -> "speed"
-
-            Player.COMMAND_SET_VOLUME -> "volume"
-
             else -> null
         }
 

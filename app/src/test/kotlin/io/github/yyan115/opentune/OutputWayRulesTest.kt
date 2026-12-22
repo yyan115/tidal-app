@@ -59,6 +59,23 @@ class OutputWayRulesTest {
     }
 
     /**
+     * A command that changes the sound of the player is taken away from every controller in one
+     * place. The app sends none of them itself, so the speed is always the one of the song.
+     */
+    // Fixes: Playback speed or player volume changed by another app
+    @Test fun nothingChangesTheSpeedOfThePlayerAndNoControllerItsSound() {
+        assertEquals(emptyList<String>(), places("setPlaybackSpeed("))
+        // The output passes on what the renderer tells it.
+        assertEquals(listOf("OutputSink.kt"), places("setPlaybackParameters("))
+        assertEquals(listOf("OutputSink.kt"), places("setSkipSilenceEnabled("))
+        val service = listOf("PlaybackService.kt")
+        assertEquals(service, places("ConnectionResult.DEFAULT_PLAYER_COMMANDS"))
+        assertEquals(service, places("ConnectionResult.AcceptedResultBuilder("))
+        assertEquals(service, places("setAvailablePlayerCommands("))
+        assertEquals(service, places("setAvailablePlayerCommands(PlaybackCommands.ofThePlayer)"))
+    }
+
+    /**
      * A player that does not ask these two questions sends a reduced song to a bit-perfect
      * connection, or goes on through the mixer after another player took its connection.
      */

@@ -1,18 +1,26 @@
 package io.github.yyan115.opentune
 
+import android.content.ComponentName
 import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -228,6 +236,44 @@ class BitPerfectSamplesTest {
         assertSamples(first, written, at = first.lead, from = 0, count = all)
         assertSamples(next, written, at = first.lead + all, from = 0, count = 48_000)
         assertEquals("Both songs used one output", 1, recordings.size)
+    }
+
+    /**
+     * While a song plays, another app asks for a faster speed, a lower volume and the audio
+     * attributes of an alarm, and a Bluetooth device asks for another speed through the controls of
+     * Android. The USB DAC still gets the song as it is.
+     */
+    // Fixes: Playback speed or player volume changed by another app
+    @Test fun aCommandOfAnotherAppLeavesTheSamplesAsTheyAre() {
+        val song = song(16, 48_000, seconds = 4)
+        compose.runOnIdle { model.play(listOf(song.track)) }
+        written(song, output = 0, samples = song.lead + 48_000)
+        val other = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync().get(20, TimeUnit.SECONDS)
+        compose.runOnIdle {
+            other.setPlaybackSpeed(1.5f)
+            other.volume = 0.5f
+            other.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_ALARM).build(),
+                false
+            )
+            android.media.session.MediaController(
+                app,
+                PlaybackService.openSession!!.platformToken
+            ).transportControls.setPlaybackSpeed(2f)
+        }
+        compose.waitUntil(40_000) {
+            compose.runOnUiThread { other.playbackState == Player.STATE_ENDED }
+        }
+        compose.runOnIdle { other.release() }
+        assertEquals("The song used one output", 1, recordings.size)
+        assertEquals("Volumes of the output", setOf(1f), recordings[0].volumes.toSet())
+        val written = song.written(recordings[0].bytes())
+        val all = song.frames * 2
+        assertEquals("Samples that the output got", song.lead + all, written.size)
+        assertSamples(song, written, at = song.lead, from = 0, count = all)
     }
 
     /**
