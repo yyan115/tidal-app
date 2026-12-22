@@ -1,0 +1,369 @@
+package io.github.yyan115.opentune
+
+import android.content.Context
+import android.database.sqlite.SQLiteException
+import android.os.Looper
+import androidx.media3.common.util.UnstableApi
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.TestListenableWorkerBuilder
+import io.github.yyan115.opentune.core.AudioQuality
+import io.github.yyan115.opentune.core.ClientIdentity
+import io.github.yyan115.opentune.core.Session
+import io.github.yyan115.opentune.core.SessionStore
+import io.github.yyan115.opentune.core.TidalClient
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.CutFileRecord
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadRetry
+import io.github.yyan115.opentune.data.DownloadWorker
+import io.github.yyan115.opentune.data.PartialDownload
+import java.io.File
+import java.util.Base64
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
+
+/** The files in which the app notes the files of downloads that are not saved. */
+private val notes = listOf("unsaved-download-files.txt", "cut-download-files.txt")
+
+/** The writes that a download makes in the library. */
+private val writes = listOf(
+    "INSERT ON tracks",
+    "UPDATE ON tracks",
+    "INSERT ON download_files",
+    "UPDATE ON download_queue",
+    "DELETE ON download_queue"
+)
+
+/**
+ * The app with one song to download, a TIDAL that answers without a network and a [FakeStorage].
+ * The real worker downloads the song, and the stage stops it on the way. The places where it can be
+ * stopped are the calls that the download makes to the outside and the changes that it shows: each
+ * request, each call to the storage, each percent and each change of the library and of the queue.
+ * What the app writes into its own files lies between two of these places.
+ */
+@UnstableApi
+class DownloadStage(private val segments: Boolean, private val picked: Boolean, renames: Boolean) :
+    AutoCloseable {
+    val song = Track("2600101", "Stop Song", "Stop Artist")
+    private val first = ApplicationProvider.getApplicationContext<OpenTuneApp>()
+    var app: OpenTuneApp = first
+        private set
+    val storage = FakeStorage.install(first).also { it.renames = renames }
+
+    private val parts = List(3) { Random(it).nextBytes(4_000) }
+    private val whole = parts.reduce(ByteArray::plus)
+
+    /** The places that the run has passed. */
+    val places = mutableListOf<String>()
+
+    @Volatile private var atEach: (Int) -> Unit = {}
+    private var watchers = CoroutineScope(SupervisorJob())
+    private var job: Job? = null
+    private var worker: DownloadWorker? = null
+
+    @Volatile private var signOut: Job? = null
+
+    @Volatile private var passing = false
+
+    init {
+        // The app of the test environment cleans up when it starts, on a thread of its own. The
+        // stage starts apps of its own, which that must not reach.
+        val start = ReflectionHelpers.getField<CoroutineScope>(first.downloads, "scope")
+        runBlocking { start.coroutineContext.job.cancelAndJoin() }
+        app = newApp()
+        app.settings.update {
+            it.copy(
+                quality = AudioQuality.HIGH,
+                downloadOnWifi = false,
+                downloadFolder = if (picked) storage.tree.toString() else ""
+            )
+        }
+        storage.step = ::reach
+        clear()
+    }
+
+    private fun newApp(): OpenTuneApp = OpenTuneApp().also {
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            it,
+            "attach",
+            ClassParameter.from(Context::class.java, first.baseContext)
+        )
+    }
+
+    /** Ends the app, so that the next one can open its files. */
+    override fun close() {
+        watchers.cancel()
+        flushSettings()
+        app.library.close()
+        app.sources.cache.release()
+    }
+
+    private fun reach(place: String) {
+        if (!passing) return
+        val number = synchronized(places) {
+            places += place
+            places.size - 1
+        }
+        atEach(number)
+    }
+
+    /** Puts the TIDAL of the test into the app and watches what the app shows. */
+    private fun connect() {
+        val http = OkHttpClient.Builder().addInterceptor(::answer).build()
+        ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
+        app.replaceTidal(
+            TidalClient(
+                { ClientIdentity("test-client", "test-secret") },
+                account(),
+                http,
+                apiBase = "https://api.example.test/v1/"
+            )
+        )
+        app.downloads.waitScale = 0.0
+        watchers.cancel()
+        watchers = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        watch("a percent", app.downloads.transfer)
+        watch("a change of the library", app.library.changes)
+        watch("a change of the queue", app.downloads.list.changes)
+    }
+
+    // The flow tells an unconfined watcher in the thread that changes it, at the change.
+    private fun watch(name: String, flow: Flow<*>) {
+        watchers.launch { flow.collect { reach(name) } }
+    }
+
+    private fun account() = object : SessionStore {
+        private var session: Session? =
+            Session("access", "refresh", System.currentTimeMillis() + 86_400_000, "9", "US")
+
+        override fun read() = session
+
+        override fun write(session: Session) {
+            this.session = session
+        }
+
+        override fun clear() {
+            session = null
+        }
+    }
+
+    private fun answer(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val name = request.url.pathSegments.last()
+        reach("a request for $name")
+        val from = request.header("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
+        val audio = when (name) {
+            "song.m4a" -> whole
+            "init.mp4" -> parts[0]
+            "seg1.m4s" -> parts[1]
+            "seg2.m4s" -> parts[2]
+            else -> null
+        }
+        val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+        return when {
+            audio == null -> response.code(200).body(stream().toResponseBody())
+
+            from != null && from >= audio.size -> response.code(416)
+                .header("Content-Range", "bytes */${audio.size}").body("".toResponseBody())
+
+            else -> {
+                val rest = audio.copyOfRange(from ?: 0, audio.size)
+                response.code(if (from == null) 200 else 206)
+                    .header("Content-Range", "bytes ${from ?: 0}-${audio.size - 1}/${audio.size}")
+                    .body(rest.toResponseBody())
+            }
+        }.build()
+    }
+
+    /** What TIDAL says about the stream of the song: segments, or one file. */
+    private fun stream(): String {
+        val manifest = if (segments) {
+            """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
+            mediaPresentationDuration="PT2S" minBufferTime="PT1S"
+            profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet
+            mimeType="audio/mp4"><Representation id="1" codecs="mp4a.40.2" bandwidth="320000"
+            audioSamplingRate="44100"><BaseURL>https://audio.example.test/</BaseURL><SegmentTemplate
+            timescale="1" duration="1" startNumber="1" initialization="init.mp4"
+            media="seg${'$'}Number${'$'}.m4s"/></Representation></AdaptationSet></Period></MPD>"""
+        } else {
+            JSONObject().put("mimeType", "audio/mp4").put("codecs", "mp4a.40.2")
+                .put("urls", JSONArray().put("https://audio.example.test/song.m4a")).toString()
+        }
+        val type = if (segments) "application/dash+xml" else "application/vnd.tidal.bts"
+        return JSONObject().put("audioQuality", "HIGH").put("manifestMimeType", type)
+            .put("manifest", Base64.getEncoder().encodeToString(manifest.toByteArray())).toString()
+    }
+
+    fun queue() = app.downloads.list.add(listOf(Download(song)))
+
+    /**
+     * One run of the job, which works until nothing waits. [at] hears the number of each place in
+     * the moment in which the run reaches it.
+     */
+    fun run(at: (Int) -> Unit = {}) {
+        val running = TestListenableWorkerBuilder<DownloadWorker>(app).build()
+        worker = running
+        pass(at) {
+            try {
+                running.doWork()
+            } catch (error: Exception) {
+                // A job that Android stopped ends with the error of its last call, and a job whose
+                // library cannot be written ends as failed.
+                if (!running.isStopped && error !is SQLiteException) throw error
+            }
+        }
+    }
+
+    /** Runs [action] and tells [at] the number of each place that it reaches. */
+    private fun pass(at: (Int) -> Unit, action: suspend () -> Unit) = runBlocking {
+        places.clear()
+        atEach = at
+        val next = launch(Dispatchers.IO, CoroutineStart.LAZY) {
+            passing = true
+            try {
+                action()
+            } finally {
+                passing = false
+            }
+        }
+        job = next
+        next.start()
+        // A sign-out runs a part of its steps on the main thread, which is this one.
+        while (!next.isCompleted || signOut?.isCompleted == false) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(1)
+        }
+        signOut = null
+        atEach = {}
+    }
+
+    /** Android stops the job, as it does when the network of its rule goes away. */
+    fun stopByAndroid() {
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            worker!!,
+            "stop",
+            ClassParameter.from(Int::class.javaPrimitiveType!!, 1)
+        )
+        job!!.cancel()
+    }
+
+    /**
+     * The listener signs out, and the run stands still until the app has forgotten the account. A
+     * place inside a step of the library or of the turns holds the lock that the sign-out needs,
+     * so the run goes on there, and the sign-out follows after that step.
+     */
+    fun signOut() {
+        val leaving = app.account.signOut(emptyList()).also { signOut = it }
+        val turns = ReflectionHelpers.getField<Any>(app.downloads, "turns")
+        while (!leaving.isCompleted && !Thread.holdsLock(app.library) && !Thread.holdsLock(turns) &&
+            !app.library.writableDatabase.inTransaction()
+        ) {
+            Thread.sleep(1)
+        }
+    }
+
+    /** Every write to the storage, to the notes of the app and to the library fails from now on. */
+    fun fill() {
+        storage.full = true
+        // A note is written under another name first. A folder with that name stands in its way.
+        notes.forEach { File(app.filesDir, "$it.new").mkdirs() }
+        writes.forEachIndexed { number, write ->
+            app.library.writableDatabase.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS full_$number BEFORE $write BEGIN " +
+                    "SELECT RAISE(ABORT, 'database or disk is full'); END"
+            )
+        }
+    }
+
+    fun makeRoom() {
+        storage.full = false
+        notes.forEach { File(app.filesDir, "$it.new").delete() }
+        writes.indices.forEach {
+            app.library.writableDatabase.execSQL("DROP TRIGGER IF EXISTS full_$it")
+        }
+    }
+
+    /** The app without any song, as after its installation. */
+    fun clear() {
+        makeRoom()
+        app.downloads.list.removeWaiting()
+        app.downloads.list.removeFailed()
+        listOf("tracks", "download_files").forEach {
+            app.library.writableDatabase.delete(it, null, null)
+        }
+        PartialDownload(app, song.id).drop()
+        DownloadRetry.forget(song.id)
+        notes.forEach { File(app.filesDir, it).delete() }
+        storage.clear()
+        connect()
+    }
+
+    /** What the app wrote about its downloads, for the message of a test that fails. */
+    fun log(): List<String> = app.debugLog.entries().filter {
+        it.category in setOf(DebugLog.Category.DL, DebugLog.Category.ERROR)
+    }.map { it.text }.takeLast(5)
+
+    val saved get() = app.library.get(song.id)?.onDevice == true
+    val waits get() = app.downloads.list.waits(song.id)
+
+    /**
+     * What the device holds and the lists of the app do not say, and the other way round: a file
+     * without its song, a song without its file or with a cut one, a note of a file that is gone,
+     * and what a try kept of a song that does not wait.
+     */
+    fun wrong(): List<String> = wrongFiles() + wrongNotes()
+
+    fun wrongFiles(): List<String> = buildList {
+        val files = storage.files()
+        val songs = app.library.localTracks().map { it.localUri }
+        files.filter { it.uri !in songs }.forEach { add("the file ${it.name} has no song") }
+        songs.filter { uri -> files.none { it.uri == uri } }.forEach { add("a song has no file") }
+        files.filter { it.uri in songs && (it.hidden || !it.bytes.contentEquals(whole)) }
+            .forEach { add("the file ${it.name} of a song is not whole") }
+        if (saved && waits) add("the song is saved and still waits")
+    }
+
+    private fun wrongNotes(): List<String> = buildList {
+        if (app.downloads.unsaved.entries().isNotEmpty()) add("a file is still noted as unsaved")
+        if (CutFileRecord(File(app.filesDir, notes[1])).entries().isNotEmpty()) {
+            add("a file is still on record as cut")
+        }
+        if (!waits) {
+            if (PartialDownload.kept(app).isNotEmpty()) add("a percentage is kept")
+            File(app.filesDir, "downloads").list().orEmpty().forEach {
+                add("${it.take(4)} is kept")
+            }
+            if (app.sources.cache.keys.isNotEmpty()) add("segments are kept")
+        }
+    }
+
+    private fun flushSettings() = ReflectionHelpers.callStaticMethod<Any?>(
+        Class.forName("android.app.QueuedWork"),
+        "waitToFinish"
+    )
+
+    /** The clean-up that each start of the app and each run of the job begin with. */
+    fun cleanUp() = app.downloads.cleanUp()
+}
