@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.content.ContentValues
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -8,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.testing.TestListenableWorkerBuilder
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.CutFileRecord
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadFiles
 import io.github.yyan115.opentune.data.DownloadWorker
@@ -19,7 +21,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -115,5 +119,72 @@ class DownloadLeftoversTest {
         val saved = app.library.get(song.id)?.localUri != null
         assertEquals(if (saved) 1 else 0, picked.list()!!.size)
         assertEquals(emptyList<UnsavedFiles.Entry>(), app.downloads.unsaved.entries())
+    }
+
+    // The file of a song, hidden as long as it is not whole, as a download begins it.
+    private fun begin(name: String): Uri = app.contentResolver.insert(
+        audio,
+        ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, name)
+            put(MediaStore.Audio.Media.MIME_TYPE, "audio/flac")
+            put(MediaStore.Audio.Media.RELATIVE_PATH, DownloadFiles.FOLDER)
+            put(MediaStore.Audio.Media.IS_PENDING, 1)
+        }
+    )!!.also { uri -> app.contentResolver.openOutputStream(uri, "w")!!.use { it.write(1) } }
+
+    // Fixes: Song file left in the download folder after the app was stopped
+    @Test fun aHiddenFileThatTheAppDidNotNoteIsRemovedAtTheNextStart() {
+        val left = begin("Left hidden.flac")
+        assertTrue("The app can read its own hidden file", app.downloadFiles.readable(left))
+        app.downloads.cleanUp()
+        assertFalse("The hidden file is still there", app.downloadFiles.readable(left))
+    }
+
+    @Test fun aHiddenFileThatWasNotedIsRemovedByTheNextRunOfTheApp() {
+        val left = begin("Left noted.flac")
+        // Another instance writes the note, as the run of the app that was stopped did.
+        UnsavedFiles(app).add(UnsavedFiles.Entry(song.id, left.toString()))
+        app.downloads.cleanUp()
+        assertFalse("The noted file is still there", app.downloadFiles.readable(left))
+        assertEquals(emptyList<UnsavedFiles.Entry>(), app.downloads.unsaved.entries())
+    }
+
+    @Test fun aCleanUpLeavesTheFileAloneThatIsWrittenNow() = runBlocking {
+        for (folder in listOf("", tree.toString())) {
+            app.settings.update { it.copy(downloadFolder = folder) }
+            val file = app.downloadFiles.create(song.id, "Left now.flac", "audio/flac") {
+                it.write(1)
+                app.downloads.cleanUp()
+                it.write(2)
+            }
+            app.downloads.cleanUp()
+            val bytes = app.contentResolver.openInputStream(file.uri)!!.use { it.readBytes() }
+            assertArrayEquals("In the folder '$folder'", byteArrayOf(1, 2), bytes)
+            app.downloads.unsaved.discard(UnsavedFiles.Entry(song.id, file.uri.toString()))
+            assertFalse(app.downloadFiles.readable(file.uri))
+        }
+    }
+
+    // Fixes: Song file left in the download folder after the app was stopped
+    @Test fun aFileThatGotTheNameOfItsSongAndNoNoteIsRemovedAndNoFileOfTheListenerIs() {
+        val same = byteArrayOf(1, 2, 3)
+        fun file(name: String, changed: Long) = File(picked, name).apply {
+            writeBytes(same)
+            setLastModified(changed)
+        }
+        val at = 1_700_000_000_000L
+        // The listener has a copy of the song from an earlier installation, with the same bytes.
+        file("Left.flac", at - 60_000)
+        file("Left (1).flac", at)
+        file("Other song.flac", at)
+        CutFileRecord(File(app.filesDir, "cut-download-files.txt")).add(
+            CutFileRecord.Entry(
+                tree.toString(),
+                CutFileRecord.temporaryName(),
+                CutFileRecord.Whole("Left.flac", same.size.toLong(), at)
+            )
+        )
+        app.downloads.cleanUp()
+        assertEquals(setOf("Left.flac", "Other song.flac"), picked.list()!!.toSet())
     }
 }
