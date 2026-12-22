@@ -260,6 +260,21 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
+  # Which of the locked libraries have a known weakness, from the open database OSV. A weakness becomes known long after a library was added, so the question is
+  # asked every night. A library of the app fails the job, unless scripts/known-weaknesses.txt gives the reason why it may stay, and one that only builds or
+  # tests the app is a warning. The release workflow asks again before it builds.
+  weak-libraries:
+    name: Libraries with a known weakness
+    if: ${{ !inputs.queues_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Ask OSV about the libraries
+        run: python3 scripts/known_weaknesses.py
+
   # The unit tests of the three modules, so that the record of the night holds them too. The checks of a pull request run them in the job Unit tests. A failure in one module
   # does not keep the others from running, so that the record holds every result.
   unit-tests:
@@ -918,7 +933,7 @@ jobs:
   # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
+    needs: [device-build, device, large-queues, weak-libraries, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

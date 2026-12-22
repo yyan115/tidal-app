@@ -1,0 +1,6 @@
+# Known weaknesses of locked libraries that may stay, each with its reason. scripts/known_weaknesses.py asks OSV for the weaknesses of every library and
+# fails for a library of the app that is not raised and not listed here. A newer version is always the first choice.
+#
+# A line holds the library with its version, then " | ", the weaknesses as OSV names them, separated by a space, then " | " and the reason. The reason says
+# what the weakness needs and why that cannot happen here. It holds for this version and these weaknesses only.
+ch.qos.logback:logback-core:1.3.16 | GHSA-jhq6-gfmj-v8fx GHSA-p47f-322f-whfh GHSA-qqpg-mvqg-649v | ktlint writes its messages with it. The weaknesses need a log server that takes messages from other programs, or a configuration file that a stranger can change, and the check of the format has neither. Spotless resolves the libraries of ktlint itself, so no constraint reaches them.
