@@ -69,6 +69,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - No results shown in offline mode for albums, artists and playlists
 - File of a folder shown as added individually while its details load
 - 0 minutes shown for a moment on a running sleep timer
+- Action sent to the wrong TIDAL account after a quick sign-out and in
 
 ## [0.8.5] - 2026-12-20
 
