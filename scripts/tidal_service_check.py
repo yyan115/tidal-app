@@ -7,7 +7,25 @@ and no other file: it is one file with no packages beyond the Python 3.9 standar
 
 The script never changes the account. Every request goes through the function send_request, which refuses every method other than GET, with one exception:
 the POST to the token address, for the refresh of the sign-in and for the exchange of the code at the first sign-in. The requests of the app that change
-something are listed in NOT_CHECKED with the reason "changes the account".
+something are listed in NOT_CHECKED with the reason "changes the account". One request goes to GitHub and carries nothing of the account: the script on the
+main branch of the project, which is compared with this copy.
+
+Set up the daily run in one step, on Linux with systemd:
+
+    python3 tidal_service_check.py setup --out ~/opentune-check
+
+The command makes the session when there is none (see below), copies the script to ~/.local/share/opentune-check, writes a service and a timer of systemd for
+the user, and enables the timer. The service runs the copy once a day with --require-subscription, and a run that was missed while the computer was off is
+made up for. The timer works while the user is signed in to the computer. Run the command again with a newer script to bring the copy up to date. To move the
+check, run it on the other computer, and switch the timer off on the old one: systemctl --user disable --now opentune-tidal-check.timer
+
+A run that did not pass can start a command, such as a notice on the desktop or a message. Nothing is started unless "setup" is told so:
+
+    python3 tidal_service_check.py setup --out ~/opentune-check --on-failure 'COMMAND'
+
+COMMAND is a line for the shell. The variable OPENTUNE_TIDAL_RESULT names latest.txt, whose first line says in one sentence what is wrong. systemd starts the
+command after every run whose exit code is not 0. That holds also for a run whose script could not start, and latest.txt is then the one of the run before it.
+A later "setup" without --on-failure keeps the command, and --on-failure '' removes it.
 
 Make the session once, with a person at a browser. No password passes through the script:
 
@@ -20,43 +38,28 @@ created with the mode 0600, and the script refuses to use a session file that ot
 
 The session file is named by the variable OPENTUNE_TIDAL_SESSION. The default is ~/.config/opentune-test/tidal-session.json.
 
-Run the checks:
+Run the checks once:
 
-    python3 tidal_service_check.py run --out /var/lib/opentune-check
+    python3 tidal_service_check.py run --out ~/opentune-check
 
 The script refreshes the token in the way of the app, runs the checks one after another with a short pause, and prints the result. With --out it also writes
-latest.txt (the result of this run) and history.csv (one line for each run) into the folder. Without a paid subscription TIDAL refuses playback or sends a
-preview of 30 seconds. The script then reports "no subscription: playback checks skipped" and the other checks still count. The option --require-subscription
-makes that state a failure, for an account that is meant to have a subscription.
+latest.txt (the result of this run, with the outcome in its first line) and history.csv (one line for each run) into the folder. Without a paid subscription
+TIDAL refuses playback or sends a preview of 30 seconds. The script then reports "no subscription: playback checks skipped" and the other checks still count.
+The option --require-subscription makes that state a failure, for an account that is meant to have a subscription.
 
 Exit codes of "run":
     0  every check passed (a skipped check is no failure)
     1  at least one check failed
     2  the checks could not run: no session, a session that others can read, or no network
     3  TIDAL refused the sign-in, and the session must be made again with "login"
+    4  every check passed, but the result is "stale": this copy of the script is not the one on the main branch, which may ask for something else. When GitHub
+       does not answer, the result says that the script was not compared, and the exit code stays the same.
 
 No token, user id, email address or country code of the account appears in the output or in the files of --out. Only the session file holds them.
 
-Example of a daily run with a systemd user timer. Nothing here is installed by the script.
+Example of a daily run with cron, for a computer without systemd, at 06:15:
 
-    # ~/.config/systemd/user/opentune-tidal-check.service
-    [Service]
-    Type=oneshot
-    ExecStart=/usr/bin/python3 %h/bin/tidal_service_check.py run --out %h/opentune-check
-
-    # ~/.config/systemd/user/opentune-tidal-check.timer
-    [Timer]
-    OnCalendar=daily
-    Persistent=true
-    RandomizedDelaySec=1h
-    [Install]
-    WantedBy=timers.target
-
-    systemctl --user enable --now opentune-tidal-check.timer
-
-Example of a daily run with cron, at 06:15:
-
-    15 6 * * * /usr/bin/python3 $HOME/bin/tidal_service_check.py run --out $HOME/opentune-check
+    15 6 * * * /usr/bin/python3 $HOME/bin/tidal_service_check.py run --require-subscription --out $HOME/opentune-check || COMMAND
 
 How the checks follow the app: the addresses, the parameters and the headers are those of TidalClient.kt, the fields are those that JsonCodec, PageCodec,
 StreamManifest, LyricsParser and CreditsParser read, and the User-Agent is the one that the HTTP library of the app sends. A field that the app cannot
@@ -79,7 +82,9 @@ import json
 import os
 import re
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -119,11 +124,15 @@ QUALITIES = ("LOW", "HIGH", "LOSSLESS", "HI_RES_LOSSLESS")
 LOSSLESS_QUALITIES = ("LOSSLESS", "HI_RES_LOSSLESS", "HI_RES")
 LOSSLESS_TAGS = ("LOSSLESS", "HIRES_LOSSLESS")
 
-EXIT_PASS, EXIT_FAIL, EXIT_NOT_RUN, EXIT_REFUSED = 0, 1, 2, 3
+EXIT_PASS, EXIT_FAIL, EXIT_NOT_RUN, EXIT_REFUSED, EXIT_STALE = 0, 1, 2, 3, 4
 
 NO_SUBSCRIPTION = "no subscription: playback checks skipped"
 DEFAULT_SESSION = "~/.config/opentune-test/tidal-session.json"
 SESSION_VARIABLE = "OPENTUNE_TIDAL_SESSION"
+
+# The script on the main branch of the project. A copy that runs somewhere else is compared with it.
+SOURCE = "https://raw.githubusercontent.com/yyan115/tidal-app/main/scripts/tidal_service_check.py"
+SOURCE_USER_AGENT = "opentune-tidal-check"
 
 MAX_JSON_BYTES = 16 * 1024 * 1024
 AUDIO_BYTES = 8192
@@ -195,8 +204,8 @@ class NetworkProblem(Exception):
 class Endpoints:
     """The addresses of the service. A test puts the address of a stand-in server in their place."""
 
-    def __init__(self, api=API_BASE, api_v2=API_BASE_V2, auth=AUTH_BASE, allow_plain_http=False, pause=0.5, timeout=30.0):
-        self.api, self.api_v2, self.auth = api, api_v2, auth
+    def __init__(self, api=API_BASE, api_v2=API_BASE_V2, auth=AUTH_BASE, allow_plain_http=False, pause=0.5, timeout=30.0, source=SOURCE):
+        self.api, self.api_v2, self.auth, self.source = api, api_v2, auth, source
         self.allow_plain_http = allow_plain_http
         self.pause = pause
         self.timeout = timeout
@@ -1355,15 +1364,52 @@ def run_checks(context, checks=None):
     return results, None
 
 
-def render(date, outcome, results, note=None, stopped=None, total=None):
+CURRENT, STALE, NOT_COMPARED = "current", "stale", "not compared"
+
+
+def compare_with_main(endpoints):
+    """Whether this copy of the script is the one on the main branch: CURRENT, STALE or NOT_COMPARED, and a line for the result."""
+    try:
+        with open(os.path.abspath(__file__), "rb") as handle:
+            own = hashlib.sha256(handle.read()).hexdigest()
+        response = send_request(endpoints, "GET", endpoints.source, {"User-Agent": SOURCE_USER_AGENT})
+    except NetworkProblem as problem:
+        return NOT_COMPARED, "not compared with the main branch (" + problem.reason + ")"
+    except OSError as error:
+        return NOT_COMPARED, "not compared with the main branch (this copy cannot be read, " + type(error).__name__ + ")"
+    if response.status != 200 or not response.body.startswith(b"#!"):
+        return NOT_COMPARED, "not compared with the main branch (GitHub answered with status " + str(response.status) + " and no script)"
+    main = hashlib.sha256(response.body).hexdigest()
+    if main == own:
+        return CURRENT, "current, the same as on the main branch (SHA-256 " + own[:12] + ")"
+    return STALE, ("stale, this copy (SHA-256 " + own[:12] + ") is not the script on the main branch (" + main[:12]
+                   + "). Run the setup command of the newer script to bring it up to date")
+
+
+def headline(outcome, results, stopped, total):
+    """The first line of the result: the outcome and its reason in one sentence, for a notice and for a look at the file."""
+    failed = [result for result in results if result.status == FAIL]
+    if not failed:
+        reason = stopped or str(len([result for result in results if result.status == PASS])) + " of " + str(total) + " checks passed"
+    elif stopped or len(results) == 1:
+        reason = stopped or failed[0].problems[0][1]
+    else:
+        reason = str(len(failed)) + " of " + str(total) + " checks failed: " + ", ".join(result.name for result in failed)
+    return outcome + ": " + reason
+
+
+def render(date, outcome, results, note=None, stopped=None, total=None, script=None):
     failed = [result for result in results if result.status == FAIL]
     skipped = [result for result in results if result.status == SKIP]
-    lines = ["OpenTune TIDAL service check", "Date: " + date, "Result: " + outcome,
-             "Checks: " + str(total if total is not None else len(results)) + " in total, " + str(len(results) - len(failed) - len(skipped)) + " passed, " + str(len(failed)) + " failed, " + str(len(skipped)) + " skipped"]
+    total = total if total is not None else len(results)
+    lines = [headline(outcome, results, stopped, total), "", "OpenTune TIDAL service check", "Date: " + date, "Result: " + outcome,
+             "Checks: " + str(total) + " in total, " + str(len(results) - len(failed) - len(skipped)) + " passed, " + str(len(failed)) + " failed, " + str(len(skipped)) + " skipped"]
     if note:
         lines.append("State: " + note)
     if stopped:
         lines.append("Stopped: " + stopped)
+    if script:
+        lines.append("Script: " + script)
     lines.append("")
     for result in results:
         if result.status == PASS:
@@ -1393,12 +1439,17 @@ def scrub(text, secrets_to_hide):
     return text
 
 
+def write_file(path, content):
+    """Writes the bytes through a new file, so that a reader never sees a part of them. The folder is made when it is not there."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + ".new-" + secrets.token_hex(4)
+    with open(temporary, "wb") as handle:
+        handle.write(content)
+    os.replace(temporary, path)
+
+
 def write_outputs(folder, date, outcome, text, results, total):
-    os.makedirs(folder, exist_ok=True)
-    temporary = os.path.join(folder, "latest.txt.new-" + secrets.token_hex(4))
-    with open(temporary, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.replace(temporary, os.path.join(folder, "latest.txt"))
+    write_file(os.path.join(folder, "latest.txt"), text.encode("utf-8"))
     history = os.path.join(folder, "history.csv")
     new = not os.path.exists(history)
     with open(history, "a", newline="", encoding="utf-8") as handle:
@@ -1414,9 +1465,19 @@ def run_command(endpoints, environment, stdout, out=None, require_subscription=F
     date = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     hidden = {"tokens": [], "userId": None, "country": None}
     total = len(checks if checks is not None else CHECKS) + 1
+    script = [None, None]
+    if out:
+        try:
+            # A run that breaks off leaves this line behind, and not the result of the run before it.
+            write_file(os.path.join(out, "latest.txt"), ("NOT FINISHED: the run that began at " + date + " has written no result\n").encode("utf-8"))
+        except OSError:
+            pass  # the report says that the folder cannot be written
 
     def report(code, outcome, results, note=None, stopped=None, count=None):
-        text = scrub(render(date, outcome, results, note, stopped, count if count is not None else total), hidden)
+        if script[0] == STALE:
+            outcome = outcome[:-1] + ", stale)" if outcome.endswith(")") else outcome + " (stale)"
+            code = code or EXIT_STALE
+        text = scrub(render(date, outcome, results, note, stopped, count if count is not None else total, script[1]), hidden)
         stdout.write(text)
         stdout.flush()
         if out:
@@ -1424,6 +1485,7 @@ def run_command(endpoints, environment, stdout, out=None, require_subscription=F
                 write_outputs(out, date, outcome, text, results, count if count is not None else total)
             except OSError as error:
                 stdout.write("The result could not be written to " + out + " (" + type(error).__name__ + ").\n")
+                code = code or EXIT_NOT_RUN
         return code
 
     try:
@@ -1432,6 +1494,7 @@ def run_command(endpoints, environment, stdout, out=None, require_subscription=F
         return report(EXIT_NOT_RUN, "NOT RUN", [Result("session", FAIL, [("a session that this user alone can read", str(problem))])], count=1)
     hidden["userId"], hidden["country"] = session["userId"], session["country"]
     hidden["tokens"] = [session["refreshToken"]]
+    script[:] = compare_with_main(endpoints)
     try:
         token, new_refresh = refresh_access_token(endpoints, session)
     except NetworkProblem as problem:
@@ -1466,6 +1529,82 @@ def run_command(endpoints, environment, stdout, out=None, require_subscription=F
     return report(EXIT_FAIL if failed else EXIT_PASS, outcome + (" (no subscription)" if note and not failed else ""), results, note, count=total)
 
 
+# --- The setup of the daily run
+
+UNIT = "opentune-tidal-check"
+FAILURE_UNIT = UNIT + "-failed"
+RESULT_VARIABLE = "OPENTUNE_TIDAL_RESULT"
+
+
+def unit_word(text, command=True):
+    """A word of a unit file in quotes, by the rules of systemd.syntax(7). A dollar sign stands for a variable in the line of a command only."""
+    text = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("%", "%%")
+    return '"' + (text.replace("$", "$$") if command else text) + '"'
+
+
+def unit_files(python, program, out, session, hook):
+    """The unit files of the daily run by their names. [session] is the session file when it is not the usual one, and [hook] tells whether a command follows a
+    run that did not pass."""
+    command = [python, "-I", program, "run", "--require-subscription", "--out", out]
+    service = ["[Unit]", "Description=Daily check of the TIDAL service for OpenTune"] + (["OnFailure=" + FAILURE_UNIT + ".service"] if hook else [])
+    service += ["", "[Service]", "Type=oneshot"] + (["Environment=" + unit_word(SESSION_VARIABLE + "=" + session, False)] if session else [])
+    service += ["ExecStart=" + " ".join(unit_word(word) for word in command)]
+    timer = ["[Unit]", "Description=Daily check of the TIDAL service for OpenTune", "", "[Timer]", "OnCalendar=daily", "Persistent=true", "RandomizedDelaySec=1h",
+             "", "[Install]", "WantedBy=timers.target"]
+    return {UNIT + ".service": "\n".join(service) + "\n", UNIT + ".timer": "\n".join(timer) + "\n"}
+
+
+def failure_unit(out, command):
+    return "\n".join(["[Unit]", "Description=Command after a check of the TIDAL service that did not pass", "", "[Service]", "Type=oneshot",
+                      "Environment=" + unit_word(RESULT_VARIABLE + "=" + os.path.join(out, "latest.txt"), False), 'ExecStart="/bin/sh" "-c" ' + unit_word(command)]) + "\n"
+
+
+def setup(endpoints, environment, stdin, stdout, out, on_failure=None):
+    """The setup command. Returns the exit code."""
+    systemctl = shutil.which("systemctl", path=environment.get("PATH", os.defpath))
+    if systemctl is None:
+        print("This computer has no systemctl, so there is no timer to set up. The text at the start of the script has an example with cron.", file=stdout)
+        return EXIT_NOT_RUN
+    try:
+        load_session(session_path(environment))
+    except SessionProblem as problem:
+        print(str(problem) + " The sign-in follows.\n", file=stdout)
+        code = login(endpoints, environment, stdin, stdout)
+        if code != EXIT_PASS:
+            print("Nothing was set up.", file=stdout)
+            return code
+    home = environment.get("HOME") or os.path.expanduser("~")
+    units = os.path.join(environment.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "systemd", "user")
+    program = os.path.join(environment.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share"), "opentune-check", "tidal_service_check.py")
+    out = os.path.abspath(out)
+    hook = os.path.join(units, FAILURE_UNIT + ".service")
+    try:
+        with open(os.path.abspath(__file__), "rb") as handle:
+            write_file(program, handle.read())
+        os.makedirs(out, exist_ok=True)
+        if on_failure:
+            write_file(hook, failure_unit(out, on_failure).encode("utf-8"))
+        elif on_failure is not None and os.path.exists(hook):
+            os.unlink(hook)
+        for name, text in unit_files(sys.executable, program, out, environment.get(SESSION_VARIABLE), os.path.exists(hook)).items():
+            write_file(os.path.join(units, name), text.encode("utf-8"))
+    except OSError as error:
+        print("The daily run could not be set up: " + str(error.filename) + " cannot be written (" + type(error).__name__ + ").", file=stdout)
+        return EXIT_NOT_RUN
+    # The timer is started again, and not only enabled, so that one that runs already follows the new file.
+    for arguments in (["daemon-reload"], ["enable", UNIT + ".timer"], ["restart", UNIT + ".timer"]):
+        done = subprocess.run([systemctl, "--user"] + arguments, env=environment, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        if done.returncode != 0:
+            print("The files are written, but systemctl --user " + " ".join(arguments) + " failed: " + (done.stderr or done.stdout).strip(), file=stdout)
+            return EXIT_NOT_RUN
+    print("The check runs once a day from " + program + ".", file=stdout)
+    print("Result: " + os.path.join(out, "latest.txt") + " and history.csv next to it.", file=stdout)
+    print("Command after a run that did not pass: " + (hook if os.path.exists(hook) else "none, see --on-failure") + ".", file=stdout)
+    print("Run it now: systemctl --user start " + UNIT + ".service", file=stdout)
+    print("Switch it off: systemctl --user disable --now " + UNIT + ".timer", file=stdout)
+    return EXIT_PASS
+
+
 def main(argv=None, environment=None, endpoints=None, stdin=None, stdout=None, sleep=time.sleep):
     parser = argparse.ArgumentParser(description="Checks once whether the TIDAL service still answers the way the OpenTune app expects.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1473,12 +1612,17 @@ def main(argv=None, environment=None, endpoints=None, stdin=None, stdout=None, s
     run = commands.add_parser("run", help="run the checks")
     run.add_argument("--out", metavar="FOLDER", help="write latest.txt and history.csv into FOLDER")
     run.add_argument("--require-subscription", action="store_true", help="count a missing subscription as a failure")
+    daily = commands.add_parser("setup", help="run the checks once a day on this computer, with a timer of systemd")
+    daily.add_argument("--out", metavar="FOLDER", required=True, help="the folder for latest.txt and history.csv")
+    daily.add_argument("--on-failure", metavar="COMMAND", help="a line for the shell that is run after a run that did not pass. An empty one removes the command")
     arguments = parser.parse_args(argv)
     environment = os.environ if environment is None else environment
     stdout = sys.stdout if stdout is None else stdout
     endpoints = endpoints or Endpoints()
     if arguments.command == "login":
         return login(endpoints, environment, sys.stdin if stdin is None else stdin, stdout)
+    if arguments.command == "setup":
+        return setup(endpoints, environment, sys.stdin if stdin is None else stdin, stdout, arguments.out, arguments.on_failure)
     return run_command(endpoints, environment, stdout, arguments.out, arguments.require_subscription, sleep)
 
 
