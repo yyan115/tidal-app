@@ -10,6 +10,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_limits  # noqa: E402
+import long_functions  # noqa: E402
 
 CONFIGS = ROOT / "config" / "detekt"
 # The only rules that may run, by rule set. Each measures the size or the tangle of a function, a class or a file, and the formatter and
@@ -25,6 +26,8 @@ OFF = {"comments", "coroutines", "empty-blocks", "exceptions", "naming", "perfor
 COMPOSABLE_RULES = {"CognitiveComplexMethod", "CyclomaticComplexMethod", "LongMethod", "LongParameterList"}
 NUMBERS = re.compile(r"threshold|thresholdIn\w+|functionThreshold|constructorThreshold|max", re.IGNORECASE)
 SETTINGS_OF_THE_BUILD = {"build": {"maxIssues": 0}, "config": {"validation": True, "warningsAsErrors": True}}
+# The functions that are longer than the limit of today. scripts/test_long_functions.py holds each of them to its length.
+LONG = sorted(long_functions.rows_of((ROOT / "scripts" / "long_functions.tsv").read_text(encoding="utf-8")))
 # What a rule may have besides its thresholds. Each of the other settings of detekt takes code out of the count, by a path, an annotation, the kind of
 # the function or a weight of the rule.
 SETTINGS = {
@@ -126,7 +129,8 @@ class DetektLimits(unittest.TestCase):
         for name in sorted(path.name for path in CONFIGS.iterdir()):
             for _, rule, settings in rules(name):
                 others = {key: value for key, value in settings.items() if key not in thresholds(settings) and key not in ("active", "ignoreAnnotated")}
-                self.assertEqual(SETTINGS.get(rule, {}), others, f"{name}: {rule}")
+                allowed = {"ignoreFunction": LONG} if (name, rule) == ("main.yml", "LongMethod") else SETTINGS.get(rule, {})
+                self.assertEqual(allowed, others, f"{name}: {rule}")
 
     def test_there_is_no_baseline_and_no_suppression(self):
         files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
