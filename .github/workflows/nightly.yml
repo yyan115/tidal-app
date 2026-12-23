@@ -290,8 +290,9 @@ jobs:
   # The fuzzer reads the readers of the module that take bytes or text from outside (the answers of TIDAL, FLAC and MP4 files, addresses, lists in a backup)
   # with inputs that it makes itself, and it steers toward code that no earlier input reached. Each test fuzzes for five minutes, one after the other, and the job
   # of a class runs at the same time as the jobs of the other classes. An input that makes a reader throw an exception that it does not declare, run for more
-  # than ten seconds or allocate more than 32 MiB is saved, and the job keeps it as an artifact. Put the file in the folder of its test in
-  # core/src/test/resources, and the checks of every pull request read it from then on (see FUZZ-INPUTS.txt there).
+  # than ten seconds or allocate more than 32 MiB is saved, and the job prints it in its log and in its summary. scripts/fuzz_findings.py makes the file
+  # again from the log, in the folder of its test in core/src/test/resources, and the checks of every pull request read it from then on (see
+  # FUZZ-INPUTS.txt there).
   fuzz:
     name: Fuzzing of the readers, ${{ matrix.reader }}
     if: ${{ !inputs.queues_only }}
@@ -316,6 +317,10 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Fuzz the readers
         run: scripts/gradle_with_retry.sh --no-daemon :core:fuzz${{ matrix.reader }} --continue -PfuzzDuration=5m
+      # The step also runs when the time of the job is up, because an input that was saved before that is lost with the machine.
+      - name: Print the inputs that made a reader fail
+        if: always()
+        run: python3 scripts/fuzz_findings.py print
       - name: Upload the inputs that made a reader fail
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
