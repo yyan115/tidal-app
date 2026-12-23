@@ -167,6 +167,30 @@ esac
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("The check took 9.2 min without its waits for runners, and 29.3 min from its start to its end", done.stdout)
 
+    def test_the_time_from_the_start_to_the_end_and_the_waits_for_runners_have_lines_of_their_own(self):
+        done = self.check_jobs([job("Build and lint", "01:00", "07:00", created="00:00"),
+                                job("Android 36 device tests, part 1 of 4", "20:00", "29:00", created="00:00"),
+                                job("Fix tests on the code of main", "00:00", "00:00", "skipped"),
+                                job("Android 36 device tests", "29:10", "29:20", created="29:05"),
+                                job("Time budgets", "30:00", None, None, created="29:21")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        # The job that reads the times waited for a runner as well, and the run is not over before it has one.
+        self.assertIn("| Start to end | 30.0 min |", done.stdout)
+        self.assertIn("| Longest wait for a runner | 20.0 min, Android 36 device tests, part 1 of 4 |", done.stdout)
+        self.assertIn("| Waits for runners, all jobs | 21.7 min, 4 jobs |", done.stdout)
+
+    def test_a_long_wait_for_runners_fails_nothing(self):
+        done = self.check_jobs([job("Build and lint", "50:00", "55:00", created="00:00")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| Start to end | 55.0 min |", done.stdout)
+
+    def test_the_wait_of_a_run_of_only_the_failed_jobs_is_that_of_the_new_jobs(self):
+        old = job("Android 33 device tests, part 1 of 4", "00:00", "08:00", created="40:00")
+        done = self.check_jobs([old, job("Android 33 device tests, part 4 of 4", "42:00", "49:00", created="40:00"), job("Time budgets", "49:30", None, None, created="49:01")])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("| Start to end | 9.5 min |", done.stdout)
+        self.assertIn("| Longest wait for a runner | 2.0 min, Android 33 device tests, part 4 of 4 |", done.stdout)
+
     def test_the_wait_for_the_runner_of_the_build_job_is_not_counted(self):
         # The device job got its runner at once and the build job after 6 min. The device job waited for the build from 00:40 to 07:40, and
         # until 06:00 the build job had no runner.

@@ -29,6 +29,10 @@ waiting and built the app itself keeps that time, and a job without a notice kee
 When only the failed jobs of a run are started again, the creation time and the number of a job that ran before are read from the attempt
 that ran it, so that its wait is known in every attempt.
 
+What a person waits for is the time from the start of a run to its end, with every wait for a runner. No budget holds it, because it depends on what
+else the account runs. The summary gives it lines of its own: the time from the first job of this attempt to the job that reads the times, the
+longest wait of a job for its runner, and the waits of all jobs together.
+
 A job that was over its budget and is started again can pass on a faster runner. The check judges the last attempt, and it names every job that was
 over its budget in an earlier attempt of the run, in the summary and in a warning, so that a pass after a slow attempt is seen.
 
@@ -100,6 +104,24 @@ def carried_over(job: dict) -> bool:
     waited = seconds(job.get("created_at"), job.get("started_at"))
     # The two times can be a second or two apart in the wrong order for a job that got its runner at once.
     return waited is not None and waited < -60
+
+
+def waiting(jobs: list[dict]) -> list[str]:
+    """The lines of the summary about the time that a person waits for this attempt of the run. The job that reads the times has not ended, and its
+    start is the end that can be known. A job that an earlier attempt ran took no time in this one."""
+    ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("started_at") and not carried_over(job) and not job.get("earlier_attempt")]
+    if not ran:
+        return []
+    own = [job["started_at"] for job in ran if own_name(job["name"]) == own_job()]
+    span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), own[0] if own else max(job.get("completed_at") or job["started_at"] for job in ran))
+    waits = {id(job): max(0.0, seconds(job.get("created_at"), job["started_at"]) or 0.0) for job in ran}
+    longest = max(ran, key=lambda job: waits[id(job)])
+    return [
+        "| Elapsed time | |", "| --- | --- |",
+        f"| Start to end | {span / 60:.1f} min |",
+        f"| Longest wait for a runner | {waits[id(longest)] / 60:.1f} min, {longest['name']} |",
+        f"| Waits for runners, all jobs | {sum(waits.values()) / 60:.1f} min, {len(ran)} jobs |",
+    ]
 
 
 def wait_for_the_runner_of_another_job(job: dict, jobs: list[dict], budgets: dict) -> float:
@@ -270,7 +292,8 @@ def main(arguments: list[str]) -> int:
         print("Usage: scripts/check_job_times.py [JOBS] [BUDGETS]", file=sys.stderr)
         return 2
     budgets = read_budgets(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json"))
-    jobs = [job for job in read_jobs(arguments[0] if arguments else None, budgets) if own_name(job["name"]) != own_job()]
+    listed_jobs = read_jobs(arguments[0] if arguments else None, budgets)
+    jobs = [job for job in listed_jobs if own_name(job["name"]) != own_job()]
     # A skipped job did not run. A job that has not ended is reported and left out of the sums.
     ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("status") == "completed" and seconds(job.get("started_at"), job.get("completed_at")) is not None]
     errors = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"]
@@ -307,6 +330,7 @@ def main(arguments: list[str]) -> int:
             errors.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
               f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
+    report = "\n".join(waiting(listed_jobs)) + "\n\n" + report
     before = [] if arguments else earlier_overruns(budgets)
     if before:
         report += "\nOver the budget in an earlier attempt of this run:\n\n" + "".join(f"- {text}\n" for text in before)
