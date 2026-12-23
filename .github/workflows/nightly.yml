@@ -95,7 +95,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
-      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The two shards of
+      # come up, or that is lost, is started again once, and the tests that have no result yet run on it. A test that failed is never run again. The two shards of
       # a job take 40 to 80 minutes in the nightly run, so the tests have 100 minutes.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
@@ -191,7 +191,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
-      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The queues take
+      # come up, or that is lost, is started again once, and the tests that have no result yet run on it. A test that failed is never run again. The queues take
       # 36 to 71 minutes, so the tests have 150 minutes.
       - name: Run the download queue
         uses: ./.github/actions/run-on-emulator
@@ -211,7 +211,7 @@ jobs:
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
             scripts/limit.sh 9000 "The download queue" python3 scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.DownloadScaleTest scaleSongs=${{ matrix.songs.sizes }} timeout_msec=9000000
-            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt | grep ' songs: '
+            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}-start-*.txt | grep ' songs: '
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

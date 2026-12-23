@@ -574,8 +574,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. The normal times are
       # from the checks of 2026-12-22: the emulator and its image are there after 18 to 45 seconds, Android starts in 17 to 52 seconds (two minutes on a slow day),
-      # the preparation takes up to 16 seconds, the network check 11, and the tests of a part take 1.7 to 4.7 minutes. An emulator that does not come up, or that goes offline before the
-      # tests start, is started again once, and the log says so. A test that failed is never run again.
+      # the preparation takes up to 16 seconds, the network check 11, and the tests of a part take 1.7 to 4.7 minutes. An emulator that does not come up, or that is lost before or in
+      # the middle of the tests, is started again once, and the tests that have no result yet run on it. A test that failed is never run again.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
         timeout-minutes: 40
