@@ -58,7 +58,7 @@ class AccountDataRulesTest {
         "debug" to "device: which exits of the app are in the log",
         "download_progress" to "downloads.dropKept(",
         "output" to "device: what its audio output can do",
-        "playback" to "device: the queue of its player",
+        "playback" to "device: the holders take the songs of TIDAL out of its queue",
         "private_session" to "tidal.signOut(",
         "settings" to "device: its settings"
     )
@@ -77,7 +77,7 @@ class AccountDataRulesTest {
         "debug/events.log" to "device: the log, which holds no name of an account",
         "downloads" to "downloads.dropKept(",
         "offline_audio" to "downloads.dropKept(",
-        "streaming_audio" to "parts have the address of their stream, and no name",
+        "streaming_audio" to "sources.clearStreamingCache(",
         "unsaved-download-files.txt" to "device: files of downloads to remove",
         "widget-artwork.png" to "device: the widget follows the player"
     )
@@ -110,7 +110,17 @@ class AccountDataRulesTest {
         }
     }
 
-    /** What the holders keep and do not forget themselves. */
+    @Test fun theHoldersAreTheModelsAndThePlayer() {
+        val holders = sources.filterValues { "AccountHolder {" in it && "account.add(" in it }.keys
+        assertEquals(
+            listOf("MainViewModel.kt", "PagesViewModel.kt", "PlaybackService.kt"),
+            holders.sorted()
+        )
+        val inThePlayer = code("PlaybackService.kt").substringAfter("AccountHolder {")
+        assertTrue("removeSongsOfAccount(" in inThePlayer.substringBefore("\n    }"))
+    }
+
+    /** What the models keep and do not forget themselves. */
     private val stays = mapOf(
         "MainViewModel.kt" to mapOf(
             "clock" to "device: the place in the song",
