@@ -22,7 +22,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 # What two parts of each version run after their tests, by the number of the part: the script and the seconds that it takes.
-OTHER_WORK = {1: ("scripts/check_outside_events.sh", 40.0), 5: ("scripts/check_first_press.sh", 80.0)}
+OTHER_WORK = {1: ("scripts/check_outside_events.sh", 12.0), 5: ("scripts/check_first_press.sh", 62.0)}
 
 FOLDER_NAME = re.compile(r"^android-(\d+(?:\.\d+)?)-part-\d+-results$")
 

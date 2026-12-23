@@ -234,7 +234,7 @@ class Times(unittest.TestCase):
 
     def test_the_budgets_of_the_repository_cover_every_job_of_the_checks(self):
         budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
-        names = ["Release scripts", "Build and lint", "Mutation tests", "Fix tests on the code of main", "Android 36 device tests, part 4 of 10",
+        names = ["Release scripts", "Build and lint", "Mutation tests", "Fix tests on the code of main", "Android 36 device tests, part 4 of 8",
                  "Android 37.0 device tests", "Time budgets"]
         sys.path.insert(0, str(FOLDER))
         import check_job_times
