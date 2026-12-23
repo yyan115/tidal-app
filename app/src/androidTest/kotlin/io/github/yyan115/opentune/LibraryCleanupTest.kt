@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.PartialDownload
+import io.github.yyan115.opentune.data.UnsavedFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -69,6 +70,16 @@ class LibraryCleanupTest {
         }
         assertEquals(before, tables.associateWith(::rows))
         assertEquals(settings, app.settings.state.value)
+    }
+
+    @Test fun theNoteOfAFileWithoutASongGoesAndTheOneFromBeforeStays() {
+        val unsaved = app.downloads.unsaved
+        val before = UnsavedFiles.Entry(played.id, "content://cleanup/before")
+        unsaved.add(before)
+        val notes = unsaved.entries()
+        asATest { unsaved.add(UnsavedFiles.Entry(new.id, "content://cleanup/new")) }
+        assertEquals(notes, unsaved.entries())
+        unsaved.saved(before)
     }
 
     @Test fun aTestThatLeavesADownloadFailsAndNamesIt() {
