@@ -133,7 +133,8 @@ class DebugLog(
         }
         val next = File(file.path + ".new")
         next.writeText(kept.joinToString("") { it + "\n" })
-        next.renameTo(file)
+        // A log that keeps its length is cut at the next line, because its size is read again.
+        val _ = next.renameTo(file)
         size = file.length()
     }
 

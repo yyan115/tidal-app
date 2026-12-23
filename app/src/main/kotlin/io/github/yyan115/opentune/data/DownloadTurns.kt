@@ -149,6 +149,6 @@ internal class DownloadTurns(private val queue: Queue) {
 
     /** Waits for [millis], or until the turn was cancelled or a switch changed. */
     suspend fun pause(millis: Long) {
-        withTimeoutOrNull(millis) { nudge.receive() }
+        val _ = withTimeoutOrNull(millis) { nudge.receive() }
     }
 }

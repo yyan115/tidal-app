@@ -9,6 +9,8 @@ import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadFiles
 import io.github.yyan115.opentune.data.UnsavedFiles
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -143,6 +145,19 @@ class DownloadCommitTest {
         app.downloads.unsaved.discard(entry)
         assertTrue(file.exists())
         assertEquals(listOf(entry), app.downloads.unsaved.entries())
+    }
+
+    @Test fun aFileThatAndroidKeepsHiddenIsNoFinishedDownload() {
+        // Android removes a file that stays hidden after a week, and the song with it.
+        val storage = FakeStorage.install(app)
+        storage.hides = true
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                val _ = app.downloadFiles.create(song.id, "Song.flac", "audio/flac") { it.write(1) }
+            }
+        }
+        assertEquals("The file is removed", emptyList<String>(), storage.files().map { it.name })
+        assertEquals(emptyList<UnsavedFiles.Entry>(), app.downloads.unsaved.entries())
     }
 
     @Test fun aFileThatThisRunIsSavingStaysUntilTheNextRun() {

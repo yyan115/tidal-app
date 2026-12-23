@@ -45,7 +45,10 @@ class RangedDownload(
         } else {
             0L
         }
-        if (have == 0L) part.delete()
+        // A part that stays is written over from its start.
+        if (have == 0L) {
+            val _ = part.delete()
+        }
         var answer = open(url, have)
         val misfit = have > 0 &&
             (answer.code == 416 || (answer.code == 206 && !fitsPart(answer, have, earlier)))
@@ -65,7 +68,7 @@ class RangedDownload(
                     "for the earlier part"
             )
             have = 0
-            part.delete()
+            val _ = part.delete()
             answer = open(url, 0)
         }
         answer.use { response ->
@@ -85,7 +88,7 @@ class RangedDownload(
                     )
                 }
                 have = 0
-                part.delete()
+                val _ = part.delete()
                 response.body.contentLength()
             }
             if (have > 0) note("download resumed at ${have / 1024} KB of ${total / 1024} KB")
