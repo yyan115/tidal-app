@@ -25,6 +25,10 @@ kotlin {
 // was set, rounded down to a whole percent. The build fails below it, and .github/limits.json lets
 // it only go up.
 kover {
+    // Only the classes of the project count, so only they are measured. The agent would otherwise
+    // count the lines of the libraries as well, such as those of the reader of JSON, which run for
+    // every sign of thousands of made up answers.
+    currentProject { instrumentation { includedClasses.add("io.github.yyan115.opentune.*") } }
     reports {
         verify {
             rule {
