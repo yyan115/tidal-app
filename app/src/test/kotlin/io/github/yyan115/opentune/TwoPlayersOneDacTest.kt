@@ -248,7 +248,9 @@ class TwoPlayersOneDacTest {
         opened.clear()
         heard.clear()
         song.play()
-        RobolectricUtil.runMainLooperUntil { heard.isNotEmpty() || song.playerError != null }
+        testClock.until("the song is heard again") {
+            heard.isNotEmpty() || song.playerError != null
+        }
         assertEquals(setOf("song: 24-bit 96 kHz"), heard)
         assertEquals("Outputs that opened", emptyList<String>(), opened)
     }
