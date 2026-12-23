@@ -5,9 +5,14 @@ The budgets are in .github/time-budgets.json: check_minutes for the whole check 
 name. A name may hold * for any text, such as the Android version. A job without a budget fails the check, so that each new job gets one.
 
 Time that a job waits for a free runner is not counted, because it depends on the other runs of the account and not on the check. GitHub
-creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs, each from its creation to its end
-without its wait for a runner. When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new
-creation. Such a run has no time of the whole check, so only the budget of each job counts.
+creates a job when the jobs that it needs have ended, so the whole check is the longest chain of jobs that need each other, each from its start
+to its end. The workflow file of the run, which GITHUB_WORKFLOW_REF names, tells the needs, with the workflows of the repository that its jobs
+call. A job is found there by its name, with * for each ${{ }} of the name. When a job of the run is not found exactly once, the needs are not
+known. Each job then counts as one that waited for every job that ended before its creation. That is never less than the chain of the needs,
+and it is more when a job ended while a job of the chain waited for its runner.
+
+When only the failed jobs of a run are started again, GitHub lists the other jobs with their old times and a new creation. Such a run has no
+time of the whole check, so only the budget of each job counts.
 
 A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. While the build
 job still waits for its runner, the device job waits with it, and that part of its time is a wait for a runner too. waits_for in the budgets
@@ -26,12 +31,15 @@ by its name, Time budgets, because it has not ended.
 """
 import datetime
 import fnmatch
+import functools
 import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
+
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
@@ -50,15 +58,17 @@ def moment(text: str) -> datetime.datetime:
     return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def work_time(jobs: list[dict], waits: dict[int, float] | None = None) -> float:
-    """The seconds of the longest chain of jobs without their waits for runners. A job created after the first ones waited for the jobs that
-    ended before its creation, so it starts in the chain when the last of them ends there."""
+def work_time(jobs: list[dict], waits: dict[int, float] | None = None, needed: dict[int, list[dict]] | None = None) -> float:
+    """The seconds of the longest chain of jobs without their waits for runners. A job starts in the chain when the last of the jobs that it needs
+    ends there. needed holds those jobs for each job, by its id. Without it, a job created after the first ones waited for the jobs that ended
+    before its creation."""
     parse = lambda text: datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))  # noqa: E731
     created = {id(job): parse(job.get("created_at") or job["started_at"]) for job in jobs}
     first = min(created.values())
     ends: dict[int, float] = {}
     for job in sorted(jobs, key=lambda job: created[id(job)]):
-        before = [ends[id(other)] for other in jobs if id(other) in ends and parse(other["completed_at"]) <= created[id(job)]]
+        waited_for = needed[id(job)] if needed is not None else [other for other in jobs if parse(other["completed_at"]) <= created[id(job)]]
+        before = [ends[id(other)] for other in waited_for if id(other) in ends]
         start = max(before) if before else (created[id(job)] - first).total_seconds()
         ends[id(job)] = start + seconds(job["started_at"], job["completed_at"]) - (waits or {}).get(id(job), 0.0)
     return max(ends.values())
@@ -121,6 +131,62 @@ def budget_of(name: str, budgets: dict) -> float | None:
         if fnmatch.fnmatchcase(own_name(name), pattern):
             return float(minutes)
     return None
+
+
+@functools.lru_cache(maxsize=None)
+def jobs_in(workflow: pathlib.Path) -> dict[str, dict]:
+    """The jobs of a workflow file by their key. Each has its name with * for each ${{ }}, the keys of the jobs that it needs, and the workflow
+    file of the repository that it calls."""
+    read = {}
+    for key, job in ((yaml.safe_load(workflow.read_text(encoding="utf-8")) or {}).get("jobs") or {}).items():
+        needs, uses = job.get("needs") or [], str(job.get("uses") or "")
+        read[key] = {"name": re.sub(r"\$\{\{.*?\}\}", "*", str(job.get("name") or key)), "needs": [needs] if isinstance(needs, str) else list(needs),
+                     "calls": ROOT / uses[2:] if uses.startswith("./") else None}
+    return read
+
+
+def place_of(name: str, workflow: pathlib.Path) -> list[tuple[pathlib.Path, str]] | None:
+    """Where a job of a run stands: its workflow file and its key there, after the same for each job that called a workflow on the way to it.
+    GitHub puts the names of those jobs in front of the name of the job, each with a slash. None when a name does not fit one job."""
+    place, parts = [], name.split(" / ")
+    for index, part in enumerate(parts):
+        calls = index < len(parts) - 1
+        fits = [key for key, job in jobs_in(workflow).items() if (job["calls"] is not None) == calls and fnmatch.fnmatchcase(part, job["name"])]
+        if len(fits) != 1:
+            return None
+        place.append((workflow, fits[0]))
+        if calls:
+            workflow = jobs_in(workflow)[fits[0]]["calls"]
+    return place
+
+
+def needed_jobs(jobs: list[dict]) -> dict[int, list[dict]] | None:
+    """The jobs that each job of the run needs, by its id. A job of a called workflow that needs no job there needs what the job that called the
+    workflow needs. None when the workflow file of the run is not known, or when a job of the run is not found in it exactly once."""
+    named = re.search(r"/(\.github/workflows/[^@/]+)@", os.environ.get("GITHUB_WORKFLOW_REF", ""))
+    if not named:
+        return None
+    try:
+        places = {id(job): place_of(job["name"], ROOT / named.group(1)) for job in jobs}
+    except (OSError, yaml.YAMLError, AttributeError, TypeError) as error:
+        print(f"The workflow file of the run could not be read: {error}")
+        places = {0: None}
+    if any(place is None for place in places.values()):
+        print("The workflow file does not tell the needs of every job of this run, so each job counts as one that waited for every job that ended "
+              "before its creation.")
+        return None
+    names = {id(job): job["name"].split(" / ") for job in jobs}
+
+    def needed(place: list[tuple[pathlib.Path, str]], callers: list[str]) -> list[dict]:
+        depth, (workflow, key) = len(place) - 1, place[-1]
+        needs = jobs_in(workflow)[key]["needs"]
+        if not needs:
+            return needed(place[:-1], callers) if depth else []
+        # A job that calls a workflow stands in the place of every job of that workflow, so a job that needs it needs all of them.
+        return [other for other in jobs if names[id(other)][:depth] == callers[:depth] and len(places[id(other)]) > depth
+                and places[id(other)][depth][0] == workflow and places[id(other)][depth][1] in needs]
+
+    return {id(job): needed(places[id(job)], names[id(job)]) for job in jobs}
 
 
 def listed(repository: str, run: str, attempt: int) -> list[dict]:
@@ -186,7 +252,7 @@ def main(arguments: list[str]) -> int:
         elif took > limit * 60:
             errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
-    whole = work_time(ran, waits)
+    whole = work_time(ran, waits, needed_jobs(ran))
     partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
