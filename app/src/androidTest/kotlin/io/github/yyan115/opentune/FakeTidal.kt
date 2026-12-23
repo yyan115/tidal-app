@@ -93,6 +93,16 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      */
     @Volatile var manifest: String? = null
 
+    /**
+     * The manifest for a track by its id, for tests whose songs have streams of their own. It
+     * answers when [manifest] is null. The files of such a stream are served from a folder named
+     * by the id, with the content of the file of the same name in [audio].
+     */
+    @Volatile var manifestFor: ((String) -> String?)? = null
+
+    private fun manifestOf(path: String) =
+        manifest ?: manifestFor?.invoke(path.substringAfter("tracks/").substringBefore('/'))
+
     /** The address of the stream of every music video. */
     @Volatile var video: String? = null
 
@@ -115,6 +125,18 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /** The account whose lists the fake holds. A test of two accounts changes it with the lists. */
     @Volatile var userId = "9"
+
+    /**
+     * Answers of a test for requests that the fake does not know, such as a search, by path. They
+     * come before the answers of the fake, and null leaves the request to it.
+     */
+    @Volatile var more: (path: String) -> String? = { null }
+
+    /** Changes the text of every answer that is no file of a stream, such as all covers in it. */
+    @Volatile var rewrite: ((String) -> String)? = null
+
+    /** The playlists that belong to the account, which the listener may change. */
+    val owned = CopyOnWriteArrayList<String>()
 
     // Every item is a copy of an item of a real answer of the service, with its own id and title.
     // So the app reads the fields that TIDAL really sends, and a field that the app needs but the
@@ -158,7 +180,9 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     private fun playlistBody(id: String) = Real.copy(Real.playlist).put(
         "uuid",
         id
-    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000")
+    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000").apply {
+        if (id in owned) put("creator", JSONObject().put("id", userId))
+    }
     private fun playlist(id: String) =
         JSONObject().put("type", "USER").put("playlist", playlistBody(id))
 
@@ -191,8 +215,21 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         )
     }
 
+    /**
+     * The bytes of the answers for each song, by its id: its stream and the files of the stream.
+     * The answers of every other request are under an empty id.
+     */
+    val served = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val songOfPath = Regex("/(?:tracks|audio)/([^/]+)/")
+
     private val dispatcher = object : Dispatcher() {
-        override fun dispatch(request: RecordedRequest): MockResponse {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+            answer(request).also { response ->
+                val song = songOfPath.find(request.requestUrl!!.encodedPath)?.groupValues?.get(1)
+                served.merge(song.orEmpty(), response.getBody()?.size ?: 0, Long::plus)
+            }
+
+        private fun answer(request: RecordedRequest): MockResponse {
             val url = request.requestUrl!!
             val path = url.encodedPath.removePrefix("/v1/").removePrefix("/v2/")
             // The server keeps every request until somebody takes it. A test of thousands of songs
@@ -230,10 +267,11 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             if (path.matches(Regex("videos/[^/]+/playbackinfopostpaywall"))) {
                 video?.let { return MockResponse().setBody(videoStream(it)) }
             }
+            if (request.method == "GET") more(path)?.let { return MockResponse().setBody(it) }
             return when {
                 request.method == "GET" &&
                     path.matches(Regex("tracks/[^/]+/playbackinfopostpaywall")) &&
-                    manifest != null -> MockResponse().setBody(
+                    manifestOf(path) != null -> MockResponse().setBody(
                     JSONObject()
                         .put("assetPresentation", presentation).put(
                             "audioQuality",
@@ -241,7 +279,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                         ).put("bitDepth", 24).put("sampleRate", 96_000)
                         .put("manifestMimeType", "application/dash+xml").put(
                             "manifest",
-                            java.util.Base64.getEncoder().encodeToString(manifest!!.toByteArray())
+                            java.util.Base64.getEncoder()
+                                .encodeToString(manifestOf(path)!!.toByteArray())
                         ).toString()
                 )
 
@@ -453,8 +492,20 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         }
     }
 
+    /** The answers of [dispatcher], with the change of [rewrite]. */
+    private val changing = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val answer = dispatcher.dispatch(request)
+            val change = rewrite ?: return answer
+            if (request.path.orEmpty().startsWith("/audio/")) return answer
+            val text = answer.getBody()?.readUtf8() ?: return answer
+            return answer.setBody(change(text))
+        }
+    }
+
     private fun audioFile(name: String): MockResponse {
-        val bytes = audio[name] ?: return MockResponse().setResponseCode(404)
+        val bytes = audio[name] ?: audio[name.substringAfterLast('/')]
+            ?: return MockResponse().setResponseCode(404)
         val response = MockResponse().setBody(okio.Buffer().write(bytes))
         val left = breaks[name] ?: 0
         if (left > 0) {
@@ -496,7 +547,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         override fun evaluate() {
             val app = InstrumentationRegistry.getInstrumentation()
                 .targetContext.applicationContext as OpenTuneApp
-            server.dispatcher = dispatcher
+            server.dispatcher = changing
             server.start()
             val store = object : SessionStore {
                 @Volatile var session: Session? = if (signedIn) {
