@@ -4,8 +4,9 @@ name: New tests
 # fails one time in ten passes the one run of the other checks nine times in ten, and many runs find it before it reaches main. A test that fails in any run fails the
 # job, and the message names the number of the run. A test that failed is never run again to make it pass.
 # scripts/changed_tests.py lists the tests from the difference between the base and the head of the pull request, and divides them into parts, so that each part fits its
-# time budget. The device tests run on one Android version, which changes with the number of the pull request, so that every version comes in turn. The job
-# "New tests, many runs" is the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
+# time budget. The device tests run on one Android version and one screen of the nightly run, which change with the number of the pull request, so that every version
+# comes in turn with every screen. The other checks use a small screen, on which a test that measures wrong by a few dp can pass. The job "New tests, many runs" is
+# the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
 # A run by hand compares the branch of the run with a base that it is given.
 
 on:
@@ -19,6 +20,11 @@ on:
         type: string
       api:
         description: The Android version of the device runs, such as 29 or 37.0. The number of the run picks one when it is left out.
+        required: false
+        default: ''
+        type: string
+      screen:
+        description: The screen of the device runs, such as 1080x2400@420. The number of the run picks one when it is left out.
         required: false
         default: ''
         type: string
@@ -37,6 +43,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       api: ${{ steps.list.outputs.api }}
+      screen: ${{ steps.list.outputs.screen }}
       unit_count: ${{ steps.list.outputs.unit_count }}
       unit_runs: ${{ steps.list.outputs.unit_runs }}
       unit_parts: ${{ steps.list.outputs.unit_parts }}
@@ -60,6 +67,7 @@ jobs:
           BASE_BRANCH: ${{ inputs.base }}
           NUMBER: ${{ github.event.pull_request.number || github.run_number }}
           API: ${{ inputs.api }}
+          SCREEN: ${{ inputs.screen }}
         run: |
           if [ -n "$BASE_SHA" ]; then
             git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
@@ -67,7 +75,7 @@ jobs:
             git fetch --no-tags --filter=blob:none origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
             BASE_SHA="$(git rev-parse "refs/remotes/origin/$BASE_BRANCH")"
           fi
-          python3 scripts/changed_tests.py "$BASE_SHA" "$GITHUB_SHA" --number "$NUMBER" ${API:+--api "$API"}
+          python3 scripts/changed_tests.py "$BASE_SHA" "$GITHUB_SHA" --number "$NUMBER" ${API:+--api "$API"} ${SCREEN:+--screen "$SCREEN"}
 
   unit:
     name: New tests, many runs, unit tests part ${{ matrix.part }} of ${{ strategy.job-total }}
@@ -202,8 +210,11 @@ jobs:
           REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
           REPEAT_RUNS: ${{ needs.list.outputs.device_runs }}
           FULL_MATRIX: '1'
+          SCREEN: ${{ needs.list.outputs.screen }}
         with:
           api-level: ${{ needs.list.outputs.api }}
+          # The device of the nightly run. Android limits the size that is set for a test to twice that of the device, and the default is only 320x640.
+          profile: pixel_6
           # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
           cores: 4
           # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the notice of Android

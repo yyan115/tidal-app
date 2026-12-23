@@ -10,14 +10,15 @@ Kotlin files of the tests at the base and at the head of the pull request, and l
   changed when it, or a helper that uses it, changed. The class counts as changed as a whole, and all of its tests are listed,
 - its class names a file of the test data that changed (a fixture, an asset).
 A check of the threads is only named and not listed. It runs its scenarios many times by itself in the job "Thread checks", and it changes the classes of
-its process, which the tests that are repeated share.
+its process, which the tests that are repeated share. The tests that show every screen in every setting are only named as well (see EVERY_SCREEN).
 A test that only got a new name, with the same text, is not listed: its text ran under the old name. A deleted test is not listed. The test data
 that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
 value, without naming the helper or another changed helper, is not found.
 
-Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION]
-BASE and HEAD are commits. The Android version of the device runs comes from N, by turns (see VERSIONS), and --api sets it. The script prints what it
-found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when they are set. A file that it cannot
+Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
+BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS), and --api and --screen
+set them. The other checks of a pull request use a small screen on which a dp is a pixel, and a test that measures wrong by a few dp passes there and fails
+at night. The script prints what it found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when they are set. A file that it cannot
 read fails it, and so does a list that needs more parts than MAX_PARTS.
 """
 import argparse
@@ -51,10 +52,16 @@ LONG_LISTS = "io.github.yyan115.opentune.LongListsTest#"
 SLOW_DEVICE_TESTS = {LONG_LISTS + method: DEVICE_TESTS_PER_PART for method in ("aPlaylist", "savedTracks", "thePlayQueue")}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
+# The tests that show every screen of the app in every setting, which are not repeated here. One run of the matrix takes 24 minutes, and the device tests of
+# the checks run it on four versions of Android. The picture tests need the job of their own, which draws every screen at each size.
+EVERY_SCREEN = ("io.github.yyan115.opentune.ScreenMatrixTest#", "io.github.yyan115.opentune.pictures.")
 # The number of parts of a kind. A list that needs more is a pull request to split.
 MAX_PARTS = 16
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
 VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
+# The screens of the nightly run, with their size and density. Their number and that of the versions have no common divisor, so 45 pull requests in a row
+# use every row of the night once.
+SCREENS = ["720x1280@320", "1080x2400@420", "1440x3120@560", "1840x2208@420", "1600x2560@320"]
 SAFE_NAME = re.compile(r"[A-Za-z_][\w.]*#\w+")
 
 
@@ -348,6 +355,7 @@ class Found:
     unmapped: list[str]
     heavy: set[str] = dataclasses.field(default_factory=set)  # the tests that use Robolectric
     threads: list[str] = dataclasses.field(default_factory=list)  # the checks of the threads
+    screens: list[str] = dataclasses.field(default_factory=list)  # the tests that show every screen
 
 
 def find(base: str, head: str) -> Found:
@@ -383,14 +391,25 @@ def find(base: str, head: str) -> Found:
             for tests in listed.values():
                 tests.pop(name, None)
     deleted = sorted(name for names in remaining.values() for name in names)
-    threads = sorted(name for name in listed["app"] if name.startswith(THREAD_CHECKS))
-    for name in threads:
-        del listed["app"][name]
-    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads)
+    threads, screens = take_out(listed, THREAD_CHECKS), take_out(listed, EVERY_SCREEN)
+    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads, screens)
+
+
+def take_out(listed: dict[str, dict[str, str]], prefixes: str | tuple[str, ...]) -> list[str]:
+    """Takes the tests whose names begin with one of the prefixes out of every group, and gives their names."""
+    names = sorted({name for tests in listed.values() for name in tests if name.startswith(prefixes)})
+    for tests in listed.values():
+        for name in names:
+            tests.pop(name, None)
+    return names
 
 
 def version_for(number: int) -> str:
     return VERSIONS[number % len(VERSIONS)]
+
+
+def screen_for(number: int) -> str:
+    return SCREENS[number % len(SCREENS)]
 
 
 def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list[list[str]]:
@@ -406,7 +425,7 @@ def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list
     return [part for part in result if part]
 
 
-def plan(found: Found, number: int, api: str | None = None) -> dict:
+def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
     for group in GROUPS:
@@ -426,12 +445,13 @@ def plan(found: Found, number: int, api: str | None = None) -> dict:
                              "The change has to be split so that fewer tests are affected.")
         result[kind] = {"count": len(entries[kind]), "runs": runs, "parts": parts}
     result["device"]["api"] = api or version_for(number)
+    result["device"]["screen"] = screen or screen_for(number)
     return result
 
 
 def outputs(plan_: dict) -> dict[str, str]:
     """The lines for GITHUB_OUTPUT. Each part is the names of its tests with a space between them."""
-    lines = {"api": plan_["device"]["api"]}
+    lines = {name: plan_["device"][name] for name in ("api", "screen")}
     for kind in ("unit", "device"):
         parts = plan_[kind]["parts"]
         lines[f"{kind}_count"] = str(plan_[kind]["count"])
@@ -445,14 +465,16 @@ def report(found: Found, plan_: dict) -> str:
     rows = [(module, name, reason) for module, tests in found.listed.items() for name, reason in sorted(tests.items())]
     text = []
     if not rows:
-        text.append(f"No {'other ' if found.threads else ''}test was added or changed, so no test runs again.")
+        text.append(f"No {'other ' if found.threads or found.screens else ''}test was added or changed, so no test runs again.")
     else:
         unit, device = plan_["unit"], plan_["device"]
         text.append(f"{unit['count']} unit tests run {unit['runs']} times, in {len(unit['parts'])} parts. "
-                    f"{device['count']} device tests run {device['runs']} times on Android {device['api']}, in {len(device['parts'])} parts.\n")
+                    f"{device['count']} device tests run {device['runs']} times on Android {device['api']} with the screen {device['screen']}, "
+                    f"in {len(device['parts'])} parts.\n")
         text += ["| Group | Test | Reason |", "| --- | --- | --- |"]
         text += [f"| {module} | {name.removeprefix('io.github.yyan115.opentune.')} | {reason} |" for module, name, reason in rows]
     for title, items in (("Checks of the threads, which the job Thread checks runs", found.threads),
+                         ("Tests that show every screen, which the device tests and the picture tests run", found.screens),
                          ("Renamed with the same text, so not listed", found.renamed), ("Deleted", found.deleted),
                          ("Test data that no test names, so it belongs to the whole run", found.unmapped)):
         if items:
@@ -466,10 +488,11 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("head")
     parser.add_argument("--number", type=int, default=0)
     parser.add_argument("--api", choices=VERSIONS)
+    parser.add_argument("--screen", choices=SCREENS)
     options = parser.parse_args(arguments)
     try:
         found = find(options.base, options.head)
-        plan_ = plan(found, options.number, options.api)
+        plan_ = plan(found, options.number, options.api, options.screen)
     except kotlin_tests.ParseError as error:
         print(f"::error::{error}")
         return 1
