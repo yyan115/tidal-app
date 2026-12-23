@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * The listener with the account 1 signs out, and the one with the account 2 signs in on the same
@@ -89,12 +90,23 @@ class NextListenerTest {
         app.replaceTidal(null)
     }
 
+    /**
+     * Called after every task of the main thread. A screen draws in such a task, so this sees all
+     * that the listener can see, also what is there for a moment only.
+     */
+    private var look = {}
+
     /** Runs the main thread until [condition] holds. */
     private fun until(what: String, seconds: Int = 10, condition: () -> Boolean) {
+        val main = shadowOf(Looper.getMainLooper())
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (!condition()) {
             assertTrue("After $seconds s: $what", System.nanoTime() < end)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5))
+            ShadowSystemClock.advanceBy(Duration.ofMillis(5))
+            while (!main.isIdle) {
+                main.runOneTask()
+                look()
+            }
             Thread.sleep(2)
         }
     }
@@ -122,14 +134,22 @@ class NextListenerTest {
         until("the pages of the first listener") { titles() == routes.map { "Page of 1" } }
         signOut()
         assertEquals("No page is left", emptyList<String?>(), titles())
+        val seen = mutableSetOf<String?>()
+        look = { seen += titles() }
+        // On a busy machine every answer can be there before the call that asks for the pages is
+        // over. TIDAL answers later here, so the test sees what the app shows until then.
+        tidal.held = "/pages/"
         signIn("2")
         load()
-        val seen = mutableSetOf<String?>()
-        until("the pages of the next listener") {
-            seen += titles()
-            titles() == routes.map { "Page of 2" }
+        look()
+        // The app asks TIDAL after it has shown what it keeps of a page.
+        until("the requests of the next listener") {
+            tidal.log.count { it.startsWith("2 ") && "/pages/" in it } == routes.size
         }
-        assertEquals(setOf(null, "Page of 2"), seen)
+        assertEquals("While the pages load", setOf<String?>(null), seen)
+        tidal.held = ""
+        until("the pages of the next listener") { titles() == routes.map { "Page of 2" } }
+        assertEquals("Until the pages are there", setOf(null, "Page of 2"), seen)
     }
 
     // Fixes: Home loading without end after a sign-out while it loads
