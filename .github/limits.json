@@ -365,6 +365,12 @@
   "direction": "down"
  },
  {
+  "name": "Loops of the code that show no limit",
+  "file": "app/src/test/kotlin/io/github/yyan115/opentune/LoopLimitRulesTest.kt",
+  "pattern": "\\bOPEN_LOOPS = (\\d+)$",
+  "direction": "down"
+ },
+ {
   "name": "Limits without a test that need a version of Android",
   "file": "scripts/limits.tsv",
   "pattern": "^# rows\\tversion\\t(\\d+)$",

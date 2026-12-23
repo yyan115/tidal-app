@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.OutputStop
 import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.core.formatLabel
 import io.github.yyan115.opentune.core.label
 import io.github.yyan115.opentune.data.DebugLog
@@ -207,14 +208,13 @@ class VideoPlayback(
 
     /** The sound would arrive with fewer bits than the video holds. */
     private fun reducedBy(error: PlaybackException): Stop? =
-        generateSequence<Throwable>(error) { it.cause }
-            .filterIsInstance<BitPerfectReducedException>().firstOrNull()?.let {
-                Stop(
-                    OutputStop.BitPerfectReduced(it.label),
-                    Fault.BIT_PERFECT_REDUCED,
-                    "this phone returns ${it.label} with ${it.bits} bits, ${it.dac.name} plays"
-                )
-            }
+        error.causes.filterIsInstance<BitPerfectReducedException>().firstOrNull()?.let {
+            Stop(
+                OutputStop.BitPerfectReduced(it.label),
+                Fault.BIT_PERFECT_REDUCED,
+                "this phone returns ${it.label} with ${it.bits} bits, ${it.dac.name} plays"
+            )
+        }
 
     /** A connection that opened and then failed to take the sound. */
     private fun brokenBy(error: PlaybackException): Stop? {

@@ -370,10 +370,12 @@ class TidalClient(
     ): List<T> {
         val result = mutableListOf<T>()
         val seen = HashSet<Any>()
-        var offset = 0
         var empty = 0
-        while (true) {
+        // A wrong count would ask for pages without end. No list of TIDAL has more pages than this,
+        // and a long row of pages with nothing new ends the list as well.
+        for (number in 0 until MAX_PAGES) {
             currentCoroutineContext().ensureActive()
+            val offset = number * pageSize
             val next = page(offset)
             val before = result.size
             next.items.filterTo(result) { key == null || seen.add(key(it)) }
@@ -383,13 +385,9 @@ class TidalClient(
             } else {
                 next.items.size < pageSize
             }
-            // A wrong count would ask for pages without end, so a long row of pages with nothing
-            // new ends the list as well, and so does a length that no list of TIDAL has.
-            if (last || empty == MAX_EMPTY_PAGES || offset / pageSize >= MAX_PAGES - 1) {
-                return result
-            }
-            offset += pageSize
+            if (last || empty == MAX_EMPTY_PAGES) break
         }
+        return result
     }
 
     suspend fun artistAlbums(id: String): List<Release> = allPages(key = Release::id) { offset ->
@@ -562,9 +560,9 @@ class TidalClient(
     suspend fun playlistFolder(folderId: String = ROOT_FOLDER): List<Release> {
         val result = mutableListOf<Release>()
         var cursor: String? = null
-        // The mark of a page that came before would ask for the same pages without end.
+        // The mark of a page that came before would ask for the same pages again.
         val cursors = HashSet<String>()
-        do {
+        for (number in 1..MAX_PAGES) {
             val page = request(
                 "my-collection/playlists/folders",
                 buildMap {
@@ -579,7 +577,8 @@ class TidalClient(
             )
             result += JsonCodec.folderEntries(page)
             cursor = page.optString("cursor").takeIf { it.isNotBlank() && it != "null" }
-        } while (cursor != null && cursors.add(cursor))
+            if (cursor == null || !cursors.add(cursor)) break
+        }
         return result
     }
 

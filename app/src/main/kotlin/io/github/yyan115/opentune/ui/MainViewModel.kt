@@ -47,6 +47,7 @@ import io.github.yyan115.opentune.core.Switches
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
@@ -310,7 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     override fun onPlayerError(error: PlaybackException) {
-                        val cause = generateSequence<Throwable>(error) { it.cause }.last()
+                        val cause = error.causes.last()
                         val unreadable = ui.value.playback.track?.isFile == true &&
                             PlaybackFailures.isUnreadableFile(error)
                         val noConnection = !unreadable && PlaybackFailures.isNoConnection(error)
