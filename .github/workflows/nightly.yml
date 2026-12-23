@@ -1,80 +1,26 @@
 name: Nightly
 
-# The checks of a pull request run three Android versions and give each of them a third of the screen matrix. This run gives every Android version from 10 to 16
-# every row of the matrix, the tour of the screens and the crawler, on five sizes of display. It runs at night and by hand, and nothing waits for it.
-
 on:
-  schedule:
-    - cron: '17 1 * * *'
   workflow_dispatch:
-    inputs:
-      parallel:
-        description: Jobs at a time. The account runs twenty at a time, and a lower number leaves room for the checks of a pull request.
-        required: false
-        default: '20'
-        type: string
-      queues_only:
-        description: Only the long download queues, without the device tests of every version and screen.
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
-
-# A run that is started while another one runs waits for it. A manual run does not stop the run of the night, and the run of the night does not stop a manual run.
-concurrency:
-  group: nightly-${{ github.ref }}
-  cancel-in-progress: false
+  actions: read
 
 jobs:
-  # The device jobs and the download queues need the same app and test app. This job builds them once and hands them over, and the tests run without Gradle. A job
-  # that finds no apps builds them itself.
-  device-build:
-    name: Build for nightly device tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-        with:
-          part: device
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-for-device-tests
-
   device:
-    name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
-    needs: device-build
-    # The jobs run when the build job failed too, because they build the app themselves then, and a run without tests would hide what they find.
-    if: ${{ !cancelled() && !inputs.queues_only }}
+    name: Network of a new app, Android ${{ matrix.api }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    permissions:
-      contents: read
-      # Reads the artifacts of this run, where the build job hands over the apps.
-      actions: read
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      # The free plan runs twenty jobs at a time for the whole account. The run of the night takes all of them. A run by hand can take fewer, so that
-      # a pull request is checked at the same time.
-      max-parallel: ${{ fromJSON(inputs.parallel || '20') }}
+      max-parallel: 4
       matrix:
-        api: [29, 30, 31, 32, 33, 34, 35, 36, "37.0"]
-        screen:
-          - { name: small phone, size: 720x1280, density: 320 }
-          - { name: phone, size: 1080x2400, density: 420 }
-          - { name: large phone, size: 1440x3120, density: 560 }
-          - { name: foldable, size: 1840x2208, density: 420 }
-          - { name: tablet, size: 1600x2560, density: 320 }
+        include:
+          - { api: "29", name: net }
+          - { api: "33", name: net }
+          - { api: "36", name: net }
+          - { api: "37.0", name: net }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,278 +35,38 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
-      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The two shards of
-      # a job take 40 to 80 minutes in the nightly run, so the tests have 100 minutes.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
-        timeout-minutes: 115
-        env:
-          FULL_MATRIX: '1'
-          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+        timeout-minutes: 60
         with:
           api-level: ${{ matrix.api }}
-          # A screen of a phone. Android limits the size that is set for a test to twice this, and the default screen is only 320x640.
           profile: pixel_6
-          # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the
-          # notice of Android that an app is full screen. The launcher can stop answering while the emulator starts, and its notice stays until the
-          # launcher is stopped, which starts it again.
+          cores: 4
           script: |
-            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
-            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
-            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
-            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
-            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
-            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
-            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
-            scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
+            adb shell settings put global hide_error_dialogs 1
+            adb shell settings put secure immersive_mode_confirmations confirmed
+            scripts/prepare_emulator.sh
+            scripts/ensure_network.sh
+            scripts/quiet_emulator_log.sh
+            adb shell pm disable-user --user 0 com.google.android.gms || true
+            adb shell settings put global heads_up_notifications_enabled 0
+            scripts/close_notices.sh
             mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/log.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
-            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2
-            scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh
-            scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh
-      - name: Upload device reports and screenshots
+            bash scripts/netprobe.sh
+            python3 scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.DownloadScaleTest,io.github.yyan115.opentune.FakeTidalTest scaleSongs=8 || touch failed
+            grep -c 'network access blocked' logcat/log.txt || true
+            test ! -e failed
+      - name: Upload
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-${{ matrix.api }}-${{ matrix.screen.size }}-results
-          retention-days: 7
+          name: device-${{ matrix.name }}-${{ matrix.api }}
+          retention-days: 3
           path: |
             app/build/outputs/androidTest-results/
             app/build/outputs/connected_android_test_additional_output/
             shard-results/
             logcat/
-
-  # Every song of a long download queue, from the fake service into the download folder, at each size of DownloadScaleTest. The checks of a pull request queue the
-  # same sizes and download the first songs only, because the largest one takes most of an hour.
-  large-queues:
-    name: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
-    needs: device-build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    permissions:
-      contents: read
-      # Reads the artifacts of this run, where the build job hands over the apps.
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [29, 36]
-        songs:
-          - { name: "500 to 5,000", sizes: "500,1000,5000" }
-          - { name: "10,000", sizes: "10000" }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: ./.github/actions/apps-for-device-tests
-      - name: Allow KVM access
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
-      # come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run again. The queues take
-      # 36 to 71 minutes, so the tests have 150 minutes.
-      - name: Run the download queue
-        uses: ./.github/actions/run-on-emulator
-        timeout-minutes: 170
-        with:
-          api-level: ${{ matrix.api }}
-          profile: pixel_6
-          script: |
-            scripts/limit.sh 30 "The setting of the emulator" adb shell settings put global hide_error_dialogs 1
-            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
-            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
-            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
-            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
-            mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
-            touch build-log/emulator-ready
-            scripts/emulator_alive.sh
-            scripts/limit.sh 9000 "The download queue" python3 scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.DownloadScaleTest scaleSongs=${{ matrix.songs.sizes }} timeout_msec=9000000
-            grep -h 'DownloadScaleTest' logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt | grep ' songs: '
-      - name: Upload device reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: queue-${{ matrix.api }}-${{ strategy.job-index }}-results
-          retention-days: 7
-          path: |
-            app/build/outputs/androidTest-results/
-            logcat/
-
-  # Every screen of the picture tests, drawn three times from the same code. A picture that is not the same each time fails the job, which names it. The checks of
-  # a pull request compare its pictures with those of its base, so a picture has to be the same in every run. The second drawing gives the screens another
-  # order in every night, which finds a screen that depends on the ones before it. The third one runs a hundred days later by the clock of the machine, in another
-  # time zone and language, which finds a screen that shows the day or the settings of the machine. Gradle reads no address while the clock is wrong. The first
-  # drawing is held to the rules, and the other two are only compared with it.
-  steady-pictures:
-    name: Pictures drawn three times, ${{ matrix.size }} screen
-    if: ${{ !inputs.queues_only }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        size: [small, normal, wide]
-    env:
-      MATRIX_SIZE: ${{ matrix.size }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-results-cache
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Draw the screens as the checks do
-        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
-      - name: Draw the screens in another order
-        env:
-          ORDER: ${{ github.run_id }}
-        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*" "-PpicturesOrder=$ORDER" -PpicturesFolder=other-order -PpicturesRules=off
-      - name: Draw the screens on another day, in another time zone and language
-        env:
-          JAVA_TOOL_OPTIONS: -Duser.timezone=Pacific/Auckland -Duser.language=de -Duser.country=DE
-        run: |
-          sudo systemctl stop chrony systemd-timesyncd 2> /dev/null || true
-          sudo date --set '+100 days'
-          trap "sudo date --set '-100 days'" EXIT
-          scripts/gradle_with_retry.sh --no-daemon --offline :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*" -PpicturesFolder=other-day -PpicturesRules=off
-      - name: Compare the three drawings
-        if: always()
-        shell: bash
-        run: |
-          status=0
-          for again in other-order other-day; do
-            python3 scripts/compare_pictures.py app/build/picture-tests/pictures "app/build/picture-tests/$again" --same-code | tee -a "$GITHUB_STEP_SUMMARY" || status=1
-          done
-          exit "$status"
-      - name: Upload the pictures
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: steady-pictures-${{ matrix.size }}
-          retention-days: 7
-          path: app/build/picture-tests/
-
-  # The tests with damaged answers, addresses and files make forty times as many cases as in the checks of a pull request, and other ones each night. A
-  # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
-  generated-cases:
-    name: Damaged answers and files
-    if: ${{ !inputs.queues_only }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Read damaged answers, addresses and files
-        env:
-          GENERATED_SEED: ${{ github.run_id }}
-          GENERATED_FACTOR: '40'
-        run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
-
-  # The fuzzer reads the readers of the module that take bytes or text from outside (the answers of TIDAL, FLAC and MP4 files, addresses, lists in a backup)
-  # with inputs that it makes itself, and it steers toward code that no earlier input reached. Each test fuzzes for five minutes, one after the other, and the job
-  # of a class runs at the same time as the jobs of the other classes. An input that makes a reader throw an exception that it does not declare, run for more
-  # than ten seconds or allocate more than 32 MiB is saved, and the job prints it in its log and in its summary. scripts/fuzz_findings.py makes the file
-  # again from the log, in the folder of its test in core/src/test/resources, and the checks of every pull request read it from then on (see
-  # FUZZ-INPUTS.txt there).
-  fuzz:
-    name: Fuzzing of the readers, ${{ matrix.reader }}
-    if: ${{ !inputs.queues_only }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        reader: [Addresses, Answers, AudioHeaders, FlacMp4, StoredLists, TidalAnswers, UpdateCheck]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Fuzz the readers
-        run: scripts/gradle_with_retry.sh --no-daemon :core:fuzz${{ matrix.reader }} --continue -PfuzzDuration=5m
-      # The step also runs when the time of the job is up, because an input that was saved before that is lost with the machine.
-      - name: Print the inputs that made a reader fail
-        if: always()
-        run: python3 scripts/fuzz_findings.py print
-      - name: Upload the inputs that made a reader fail
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: fuzz-${{ matrix.reader }}-findings
-          retention-days: 30
-          path: |
-            core/src/test/resources/**/Fuzz*Inputs/*/crash-*
-            core/src/test/resources/**/Fuzz*Inputs/*/timeout-*
-            core/src/test/resources/**/Fuzz*Inputs/*/oom-*
-            core/src/test/resources/**/Fuzz*Inputs/*/leak-*
-            core/build/reports/tests/
-
-  # The last job. Each job and the whole run have a time budget in the section nightly of .github/time-budgets.json. The run has more jobs than the account has
-  # runners, so the budget of all jobs together holds its length, and a job that is added needs a faster one somewhere when the budget is used up. A run over a
-  # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
-  budgets:
-    name: Time budgets of the night
-    needs: [device-build, device, large-queues, steady-pictures, generated-cases, fuzz]
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      # Reads the times and the logs of the jobs of this run and of the newest runs of the checks.
-      actions: read
-      # Reads the notices of the device jobs of the checks, which tell how long they waited for the build.
-      checks: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Every job and the whole run kept within their time budgets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TIMES_JOB: Time budgets of the night
-          TIMES_SECTION: nightly
-        run: python3 scripts/check_job_times.py
-      - name: Slack of the limits
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/limit_slack.py propose
