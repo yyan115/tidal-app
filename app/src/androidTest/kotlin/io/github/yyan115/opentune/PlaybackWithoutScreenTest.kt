@@ -49,6 +49,9 @@ class PlaybackWithoutScreenTest {
 
     @get:Rule(order = -2)
     val tidal = FakeTidal()
+
+    @get:Rule(order = -1)
+    val outputs = AndroidOutputs()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val app get() = context.applicationContext as OpenTuneApp
@@ -151,13 +154,13 @@ class PlaybackWithoutScreenTest {
 
     /**
      * The one press that a test sent was enough: the song plays, it goes on, and Android plays the
-     * sound. A song that Android refused the audio focus pauses before it moves.
+     * sound. A song that Android refused the audio focus pauses before it is heard. A test that
+     * played a song before the press gives the number of the outputs that were [opened] until then.
      */
-    private fun assertPlaysAfterOnePress() {
+    private fun assertPlaysAfterOnePress(opened: Int = 0) {
         await("the song plays after one press") { onMain { player.isPlaying } }
-        val from = onMain { player.currentPosition }
         await("the song goes on") {
-            onMain { player.isPlaying && player.currentPosition >= from + 1_000 }
+            onMain { player.isPlaying } && outputs.opened > opened && outputs.playedMs() >= 1_000
         }
         assertTrue(
             "Android plays the sound",
@@ -209,9 +212,10 @@ class PlaybackWithoutScreenTest {
         await("the player is empty") { ids().isEmpty() }
         await("the empty queue is saved") { savedQueue() == "[]" }
         val list = songs().also(::saveLastSession)
+        val opened = outputs.opened
         car.shell("input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
         assertLastSessionResumed(list)
-        assertPlaysAfterOnePress()
+        assertPlaysAfterOnePress(opened)
     }
 
     // Fixes: Play on a headset or the widget doing nothing or needing two presses
@@ -220,8 +224,9 @@ class PlaybackWithoutScreenTest {
         playToTheEnd(downloaded())
         // The player still wants to play at the end of its queue, and the widget shows play.
         await("the queue ends") { onMain { player.playbackState == Player.STATE_ENDED } }
+        val opened = outputs.opened
         pressPlayOnTheWidget()
-        assertPlaysAfterOnePress()
+        assertPlaysAfterOnePress(opened)
     }
 
     private fun savedQueue() = context
