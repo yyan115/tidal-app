@@ -134,6 +134,17 @@ class DownloadCommitTest {
         assertNotNull(app.library.get(song.id)?.localUri)
     }
 
+    // Fixes: Downloaded song listed twice after the app was stopped while saving it
+    @Test fun theNoteOfAFileThatIsNotRemovedStaysForTheNextStart() {
+        // The app removes files of its own folders only, so this one stays.
+        val file = File(app.cacheDir, "stays.flac").apply { writeText("audio") }
+        val entry = UnsavedFiles.Entry(song.id, Uri.fromFile(file).toString())
+        app.downloads.unsaved.add(entry)
+        app.downloads.unsaved.discard(entry)
+        assertTrue(file.exists())
+        assertEquals(listOf(entry), app.downloads.unsaved.entries())
+    }
+
     @Test fun aFileThatThisRunIsSavingStaysUntilTheNextRun() {
         val file = audioFile("running")
         queued(song)
