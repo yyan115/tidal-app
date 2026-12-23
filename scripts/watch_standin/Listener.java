@@ -44,7 +44,10 @@ public class Listener extends NotificationListenerService {
             else if ("pause".equals(command)) buttons.pause();
             else if ("next".equals(command)) buttons.skipToNext();
             else if ("previous".equals(command)) buttons.skipToPrevious();
+            // A Bluetooth device can ask for another speed, also when the player does not offer one.
+            else if ("faster".equals(command)) buttons.setPlaybackSpeed(2f);
             PlaybackState state = player.getPlaybackState();
+            if ("speed".equals(command)) { setResultData(state == null ? "none" : String.valueOf(state.getPlaybackSpeed())); return; }
             MediaMetadata song = player.getMetadata();
             int now = state == null ? PlaybackState.STATE_NONE : state.getState();
             String shown = now == PlaybackState.STATE_PLAYING ? "playing" : now == PlaybackState.STATE_PAUSED ? "paused" : "busy";

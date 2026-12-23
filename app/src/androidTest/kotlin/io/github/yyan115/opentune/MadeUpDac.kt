@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A USB DAC of a test that takes [formats], each a sample rate and a number of bits, in stereo.
@@ -39,10 +40,18 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
     }
 }
 
-/** Writes down every byte that the output takes from the player library. */
+/** Writes down every byte that the output takes from the player library, and its volumes. */
 @UnstableApi
 class RecordedOutput(output: AudioOutput) : ForwardingAudioOutput(output) {
     private val taken = ByteArrayOutputStream()
+
+    /** Every volume that the output was told. 1 leaves the samples as they are. */
+    val volumes = CopyOnWriteArrayList<Float>()
+
+    override fun setVolume(volume: Float) {
+        volumes += volume
+        super.setVolume(volume)
+    }
 
     override fun write(
         buffer: ByteBuffer,
