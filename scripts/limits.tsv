@@ -118,7 +118,13 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	(
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	(answer.code == 416 || (answer.code == 206	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	if (code == 416	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/RangedDownload.kt	compare	return response.code == 206	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryAfter.kt	coerce	coerceAtMost(MOST_SECONDS)	1	tested	RetryAfterTest#aNumberIsAWaitInSeconds
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryAfter.kt	const	MOST_SECONDS = 31_536_000L	1	tested	RetryAfterTest#aNumberIsAWaitInSeconds
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryAfter.kt	const	SPREAD_MS = 10_000L	1	tested	RetryAfterTest#aPauseLastsAsLongAsTheServerAsked
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listOf(2_000L, 4_000L, 8_000L, 15_000L, 30_000L, 30_000L, 30_000L, 30_000L)	1	tested	LimitsRulesTest#everyWaitOfTheRetryIsUsedOnceAndTheNextOneIsRefused
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	const	LONGEST_ASKED_MS = 120_000L	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	coerce	coerceAtMost(LONGEST_ASKED_MS)	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
+core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	bound	maxOf(own, asked.coerceAtMost(LONGEST_ASKED_MS) + part / 2)	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
 core/src/main/kotlin/io/github/yyan115/opentune/core/SavedQueue.kt	coerce	coerceIn(tracks.indices)	1	tested	LimitsRulesTest#aSavedPlaceStaysInsideTheSavedQueue
 core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	table	listOf(0L, 1_000L, 3_000L)	1	tested	SongTriesTest#theFirstTryComesAtOnceAndTheLaterOnesWaitLonger
 core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	const	OTHER_PLACE_MS = 5_000L	1	tested	SongTriesTest#everySongAndEveryPlaceHasItsOwnTries
@@ -167,10 +173,10 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	const	limit 
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	error.status == 429	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	error.status == 429 || error.status >= 500	1	tested	TokenRenewalOutageTest#anAnswerThatDoesNotSayTheGrantIsGoneKeepsTheSessionAndIsToldAsWhatItIs
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	0..1	1	tested	TidalClientTest#renewsOnceAfter401AndKeepsRotatedRefreshToken
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	1	exempt	code
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.first == 401	2	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.status == 401	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (result.status == 401	2	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	200..299	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
-core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (method != " " && result.first >= 500	1	tested	LostAnswerTest#aStatusFromFiveHundredLeavesAChangeOpenAndALowerOneRefusesIt
+core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (method != " " && result.status >= 500	1	tested	LostAnswerTest#aStatusFromFiveHundredLeavesAChangeOpenAndALowerOneRefusesIt
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (response.code == 429	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	compare	if (response.code == 429 || response.code >= 500	1	tested	TokenRenewalOutageTest#anAnswerThatDoesNotSayTheGrantIsGoneKeepsTheSessionAndIsToldAsWhatItIs
 core/src/main/kotlin/io/github/yyan115/opentune/core/TidalClient.kt	range	500..599	1	tested	LimitsClientTest#anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine
@@ -325,6 +331,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	P
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	REST_US = 500_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongExtractors.kt	const	BOX_HEADER = 8	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongFileReader.kt	const	MAX_JUMPS = 100	1	exempt	internal
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SongLoadPolicy.kt	const	LONGEST_LOAD_WAIT_MS = 30_000L	1	tested	SongLoadPolicyTest#aStreamLoadsAgainAfterTheWaitOfTheServerUpToHalfAMinute
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongLoadPolicy.kt	const	LOAD_RETRIES = 8	1	tested	SongLoadPolicyTest#onlyAFailureThatCanPassLoadsAgainAndEightTimesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	(bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16	1	tested	LimitsPlaybackTest#aSongOfMoreThanSixteenBitsIsHighResolution
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead

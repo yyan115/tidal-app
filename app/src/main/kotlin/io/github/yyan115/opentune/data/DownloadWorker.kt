@@ -200,7 +200,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             // A lost connection is not the end of a download. The song keeps its place and runs
             // again after a wait. Android stops the job when the network is gone.
             val wait = if (DownloadRetry.passes(error)) {
-                DownloadRetry.waitForAnother(track.id)
+                DownloadRetry.waitForAnother(track.id, serverWait(error))
             } else {
                 null
             }
