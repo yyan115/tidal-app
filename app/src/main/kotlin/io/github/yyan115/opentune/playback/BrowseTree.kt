@@ -255,6 +255,9 @@ class BrowseTree(private val app: OpenTuneApp) {
         const val PLAYLISTS = "playlists"
         const val DOWNLOADS = "downloads"
         private val TOP = listOf(RECENT, FAVORITES, ALBUMS, PLAYLISTS, DOWNLOADS)
+
+        /** The lists that the root offers. */
+        val LISTS: List<String> get() = TOP
         private const val MAX_TRACKS = 300
         private const val MAX_SEARCH_RESULTS = 30
     }

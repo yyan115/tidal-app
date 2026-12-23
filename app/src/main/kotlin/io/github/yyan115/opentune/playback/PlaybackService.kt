@@ -50,6 +50,7 @@ import io.github.yyan115.opentune.core.StallPolicy
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.kilohertz
 import io.github.yyan115.opentune.core.label
+import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.DebugReport
@@ -61,6 +62,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -229,6 +231,22 @@ class PlaybackService : MediaLibraryService() {
     private var listenedMs = 0L
     private var playingSince = 0L
 
+    /** The songs of TIDAL that are not on the device leave the queue with the account. */
+    private val accountHolder = AccountHolder { onDevice ->
+        val removed = player.removeSongsOfAccount(onDevice)
+        if (removed > 0) {
+            app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
+        }
+        // The queue that the player holds now is saved at once. A saved queue that did not reach
+        // the player goes as a whole.
+        if (player.mediaItemCount > 0) {
+            saveQueue(wait = false)
+        } else {
+            playbackPreferences.edit().remove("queue").apply()
+        }
+        null
+    }
+
     override fun onCreate() {
         super.onCreate()
         app = application as OpenTuneApp
@@ -395,6 +413,15 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch { app.scrobbler.flush() }
+        app.account.add(accountHolder)
+        // A car keeps the lists that it has read, so it is told to read them again.
+        scope.launch {
+            app.account.forgotten.drop(1).collect {
+                BrowseTree.LISTS.forEach { list ->
+                    session?.notifyChildrenChanged(list, Int.MAX_VALUE, null)
+                }
+            }
+        }
         // The position moves without an event, so it is written about every ten seconds while the
         // player plays.
         scope.launch {
@@ -1367,6 +1394,7 @@ class PlaybackService : MediaLibraryService() {
     }
     override fun onDestroy() {
         app.debugLog.add(Category.APP, "playback service stopped")
+        app.account.remove(accountHolder)
         if (player.mediaItemCount > 0) saveQueue(wait = true)
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)

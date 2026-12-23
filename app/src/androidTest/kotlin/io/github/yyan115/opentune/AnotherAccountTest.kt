@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune
 
+import android.content.ComponentName
+import android.net.Uri
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -10,14 +12,25 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.BrowseTree
+import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -155,5 +168,92 @@ class AnotherAccountTest {
             null
         ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
         assertEquals("The answers that are stored", listOf(accounts[1]), stored)
+    }
+
+    private fun songFile(): String {
+        val file = File(app.filesDir, "another-account.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac")
+            .use { input -> file.outputStream().use(input::copyTo) }
+        return Uri.fromFile(file).toString()
+    }
+
+    private fun queue() = model.state.value.playback.queue.map(Track::id)
+
+    private fun savedQueue() = screen.activity.getSharedPreferences("playback", 0)
+        .getString("queue", null)?.let { JsonCodec.decodeTracks(it).map(Track::id) }
+
+    // Fixes: Queue of the previous TIDAL account still there after a sign-out
+    @Test fun onlyTheSongsOfTheDeviceStayInTheQueue() {
+        val file = Track("local:another", "On the phone", "Artist", localUri = songFile())
+        app.library.save(file)
+        val streams = (1..3).map { Track("23020$it", "Streamed $it", "Artist") }
+        screen.runOnIdle {
+            model.play(listOf(file) + streams, source = "Songs for Anna", shuffle = false)
+        }
+        screen.waitUntil(20_000) { model.state.value.playback.playing && queue().size == 4 }
+        signOutInSettings()
+        screen.waitUntil(20_000) { queue() == listOf(file.id) }
+        assertEquals("The file plays on", true, model.state.value.playback.playing)
+        assertEquals("The name of the list", "", model.state.value.playback.source)
+        screen.waitUntil(20_000) { savedQueue() == listOf(file.id) }
+
+        fill(accounts[1], "Own things")
+        signIn()
+        waitForTheLibrary(accounts[1])
+        assertEquals("The queue of the next listener", listOf(file.id), queue())
+        // Without a file of the device nothing is left, and nothing comes back at the next start.
+        screen.runOnIdle { model.play(streams, source = "Songs for Ben", shuffle = false) }
+        screen.waitUntil(20_000) { queue().size == streams.size }
+        screen.runOnIdle { model.signOut() }
+        screen.waitUntil(20_000) { model.state.value.playback.queue.isEmpty() }
+        screen.waitUntil(20_000) { savedQueue().isNullOrEmpty() }
+        assertEquals(false, model.state.value.playback.playing)
+    }
+
+    @Test fun aCarReadsItsListsAgainAfterASignOut() {
+        val told = CopyOnWriteArrayList<String>()
+        val lists = listOf(
+            BrowseTree.RECENT,
+            BrowseTree.FAVORITES,
+            BrowseTree.ALBUMS,
+            BrowseTree.PLAYLISTS,
+            BrowseTree.DOWNLOADS
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val car = MediaBrowser.Builder(context, token).setListener(
+            object : MediaBrowser.Listener {
+                override fun onChildrenChanged(
+                    browser: MediaBrowser,
+                    parentId: String,
+                    itemCount: Int,
+                    params: MediaLibraryService.LibraryParams?
+                ) {
+                    told += parentId
+                }
+            }
+        ).buildAsync().get(20, TimeUnit.SECONDS)
+        fun titles(list: String): List<String> {
+            val answer = screen.runOnIdle { car.getChildren(list, 0, 50, null) }
+            return answer.get(20, TimeUnit.SECONDS).value.orEmpty()
+                .map { it.mediaMetadata.title.toString() }
+        }
+        try {
+            for (list in lists) {
+                screen.runOnIdle { car.subscribe(list, null) }.get(20, TimeUnit.SECONDS)
+            }
+            val ofTheFirst = mapOf(
+                BrowseTree.ALBUMS to "Album 900",
+                BrowseTree.FAVORITES to "Song 900",
+                BrowseTree.PLAYLISTS to "Playlist list-of-9"
+            )
+            for ((list, title) in ofTheFirst) assertTrue(title, title in titles(list))
+            told.clear()
+            signOutInSettings()
+            screen.waitUntil(20_000) { told.containsAll(lists) }
+            for ((list, title) in ofTheFirst) assertFalse(title, title in titles(list))
+        } finally {
+            screen.runOnIdle { car.release() }
+        }
     }
 }
