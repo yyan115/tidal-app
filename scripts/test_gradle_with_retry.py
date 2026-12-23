@@ -1,5 +1,6 @@
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -25,8 +26,9 @@ NETWORK = "Could not GET 'https://maven-central.storage-download.googleapis.com/
 class GradleWithRetry(unittest.TestCase):
     """Gradle is started again when a download was refused, and only then."""
 
-    def run_script(self, behaviour: str, arguments: tuple = ("--no-daemon", ":app:assembleRelease")):
-        """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound' or 'failed'."""
+    def run_script(self, behaviour: str, arguments: tuple = ("--no-daemon", ":app:assembleRelease"), runner: bool = False):
+        """Runs the script with a Gradle that behaves as [behaviour] says for each call, in turn: 'ok', 'refused', 'notfound' or 'failed'. runner says
+        whether the script finds itself on a runner of GitHub."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
@@ -52,7 +54,7 @@ esac
 """, encoding="utf-8")
             gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
             done = subprocess.run(["bash", "scripts/gradle_with_retry.sh", *arguments], cwd=root, capture_output=True, text=True,
-                                  env={**os.environ, "RETRY_SECONDS": "0"})
+                                  env={**os.environ, "RETRY_SECONDS": "0", "GITHUB_ACTIONS": "true" if runner else ""})
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             return done.returncode, calls, done.stdout
 
@@ -61,6 +63,14 @@ esac
         self.assertEqual(0, code)
         self.assertEqual(["--no-daemon :app:assembleRelease"], calls)
         self.assertIn("BUILD SUCCESSFUL", output)
+
+    def test_a_runner_gives_the_kotlin_compiler_settings_of_its_own_in_every_attempt(self):
+        """The process of the Kotlin compiler ends with the build on a runner, so the code of the compiler is not optimised for long. The settings come before
+        the arguments, so that a call can give others."""
+        code, calls, _ = self.run_script("refused ok", runner=True)
+        self.assertEqual(0, code)
+        self.assertEqual(["-Pkotlin.daemon.jvmargs=-Xmx2g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m --no-daemon "
+                          ":app:assembleRelease"] * 2, calls)
 
     def test_a_refused_download_is_tried_again_with_the_same_arguments(self):
         code, calls, output = self.run_script("refused refused ok")
@@ -114,6 +124,15 @@ esac
         self.assertEqual(1, len(calls))
         self.assertIn("is not the one that gradle/verification-metadata.xml records", output.splitlines()[-1])
         self.assertNotIn("update_locked_libraries", output)
+
+    def test_a_process_without_the_second_compiler_has_its_room_for_compiled_code_named(self):
+        """Java makes room for 48 MB of compiled code when it runs without the second compiler, and for 240 MB with it. A build in 48 MB stopped with "Out of space
+        in CodeCache for adapters", at a task that had nothing to do with it."""
+        root = WORKFLOWS.parent.parent
+        files = [*(root / ".github").rglob("*.yml"), *root.glob("scripts/*.sh"), *root.glob("**/*.gradle.kts")]
+        lines = [(path.name, line) for path in files for line in path.read_text(encoding="utf-8").splitlines() if "TieredStopAtLevel=1" in line]
+        self.assertGreaterEqual(len(lines), 3)
+        self.assertEqual([], [name for name, line in lines if not re.search(r"-XX:ReservedCodeCacheSize=(256|512)m", line)])
 
     def test_every_workflow_starts_gradle_through_this_script(self):
         direct = [f"{path.name}:{number}" for path in sorted(WORKFLOWS.glob("*.yml"))

@@ -276,6 +276,9 @@ android {
                 // classes share each of them (see Shares.kt), one for each process. A runner has
                 // two real cores, and a third process took longer to start than it saved.
                 test.maxParallelForks = 2
+                // The default collector of garbage works beside the tests, with threads of its own.
+                // The simple one takes a tenth less of the processors, which the tests need.
+                test.jvmArgs("-XX:+UseSerialGC")
             }
         }
     }
