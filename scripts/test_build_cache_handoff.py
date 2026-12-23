@@ -186,8 +186,7 @@ def action(name: str) -> dict:
 
 def device_test_jobs(name: str) -> dict:
     """The jobs that run the device tests, which need the app and the test app."""
-    return {key: job for key, job in workflow(name)["jobs"].items()
-            if "run_device_tests.sh" in str(job.get("steps")) or "connectedDebugAndroidTest" in str(job.get("steps"))}
+    return {key: job for key, job in workflow(name)["jobs"].items() if re.search(r"run_device_tests\.sh|run_tests_with_adb\.py|connected\w*AndroidTest", str(job.get("steps")))}
 
 
 class BuildOnce(unittest.TestCase):
@@ -248,6 +247,8 @@ class BuildOnce(unittest.TestCase):
                 # The cache is taken before the build and before the tests.
                 self.assertLess(text.index("scripts/build_cache_handoff.py"), text.index("./.github/actions/run-on-emulator"), where)
                 self.assertLess(text.index("./.github/actions/build-cache"), text.index("scripts/build_cache_handoff.py"), where)
+                # The tests start two built files, so the job builds both before them.
+                self.assertIn(":app:assembleDebug :app:assembleDebugAndroidTest", text, where)
 
     def test_the_check_takes_the_cache_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]

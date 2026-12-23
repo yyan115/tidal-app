@@ -510,7 +510,7 @@ jobs:
             touch build-log/emulator-ready
             BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
             scripts/emulator_alive.sh
-            GRADLE_DAEMON=1 scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 10 ${{ matrix.part }}
+            scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 10 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
             if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
             if [ "${{ matrix.part }}" = 5 ]; then scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh; fi
@@ -521,7 +521,6 @@ jobs:
           name: android-${{ matrix.api }}-part-${{ matrix.part }}-results
           retention-days: 14
           path: |
-            app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             app/build/outputs/connected_android_test_additional_output/
             shard-results/

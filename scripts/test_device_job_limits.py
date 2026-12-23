@@ -123,8 +123,8 @@ class DeviceJobRules(unittest.TestCase):
             self.assertNotIn("reactivecircus/android-emulator-runner", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
     def test_every_command_that_waits_for_the_emulator_runs_under_a_limit(self):
-        waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "run_device_tests.sh", "gradle_with_retry.sh",
-                 "check_outside_events.sh", "check_first_press.sh", "getprop")
+        waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "run_device_tests.sh", "run_tests_with_adb.py",
+                 "gradle_with_retry.sh", "check_outside_events.sh", "check_first_press.sh", "getprop")
         for name, key, _, step in device_steps():
             for line in step["with"]["script"].splitlines():
                 if any(word in line for word in waits):
@@ -156,7 +156,7 @@ class DeviceJobRules(unittest.TestCase):
             marker = script.index("touch build-log/emulator-ready")
             for before in ("scripts/prepare_emulator.sh", "scripts/ensure_network.sh", "scripts/quiet_emulator_log.sh"):
                 self.assertLess(script.index(before), marker, f"{name}:{key} {before}")
-            tests = min(script.index(word) for word in ("run_device_tests.sh", "gradle_with_retry.sh") if word in script)
+            tests = min(script.index(word) for word in ("run_device_tests.sh", "run_tests_with_adb.py") if word in script)
             self.assertLess(marker, script.index("scripts/emulator_alive.sh"), f"{name}:{key}")
             self.assertLess(script.index("scripts/emulator_alive.sh"), tests, f"{name}:{key}")
             # The log of each start of the emulator is kept apart.
@@ -200,7 +200,8 @@ class DeviceJobRules(unittest.TestCase):
         # The tests are started once by the script, and no step of the action starts them again.
         steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
         self.assertNotIn("run_device_tests", str(steps))
-        self.assertNotIn("retry", (ROOT / "scripts" / "run_device_tests.sh").read_text(encoding="utf-8").lower().replace("gradle_with_retry", ""))
+        for name in ("run_device_tests.sh", "run_tests_with_adb.py"):
+            self.assertNotIn("retry", (ROOT / "scripts" / name).read_text(encoding="utf-8").lower(), name)
 
 
 if __name__ == "__main__":
