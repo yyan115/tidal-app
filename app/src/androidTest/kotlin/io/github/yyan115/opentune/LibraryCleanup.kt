@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkQuery
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.data.UnsavedFiles
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,7 +26,9 @@ import org.junit.rules.ExternalResource
  *
  * Every row of the library and every setting is put back, also the ones that were there before and
  * that the test changed. The player is emptied first, because it writes each song of its queue into
- * the library. A download is ended by the test that starts it, see [EmptyDownloadQueue].
+ * the library. A download is ended by the test that starts it, see [EmptyDownloadQueue]. The note
+ * of a file that has no song yet is taken back, because a test of the storage alone saves no song.
+ *
  * A test that leaves a job, a part of a song or a file in the music folder fails here and names
  * them. The songs that a test copies into the folder of the app for itself are not looked at.
  */
@@ -39,10 +42,12 @@ class LibraryCleanup : ExternalResource() {
     private var settings: Settings? = null
     private var tables = emptyList<String>()
     private var downloads = emptySet<String>()
+    private var notes = emptyList<UnsavedFiles.Entry>()
 
     override fun before() {
         settings = app.settings.state.value
         downloads = downloads()
+        notes = app.downloads.unsaved.entries()
         library.atomically {
             val database = library.writableDatabase
             tables = tablesOf(database)
@@ -69,6 +74,7 @@ class LibraryCleanup : ExternalResource() {
             }
         }
         settings?.let { found -> app.settings.update { found } }
+        (app.downloads.unsaved.entries() - notes).forEach(app.downloads.unsaved::saved)
         failForADownloadThatStays()
     }
 
