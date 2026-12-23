@@ -34,9 +34,9 @@ def read(folder: pathlib.Path) -> dict[str, float]:
 
 
 def budget_of(name: str, budgets: dict) -> float:
+    """The smaller one of the budgets that name the test with and without its parameter, or the budget of every test when neither does."""
     tests = budgets.get("tests", {})
-    named = tests.get(name) or tests.get(PARAMETER.sub("", name))
-    return float(named["seconds"]) if named else float(budgets["test_seconds"])
+    return min((float(tests[key]["seconds"]) for key in {name, PARAMETER.sub("", name)} if key in tests), default=float(budgets["test_seconds"]))
 
 
 def main(arguments: list[str]) -> int:
