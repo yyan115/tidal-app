@@ -139,7 +139,7 @@ class OfflineExporter(private val app: OpenTuneApp) {
                     val initialization = initializationBytes(input)
                     output.write(FlacMp4.flacHeader(initialization, tags(track), cover))
                 } else if (flac) {
-                    FlacMp4.copyFrames(input, output)
+                    val _ = FlacMp4.copyFrames(input, output)
                 } else {
                     input.copyTo(output, 64 * 1024)
                 }

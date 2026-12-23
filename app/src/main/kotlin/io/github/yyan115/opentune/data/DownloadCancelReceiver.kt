@@ -16,7 +16,7 @@ class DownloadCancelReceiver : BroadcastReceiver() {
         val trackId = intent.getStringExtra(TRACK_ID) ?: return
         val app = context.applicationContext as OpenTuneApp
         val pending = goAsync()
-        thread(name = "download-cancel") {
+        val _ = thread(name = "download-cancel") {
             try {
                 app.debugLog.add(
                     DebugLog.Category.DL,

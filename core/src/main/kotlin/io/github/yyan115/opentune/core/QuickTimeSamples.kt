@@ -133,6 +133,7 @@ object QuickTimeSamples {
 
     private fun ByteArray.name(at: Int) = String(this, at + TYPE, 4, Charsets.ISO_8859_1)
 
+    @IgnorableReturnValue
     private fun ByteArray.put(at: Int, name: String) =
         name.toByteArray(Charsets.ISO_8859_1).copyInto(this, at)
 }

@@ -693,7 +693,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * Runs [writes] as one change: all of it is stored, or none of it. What watches the library
      * reads again at the end, because a read during the change sees the library as it was before.
      */
-    @Synchronized fun <T> atomically(writes: () -> T): T {
+    @Synchronized
+    @IgnorableReturnValue
+    fun <T> atomically(writes: () -> T): T {
         val db = writableDatabase
         db.beginTransaction()
         val result = try {

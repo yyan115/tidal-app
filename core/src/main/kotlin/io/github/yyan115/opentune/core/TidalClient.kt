@@ -909,7 +909,12 @@ class TidalClient(
         )
     }
 
-    /** [needsBody] says whether the caller uses the answer to a change beyond its status. */
+    /**
+     * Asks TIDAL and returns the answer. An answer that is not a success is thrown, so a call that
+     * changes something may leave the answer unread. [needsBody] says whether the caller uses the
+     * answer to a change beyond its status.
+     */
+    @IgnorableReturnValue
     private suspend fun request(
         path: String,
         parameters: Map<String, String> = emptyMap(),

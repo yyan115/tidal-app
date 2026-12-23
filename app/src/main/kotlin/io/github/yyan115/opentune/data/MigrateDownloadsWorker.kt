@@ -105,7 +105,7 @@ class MigrateDownloadsWorker(context: Context, parameters: WorkerParameters) :
     private val app get() = applicationContext as OpenTuneApp
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        DownloadMigration(app).moveAll { position, total ->
+        val _ = DownloadMigration(app).moveAll { position, total ->
             setForeground(notification(position, total))
         }
         Result.success()

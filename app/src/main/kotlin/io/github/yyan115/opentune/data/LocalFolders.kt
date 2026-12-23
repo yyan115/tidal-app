@@ -133,7 +133,7 @@ class LocalFolders(private val app: OpenTuneApp) {
      */
     fun rescanStale(maxAgeMs: Long = 24 * 3600_000L) {
         val now = System.currentTimeMillis()
-        app.library.mergeFilesIntoDownloads()
+        val _ = app.library.mergeFilesIntoDownloads()
         val outdated = app.library.outdatedFiles(LocalImporter.VERSION).isNotEmpty()
         app.library.folders().filter { outdated || now - it.scannedAt > maxAgeMs }.forEach(::rescan)
         if (outdated) scope.launch { refreshFiles() }

@@ -61,7 +61,7 @@ class ResolvingSource(
                                 build().mediaMetadata.buildUpon().setExtras(extras).build()
                             )
                         }
-                        encoded?.let(::setSongRecord)
+                        if (encoded != null) setSongRecord(encoded)
                     }.build()
                     val offlineCopy =
                         app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
