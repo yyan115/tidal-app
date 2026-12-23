@@ -7,29 +7,21 @@ pkg=io.github.yyan115.opentune.debug
 code=io.github.yyan115.opentune
 standin=$code.standin
 apk=app/build/outputs/apk/debug/app-debug.apk
-sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME to the Android SDK}}"
-tools="$(ls -d "$sdk"/build-tools/* | sort -V | tail -n 1)"
-jar="$(ls -d "$sdk"/platforms/android-[0-9]*/android.jar | sort -V | tail -n 1)"
-javac="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
-keytool="${JAVA_HOME:+$JAVA_HOME/bin/}keytool"
+standin_apk="${STANDIN_APK:-build-log/standin.apk}"
 work="$(mktemp -d)"
 trap 'adb uninstall "$standin" > /dev/null 2>&1; rm -rf "$work"' EXIT
 
 [ -f "$apk" ] || { echo "$apk is missing. Build it with ./gradlew :app:assembleDebug"; exit 1; }
 [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != "" ] || { echo "This is not an emulator."; exit 1; }
 
-# The stand-in is built with the tools of the SDK, so it needs no place in the Gradle build.
-mkdir -p "$work/classes" "$work/dex"
-"$tools/aapt2" link -I "$jar" --manifest scripts/watch_standin/AndroidManifest.xml --min-sdk-version 29 --target-sdk-version 34 -o "$work/unsigned.apk" || exit 1
-"$javac" -nowarn --release 11 -classpath "$jar" -d "$work/classes" scripts/watch_standin/*.java || exit 1
-"$tools/d8" --lib "$jar" --min-api 29 --output "$work/dex" $(find "$work/classes" -name '*.class') || exit 1
-(cd "$work/dex" && zip -q "$work/unsigned.apk" classes.dex) || exit 1
-"$tools/zipalign" -f 4 "$work/unsigned.apk" "$work/standin.apk" || exit 1
-"$keytool" -genkeypair -keystore "$work/key" -storepass android -keypass android -alias key -keyalg RSA -validity 30 -dname CN=standin > /dev/null 2>&1 || exit 1
-"$tools/apksigner" sign --ks "$work/key" --ks-pass pass:android "$work/standin.apk" || exit 1
+# A job of the checks has built the stand-in while its emulator started.
+if [ ! -f "$standin_apk" ]; then
+  standin_apk="$work/standin.apk"
+  scripts/build_standin.sh "$standin_apk" || exit 1
+fi
 
 adb install -r -t "$apk" > /dev/null || exit 1
-adb install -r "$work/standin.apk" > /dev/null || exit 1
+adb install -r "$standin_apk" > /dev/null || exit 1
 adb shell pm clear "$pkg" > /dev/null || exit 1
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
 adb shell cmd notification allow_listener "$standin/$standin.Listener" || exit 1

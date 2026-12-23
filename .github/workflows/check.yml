@@ -496,6 +496,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_UNLESS: python3 scripts/apps_handoff.py
         run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
+      # Two parts run the checks from outside the app after their tests. The stand-in for other apps needs no emulator, so it is built now.
+      - name: Start to build the stand-in for other apps
+        if: matrix.part == 1 || matrix.part == 5
+        run: nohup nice scripts/build_standin.sh build-log/standin.apk > build-log/standin.txt 2>&1 < /dev/null &
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

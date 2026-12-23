@@ -131,6 +131,21 @@ class DeviceJobRules(unittest.TestCase):
                     self.assertIn("scripts/limit.sh", line, f"{name}:{key} has a command without a limit: {line}")
                     self.assertRegex(line, r"scripts/limit\.sh (-i )?\d+ \"[A-Z][^\"]+\" ", f"{name}:{key} gives no name to its limit: {line}")
 
+    def test_the_parts_that_check_the_app_from_outside_build_the_stand_in_while_the_emulator_starts(self):
+        steps = workflow("check.yml")["jobs"]["device"]["steps"]
+        build = next(step for step in steps if "scripts/build_standin.sh" in str(step.get("run")))
+        script = next(step for step in steps if step.get("uses") == "./.github/actions/run-on-emulator")["with"]["script"]
+        parts = re.findall(r'if \[ "\$\{\{ matrix\.part \}\}" = (\d+) \]; then scripts/limit\.sh \d+ "[^"]+" scripts/check_', script)
+        self.assertEqual(2, len(parts))
+        self.assertEqual(" || ".join(f"matrix.part == {part}" for part in parts), build["if"])
+        # The build holds no stream of its step, so the step ends at once, and the checks look for the file under this name.
+        self.assertRegex(build["run"], r"^nohup nice scripts/build_standin\.sh build-log/standin\.apk > \S+ 2>&1 < /dev/null &$")
+        self.assertIn("standin_apk=\"${STANDIN_APK:-build-log/standin.apk}\"", (ROOT / "scripts" / "outside_app.sh").read_text(encoding="utf-8"))
+        # A file that is not complete is never found under the name.
+        lines = (ROOT / "scripts" / "build_standin.sh").read_text(encoding="utf-8").rstrip().splitlines()
+        self.assertEqual('mv "$work/standin.apk" "$target"', lines[-1])
+        self.assertIn("set -eu", lines)
+
     def test_the_wait_for_the_build_has_a_limit_in_the_checks(self):
         script = next(step for name, _, _, step in device_steps() if name == "check.yml")["with"]["script"]
         self.assertRegex(script, r"BUILD_WAIT_SECONDS=\d+ scripts/build_in_background.sh wait")
