@@ -205,30 +205,17 @@ class BitPerfectWaysAroundTest {
     private val mp3 = File("src/androidTest/assets/table-mp3.mp3")
 
     @Test fun everyKindOfSamplesReachesTheDecisionInAFormThatAConnectionTakes() {
-        val samples = listOf(
-            C.ENCODING_PCM_8BIT,
-            C.ENCODING_PCM_16BIT,
-            C.ENCODING_PCM_16BIT_BIG_ENDIAN,
-            C.ENCODING_PCM_24BIT,
-            C.ENCODING_PCM_24BIT_BIG_ENDIAN,
-            C.ENCODING_PCM_32BIT,
-            C.ENCODING_PCM_32BIT_BIG_ENDIAN,
-            C.ENCODING_PCM_FLOAT,
-            C.ENCODING_PCM_FLOAT_BIG_ENDIAN,
-            C.ENCODING_PCM_DOUBLE,
-            C.ENCODING_PCM_DOUBLE_BIG_ENDIAN
-        )
-        for (encoding in samples) {
+        for (format in SampleFormats.all()) {
             for (marked in listOf(false, true)) {
                 handed.clear()
                 opened.clear()
                 sink(marked).run {
-                    stream(MimeTypes.AUDIO_RAW, encoding)
+                    stream(MimeTypes.AUDIO_RAW, format.encoding)
                     start()
                 }
                 val config = handed.single()
                 assertTrue(
-                    "Samples of encoding $encoding, marked $marked: opened $opened",
+                    "Samples of $format, marked $marked: opened $opened",
                     opened.single().bitPerfect != null && !config.isOffload && !config.isTunneling
                 )
             }
@@ -258,6 +245,22 @@ class BitPerfectWaysAroundTest {
             assertEquals("$bits-bit 48 kHz", (reason as BitPerfectReducedException).label)
         }
         assertEquals("Outputs that opened", emptyList<OpenedOutput>(), opened)
+    }
+
+    // Fixes: 64-bit floating-point files played with 16 bits
+    @Test fun aFileOfFloatingPointSamplesKeepsItsDepthWhileTheSettingIsOff() {
+        setting = false
+        for (bits in listOf(32, 64)) {
+            opened.clear()
+            played(floatWav(bits)) {
+                assertNull("The player failed for $bits bits", it.playerError)
+            }
+            assertEquals(
+                "The outputs of a file of $bits bits, each with its connection",
+                listOf(C.ENCODING_PCM_FLOAT to null),
+                opened.map { it.encoding to it.bitPerfect }.distinct()
+            )
+        }
     }
 
     @Test fun thePlayerAsksForNoOffloadAndNoTunneling() = played(mp3) { player ->

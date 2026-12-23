@@ -31,6 +31,12 @@ class AndroidOutputs : ExternalResource() {
     /** How many outputs opened, through the mixer of Android or bit-perfect. */
     val opened: Int get() = tracks.size
 
+    /**
+     * The encoding of the samples that the output that opened last takes, as Android has it. Null
+     * while no output is open.
+     */
+    val encoding: Int? get() = tracks.lastOrNull()?.format?.encoding
+
     override fun before() {
         app.audioOutputs = { output -> output.also { tracks += trackOf(it) } }
     }
