@@ -4,13 +4,28 @@
     release.py prepare VERSION   Update VERSION, CHANGELOG.md and the F-Droid changelog.
     release.py verify VERSION    Check that a merged release pull request prepared VERSION.
     release.py notes VERSION     Print the description of the GitHub release of VERSION: the greeting and the changelog entry.
-    release.py checked VERSION [--file APK] [--records FOLDER]
-                                 Check that the app file of the release vVERSION passed scripts/check_release_file.py. Only reads.
+    release.py nightly COMMIT    Check that the nightly run of COMMIT is green.
+    release.py tidal             Run scripts/tidal_service_check.py against the real TIDAL service and check that it passes.
+    release.py checked VERSION [--file APK] [--records FOLDER] [--commit COMMIT]
+                                 Check that the release vVERSION may be published: its app file passed scripts/check_release_file.py, the
+                                 nightly run of its commit is green, and the check of the TIDAL service passes now.
+
+No command changes the repository on GitHub, a release or the TIDAL account.
+
+The command "nightly" reads the runs of the workflow Nightly on COMMIT, which is the full SHA of the commit that is released. The newest run that
+has finished counts, and it is green when every one of its jobs passed. A run that was cancelled, and a run of a part of the jobs, such as one of
+only the download queues, is not green, because a job that did not run has shown nothing. An older green run does not help when a newer one is
+red. When no run has finished, the message names the command that starts one.
+
+The command "tidal" needs the session that "tidal_service_check.py login" stores on this computer. An account without a subscription fails it,
+because the checks of the playback are left out then.
 
 The command "checked" takes the SHA-256 of opentune-VERSION.apk from the local file APK, or else from the file SHA256SUMS of the release on
 GitHub, which may be a draft. It then reads the record of that SHA-256 in FOLDER (by default the folder that check_release_file.py writes to).
-The record counts only when it names the same file and the same version and lists every check of check_release_file.py as passed. The exit
-code is 0 when the file is checked, 1 when it is not, and 2 when the file or SHA256SUMS cannot be read.
+The record counts only when it names the same file and the same version and lists every check of check_release_file.py as passed. The commit is
+COMMIT, or else the one that the release on GitHub was built from. TIDAL is asked last, and only when the file and the nightly run passed.
+
+The exit code is 0 when all is well, 1 when a check did not pass, and 2 when an answer of GitHub or a file cannot be read.
 """
 
 import argparse
@@ -29,6 +44,11 @@ VERSION_PATTERN = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*
 UNRELEASED = "## [Unreleased]"
 FASTLANE_LIMIT = 500
 REPOSITORY = "yyan115/tidal-app"
+NIGHTLY = "nightly.yml"
+COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
+# A run of the check takes about a minute. It asks TIDAL some fifty times, and it stops by itself when TIDAL does not answer.
+TIDAL_SCRIPT = pathlib.Path(__file__).resolve().parent / "tidal_service_check.py"
+TIDAL_SECONDS = 1800
 # The records of passed device checks are written by check_release_file.py. Both scripts use the same folder and the same list of checks.
 DEFAULT_RECORDS = check_release_file.DEFAULT_RECORDS
 # The first lines of the description of every release on GitHub. They ask for issues and for a star, and they thank the people who use the app.
@@ -46,6 +66,10 @@ class Unreadable(ReleaseError):
 
 class NotChecked(ReleaseError):
     """The app file of the release has no valid record of a device check."""
+
+
+class NotPassed(ReleaseError):
+    """A run of the tests that a release needs is missing or did not pass."""
 
 
 def parse_version(text: str) -> tuple[int, int, int]:
@@ -155,6 +179,101 @@ def listed_sha256(sums: str, name: str) -> str | None:
     return None
 
 
+def github(path: str) -> dict:
+    """The answer of the API of GitHub for an address below the repository. It only reads."""
+    try:
+        result = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"], capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        raise Unreadable("The command gh is not installed, so the runs of the tests on GitHub cannot be read.") from None
+    except subprocess.TimeoutExpired:
+        raise Unreadable(f"GitHub did not answer {path} within 120 s.") from None
+    try:
+        answer = json.loads(result.stdout)
+    except ValueError:
+        answer = None
+    if result.returncode != 0 or not isinstance(answer, dict):
+        raise Unreadable(f"GitHub gives no usable answer for {path}: {(result.stderr or result.stdout).strip()[-300:] or 'no message'}")
+    return answer
+
+
+def github_list(path: str, name: str) -> list[dict]:
+    """Every entry of the list [name], which GitHub gives in pages of a hundred with the total."""
+    entries: list[dict] = []
+    while True:
+        answer = github(f"{path}per_page=100&page={len(entries) // 100 + 1}")
+        page, total = answer.get(name), answer.get("total_count")
+        if not isinstance(page, list) or not all(isinstance(entry, dict) for entry in page) or not isinstance(total, int):
+            raise Unreadable(f"The answer of GitHub for {path} has no list {name}.")
+        entries += page
+        if len(entries) >= total:
+            return entries
+        if len(page) < 100:
+            raise Unreadable(f"GitHub gives {len(entries)} of {total} entries of {name} for {path}.")
+
+
+def nightly(commit: str) -> str:
+    """The line that says that the nightly run of [commit] is green. Raises NotPassed when there is none, or Unreadable when that is not known."""
+    if not COMMIT_PATTERN.fullmatch(commit):
+        raise ReleaseError(f"'{commit}' is not the full SHA of a commit, which has 40 digits.")
+    short = commit[:8]
+    start = (f"Start a run with: gh workflow run {NIGHTLY} --repo {REPOSITORY} --ref main. It tests the newest commit of main, so main must be at {short}.")
+    runs = [run for run in github_list(f"actions/workflows/{NIGHTLY}/runs?head_sha={commit}&", "workflow_runs") if run.get("head_sha") == commit]
+    runs.sort(key=lambda run: run.get("run_number", 0))
+    finished = [run for run in runs if run.get("status") == "completed"]
+    if not finished:
+        if runs:
+            raise NotPassed(f"The nightly run {runs[-1].get('run_number')} of {short} has not finished: {runs[-1].get('html_url')}. Release when it is green.")
+        raise NotPassed(f"{short} has no nightly run. {start} Release when it is green.")
+    run = finished[-1]
+    name, address = f"The nightly run {run.get('run_number')} of {short}", run.get("html_url")
+    jobs = github_list(f"actions/runs/{run.get('id')}/jobs?", "jobs")
+    others = [job for job in jobs if job.get("conclusion") != "success"]
+    if run.get("conclusion") == "success" and jobs and not others:
+        attempt = f" in attempt {run['run_attempt']}" if run.get("run_attempt", 1) != 1 else ""
+        newer = f" The newer run {runs[-1].get('run_number')} has not finished." if runs[-1] is not run else ""
+        return f"{name} is green: {len(jobs)} jobs passed{attempt}, {address}.{newer}"
+    listed = sorted(f"{job.get('name')} ({job.get('conclusion')})" for job in others)
+    if len(listed) > 10:
+        listed[10:] = [f"and {len(listed) - 10} more"]
+    if {job.get("conclusion") for job in others} <= {"skipped", "cancelled"}:
+        cure = "A run counts only when it ran all of its jobs to their end."
+    else:
+        cure = "Find the cause first. A fix is a new commit of main, which needs a green run of its own."
+    raise NotPassed(f"{name} is not green ({run.get('conclusion')}), and it is the newest one that has finished: {address}. "
+                    f"Jobs that did not pass: {'; '.join(listed) or 'none is listed'}. {cure} {start}")
+
+
+def tidal() -> str:
+    """Runs the check of the TIDAL service of this checkout and gives the line that says that it passed. Raises NotPassed with its report."""
+    command = [sys.executable, "-I", str(TIDAL_SCRIPT), "run", "--require-subscription"]
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIDAL_SECONDS)
+    except subprocess.TimeoutExpired:
+        raise NotPassed(f"The check of the TIDAL service did not end within {TIDAL_SECONDS} s. Run it again with: python3 scripts/release.py tidal") from None
+    report = (result.stdout + result.stderr).strip()
+    if result.returncode != 0:
+        raise NotPassed(f"The check of the TIDAL service did not pass (exit code {result.returncode}). A release waits until it does, because the app that is "
+                        f"released would meet the same answers. Run it again with: python3 scripts/release.py tidal\n{report}")
+    counts = re.search(r"^Checks: (.+)$", report, flags=re.MULTILINE)
+    return f"The check of the TIDAL service passed: {counts.group(1) if counts else 'exit code 0'}."
+
+
+def release_commit(version: str) -> str:
+    """The commit that the release v[version] on GitHub was built from. The release may still be a draft, which has no tag yet."""
+    command = ["gh", "release", "view", f"v{version}", "--repo", REPOSITORY, "--json", "targetCommitish", "--jq", ".targetCommitish"]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        raise Unreadable("The command gh is not installed, so the commit of the release cannot be read.") from None
+    except subprocess.TimeoutExpired:
+        raise Unreadable(f"gh did not finish reading the release v{version} within 120 s.") from None
+    commit = result.stdout.strip()
+    if result.returncode != 0 or not COMMIT_PATTERN.fullmatch(commit):
+        raise Unreadable(f"gh cannot read the commit of the release v{version}: {(result.stdout + result.stderr).strip()[-300:] or 'no message'}. "
+                         "Name it with --commit.")
+    return commit
+
+
 def release_sha256(version: str, name: str) -> str:
     """The SHA-256 of the file [name] of the release v[version] on GitHub, from its file SHA256SUMS.
 
@@ -223,15 +342,40 @@ def checked(version: str, apk: pathlib.Path | None, records: pathlib.Path) -> st
     return f"{version} is checked: SHA-256 {short}, checked on {record.get('date') or 'an unknown date'} on {describe_device(record.get('device'))}."
 
 
+def may_be_published(version: str, apk: pathlib.Path | None, records: pathlib.Path, commit: str | None) -> int:
+    """Runs the checks of a release that is about to be published. Prints the line or the refusal of each, and returns the exit code."""
+    parse_version(version)
+    code = 0
+    for step in (lambda: checked(version, apk, records), lambda: nightly(commit or release_commit(version))):
+        try:
+            print(step())
+        except ReleaseError as error:
+            print(f"error: {error}", file=sys.stderr)
+            code = max(code, exit_code(error))
+    if code:
+        print("error: The check of the TIDAL service was not run, because the release is refused already.", file=sys.stderr)
+        return code
+    print(tidal())
+    print(f"{version} may be published.")
+    return 0
+
+
+def exit_code(error: ReleaseError) -> int:
+    return 2 if isinstance(error, Unreadable) else 1
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("prepare", "verify", "notes"):
         commands.add_parser(name).add_argument("version")
-    check = commands.add_parser("checked", help="check that the app file of a release passed the device check")
+    commands.add_parser("nightly", help="check that the nightly run of a commit is green").add_argument("commit")
+    commands.add_parser("tidal", help="run the check of the TIDAL service and check that it passes")
+    check = commands.add_parser("checked", help="check that a release may be published: its app file, the nightly run of its commit and TIDAL")
     check.add_argument("version")
     check.add_argument("--file", type=pathlib.Path, metavar="APK", help="the local app file. Without it SHA256SUMS of the release on GitHub is read")
     check.add_argument("--records", type=pathlib.Path, default=DEFAULT_RECORDS, metavar="FOLDER", help="folder with the records of check_release_file.py")
+    check.add_argument("--commit", metavar="COMMIT", help="the commit of the release. Without it the release on GitHub is asked")
     args = parser.parse_args(argv)
     root = pathlib.Path(__file__).resolve().parent.parent
     try:
@@ -239,16 +383,17 @@ def main(argv: list[str]) -> int:
             prepare(root, args.version, datetime.date.today())
         elif args.command == "verify":
             verify(root, args.version)
+        elif args.command == "nightly":
+            print(nightly(args.commit))
+        elif args.command == "tidal":
+            print(tidal())
         elif args.command == "checked":
-            print(checked(args.version, args.file, args.records))
+            return may_be_published(args.version, args.file, args.records, args.commit)
         else:
             sys.stdout.write(release_notes((root / "CHANGELOG.md").read_text(), args.version))
-    except Unreadable as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 2
     except ReleaseError as error:
         print(f"error: {error}", file=sys.stderr)
-        return 1
+        return exit_code(error)
     return 0
 
 
