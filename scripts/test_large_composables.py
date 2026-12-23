@@ -14,9 +14,6 @@ CONFIGURATION = """complexity:
   CyclomaticComplexMethod:
     active: true
     threshold: 5
-  LongMethod:
-    active: true
-    threshold: 8
 """
 
 
@@ -26,19 +23,21 @@ def table() -> list[tuple[str, str]]:
 
 
 class LargeComposables(unittest.TestCase):
-    """The annotation @Composable moves a function to limits that are five to seven times wider. The functions that need them are named in a table that
-    only gets shorter, so the annotation gives no other function more room."""
+    """The annotation @Composable moves a function to limits that are much wider. The functions that need them are named in a table that only gets
+    shorter, so the annotation gives no other function more room."""
 
     def test_the_table_names_every_composable_function_that_is_over_a_limit_of_the_other_code_and_no_other(self):
         found = [(file, name) for file, name, _, _ in large_composables.listing(ROOT)]
-        self.assertEqual([], [row for row in found if row not in table()], "These functions are over a limit of config/detekt/main.yml. Split them.")
+        self.assertEqual([], [row for row in found if row not in table()], "These functions are over a limit of the composable functions. Split them.")
         self.assertEqual([], [row for row in table() if row not in found], "Take these rows out of the table, and lower the number in its head.")
         self.assertEqual(len(table()), len(set(table())))
 
-    def test_the_number_of_rows_is_a_limit_that_only_goes_down(self):
+    def test_the_number_of_rows_and_the_lines_are_limits_that_only_go_down(self):
         entries = [entry for entry in json.loads((ROOT / ".github" / "limits.json").read_text(encoding="utf-8"))["limits"] if entry["file"] == TABLE]
-        self.assertEqual(["down"], [entry["direction"] for entry in entries])
-        self.assertEqual({(): float(len(table()))}, check_limits.values(entries[0], (ROOT / TABLE).read_text(encoding="utf-8")))
+        self.assertEqual(["down", "down"], [entry["direction"] for entry in entries])
+        text = (ROOT / TABLE).read_text(encoding="utf-8")
+        lines = float(large_composables.LINES.search(text).group(1))
+        self.assertEqual([{(): float(len(table()))}, {(): lines}], [check_limits.values(entry, text) for entry in entries])
 
 
 class Listing(unittest.TestCase):
@@ -46,6 +45,7 @@ class Listing(unittest.TestCase):
         self.root = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
         self.write("config/detekt/main.yml", CONFIGURATION)
+        self.write("scripts/large_composables.tsv", "# lines\t8\n# functions\t0\nfile\tfunction\n")
 
     def write(self, name: str, text: str) -> None:
         path = self.root / name
