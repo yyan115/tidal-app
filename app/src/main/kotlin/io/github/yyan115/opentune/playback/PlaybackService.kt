@@ -41,6 +41,7 @@ import io.github.yyan115.opentune.core.Normalization
 import io.github.yyan115.opentune.core.StallDetector
 import io.github.yyan115.opentune.core.StallPolicy
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.core.kilohertz
 import io.github.yyan115.opentune.core.label
 import io.github.yyan115.opentune.data.AccountHolder
@@ -354,8 +355,7 @@ class PlaybackService : MediaLibraryService() {
                     android.util.Log.w(
                         "OpenTune",
                         "Playback error ${error.errorCodeName}, again=$again, " +
-                            "chain=${generateSequence<Throwable>(error) { it.cause }
-                                .joinToString(" > ") { it.javaClass.simpleName }}"
+                            "chain=${error.causes.joinToString(" > ") { it.javaClass.simpleName }}"
                     )
                     app.debugLog.fault(
                         Fault.PLAYBACK_ERROR,
@@ -950,9 +950,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** The failure that [error] reports when a song was turned down as reduced, or null. */
     private fun reducedOf(error: PlaybackException): BitPerfectFailure? =
-        generateSequence<Throwable>(error) { it.cause }
-            .filterIsInstance<BitPerfectReducedException>()
-            .firstOrNull()
+        error.causes.filterIsInstance<BitPerfectReducedException>().firstOrNull()
             ?.let { BitPerfectFailure(it.dac, it.label, reducedTo = it.bits) }
 
     /**

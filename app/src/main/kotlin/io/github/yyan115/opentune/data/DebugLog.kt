@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.data
 
 import io.github.yyan115.opentune.core.LogCleaner
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.causes
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -178,7 +179,7 @@ class DebugLog(
          * as for stored data that the app cannot read.
          */
         fun describe(error: Throwable, messages: Boolean = true): String {
-            val chain = generateSequence(error) { it.cause }.take(4).toList()
+            val chain = error.causes.take(4)
             // The status of an answer of a service is the fact that the message of the exception,
             // which is written for the listener, leaves out.
             val causes = chain.joinToString(" > ") { cause ->

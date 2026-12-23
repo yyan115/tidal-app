@@ -60,7 +60,9 @@ class SongFileReader(private val context: Context) {
         val next = PositionHolder()
         try {
             var result = Extractor.RESULT_SEEK
-            while (result == Extractor.RESULT_SEEK && !found.complete) {
+            var jumps = 0
+            // A real file needs a few jumps, and a damaged one could ask for them without end.
+            while (result == Extractor.RESULT_SEEK && !found.complete && jumps++ < MAX_JUMPS) {
                 val start = next.position
                 val left = source.open(DataSpec.Builder().setUri(uri).setPosition(start).build())
                 val length = if (left == C.LENGTH_UNSET.toLong()) left else start + left
@@ -83,6 +85,10 @@ class SongFileReader(private val context: Context) {
             ?: throw NoPlayableAudioException("The player finds no audio in this file")
         val duration = found.seekMap?.durationUs?.takeIf { it != C.TIME_UNSET }
         return SongFormat(format, duration?.let { it / 1_000 })
+    }
+
+    private companion object {
+        const val MAX_JUMPS = 100
     }
 
     /** What the reader of a file has told so far. The audio itself is not kept. */
