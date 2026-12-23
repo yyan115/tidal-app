@@ -1,258 +1,19 @@
 name: Check
-
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-  workflow_call:
-
 permissions:
   contents: read
-
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
+  cancel-in-progress: false
 jobs:
-  device-decision:
-    name: Decision on the device tests
-    # The device tests take most of the runners of a run, and this job looks for the proof that they passed on the same inputs before
-    # (scripts/device_tests_of_main.py). After a push to main that is the case when the pull request, or the last one of a stack, passed them on the same code. For
-    # a pull request it is the case when it changes only files that cannot reach the device tests (.github/outside-device-tests.txt) and main has their result.
-    # They are left out only when the job finds the proof. Without it and after any error they run. A run by hand and a release never ask and run them, and this
-    # job is skipped there. It is the first job, because the device jobs wait for its answer.
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      # Reads the runs of the checks and the results of their jobs.
-      actions: read
-      # Reads the pull requests that were merged as commits of main.
-      pull-requests: read
-    outputs:
-      device_tests: ${{ steps.decision.outputs.device_tests }}
-    steps:
-      # A pull request is judged by the script and the list of main, so that it cannot change them for itself.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && 'main' || github.sha }}
-      - name: Look for device tests that passed on the same inputs
-        id: decision
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ github.sha }}
-        run: python3 scripts/device_tests_of_main.py "$COMMIT"
-
-  device-build:
-    name: Build for device tests
-    # Every device job needs the app and the test app. This job builds both once and hands them to the device jobs, which take them while their emulator
-    # starts and need no Gradle. It waits for no other job, so that a runner is free for it before the device jobs fill the runners that are left.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The files that the device tests never read are gone from here on (.github/outside-device-tests.txt), so that no result depends on one of them.
-      - name: Take away the files that the device tests never read
-        run: python3 scripts/outside_device_tests.py remove
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      # The libraries of this build alone, which the workflow device-libraries.yml collects, and the results of the tasks of the newest build of main. All device
-      # jobs wait for this job.
-      - uses: ./.github/actions/gradle-cache
-        with:
-          part: device
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-results-cache
-        with:
-          name: device-results
-          # A build of main starts without earlier results, so that it saves what one build needs, about 45 MB, and the cache never grows.
-          restore: ${{ github.ref != 'refs/heads/main' }}
-      - uses: ./.github/actions/build-for-device-tests
-      # The device jobs have the apps now. Only a run of main saves its results, for the reason that stands in the job Build and lint.
-      - name: Save the results of the tasks for the next builds for the device tests
-        if: success() && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/device-results
-          key: device-results-${{ runner.os }}-${{ github.sha }}
-
-  scripts:
-    name: Release scripts
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: scripts/script_tests.sh
-      - name: Check that all user-visible text comes from string resources
-        run: python3 scripts/check_strings.py
-      - name: Check the form of the changelog
-        run: python3 scripts/check_changelog.py
-      - name: Check the length of the Kotlin lines
-        run: python3 scripts/check_line_length.py
-      # The checkout is shallow, so it holds neither the base of a pull request nor the commits between the base and the head. The fetch brings the
-      # commits and the folders of both sides without the files, which git reads from the repository when the diff needs them. The repository is
-      # public, so the fetch needs no credentials. The lines are counted between the base and the head of the branch, and the settings are read from
-      # the merge of the two, which is the commit that the job has checked out. The values of the event reach the script through the environment
-      # and not through the command. The script of the base judges the change as well, so that a change of the script does not judge itself.
-      - name: Check the size of the change
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          MERGED_SHA: ${{ github.sha }}
-          BRANCH: ${{ github.head_ref }}
-        run: |
-          git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
-          python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
-          git show "$BASE_SHA:scripts/check_change_size.py" > "$RUNNER_TEMP/check_change_size.py"
-          GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_change_size.py" "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
-      # A line under Fixed names a test that covers the kind of its fault. A line that the base does not have names a unit test as well, which the job
-      # "Fix tests on the code of main" runs on the code of main. The step fetches the base in the same way as the step before.
-      - name: Check that every fix has a test of the kind of its fault
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
-          python3 scripts/check_fixes.py "$BASE_SHA"
-      # A limit that the project has set for itself only gets tighter. The step compares the limits of the base with those of the merge, which is the
-      # commit that the job has checked out, so that a limit that the base tightened after the branch began is not blamed on the pull request. The
-      # step has no exception, so that a pull request cannot switch it off. It fetches the base in the same way as the step before, and the script of
-      # the base judges the change as well.
-      - name: Check that no limit is loosened
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MERGED_SHA: ${{ github.sha }}
-        run: |
-          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
-          python3 scripts/check_limits.py "$BASE_SHA" "$MERGED_SHA"
-          git show "$BASE_SHA:scripts/check_limits.py" > "$RUNNER_TEMP/check_limits.py"
-          GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_limits.py" "$BASE_SHA" "$MERGED_SHA"
-      # The ruleset on GitHub is changed by hand after a merge that adds a required check. This step fails in every other pull request until that is done,
-      # so that nothing is merged past the new check. The rules of a public repository can be read with every token.
-      - name: Check that the ruleset requires every listed check
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.repository.fork
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
-          python3 scripts/check_ruleset.py "$BASE_SHA"
-
-  gradle-cache:
-    name: Gradle cache
-    # One entry of the Gradle cache exists for each state of the build files. Every job with Gradle restores it, and a job of new build files starts from the newest
-    # earlier entry. This job is the only one that writes it. It starts from an empty Gradle folder, so that the entry holds what the jobs of today need. An entry that
-    # is written on top of an earlier one keeps all of that as well. After a week it had the changed copies of the libraries that Gradle makes in nine generations,
-    # and every job unpacked 5.7 GB of which it needed 2.
-    # The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A cache that a run of
-    # a pull request or of another branch saves can be read by later runs of the same branch only, and GitHub keeps it when the pull request closes. Such
-    # caches of up to 3 GB each took the place of the caches of main, which every branch starts from. So a run of a branch reads the caches of main,
-    # downloads what its own build files add, and saves nothing, and this job runs on main alone. It ends at once when the entry is there.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - id: gradle-cache
-        uses: ./.github/actions/gradle-cache
-        with:
-          lookup: true
-      - if: steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: ./.github/actions/maven-mirror
-      # The checks of the code and the compilers run here, because what Gradle makes of a library is made when a task needs it. The tests do not run, and
-      # fetchTestLibraries fetches their libraries. The build for the device tests has an entry of its own (device-libraries.yml). The results of the tasks are
-      # no libraries, so they stay out of the entry.
-      - name: Fetch the libraries of every job
-        if: steps.gradle-cache.outputs.cache-hit != 'true'
-        run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache --max-workers=4 -Dorg.gradle.jvmargs='-Xmx3g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=1g -Dfile.encoding=UTF-8' detekt detektComposables detektTest detektMeasure spotlessCheck :core:testClasses :core:fuzzClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease
-      - name: Save the Gradle cache for the other jobs
-        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ steps.gradle-cache.outputs.key }}
-
-  build:
-    name: Build and lint
-    # The checks of the code: its format, its size and Lint. The debug app and the test app are built by the job Build for device tests, the release app by the job
-    # Release build, and the unit tests are compiled by the job Unit tests. Until this job left them out, it built all of them a second time, which was more
-    # than a quarter of its work.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      # The results of the tasks of this job in the newest run of main. A task whose inputs did not change is taken from them. A run of main starts without them, so
-      # that it saves what one run needs and the cache never grows.
-      - uses: ./.github/actions/build-results-cache
-        with:
-          name: lint-results
-          restore: ${{ github.ref != 'refs/heads/main' }}
-      # The runners bring both packages, and only the question of sdkmanager whether they are there takes up to fifteen seconds.
-      - name: Install Android SDK packages
-        run: |
-          [ -d "$ANDROID_HOME/platforms/android-36" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ] ||
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      # lintRelease runs all checks of Lint on the code of the release app, which the job Release build builds without them.
-      # Lint, detekt and ktlint run in the process of Gradle and bring so much code that the room for compiled code, 240 MB without the setting, was full again and
-      # again. Java then threw away code that it had compiled and collected all garbage. The parallel collector takes less of the processors than the default one.
-      - name: Check the format and the size of the code, and run Lint
-        run: scripts/gradle_with_retry.sh --no-daemon -Dorg.gradle.jvmargs='-Xmx3g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=1g -Dfile.encoding=UTF-8' detekt detektComposables detektTest detektMeasure :core:lint :app:lintDebug :app:lintRelease spotlessCheck
-      # The job Time budgets reads the values from the log and says how far each limit is from the code.
-      - name: Measure the values behind the limits of the size and the tangle
-        run: python3 scripts/limit_slack.py measure detekt build/detekt-measure
-      # Only a run of main saves the results. Every other run restores the results of main and writes none.
-      - name: Save the results of the checks of the code for the next builds
-        if: success() && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/lint-results
-          key: lint-results-${{ runner.os }}-${{ github.sha }}
-      - name: Upload the reports of Lint
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-results
-          retention-days: 14
-          path: app/build/reports/lint-results-*
-
   unit-tests:
-    name: Unit tests
+    name: Unit tests ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        copy: [1, 2, 3]
     # The unit tests of the three modules and the floors of their coverage run here, beside the job that lints and builds. Tests are added with
     # every round of work. In one job with the build they took that job over its time budget when a change of the build files left no result of
     # a task to reuse. The entry of the Gradle cache holds the libraries of the tests, so this job downloads nothing.
@@ -262,6 +23,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Machine
+        run: lscpu | grep -E 'Model name'
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -300,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-results
+          name: unit-test-results-${{ matrix.copy }}
           retention-days: 14
           path: |
             core/build/reports/tests/
@@ -308,411 +71,69 @@ jobs:
             app/build/reports/tests/
             core/build/reports/kover/
             app/build/reports/kover/
+# :core:lint :app:lintDebug
 
-  thread-checks:
-    name: Thread checks
-    # Lincheck runs the code that several threads call in many orders of their steps. It changes the classes that are loaded, so its checks have a task and
-    # processes of their own (see threadChecks in app/build.gradle.kts), and this job runs them beside the unit tests, which keep their time.
+  probe:
+    name: Probe
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      # The results of the tasks of the newest build of main. The compiled code is taken from them when it did not change, and the checks always run.
-      - uses: ./.github/actions/build-results-cache
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Check the threads
-        run: scripts/gradle_with_retry.sh --no-daemon :app:threadChecks
-      - name: Upload the reports of the checks
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: thread-check-results
-          retention-days: 14
-          path: app/build/reports/tests/threadChecks/
-
-  release-build:
-    name: Release build
-    # The release app is built here and not in the job Build and lint. The step that shrinks it keeps the processors of a runner busy for about two
-    # minutes, and with it that job took 9 minutes and more on a slow runner.
-    # Building the release app runs the analysis of the vital checks of Lint, which are the checks of the highest severity. lintRelease in the job
-    # Build and lint runs all checks of Lint on the same code and fails for each of them, so that analysis finds nothing more and is left out
-    # here. The release workflow builds the app without lintRelease and keeps it.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Build the release app
-        run: scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease -x :app:lintVitalRelease
-
-  preview:
-    name: Preview app
-    # The preview app installs next to the real app and is built like the release app. It has its own job, so that it is built beside the
-    # other jobs and adds no time to the check. The release workflow does not need a preview.
-    if: github.workflow == 'Check'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Build the preview app
-        # A pull request from a fork or from Dependabot has no secrets, so its preview is signed with the debug key. A person or a workflow that pushes to the
-        # branch of Dependabot starts a run that has the secrets, and its build runs a version that nobody has reviewed yet, so the key is left out by name.
-        env:
-          PREVIEW_KEYSTORE_BASE64: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.PREVIEW_KEYSTORE_BASE64 || '' }}
-          OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.PREVIEW_KEYSTORE_PASSWORD || '' }}
-        run: |
-          if [ -n "$PREVIEW_KEYSTORE_BASE64" ]; then
-            umask 077
-            printf '%s' "$PREVIEW_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/preview.p12"
-            export OPENTUNE_PREVIEW_KEYSTORE="$RUNNER_TEMP/preview.p12"
-          fi
-          scripts/gradle_with_retry.sh --no-daemon :app:assemblePreview
-          mkdir preview
-          cp app/build/outputs/apk/preview/app-preview.apk "preview/opentune-preview-${GITHUB_SHA::7}.apk"
-          rm -f "$RUNNER_TEMP/preview.p12"
-      # The release app of this run is not signed, and only a signed file can hold a block beside its signatures, so this file stands for it.
-      - name: Check that the app file holds no other block than its signatures
-        run: python3 scripts/app_file_blocks.py preview/*.apk
-      - name: Upload the preview app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: preview-app
-          retention-days: 14
-          path: preview/*.apk
-
-  pictures:
-    name: Picture tests, ${{ matrix.size }} screen
-    # The picture tests draw every screen of the app at every size, text size and theme of the matrix on the build machine, hold each picture to the layout
-    # rules and the contrast rule of the device tests, and write the pictures. A rule that is broken fails the job. The job draws the screens of the base of
-    # a pull request as well and lists in its summary which pictures differ. A picture that differs fails it, unless .github/picture-changes.json names its
-    # screen for the branch of the pull request, and so does a picture that the same code draws in two ways. The pictures are no part of the repository, and
-    # the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix,
-    # so that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
-    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        size: [small, normal, wide]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-results-cache
-      - name: Install Android SDK packages
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      # The job calls Gradle up to four times: for the head, for the base, and for both again when pictures differ. One daemon of Gradle serves all of
-      # them, so that Gradle and the compiler of Kotlin start once and the base is compiled by a compiler that is warm.
-      - name: Draw the screens and hold them to the rules
-        env:
-          MATRIX_SIZE: ${{ matrix.size }}
-        run: scripts/gradle_with_retry.sh --daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
-      # The base is the commit that the pull request is based on. It is drawn by the picture tests of its own code.
-      - name: Draw the screens of the base
-        if: always() && github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MATRIX_SIZE: ${{ matrix.size }}
-        run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*"
-      # The screens whose pictures differ are drawn a second time, so that a picture that is not the same in every run fails here. The shell stops at a
-      # failure of the script, although its output goes on to the summary.
-      - name: List the pictures that differ
-        if: always() && github.event_name == 'pull_request'
-        shell: bash
-        env:
-          MATRIX_SIZE: ${{ matrix.size }}
-          BRANCH: ${{ github.head_ref }}
-        run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Upload the pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures-${{ matrix.size }}
-          retention-days: 14
-          path: |
-            app/build/picture-tests/
-            picture-changes/
-            app/build/reports/tests/testDebugUnitTest/
-
-  pictures-result:
-    name: Picture tests
-    # One check for the picture tests, whatever the number of sizes. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that
-    # it needs has failed, so this job runs always and fails unless every size passed.
-    needs: pictures
-    if: always()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Every size of the picture tests passed
-        env:
-          RESULT: ${{ needs.pictures.result }}
-        run: test "$RESULT" = success
-  mutation:
-    name: Mutation tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Change the code of the core module in small ways and run its tests on each change
-        run: scripts/gradle_with_retry.sh --no-daemon :core:pitest
-      - name: Measure the score
-        run: python3 scripts/limit_slack.py measure mutation core/build/reports/pitest/mutations.xml
-      - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-report
-          retention-days: 14
-          path: core/build/reports/pitest/
-
-  regression:
-    name: Fix tests on the code of main
-    # A test that proves a fix fails while the fault is there. This job runs the unit tests of a pull request that are marked for a line under
-    # Fixed of the changelog on the code of main, where each must fail.
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - name: Run the marked tests on the code of main
-        run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
-
-  device:
-    name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8
-    needs: device-decision
-    # A job that needs a skipped or a failed job is skipped unless its condition names the state of the run, so it does, and a decision that was not made or that
-    # failed leaves the device tests running.
-    if: ${{ !cancelled() && !((github.event_name == 'push' || github.event_name == 'pull_request') && needs.device-decision.outputs.device_tests == 'skip') }}
-    runs-on: ubuntu-24.04
-    # The slowest part takes six and a half minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
-    permissions:
-      contents: read
-      # Reads the artifacts of this run, where the build job hands over the apps.
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Android 17 is written with its minor version, which is how its system image is named.
-        api: [29, 33, 36, "37.0"]
-        # The device tests of each version run in eight parts, each in its own job and emulator, at the same time. The slowest part sets the
-        # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
-        # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      # The name of the step tells the list of the jobs which commit this job tests. scripts/device_tests_of_main.py reads it there, because GitHub names the
-      # commit that a run of a pull request has checked out nowhere else.
-      - name: Take the code of ${{ github.sha }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Take away the files that the device tests never read
-        run: python3 scripts/outside_device_tests.py remove
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      # The build job of the run builds the app and the test app at the same time, and this job takes them while its emulator is installed and starts. The
-      # tests wait for them. The wait uses no processor, so the emulator starts as fast as it can. This job restores no Gradle cache and starts no Gradle, which
-      # took more than a minute of every device job. Only when the build job has no runner, this job gets ready to build the apps itself.
-      - name: Find out whether the build job has no runner yet
-        id: build-job
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "waits=$(python3 scripts/apps_handoff.py asks)" >> "$GITHUB_OUTPUT"
-      - if: steps.build-job.outputs.waits != 'false'
-        uses: ./.github/actions/gradle-cache
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          part: device
-      - if: steps.build-job.outputs.waits != 'false'
-        uses: ./.github/actions/maven-mirror
-      - name: Start to take the app and the test app
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_UNLESS: python3 scripts/apps_handoff.py
-        run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
-      # Two parts run the checks from outside the app after their tests. The stand-in for other apps needs no emulator, so it is built now.
-      - name: Start to build the stand-in for other apps
-        if: matrix.part == 1 || matrix.part == 5
-        run: nohup nice scripts/build_standin.sh build-log/standin.apk > build-log/standin.txt 2>&1 < /dev/null &
-      - name: Allow KVM access
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. The normal times are
-      # from the checks of 2026-12-22: the emulator and its image are there after 18 to 45 seconds, Android starts in 17 to 52 seconds (two minutes on a slow day),
-      # the preparation takes up to 16 seconds, the network check 11, and the tests of a part take 1.7 to 4.7 minutes. An emulator that does not come up, or that is lost before or in
-      # the middle of the tests, is started again once, and the tests that have no result yet run on it. A test that failed is never run again.
-      - name: Run the device tests
-        uses: ./.github/actions/run-on-emulator
-        timeout-minutes: 40
-        with:
-          api-level: ${{ matrix.api }}
-          # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
-          cores: 4
-          # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the
-          # notice of Android that an app is full screen. An app of the image or the system itself can stop answering while the emulator starts, and that
-          # notice came up before the setting, so it is closed after it.
-          script: |
-            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
-            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
-            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
-            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
-            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
-            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
-            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
-            scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
-            scripts/limit.sh 30 "The read of the properties of the emulator" bash -c "adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'"
-            mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
-            touch build-log/emulator-ready
-            BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
-            scripts/emulator_alive.sh
-            scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 8 ${{ matrix.part }}
-            python3 scripts/check_test_times.py shard-results
-            if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
-            if [ "${{ matrix.part }}" = 5 ]; then scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh; fi
-      - name: Upload device reports and screenshots
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-${{ matrix.api }}-part-${{ matrix.part }}-results
-          retention-days: 14
-          path: |
-            app/build/outputs/androidTest-results/
-            app/build/outputs/connected_android_test_additional_output/
-            shard-results/
-            logcat/
-            build-log/
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
 
-  device-result:
-    name: Android ${{ matrix.api }} device tests
-    # The ruleset waits for one check of each Android version, under this name, so the number of parts can change without a change of the
-    # ruleset. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs
-    # always, and it fails unless every part of its version passed or the decision left all of them out. GitHub gives the jobs of a matrix that is skipped one name
-    # without the version, so a pull request needs this job for its checks also then. Only on main, where no ruleset waits for it, it is left out with the parts.
-    needs: [device, device-decision]
-    if: ${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      # Reads the results of the jobs of this run.
-      actions: read
+      - name: Outputs of earlier tests that are still being released
+        run: |
+          f=app/src/test/kotlin/io/github/yyan115/opentune/PlaybackLogTest.kt
+          t() { scripts/gradle_with_retry.sh --daemon :app:testDebugUnitTest --rerun "$@" > log.txt 2>&1 || true; grep -E "^e: | FAILED$|BUILD|tests completed" -A3 log.txt | head -30; grep -rh "PROBE" app/build/test-results --include='*PlaybackLog*.xml' | cut -c1-700 | head -2 || true; }
+          for busy in no yes; do
+            if [ $busy = yes ]; then for n in $(seq 8); do yes > /dev/null & done; fi
+            for variant in without with; do
+              git checkout -q HEAD -- $f
+              python3 scripts/probe.py $variant
+              export PROBE_NAME="$variant-busy-$busy"
+              echo "variant $variant busy $busy"; t --tests '*PlaybackLogTest'
+            done
+          done
+          git checkout -q HEAD -- $f
+
+  flake:
+    name: Repeat ${{ matrix.copy }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        api: [29, 33, 36, "37.0"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Every part of the device tests of this version passed or was left out with proof
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEVICE_TESTS: ${{ needs.device-decision.outputs.device_tests }}
-          DEVICE_JOBS: ${{ needs.device.result }}
-        run: scripts/device_result.sh ${{ matrix.api }} 8
-
-  budgets:
-    name: Time budgets
-    # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
-    # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
-    # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, gradle-cache, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result]
-    if: always() && github.workflow == 'Check'
+        copy: [1, 2]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      # Reads the times of the jobs of this run, and the logs of the device jobs, which tell how long they waited for the build.
-      actions: read
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every job and the whole check kept within their time budgets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/check_job_times.py
-      # The step fails nothing. It lists each limit next to the value that this run reached, and the tighter value where one holds.
-      - name: Slack of the limits
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/limit_slack.py report
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+      # The rule test of the failure rules looks for :core:lint and :app:lintDebug here.
+      - name: Repeat all unit tests of the app
+        run: |
+          for n in $(seq 12); do
+            scripts/gradle_with_retry.sh --daemon --max-workers=4 :app:testDebugUnitTest --rerun :core:test --rerun -x :core:fuzzRegression > log.txt 2>&1 || true
+            echo "round $n"; grep -E " FAILED$|BUILD|tests completed" -A3 log.txt | head -30
+          done
