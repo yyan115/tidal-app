@@ -71,6 +71,14 @@ class Times(unittest.TestCase):
         self.assertIn("a.Long#slow took 121.0 s, over its budget of 120 s", done.stdout)
         self.assertIn("a.Matrix#rows[Search] took 61.0 s, over its budget of 60 s", done.stdout)
 
+    def test_a_budget_for_one_parameter_does_not_give_it_more_than_the_budget_of_its_test(self):
+        self.budgets.write_text(json.dumps({**BUDGETS, "tests": {**BUDGETS["tests"], "a.Matrix#rows[Search]": {"seconds": 100, "reason": "test"},
+                                                                "a.Matrix#rows[Home]": {"seconds": 20, "reason": "test"}}}))
+        done = self.check_tests({"a.Matrix#rows[Search]": 61.0, "a.Matrix#rows[Home]": 21.0})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("a.Matrix#rows[Search] took 61.0 s, over its budget of 60 s", done.stdout)
+        self.assertIn("a.Matrix#rows[Home] took 21.0 s, over its budget of 20 s", done.stdout)
+
     def test_a_run_without_results_fails(self):
         (self.folder / "results").mkdir()
         done = subprocess.run([sys.executable, str(TESTS), str(self.folder / "results"), str(self.budgets)], capture_output=True, text=True)
@@ -89,6 +97,60 @@ class Times(unittest.TestCase):
         done = self.check_jobs([job("Android 29 device tests, part 4 of 4", "00:00", "09:30")])
         self.assertEqual(done.returncode, 1)
         self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
+
+    def test_a_budget_that_fits_the_names_of_several_jobs_gives_none_of_them_more_time(self):
+        for order in ({"Build*": 10, **BUDGETS["job_minutes"]}, {**BUDGETS["job_minutes"], "Build*": 10}):
+            self.budgets.write_text(json.dumps({**BUDGETS, "job_minutes": order}))
+            done = self.check_jobs([job("Build and lint", "00:00", "09:30"), job("Build of another kind", "00:00", "09:30")])
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
+            self.assertNotIn("::error::Build of another kind", done.stdout)
+
+    def run_attempt(self, attempts: list[list[dict]], notices: dict[int, str] | None = None):
+        """Runs the check as the last attempt of a run on GitHub. The gh tool is a script that answers from files."""
+        answers = self.folder / "answers"
+        answers.mkdir()
+        for number, jobs in enumerate(attempts, 1):
+            (answers / f"attempts-{number}").write_text("\n".join(json.dumps(item) for item in jobs))
+        for number, message in (notices or {}).items():
+            (answers / f"notices-{number}").write_text(json.dumps([{"message": message}]))
+        tool = self.folder / "gh"
+        tool.write_text(f'''#!/bin/sh
+case "$2" in
+  */attempts/*) cat "{answers}/attempts-$(echo "$2" | sed 's#.*attempts/\\([0-9]*\\)/.*#\\1#')" ;;
+  */annotations*) file="{answers}/notices-$(echo "$2" | sed 's#.*check-runs/\\([0-9]*\\)/.*#\\1#')"; if [ -f "$file" ]; then cat "$file"; else echo '[]'; fi ;;
+esac
+''')
+        tool.chmod(0o755)
+        summary = self.folder / "summary.md"
+        root = self.folder / "repository"
+        shutil.copytree(FOLDER, root / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+        (root / ".github").mkdir()
+        (root / ".github" / "time-budgets.json").write_text(json.dumps(BUDGETS))
+        done = subprocess.run([sys.executable, str(root / "scripts" / "check_job_times.py")], capture_output=True, text=True,
+                              env={"PATH": f"{self.folder}:/usr/bin:/bin", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": str(len(attempts)),
+                                   "GITHUB_STEP_SUMMARY": str(summary)})
+        return done, summary.read_text()
+
+    def test_a_job_that_was_over_its_budget_in_an_earlier_attempt_is_named_after_it_passed(self):
+        first = [{**job("Build and lint", "00:00", "09:48"), "id": 1}, {**job("Android 36 device tests", "09:50", "10:00"), "id": 2}]
+        second = [{**job("Build and lint", "20:00", "26:00"), "id": 3}, {**job("Android 36 device tests", "26:05", "26:15"), "id": 4}]
+        done, summary = self.run_attempt([first, second])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        text = "Build and lint took 9.8 min in attempt 1, over its budget of 9 min"
+        self.assertIn(f"::warning title=Over the budget before::{text}", done.stdout)
+        self.assertIn(f"Over the budget in an earlier attempt of this run:\n\n- {text}\n", summary)
+
+    def test_an_earlier_attempt_within_the_budgets_is_not_named(self):
+        # The device job of the first attempt waited for a build job that had no runner, which is no time of its own.
+        first = [{**job("Build for device tests", "06:00", "09:00", created="00:00"), "id": 1},
+                 {**job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00", conclusion="failure"), "id": 2}]
+        again = [{**job("Build for device tests", "06:00", "09:00", created="20:00"), "id": 3},
+                 {**job("Android 29 device tests, part 4 of 4", "20:10", "26:00", created="20:00"), "id": 4}]
+        done, summary = self.run_attempt([first, again], {2: "Waited 420 seconds for the build, from 2026-12-14T10:00:40Z."})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("earlier attempt", summary)
+        self.assertNotIn("::warning", done.stdout)
 
     def test_a_whole_check_over_its_budget_fails_when_each_job_is_within_its_own(self):
         done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 33 device tests, part 1 of 4", "02:00", "10:30")])

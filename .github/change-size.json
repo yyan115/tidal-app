@@ -15,13 +15,5 @@
   }
  ],
  "exceptions": [
-  {
-   "branch": "format-code",
-   "reason": "The formatter changes the layout of every Kotlin file once."
-  },
-  {
-   "branch": "tidal-service-check",
-   "reason": "One new script that must stay one file, so that it can be copied to another computer, and its tests."
-  }
  ]
 }
