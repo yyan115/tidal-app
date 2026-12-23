@@ -10,12 +10,15 @@ import androidx.media3.datasource.DataSpec
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import io.github.yyan115.opentune.SeenServers.Way
 import io.github.yyan115.opentune.core.BrokenAnswersTest
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.playback.VideoPlayback
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.ProxySelector
@@ -23,10 +26,12 @@ import java.net.Socket
 import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HttpsURLConnection
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -40,10 +45,10 @@ import org.junit.runner.notification.RunListener
 import org.junit.runner.notification.RunNotifier
 
 /**
- * The checks that every device test passes see each way in which the app can reach a server. A test
- * reaches a host that is not on the list, takes it out of what the checks have seen, so that they
- * do not fail the test itself, and asserts that they saw it. The names end with invalid, a domain
- * that never exists.
+ * The checks that every device test passes see each way in which the app can reach a server, and
+ * none of the ways leaves the device. A test asks for a host that it may not reach, takes it out of
+ * what the checks have seen, so that they do not fail the test itself, and asserts that they saw
+ * it. The names end with invalid, a domain that never exists.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -58,7 +63,7 @@ class DeviceChecksTest {
         app.settings.update { it.copy(offline = false) }
     }
 
-    /** The servers off the list that the checks have seen since the last call. */
+    /** The servers since the last call that the test may not reach. */
     private fun refused(way: Way = Way.CONNECTION) =
         DeviceChecks.servers.take().filter { !it.allowed && it.way == way }.map { it.host }
 
@@ -71,6 +76,31 @@ class DeviceChecksTest {
     @Test fun aRequestOfTheClientOfTheAppIsSeen() {
         get("https://planted-client.invalid/")
         assertEquals(listOf("planted-client.invalid"), refused())
+    }
+
+    @Test fun aServerOfTheListIsForTheTestsWithRealServersOnly() {
+        val failure = runCatching {
+            app.http.newCall(Request.Builder().url("https://api.tidal.com/v1/").build()).execute()
+        }.exceptionOrNull()
+        assertTrue("$failure", failure is ConnectException)
+        assertEquals(listOf("api.tidal.com"), refused())
+        assertFalse("This test has none", DeviceChecks.servers.realOnes)
+        assertTrue(LiveServiceTest::class.java.isAnnotationPresent(RealServers::class.java))
+    }
+
+    @Test fun gitHubAndTheCoversOfTidalAreOnTheDevice() {
+        val cover = "https://${StandIns.COVERS}/images/aa/bb/cc/dd/ee/160x160.jpg"
+        val request = ImageRequest.Builder(context).data(cover)
+            .diskCachePolicy(CachePolicy.DISABLED).memoryCachePolicy(CachePolicy.DISABLED).build()
+        val drawn = runBlocking { SingletonImageLoader.get(context).execute(request) }
+        assertEquals("${(drawn as? ErrorResult)?.throwable}", 64, drawn.image?.width)
+        // The client of Android, which carries the music videos, as well.
+        val library = URI("https://${StandIns.GITHUB}/repos").toURL().openConnection()
+        assertEquals(200, (library as HttpsURLConnection).responseCode)
+        library.disconnect()
+        val requests = listOf(cover.removePrefix("https://"), "${StandIns.GITHUB}/repos")
+        assertEquals(requests, StandIns.servers.requests.toList())
+        assertEquals(emptyList<String>(), DeviceChecks.servers.take().map { it.host })
     }
 
     @Test fun aStreamOfThePlayerOfTheSongsIsSeen() {
@@ -116,11 +146,12 @@ class DeviceChecksTest {
     }
 
     @Test fun aPageInTheBrowserIsSeen() {
-        // Takes the place of the browser, so that no page opens.
-        val browser = object : Instrumentation.ActivityMonitor() {
+        // A monitor sees only what the ones before it let through, so this one sees a page that
+        // would open.
+        val opened = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent) = Instrumentation.ActivityResult(0, null)
         }
-        instrumentation.addMonitor(browser)
+        instrumentation.addMonitor(opened)
         try {
             val tab = CustomTabsIntent.Builder().build()
             tab.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -133,8 +164,9 @@ class DeviceChecksTest {
                 )
             }
         } finally {
-            instrumentation.removeMonitor(browser)
+            instrumentation.removeMonitor(opened)
         }
+        assertEquals("No page opens", 0, opened.hits)
         assertEquals(listOf("planted-tab.invalid", "planted-page.invalid"), refused(Way.PAGE))
     }
 
@@ -152,13 +184,20 @@ class DeviceChecksTest {
         }
     }
 
+    /** In a test with real servers, which this one is only for the notes that it takes itself. */
     @Test fun theScrobblingServerThatTheListenerTypedIsAllowedWhileItIsSet() {
-        app.settings.update { it.copy(scrobbleServer = "https://planted-scrobble.invalid") }
-        get("https://planted-scrobble.invalid/1/validate-token")
-        app.settings.update { it.copy(scrobbleServer = "https://api.listenbrainz.org") }
-        assertEquals(emptyList<String>(), refused())
-        get("https://planted-scrobble.invalid/1/submit-listens")
-        assertEquals(listOf("planted-scrobble.invalid"), refused())
+        val servers = DeviceChecks.servers
+        servers.realOnes = true
+        try {
+            app.settings.update { it.copy(scrobbleServer = "https://planted-scrobble.invalid") }
+            servers.note("planted-scrobble.invalid", Way.CONNECTION)
+            assertEquals(emptyList<String>(), refused())
+            app.settings.update { it.copy(scrobbleServer = "https://api.listenbrainz.org") }
+            servers.note("planted-scrobble.invalid", Way.CONNECTION)
+            assertEquals(listOf("planted-scrobble.invalid"), refused())
+        } finally {
+            servers.realOnes = false
+        }
     }
 
     /** The failures of a test with the name connects that does [work], run with the checks. */
