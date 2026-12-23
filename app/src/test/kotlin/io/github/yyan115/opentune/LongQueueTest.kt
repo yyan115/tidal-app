@@ -135,8 +135,12 @@ class LongQueueTest {
     // Fixes: Slow start of a play queue with thousands of songs
     @Test fun aSaveReadsNoSongOnTheMainThread() {
         val player = QueuePlayer(queueOf(songs(LONG), manual = setOf(3)), current = 2)
+        // The worker waits, so that it reads nothing before the first look.
+        val hold = java.util.concurrent.CountDownLatch(1)
+        worker.submit { hold.await() }
         saver(player).save()
         assertEquals("Songs read before the call returned", 0, player.queue.readers.size)
+        hold.countDown()
         workerIsDone()
         assertEquals(setOf("worker"), player.queue.readers.map(Thread::getName).toSet())
         assertEquals(songs(LONG).map(Track::title), savedTitles())
