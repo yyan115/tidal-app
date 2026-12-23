@@ -72,7 +72,7 @@ class TidalClientMoreRequestsTest {
 
     @Test fun morePageItemsAreAskedForByOffsetAndLimitThroughThePathOfTheModule() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"items":[]}"""))
-        client.moduleItems("pages/data/abc?artistId=77", offset = 50, limit = 25)
+        val _ = client.moduleItems("pages/data/abc?artistId=77", offset = 50, limit = 25)
         val url = server.takeRequest().requestUrl!!
         assertEquals("/v1/pages/data/abc", url.encodedPath)
         assertEquals(

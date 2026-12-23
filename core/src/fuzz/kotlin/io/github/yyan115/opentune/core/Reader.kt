@@ -38,7 +38,7 @@ object Reader {
     fun read(
         vararg declared: KClass<out Throwable>,
         budget: () -> Long = { MAX_ALLOCATION },
-        read: () -> Unit
+        read: () -> Any?
     ) {
         var allocated = allocation(declared, read)
         // The first read of a path loads and instruments the classes on it, which allocates
@@ -47,10 +47,10 @@ object Reader {
         check(allocated <= budget()) { "The read allocated $allocated bytes" }
     }
 
-    private fun allocation(declared: Array<out KClass<out Throwable>>, read: () -> Unit): Long {
+    private fun allocation(declared: Array<out KClass<out Throwable>>, read: () -> Any?): Long {
         val before = threads.currentThreadAllocatedBytes
         try {
-            read()
+            val _ = read()
         } catch (error: Throwable) {
             if (declared.none { it.isInstance(error) }) throw error
         }
@@ -65,7 +65,7 @@ object Reader {
         input: T?,
         vararg declared: KClass<out Throwable>,
         budget: () -> Long = { MAX_ALLOCATION },
-        read: (T) -> Unit
+        read: (T) -> Any?
     ) {
         if (input != null) Reader.read(*declared, budget = budget) { read(input) }
     }
@@ -75,7 +75,7 @@ object Reader {
         input: ByteArray?,
         vararg declared: KClass<out Throwable>,
         budget: () -> Long = { MAX_ALLOCATION },
-        read: (String) -> Unit
+        read: (String) -> Any?
     ) = reading(input, *declared, budget = budget) { read(text(it)) }
 
     /** The text of [bytes] from [from] on, read as UTF-8. */

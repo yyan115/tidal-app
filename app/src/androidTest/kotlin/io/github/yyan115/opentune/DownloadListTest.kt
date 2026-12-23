@@ -50,8 +50,8 @@ class DownloadListTest {
     private fun ids() = list.rows(0, 100_000).map { it.track.id }
 
     @Test fun theDownloadsKeepTheOrderInWhichTheyWereQueued() {
-        list.add(songs(1..700))
-        list.add(songs(701..703))
+        val _ = list.add(songs(1..700))
+        val _ = list.add(songs(701..703))
         assertEquals((1..703).map { "s$it" }, ids())
         assertEquals("s1", list.next()?.track?.id)
         assertEquals("The song comes back as it went in", song(1), list.next()?.track)
@@ -71,7 +71,7 @@ class DownloadListTest {
     }
 
     @Test fun aFailedDownloadStaysInItsPlaceIsPassedOverAndWaitsAtTheEndOnceItIsTriedAgain() {
-        list.add(songs(1..3))
+        val _ = list.add(songs(1..3))
         list.fail("s1", "interrupted")
         assertEquals(listOf("s1", "s2", "s3"), ids())
         assertEquals(
@@ -88,7 +88,7 @@ class DownloadListTest {
     }
 
     @Test fun removingTakesOutWhatWaitsAndLeavesWhatFailed() {
-        list.add(songs(1..4))
+        val _ = list.add(songs(1..4))
         list.fail("s2", "save")
         assertTrue(list.remove("s3"))
         assertFalse("It is gone already", list.remove("s3"))
@@ -101,7 +101,7 @@ class DownloadListTest {
     }
 
     @Test fun anyPartOfTheQueueIsReadByItsPlace() {
-        list.add(songs(1..1_200))
+        val _ = list.add(songs(1..1_200))
         assertEquals((501..550).map { "s$it" }, list.rows(500, 50).map { it.track.id })
         assertEquals(
             "The end of the queue",
@@ -112,7 +112,7 @@ class DownloadListTest {
     }
 
     @Test fun theQueueIsThereAfterTheAppWasClosed() {
-        list.add(songs(1..3))
+        val _ = list.add(songs(1..3))
         list.fail("s3", "folder")
         store.close()
         store = LibraryStore(context, name)

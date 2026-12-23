@@ -33,6 +33,7 @@ class UpgradeFromReleasesTest {
             }
             .sortedBy { it.version }
 
+    @IgnorableReturnValue
     private fun copy(release: Release, name: String): File {
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }

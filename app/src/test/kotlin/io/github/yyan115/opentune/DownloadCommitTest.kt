@@ -48,6 +48,7 @@ class DownloadCommitTest {
 
     private val wifiOnly get() = app.settings.state.value.downloadOnWifi
 
+    @IgnorableReturnValue
     private fun queued(track: Track) = app.downloads.list.add(listOf(Download(track)))
 
     private fun assertUntouched(track: Track, file: DownloadFiles.Stored) {

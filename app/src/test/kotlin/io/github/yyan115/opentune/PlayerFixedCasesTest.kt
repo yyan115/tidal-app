@@ -114,7 +114,7 @@ class PlayerFixedCasesTest : PlayerBase() {
         run.run(
             step("build again", Effect.REBUILD, ids()) {
                 stop()
-                restore()
+                val _ = restore()
             }
         )
         run.run(step("check") {})
@@ -232,7 +232,7 @@ class PlayerFixedCasesTest : PlayerBase() {
         run.run(
             step("stop and build again", Effect.REBUILD, before.queue) {
                 stop()
-                restore()
+                val _ = restore()
             }
         )
         run.run(step("wait") { idle(1_000) })
@@ -250,7 +250,7 @@ class PlayerFixedCasesTest : PlayerBase() {
         run.run(
             step("kill and build again", Effect.REBUILD, before.queue) {
                 kill()
-                restore()
+                val _ = restore()
             }
         )
         run.run(step("wait") { idle(1_000) })

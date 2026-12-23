@@ -66,9 +66,9 @@ class DownloadReplacedJobTest {
                 val replaced = job()
                 replace(stage.app)
                 assertNotEquals(what, replaced, job())
-                begin(stage.app, replaced)
+                val _ = begin(stage.app, replaced)
                 val taken = stage.sent > 0 || !stage.waits
-                begin(stage.app, job())
+                val _ = begin(stage.app, job())
                 assertTrue("The last job saves the song when $what", stage.saved)
                 what.takeIf { taken }
             }

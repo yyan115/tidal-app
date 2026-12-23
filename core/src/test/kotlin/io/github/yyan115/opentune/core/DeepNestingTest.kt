@@ -37,14 +37,14 @@ class DeepNestingTest {
         val parsed = StreamManifest.parse(response("{$flac}"))
         assertEquals("https://audio.example/1.flac", parsed.uri)
         assertThrows(JSONException::class.java) {
-            StreamManifest.parse(response("{$flac,$deepField}"))
+            val _ = StreamManifest.parse(response("{$flac,$deepField}"))
         }
         assertEquals(
             "https://audio.example/1.flac",
             StreamManifest.parseVideo(response("{$flac}"))
         )
         assertThrows(ServiceException::class.java) {
-            StreamManifest.parseVideo(response("{$flac,$deepField}"))
+            val _ = StreamManifest.parseVideo(response("{$flac,$deepField}"))
         }
     }
 
@@ -60,7 +60,7 @@ class DeepNestingTest {
         assertEquals("flac", StreamManifest.parse(response(real + end)).codec)
         val deep = "<a>".repeat(100) + "</a>".repeat(100)
         val error = assertThrows(ServiceException::class.java) {
-            StreamManifest.parse(response(real + deep + end))
+            val _ = StreamManifest.parse(response(real + deep + end))
         }
         assertEquals(Problem.STREAM_INVALID, error.problem)
     }
@@ -69,7 +69,9 @@ class DeepNestingTest {
     @Test fun aListOfReleasesThatNestsTooDeeplyIsRefused() {
         val release = """{"tag_name":"v9.0.0","html_url":"https://example.com/9""""
         assertEquals("9.0.0", UpdateCheck.newest("[$release}]")?.version)
-        assertThrows(JSONException::class.java) { UpdateCheck.newest("[$release,$deepField}]") }
+        assertThrows(JSONException::class.java) {
+            val _ = UpdateCheck.newest("[$release,$deepField}]")
+        }
     }
 
     private fun answering(body: String) = OkHttpClient.Builder().addInterceptor(
@@ -99,13 +101,13 @@ class DeepNestingTest {
         runBlocking { client("""{"totalNumberOfItems":0,"items":[]}""").probeLibrary() }
         val error = assertThrows(ServiceException::class.java) {
             runBlocking {
-                client("""{"totalNumberOfItems":0,"items":[],$deepField}""").probeLibrary()
+                val _ = client("""{"totalNumberOfItems":0,"items":[],$deepField}""").probeLibrary()
             }
         }
         assertEquals(Problem.UNREADABLE_RESPONSE, error.problem)
         assertTrue(error.cause is JSONException)
         assertThrows(ServiceException::class.java) {
-            runBlocking { client(arrays(200_000)).probeLibrary() }
+            runBlocking { val _ = client(arrays(200_000)).probeLibrary() }
         }
     }
 
@@ -116,7 +118,7 @@ class DeepNestingTest {
                 .validate()
         assertEquals("ana", check("""{"valid":true,"user_name":"ana"}"""))
         val error = assertThrows(ServiceException::class.java) {
-            check("""{"valid":true,"user_name":"ana",$deepField}""")
+            val _ = check("""{"valid":true,"user_name":"ana",$deepField}""")
         }
         assertEquals(Problem.SCROBBLE_CHECK_FAILED, error.problem)
         assertTrue(error.cause is JSONException)

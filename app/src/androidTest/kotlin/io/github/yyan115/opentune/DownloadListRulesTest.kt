@@ -109,7 +109,7 @@ class DownloadListRulesTest {
                     }
 
                     Finish -> expected.firstOrNull { !it.failed }?.let { first ->
-                        list.remove(checkNotNull(list.next()).track.id)
+                        val _ = list.remove(checkNotNull(list.next()).track.id)
                         expected = expected - first
                     }
 

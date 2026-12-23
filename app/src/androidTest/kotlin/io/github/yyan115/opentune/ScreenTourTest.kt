@@ -254,7 +254,7 @@ class ScreenTourTest {
         }
         // Nothing runs in offline mode, so the queue has an entry to show.
         compose.runOnIdle { model.settings { it.copy(offline = true) } }
-        app.downloads.list.add(listOf(Download(track)))
+        val _ = app.downloads.list.add(listOf(Download(track)))
         try {
             compose.waitUntil(10_000) {
                 compose.onAllNodesWithTag("download-card").fetchSemanticsNodes().isNotEmpty()

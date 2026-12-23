@@ -91,7 +91,7 @@ class DownloadLeftoversTest {
 
     /** One run of the job, which Android stops in the moment in which the file is whole. */
     private fun runAndStopAtTheLastByte() = runBlocking {
-        app.downloads.list.add(listOf(Download(song)))
+        val _ = app.downloads.list.add(listOf(Download(song)))
         val worker = TestListenableWorkerBuilder<DownloadWorker>(app).build()
         val job = launch(Dispatchers.IO, CoroutineStart.LAZY) { worker.doWork() }
         // An unconfined reader hears the percentage in the thread that writes the file.
@@ -168,9 +168,9 @@ class DownloadLeftoversTest {
     // Fixes: Song file left in the download folder after the app was stopped
     @Test fun aFileThatGotTheNameOfItsSongAndNoNoteIsRemovedAndNoFileOfTheListenerIs() {
         val same = byteArrayOf(1, 2, 3)
-        fun file(name: String, changed: Long) = File(picked, name).apply {
+        fun file(name: String, changed: Long) = File(picked, name).run {
             writeBytes(same)
-            setLastModified(changed)
+            assertTrue(setLastModified(changed))
         }
         val at = 1_700_000_000_000L
         // The listener has a copy of the song from an earlier installation, with the same bytes.

@@ -11,7 +11,7 @@ class SilentDecoderTest {
     /** What the check says after audio of [length], in microseconds, that began at five seconds. */
     private fun after(length: Long): Pair<Boolean, Boolean> {
         decoder.started()
-        decoder.isSilentAfter(5_000_000)
+        val _ = decoder.isSilentAfter(5_000_000)
         return decoder.isSilentAfter(5_000_000 + length) to decoder.isSilentAtTheEnd()
     }
 
@@ -33,7 +33,7 @@ class SilentDecoderTest {
     }
 
     @Test fun oneAnswerIsEnoughUntilTheDecoderStartsAgain() {
-        after(1_000_000)
+        val _ = after(1_000_000)
         decoder.returned()
         assertEquals(false, decoder.isSilentAfter(60_000_000) || decoder.isSilentAtTheEnd())
         assertEquals(true to true, after(60_000_000))

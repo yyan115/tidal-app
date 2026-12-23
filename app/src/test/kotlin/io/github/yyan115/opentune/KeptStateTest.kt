@@ -148,7 +148,7 @@ class KeptStateTest {
 
     @Test fun theWaitingDownloadsComeBackInTheirOrderWithTheOnesThatFailed() {
         val list = app.downloads.list
-        list.add((1..5).map { Download(song(it)) })
+        val _ = list.add((1..5).map { Download(song(it)) })
         list.fail(song(2).id, "save")
         val back = again()
         assertEquals(list.rows(0, 10), back.rows(0, 10))
@@ -164,7 +164,7 @@ class KeptStateTest {
                 "BEGIN SELECT RAISE(ABORT, 'the app was killed'); END"
         )
         assertThrows(SQLiteException::class.java) {
-            app.downloads.list.add((1..1_100).map { Download(song(it)) })
+            val _ = app.downloads.list.add((1..1_100).map { Download(song(it)) })
         }
         val back = again()
         assertEquals(500, back.waiting())
@@ -173,7 +173,7 @@ class KeptStateTest {
 
     @Test fun aSongThatRanWhenTheAppWasKilledWaitsWithItsPart() {
         val running = song(1)
-        app.downloads.list.add(listOf(Download(running)))
+        val _ = app.downloads.list.add(listOf(Download(running)))
         val kept = PartialDownload(app, running.id)
         kept.part.writeText("half of a song")
         kept.describePart(PartInfo("LOSSLESS", 1_000))

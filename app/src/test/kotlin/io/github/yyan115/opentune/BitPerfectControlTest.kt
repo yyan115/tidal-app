@@ -151,7 +151,7 @@ class BitPerfectControlTest {
 
     @Test fun anotherDeviceKeepsNoSetting() {
         val port = port().apply { asked[other.id] = formats[0] }
-        control(port).request(96_000, stereo, 24)
+        val _ = control(port).request(96_000, stereo, 24)
         assertEquals(setOf(dac.id), port.asked.keys)
     }
 
@@ -179,10 +179,10 @@ class BitPerfectControlTest {
     @Test fun anOutputStandsWhileAndroidHoldsItsFormat() {
         val port = port()
         val held = DacFormat(96_000, 24, stereo)
-        control(port).request(96_000, stereo, 24)
+        val _ = control(port).request(96_000, stereo, 24)
         assertTrue("The format is held", control(port).stands(held))
         // Another player of the app asks for its own format.
-        control(port).request(44_100, stereo, 16)
+        val _ = control(port).request(44_100, stereo, 16)
         assertFalse("Another format is held", control(port).stands(held))
         control(port).release()
         assertFalse("No format is held", control(port).stands(held))

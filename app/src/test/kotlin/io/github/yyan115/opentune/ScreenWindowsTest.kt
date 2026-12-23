@@ -109,7 +109,7 @@ class ScreenWindowsTest {
     }
 
     @Test fun aListWithoutAWindowIsNoFreeScreen() {
-        assertThrows(AssertionError::class.java) { over("Can't find service: window") }
+        assertThrows(AssertionError::class.java) { val _ = over("Can't find service: window") }
     }
 
     @Test fun aTestThatJudgesColoursTakesThePictureThatKnowsWhatLiesOverTheApp() {
