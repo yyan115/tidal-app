@@ -18,10 +18,11 @@ import org.junit.Test
  * - The format that Android holds is the one that opened.
  *
  * CONNECTION_WALK_LENGTH sets the length, and CONNECTION_WALK_RUNS and CONNECTION_WALK_SEED set the
- * random runs of 60 events after it.
+ * random runs of 60 events after it. Two classes share the orders and the random runs, see
+ * [SHARES].
  */
 @UnstableApi
-class ConnectionWalkTest {
+abstract class ConnectionWalk(val share: Int) {
     private val shortest = TreeMap<String, List<String>>()
     private var orders = 0L
 
@@ -29,6 +30,10 @@ class ConnectionWalkTest {
         System.getenv(name)?.toLongOrNull() ?: default
 
     private fun visit(prefix: List<ConnectionEvent>, left: Int) {
+        if (prefix.size == 2) {
+            val place = prefix[0].ordinal * ConnectionEvent.entries.size + prefix[1].ordinal
+            if (!takesPlace(place, share)) return
+        }
         orders++
         val world = ConnectionWorld()
         for (event in prefix) {
@@ -63,7 +68,7 @@ class ConnectionWalkTest {
         val length = setting("CONNECTION_WALK_LENGTH", LENGTH).toInt()
         visit(emptyList(), length)
         val seed = setting("CONNECTION_WALK_SEED", 0)
-        for (run in seed until seed + setting("CONNECTION_WALK_RUNS", RUNS)) random(run)
+        (seed until seed + setting("CONNECTION_WALK_RUNS", RUNS)).ofShare(share).forEach(::random)
         println("Connection walk: $orders orders up to length $length")
         assertTrue(
             shortest.entries.joinToString("\n") { (rule, trace) ->
@@ -73,6 +78,16 @@ class ConnectionWalkTest {
         )
     }
 
+    private companion object {
+        const val LENGTH = 6L
+        const val RUNS = 500L
+        const val DEPTH = 60
+    }
+}
+
+/** The first share of the orders. */
+@UnstableApi
+class ConnectionWalkTest : ConnectionWalk(0) {
     @Test fun theWalkReachesEverySongOutcome() {
         // The rules mean something only when songs end in every way: on a connection of each depth,
         // through the mixer, and stopped for each reason.
@@ -96,10 +111,8 @@ class ConnectionWalkTest {
             outcomes
         )
     }
-
-    private companion object {
-        const val LENGTH = 6L
-        const val RUNS = 500L
-        const val DEPTH = 60
-    }
 }
+
+/** The second share of the orders. */
+@UnstableApi
+class ConnectionWalkSecondTest : ConnectionWalk(1)

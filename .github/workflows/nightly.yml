@@ -364,11 +364,11 @@ jobs:
           export PLAYER_SEED="$(seq -s, "$SEED" "$((SEED + 1999))")"
           export OUTPUT_WALK_SEED="$SEED" CONNECTION_WALK_SEED="$SEED" LINCHECK_SEED="$SEED"
           status=0
-          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest' --tests '*.OutputWalkTest' --tests '*.ConnectionWalkTest' :app:threadChecks || status=1
+          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRuns*' --tests '*.OutputWalk*' --tests '*.ConnectionWalk*' :app:threadChecks || status=1
           mkdir -p long-results && cp -r app/build/test-results long-results/first
           exit "$status"
       # The walk makes a player for each of its 130,000 orders, and the test tools of Android get slower with every player of a process and give up before the last one.
-      # So a process of its own walks each quarter of the orders.
+      # So each quarter of the orders gets processes of its own, one for each of the two classes that share the walk.
       - name: Walk through every order of five events of the player
         if: always()
         env:
@@ -377,7 +377,7 @@ jobs:
           status=0
           mkdir -p long-results
           for part in 1 2 3 4; do
-            PLAYER_WALK_PART="$part/4" scripts/gradle_with_retry.sh --no-daemon :app:testDebugUnitTest --tests '*.PlayerWalkTest' || status=1
+            PLAYER_WALK_PART="$part/4" scripts/gradle_with_retry.sh --no-daemon :app:testDebugUnitTest --tests '*.PlayerWalk*' || status=1
             cp -r app/build/test-results/testDebugUnitTest "long-results/walk-$part"
           done
           exit "$status"

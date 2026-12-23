@@ -12,10 +12,10 @@ import org.junit.Test
  * the first two events of an order choose, so that several runs share a long walk. After every
  * event the rules of [PlayerRules] hold, among them that no output is told to play twice, that no
  * output gets a buffer before it was configured and that only one output plays. A fault is reported
- * once for each rule, with the shortest order.
+ * once for each rule, with the shortest order. Two classes share the orders, see [SHARES].
  */
 @UnstableApi
-class PlayerWalkTest : PlayerBase() {
+abstract class PlayerWalk(val share: Int) : PlayerBase() {
     private val shortest = TreeMap<String, List<String>>()
     private var orders = 0
 
@@ -34,17 +34,25 @@ class PlayerWalkTest : PlayerBase() {
         return world
     }
 
-    private val part = System.getenv("PLAYER_WALK_PART")?.split('/')?.map(String::toInt)
+    private val part = (System.getenv("PLAYER_WALK_PART") ?: "1/1").split('/').map(String::toInt)
 
-    private fun visit(prefix: List<PlayerEvent>, events: List<PlayerEvent>, left: Int) {
-        if (part != null && prefix.size == 2) {
+    /** Runs the orders that begin with [prefix], but those of up to [known] events. */
+    private fun visit(
+        prefix: List<PlayerEvent>,
+        events: List<PlayerEvent>,
+        left: Int,
+        known: Int = -1
+    ) {
+        if (prefix.size == 2) {
             val place = prefix[0].ordinal * PlayerEvent.entries.size + prefix[1].ordinal
-            if (place % part[1] != part[0] % part[1]) return
+            if (!takesPlace(place, share, part[0], part[1])) return
         }
-        orders++
-        val world = replay(prefix)
-        if (left == 0 || world.faults.isNotEmpty()) return
-        for (event in events) visit(prefix + event, events, left - 1)
+        if (prefix.size > known) {
+            orders++
+            val world = replay(prefix)
+            if (left == 0 || world.faults.isNotEmpty()) return
+        }
+        for (event in events) visit(prefix + event, events, left - 1, known)
     }
 
     @Test fun everyOrderOfEventsKeepsTheRules() {
@@ -52,9 +60,10 @@ class PlayerWalkTest : PlayerBase() {
         val all = PlayerEvent.entries - PlayerEvent.DAMAGED
         visit(emptyList(), all, length)
         val ofAll = orders
-        visit(emptyList(), CORE, length + 1)
+        // The shorter orders of these events are among those of all events.
+        visit(emptyList(), CORE, length + 1, known = length)
         println(
-            "Player walk: $ofAll orders of ${all.size} events up to length $length, ${orders - ofAll} orders of ${CORE.size} events up to ${length + 1}"
+            "Player walk: $ofAll orders of ${all.size} events up to length $length, ${orders - ofAll} orders of ${CORE.size} events of length ${length + 1}"
         )
         assertTrue(
             shortest.entries.joinToString("\n") { (rule, trace) ->
@@ -75,3 +84,11 @@ class PlayerWalkTest : PlayerBase() {
         )
     }
 }
+
+/** The first share of the orders. */
+@UnstableApi
+class PlayerWalkTest : PlayerWalk(0)
+
+/** The second share of the orders. */
+@UnstableApi
+class PlayerWalkSecondTest : PlayerWalk(1)

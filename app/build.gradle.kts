@@ -288,8 +288,9 @@ android {
                 test.doFirst {
                     test.systemProperty("releaseManifest", releaseManifest.get().asFile.path)
                 }
-                // The long walks of the player and of the outputs take most of the time, so the
-                // classes are shared by two processes.
+                // The long walks of the player and of the outputs take most of the time. Two
+                // classes share each of them (see Shares.kt), one for each process. A runner has
+                // two real cores, and a third process took longer to start than it saved.
                 test.maxParallelForks = 2
             }
         }
