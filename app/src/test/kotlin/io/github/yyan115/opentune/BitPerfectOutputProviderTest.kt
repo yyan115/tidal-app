@@ -225,9 +225,10 @@ class BitPerfectOutputProviderTest {
             C.ENCODING_PCM_FLOAT to 24,
             C.ENCODING_PCM_32BIT to 32
         )
-        val others = mapOf(
-            C.ENCODING_PCM_8BIT to 8,
-            C.ENCODING_PCM_24BIT to 24,
+        val samples = SampleFormats.all().associate {
+            it.encoding to if (it.floating) 24 else it.bits
+        }
+        val others = samples - taken.keys + mapOf(
             C.ENCODING_MP3 to 16,
             C.ENCODING_AAC_LC to 16,
             C.ENCODING_AC3 to 16
@@ -241,7 +242,7 @@ class BitPerfectOutputProviderTest {
                 }
             }
         }.filter { it.encoding !in taken || it.isOffload || it.isTunneling }
-        assertEquals(29, streams.size)
+        assertEquals(53, streams.size)
         for (stream in streams) {
             val name = "encoding ${stream.encoding}, offload ${stream.isOffload}, " +
                 "tunneling ${stream.isTunneling}"

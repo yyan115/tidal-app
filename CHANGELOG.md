@@ -79,6 +79,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Queue of the previous TIDAL account still there after a sign-out
 - Songs saved by the previous TIDAL account shown as saved for the next
 - Plays sent to the ListenBrainz account of the previous listener
+- 64-bit floating-point files played with 16 bits
+- Visualizer standing still for 8-bit and 64-bit files
 
 ## [0.8.5] - 2026-12-20
 

@@ -185,11 +185,18 @@ class OutputSinkRefusalTest {
     }
 
     @Test fun aSongOf64BitsIsTurnedDownOnAnyPhone() {
-        val fixture = Fixture(marked = false)
-        assertThrows(AudioSink.ConfigurationException::class.java) {
-            fixture.stream(64, C.ENCODING_PCM_DOUBLE)
+        // The float output takes its samples as they are and carries 24 bits of them. The output of
+        // a marked phone carries 16.
+        val double = C.ENCODING_PCM_DOUBLE
+        for ((marked, sent) in listOf(false to double, true to C.ENCODING_PCM_16BIT)) {
+            val fixture = Fixture(marked)
+            assertThrows(AudioSink.ConfigurationException::class.java) {
+                fixture.stream(64, double)
+            }
+            assertEquals(listOf(64 to RATE), fixture.asked)
+            assertEquals("Marked $marked", listOf(sent), fixture.sent)
+            assertEquals("No output got the song", 0, fixture.configured)
         }
-        assertEquals(listOf(C.ENCODING_PCM_16BIT), fixture.sent)
     }
 
     @Test fun aSongOf32BitWholeNumbersKeepsThemUnlessThePhoneIsMarked() {

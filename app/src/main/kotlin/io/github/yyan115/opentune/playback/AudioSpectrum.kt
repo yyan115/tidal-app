@@ -4,6 +4,8 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.audio.PcmAudioUtil
 import io.github.yyan115.opentune.core.Spectrum
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -85,8 +87,8 @@ class SpectrumTap {
      */
     fun configure(format: Format) {
         val readable =
-            format.sampleMimeType == MimeTypes.AUDIO_RAW && format.pcmEncoding in SUPPORTED &&
-                format.sampleRate > 0
+            format.sampleMimeType == MimeTypes.AUDIO_RAW &&
+                Util.isEncodingLinearPcm(format.pcmEncoding) && format.sampleRate > 0
         encoding = if (readable) format.pcmEncoding else C.ENCODING_INVALID
         if (!readable) return
         AudioSpectrum.configuration =
@@ -107,33 +109,11 @@ class SpectrumTap {
     }
 
     private fun tap(buffer: ByteBuffer) {
-        val bytes = when (encoding) {
-            C.ENCODING_PCM_16BIT -> 2
-            C.ENCODING_PCM_24BIT -> 3
-            else -> 4
-        }
-        val frame = bytes * channels
-        var frames = buffer.remaining() / frame
-        var position = buffer.position()
+        var frames = buffer.remaining() / Util.getPcmFrameSize(encoding, channels)
         while (frames-- > 0) {
             var mixed = 0f
-            for (channel in 0 until channels) {
-                mixed += when (encoding) {
-                    C.ENCODING_PCM_16BIT -> buffer.getShort(position).toFloat() / 32768f
-
-                    C.ENCODING_PCM_24BIT -> (
-                        (
-                            (buffer.get(position + 2).toInt() shl 16) or
-                                ((buffer.get(position + 1).toInt() and 0xFF) shl 8) or
-                                (buffer.get(position).toInt() and 0xFF)
-                            ).toFloat()
-                        ) / 8388608f
-
-                    C.ENCODING_PCM_32BIT -> buffer.getInt(position).toFloat() / 2147483648f
-
-                    else -> buffer.getFloat(position)
-                }
-                position += bytes
+            repeat(channels) {
+                mixed += PcmAudioUtil.readAs32BitIntPcm(buffer, encoding) / 2147483648f
             }
             sum += mixed / channels
             if (++count == step) {
@@ -142,14 +122,5 @@ class SpectrumTap {
                 count = 0
             }
         }
-    }
-
-    private companion object {
-        val SUPPORTED = setOf(
-            C.ENCODING_PCM_16BIT,
-            C.ENCODING_PCM_24BIT,
-            C.ENCODING_PCM_32BIT,
-            C.ENCODING_PCM_FLOAT
-        )
     }
 }
