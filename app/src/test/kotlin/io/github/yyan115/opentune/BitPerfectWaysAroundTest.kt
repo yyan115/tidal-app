@@ -24,6 +24,7 @@ import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DacFormat
+import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
 import io.github.yyan115.opentune.playback.BitPerfectReducedException
@@ -239,8 +240,8 @@ class BitPerfectWaysAroundTest {
     /** No connection takes floating point samples, and whole numbers do not hold them all. */
     @Test fun aFileOfFloatingPointSamplesDoesNotPlay() {
         for (bits in listOf(32, 64)) {
-            val error = played(floatWav(bits)) { it.playerError }
-            val reason = generateSequence<Throwable>(error) { it.cause }.last()
+            val error = checkNotNull(played(floatWav(bits)) { it.playerError }) { "$bits bits" }
+            val reason = error.causes.last()
             assertTrue("$bits bits ended with $error", reason is BitPerfectReducedException)
             assertEquals("$bits-bit 48 kHz", (reason as BitPerfectReducedException).label)
         }

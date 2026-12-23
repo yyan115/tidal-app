@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.playback.manualMarks
 
 /** What the tests saw of the player after one action. */
@@ -295,7 +296,7 @@ class PlayerRun(
         "    integer output: ${h.integer.events.joinToString("; ")}"
 
     /** [e] and every cause of it, each with its message. */
-    private fun causes(e: Throwable) = generateSequence(e) { it.cause }.joinToString(", caused by ")
+    private fun causes(e: Throwable) = e.causes.joinToString(", caused by ")
 
     fun assertNoFaults() {
         if (faults.isNotEmpty()) throw AssertionError(faults.first())

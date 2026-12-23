@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.core.causes
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -40,11 +41,10 @@ object DownloadRetry {
      * Whether the device could not keep the file: no room, a read-only volume or a file that cannot
      * be opened.
      */
-    fun storageFailed(error: Throwable): Boolean = generateSequence(error) { it.cause }
-        .any {
-            it is Cache.CacheException || it is FileNotFoundException ||
-                STORAGE_ERRORS.any { code -> it.message?.contains(code) == true }
-        }
+    fun storageFailed(error: Throwable): Boolean = error.causes.any {
+        it is Cache.CacheException || it is FileNotFoundException ||
+            STORAGE_ERRORS.any { code -> it.message?.contains(code) == true }
+    }
 
     private val FULL_ERRORS = listOf("ENOSPC", "EDQUOT")
 
@@ -54,7 +54,7 @@ object DownloadRetry {
      * Whether the device has no room left, for a file or for the library. Every song behind the one
      * that met it would meet it too.
      */
-    fun storageFull(error: Throwable): Boolean = generateSequence(error) { it.cause }.any {
+    fun storageFull(error: Throwable): Boolean = error.causes.any {
         it is SQLiteFullException || FULL_ERRORS.any { code -> it.message?.contains(code) == true }
     }
 
