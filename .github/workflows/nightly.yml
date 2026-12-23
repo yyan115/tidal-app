@@ -265,7 +265,7 @@ jobs:
   # tests the app is a warning. The release workflow asks again before it builds.
   weak-libraries:
     name: Libraries with a known weakness
-    if: ${{ !inputs.queues_only }}
+    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
