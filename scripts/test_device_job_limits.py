@@ -1,3 +1,4 @@
+import math
 import os
 import pathlib
 import re
@@ -204,7 +205,7 @@ class DeviceJobRules(unittest.TestCase):
         self.assertIn("exit 1", final["run"])
         self.assertIn("failed twice", final["run"])
 
-    def test_a_job_that_lost_its_emulator_keeps_the_record_as_an_artifact_of_its_own(self):
+    def test_a_job_that_lost_its_emulator_keeps_the_record_under_a_name_that_the_count_asks_for(self):
         steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
         keep = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
         self.assertEqual(f"always() && hashFiles('{lost_emulators.LOG}') != ''", keep["if"])
@@ -212,6 +213,9 @@ class DeviceJobRules(unittest.TestCase):
                          (keep["with"]["name"], keep["with"]["path"], keep["with"]["retention-days"]))
         # The last step can fail the action, and the steps after it would not run.
         self.assertLess(steps.index(keep), len(steps) - 1)
+        for name, key, job, _ in device_steps():
+            sizes = [len(values) for values in job["strategy"]["matrix"].values()]
+            self.assertLessEqual(math.prod(sizes), lost_emulators.JOBS.get(key, 0), f"{name}:{key}")
 
     def test_the_install_of_the_emulator_is_told_to_the_time_check(self):
         """The time check takes the time of a slow download of the system image off the time of the job. The script says when the install began and when it was done."""
