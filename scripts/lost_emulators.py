@@ -23,7 +23,7 @@ import zipfile
 LOG = pathlib.Path("build-log/lost-emulators.json")
 # The jobs with an emulator, by their keys in the workflows, and the largest number of jobs that each one starts. GitHub finds an artifact in all runs by its whole name,
 # which ends with the key and the number of the job. That takes one question for each name, and not one for each of a thousand runs.
-JOBS = {"device": 45, "large-queues": 4, "long-play": 2, "monkey": 2}
+JOBS = {"device": 45, "large-queues": 4, "long-play": 2, "monkey": 2, "monkey-fake-tidal": 2}
 PACKAGE = "io.github.yyan115.opentune."
 
 
