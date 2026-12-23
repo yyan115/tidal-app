@@ -100,19 +100,6 @@ class ConnectionWorld {
     }
     private val control = BitPerfectControl(port, {}) { setting }
 
-    private val output = Proxy.newProxyInstance(
-        AudioOutput::class.java.classLoader,
-        arrayOf(AudioOutput::class.java)
-    ) { _, method, _ ->
-        when (method.returnType) {
-            java.lang.Boolean.TYPE -> false
-            Integer.TYPE -> 0
-            java.lang.Long.TYPE -> 0L
-            java.lang.Float.TYPE -> 0f
-            else -> null
-        }
-    } as AudioOutput
-
     private val base = Proxy.newProxyInstance(
         AudioOutputProvider::class.java.classLoader,
         arrayOf(AudioOutputProvider::class.java)
@@ -279,5 +266,19 @@ class ConnectionWorld {
 
     private companion object {
         const val STEREO = 12
+
+        /** Does nothing, so every world can have the same one. */
+        val output = Proxy.newProxyInstance(
+            AudioOutput::class.java.classLoader,
+            arrayOf(AudioOutput::class.java)
+        ) { _, method, _ ->
+            when (method.returnType) {
+                java.lang.Boolean.TYPE -> false
+                Integer.TYPE -> 0
+                java.lang.Long.TYPE -> 0L
+                java.lang.Float.TYPE -> 0f
+                else -> null
+            }
+        } as AudioOutput
     }
 }
