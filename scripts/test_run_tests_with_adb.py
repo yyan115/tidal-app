@@ -16,6 +16,7 @@ SCRIPT = ROOT / "scripts" / "run_tests_with_adb.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import check_test_times  # noqa: E402
 import failed_tests  # noqa: E402
+import lost_emulators  # noqa: E402
 import run_tests_with_adb  # noqa: E402
 
 APP = "io.github.yyan115.opentune"
@@ -43,11 +44,19 @@ def tests(*results: tuple[str, int, str], of: int | None = None) -> str:
 
 THREE = tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", PASSED, ""), ("QueueTest#three[8 songs]", PASSED, ""))
 
-# A stand-in for adb. It writes down each call, answers what the script asks, and prints the prepared output for "am instrument".
+# A stand-in for adb. It writes down each call, answers what the script asks, and prints the prepared output for "am instrument". The file "loss" makes the connection
+# break at the end of that output: with "gone" the device never answers again, and with "back" it answers at once. With the file "still" the tests say nothing more and
+# the device does not answer.
 ADB = """#!/usr/bin/env bash
 folder="$(cd "$(dirname "$0")/.." && pwd)"
 echo "$*" >> "$folder/calls"
+gone() { [ -f "$folder/ended" ] && [ "$(cat "$folder/loss" 2> /dev/null)" = gone ]; }
 case "$*" in
+  "shell cat") if [ -f "$folder/loss" ]; then until [ -f "$folder/ended" ]; do sleep 0.02; done; else cat > /dev/null; fi ;;
+  "shell echo alive") if [ -f "$folder/still" ]; then sleep 30; fi; if gone; then echo "error: device offline"; exit 1; fi; echo alive ;;
+  "shell cat /proc/uptime") if gone || [ -f "$folder/still" ]; then echo "error: device offline"; exit 1; fi; echo "215.31 400.02" ;;
+  get-state) if gone; then echo "error: device offline"; exit 1; fi; echo device ;;
+  push*) cp "$2" "$folder/pushed" ;;
   get-serialno) if [ -f "$folder/gone" ]; then echo "error: no devices/emulators found" >&2; exit 1; fi; echo emulator-5554 ;;
   "shell getprop ro.build.version.sdk") cat "$folder/version" ;;
   "shell pm list packages") cat "$folder/packages" 2> /dev/null ;;
@@ -55,20 +64,23 @@ case "$*" in
     echo "instrumentation:com.android.other.tests/androidx.test.runner.AndroidJUnitRunner (target=com.android.other)"
     echo "instrumentation:io.github.yyan115.opentune.debug.test/androidx.test.runner.AndroidJUnitRunner (target=io.github.yyan115.opentune.debug)" ;;
   install*) if [ -f "$folder/refused" ]; then cat "$folder/refused" >&2; exit 1; fi; echo Success ;;
-  "shell am instrument"*) cat "$folder/output"; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
+  "shell am instrument"*) cat "$folder/output"; touch "$folder/ended"; [ ! -f "$folder/still" ] || exec sleep 30; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
   "shell ls "*) cat "$folder/pictures" 2> /dev/null ;;
   pull*) echo picture > "${@: -1}/home.png"; echo "1 file pulled" ;;
 esac
 """
 
 
-class RunTestsWithAdb(unittest.TestCase):
+class WithAdb(unittest.TestCase):
+    """A folder with the scripts, the two apps and the stand-in for adb."""
+
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
         for folder in ("scripts", "bin", "app/build/outputs/apk/debug", "app/build/outputs/apk/androidTest/debug", "logcat"):
             (self.root / folder).mkdir(parents=True)
-        shutil.copy(SCRIPT, self.root / "scripts")
+        for name in (SCRIPT.name, "lost_emulators.py", "run_device_tests.sh", "emulator_alive.sh"):
+            shutil.copy(SCRIPT.with_name(name), self.root / "scripts")
         shutil.copy(ROOT / "app" / "device-tests.properties", self.root / "app")
         (self.root / "app/build/outputs/apk/debug/app-debug.apk").touch()
         (self.root / "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk").touch()
@@ -76,7 +88,9 @@ class RunTestsWithAdb(unittest.TestCase):
         adb.write_text(ADB, encoding="utf-8")
         adb.chmod(adb.stat().st_mode | stat.S_IEXEC)
         (self.root / "version").write_text("36\n")
-        self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+        self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}", "LOSS_SECONDS": "0.5"}
+        for name in ("EMULATOR_ATTEMPT", "GITHUB_STEP_SUMMARY", "EARLIER_FAILURE"):
+            self.env.pop(name, None)
         self.results = self.root / "app/build/outputs/androidTest-results"
 
     def run_script(self, output: str = THREE + THE_END, *arguments: str) -> subprocess.CompletedProcess:
@@ -86,10 +100,15 @@ class RunTestsWithAdb(unittest.TestCase):
     def calls(self) -> list[str]:
         return (self.root / "calls").read_text(encoding="utf-8").splitlines() if (self.root / "calls").exists() else []
 
+    def losses(self) -> list[dict]:
+        return lost_emulators.read(self.root / lost_emulators.LOG)
+
     def cases(self) -> dict[str, ET.Element]:
         return {f"{case.get('classname')}#{case.get('name')}".removeprefix(f"{APP}."): case
                 for path in self.results.rglob("*.xml") for case in ET.parse(path).getroot().iter("testcase")}
 
+
+class RunTestsWithAdb(WithAdb):
     def test_a_run_that_passes_writes_each_test_with_its_time(self):
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
@@ -138,10 +157,13 @@ class RunTestsWithAdb(unittest.TestCase):
             self.assertEqual(1, done.returncode, output)
             self.assertIn(words, done.stdout)
 
-    def test_a_connection_that_breaks_fails_the_run_with_the_words_of_adb(self):
-        done = self.run_script(tests(("HomeTest#one", PASSED, ""), of=3) + state("HomeTest#two", STARTED, 2, 3) + "error: device offline\n")
+    def test_a_run_that_ends_without_a_word_of_android_on_a_device_that_is_there_fails_with_the_test_that_ran(self):
+        self.env["EMULATOR_ATTEMPT"] = "1"
+        done = self.run_script(tests(("HomeTest#one", PASSED, ""), of=3) + state("HomeTest#two", STARTED, 2, 3) + "Killed\n")
         self.assertEqual(1, done.returncode)
-        self.assertIn("did not come to its end, and 2 of 3 tests have a result. Android says: error: device offline", done.stdout)
+        self.assertIn("did not come to its end, and 2 of 3 tests have a result. Android says: Killed", done.stdout)
+        self.assertIsNotNone(self.cases()["HomeTest#two"].find("failure"))
+        self.assertEqual([], self.losses())
 
     def test_a_test_app_that_does_not_start_fails_the_run(self):
         done = self.run_script("INSTRUMENTATION_FAILED: io.github.yyan115.opentune.debug.test/androidx.test.runner.AndroidJUnitRunner\n")
@@ -239,6 +261,191 @@ class RunTestsWithAdb(unittest.TestCase):
         # A zero byte cannot be in the output of a program that a shell prints, so the text starts with another control character.
         self.run_script(tests(("HomeTest#two", FAILED, f"java.lang.AssertionError: {chr(1)} {chr(27)} <b> & {note}")) + THE_END)
         self.assertEqual(f"java.lang.AssertionError: ? ? <b> & {note}", self.cases()["HomeTest#two"].find("failure").text)
+
+
+class LostEmulator(WithAdb):
+    """A job whose emulator is lost in the middle of the tests starts it again once and runs the tests that have no result yet."""
+
+    # The output of a run whose connection breaks while HomeTest#two runs.
+    CUT = tests(("HomeTest#one", PASSED, ""), of=3) + state("HomeTest#two", STARTED, 2, 3)
+    LEFT = tests(("HomeTest#two", PASSED, ""), ("QueueTest#three[8 songs]", PASSED, "")) + THE_END
+    ALL = {"HomeTest#one", "HomeTest#two", "QueueTest#three[8 songs]"}
+
+    def setUp(self):
+        super().setUp()
+        self.marker = self.root / "build-log" / "emulator-ready"
+        self.marker.parent.mkdir()
+        self.summary = self.root / "summary.md"
+        self.env.update(GITHUB_STEP_SUMMARY=str(self.summary), API="36", GITHUB_RUN_ID="7")
+
+    def start(self, attempt: int | str, output: str, *arguments: str, loss: str = "", script: tuple[str, ...] = (), **env: str) -> subprocess.CompletedProcess:
+        """A start of the emulator with a run of the tests on it, as the action run-on-emulator does it. The script is the one of a part when it is given."""
+        for name in ("ended", "loss"):
+            (self.root / name).unlink(missing_ok=True)
+        if loss:
+            (self.root / "loss").write_text(loss)
+        self.marker.touch()
+        self.env.update(EMULATOR_ATTEMPT=str(attempt), **env)
+        if not script:
+            return self.run_script(output, *arguments)
+        (self.root / "output").write_text(output, encoding="utf-8")
+        return subprocess.run(["bash", *script], cwd=self.root, capture_output=True, text=True, env=self.env, timeout=60)
+
+    def test_a_lost_emulator_is_no_failure_of_a_test_and_asks_for_a_new_start(self):
+        for loss, words in (("gone", "adb says: error: device offline. The device did not answer again."), ("back", "and Android had been running for 215 s.")):
+            with self.subTest(loss):
+                self.summary.unlink(missing_ok=True)
+                done = self.start(1, self.CUT, loss=loss)
+                self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+                self.assertFalse(self.marker.exists())
+                line = "The emulator was lost while HomeTest#two ran. 1 of 3 tests had a result. It is started again once and runs the other 2 tests."
+                self.assertIn(f"::warning title=Lost emulator::{line}\n", done.stdout)
+                self.assertEqual(f"### Lost emulator\n\n{line}\n\n", self.summary.read_text())
+                self.assertIn(words, done.stdout)
+                # The test that ran has no result, and it has not failed.
+                self.assertEqual({"HomeTest#one"}, set(self.cases()))
+                self.assertEqual([(f"{APP}.HomeTest#two", 3, "36", "7", loss == "back")],
+                                 [(one["test"], one["announced"], one["android"], one["run"], one["back_after"] is not None) for one in self.losses()])
+
+    def test_the_new_emulator_runs_the_tests_without_a_result_and_one_file_holds_every_test(self):
+        self.start(1, self.CUT, "filter=a.Parts", loss="gone")
+        done = self.start(2, self.LEFT, "filter=a.Parts")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        call = [call for call in self.calls() if call.startswith("shell am instrument")][-1]
+        self.assertIn(f"-e filter a.Parts,{APP}.FinishedTests ", call)
+        self.assertIn("-e finishedTests /data/local/tmp/finished-tests.txt ", call)
+        self.assertEqual(f"{APP}.HomeTest#one\n", (self.root / "pushed").read_text())
+        self.assertEqual(self.ALL, set(self.cases()))
+        self.assertEqual(1, len(list(self.results.rglob("*.xml"))))
+        self.assertTrue(all(case.find("failure") is None for case in self.cases().values()))
+        self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+        line = "The emulator was lost while HomeTest#two ran. 1 test had a result, and the others ran on a new one."
+        self.assertIn(line, done.stdout)
+        notes = [note.get("value") for note in ET.parse(next(self.results.rglob("*.xml"))).getroot().iter("property") if note.get("name") == "lost emulator"]
+        self.assertEqual({line}, set(notes))
+        self.assertTrue(self.marker.exists())
+
+    def test_a_loss_between_two_tests_names_the_last_one_that_had_ended_on_this_emulator(self):
+        done = self.start(1, tests(("HomeTest#one", PASSED, ""), of=3), loss="gone")
+        self.assertIn("The emulator was lost after HomeTest#one had ended. 1 of 3 tests had a result.", done.stdout)
+        done = self.start(2, "", loss="gone")
+        self.assertEqual(3, done.returncode)
+        self.assertIn("The emulator was lost again before the first test. 1 of 3 tests had a result.", done.stdout)
+        self.assertEqual([None, None], [loss["test"] for loss in self.losses()])
+
+    def test_a_line_that_the_loss_cuts_gives_no_test_a_result(self):
+        end = state("HomeTest#two", PASSED, 2, 3)
+        for cut in (end[:-1], end[:-2], end[:-2] + "error: device offline\n", end[:end.index("test=") + 7]):
+            done = self.start(1, self.CUT + cut, loss="gone")
+            self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+            self.assertEqual({"HomeTest#one"}, set(self.cases()), cut)
+
+    def test_a_second_loss_fails_the_job(self):
+        self.start(1, self.CUT, loss="gone")
+        done = self.start(2, tests(("HomeTest#two", PASSED, ""), of=2) + state("QueueTest#three[8 songs]", STARTED, 2, 2), loss="gone")
+        self.assertEqual(3, done.returncode)
+        self.assertFalse(self.marker.exists())
+        self.assertIn("::error title=Lost emulator::The emulator was lost again while QueueTest#three[8 songs] ran. 2 of 3 tests had a result. "
+                      "The job starts an emulator again only once, so it fails.", done.stdout)
+        self.assertEqual([f"{APP}.HomeTest#two", f"{APP}.QueueTest#three[8 songs]"], [loss["test"] for loss in self.losses()])
+        self.assertEqual({"HomeTest#one", "HomeTest#two"}, set(self.cases()))
+
+    def test_a_test_that_the_new_emulator_leaves_out_fails_the_job(self):
+        self.start(1, self.CUT, loss="gone")
+        done = self.start(2, tests(("HomeTest#two", PASSED, "")) + THE_END)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("::error::2 tests had no result when the emulator was lost, and Android then announced 1.", done.stdout)
+
+    def test_a_test_that_fails_on_the_new_emulator_fails_the_job(self):
+        self.start(1, self.CUT, loss="gone")
+        done = self.start(2, tests(("HomeTest#two", FAILED, STACK), ("QueueTest#three[8 songs]", PASSED, "")) + THE_END)
+        self.assertEqual(1, done.returncode)
+        self.assertEqual(self.ALL, set(self.cases()))
+        self.assertTrue(self.marker.exists())
+
+    def test_a_test_that_failed_before_the_loss_fails_the_job_without_a_new_start(self):
+        output = tests(("HomeTest#one", FAILED, STACK), of=3) + state("HomeTest#two", STARTED, 2, 3)
+        for output, env in ((output, {}), (self.CUT, {"EARLIER_FAILURE": "1"})):
+            done = self.start(1, output, loss="gone", **env)
+            self.assertEqual(1, done.returncode)
+            self.assertTrue(self.marker.exists())
+            self.assertIn("A test had failed before, so the job fails.", done.stdout)
+            self.assertEqual(1, len(self.losses()))
+
+    def test_a_crash_of_the_app_or_of_the_system_is_no_lost_emulator(self):
+        for end in (CRASHED, "INSTRUMENTATION_ABORTED: System has crashed.\n"):
+            # The connection breaks as well, but Android has said how the run ended.
+            done = self.start(1, self.CUT + end, loss="back")
+            self.assertEqual(1, done.returncode, end)
+            self.assertTrue(self.marker.exists())
+            self.assertIsNotNone(self.cases()["HomeTest#two"].find("failure"))
+            self.assertEqual([], self.losses())
+
+    def test_an_emulator_that_stands_still_is_lost(self):
+        (self.root / "still").touch()
+        began = time.monotonic()
+        done = self.start(1, self.CUT, QUIET_SECONDS="0.2", ALIVE_SECONDS="0.2")
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+        self.assertIn("lost while HomeTest#two ran", done.stdout)
+
+    def test_a_test_that_says_nothing_for_long_is_left_alone_while_the_device_answers(self):
+        done = self.start(1, THREE + THE_END, QUIET_SECONDS="0.01")
+        self.assertEqual(0, done.returncode, done.stdout)
+
+    def test_an_emulator_that_is_lost_before_the_first_test_runs_all_tests_again(self):
+        (self.root / "refused").write_text("adb: device offline\n")
+        done = self.start(1, "")
+        self.assertEqual(3, done.returncode)
+        self.assertFalse(self.marker.exists())
+        self.assertIn("The emulator was lost before the first test. No test had a result. It is started again once and runs all tests.", done.stdout)
+        (self.root / "refused").unlink()
+        done = self.start(2, THREE + THE_END)
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertFalse((self.root / "pushed").exists())
+
+    def test_an_app_that_android_does_not_install_is_no_lost_emulator(self):
+        (self.root / "refused").write_text("adb: failed to install app-debug.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n")
+        self.assertEqual(1, self.start(1, "").returncode)
+        self.assertTrue(self.marker.exists())
+        self.assertEqual([], self.losses())
+
+    def test_a_loss_after_the_last_test_runs_no_test_again(self):
+        self.start(1, THREE, loss="gone")
+        done = self.start(2, "")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(1, sum(call.startswith("shell am instrument") for call in self.calls()))
+        self.assertEqual(self.ALL, set(self.cases()))
+
+    def test_repeated_tests_begin_again_from_their_first_run(self):
+        twice = tests(("HomeTest#one", PASSED, ""), ("HomeTest#one", PASSED, ""), of=1)
+        done = self.start(1, twice + state("HomeTest#one", STARTED, 1, 1), "repeatTests=a.A#one", loss="gone")
+        self.assertIn("2 tests had a result. It is started again once and runs all tests.", done.stdout)
+        self.assertEqual(0, self.start(2, twice + THE_END, "repeatTests=a.A#one").returncode)
+        self.assertFalse((self.root / "pushed").exists())
+
+    def test_another_run_of_the_tests_never_takes_the_results_of_the_lost_one(self):
+        self.start(1, self.CUT, "class=a.A", loss="gone")
+        self.assertEqual(0, self.start(2, THREE + THE_END, "class=a.B").returncode)
+        self.assertFalse((self.root / "pushed").exists())
+        # A first start begins without the record of an earlier job on the same computer.
+        self.assertEqual(0, self.start(1, THREE + THE_END, "class=a.A").returncode)
+        self.assertEqual([], self.losses())
+
+    def test_outside_of_the_jobs_a_loss_fails_the_run(self):
+        done = self.start("", self.CUT, loss="gone")
+        self.assertEqual(1, done.returncode)
+        self.assertTrue(self.marker.exists())
+        self.assertIn("The emulator was lost while HomeTest#two ran. 1 of 3 tests had a result. The run fails.", done.stdout)
+
+    def test_the_script_of_a_part_ends_with_every_test_of_the_part_after_a_loss(self):
+        part, kept = ("scripts/run_device_tests.sh", "36", "8", "8"), self.root / "shard-results"
+        done = self.start(1, self.CUT, loss="gone", script=part)
+        self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+        self.assertEqual({f"{APP}.HomeTest#one"}, set(check_test_times.read(kept)))
+        done = self.start(2, self.LEFT, script=part)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual({f"{APP}.{name}" for name in self.ALL}, set(check_test_times.read(kept)))
 
 
 class Times(unittest.TestCase):

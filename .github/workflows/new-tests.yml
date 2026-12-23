@@ -197,9 +197,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # An emulator that does not come up, or that goes offline before the tests start, is started again once, and the log says so. A test that failed is never run
-      # again. The runs of the tests have 20 minutes. FULL_MATRIX lets every test run in its full form, with every row of the screen matrix, so that a test that the
-      # checks enable by the Android version, such as the tour of the screens, is not skipped on this version.
+      # An emulator that does not come up, or that is lost, is started again once, and the runs begin again on it. A test that failed is never run again. The runs of
+      # the tests have 20 minutes. FULL_MATRIX lets every test run in its full form, with every row of the screen matrix, so that a test that the checks enable by the
+      # Android version, such as the tour of the screens, is not skipped on this version.
       - name: Run each new or changed device test many times
         uses: ./.github/actions/run-on-emulator
         timeout-minutes: 40

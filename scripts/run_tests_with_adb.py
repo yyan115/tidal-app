@@ -16,10 +16,19 @@ as well.
 The run passes only when Android says that it ended, every test that was announced has a result, there is at least one, and none failed. When the process of the app ends
 in the middle, the test that ran then gets the failure. A run that is stopped at its time limit writes the results that it has.
 
+A device that is lost is no failure of a test. Android always says how a run ended, also after a crash of the app. When it says nothing, and a second connection to the
+device broke as well or the device does not answer, the device is lost. In a job of .github/actions/run-on-emulator, whose EMULATOR_ATTEMPT is 1, the script then takes the
+marker of the ready emulator back and ends with the code 3, and the job starts the emulator again. The second call leaves out the tests that have a result and writes all
+results into one file. It fails when the numbers of the tests do not add up, and when the device is lost again. A test that failed before the loss fails the job at once.
+Each loss is written down with the test that ran (scripts/lost_emulators.py).
+
 Usage: scripts/run_tests_with_adb.py [NAME=VALUE...]
 Each NAME=VALUE is an argument of the test runner, such as class=io.github.yyan115.opentune.HomeTopTest, and takes the place of the one in app/device-tests.properties.
 The app and the test app are built before, with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest. The data of the debug app on the device are lost.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
+EMULATOR_READY_FILE is the marker of the ready emulator, build-log/emulator-ready when it is not set. EARLIER_FAILURE is 1 when an earlier run of the job had a failed test.
+QUIET_SECONDS is the time without a word of the tests after which the device is asked twice for an answer, 30 when it is not set, and ALIVE_SECONDS limits the wait for each
+answer, 15 when it is not set.
 """
 import datetime
 import os
@@ -30,8 +39,11 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
+
+import lost_emulators
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ARGUMENTS = pathlib.Path("app/device-tests.properties")
@@ -47,6 +59,18 @@ STARTED = 1
 OUTCOMES = {0: "passed", -1: "failed", -2: "failed", -3: "skipped", -4: "skipped"}
 # The code of an instrumentation that ran to its end, Activity.RESULT_OK.
 ENDED = -1
+# How Android begins the line about a test app that it did not start or that ended with the system. A connection that breaks can cut any line, so a number is looked at
+# before it is read.
+NEVER_RAN, NUMBER = ("INSTRUMENTATION_FAILED", "INSTRUMENTATION_ABORTED"), re.compile(r"-?\d+")
+
+# The code of this script when the device was lost and the job starts the emulator again.
+LOST = 3
+# What adb says when it has no connection to the device.
+GONE = re.compile(r"device offline|device '[^']*' not found|no devices/emulators found")
+# The filter of the test app that leaves out the tests named in a file, and the file on the device.
+LEAVE_OUT, FINISHED = f"{PACKAGE}FinishedTests", "/data/local/tmp/finished-tests.txt"
+# How long the second connection may take to end after the one of the tests, and how long a lost device is asked whether it is back.
+LOSS_SECONDS = float(os.environ.get("LOSS_SECONDS", 5))
 
 
 def say(text: str) -> None:
@@ -62,6 +86,19 @@ class Case:
 
     def end(self, outcome: str, text: str, now: float) -> None:
         self.outcome, self.text, self.seconds = outcome, text.strip(), now - self.began
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.name}#{self.method}"
+
+    def record(self) -> list:
+        return [self.name, self.method, self.outcome, round(self.seconds, 3), self.text]
+
+    @classmethod
+    def of(cls, record: list) -> "Case":
+        case = cls(record[0], record[1], 0.0)
+        case.end(record[2], record[4], record[3])
+        return case
 
 
 class Run:
@@ -84,13 +121,13 @@ class Run:
         head, _, rest = line.partition(": ")
         if head == "INSTRUMENTATION_STATUS":
             self.keep(self.status, rest)
-        elif head == "INSTRUMENTATION_STATUS_CODE":
+        elif head == "INSTRUMENTATION_STATUS_CODE" and NUMBER.fullmatch(rest):
             self.state(int(rest))
         elif head == "INSTRUMENTATION_RESULT":
             self.keep(self.result, rest)
-        elif head == "INSTRUMENTATION_CODE":
+        elif head == "INSTRUMENTATION_CODE" and NUMBER.fullmatch(rest):
             self.code, self.last = int(rest), None
-        elif line.startswith(("INSTRUMENTATION_FAILED", "INSTRUMENTATION_ABORTED")):
+        elif line.startswith(NEVER_RAN):
             self.complaints.append(line)
             self.last = None
         elif self.last:
@@ -131,6 +168,10 @@ class Run:
                 self.ended(case)
         self.open = None
 
+    def told(self) -> bool:
+        """Whether Android said how the run ended. It does so also when the app crashed, when the system crashed, and when the test app did not start."""
+        return self.code is not None or "shortMsg" in self.result or any(words.startswith(NEVER_RAN) for words in self.complaints)
+
     def reason(self) -> str:
         """What Android and adb said about the end of the run."""
         words = dict.fromkeys(word for word in (self.result.get("shortMsg"), self.result.get("longMsg"), *self.complaints) if word)
@@ -157,8 +198,8 @@ def printable(text: str) -> str:
     return "".join(letter if allowed(letter) else "?" for letter in text)
 
 
-def as_xml(cases: list[Case], device: str) -> bytes:
-    """The results in the form of the Android plugin: a test suite for each class, with the time of each test."""
+def as_xml(cases: list[Case], device: str, notes: dict[str, str]) -> bytes:
+    """The results in the form of the Android plugin: a test suite for each class, with the time of each test. The notes are properties of every suite."""
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
 
     def counts(of: list[Case]) -> dict[str, str]:
@@ -170,7 +211,9 @@ def as_xml(cases: list[Case], device: str) -> bytes:
     for name in sorted({case.name for case in cases}):
         of = [case for case in cases if case.name == name]
         suite = ET.SubElement(root, "testsuite", {"name": name, **counts(of)})
-        ET.SubElement(ET.SubElement(suite, "properties"), "property", {"name": "device", "value": device})
+        properties = ET.SubElement(suite, "properties")
+        for key, value in {"device": device, **notes}.items():
+            ET.SubElement(properties, "property", {"name": key, "value": value})
         for case in of:
             element = ET.SubElement(suite, "testcase", {"name": case.method, "classname": name, "time": f"{case.seconds:.3f}"})
             if case.outcome == "failed":
@@ -204,28 +247,49 @@ def log_of(case: Case, folder: pathlib.Path) -> str:
     return ""
 
 
+class AdbError(Exception):
+    """A command of adb that had to succeed and failed."""
+
+
 class Device:
     """The emulator with the app and the test app, through adb."""
 
     def __init__(self) -> None:
-        self.app = self.tests = ""
-        self.serial = self.adb("get-serialno").strip()
+        self.app = self.tests = self.serial = ""
 
     def adb(self, *command: str) -> str:
-        """The output of a command that has to succeed."""
-        done = self.ask(*command)
+        """The output of a command that has to succeed, within three minutes: an installation takes some seconds, and one on a device that stands still never ends."""
+        done = self.ask(*command, seconds=180)
         if done.returncode != 0:
-            raise SystemExit(f"adb {' '.join(command)} failed: {done.stdout.strip()}")
+            raise AdbError(f"adb {' '.join(command)} failed: {done.stdout.strip()}")
         return done.stdout
 
-    def ask(self, *command: str) -> subprocess.CompletedProcess:
-        return subprocess.run(["adb", *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace")
+    def ask(self, *command: str, seconds: float | None = None) -> subprocess.CompletedProcess:
+        """The result of a command. One that does not end within the seconds has the code 124."""
+        try:
+            return subprocess.run(["adb", *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=seconds)
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(command, 124, f"no answer within {seconds:.0f} seconds")
+
+    def answers(self) -> bool:
+        return self.ask("shell", "echo alive", seconds=float(os.environ.get("ALIVE_SECONDS", 15))).stdout.strip() == "alive"
+
+    def comes_back(self, ended: float) -> tuple[float, float] | None:
+        """How many seconds after the end of the run the device answers again, and how long Android has been running then, which tells a broken connection from a new
+        start of Android. None when it does not answer in time."""
+        while time.monotonic() - ended < LOSS_SECONDS:
+            uptime = re.match(r"(\d+\.\d+) ", self.ask("shell", "cat /proc/uptime", seconds=LOSS_SECONDS).stdout)
+            if uptime:
+                return round(time.monotonic() - ended, 1), float(uptime.group(1))
+            time.sleep(0.2)
+        return None
 
     def shell(self, command: str) -> str:
         """The output of a command on the device, which may fail."""
         return self.ask("shell", command).stdout.replace("\r", "").strip()
 
     def install(self) -> None:
+        self.serial = self.adb("get-serialno").strip()
         self.uninstall()
         self.shell("settings put global verifier_verify_adb_installs 0")
         self.adb("install", "-t", str(APP))
@@ -233,7 +297,7 @@ class Device:
         # A line of the list is instrumentation:TEST_APP/RUNNER (target=APP).
         found = re.search(rf"^instrumentation:({re.escape(PACKAGE)}\S+) \(target=(\S+)\)$", self.shell("pm list instrumentation"), re.MULTILINE)
         if not found:
-            raise SystemExit("Android lists no test app after the installation.")
+            raise AdbError("Android lists no test app after the installation.")
         self.tests, self.app = found.groups()
         if int(self.shell("getprop ro.build.version.sdk")) >= 35:
             self.shell(f"am set-debug-app {self.app}")
@@ -255,10 +319,96 @@ class Device:
         return subprocess.Popen(["adb", "shell", f"am instrument -r -w {given} {self.tests}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, errors="replace")
 
-    def fetch(self, target: pathlib.Path) -> None:
-        if self.shell(f"ls {self.folder} 2> /dev/null"):
+    def fetch(self, target: pathlib.Path, seconds: float | None = None) -> None:
+        if self.ask("shell", f"ls {self.folder} 2> /dev/null", seconds=seconds).stdout.strip():
             target.mkdir(parents=True, exist_ok=True)
-            say(self.ask("pull", f"{self.folder}/.", str(target)).stdout.strip())
+            say(self.ask("pull", f"{self.folder}/.", str(target), seconds=seconds).stdout.strip())
+
+
+class Connection:
+    """Tells a device that was lost from a run that ended on the device.
+
+    It holds a second connection to the device open, on which nothing happens. That one ends only when adb loses the device, also when the device is back a moment later:
+    on Android 15 the connection has broken for less than a second in the middle of the tests (scripts/quiet_emulator_log.sh). A device that stands still does not end a
+    connection, so it is asked for an answer when the tests have said nothing for a while."""
+
+    def __init__(self, device: Device) -> None:
+        self.device, self.heard, self.still = device, time.monotonic(), False
+        self.quiet = float(os.environ.get("QUIET_SECONDS", 30))
+        self.second = subprocess.Popen(["adb", "shell", "cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def watch(self, run: subprocess.Popen) -> None:
+        """Ends the run when the device stands still."""
+        while run.poll() is None:
+            time.sleep(min(1.0, self.quiet))
+            if time.monotonic() - self.heard < self.quiet:
+                continue
+            if self.device.answers() or self.device.answers():
+                self.heard = time.monotonic()
+            else:
+                self.still = True
+                run.kill()
+
+    def lost(self) -> bool:
+        """Whether adb lost the device, for a run that has ended without a word of Android."""
+        if self.still:
+            return True
+        try:
+            self.second.wait(LOSS_SECONDS)
+            return True
+        except subprocess.TimeoutExpired:
+            return not self.device.answers()
+
+    def close(self) -> None:
+        self.second.kill()
+        self.second.communicate()
+
+
+def number_of_tests(count: int) -> str:
+    return f"{count} {'test' if count == 1 else 'tests'}"
+
+
+def moment_of_loss(test: str | None, before: list[Case], again: bool = False) -> str:
+    """The sentence that names the test that ran when the emulator was lost, or the last one that had ended on it."""
+    when = f"while {test} ran" if test else f"after {before[-1].full_name} had ended" if before else "before the first test"
+    return f"The emulator was lost {'again ' if again else ''}{when}.".replace(PACKAGE, "")
+
+
+def report_loss(device: Device, kept: list[Case], run: Run, announced: int | None, arguments: list[str]) -> int:
+    """Writes down that the device was lost, in the record of the job, its summary and its log, and returns the code of the script. The tests of kept had their result on
+    an earlier emulator, and those of the run on this one."""
+    ended, ran, done = time.monotonic(), run.open, [case for case in run.cases if case.outcome]
+    cases = [*kept, *done]
+    attempt, repeated = os.environ.get("EMULATOR_ATTEMPT", ""), any(argument.startswith("repeatTests=") for argument in arguments)
+    words = device.ask("get-state", seconds=LOSS_SECONDS).stdout.strip()
+    back = device.comes_back(ended)
+    failed = any(case.outcome == "failed" for case in cases) or os.environ.get("EARLIER_FAILURE") == "1"
+    again = attempt == "1" and not failed
+    lost_emulators.add({
+        "run": os.environ.get("GITHUB_RUN_ID", ""), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""), "android": os.environ.get("API", ""), "start": attempt,
+        "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "test": ran.full_name if ran else None, "announced": announced, "adb": words,
+        "back_after": back[0] if back else None, "uptime": back[1] if back else None, "arguments": arguments, "results": [case.record() for case in cases]})
+    line = moment_of_loss(ran.full_name if ran else None, done, again=attempt == "2")
+    whole = repeated or announced is None
+    line += (f" {number_of_tests(len(cases))} had a result." if whole else f" {len(cases)} of {announced} tests had a result.") if cases else " No test had a result."
+    if again:
+        line += f" It is started again once and runs {'all tests' if whole or not cases else f'the other {number_of_tests(announced - len(cases))}'}."
+    elif failed:
+        line += " A test had failed before, so the job fails."
+    else:
+        line += " The job starts an emulator again only once, so it fails." if attempt == "2" else " The run fails."
+    say(f"::{'warning' if again else 'error'} title=Lost emulator::{line}")
+    say(f"adb says: {words}. " + (f"The device answered again after {back[0]} s, and Android had been running for {back[1]:.0f} s." if back else "The device did not answer again."))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write(f"### Lost emulator\n\n{line}\n\n")
+    if back and device.app:
+        # The pictures of the tests that have a result are only on this device.
+        device.fetch(FILES / device.serial, seconds=60)
+    if attempt and not failed:
+        pathlib.Path(os.environ.get("EMULATOR_READY_FILE", "build-log/emulator-ready")).unlink(missing_ok=True)
+        return LOST
+    return 1
 
 
 def main(arguments: list[str]) -> int:
@@ -271,21 +421,38 @@ def main(arguments: list[str]) -> int:
         print(f"Missing: {', '.join(missing)}. Build them with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest", file=sys.stderr)
         return 2
     values = {**read_arguments(ARGUMENTS), **dict(argument.split("=", 1) for argument in arguments)}
+    # What the tests that ran before the emulator was lost gave. The runs of tests that are repeated give each test once for every run, so they begin again.
+    if os.environ.get("EMULATOR_ATTEMPT") != "2":
+        lost_emulators.LOG.unlink(missing_ok=True)
+    loss = next((loss for loss in lost_emulators.read() if loss["arguments"] == arguments and "repeatTests" not in values), None)
+    kept = [Case.of(record) for record in loss["results"]] if loss else []
+    left = loss["announced"] - len(kept) if loss and loss["announced"] is not None else None
+    notes = {"lost emulator": f"{moment_of_loss(loss['test'], kept)} {number_of_tests(len(kept))} had a result, and the others ran on a new one."} if loss else {}
     # The results of an earlier run are gone before anything can fail.
-    for folder in (RESULTS, FILES):
+    for folder in (RESULTS, *(() if kept else (FILES,))):
         shutil.rmtree(folder, ignore_errors=True)
     RESULTS.mkdir(parents=True)
 
     device = Device()
-    device.install()
-    run = Run(ended=lambda case: say(f"{case.outcome:7} {case.seconds:6.1f} s  {case.name.removeprefix(PACKAGE)}#{case.method}"))
+    run = Run(ended=lambda case: say(f"{case.outcome:7} {case.seconds:6.1f} s  {case.full_name.removeprefix(PACKAGE)}"))
+    try:
+        device.install()
+        if kept:
+            names = lost_emulators.LOG.with_name("finished-tests.txt")
+            names.write_text("".join(f"{case.full_name}\n" for case in kept), encoding="utf-8")
+            device.adb("push", str(names), FINISHED)
+            values.update(filter=",".join(name for name in (values.get("filter"), LEAVE_OUT) if name), finishedTests=FINISHED)
+    except AdbError as failed:
+        print(failed, file=sys.stderr, flush=True)
+        if GONE.search(str(failed)) or not device.answers():
+            return report_loss(device, kept, run, loss["announced"] if loss else None, arguments)
+        return 1
 
     def finish(reason: str) -> list[Case]:
         """Writes the results and the log of each failed test, and returns the failed tests."""
         run.stop(reason)
         failed = [case for case in run.cases if case.outcome == "failed"]
-        if run.cases:
-            (RESULTS / f"TEST-{device.serial}.xml").write_bytes(as_xml(run.cases, device.serial))
+        write()
         for case in failed:
             log = log_of(case, pathlib.Path(os.environ.get("DEVICE_LOG_FOLDER", "logcat")))
             if log:
@@ -293,23 +460,44 @@ def main(arguments: list[str]) -> int:
                 (RESULTS / f"{name}.txt").write_text(log, encoding="utf-8")
         return failed
 
+    def write() -> None:
+        cases = [*kept, *(case for case in run.cases if case.outcome)]
+        if cases:
+            (RESULTS / f"TEST-{device.serial}.xml").write_bytes(as_xml(cases, device.serial, notes))
+
     def cut(*_: object) -> None:
         finish("It was stopped at its time limit.")
         sys.exit(143)
 
-    signal.signal(signal.SIGTERM, cut)
-    process = device.start(values)
-    for line in process.stdout:
-        run.read(line)
-    process.wait()
-    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    if left != 0:
+        signal.signal(signal.SIGTERM, cut)
+        connection = Connection(device)
+        process = device.start(values)
+        threading.Thread(target=connection.watch, args=(process,), daemon=True).start()
+        for line in process.stdout:
+            connection.heard = time.monotonic()
+            # A line without its end is the last one of a connection that broke.
+            if line.endswith("\n"):
+                run.read(line)
+        process.wait()
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        lost = not run.told() and connection.lost()
+        connection.close()
+        if lost:
+            write()
+            return report_loss(device, kept, run, loss["announced"] if loss else run.announced, arguments)
 
     failed = finish(run.reason())
-    skipped = sum(1 for case in run.cases if case.outcome == "skipped")
-    say(f"{len(run.cases)} tests, {len(failed)} failed, {skipped} skipped")
+    cases = [*kept, *run.cases]
+    skipped = sum(1 for case in cases if case.outcome == "skipped")
+    say(f"{len(cases)} tests, {len(failed)} failed, {skipped} skipped")
     device.fetch(FILES / device.serial)
     device.uninstall()
-    fault = run.fault()
+    fault = run.fault() if left != 0 else ""
+    if loss:
+        say(notes["lost emulator"])
+        if not fault and left is not None and left != 0 and run.announced != left:
+            fault = f"{left} tests had no result when the emulator was lost, and Android then announced {run.announced}."
     if fault:
         say(f"::error::{fault}")
     return 1 if fault or failed else 0

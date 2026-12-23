@@ -11,6 +11,9 @@ import unittest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import lost_emulators  # noqa: E402
+
 LIMIT = ROOT / "scripts" / "limit.sh"
 ALIVE = ROOT / "scripts" / "emulator_alive.sh"
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -116,7 +119,7 @@ def device_steps():
 
 
 class DeviceJobRules(unittest.TestCase):
-    """The rules for the steps of a device job: every wait has a limit, and an emulator that fails before the tests is started again once."""
+    """The rules for the steps of a device job: every wait has a limit, and an emulator that does not come up or is lost is started again once."""
 
     def test_the_device_jobs_of_the_checks_and_of_the_nightly_run_are_all_covered(self):
         found = sorted(f"{name}:{key}" for name, key, _, _ in device_steps())
@@ -179,24 +182,36 @@ class DeviceJobRules(unittest.TestCase):
             # The log of each start of the emulator is kept apart.
             self.assertIn("$EMULATOR_ATTEMPT", script, f"{name}:{key}")
 
-    def test_the_emulator_is_started_again_once_and_only_before_the_tests(self):
+    def test_the_emulator_is_started_again_once_and_only_when_its_marker_is_missing(self):
         steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
-        runners = [step for step in steps if "scripts/run_on_emulator.sh" in step["run"]]
+        runners = [step for step in steps if "scripts/run_on_emulator.sh" in step.get("run", "")]
         self.assertEqual(["first", "second"], [step["id"] for step in runners])
         self.assertEqual(["1", "2"], [step["env"].pop("EMULATOR_ATTEMPT") for step in runners])
         self.assertEqual((runners[0]["run"], runners[0]["env"]), (runners[1]["run"], runners[1]["env"]), "Both starts run the same emulator and the same script")
         # A start that fails does not end the step, because the next steps answer it.
         self.assertEqual([True, True], [step["continue-on-error"] for step in runners])
         stop = next(step for step in steps if step.get("id") == "stop")
-        # The condition says: the first start failed, and the emulator had not been marked as ready, so no test had started.
+        # The condition says: the first start failed, and the emulator had not been marked as ready, or scripts/run_tests_with_adb.py has taken the marker back because the
+        # emulator was lost and no test had failed.
         self.assertEqual("steps.first.outcome == 'failure' && hashFiles('build-log/emulator-ready') == ''", stop["if"])
         self.assertIn("is started again", stop["run"])
+        # An emulator that stands still would keep the port of the second one.
+        self.assertIn("pkill -KILL -f qemu-system", stop["run"])
         self.assertEqual("steps.stop.outcome == 'success'", next(step for step in runners if step["id"] == "second")["if"])
         # A start that failed after the marker, with a failed test or a failed build, is never started again, and the job fails.
         final = steps[-1]
         self.assertEqual("always() && steps.first.outcome != 'success' && steps.second.outcome != 'success'", final["if"])
         self.assertIn("exit 1", final["run"])
         self.assertIn("failed twice", final["run"])
+
+    def test_a_job_that_lost_its_emulator_keeps_the_record_as_an_artifact_of_its_own(self):
+        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
+        keep = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
+        self.assertEqual(f"always() && hashFiles('{lost_emulators.LOG}') != ''", keep["if"])
+        self.assertEqual(("lost-emulator-${{ github.job }}-${{ strategy.job-index }}", str(lost_emulators.LOG), 90),
+                         (keep["with"]["name"], keep["with"]["path"], keep["with"]["retention-days"]))
+        # The last step can fail the action, and the steps after it would not run.
+        self.assertLess(steps.index(keep), len(steps) - 1)
 
     def test_the_install_of_the_emulator_is_told_to_the_time_check(self):
         """The time check takes the time of a slow download of the system image off the time of the job. The script says when the install began and when it was done."""

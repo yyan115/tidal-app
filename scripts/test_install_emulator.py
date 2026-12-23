@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
@@ -166,7 +167,7 @@ touch "{self.root}/runs"; for _ in $(seq 100); do [ -f "{self.root}/ended" ] && 
         self.tool("platform-tools/adb", f"""echo "adb $*" >> "{calls}"
 case "$*" in
   *"getprop sys.boot_completed") [ -f "{self.root}/runs" ] && [ "${{NEVER_READY:-}}" = "" ] && echo 1 ;;
-  *"emu kill") touch "{self.root}/ended" ;;
+  *"emu kill") [ "${{STANDS_STILL:-}}" = "" ] || exec sleep 30; touch "{self.root}/ended" ;;
 esac
 exit 0""")
         self.env = {**os.environ, "ANDROID_HOME": str(self.sdk), "ANDROID_AVD_HOME": str(self.root / "avd"), "PATH": f"{self.sdk / 'platform-tools'}{os.pathsep}{os.environ['PATH']}"}
@@ -242,6 +243,11 @@ exit 0""")
             self.assertFalse((self.root / "later").exists())
             self.assertEqual("adb -s emulator-5554 emu kill", self.calls()[-1])
 
+    def test_an_emulator_that_stands_still_does_not_hold_the_job_at_its_end(self):
+        began = time.monotonic()
+        self.assertEqual(3, self.run_commands("exit 3", STANDS_STILL="1", EMULATOR_STOP_SECONDS="0.5").returncode)
+        self.assertLess(time.monotonic() - began, 15)
+
     def test_no_command_runs_when_the_emulator_does_not_come_up(self):
         done = self.run_commands("touch later", EMULATOR_ENDS="1")
         self.assertEqual(1, done.returncode)
@@ -299,7 +305,7 @@ class OneWayToAnEmulator(unittest.TestCase):
             used = re.findall(r"boot_emulator|run_on_emulator|install_emulator|emulator-runner@", text)
             self.assertEqual({"run_on_emulator"} if path.parent.name == "run-on-emulator" else set(), set(used), path.name)
         steps = yaml.safe_load((ROOT / ".github/actions/run-on-emulator/action.yml").read_text(encoding="utf-8"))["runs"]["steps"]
-        starts = [step for step in steps if "run_on_emulator.sh" in step["run"]]
+        starts = [step for step in steps if "run_on_emulator.sh" in step.get("run", "")]
         # Both starts run the same command, with the inputs in the environment and not in the text of the command.
         self.assertEqual(2, len(starts))
         for step in starts:
