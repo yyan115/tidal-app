@@ -485,6 +485,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun hydrateCollection() {
         val account = app.tidal.accountId
         if (account.isNotBlank()) {
+            app.account.enter(account)
             val top = TidalClient.ROOT_FOLDER
             val tracks = app.copyOf(account, "favorites", JsonCodec::decodeTracks)
             val copies = mapOf(
@@ -495,7 +496,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val folders = app.copyOf(account, "folder:$top", JsonCodec::decodeReleases)
             if (account == app.tidal.accountId) {
                 cloudFavorites = tracks.orEmpty()
-                ui.update { it.withCopies(tracks != null, copies, folders) }
+                ui.update { it.withCopies(tracks != null, copies, folders).copy(signedIn = true) }
             }
         }
         refreshLocal()

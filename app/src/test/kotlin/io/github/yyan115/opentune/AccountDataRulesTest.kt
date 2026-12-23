@@ -37,12 +37,12 @@ class AccountDataRulesTest {
         "local_folders" to "device: its folders",
         "local_sources" to "device: where its files are",
         "pending_favorites" to "each row names its account and is sent for no other one",
-        "pending_scrobbles" to "device: listens on their way to ListenBrainz",
+        "pending_scrobbles" to "library.changeListener(",
         "playlists" to "device: the playlists that were made on it",
         "playlist_tracks" to "device: the playlists that were made on it",
         "plays" to "device: its plays",
         "repeat_releases" to "device: its plays",
-        "tracks" to "device: what its playlists, plays and files name"
+        "tracks" to "device: what its playlists, plays and files name, see forgetAccount"
     )
 
     @Test fun everyTableOfTheLibraryIsForgottenOrStaysForAReason() {

@@ -26,6 +26,10 @@ import org.json.JSONObject
  */
 private const val CACHE_PART = 400_000
 
+/** The rows of the stored answers that belong to no account. */
+private const val SHARED = "shared"
+private const val LISTENER = "listener"
+
 /**
  * The plays that a backup reads or writes in one step. The library is locked during a step, so a
  * step has to be short for the screen to stay free, and long enough for the work of a long history
@@ -303,11 +307,29 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /**
      * Removes the answers of TIDAL that are kept for [account]. The songs of [saved], which are on
-     * the device, stay marked as saved. Both happen, or neither of them does.
+     * the device, stay marked as saved, and no other song of TIDAL does. All of it happens, or
+     * nothing.
      */
     @Synchronized fun forgetAccount(account: String, saved: List<Track>) = atomically {
         saved.forEach { setFavorite(it, true) }
+        clearFavorites(favorites().filterNot(Track::onDevice).map(Track::id))
         clearCache(account)
+    }
+
+    /** The account that signed in last, or null before the first one. It outlives a sign-out. */
+    @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
+
+    /**
+     * Keeps [account] as the one that signed in last. When another one did before, its listens for
+     * ListenBrainz go, and no song of TIDAL is marked as saved any more. All of it happens, or
+     * nothing.
+     */
+    @Synchronized fun changeListener(account: String) = atomically {
+        if (listener().let { it != null && it != account }) {
+            clearFavorites(favorites().filterNot(Track::isFile).map(Track::id))
+            writableDatabase.delete("pending_scrobbles", null, null)
+        }
+        cache(SHARED, LISTENER, account)
     }
 
     @Synchronized fun queueFavorite(account: String, trackId: String, favorite: Boolean) {

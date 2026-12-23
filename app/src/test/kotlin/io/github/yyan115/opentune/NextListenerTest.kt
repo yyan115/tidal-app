@@ -19,6 +19,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRequests
+import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
@@ -209,6 +210,64 @@ class NextListenerTest {
         assertEquals("The saved name", null, saved.getString("source", null))
         assertEquals("The saved queue", null, saved.getString("queue", null))
     }
+
+    // Fixes: Songs saved by the previous TIDAL account shown as saved for the next
+    // Fixes the kind (table): Songs saved by the previous TIDAL account shown as saved for the next
+    @Test fun noSongOfTheFirstListenerIsMarkedAsSavedForTheNext() {
+        val streamed = Track("230301", "Streamed", "Artist")
+        val downloaded = Track("230302", "Downloaded", "Artist", localUri = "file:///d.flac")
+        val file = Track("local:230303", "File", "Artist", localUri = "file:///f.flac")
+        for (song in listOf(streamed, downloaded, file)) app.library.setFavorite(song, true)
+        fun saved() = app.library.favorites().map(Track::id).toSet()
+        signOut()
+        until("the mark on the song that needs the account is gone") {
+            saved() == setOf(downloaded.id, file.id)
+        }
+        signIn("1")
+        assertEquals("The same listener", setOf(downloaded.id, file.id), saved())
+        signOut()
+        signIn("2")
+        assertEquals("Another listener", setOf(file.id), saved())
+    }
+
+    @Test fun anotherListenerFindsNothingAlsoAfterASessionThatWasLost() {
+        load()
+        until("the pages of the first listener") { titles() == routes.map { "Page of 1" } }
+        model.rememberSearch("gift for anna")
+        app.downloads.list.add(
+            listOf(Download(Track("230601", "Failed", "Artist"), failed = true, error = "gone"))
+        )
+        tidal.loseSession()
+        signIn("2")
+        assertEquals(emptyList<String?>(), titles())
+        assertEquals(emptyList<String>(), model.state.value.recentSearches)
+        assertEquals(emptyList<Download>(), app.downloads.list.rows(0, 10))
+        assertEquals("The answers of the first", null, app.library.cache("1", "albums"))
+        assertEquals("The next listener is signed in", "2", tidal.client.accountId)
+    }
+
+    // Fixes: Plays sent to the ListenBrainz account of the previous listener
+    // Fixes the kind (table): Plays sent to the ListenBrainz account of the previous listener
+    @Test fun thePlaysOfTheNextListenerDoNotGoToTheProfileOfTheFirst() {
+        val server = "https://listens.invalid"
+        app.settings.update { it.copy(scrobble = true, scrobbleServer = server) }
+        app.library.queueScrobble(1, "{}")
+        val off = Triple(false, Settings().scrobbleServer, 0)
+        // Whoever signs in next, with the switch, the server and the number of waiting listens.
+        val signIns = listOf(
+            "1" to Triple(true, server, 1),
+            "2" to off,
+            "1" to off
+        )
+        for ((account, login) in signIns) {
+            signOut()
+            signIn(account)
+            val settings = app.settings.state.value
+            val waiting = app.library.pendingScrobbles().size
+            val found = Triple(settings.scrobble, settings.scrobbleServer, waiting)
+            assertEquals("The account $account signed in", login, found)
+        }
+    }
 }
 
 /**
@@ -248,6 +307,9 @@ private class TwoListeners : Interceptor {
         val login = client.beginPkce()
         client.completePkce(login, "tidal://login/auth?code=$number&state=${login.state}")
     }
+
+    /** Loses the session without a sign-out, as a phone does whose keystore lost the key. */
+    fun loseSession() = sessions.clear()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
