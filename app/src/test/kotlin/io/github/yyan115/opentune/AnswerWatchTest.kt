@@ -35,11 +35,11 @@ class AnswerWatchTest {
     }
 
     @Test fun theSlowestAnswerIsKept() {
-        watch.ask { "Home" }
-        watch.ask { Thread.sleep(120) }
+        val _ = watch.ask { "Home" }
+        val _ = watch.ask { Thread.sleep(120) }
         val slowest = watch.slowestMs
         assertTrue("The slowest answer took $slowest ms", slowest in 50L..150L)
-        watch.ask { "Home" }
+        val _ = watch.ask { "Home" }
         assertEquals(slowest, watch.slowestMs)
         assertEquals(200L, watch.limitMs)
     }
