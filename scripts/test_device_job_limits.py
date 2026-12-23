@@ -140,6 +140,16 @@ class DeviceJobRules(unittest.TestCase):
         for name, key, _, step in device_steps():
             self.assertNotIn("|| true", step["with"]["script"], f"{name}:{key} hides a failure. Use the option -i of scripts/limit.sh")
 
+    def test_a_command_in_the_background_holds_no_stream_of_the_step(self):
+        # The action that runs the lines waits ten seconds for the streams of a line that has ended, so a command that stays behind with one of them costs each job ten seconds.
+        found = 0
+        for name, key, _, step in device_steps():
+            for line in step["with"]["script"].splitlines():
+                if line.rstrip().endswith("&"):
+                    found += 1
+                    self.assertRegex(line, r" > .+\.txt 2>&1 < /dev/null &$", f"{name}:{key}")
+        self.assertEqual(3, found)
+
     def test_the_marker_of_a_ready_emulator_comes_after_its_preparation_and_before_the_tests(self):
         for name, key, _, step in device_steps():
             script = step["with"]["script"]

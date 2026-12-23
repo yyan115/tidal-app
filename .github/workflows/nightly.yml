@@ -124,7 +124,7 @@ jobs:
             scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
             scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
             mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
             scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2
@@ -202,7 +202,7 @@ jobs:
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
             mkdir -p logcat build-log
-            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt &
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
             scripts/limit.sh 9000 "The download queue" scripts/gradle_with_retry.sh --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=io.github.yyan115.opentune.DownloadScaleTest -Pandroid.testInstrumentationRunnerArguments.scaleSongs=${{ matrix.songs.sizes }} -Pandroid.testInstrumentationRunnerArguments.timeout_msec=9000000
