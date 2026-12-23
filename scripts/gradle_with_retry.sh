@@ -4,6 +4,8 @@
 # download as a plugin that was not found, without the status, and a download that fails on the network as "Could not GET". The download of Gradle itself
 # can fail as well, before Gradle starts. All of that happens before anything is built or tested, so Gradle is started again, up to four times, with a wait that grows. Any
 # other failure, such as a failed test, ends the run at once and is never tried again.
+# A library, a plugin or a version that is not in the lists of the locked libraries (see build.gradle.kts) ends the run at once as well, and the last
+# line says how to bring the lists up to date.
 # Usage: scripts/gradle_with_retry.sh ARGUMENTS_OF_GRADLE
 set -u
 log="$(mktemp)"
@@ -12,6 +14,14 @@ for attempt in 1 2 3 4; do
   ./gradlew "$@" 2>&1 | tee "$log"
   code=${PIPESTATUS[0]}
   if [ "$code" -eq 0 ]; then exit 0; fi
+  if grep -qF "This can indicate that a dependency has been compromised" "$log"; then
+    echo "::error::The file of a library is not the one that gradle/verification-metadata.xml records for its version. Find out why the file changed, and do not record it before. The failure above names the file."
+    exit "$code"
+  fi
+  if grep -qE "Dependency verification failed|dependency lock state|Locking strict mode|enforced by Dependency Locking" "$log"; then
+    echo "::error::A library, a plugin or a version is not in the lists of the locked libraries. Run scripts/update_locked_libraries.sh, review the changes of the lists and commit them. The failure above names the library."
+    exit "$code"
+  fi
   if [ "$attempt" -eq 4 ] || ! grep -qE "status code 429|was not found in any of the following sources|Could not GET 'https?://|IOException: Downloading from https?://.* failed" "$log"; then exit "$code"; fi
   echo "A download was refused (attempt $attempt of 4). Waiting before the next attempt."
   sleep $(( ${RETRY_SECONDS:-60} * attempt ))
