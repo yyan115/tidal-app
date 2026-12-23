@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
@@ -23,7 +24,6 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.SavedQueue
@@ -40,6 +40,7 @@ import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -47,6 +48,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowPausedLooper
 
 /** Songs of tones in WAV files, of 16 bits and of 24 bits, for the tests of the player. */
 class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) {
@@ -497,11 +500,29 @@ class PlayerHarness(
         player.addMediaItem(at, item(track, manual = true))
     }
 
+    /**
+     * Runs the main thread until the player handled every command. The helper of Media3 for it asks
+     * the main thread for its next message without a pause, which takes a processor away from the
+     * thread of the player. This wait sleeps until the main thread has a message. The tries of the
+     * recovery whose time has come go on first.
+     */
     private fun handled() {
         val over = sleepers.filter { it.first <= clock.elapsedRealtime() }
         sleepers -= over.toSet()
         over.forEach { it.second.complete(Unit) }
-        TestPlayerRunHelper.advance(player).untilPendingCommandsAreFullyHandled()
+        val done = AtomicBoolean()
+        val playback = clock.createHandler(player.playbackLooper, null)
+        val main = clock.createHandler(Looper.getMainLooper(), null)
+        // The first message comes after the commands, the second one after what they sent to the
+        // thread of the player, and the last one after what both sent to the main thread.
+        playback.post { playback.post { main.post { done.set(true) } } }
+        val messages = Shadow.extract<ShadowPausedLooper>(Looper.getMainLooper())
+        val end = System.nanoTime() + MOST_WAIT_NS
+        while (!done.get()) {
+            check(System.nanoTime() < end) { "The player does not handle its commands" }
+            messages.poll(MESSAGE_WAIT_MS)
+            if (!messages.isIdle) messages.runOneTask()
+        }
     }
 
     /** Runs the load that waits the longest while the loads are held. */
@@ -632,5 +653,11 @@ class PlayerHarness(
         private const val WORK_MS = 10L
         private const val OUTPUT_PASSES = 5
         private const val SETTLE_MS = 2_000L
+
+        /** The longest sleep before the main thread is asked again, also without a message. */
+        private const val MESSAGE_WAIT_MS = 100L
+
+        /** The real time after which a player that handles no command is stuck. */
+        private const val MOST_WAIT_NS = 10_000_000_000L
     }
 }
