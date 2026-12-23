@@ -301,6 +301,15 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         writableDatabase.delete("cloud_cache", "account=?", arrayOf(account))
     }
 
+    /**
+     * Removes the answers of TIDAL that are kept for [account]. The songs of [saved], which are on
+     * the device, stay marked as saved. Both happen, or neither of them does.
+     */
+    @Synchronized fun forgetAccount(account: String, saved: List<Track>) = atomically {
+        saved.forEach { setFavorite(it, true) }
+        clearCache(account)
+    }
+
     @Synchronized fun queueFavorite(account: String, trackId: String, favorite: Boolean) {
         if (account.isBlank()) return
         writableDatabase.insertWithOnConflict(
