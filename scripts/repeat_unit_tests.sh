@@ -7,7 +7,7 @@
 # the runs of its module, and the message of the failure names the number of the run. A module that failed does not keep the next one from running.
 #
 # A walk or a random run tries thousands of cases by itself, and the job Unit tests runs all of them. Fifty times all of them takes longer than the
-# job may, so each run here takes a short walk and a few seeds, unless the environment gives other numbers.
+# job may, so each run here takes a short walk and a few seeds, one for each class that shares them, unless the environment gives other numbers.
 set -u
 export PLAYER_SEEDS="${PLAYER_SEEDS:-2}" PLAYER_WALK_LENGTH="${PLAYER_WALK_LENGTH:-1}"
 export OUTPUT_WALK_LENGTH="${OUTPUT_WALK_LENGTH:-3}" OUTPUT_WALK_RUNS="${OUTPUT_WALK_RUNS:-50}"

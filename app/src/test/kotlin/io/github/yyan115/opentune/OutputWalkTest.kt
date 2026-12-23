@@ -21,9 +21,10 @@ import org.junit.Test
  * The environment variable OUTPUT_WALK_LENGTH sets the length, OUTPUT_WALK_RUNS the number of
  * random runs of OUTPUT_WALK_DEPTH events after the walk, and OUTPUT_WALK_SEED the seed of the
  * first of them. A fault is reported once for each rule, with the shortest order that shows it.
+ * Two classes share the orders and the random runs, see [SHARES].
  */
 @UnstableApi
-class OutputWalkTest {
+abstract class OutputWalk(val share: Int) {
     private val shortest = TreeMap<String, List<String>>()
     private var orders = 0L
     private var leaves = 0L
@@ -49,6 +50,10 @@ class OutputWalkTest {
     }
 
     private fun visit(prefix: List<SinkEvent>, left: Int) {
+        if (prefix.size == 2) {
+            val place = prefix[0].ordinal * SinkEvent.entries.size + prefix[1].ordinal
+            if (!takesPlace(place, share)) return
+        }
         orders++
         val world = replay(prefix)
         if (left == 0) {
@@ -83,10 +88,11 @@ class OutputWalkTest {
         visit(emptyList(), length)
         val seed = setting("OUTPUT_WALK_SEED", 0)
         val runs = setting("OUTPUT_WALK_RUNS", RUNS)
-        for (run in seed until seed + runs) random(run, setting("OUTPUT_WALK_DEPTH", DEPTH).toInt())
+        val shared = (seed until seed + runs).ofShare(share)
+        for (run in shared) random(run, setting("OUTPUT_WALK_DEPTH", DEPTH).toInt())
         println(
             "Output walk: $orders orders up to length $length, $leaves of that length, " +
-                "$runs random runs, ${(System.nanoTime() - started) / 1_000_000} ms"
+                "${shared.size} random runs, ${(System.nanoTime() - started) / 1_000_000} ms"
         )
         assertTrue(
             shortest.entries.joinToString("\n") { (rule, trace) -> "$rule: $trace" },
@@ -100,3 +106,11 @@ class OutputWalkTest {
         const val DEPTH = 60L
     }
 }
+
+/** The first share of the orders. */
+@UnstableApi
+class OutputWalkTest : OutputWalk(0)
+
+/** The second share of the orders. */
+@UnstableApi
+class OutputWalkSecondTest : OutputWalk(1)
