@@ -4,17 +4,23 @@ The table is the list of every limit in the main code of core and app, as script
 the file, the form, the expression, the position of the expression in the file, a status and its evidence:
 - tested: the evidence names the tests as Class#method, separated by commas. A test checks the limit with nothing, one, the limit itself and one
   above it, or the whole range around it.
-- exempt: the evidence is the code of a reason that the table defines in a line that starts with "# reason".
+- exempt: the evidence is the code of a reason that the table defines in a line that starts with "# reason". Some reasons only say where the limit
+  sits. The table counts their rows in lines that start with "# rows", and .github/limits.json lets these numbers only go down.
 """
+import json
 import pathlib
 import re
 import unittest
 
+import check_limits
 import list_limits
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLE = ROOT / "scripts" / "limits.tsv"
 STATUSES = ("tested", "exempt")
+# The reasons that say what a number is, so that it needs no test of a limit, and the reasons that only say where it sits.
+KINDS = {"layout", "animation", "code", "config", "storage", "internal", "unreachable", "tuning"}
+PLACES = {"version", "timeout", "service", "screen", "viewmodel"}
 TEST_FOLDERS = ("core/src/test", "core/src/brokenInput", "app/src/test", "app/src/androidTest", "app/src/sharedTest")
 COLUMNS = ["file", "form", "expression", "position", "status", "evidence"]
 
@@ -108,6 +114,21 @@ class LimitsTable(unittest.TestCase):
         used = {row["evidence"] for row in self.rows if row["status"] == "exempt"}
         self.assertEqual(set(), used - set(self.reasons))
         self.assertEqual(set(), set(self.reasons) - used, "A reason that no row uses is taken out of the table.")
+
+    def test_a_reason_says_what_the_number_is_or_its_rows_are_counted(self):
+        # The code of a reason that only says where a limit sits is counted, or a new limit in such a place would stay without a test for good.
+        self.assertEqual(set(), set(self.reasons) - KINDS - PLACES, "A new reason is one of the two")
+
+    def test_the_number_of_rows_for_each_place_is_a_limit_that_only_goes_down(self):
+        text = TABLE.read_text(encoding="utf-8")
+        entries = [entry for entry in json.loads((ROOT / ".github" / "limits.json").read_text(encoding="utf-8"))["limits"] if entry["file"] == "scripts/limits.tsv"]
+        for place in PLACES:
+            count = sum(1 for row in self.rows if row["status"] == "exempt" and row["evidence"] == place)
+            self.assertIn(f"\n# rows\t{place}\t{count}\n", text, f"{count} rows have the reason {place}. Put the number into the head of the table.")
+            found = [entry for entry in entries if entry["pattern"] == rf"^# rows\t{place}\t(\d+)$"]
+            self.assertEqual(["down"], [entry["direction"] for entry in found], place)
+            self.assertEqual({(): float(count)}, check_limits.values(found[0], text))
+        self.assertEqual(len(PLACES), len(entries))
 
 
 if __name__ == "__main__":
