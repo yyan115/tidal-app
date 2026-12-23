@@ -111,6 +111,10 @@ class PlaybackLogTest {
         var asked = 0
         val android = AudioTrackAudioOutputProvider.Builder(context).build()
         return object : ForwardingAudioOutputProvider(android) {
+            // After a failure the player waits until Android has released its outputs. The outputs
+            // of this test are none of Android, and those of earlier tests do not count.
+            override fun hasPendingReleases() = false
+
             override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
                 asked++
                 if (answer == Answer.REFUSES || (answer == Answer.REFUSES_TWICE && asked <= 2)) {
