@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.FormBody
+import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -952,41 +953,39 @@ class TidalClient(
                                 null
                             }
                     ).build()
-                send(request, account) { response ->
-                    Triple(response.code, body(response, needsBody), response.header("ETag"))
-                }
+                send(request, account) { Answer(it.code, body(it, needsBody), it.headers) }
             }
             currentCoroutineContext().ensureActive()
             stayWith(account)
             // A track that was removed answers with 401 and a sub status that says so. A new
             // sign-in does not bring it back.
-            if (result.first == 401 && unavailableAsset(result.second)) {
+            if (result.status == 401 && unavailableAsset(result.text)) {
                 throw ServiceException(
                     404,
                     "This track is not available.",
                     Problem.TRACK_UNAVAILABLE
                 )
             }
-            if (result.first == 401 && attempt == 0) continue
-            if (result.first !in 200..299) {
+            if (result.status == 401 && attempt == 0) continue
+            if (result.status !in 200..299) {
                 // A server in front of TIDAL answers so when TIDAL did not answer it in time.
-                if (method != "GET" && result.first >= 500) onChangeUnconfirmed?.invoke()
-                throw ServiceException(result.first, errorMessage(result.first))
+                if (method != "GET" && result.status >= 500) onChangeUnconfirmed?.invoke()
+                throw refused(result)
             }
-            result.third?.let { etags[path] = it }
+            result.headers["ETag"]?.let { etags[path] = it }
             if (method != "GET") {
                 sessions.read()?.userId?.let {
                     LibraryFreshness.listChangedBy(path, it)
                 }?.let { onLibraryWritten?.invoke(it) }
             }
-            return if (result.second.isBlank()) {
+            return if (result.text.isBlank()) {
                 JSONObject()
             } else {
                 try {
-                    if (result.second.trimStart().startsWith("[")) {
-                        JSONObject().put("items", OutsideJson.jsonArray(result.second))
+                    if (result.text.trimStart().startsWith("[")) {
+                        JSONObject().put("items", OutsideJson.jsonArray(result.text))
                     } else {
-                        OutsideJson.jsonObject(result.second)
+                        OutsideJson.jsonObject(result.text)
                     }
                 } catch (error: Exception) {
                     if (method != "GET") onChangeUnconfirmed?.invoke()
@@ -1005,6 +1004,14 @@ class TidalClient(
             Problem.SESSION_NOT_RENEWED
         )
     }
+
+    private class Answer(val status: Int, val text: String, val headers: Headers)
+
+    private fun refused(answer: Answer) = ServiceException(
+        answer.status,
+        errorMessage(answer.status),
+        askedWaitMs = RetryAfter.millis(answer.headers)
+    )
 
     /** Runs a request off the main thread, and reports a change whose answer was lost. */
     private suspend fun <T> asked(work: () -> T): T = try {
@@ -1035,7 +1042,11 @@ class TidalClient(
         return send(request, account) { response ->
             // A server that is busy or down says nothing about the grant, whatever its page holds.
             if (response.code == 429 || response.code >= 500) {
-                throw OAuthException(response.code, null)
+                throw OAuthException(
+                    response.code,
+                    null,
+                    askedWaitMs = RetryAfter.millis(response.headers)
+                )
             }
             // A body that breaks off is a lost connection, so its IOException is not caught here.
             val text = response.body.string()
@@ -1092,12 +1103,17 @@ class TidalClient(
 
     // The code of TIDAL, such as invalid_grant, is no secret and names why a sign-in failed. It is
     // null when the answer has none: a server that is busy or down, or an answer that is no JSON.
-    private class OAuthException(val status: Int, val code: String?, cause: Throwable? = null) :
-        Exception(
-            code?.let { "TIDAL refused the sign-in with $it" }
-                ?: "TIDAL gave no usable answer to the sign-in request (status $status)",
-            cause
-        )
+    private class OAuthException(
+        val status: Int,
+        val code: String?,
+        cause: Throwable? = null,
+        override val askedWaitMs: Long? = null
+    ) : Exception(
+        code?.let { "TIDAL refused the sign-in with $it" }
+            ?: "TIDAL gave no usable answer to the sign-in request (status $status)",
+        cause
+    ),
+        AskedWait
     private fun errorMessage(status: Int) = when (status) {
         401 -> "Your TIDAL session expired. Sign in again."
 

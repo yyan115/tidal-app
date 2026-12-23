@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
@@ -19,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class SongLoadPolicyTest {
-    private val policy = SongLoadPolicy()
+    private val policy = SongLoadPolicy(HalfRandom)
 
     /** The waits after each of the first nine failures in a row, or null for no further load. */
     private fun waits(address: String, error: IOException): List<Long?> = (1..9).map { count ->
@@ -40,5 +41,22 @@ class SongLoadPolicyTest {
             assertEquals("$file, a failed read", again, waits(file, IOException("I/O error")))
         }
         assertEquals(8, policy.getMinimumLoadableRetryCount(C.DATA_TYPE_MEDIA))
+    }
+
+    @Test fun aStreamLoadsAgainAfterTheWaitOfTheServerUpToHalfAMinute() {
+        val rows = mapOf(1 to 1_000L, 7 to 7_000L, 29 to 29_000L, 30 to 30_000L, 31 to null)
+        for ((seconds, wait) in rows) {
+            val busy = HttpDataSource.InvalidResponseCodeException(
+                503,
+                null,
+                null,
+                mapOf("Retry-After" to listOf("$seconds")),
+                DataSpec(Uri.parse("https://example.com/song.flac")),
+                ByteArray(0)
+            )
+            val waits = waits("https://example.com/song.flac", busy)
+            assertEquals("$seconds s, first load", wait, waits.first())
+            assertEquals("$seconds s, every load", wait == null, waits.all { it == null })
+        }
     }
 }

@@ -1,11 +1,13 @@
 package io.github.yyan115.opentune.data
 
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Listen
 import io.github.yyan115.opentune.core.ListenBrainzClient
 import io.github.yyan115.opentune.core.ListenUpload
+import io.github.yyan115.opentune.core.ServerPause
 import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -19,6 +21,7 @@ import kotlinx.coroutines.withContext
 @UnstableApi
 class Scrobbler(private val app: OpenTuneApp) {
     private val lock = Mutex()
+    private val pause = ServerPause(SystemClock::elapsedRealtime)
     private val client by lazy {
         ListenBrainzClient(app.http, {
             app.settings.state.value.scrobbleServer
@@ -36,12 +39,13 @@ class Scrobbler(private val app: OpenTuneApp) {
         )
 
     suspend fun playingNow(track: Track) {
-        if (!enabled || !sendable(track)) return
+        if (!enabled || !sendable(track) || !pause.over) return
         withContext(Dispatchers.IO) {
             runCatching {
                 client.playingNow(track.artist, track.title, track.album, track.durationMs)
             }
                 .onFailure {
+                    pause.startAfter(it)
                     app.debugLog.fault(
                         Fault.SCROBBLE_FAILED,
                         "playing now",
@@ -80,17 +84,18 @@ class Scrobbler(private val app: OpenTuneApp) {
 
     /**
      * Sends the queued listens. A batch that the server refuses for good is dropped, and a server
-     * that cannot take them at the moment keeps the queue for later. A failure is written down and
-     * never reaches the caller.
+     * that cannot take them at the moment keeps the queue for later. The upload is left out while
+     * the server wants to be left alone. A failure is written down and never reaches the caller.
      */
     suspend fun flush() {
-        if (!enabled) return
+        if (!enabled || !pause.over) return
         lock.withLock {
             withContext(Dispatchers.IO) {
                 runCatching {
                     ListenUpload.flush({
                         app.library.pendingScrobbles(50)
                     }, client::submit, app.library::scrobblesSent) { error, dropped ->
+                        pause.startAfter(error)
                         app.debugLog.fault(
                             Fault.SCROBBLE_FAILED,
                             if (dropped > 0) {

@@ -72,9 +72,7 @@ class RangedDownload(
             answer = open(url, 0)
         }
         answer.use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("The audio download failed (HTTP ${response.code}).")
-            }
+            if (!response.isSuccessful) throw failed(response)
             requireSong(response)
             val range = response.header("Content-Range")
             val total = if (have > 0 && fitsPart(response, have, earlier)) {
@@ -127,6 +125,11 @@ class RangedDownload(
             throw IOException("The server sent a page of the type $type and not the song.")
         }
     }
+
+    private fun failed(response: Response) = BusyServerException(
+        "The audio download failed (HTTP ${response.code}).",
+        RetryAfter.millis(response.headers)
+    )
 
     /** Whether [response] is the rest of the file of the part: it starts where the part ends. */
     private fun fitsPart(response: Response, have: Long, earlier: PartInfo?): Boolean {
