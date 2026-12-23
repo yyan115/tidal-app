@@ -1,0 +1,199 @@
+package io.github.yyan115.opentune
+
+import io.github.yyan115.opentune.core.SourceText
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Every place where the app keeps something, each with what a sign-out does to it. The next
+ * listener who signs in sees, hears and sends nothing of the one before, so a new place has to be
+ * thought about: it is forgotten by AccountData, or it is named here with the reason why it stays.
+ */
+class AccountDataRulesTest {
+    private val sources = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
+        .associate { it.name to SourceText.code(it.readText()) }
+
+    private fun code(name: String) = sources.getValue(name)
+
+    private val forgetting = code("AccountData.kt").substringAfter("fun signOut(")
+
+    private fun find(pattern: String, code: String = sources.values.joinToString("\n")) =
+        Regex(pattern).findAll(code).map { it.groupValues[1] }.toSortedSet().toList()
+
+    private fun assertListed(what: String, listed: Set<String>, found: List<String>) = assertEquals(
+        "$what: AccountData forgets a new one, or it is named here with why it stays",
+        listed.sorted(),
+        found
+    )
+
+    /** The tables of the library. A step of AccountData stands for a table that it empties. */
+    private val tables = mapOf(
+        "cloud_cache" to "library.forgetAccount(",
+        "download_queue" to "list.removeFailed(",
+        "download_files" to "device: the files of finished downloads",
+        "folder_tracks" to "device: the files of its folders",
+        "local_folders" to "device: its folders",
+        "local_sources" to "device: where its files are",
+        "pending_favorites" to "each row names its account and is sent for no other one",
+        "pending_scrobbles" to "device: listens on their way to ListenBrainz",
+        "playlists" to "device: the playlists that were made on it",
+        "playlist_tracks" to "device: the playlists that were made on it",
+        "plays" to "device: its plays",
+        "repeat_releases" to "device: its plays",
+        "tracks" to "device: what its playlists, plays and files name"
+    )
+
+    @Test fun everyTableOfTheLibraryIsForgottenOrStaysForAReason() {
+        val found = find("""CREATE TABLE (\w+)""", code("LibraryStore.kt"))
+        assertListed("A table of the library", tables.keys, found)
+        assertForgotten(tables)
+    }
+
+    /** The files of the preferences. */
+    private val preferences = mapOf(
+        "SEARCHES" to "getSharedPreferences(SEARCHES,",
+        "FILE" to "device: the widget follows the player",
+        "debug" to "device: which exits of the app are in the log",
+        "download_progress" to "downloads.dropKept(",
+        "output" to "device: what its audio output can do",
+        "playback" to "device: the queue of its player",
+        "private_session" to "tidal.signOut(",
+        "settings" to "device: its settings"
+    )
+
+    @Test fun everyFileOfThePreferencesIsForgottenOrStaysForAReason() {
+        val found = find("""getSharedPreferences\(\s*(?:AccountData\.)?"?(\w+)""")
+        assertListed("A file of the preferences", preferences.keys, found)
+        assertForgotten(preferences)
+    }
+
+    /** The files and folders of the app. */
+    private val files = mapOf(
+        "artwork" to "device: the covers of its files",
+        "cut-download-files.txt" to "device: files of downloads to remove",
+        "debug" to "device: the log, which holds no name of an account",
+        "debug/events.log" to "device: the log, which holds no name of an account",
+        "downloads" to "downloads.dropKept(",
+        "offline_audio" to "downloads.dropKept(",
+        "streaming_audio" to "parts have the address of their stream, and no name",
+        "unsaved-download-files.txt" to "device: files of downloads to remove",
+        "widget-artwork.png" to "device: the widget follows the player"
+    )
+
+    @Test fun everyFileOfTheAppIsForgottenOrStaysForAReason() {
+        val found = find("""File\(\s*(?:[\w.]+\.)?(?:filesDir|cacheDir),\s*"([^"]+)"""")
+        assertListed("A file of the app", files.keys, found)
+        assertForgotten(files)
+    }
+
+    /** The parts that ask TIDAL for something, each with what it does with the answer. */
+    private val askers = mapOf(
+        "MainViewModel.kt" to HOLDER,
+        "PagesViewModel.kt" to HOLDER,
+        "AudioSources.kt" to "gives the stream to the player, and keeps formats by song",
+        "AutoplayListener.kt" to "puts the songs into the queue of the player",
+        "BrowseTree.kt" to "gives the list to the car and keeps none",
+        "DownloadWorker.kt" to "writes the file of a song, and AccountData stops it",
+        "VideoPlayer.kt" to "plays the video while it is open"
+    )
+
+    // Fixes the kind (rule): Home of the previous TIDAL account shown to the next one
+    @Test fun everyPartThatAsksTidalForgetsTheAnswerOrKeepsNone() {
+        val found = sources.filterKeys { it != "AccountData.kt" }
+            .filterValues { Regex("""\btidal\.\w+\(""").containsMatchIn(it) }
+        assertListed("A part that asks TIDAL", askers.keys, found.keys.sorted())
+        for ((name, kind) in askers) {
+            val holds = "AccountHolder {" in code(name) && "account.add(" in code(name)
+            assertEquals("$name is an AccountHolder", kind == HOLDER, holds)
+        }
+    }
+
+    /** What the holders keep and do not forget themselves. */
+    private val stays = mapOf(
+        "MainViewModel.kt" to mapOf(
+            "clock" to "device: the place in the song",
+            "collectionReady" to "whether the app has started",
+            "controller" to "device: its player",
+            "coversLoadedFor" to "device: the songs of its player",
+            "decodedTracks" to "device: the songs of its player",
+            "detailJob" to "work of the account, which ends with it",
+            "foregroundJob" to "looks for changes only with an account",
+            "linkJob" to "work of the account, which ends with it",
+            "loginJob" to "the sign-in itself",
+            "lyricsJob" to "work of the account, which ends with it",
+            "missingLyrics" to "songs without lyrics, whoever asks",
+            "networkCallbackRegistered" to "whether the app has started",
+            "searchRetry" to "a number of presses",
+            "themePreview" to "device: its settings",
+            "undecodable" to "device: the songs of its player",
+            "updateChecked" to "whether the app has started"
+        ),
+        "PagesViewModel.kt" to emptyMap()
+    )
+
+    @Test fun everythingThatAHolderKeepsIsForgottenOrStaysForAReason() {
+        val holding = """(?m)^    (?:@\w+ )?(?:private |internal )?(?:var (\w+)|""" +
+            """val (\w+)\b[^\n]*(?:MutableStateFlow|mutable\w+Of|Hash(?:Map|Set)|ArrayDeque))"""
+        for ((name, reasons) in stays) {
+            val held = Regex(holding).findAll(code(name).substringAfter("ViewModel("))
+                .map { it.groupValues[1] + it.groupValues[2] }.toSet()
+            val block = code(name).substringAfter("AccountHolder {").substringBefore("\n    }")
+            val forgotten = held.filter { kept ->
+                Regex("\\b$kept(?: = |\\.(?:value|update|clear)\\b)").containsMatchIn(block)
+            }
+            assertTrue("Nothing of $name is found", forgotten.isNotEmpty())
+            assertListed("What $name keeps", reasons.keys, (held - forgotten.toSet()).sorted())
+            assertTrue("$name ends its work for the account", "work.end()" in block)
+        }
+    }
+
+    /** The parts of the state of the screens that belong to the device. */
+    private val stateOfTheDevice = setOf(
+        "settings", "local", "recent", "localPlaylists", "deviceFolders", "folderFiles", "scans",
+        "library", "downloads", "playback", "playingTrackQueued", "sleepEndsAt",
+        "sleepAtTrackEnd", "update"
+    )
+
+    @Test fun theStateOfTheScreensTakesOverOnlyWhatBelongsToTheDevice() {
+        val made = code("SignedOut.kt").substringAfter("= AppState(")
+        assertEquals(stateOfTheDevice.sorted(), find("""(?m)^    (\w+) = """, made))
+    }
+
+    /** The functions of the models whose work goes on after a sign-out. */
+    private val withoutAccount = setOf(
+        "addDeviceFolder", "addToPlaylist", "allowAgain", "cancelAllDownloads", "cancelDownload",
+        "clearDownloadHistory", "clearListeningHistory", "completeBrowserLogin", "connect",
+        "createPlaylist", "deletePlaylist", "exportBackup", "foreground", "import", "importBackup",
+        "networkCallback", "removeDeviceFolder", "removeLocal", "rescanDeviceFolder",
+        "reshuffleOnceApplied", "saveScrobbling", "setDownloadFolder", "signOut"
+    )
+
+    @Test fun theWorkForTheAccountEndsWithIt() {
+        val declared = Regex("""(?m)^    (?:\w+ )*(?:fun|val) (?:<[^>]+> )?(\w+)""")
+        val found = askers.filterValues { it == HOLDER }.keys.flatMap { name ->
+            Regex("""viewModelScope\.launch""").findAll(code(name)).map { launch ->
+                declared.findAll(code(name).substring(0, launch.range.first)).last().groupValues[1]
+            }
+        }
+        assertEquals(
+            "Work for the account runs in AccountWork, which a sign-out ends. Other work of a " +
+                "model is named here",
+            withoutAccount.sorted(),
+            found.distinct().sorted()
+        )
+    }
+
+    /** A place that does not stay is named with the step of AccountData that forgets it. */
+    private fun assertForgotten(places: Map<String, String>) {
+        val steps = places.values.filter { it.endsWith("(") || it.endsWith(",") }.toSet()
+        assertTrue("No step is found", steps.isNotEmpty())
+        val missing = steps.filterNot { SourceText.holds(forgetting, it) }
+        assertEquals("AccountData has no such step", emptyList<String>(), missing)
+    }
+
+    private companion object {
+        const val HOLDER = "forgets it as an AccountHolder"
+    }
+}

@@ -89,6 +89,9 @@ class OpenTuneApp : Application() {
     val folders by lazy { io.github.yyan115.opentune.data.LocalFolders(this) }
     val sources by lazy { AudioSources(this) }
 
+    /** What the app keeps of the account of TIDAL, which a sign-out forgets. */
+    val account by lazy { io.github.yyan115.opentune.data.AccountData(this) }
+
     /**
      * Counts the times that the device regained a network, so that screens can request again what
      * failed while it was away.

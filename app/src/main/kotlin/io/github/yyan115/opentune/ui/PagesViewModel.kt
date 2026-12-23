@@ -15,6 +15,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
+import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -46,6 +47,19 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as OpenTuneApp
     private val mutable = MutableStateFlow<Map<String, PageUi>>(emptyMap())
     val state: StateFlow<Map<String, PageUi>> = mutable.asStateFlow()
+    private val work = AccountWork(viewModelScope)
+
+    /** TIDAL makes the pages for the listener, so none of them stays for the next one. */
+    private val accountHolder = AccountHolder {
+        mutable.value = emptyMap()
+        work.end()
+    }
+
+    init {
+        app.account.add(accountHolder)
+    }
+
+    override fun onCleared() = app.account.remove(accountHolder)
 
     private fun update(key: String, transform: (PageUi) -> PageUi) = mutable.update {
         it + (key to transform(it[key] ?: PageUi()))
@@ -61,7 +75,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         update(key) { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        work.launch {
             val account = app.tidal.accountId
             if (current?.page == null) {
                 val cached = withContext(Dispatchers.IO) { app.library.cache(account, "page:$key") }
@@ -169,7 +183,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         val entry = mutable.value[routeKey] ?: return
         if (module.id in entry.loadingMore) return
         update(routeKey) { it.copy(loadingMore = it.loadingMore + module.id) }
-        viewModelScope.launch {
+        work.launch {
             try {
                 when (module) {
                     is CarouselModule -> {
@@ -208,7 +222,8 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                     error
                 )
             } finally {
-                update(routeKey) { it.copy(loadingMore = it.loadingMore - module.id) }
+                // A page that was forgotten in the meantime does not come back for this.
+                if (isActive) update(routeKey) { it.copy(loadingMore = it.loadingMore - module.id) }
             }
         }
     }
