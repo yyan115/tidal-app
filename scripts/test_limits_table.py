@@ -5,8 +5,6 @@ the file, the form, the expression, the position of the expression in the file, 
 - tested: the evidence names the tests as Class#method, separated by commas. A test checks the limit with nothing, one, the limit itself and one
   above it, or the whole range around it.
 - exempt: the evidence is the code of a reason that the table defines in a line that starts with "# reason".
-- open: a limit that is named and has no test yet. A row of this status is allowed while a change brings the tests in parts, and the last part
-  makes the rule stricter.
 """
 import pathlib
 import re
@@ -16,7 +14,7 @@ import list_limits
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLE = ROOT / "scripts" / "limits.tsv"
-STATUSES = ("tested", "exempt", "open")
+STATUSES = ("tested", "exempt")
 TEST_FOLDERS = ("core/src/test", "core/src/brokenInput", "app/src/test", "app/src/androidTest", "app/src/sharedTest")
 COLUMNS = ["file", "form", "expression", "position", "status", "evidence"]
 
