@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Installs and starts an emulator and runs the commands of a device job on it. The action run-on-emulator calls it, and calls it once more when the emulator did not
+# come up or went offline before the commands had prepared it.
+#
+# Usage: scripts/run_on_emulator.sh API [PROFILE], with the commands in the environment as COMMANDS, one on each line.
+# The first command that fails ends the script with its result. Each command is written into the log before it runs.
+set -eu
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+here="$(dirname "$0")"
+"$here/install_emulator.py" "$1"
+"$here/boot_emulator.sh" "$1" "${2:-}"
+file="$(mktemp)"
+trap 'rm -f "$file"; adb -s emulator-5554 emu kill > /dev/null 2>&1 || true' EXIT
+printf '%s\n' "$COMMANDS" > "$file"
+PS4='[command] ' bash -exo pipefail "$file"

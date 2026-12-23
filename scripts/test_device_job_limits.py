@@ -164,10 +164,12 @@ class DeviceJobRules(unittest.TestCase):
 
     def test_the_emulator_is_started_again_once_and_only_before_the_tests(self):
         steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
-        runners = [step for step in steps if str(step.get("uses", "")).startswith("reactivecircus/android-emulator-runner@")]
+        runners = [step for step in steps if "scripts/run_on_emulator.sh" in step["run"]]
         self.assertEqual(["first", "second"], [step["id"] for step in runners])
-        self.assertEqual(["1", "2"], [step["env"]["EMULATOR_ATTEMPT"] for step in runners])
-        self.assertEqual(runners[0]["with"], runners[1]["with"], "Both starts run the same emulator and the same script")
+        self.assertEqual(["1", "2"], [step["env"].pop("EMULATOR_ATTEMPT") for step in runners])
+        self.assertEqual((runners[0]["run"], runners[0]["env"]), (runners[1]["run"], runners[1]["env"]), "Both starts run the same emulator and the same script")
+        # A start that fails does not end the step, because the next steps answer it.
+        self.assertEqual([True, True], [step["continue-on-error"] for step in runners])
         stop = next(step for step in steps if step.get("id") == "stop")
         # The condition says: the first start failed, and the emulator had not been marked as ready, so no test had started.
         self.assertEqual("steps.first.outcome == 'failure' && hashFiles('build-log/emulator-ready') == ''", stop["if"])
@@ -179,12 +181,11 @@ class DeviceJobRules(unittest.TestCase):
         self.assertIn("exit 1", final["run"])
         self.assertIn("failed twice", final["run"])
 
-    def test_the_emulator_boot_has_a_limit_that_is_far_below_the_default(self):
-        steps = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
-        for step in steps:
-            if str(step.get("uses", "")).startswith("reactivecircus/"):
-                # The emulators boot in 20 to 60 seconds, and in two minutes on a slow day. The action waits ten minutes when it is not told.
-                self.assertLessEqual(step["with"]["emulator-boot-timeout"], 240)
+    def test_the_start_of_the_emulator_has_a_limit(self):
+        # The emulators start in 20 to 60 seconds, and in two minutes on a slow day.
+        start = (ROOT / "scripts" / "boot_emulator.sh").read_text(encoding="utf-8")
+        self.assertLessEqual(int(re.search(r"EMULATOR_BOOT_SECONDS:-(\d+)\}", start).group(1)), 240)
+        self.assertNotIn("EMULATOR_BOOT_SECONDS", ACTION.read_text(encoding="utf-8"))
 
     def test_each_limit_is_below_the_limit_of_its_step_and_each_step_below_the_limit_of_its_job(self):
         for name, key, job, step in device_steps():
