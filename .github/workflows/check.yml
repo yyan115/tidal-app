@@ -66,9 +66,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
+      # The libraries of this build alone, which the workflow device-libraries.yml collects, and the results of the tasks of the newest build of main. All device
+      # jobs wait for this job.
       - uses: ./.github/actions/gradle-cache
+        with:
+          part: device
       - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+        with:
+          name: device-results
+          # A build of main starts without earlier results, so that it saves what one build needs, about 45 MB, and the cache never grows.
+          restore: ${{ github.ref != 'refs/heads/main' }}
       - uses: ./.github/actions/build-for-device-tests
+      # The device jobs have the apps now. Only a run of main saves its results, for the reason that stands in the job Build and lint.
+      - name: Save the results of the tasks for the next builds for the device tests
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/device-results
+          key: device-results-${{ runner.os }}-${{ github.sha }}
 
   scripts:
     name: Release scripts
@@ -471,6 +487,8 @@ jobs:
         run: echo "waits=$(python3 scripts/apps_handoff.py asks)" >> "$GITHUB_OUTPUT"
       - if: steps.build-job.outputs.waits != 'false'
         uses: ./.github/actions/gradle-cache
+        with:
+          part: device
       - if: steps.build-job.outputs.waits != 'false'
         uses: ./.github/actions/maven-mirror
       - name: Start to take the app and the test app
