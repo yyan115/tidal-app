@@ -70,8 +70,10 @@ class DeviceTestRulesTest {
     private fun asksTheScreen(wait: String) = "outputs" !in wait &&
         Regex("""position|(?<!!)model\.state\.value\.playback\.playing""").containsMatchIn(wait)
 
+    /** The conditions that a test waits for, with the function of the screen or with its own. */
     private fun waits(test: String) =
-        Regex("""waitUntil\(\w*\)\{[^}]*""").findAll(SourceText.squeeze(test)).map { it.value }
+        Regex("""\b(waitUntil|waitFor|await)\(("[^"]*")?[^"{}]*\)\{[^}]*""")
+            .findAll(SourceText.squeeze(test)).map { it.value }
 
     @Test fun aWaitForTheScreenIsToldFromOneForTheOutputs() {
         fun asks(condition: String) = waits("compose.waitUntil(5_000) { $condition }")
@@ -83,22 +85,24 @@ class DeviceTestRulesTest {
     }
 
     /**
-     * The screen moves the position of a song on by the clock while the player counts as playing,
-     * also when the output stands still. So a wait for the position to pass a point is over in a
-     * song that nobody hears.
+     * The screen and a controller of the player move the position of a song on by the clock while
+     * the player counts as playing, also when the output stands still. So a wait for the position
+     * to pass a point is over in a song that nobody hears.
      */
     @Test fun aTestThatWaitsForASongToGoOnAsksTheOutputs() {
-        val passing = Regex("""position\.value>[^=]""")
+        val passing = Regex("""position\.value>[^=]|currentPosition>""")
         fun trusts(test: String) =
             waits(test).any { "outputs" !in it && passing.containsMatchIn(it) }
         assertTrue(trusts("compose.waitUntil(5_000) { model.position.value > nearEnd + 500 }"))
+        assertTrue(trusts("await(\"song $1\") { onMain { player.currentPosition >= from + 9 } }"))
         assertFalse(trusts("compose.waitUntil(5_000) { outputs.playedMs() > 500 }"))
+        assertFalse(trusts("await(\"it goes on\") { outputs.playedMs() >= 1_000 }"))
         assertFalse(
             "The place of a seek",
             trusts("compose.waitUntil(9) { position.value in 1..2 }")
         )
         assertEquals(
-            "These tests take the position of the screen for sound, see AndroidOutputs",
+            "These tests take the position of the player for sound, see AndroidOutputs",
             emptyList<String>(),
             tests.filter { trusts(it.readText()) }.map { it.name }
         )
