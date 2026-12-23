@@ -1,8 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.content.Context
-import android.net.Uri
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
@@ -11,10 +9,6 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.RobolectricUtil
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
@@ -33,19 +27,20 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-private const val RATE = 48_000
+private const val RATE = 8_000
 private const val FRAME = 4
 
 /**
  * What the debug log says about the sound of a song. The player counts as playing as soon as a song
  * is loaded, also while the library tries an output again that Android refused, so the log follows
- * the output. The outputs of the test play on the clock of the player.
+ * the output. The outputs of the test play on the clock of the player, which the test moves.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class PlaybackLogTest {
     @get:Rule val folder = TemporaryFolder()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val testClock = PlayerClock()
 
     /** What Android does with the output of a song. */
     private enum class Answer { PLAYS, REFUSES_TWICE, REFUSES, OPENS_AND_REFUSES_THE_AUDIO }
@@ -128,25 +123,23 @@ class PlaybackLogTest {
     /** What the log says about sound while a player with the outputs of [answer] does [steps]. */
     private fun said(answer: Answer, steps: ExoPlayer.() -> Unit): List<String> {
         val log = DebugLog(folder.newFile())
-        val clock = FakeClock(true)
         val outputs = PlatformOutputs(
             { null },
             {},
             object : BitPerfectOutputProvider.Events {},
-            platform = { platform(clock, answer) }
+            platform = { platform(testClock.fake, answer) }
         )
         val player = buildOpenTunePlayer(
             context,
             OpenTuneRenderers(context, outputs::build),
-            DefaultMediaSourceFactory(context),
-            clock
+            testClock.sources(context),
+            testClock.fake
         )
         try {
             player.addAnalyticsListener(PlaybackLog(log) { DebugLog.Song(it.mediaId, "") })
             val song = folder.newFile()
             song.writeBytes(SongFiles.wav(16, RATE, RATE * 9) { 1 })
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(song)))
-            player.prepare()
+            testClock.load(player, song)
             player.steps()
         } finally {
             player.release()
@@ -158,12 +151,12 @@ class PlaybackLogTest {
     private fun ExoPlayer.playFor(ms: Long) {
         play()
         val end = currentPosition + ms
-        RobolectricUtil.runMainLooperUntil { playerError != null || currentPosition >= end }
+        testClock.until("the song is at $end ms") { playerError != null || currentPosition >= end }
     }
 
     private fun ExoPlayer.pauseAll() {
         pause()
-        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(this)
+        testClock.handled()
     }
 
     // Fixes: Debug log saying that sound starts while the output is refused
@@ -200,13 +193,13 @@ class PlaybackLogTest {
         }
         assertEquals(
             "The lines take turns: $said",
-            List(said.size) { if (it % 2 == 0) "sound starts" else "sound stops" },
+            List(6) { if (it % 2 == 0) "sound starts" else "sound stops" },
             said.map { it.substringBefore(" at ") }
         )
         assertEquals(
-            "The seconds at which sound starts: $said",
-            listOf("0:00", "0:04", "0:07"),
-            said.filter { "starts" in it }.map { it.substringAfter(" at ").substringBefore('.') }
+            "The places at which sound starts: $said",
+            listOf("0:00.0", "0:04.0", "0:07.0"),
+            said.filter { "starts" in it }.map { it.substringAfter(" at ") }
         )
     }
 }
