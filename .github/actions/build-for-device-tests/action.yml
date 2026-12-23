@@ -11,9 +11,11 @@ runs:
       run: |
         [ -d "$ANDROID_HOME/platforms/android-36" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ] ||
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+    # Without the second compiler of Java, which takes longer to optimise the code of this short build than it saves. The room for compiled code is named, because
+    # Java would then make it a fifth of the usual size.
     - name: Build the app and the test app
       shell: bash
-      run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 -Dorg.gradle.jvmargs='-Xmx4g -XX:+UseParallelGC -Dfile.encoding=UTF-8' :app:assembleDebug :app:assembleDebugAndroidTest
+      run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 -Dorg.gradle.jvmargs='-Xmx4g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8' :app:assembleDebug :app:assembleDebugAndroidTest
     - name: Hand the apps to the device jobs
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:

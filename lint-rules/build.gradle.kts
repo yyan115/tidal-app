@@ -35,6 +35,11 @@ sourceSets.test {
     kotlin.srcDir("../core/src/repeatUnit/kotlin")
 }
 tasks.test {
+    // Each case starts Lint and the Kotlin compiler again on a few lines, so the code of both runs
+    // for seconds only. The second compiler of Java takes longer to optimise it than it then saves:
+    // without it the tests take half of the processor time. Java then makes room for 48 MB of
+    // compiled code only, which Lint could fill, so the room is named as well.
+    jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=256m")
     inputs.property(
         "repeated",
         listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
