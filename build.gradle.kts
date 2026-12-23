@@ -140,8 +140,10 @@ subprojects {
 // and every other rule is off, so that a new version of detekt cannot turn on a rule that nobody
 // chose. There is no baseline file and no suppression. The thresholds in config/detekt are the
 // record: each is the largest value that the code had when it was set, and .github/limits.json
-// lists each of them, where it may only go down. "./gradlew detekt detektComposables detektTest"
-// runs the three checks.
+// lists each of them, where it may only go down. The length of a function that draws no screen is
+// the one limit that was chosen: 60 lines, which fit on a page. The functions that were longer are
+// left out of the check by their names, and scripts/long_functions.tsv holds each to its length.
+// "./gradlew detekt detektComposables detektTest" runs the three checks.
 // A function that is marked @Composable describes a screen with nested calls, so it is five to
 // seven times longer than any other function and has as many branches. The checks of the length and
 // the branches in the first run leave these functions out, and the second run holds them to limits

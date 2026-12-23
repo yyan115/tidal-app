@@ -221,6 +221,24 @@
   "direction": "down"
  },
  {
+  "name": "Composable functions that the table does not name: lines of a function",
+  "file": "scripts/large_composables.tsv",
+  "pattern": "^# lines\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Functions over 60 lines that draw no screen",
+  "file": "scripts/long_functions.tsv",
+  "pattern": "^# functions\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
+  "name": "Lines of the functions over 60 lines that draw no screen, together",
+  "file": "scripts/long_functions.tsv",
+  "pattern": "^# lines\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
   "name": "Detekt, test code: lines of a function",
   "file": "config/detekt/tests.yml",
   "pattern": "\\n  LongMethod:\\n(?:    .*\\n)*?    threshold: (\\d+)",
