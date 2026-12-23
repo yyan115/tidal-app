@@ -339,8 +339,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 progress(turn, (written * SEGMENT_SHARE / total).toInt())
             }
         }
-        val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
-        val flac = header.contentEquals("fLaC".toByteArray())
+        val header = ByteArray(4)
+        val read = part.inputStream().use { it.read(header) }
+        val flac = read == header.size && header.contentEquals("fLaC".toByteArray())
         // The part stays until the song is saved, so that a stop before that costs no second
         // transfer.
         return app.downloadFiles.create(

@@ -36,6 +36,9 @@ class FakeStorage : ContentProvider() {
 
     @Volatile var full = false
 
+    /** Whether Android keeps a file hidden although the app says that it is whole. */
+    @Volatile var hides = false
+
     /** Whether the picked folder can give a file another name. Some providers cannot. */
     @Volatile var renames = true
 
@@ -69,6 +72,7 @@ class FakeStorage : ContentProvider() {
 
     fun clear() {
         full = false
+        hides = false
         File(context!!.filesDir, "storage").deleteRecursively()
         picked.mkdirs()
         music.mkdirs()
@@ -118,7 +122,9 @@ class FakeStorage : ContentProvider() {
     }
 
     override fun update(uri: Uri, values: ContentValues?, where: String?, with: Array<String>?) =
-        answer("the song is visible") { if (File(ofMusic(uri), "pending").delete()) 1 else 0 }
+        answer("the song is visible") {
+            if (!hides && File(ofMusic(uri), "pending").delete()) 1 else 0
+        }
 
     override fun delete(uri: Uri, where: String?, with: Array<String>?): Int =
         answer("a deletion", writes = false) {

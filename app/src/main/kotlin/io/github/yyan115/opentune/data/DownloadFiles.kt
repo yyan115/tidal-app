@@ -276,7 +276,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
     /** Removes a file that is not complete. Its name stays on record when that fails. */
     private fun deleteCutFile(document: Uri, entry: CutFileRecord.Entry) {
         runCatching {
-            DocumentsContract.deleteDocument(app.contentResolver, document)
+            check(DocumentsContract.deleteDocument(app.contentResolver, document)) { KEPT }
             cutFiles.remove(entry)
         }.onFailure {
             app.debugLog.fault(
@@ -305,7 +305,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
         for (entry in cutFiles.entries().filter { it.name !in busy }) {
             try {
                 leftBehind(entry).forEach {
-                    DocumentsContract.deleteDocument(app.contentResolver, it)
+                    check(DocumentsContract.deleteDocument(app.contentResolver, it)) { KEPT }
                 }
                 cutFiles.remove(entry)
             } catch (error: Exception) {
@@ -365,7 +365,8 @@ class DownloadFiles(private val app: OpenTuneApp) {
     private fun removePendingFiles() = synchronized(noting) {
         val noted = unsaved.entries().mapTo(HashSet()) { it.uri.substringAfterLast('/') }
         pendingFiles().filter { it.lastPathSegment !in noted }.forEach {
-            app.contentResolver.delete(it, null, null)
+            // Without a row the file is gone already.
+            val _ = app.contentResolver.delete(it, null, null)
         }
     }
 
@@ -436,12 +437,15 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 resolver.openOutputStream(uri, "w")
                     ?: throw IOException("The audio file could not be opened.")
                 ).use { write(it) }
-            resolver.update(
+            // An entry that stays pending is hidden from every other app, and Android removes it
+            // with its file after a week.
+            val shown = resolver.update(
                 uri,
                 ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) },
                 null,
                 null
             )
+            if (shown == 0) throw IOException("The audio file could not be made visible.")
             // The system adds a number to a name that is taken, so the name that was kept is read
             // back.
             val kept = resolver.query(
@@ -522,6 +526,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     companion object {
         const val FOLDER = "Music/OpenTune"
+        private const val KEPT = "The file was not removed."
 
         // A generic type, so that a provider adds no extension to the name of a file that is not
         // complete.
