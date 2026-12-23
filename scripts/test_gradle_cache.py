@@ -7,12 +7,11 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
-# What the job that writes the cache must run, so that the entry holds the libraries and the outputs of every other job. lintRelease reads
-# the libraries of the release app, which the job Release build then finds in the entry. The unit tests run in a job of their own, so the
-# job that writes the cache compiles them and fetches their libraries with the task fetchTestLibraries of each module.
-NEEDED = (":core:testClasses", ":lint-rules:testClasses", ":app:compileDebugUnitTestKotlin", ":core:fetchTestLibraries",
-          ":lint-rules:fetchTestLibraries", ":app:fetchTestLibraries", ":app:lintDebug", ":app:lintRelease", ":app:assembleDebug",
-          ":app:assembleDebugAndroidTest")
+# What the job that writes the cache must run, so that the entry holds the libraries of every other job and what Gradle makes of them. lintRelease reads
+# the libraries of the release app, which the job Release build then finds in the entry. The unit tests do not run there, so the job compiles them and
+# fetches their libraries with the task fetchTestLibraries of each module.
+NEEDED = {":core:testClasses", ":core:fuzzClasses", ":lint-rules:testClasses", ":app:compileDebugUnitTestKotlin", ":core:fetchTestLibraries",
+          ":lint-rules:fetchTestLibraries", ":app:fetchTestLibraries"}
 # The tasks of the unit tests, by the module whose libraries they need.
 UNIT_TESTS = {":core:test": "core", ":lint-rules:test": "lint-rules", ":app:testDebugUnitTest": "app"}
 CACHE = "./.github/actions/gradle-cache"
@@ -20,6 +19,11 @@ CACHE = "./.github/actions/gradle-cache"
 
 def jobs(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
+
+
+def tasks_of(key: str) -> set[str]:
+    """The words of the commands of a job of the checks, with the tasks of Gradle among them."""
+    return {word for step in jobs("check.yml")[key]["steps"] for word in str(step.get("run", "")).split()}
 
 
 def gradle_jobs():
@@ -32,7 +36,7 @@ def gradle_jobs():
 
 
 class GradleCache(unittest.TestCase):
-    """One entry of the Gradle cache exists for each state of the build files, and only the build job writes it. A job of new build files starts
+    """One entry of the Gradle cache exists for each state of the build files, and only the job Gradle cache writes it. A job of new build files starts
     from the newest earlier entry, so that the jobs of a run do not all download every library and plugin at the same moment."""
 
     def test_every_gradle_job_restores_the_cache_and_the_action_turns_its_own_off(self):
@@ -61,11 +65,14 @@ class GradleCache(unittest.TestCase):
         apps = yaml.safe_load((ACTIONS / "apps-for-device-tests" / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]
         self.assertEqual({"part": "device"}, next(step for step in apps if step.get("uses") == CACHE)["with"])
 
-    def test_only_the_build_job_writes_the_cache(self):
+    def test_only_the_job_of_the_cache_writes_it(self):
         writers = [f"{name}:{job}" for name, job, steps in gradle_jobs()
                    if any(str(step.get("uses", "")).startswith("actions/cache/save@") for step in steps)]
-        # The build for the device tests saves the results of its tasks. The entry with its libraries comes from a workflow of its own.
-        self.assertEqual(["check.yml:device-build", "check.yml:build", "device-libraries.yml:libraries"], writers)
+        # Three jobs save the results of their tasks and no libraries. The entry for the build for the device tests comes from a workflow of its own.
+        self.assertEqual(["check.yml:device-build", "check.yml:gradle-cache", "check.yml:build", "check.yml:unit-tests", "device-libraries.yml:libraries"], writers)
+        libraries = [f"{name}:{job}" for name, job, steps in gradle_jobs() for step in steps
+                     if str(step.get("uses", "")).startswith("actions/cache/save@") and "~/.gradle" in step["with"]["path"]]
+        self.assertEqual(["check.yml:gradle-cache", "device-libraries.yml:libraries"], libraries)
         others = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()
                   if any(str(step.get("uses", "")).startswith("actions/cache@") for step in job.get("steps") or [])]
         self.assertEqual([], others, "A job that uses actions/cache saves at its end")
@@ -85,7 +92,7 @@ class GradleCache(unittest.TestCase):
                     self.assertTrue(any("github.ref == 'refs/heads/main'" in text.split(" && ") and "||" not in text for text in needed),
                                     f"{name}:{job} saves a cache in a run of a branch: {step['name']}")
                     saves.append(step["with"]["key"])
-        self.assertEqual(4, len(saves), saves)
+        self.assertEqual(5, len(saves), saves)
         # An action of the repository restores and never saves, and no action of another project keeps a cache of its own.
         for path in sorted(ACTIONS.glob("*/action.yml")):
             self.assertNotRegex(path.read_text(encoding="utf-8"), r"uses: actions/cache(/save)?@", path.parent.name)
@@ -119,28 +126,51 @@ class GradleCache(unittest.TestCase):
         self.assertEqual(sorted([*re.findall(r"'([^']*(?:kts|toml|properties))'", key), ".github/workflows/device-libraries.yml"]), sorted(flow[True]["push"]["paths"]))
         self.assertIn("schedule", flow[True])
 
-    def test_the_job_that_writes_the_cache_builds_what_the_other_jobs_need(self):
-        tasks = {word for step in jobs("check.yml")["build"]["steps"] for word in str(step.get("run", "")).split()}
-        self.assertEqual([], [task for task in NEEDED if task not in tasks])
+    def test_the_job_that_writes_the_cache_runs_what_the_other_jobs_need(self):
+        """Gradle fetches a library when a task needs it, and what it makes of the library is made then as well. So the job runs the checks of the code and the
+        compilers. A task that the job Build and lint gets is missing in the entry until this job has it too."""
+        checks = {word for word in tasks_of("build") if word.startswith((":", "detekt", "spotless"))}
+        self.assertIn(":app:lintRelease", checks)
+        self.assertEqual(set(), (NEEDED | checks) - tasks_of("gradle-cache"))
+
+    def test_the_entry_is_made_from_an_empty_folder_and_only_when_it_is_missing(self):
+        """An entry that was made on top of an earlier one kept everything of it. The copies that Gradle makes of the libraries were there in nine
+        generations, and each job took up to 70 seconds to restore them."""
+        job = jobs("check.yml")["gradle-cache"]
+        self.assertEqual("github.event_name == 'push' && github.ref == 'refs/heads/main'", job["if"])
+        look = next(index for index, step in enumerate(job["steps"]) if step.get("uses") == CACHE)
+        self.assertEqual(("gradle-cache", {"lookup": True}), (job["steps"][look]["id"], job["steps"][look]["with"]))
+        for step in job["steps"][look + 1:]:
+            self.assertIn("steps.gradle-cache.outputs.cache-hit != 'true'", step["if"].split(" && "))
+        restore = yaml.safe_load((ACTIONS / "gradle-cache" / "action.yml").read_text(encoding="utf-8"))
+        self.assertEqual("${{ inputs.lookup }}", restore["runs"]["steps"][0]["with"]["lookup-only"])
+        self.assertEqual("false", restore["inputs"]["lookup"]["default"], "Every other job restores the entry")
+        self.assertIn("--no-build-cache", tasks_of("gradle-cache"), "The results of the tasks would only make the entry larger")
+
+    def test_no_job_does_the_work_of_another_one(self):
+        """The job Build and lint built the two debug apps and compiled the unit tests although two other jobs of the same run do that. It was more than a
+        quarter of its work."""
+        self.assertEqual(set(), tasks_of("build") & (NEEDED | {":app:assembleDebug", ":app:assembleDebugAndroidTest"}))
+        built = (ACTIONS / "build-for-device-tests" / "action.yml").read_text(encoding="utf-8").split()
+        self.assertLessEqual({":app:assembleDebug", ":app:assembleDebugAndroidTest"}, set(built))
 
     def test_the_unit_tests_run_in_one_job_that_finds_their_libraries_in_the_cache(self):
         """The unit tests have a job of their own, so that the job that builds and lints keeps its time when tests are added. That job runs every
         unit test task, and no other job of the checks runs one. Each module with unit tests has its libraries fetched by the job that writes
         the cache, and the task that fetches them reads the classpath of the tests and the tools of the coverage report."""
-        def tasks_of(key: str) -> set[str]:
-            return {word for step in jobs("check.yml")[key]["steps"] for word in str(step.get("run", "")).split()}
         runners = sorted(key for key in jobs("check.yml") if tasks_of(key) & set(UNIT_TESTS))
         self.assertEqual(["unit-tests"], runners)
         self.assertEqual("Unit tests", jobs("check.yml")["unit-tests"]["name"])
         self.assertEqual(set(UNIT_TESTS), tasks_of("unit-tests") & set(UNIT_TESTS))
         for task, module in UNIT_TESTS.items():
-            self.assertIn(f":{module}:fetchTestLibraries", tasks_of("build"), task)
+            self.assertIn(f":{module}:fetchTestLibraries", tasks_of("gradle-cache"), task)
         # A module with a test folder has a unit test task in the job.
         with_tests = sorted(path.parent.parent.name for path in ROOT.glob("*/src/test"))
         self.assertEqual(sorted(UNIT_TESTS.values()), with_tests)
         build = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('tasks.register("fetchTestLibraries")', build)
-        for name in ("testRuntimeClasspath", "debugUnitTestRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid"):
+        for name in ("testRuntimeClasspath", "fuzzRuntimeClasspath", "debugUnitTestRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid",
+                     "android-classes-jar", "android-java-res"):
             self.assertIn(f'"{name}"', build)
         # A module of the project on a classpath is a file that a build makes. The task takes only the libraries from outside, so it needs no
         # build before it. Without the filter it failed whenever it ran before the module was built.

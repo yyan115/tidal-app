@@ -3,6 +3,7 @@
 #
 # A line holds the name of a job as its workflow writes it, which covers every value of its matrix, then " | " and the reason.
 # The reason "counted by NAME" is for a job in parts: the job NAME of the same workflow needs it, runs always and is required.
+Gradle cache | it runs on main only and makes the entry that the jobs of later runs start from
 Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8 | counted by Android ${{ matrix.api }} device tests
 Picture tests, ${{ matrix.size }} screen | counted by Picture tests
 New tests, list | counted by New tests, many runs

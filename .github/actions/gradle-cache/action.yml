@@ -4,13 +4,16 @@ inputs:
   part:
     description: Which entry to restore. all holds what every build of the project needs, and device only what the app and the test app for the device tests need.
     default: all
+  lookup:
+    description: Whether only to look for the entry of these build files. The Gradle folder then stays empty, and cache-hit tells whether the entry is there.
+    default: 'false'
 # Every job of a run started with an empty cache when the build files changed, so all of them downloaded every library and plugin at the same
 # moment, and the Gradle plugin portal refused some of them. A job now starts from the newest earlier entry and downloads only what is new.
-# Only the build job of a run of main saves an entry, with actions/cache/save and the key that this action gives. It deletes first what no build reads, such as the folders of
-# earlier versions of Gradle, which made the entry 2.7 GB with 1.2 GB of use.
+# Only the job Gradle cache of a run of main saves an entry, with actions/cache/save and the key that this action gives. It makes the entry from an empty folder. An entry that
+# was made on top of an earlier one grew to 2.7 GB with 1.2 GB of use, and took 25 to 70 seconds to restore.
 #
-# The build for the device tests has an entry of its own. All device jobs wait for that build, and it needs a quarter of the files: the entry with all of them has
-# 2.7 GB and took 40 to 70 seconds to restore, and the entry of this build has 0.6 GB. The workflow device-libraries.yml makes it, also only on main.
+# The build for the device tests has an entry of its own. All device jobs wait for that build, and it needs half of the files. The workflow device-libraries.yml makes it,
+# also only on main.
 outputs:
   cache-hit:
     description: Whether the entry of these build files was restored, so that nothing needs to be saved.
@@ -27,6 +30,7 @@ runs:
         path: |
           ~/.gradle/caches
           ~/.gradle/wrapper
+        lookup-only: ${{ inputs.lookup }}
         key: ${{ inputs.part == 'device' && 'gradle-device' || 'gradle-v2' }}-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
         # Until main has saved an entry for the device tests, their build starts from the entry with everything.
         restore-keys: |

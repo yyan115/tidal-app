@@ -8,6 +8,7 @@
   "New tests, many runs": 2,
   "Build for device tests": 5,
   "Release scripts": 2,
+  "Gradle cache": 8,
   "Build and lint": 9,
   "Unit tests": 7,
   "Thread checks": 6,
@@ -47,6 +48,10 @@
   "Save the results of the tasks for the next builds": {
    "counted_seconds": 15,
    "limit_seconds": 120
+  },
+  "Save the results of the checks of the code for the next builds": {
+   "counted_seconds": 5,
+   "limit_seconds": 60
   },
   "Save the results of the tasks for the next builds for the device tests": {
    "counted_seconds": 5,

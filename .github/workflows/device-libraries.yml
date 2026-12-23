@@ -1,9 +1,9 @@
 name: Libraries for the device tests
 
-# The build for the device tests needs a quarter of the libraries of the project, and all device jobs wait for it. The Gradle cache with everything has 2.7 GB and takes 40 to
-# 70 seconds to restore. This workflow makes a cache with the libraries of that build alone: it builds the app and the test app once from an empty Gradle folder, so that
-# the folder holds what this build downloads and nothing else, and it saves the folder. It runs on main when the build files changed, and nothing waits for it. Every morning
-# it looks whether the cache is still there. Until the cache is there, the build for the device tests takes the cache with everything (.github/actions/gradle-cache).
+# The build for the device tests needs half of the libraries of the project, and all device jobs wait for it, so it has a Gradle cache of its own. This workflow makes it: it
+# builds the app and the test app once from an empty Gradle folder, so that the folder holds what this build downloads and nothing else, and it saves the folder. It
+# runs on main when the build files changed, and nothing waits for it. Every morning it looks whether the cache is still there. Until the cache is there, the build for the
+# device tests takes the cache with everything (.github/actions/gradle-cache), which the job Gradle cache of the checks makes in the same way.
 
 on:
   push:
