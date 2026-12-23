@@ -34,14 +34,15 @@ class BuildResultsCache(unittest.TestCase):
         self.assertIn("github.sha", restore["with"]["key"])
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
         # The jobs of the unit tests and of the pictures compile what the build of main compiled, so they take the results too.
-        for key in ("build", "unit-tests", "pictures"):
+        for key in ("build", "unit-tests", "pictures", "device-build"):
             steps = jobs[key]["steps"]
             uses = [step.get("uses") for step in steps]
-            self.assertLess(uses.index(USES), [i for i, step in enumerate(steps) if "gradle_with_retry.sh" in step.get("run", "")][0], key)
+            builds = [i for i, step in enumerate(steps) if "gradle_with_retry.sh" in step.get("run", "") or step.get("uses") == "./.github/actions/build-for-device-tests"]
+            self.assertLess(uses.index(USES), builds[0], key)
 
     def test_gradle_gets_a_folder_of_its_own_for_them(self):
         script = self.action["runs"]["steps"][1]["run"]
-        self.assertIn("OPENTUNE_BUILD_RESULTS=$RUNNER_TEMP/build-results", script)
+        self.assertIn("OPENTUNE_BUILD_RESULTS=$RUNNER_TEMP/$NAME", script)
         self.assertIn("directory = new File(folder)", script)
 
     def test_a_test_is_never_taken_from_the_results(self):
@@ -62,8 +63,22 @@ class BuildResultsCache(unittest.TestCase):
     def test_the_results_are_saved_under_the_key_that_the_restore_looks_for(self):
         save = step_named(self.steps, "Save the results of the tasks")
         restore = self.action["runs"]["steps"][0]["with"]
-        self.assertEqual(restore["key"], save["with"]["key"])
-        self.assertEqual(restore["path"], save["with"]["path"])
+        name = self.action["inputs"]["name"]["default"]
+        self.assertEqual(restore["key"].replace("${{ inputs.name }}", name), save["with"]["key"])
+        self.assertEqual(restore["path"].replace("${{ inputs.name }}", name), save["with"]["path"])
+
+    def test_the_build_for_the_device_tests_keeps_the_results_of_its_newest_build_of_main_in_a_cache_of_its_own(self):
+        # The folder of the job Build and lint has the results of the lint and of the unit tests too, and takes fifteen seconds to restore. All device jobs wait for this job.
+        steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["device-build"]["steps"]
+        # A run of main starts from an empty folder, so the results that it saves are those of one build and the cache does not grow.
+        self.assertEqual({"name": "device-results", "restore": "${{ github.ref != 'refs/heads/main' }}"}, next(step for step in steps if step.get("uses") == USES)["with"])
+        self.assertEqual("inputs.restore == 'true'", self.action["runs"]["steps"][0]["if"])
+        self.assertEqual("true", self.action["inputs"]["restore"]["default"])
+        save = step_named(steps, "Save the results of the tasks for the next builds for the device tests")
+        restore = self.action["runs"]["steps"][0]["with"]
+        self.assertEqual("success() && github.ref == 'refs/heads/main'", save["if"])
+        self.assertEqual((restore["key"].replace("${{ inputs.name }}", "device-results"), restore["path"].replace("${{ inputs.name }}", "device-results")),
+                         (save["with"]["key"], save["with"]["path"]))
 
     def test_the_cache_of_the_libraries_is_cleaned_before_it_is_saved(self):
         names = [step.get("name", "") for step in self.steps]
@@ -96,6 +111,9 @@ class BuildResultsCache(unittest.TestCase):
         savers = [name for name, job in jobs.items() if any(str(step.get("with", {}).get("key", "")).startswith("build-results-")
                                                             and str(step.get("uses", "")).startswith("actions/cache/save@") for step in job["steps"])]
         self.assertEqual(["build"], savers)
+        savers = [name for name, job in jobs.items() if any(str(step.get("with", {}).get("key", "")).startswith("device-results-")
+                                                            and str(step.get("uses", "")).startswith("actions/cache/save@") for step in job["steps"])]
+        self.assertEqual(["device-build"], savers)
 
 
 if __name__ == "__main__":

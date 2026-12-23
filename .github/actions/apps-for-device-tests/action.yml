@@ -16,6 +16,8 @@ runs:
         echo "came=$came" >> "$GITHUB_OUTPUT"
     - if: steps.handoff.outputs.came != 'true'
       uses: ./.github/actions/gradle-cache
+      with:
+        part: device
     - if: steps.handoff.outputs.came != 'true'
       uses: ./.github/actions/maven-mirror
     - name: Build the app and the test app
