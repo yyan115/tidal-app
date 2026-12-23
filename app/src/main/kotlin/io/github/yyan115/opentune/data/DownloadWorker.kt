@@ -74,7 +74,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
         runs.withLock {
             val run = app.downloads.begin(
-                inputData.getBoolean(Downloads.WIFI_ONLY, app.settings.state.value.downloadOnWifi)
+                inputData.getBoolean(Downloads.WIFI_ONLY, app.settings.state.value.downloadOnWifi),
+                id
             )
             try {
                 while (!isStopped && !storageFull) download(app.downloads.nextTurn(run) ?: break)
