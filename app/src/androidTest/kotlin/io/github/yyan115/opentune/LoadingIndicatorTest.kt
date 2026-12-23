@@ -105,6 +105,15 @@ class LoadingIndicatorTest {
 
     private val spinner = hasContentDescription("Loading")
 
+    /**
+     * The lower end of the room that a control takes in its row. Compose gives a small button the
+     * room of its touch area, 48 dp, and draws the button in the middle of it, so the row ends
+     * below the button that is drawn.
+     */
+    private fun endOfTheRoomOf(matcher: SemanticsMatcher) =
+        compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode()
+            .touchBoundsInRoot.bottom
+
     /** The header has 12 dp of space below its buttons, and the empty area starts under it. */
     private fun headerEnd() =
         bounds(hasTestTag("detail-header")).bottom + compose.density.run { 12.dp.toPx() }
@@ -130,15 +139,19 @@ class LoadingIndicatorTest {
         )
     }
 
-    /** The spinner is in the middle of the area from [top] to the bottom of the page. */
+    /**
+     * The spinner is in the middle of the area from [top] to the bottom of the page. The place is
+     * a whole pixel, so it is up to one pixel off. More is a mistake in dp, which is as small as
+     * two pixels on the screen of the checks.
+     */
     private fun assertInTheMiddle(top: Float, page: androidx.compose.ui.geometry.Rect) {
         val shape = bounds(spinner)
-        assertEquals("Horizontally in the middle of the page", page.center.x, shape.center.x, 2f)
+        assertEquals("Horizontally in the middle of the page", page.center.x, shape.center.x, 1f)
         assertEquals(
             "Vertically in the middle of the empty area, which is from $top to ${page.bottom}",
             (top + page.bottom) / 2,
             shape.center.y,
-            3f
+            1f
         )
         assertTrue("Not at the top of the page: $shape", shape.top > top)
     }
@@ -318,7 +331,7 @@ class LoadingIndicatorTest {
             awaitSpinner()
             assertOnlyTheRoundSpinner()
             assertInTheMiddle(
-                bounds(row).bottom + compose.density.run { 8.dp.toPx() },
+                endOfTheRoomOf(row) + compose.density.run { 8.dp.toPx() },
                 bounds(hasTestTag("library-list"))
             )
         }
