@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Builds the app and the test app while the emulator of a device job starts, and waits for that build before the tests.
-# The build and the start of the emulator each take one to two minutes, and one does not need the other.
+# Gets the app and the test app while the emulator of a device job starts, and waits for them before the tests.
+# The apps and the start of the emulator each take one to two minutes, and one does not need the other.
 #
 # Usage:
 #   scripts/build_in_background.sh start TASK...   starts the Gradle build of the tasks and returns at once
 #   scripts/build_in_background.sh wait            waits for the build, prints its output and exits with its result
 #
-# The build runs in the Gradle daemon, which stays for the tests of the same job, so their Gradle start finds the build done and ready.
 # BUILD_LOG_FOLDER sets the folder of the output and the result, build-log when it is not set. BUILD_WAIT_SECONDS limits the wait, 1800 when it
-# is not set. BUILD_FIRST is a command that runs in the background before Gradle, such as the fetch of the build cache that the build job of the run
-# hands over. Its output comes first in the output of the build, and when it fails the build still runs and builds what the cache does not hold.
+# is not set. BUILD_UNLESS is a command that runs first and can bring what the tasks would build, such as scripts/apps_handoff.py, which takes the
+# apps of the build job of the run. Gradle does not start when it succeeds. It does not start either when the command ends with 4, which says that
+# the build job failed: the same build would fail here too, so the wait fails at once. After any other result Gradle builds the tasks.
 set -u
 folder="${BUILD_LOG_FOLDER:-build-log}"
 gradle="$(dirname "$0")/gradle_with_retry.sh"
@@ -28,12 +28,17 @@ case "${1:-}" in
   run)
     shift
     : > "$folder/output.txt"
-    if [ -n "${BUILD_FIRST:-}" ]; then
-      bash -c "$BUILD_FIRST" >> "$folder/output.txt" 2>&1 || echo "The command before the build failed with $?." >> "$folder/output.txt"
+    result=3
+    if [ -n "${BUILD_UNLESS:-}" ]; then
+      bash -c "$BUILD_UNLESS" >> "$folder/output.txt" 2>&1
+      result=$?
     fi
-    "$gradle" --daemon "$@" >> "$folder/output.txt" 2>&1
+    if [ "$result" -ne 0 ] && [ "$result" -ne 4 ]; then
+      "$gradle" --no-daemon "$@" >> "$folder/output.txt" 2>&1
+      result=$?
+    fi
     # The result is written when the build ends, and only then, so that a build that is still running is never read as done.
-    echo "$?" > "$folder/result.part"
+    echo "$result" > "$folder/result.part"
     mv "$folder/result.part" "$folder/result"
     ;;
   wait)

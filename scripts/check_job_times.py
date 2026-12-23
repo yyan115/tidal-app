@@ -12,7 +12,7 @@ creation. Such a run has no time of the whole check, so only the budget of each 
 A job can take the build of another job without needing it: a device job starts its emulator while the build job builds the app. While the build
 job still waits for its runner, the device job waits with it, and that part of its time is a wait for a runner too. waits_for in the budgets
 names such jobs, by the pattern of their name, and the job that they take from. Such a job says in a notice how long it waited for the build and
-from when (scripts/build_cache_handoff.py), and the part of that wait in which the other job had no runner is not counted. A job that stopped
+from when (scripts/apps_handoff.py), and the part of that wait in which the other job had no runner is not counted. A job that stopped
 waiting and built the app itself keeps that time, and a job without a notice keeps all of its time.
 
 When only the failed jobs of a run are started again, the creation time and the number of a job that ran before are read from the attempt
@@ -35,8 +35,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
-# The notice of scripts/build_cache_handoff.py.
-WAITED = re.compile(r"Waited (\d+) seconds for the build cache, from (\S+?)\.?$")
+# The notice of scripts/apps_handoff.py.
+WAITED = re.compile(r"Waited (\d+) seconds for the build, from (\S+?)\.?$")
 
 
 def seconds(start: str | None, end: str | None) -> float | None:

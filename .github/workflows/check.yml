@@ -48,9 +48,8 @@ jobs:
 
   device-build:
     name: Build for device tests
-    # Every device job needs the app and the test app, and each of them built both, which took about three minutes of each device job and slowed the start
-    # of its emulator. This job builds both once and hands its Gradle build cache to the device jobs, which take the cache while their emulator starts. It waits
-    # for no other job, so that a runner is free for it before the device jobs fill the runners that are left.
+    # Every device job needs the app and the test app. This job builds both once and hands them to the device jobs, which take them while their emulator
+    # starts and need no Gradle. It waits for no other job, so that a runner is free for it before the device jobs fill the runners that are left.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -438,7 +437,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # Reads the artifacts of this run, where the build job hands over its build cache.
+      # Reads the artifacts of this run, where the build job hands over the apps.
       actions: read
     strategy:
       fail-fast: false
@@ -462,19 +461,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
-      - uses: ./.github/actions/build-cache
-      # The build does not need the emulator, so it runs while the emulator is installed and starts. The tests wait for it. The build job of the run has
-      # built the app and the test app at the same time, so this job waits for its build cache first, and Gradle then takes every task from the cache.
-      # The wait uses no processor, so the emulator starts as fast as it can. A cache that does not come in time leaves the build to this job.
-      - name: Start the build of the app and the test app
+      # The build job of the run builds the app and the test app at the same time, and this job takes them while its emulator is installed and starts. The
+      # tests wait for them. The wait uses no processor, so the emulator starts as fast as it can. This job restores no Gradle cache and starts no Gradle, which
+      # took more than a minute of every device job. Only when the build job has no runner, this job gets ready to build the apps itself.
+      - name: Find out whether the build job has no runner yet
+        id: build-job
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_FIRST: python3 scripts/build_cache_handoff.py
+        run: echo "waits=$(python3 scripts/apps_handoff.py asks)" >> "$GITHUB_OUTPUT"
+      - if: steps.build-job.outputs.waits != 'false'
+        uses: ./.github/actions/gradle-cache
+      - if: steps.build-job.outputs.waits != 'false'
+        uses: ./.github/actions/maven-mirror
+      - name: Start to take the app and the test app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_UNLESS: python3 scripts/apps_handoff.py
         run: scripts/build_in_background.sh start :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Allow KVM access
         run: |
@@ -483,7 +485,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. The normal times are
       # from the checks of 2026-12-20: the emulator boots in 20 to 60 seconds (two minutes on a slow day), the preparation takes up to 13 seconds, the network
-      # check 14, the wait for the build 41, and the tests of a part take 2.3 to 6.6 minutes. An emulator that does not come up, or that goes offline before the
+      # check 14, and the tests of a part take 2.3 to 6.6 minutes. An emulator that does not come up, or that goes offline before the
       # tests start, is started again once, and the log says so. A test that failed is never run again.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
