@@ -295,8 +295,18 @@ kotlin {
 // run. The floor is the share of the day it was set, rounded down to a whole percent. The build
 // fails below it, and .github/limits.json lets it only go up.
 kover {
-    // The picture tests are left out of the coverage, and measuring it makes them a fifth slower.
-    currentProject { instrumentation { disabledForAll = drawsPictures } }
+    currentProject {
+        instrumentation {
+            // The picture tests are left out of the coverage, and measuring it makes them a fifth
+            // slower.
+            disabledForAll = drawsPictures
+            // Only the classes of the app count, so only they are measured, and neither the
+            // libraries nor the core module, whose own tests measure it. The agent would otherwise
+            // count every line of Compose and of the player as well.
+            includedClasses.add("io.github.yyan115.opentune.*")
+            excludedClasses.add("io.github.yyan115.opentune.core.*")
+        }
+    }
     reports {
         filters {
             excludes {
