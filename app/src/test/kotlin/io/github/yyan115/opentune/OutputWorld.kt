@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import io.github.yyan115.opentune.playback.OutputPolicyState
 import io.github.yyan115.opentune.playback.OutputSink
+import java.lang.reflect.Field
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -187,28 +188,26 @@ class FakeOutput(
  */
 @UnstableApi
 class SinkProbe(private val sink: OutputSink, private val float: FakeOutput) {
-    val route get() = if (read<Any>(sink, "current") === float) 'f' else 'i'
-    val dropping get() = read<Boolean>(sink, "dropping")
-    val held get() = read<ArrayDeque<*>>(sink, "held")
-    val waiting get() = read<Any?>(sink, "waiting")
+    val route get() = if (current.of(sink) === float) 'f' else 'i'
+    val dropping get() = droppingField.of(sink)
+    val held get() = heldField.of(sink)
+    val waiting get() = waitingField.of(sink)
 
     /** The numbers of the buffers that the output holds. */
     fun heldNumbers(): List<Int> = held.map {
-        (read<Long>(it!!, "presentationUs") / SinkWorld.STEP_US).toInt()
+        (presentationUs.of(it!!) / SinkWorld.STEP_US).toInt()
     }
 
     private fun need(): Int {
-        val guard = read<Any>(sink, "guard")
-        val good = read<Int>(guard, "good")
-        val last = read<Int>(guard, "lastBytes")
-        return (2 - good) + if (last < 0) 1 else 0
+        val check = guard.of(sink)!!
+        return (2 - good.of(check)) + if (lastBytes.of(check) < 0) 1 else 0
     }
 
     private fun target(): String {
         val next = waiting!!
-        val encoding = read<AudioSink.AudioSinkConfig>(next, "config").format.pcmEncoding
+        val encoding = config.of(next).format.pcmEncoding
         return when {
-            read<Boolean>(next, "floatExpected") -> "F"
+            floatExpected.of(next) -> "F"
             encoding == C.ENCODING_PCM_16BIT -> "16"
             else -> "24"
         }
@@ -216,29 +215,42 @@ class SinkProbe(private val sink: OutputSink, private val float: FakeOutput) {
 
     fun phase(configured: Boolean): String = when {
         waiting != null -> (if (held.isEmpty()) "v" else "w") + target()
-
         dropping -> "drop"
-
-        read<Any?>(sink, "guard") != null &&
-            read<Any>(sink, "verdict").toString() == "Pending" -> "c" + need()
-
+        guard.of(sink) != null && verdict.of(sink).toString() == "Pending" -> "c" + need()
         held.isNotEmpty() -> "full"
-
         !configured -> "none"
-
         else -> "open"
     }
 
-    private companion object {
-        val fields = HashMap<String, java.lang.reflect.Field>()
+    /**
+     * A private field of a class of the output. The walks read it millions of times, so it is
+     * looked up once.
+     */
+    private class Hidden<T>(private val name: String) {
+        private var field: Field? = null
 
         @Suppress("UNCHECKED_CAST")
-        fun <T> read(target: Any, name: String): T {
-            val field = fields.getOrPut(target.javaClass.name + "." + name) {
-                target.javaClass.getDeclaredField(name).also { it.isAccessible = true }
+        fun of(owner: Any): T {
+            val known = field ?: owner.javaClass.getDeclaredField(name).also {
+                it.isAccessible = true
+                field = it
             }
-            return field.get(target) as T
+            return known.get(owner) as T
         }
+    }
+
+    private companion object {
+        val current = Hidden<Any>("current")
+        val droppingField = Hidden<Boolean>("dropping")
+        val heldField = Hidden<ArrayDeque<*>>("held")
+        val waitingField = Hidden<Any?>("waiting")
+        val guard = Hidden<Any?>("guard")
+        val verdict = Hidden<Any>("verdict")
+        val presentationUs = Hidden<Long>("presentationUs")
+        val good = Hidden<Int>("good")
+        val lastBytes = Hidden<Int>("lastBytes")
+        val config = Hidden<AudioSink.AudioSinkConfig>("config")
+        val floatExpected = Hidden<Boolean>("floatExpected")
     }
 }
 
