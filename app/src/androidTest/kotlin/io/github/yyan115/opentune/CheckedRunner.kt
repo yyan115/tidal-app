@@ -77,7 +77,7 @@ class CheckedRunner(private val tests: Runner) :
 
         override fun testStarted(description: Description) {
             failed = false
-            DeviceChecks.testStarts(description.displayName)
+            DeviceChecks.testStarts(description)
             notifier.fireTestStarted(description)
         }
 
@@ -93,7 +93,7 @@ class CheckedRunner(private val tests: Runner) :
 
         override fun testFinished(description: Description) {
             // A test that failed by itself keeps its own message, and the log holds the other one.
-            val problem = DeviceChecks.testEnds(description.displayName)
+            val problem = DeviceChecks.testEnds(description)
             if (problem != null && !failed) {
                 notifier.fireTestFailure(Failure(description, AssertionError(problem)))
             }
