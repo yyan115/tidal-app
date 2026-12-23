@@ -1,7 +1,10 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import android.media.AudioManager
 import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
@@ -173,6 +176,99 @@ class MediaLibraryTest {
             "Another app may select the tracks",
             read { browser.isCommandAvailable(Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS) }
         )
+    }
+
+    /** The controls that Android gives to a car, a watch or a Bluetooth device. */
+    private fun platformControls() = read {
+        android.media.session.MediaController(
+            context,
+            PlaybackService.openSession!!.platformToken
+        )
+    }
+
+    /** What the player of the service holds: its speed, its volume and the use of its sound. */
+    private fun sound() = read {
+        PlaybackService.openSession!!.player.let {
+            Triple(it.playbackParameters.speed, it.volume, it.audioAttributes.usage)
+        }
+    }
+
+    private fun waitFor(what: String, ready: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 20_000
+        while (!read(ready)) {
+            assertTrue(what, System.currentTimeMillis() < deadline)
+            Thread.sleep(50)
+        }
+    }
+
+    /**
+     * Another app asks for a speed, a volume and other audio attributes, with bit-perfect output
+     * off, on, and off again.
+     */
+    // Fixes: Playback speed or player volume changed by another app
+    @Test fun noOtherAppChangesTheSoundOfThePlayer() {
+        val item = onMain { browser.getChildren("recent", 0, 50, null) }.ok().first {
+            songOf(it) == track.id
+        }
+        instrumentation.runOnMainSync {
+            // The player keeps the wish to play of an earlier test while its service lives. The
+            // song stands still here, so that the position says which commands have arrived.
+            browser.pause()
+            browser.setMediaItem(item)
+            browser.prepare()
+        }
+        waitFor("The song is ready") { browser.playbackState == Player.STATE_READY }
+        val controls = platformControls()
+        try {
+            listOf(false, true, false).forEachIndexed { round, bitPerfect ->
+                instrumentation.runOnMainSync {
+                    app.settings.update { it.copy(bitPerfect = bitPerfect) }
+                    controls.transportControls.setPlaybackSpeed(1.5f)
+                    browser.setPlaybackSpeed(1.5f)
+                    browser.volume = 0.5f
+                    browser.setAudioAttributes(
+                        AudioAttributes.Builder().setUsage(C.USAGE_ALARM).build(),
+                        false
+                    )
+                }
+                // Android and the service take commands in their order, so the player is at the new
+                // position after they took the ones before.
+                val position = 5_000L + round * 1_000
+                controls.transportControls.seekTo(position)
+                waitFor("The last command arrived") { browser.currentPosition == position }
+                onMain { browser.getLibraryRoot(null) }.ok()
+                assertEquals(
+                    "Speed, volume and use of the sound with bit-perfect output $bitPerfect",
+                    Triple(1f, 1f, C.USAGE_MEDIA),
+                    sound()
+                )
+                assertEquals(
+                    "Android offers the speed to other apps with bit-perfect output $bitPerfect",
+                    0L,
+                    (controls.playbackState?.actions ?: 0) and
+                        android.media.session.PlaybackState.ACTION_SET_PLAYBACK_SPEED
+                )
+            }
+        } finally {
+            instrumentation.runOnMainSync {
+                app.settings.update { it.copy(bitPerfect = false) }
+            }
+        }
+    }
+
+    /** A watch and the media controls of Android change the volume of the phone in this way. */
+    @Test fun theVolumeKeysOfAControllerChangeTheVolumeOfThePhone() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
+            platformControls().adjustVolume(AudioManager.ADJUST_RAISE, 0)
+            waitFor("The volume of the phone rises by one step") {
+                audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 6
+            }
+        } finally {
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
     }
 
     @Test fun unknownFoldersAreEmpty() {

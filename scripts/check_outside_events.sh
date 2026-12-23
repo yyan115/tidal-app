@@ -16,6 +16,14 @@ watch pause > /dev/null
 if until_player paused "$first" > /dev/null; then pass "Pause from a watch app"; else fail "Pause from a watch app"; fi
 watch play > /dev/null
 if until_player playing "$first" > /dev/null; then pass "Play from a watch app"; else fail "Play from a watch app"; fi
+# Android hands the commands of an app over in their order, so the player has answered the one for the speed when it pauses.
+watch faster > /dev/null
+watch pause > /dev/null
+until_player paused "$first" > /dev/null
+watch play > /dev/null
+until_player playing "$first" > /dev/null
+speed="$(watch speed)"
+if [ "$speed" = "1.0" ]; then pass "The speed stays when a watch app asks for another one"; else fail "The speed stays when a watch app asks for another one, and it is ${speed:-unknown}"; fi
 watch pause > /dev/null
 until_player paused "$first" > /dev/null
 watch next > /dev/null
