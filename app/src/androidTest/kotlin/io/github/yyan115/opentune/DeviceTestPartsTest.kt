@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.Description
 import org.junit.runner.Request
 import org.junit.runner.RunWith
+import org.junit.runner.manipulation.Filter
 
 /**
  * The parts of the device tests together run every test once. A test that runs in no part would
@@ -30,7 +31,7 @@ class DeviceTestPartsTest {
         description.children.flatMap(::tests)
     }
 
-    private fun tests(filter: DeviceTestParts?): List<String> = classes.flatMap { type ->
+    private fun tests(filter: Filter?): List<String> = classes.flatMap { type ->
         val request = Request.aClass(type).let { if (filter == null) it else it.filterWith(filter) }
         tests(request.runner.description)
     }
@@ -64,6 +65,16 @@ class DeviceTestPartsTest {
         tests(null).sorted(),
         tests(DeviceTestParts(null, null) { emptyMap() }).sorted()
     )
+
+    // A job whose emulator is lost runs the tests before the loss and the others after it.
+    @Test fun theTestsWithAResultAndTheTestsThatAreLeftAreEveryTestOnce() {
+        val all = tests(null)
+        for (count in listOf(0, 1, all.size / 2, all.size - 1)) {
+            val finished = all.take(count)
+            val left = tests(FinishedTests(finished.toSet()))
+            assertEquals("after $count tests", all.sorted(), (finished + left).sorted())
+        }
+    }
 
     @Test fun theFileOfTheRepositoryGivesEveryTestAPartOfItsNumber() {
         val json = InstrumentationRegistry.getInstrumentation().context.assets.open(
