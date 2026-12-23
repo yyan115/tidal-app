@@ -482,7 +482,7 @@ class DecisionInTheChecks(unittest.TestCase):
         self.assertEqual({"device": len(matrix["api"]) * len(matrix["part"]), "device-result": len(matrix["api"]), decision.LEFT_OUT: 1},
                          {key: len(found) for key, found in names.items()})
         self.assertEqual([self.jobs["device"]["name"]], names[decision.LEFT_OUT])
-        self.assertIn("Android 37.0 device tests, part 10 of 10", names["device"])
+        self.assertIn("Android 37.0 device tests, part 8 of 8", names["device"])
         self.assertIn("Android 29 device tests", names["device-result"])
 
     def test_the_first_step_of_a_device_job_names_the_commit_that_it_takes(self):
