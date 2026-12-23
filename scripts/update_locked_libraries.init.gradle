@@ -1,0 +1,24 @@
+// Used by scripts/update_locked_libraries.sh only.
+// The script runs the tasks of the checks to find every library that they need, and not for their results. A task that runs tests, that needs a device or that judges
+// the code or the tests reads its files here and does nothing else. That resolves its libraries in seconds, and a finding does not keep the lists from being written.
+// Every task before it, such as the build of the tests, runs as usual.
+gradle.taskGraph.whenReady { graph ->
+    graph.allTasks.findAll { task ->
+        task instanceof Test || task instanceof JavaExec || task.class.name.startsWith('io.gitlab.arturbosch.detekt.')
+            || task.name ==~ /connected\w*AndroidTest|spotless\w*Check|lint(Vital)?(Debug|Release|Jvm)|koverVerify\w*/
+    }.each { task ->
+        task.actions = []
+        task.doLast { logger.lifecycle("$path reads ${inputs.files.files.size()} files and does not run.") }
+    }
+}
+// The build uses the tool aapt2 in the form for the system of the computer. The lists are written on one system, so this fetches the tool for the others.
+rootProject {
+    tasks.register('fetchToolsOfOtherSystems') {
+        def version = providers.gradleProperty('aapt2Version')
+        doLast {
+            ['linux', 'osx', 'windows'].each { system ->
+                configurations.detachedConfiguration(dependencies.create("com.android.tools.build:aapt2:${version.get()}:$system")).resolve()
+            }
+        }
+    }
+}

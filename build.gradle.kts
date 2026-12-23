@@ -1,6 +1,35 @@
 import io.gitlab.arturbosch.detekt.Detekt
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
+// Locked libraries. Every library and every plugin of the app and of the build has the exact
+// version that the lock files name, and Gradle checks each downloaded file against the SHA-256
+// checksum in gradle/verification-metadata.xml. A build fails when a library or a version is new, or
+// when a file is not the one that was recorded, until the lists are changed on purpose. The lists
+// are also the record of what the app contains.
+// The lock files are gradle.lockfile in each module and in the root, buildscript-gradle.lockfile in
+// each of them for the plugins, and settings-gradle.lockfile. They hold the libraries of the app, of
+// the tests and of the tools of the checks. They do not hold ktlint, which Spotless resolves in a
+// configuration that Gradle cannot lock, so only its checksums guard it. They do not hold Gradle, the
+// Java and Android SDKs or the actions of the workflows either: the wrapper checks the checksum of
+// Gradle itself, and the actions are pinned by commit. The sources and the documentation of a library
+// are not checked, because only a development environment reads them.
+// After a change of a library, a plugin or a version, run
+//   scripts/update_locked_libraries.sh
+// and commit the lists with the change, after a review of what they gained and lost.
+// -PlibraryLocks=off leaves out the lock files and keeps the checksums. It is for the builds whose
+// libraries differ from those of the app on purpose: CodeQL, which knows only an older version of
+// Kotlin, and the coverage report of the device tests.
+
+buildscript {
+    // The plugins are libraries as well. This locks their versions.
+    if (providers.gradleProperty("libraryLocks").orNull != "off") {
+        dependencyLocking {
+            lockAllConfigurations()
+            lockMode = LockMode.STRICT
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.lint) apply false
@@ -22,6 +51,48 @@ spotless {
     kotlinGradle {
         target("*.gradle.kts", "app/*.gradle.kts", "core/*.gradle.kts", "lint-rules/*.gradle.kts")
         ktlint(libs.versions.ktlint.get())
+    }
+}
+
+allprojects {
+    // Every configuration that Gradle resolves is locked, so that no library enters unnoticed. In the
+    // strict mode a configuration that the lock files do not name fails as well.
+    if (providers.gradleProperty("libraryLocks").orNull != "off") {
+        dependencyLocking {
+            lockAllConfigurations()
+            lockMode = LockMode.STRICT
+        }
+    }
+    // Resolves every configuration of the project that can be resolved on its own, which writes its
+    // lock state and records the checksum of each file. The plugins create some configurations only
+    // when their task exists, so every task is created first, before a configuration is resolved.
+    // A configuration that needs the attributes of a task to choose its variant is resolved by the
+    // tasks of the checks.
+    tasks.register("resolveAndLockAll") {
+        notCompatibleWithConfigurationCache("Resolves the configurations when it runs")
+        doFirst {
+            require(gradle.startParameter.isWriteDependencyLocks) {
+                "$path must run with --write-locks. Use scripts/update_locked_libraries.sh."
+            }
+        }
+        doLast {
+            tasks.names.forEach { tasks.getByName(it) }
+            configurations.filter { it.isCanBeResolved }.forEach { configuration ->
+                try {
+                    configuration.resolve()
+                } catch (error: org.gradle.api.artifacts.ResolveException) {
+                    logger.lifecycle("Not resolved on its own: $path ${configuration.name}")
+                }
+            }
+        }
+    }
+}
+subprojects {
+    if (providers.gradleProperty("libraryLocks").orNull != "off") {
+        buildscript.dependencyLocking {
+            lockAllConfigurations()
+            lockMode = LockMode.STRICT
+        }
     }
 }
 
