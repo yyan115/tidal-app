@@ -363,7 +363,7 @@ private class FileSources(context: Context, private val songs: Songs, loads: Pla
     MediaSource.Factory {
     private val files =
         DefaultMediaSourceFactory(context, SongExtractors()).setDownloadExecutor { loads }
-            .setLoadErrorHandlingPolicy(SongLoadPolicy())
+            .setLoadErrorHandlingPolicy(SongLoadPolicy(HalfRandom))
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
         apply { files.setDrmSessionManagerProvider(provider) }
@@ -480,7 +480,8 @@ class PlayerHarness(
                 val passed = CompletableDeferred<Unit>()
                 sleepers += clock.elapsedRealtime() + ms to passed
                 passed.await()
-            }
+            },
+            HalfRandom
         )
         player.addAnalyticsListener(recovery)
         player.addListener(object : Player.Listener {

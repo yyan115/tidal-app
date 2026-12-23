@@ -97,14 +97,14 @@ class DownloadRetryTest {
         assertEquals(
             "Each wait is ten seconds longer, and the fifth try is the last",
             listOf(10_000L, 20_000L, 30_000L, 40_000L, null),
-            List(DownloadRetry.TRIES) { DownloadRetry.waitForAnother("song") }
+            List(DownloadRetry.TRIES) { DownloadRetry.waitForAnother("song", random = HalfRandom) }
         )
         DownloadRetry.forget("song")
-        assertEquals(10_000L, DownloadRetry.waitForAnother("song"))
+        assertEquals(10_000L, DownloadRetry.waitForAnother("song", random = HalfRandom))
         assertEquals(
             "Each song has its own tries",
             10_000L,
-            DownloadRetry.waitForAnother("another song")
+            DownloadRetry.waitForAnother("another song", random = HalfRandom)
         )
         DownloadRetry.forget("song")
         DownloadRetry.forget("another song")

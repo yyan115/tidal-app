@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -11,6 +12,9 @@ import io.github.yyan115.opentune.core.SongTries
 import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackFailures.Kind
 import io.github.yyan115.opentune.playback.PlaybackRecovery
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -184,6 +188,64 @@ class PlaybackRecoveryTest : PlayerBase() {
                     onDevice = false
                 )
             )
+        }
+    }
+
+    /** The answer of a server that is busy, with the seconds that it asks to be left alone. */
+    private fun busy(seconds: Int?) = PlaybackException(
+        "busy",
+        HttpDataSource.InvalidResponseCodeException(
+            503,
+            null,
+            null,
+            seconds?.let { mapOf("retry-after" to listOf("$it")) }.orEmpty(),
+            DataSpec(Uri.parse("https://example.com/song")),
+            ByteArray(0)
+        ),
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+    )
+
+    /** A player that stopped on [error], with a recovery whose waits do not end. */
+    private inner class Stopped(private val error: PlaybackException) : ForwardingPlayer(h.player) {
+        val waits = mutableListOf<Long>()
+        var prepared = 0
+        val recovery = PlaybackRecovery(
+            this,
+            CoroutineScope(Dispatchers.Unconfined),
+            {},
+            { false },
+            { false },
+            {
+                waits += it
+                awaitCancellation()
+            },
+            HalfRandom
+        )
+
+        override fun getPlayerError() = error
+
+        override fun prepare() {
+            prepared++
+        }
+    }
+
+    @Test fun aSongWaitsAsLongAsABusyServerAsks() {
+        val rows = mapOf(
+            null to 2_000L,
+            1 to 2_000L,
+            7 to 7_500L,
+            119 to 119_500L,
+            120 to 120_500L,
+            121 to 120_500L,
+            3_600 to 120_500L
+        )
+        for ((seconds, wait) in rows) {
+            val stopped = Stopped(busy(seconds))
+            stopped.recovery.failed(busy(seconds)) { again -> assertTrue(again) }
+            assertEquals("$seconds s", listOf(wait), stopped.waits)
+            // The phone changes its network. That ends the wait only when the server named none.
+            stopped.recovery.connected()
+            assertEquals("$seconds s", if (seconds == null) 1 else 0, stopped.prepared)
         }
     }
 

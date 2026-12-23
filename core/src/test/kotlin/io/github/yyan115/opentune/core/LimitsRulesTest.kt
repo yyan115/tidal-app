@@ -238,7 +238,7 @@ class LimitsRulesTest {
     }
 
     @Test fun everyWaitOfTheRetryIsUsedOnceAndTheNextOneIsRefused() {
-        val backoff = RetryBackoff()
+        val backoff = RetryBackoff(random = Middle)
         val waits = (1..9).map { backoff.next() }
         assertEquals(8, RetryBackoff.DEFAULT_WAITS.size)
         assertEquals(RetryBackoff.DEFAULT_WAITS, waits.take(8))
@@ -246,8 +246,8 @@ class LimitsRulesTest {
         backoff.reset()
         assertEquals(2_000L, backoff.next())
         assertNull(RetryBackoff(emptyList()).next())
-        val one = RetryBackoff(listOf(5L))
-        assertEquals(5L, one.next())
+        val one = RetryBackoff(listOf(6L), Middle)
+        assertEquals(6L, one.next())
         assertNull(one.next())
     }
 
