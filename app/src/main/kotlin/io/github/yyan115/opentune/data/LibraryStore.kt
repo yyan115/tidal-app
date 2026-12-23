@@ -509,7 +509,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized
     fun recordPlay(track: Track, listenedMs: Long, at: Long = System.currentTimeMillis()) {
         save(track)
-        writableDatabase.insert(
+        writableDatabase.insertOrThrow(
             "plays",
             null,
             ContentValues().apply {
@@ -603,7 +603,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 if (!known) {
                     // A song with many plays is stored once for each part.
                     if (saved.add(entry.track.id)) save(entry.track)
-                    db.insert(
+                    db.insertOrThrow(
                         "plays",
                         null,
                         ContentValues().apply {
@@ -722,7 +722,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun queueScrobble(listenedAt: Long, payload: String) {
-        writableDatabase.insert(
+        writableDatabase.insertOrThrow(
             "pending_scrobbles",
             null,
             ContentValues().apply {
