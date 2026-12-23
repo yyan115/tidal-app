@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
 import android.util.Log
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
@@ -21,6 +23,8 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -52,15 +56,21 @@ class LongListsTest(private val size: Int) {
         private const val MAX_STEP_MS = 5_000L
         private const val MAX_LOAD_MS_PER_PAGE = 600L
 
-        /** What a list may hold in memory: a fixed part for its screen and a part for each song. */
-        private const val MAX_GROWTH_MB = 16
-        private const val MAX_GROWTH_KB_PER_SONG = 6
+        /**
+         * What a list may hold in memory: a fixed part for its screen and a part for each song. The
+         * play queue holds the most, up to 6 MB with eight songs and 42 MB with ten thousand.
+         */
+        private const val MAX_GROWTH_MB = 10
+        private const val MAX_GROWTH_KB_PER_SONG = 4
         private const val SONG_SECONDS = 240
         private const val LOG_LINE = 280
 
         /** A collection that frees less than this has found no garbage worth a further one. */
         private const val FREED_BYTES = 256 * 1024
     }
+
+    @get:Rule(order = -4)
+    val newPlayer = NewPlayer()
 
     @get:Rule(order = -3)
     val emptyPlayer = EmptyPlayer()
@@ -87,12 +97,35 @@ class LongListsTest(private val size: Int) {
     }
 
     /**
+     * Waits until the threads of the players have done the work that they were given. A new order
+     * of the queue replaces all its songs, and the thread of the player takes the former ones out
+     * of its list after the step.
+     */
+    private fun playersAreDone() {
+        val players = Thread.getAllStackTraces().keys.filterIsInstance<HandlerThread>()
+            .filter { it.name == "ExoPlayer:Playback" }
+        for (player in players) {
+            val done = CountDownLatch(1)
+            // The thread of a player that was released takes no more work.
+            if (Handler(player.looper ?: continue).post(done::countDown)) {
+                assertTrue(
+                    "The player is still at work $MAX_STEP_MS ms after a step with $size songs",
+                    done.await(MAX_STEP_MS, TimeUnit.MILLISECONDS) || !player.isAlive
+                )
+            }
+        }
+    }
+
+    /**
      * What the app holds in memory. Android collects the garbage while the app goes on, and it
      * takes everything that the app makes during a collection for held. So the app comes to rest
      * first, and the readings go on until three in a row free nothing more. A reading that is not
      * above [known] changes no maximum, so it ends them as well.
      */
     private fun held(known: Long = 0): Long {
+        compose.waitForIdle()
+        playersAreDone()
+        // The players tell the screen what they did.
         compose.waitForIdle()
         var least = reading()
         var same = 0
