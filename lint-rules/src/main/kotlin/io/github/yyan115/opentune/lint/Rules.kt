@@ -11,7 +11,8 @@ class Rules : IssueRegistry() {
         FailureRules.SILENT_CATCH,
         FailureRules.SILENT_RUN_CATCHING,
         FailureRules.ERROR_WITHOUT_FAULT,
-        FailureRules.LOST_CAUSE
+        FailureRules.LOST_CAUSE,
+        ResultRules.DROPPED_RESULT
     )
     override val api: Int = CURRENT_API
     override val minApi: Int = 12

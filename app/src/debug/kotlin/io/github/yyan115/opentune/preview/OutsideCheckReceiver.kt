@@ -34,8 +34,8 @@ class OutsideCheckReceiver : BroadcastReceiver() {
     }
 
     private fun forget(app: OpenTuneApp): String {
-        app.getSharedPreferences("playback", Context.MODE_PRIVATE).edit().clear().commit()
-        return "forgotten"
+        val playback = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+        return if (playback.edit().clear().commit()) "forgotten" else "failed: not stored"
     }
 
     private fun seed(app: OpenTuneApp): String {
