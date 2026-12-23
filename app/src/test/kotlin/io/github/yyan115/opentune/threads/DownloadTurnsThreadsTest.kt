@@ -4,6 +4,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadRun
 import io.github.yyan115.opentune.data.DownloadTurn
 import io.github.yyan115.opentune.data.DownloadTurns
+import java.util.UUID
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Param
@@ -13,20 +14,33 @@ import org.junit.Test
 /**
  * The songs of the download queue get their turns from the worker while the screens add and cancel
  * songs. A song that was cancelled before its turn gets none, a song that was cancelled in its turn
- * is not saved, and a song that waits always has a run or a job that comes to it.
+ * is not saved, and a song that waits always has a run or a job that comes to it. A job begins no
+ * run when another one has replaced it.
  */
 class DownloadTurnsThreadsTest {
     /** The queue without Android. Every call is one step, as it is for the stored queue. */
     private class Songs : DownloadTurns.Queue {
         private val waiting = LinkedHashSet<String>()
         private var job = false
+        private var last = 0L
+        private var taken = 0L
 
         @Synchronized fun add(id: String) = waiting.add(id)
 
-        /** Android starts the worker for the job, or puts the job back when it stopped it. */
-        @Synchronized fun setJob(waits: Boolean) {
-            job = waits
+        /** Android starts the worker for the last job. */
+        @Synchronized fun takeJob(): UUID {
+            job = false
+            taken = last
+            return UUID(0, last)
         }
+
+        /** Android puts the job back when it stopped it. */
+        @Synchronized fun putJobBack() {
+            job = true
+        }
+
+        /** The job that the last one took the place of. Android stops it before the last begins. */
+        @Synchronized fun replacedJob() = if (last > 1 && taken < last) UUID(0, last - 1) else null
 
         @Synchronized fun waitForNobody() = waiting.isNotEmpty() && !job
 
@@ -43,8 +57,10 @@ class DownloadTurnsThreadsTest {
 
         override fun idle() = Unit
 
-        @Synchronized override fun startJob() {
-            if (waiting.isNotEmpty()) job = true
+        @Synchronized override fun startJob(): UUID? {
+            if (waiting.isEmpty()) return null
+            job = true
+            return UUID(0, ++last)
         }
     }
 
@@ -67,9 +83,9 @@ class DownloadTurnsThreadsTest {
 
         @Operation(nonParallelGroup = "worker")
         fun next(): String? {
-            if (run == null) {
-                songs.setJob(false)
-                run = DownloadRun(false).also(turns::begin)
+            // Android starts the next job when the one that it started was replaced before that.
+            while (run == null) {
+                run = DownloadRun(false, songs.takeJob()).takeIf(turns::begin)
             }
             turn = turns.next(run!!)
             if (turn == null) run = null
@@ -84,10 +100,17 @@ class DownloadTurnsThreadsTest {
         fun stopped() {
             run?.let { of ->
                 turns.end(of) { of.wifiOnly }
-                songs.setJob(true)
+                songs.putJobBack()
             }
             run = null
             turn = null
+        }
+
+        /** Android starts a job in the moment in which another one takes its place. */
+        @Operation(nonParallelGroup = "worker")
+        fun replacedJobBegins(): Boolean {
+            val job = songs.replacedJob()
+            return run == null && job != null && turns.begin(DownloadRun(false, job))
         }
 
         @Validate fun everySongThatWaitsHasARunOrAJob() =
@@ -127,6 +150,7 @@ class DownloadTurnsThreadsTest {
         fun stopped() {
             turn = null
         }
+        fun replacedJobBegins() = false
     }
 
     @Test fun modelChecking() = ModelChecks.check(Checked::class, Sequential::class)
