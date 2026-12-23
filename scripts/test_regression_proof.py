@@ -33,10 +33,15 @@ CHANGELOG = """# Changelog
 NEW_LINE = "- New fix line\n"
 # Stands in for scripts/gradle_with_retry.sh. It records the arguments and the files of the main code that the run sees, and its result follows
 # the end of the name of the test: Fails is a failed test, Compile a compile error, Broken a build that failed, Slow a run that takes a while.
+# A test file that needs new code, NeedsNewCode.kt, stops the tests of its module with a compile error, whatever the name of the test.
 GRADLE = """#!/usr/bin/env bash
 echo "ARGS $*" >> "$STANDIN_LOG"
 echo "FILES $(find app/src/main core/src/main -type f | sort | tr '\\n' ' ')" >> "$STANDIN_LOG"
 echo "CHANGED $(cat app/src/main/kotlin/Changed.kt)" >> "$STANDIN_LOG"
+echo "TESTS $(find app/src/test core/src/test -type f | sort | tr '\\n' ' ')" >> "$STANDIN_LOG"
+module=app
+[[ "$*" == *:core:test* ]] && module=core
+if [ -f "$module/src/test/kotlin/NeedsNewCode.kt" ]; then echo "e: file:///x/NeedsNewCode.kt: unresolved reference"; exit 1; fi
 case "${@: -1}" in
   *Fails) echo "There were failing tests"; exit 1;;
   *Compile) echo "e: file:///x/Test.kt: unresolved reference"; exit 1;;
@@ -142,7 +147,32 @@ class RegressionProof(unittest.TestCase):
         self.commit()
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stdout)
-        self.assertIn("NewFixTest.needsNewCodeCompile does not compile against the code of main: the fix adds what it tests", done.stdout)
+        self.assertIn("::warning file=app/src/test/kotlin/NewFixTest.kt::NewFixTest.needsNewCodeCompile does not compile against the code of main: "
+                      "the fix adds what it tests", done.stdout)
+
+    def test_a_marked_test_runs_with_the_tests_of_the_base_when_another_test_of_the_head_needs_new_code(self):
+        self.new_fix()
+        self.write("app/src/test/kotlin/NeedsNewCode.kt", "class NeedsNewCode\n")
+        self.write("app/src/test/kotlin/OldTest.kt", "class OldTest // of the head\n")
+        self.write("app/src/test/resources/answer.json", "{}\n")
+        self.write("app/src/test/kotlin/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "firstFails"), ("New fix line", "secondPasses")))
+        self.write("core/src/test/kotlin/CoreFixTest.kt", test_class("CoreFixTest", ("New fix line", "coreFails")))
+        self.commit()
+        done = self.run_script()
+        # The compile error of the other file is no proof: the test that passes on the code of main is found.
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("NewFixTest.firstFails fails on the code of main, as the proof of a fix must", done.stdout)
+        self.assertIn("NewFixTest.secondPasses passes on the code of main, so it does not prove its fix", done.stdout)
+        self.assertIn("CoreFixTest.coreFails fails on the code of main, as the proof of a fix must", done.stdout)
+        # Only the first test of the module meets the tests of the head, and the other module keeps them.
+        self.assertEqual(["firstFails", "firstFails", "secondPasses", "coreFails"], [call.rsplit(".", 1)[-1] for call in self.calls()])
+        tests = [line for line in self.log.read_text().splitlines() if line.startswith("TESTS")]
+        self.assertIn("NeedsNewCode.kt", tests[0])
+        self.assertEqual("TESTS app/src/test/kotlin/NewFixTest.kt app/src/test/kotlin/OldTest.kt app/src/test/kotlin/UnreleasedTest.kt "
+                         "app/src/test/resources/answer.json ", tests[1])
+        self.assertIn("NeedsNewCode.kt", tests[3])
+        self.assertEqual("class OldTest // of the head\n", (self.folder / "app/src/test/kotlin/OldTest.kt").read_text())
+        self.assert_head_is_back()
 
     def test_a_build_that_failed_proves_nothing_and_fails(self):
         self.new_fix()
@@ -163,6 +193,36 @@ class RegressionProof(unittest.TestCase):
         self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.firstFails",
                           "ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.secondFails",
                           "ARGS --no-daemon :core:test -x :core:fuzzRegression --tests *.CoreFixTest.coreFails"], self.calls())
+
+    def test_the_test_of_the_kind_of_a_new_fix_must_fail_on_the_base_as_well(self):
+        self.new_fix()
+        for method, code in (("everyCaseFails", 0), ("everyCasePasses", 1)):
+            text = test_class("NewRulesTest", ("New fix line", method)).replace("// Fixes: ", "// Fixes the kind (rule): ")
+            self.write("core/src/test/kotlin/NewRulesTest.kt", text)
+            self.commit()
+            done = self.run_script()
+            self.assertEqual(code, done.returncode, done.stdout)
+            self.assertEqual(f"ARGS --no-daemon :core:test -x :core:fuzzRegression --tests *.NewRulesTest.{method}", self.calls()[-1])
+
+    def test_a_marked_test_that_runs_on_a_device_as_well_is_not_proved_on_the_build_machine(self):
+        self.new_fix()
+        self.write("core/src/brokenInput/kotlin/BrokenTest.kt", test_class("BrokenTest", ("New fix line", "worksOnTheBuildMachinePasses")))
+        self.write("app/src/androidTest/kotlin/DeviceTest.kt", test_class("DeviceTest", ("New fix line", "onlyOnADeviceFails")))
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("No unit test of this change proves a fix.", done.stdout)
+        self.assertEqual([], self.calls())
+
+    def test_a_test_with_several_markers_is_run_once_and_when_one_of_its_fixes_is_new(self):
+        self.new_fix()
+        markers = "".join(f"    // Fixes{kind}: {line} fix{end}\n" for line, end in (("Released", ""), ("New", " line")) for kind in ("", " the kind (table)"))
+        self.write("app/src/test/kotlin/NewFixTest.kt", f"class NewFixTest {{\n{markers}    @Test fun everyCaseFails() {{}}\n}}\n")
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.everyCaseFails"], self.calls())
+        self.assertNotIn("already in the base", done.stdout)
 
     # A fix that is in the base already
 
@@ -284,9 +344,29 @@ class RegressionProof(unittest.TestCase):
 class Choice(unittest.TestCase):
     """The choice of the tests, without a script around it."""
 
+    def markers(self, text: str) -> list[tuple]:
+        return [(marker.line, marker.form, marker.method) for marker in regression_tests.markers(text)]
+
     def test_a_marker_names_the_first_test_within_two_lines_under_it(self):
         text = "// Fixes: One\n@Test fun first() {}\n\n  // Fixes: Two\n  @Ignore\n  @Test fun second() {}\n\n// Fixes: Three\n\n\n@Test fun far() {}\n"
-        self.assertEqual([("One", "first"), ("Two", "second")], regression_tests.markers(text))
+        self.assertEqual([("One", None, "first"), ("Two", None, "second"), ("Three", None, None)], self.markers(text))
+
+    def test_a_marker_of_the_kind_gives_the_form_of_its_test(self):
+        for form in regression_tests.FORMS:
+            self.assertEqual([("One, two: three", form, "a")], self.markers(f"    // Fixes the kind ({form}): One, two: three\n    @Test fun a() {{}}\n"))
+        self.assertEqual([], self.markers("// Fixes the kind (case): One\n@Test fun a() {}\n// Fixes the kind: Two\n@Test fun b() {}\n"))
+
+    def test_several_markers_and_comments_can_stand_above_one_test(self):
+        text = "// Fixes: One\n// Fixes the kind (table): One\n// Fixes the kind (table): Two\n// Every size.\n@Test fun a() {}\n"
+        self.assertEqual([("One", None, "a"), ("One", "table", "a"), ("Two", "table", "a")], self.markers(text))
+
+    def test_every_form_of_a_test_is_found(self):
+        for test in ("@Test fun a() {}", "@Test\nfun a() {}", "@Test(timeout = 5_000) fun a() {}", "@FuzzTest fun a(data: ByteArray?) = b()"):
+            self.assertEqual([("One", None, "a")], self.markers(f"// Fixes: One\n{test}\n"), test)
+        self.assertEqual([("One", "rule", "testAnError")], self.markers("// Fixes the kind (rule): One\nfun testAnError() {\n"))
+        # A class or a helper is no test.
+        for other in ("class ATest {", "private fun a() {}", "@TestOnly fun a() {}"):
+            self.assertEqual([("One", None, None)], self.markers(f"// Fixes: One\n{other}\n"), other)
 
     def test_a_mention_of_the_marker_in_a_comment_is_not_a_marker(self):
         self.assertEqual([], regression_tests.markers(" * comment, `// Fixes: <line>`, so that\n@Test fun x() {}\n"))

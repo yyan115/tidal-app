@@ -116,6 +116,15 @@ jobs:
         run: |
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA"
           python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
+      # A line under Fixed names a test that covers the kind of its fault. A line that the base does not have names a unit test as well, which the job
+      # "Fix tests on the code of main" runs on the code of main. The step fetches the base in the same way as the step before.
+      - name: Check that every fix has a test of the kind of its fault
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
+          python3 scripts/check_fixes.py "$BASE_SHA"
       # A limit that the project has set for itself only gets tighter. The step compares the limits of the base with those of the merge, which is the
       # commit that the job has checked out, so that a limit that the base tightened after the branch began is not blamed on the pull request. The
       # step has no exception, so that a pull request cannot switch it off. It fetches the base in the same way as the step before.
