@@ -55,6 +55,8 @@ case "$*" in
     echo "instrumentation:com.android.other.tests/androidx.test.runner.AndroidJUnitRunner (target=com.android.other)"
     echo "instrumentation:io.github.yyan115.opentune.debug.test/androidx.test.runner.AndroidJUnitRunner (target=io.github.yyan115.opentune.debug)" ;;
   install*) if [ -f "$folder/refused" ]; then cat "$folder/refused" >&2; exit 1; fi; echo Success ;;
+  "shell run-as io.github.yyan115.opentune.debug ping"*)
+    [ ! -f "$folder/blocked" ] || { left="$(cat "$folder/blocked")"; [ "$left" -eq 0 ] || { echo $((left - 1)) > "$folder/blocked"; echo "ping: unknown host localhost"; exit 2; }; } ;;
   "shell am instrument"*) cat "$folder/output"; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
   "shell ls "*) cat "$folder/pictures" 2> /dev/null ;;
   pull*) echo picture > "${@: -1}/home.png"; echo "1 file pulled" ;;
@@ -98,6 +100,20 @@ class RunTestsWithAdb(unittest.TestCase):
             self.assertRegex(case.get("time"), r"^\d+\.\d{3}$")
             self.assertEqual([], list(case))
         self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+
+    def test_the_tests_start_when_the_new_app_can_use_the_network(self):
+        (self.root / "blocked").write_text("3")
+        self.assertEqual(0, self.run_script().returncode)
+        steps = [call.split(" ")[0] if call.startswith("install") else call.split(" ")[1] for call in self.calls() if call.startswith(("install ", "shell run-as", "shell am instr"))]
+        self.assertEqual(["install", "install", "run-as", "run-as", "run-as", "run-as", "am"], steps)
+
+    def test_a_run_without_a_network_for_the_app_ends_before_the_tests_and_says_so(self):
+        (self.root / "blocked").write_text("1000")
+        self.env["NETWORK_SECONDS"] = "0.5"
+        done = self.run_script()
+        self.assertEqual(1, done.returncode)
+        self.assertIn("Android has not let the new app use the network", done.stdout + done.stderr)
+        self.assertFalse(any("am instrument" in call for call in self.calls()))
 
     def test_the_scripts_that_judge_the_results_read_them(self):
         self.run_script(tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", FAILED, STACK)) + THE_END)

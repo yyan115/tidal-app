@@ -5,7 +5,7 @@ The checks build both apps once, in a job of their own, and many jobs run the te
 gigabytes, and started Gradle twice, only to install two files and to start one command. This script does on the device what the task connectedDebugAndroidTest does:
 
   1. It removes what an earlier run left, turns the check of installed files off, and marks the app as the one that is debugged from Android 15 on.
-  2. It installs the app, and the test app with its permissions granted.
+  2. It installs the app, and the test app with its permissions granted, and waits until Android lets the app use the network.
   3. It starts "am instrument" and reads the state of each test from its output. The time of a test is the time between its start and its end in that output.
   4. It fetches the files that the tests wrote into the folder additionalTestOutputDir, such as pictures.
   5. It uninstalls both apps, so that the next run starts without data.
@@ -47,6 +47,8 @@ STARTED = 1
 OUTCOMES = {0: "passed", -1: "failed", -2: "failed", -3: "skipped", -4: "skipped"}
 # The code of an instrumentation that ran to its end, Activity.RESULT_OK.
 ENDED = -1
+# How long Android may take to let an app that was just installed use the network.
+NETWORK_SECONDS = float(os.environ.get("NETWORK_SECONDS", 60))
 
 
 def say(text: str) -> None:
@@ -237,6 +239,19 @@ class Device:
         self.tests, self.app = found.groups()
         if int(self.shell("getprop ro.build.version.sdk")) >= 35:
             self.shell(f"am set-debug-app {self.app}")
+        self.wait_for_the_network()
+
+    def wait_for_the_network(self) -> None:
+        """Waits until Android lets the new app use the network. Android gives an app the network after the installation has ended, and a busy emulator took more
+        than three seconds for it. Until then even the name localhost is unknown to the app, so every test with the fake TIDAL failed at its start."""
+        began = time.monotonic()
+        while self.ask("shell", f"run-as {self.app} ping -c 1 -W 1 localhost").returncode != 0:
+            if time.monotonic() - began > NETWORK_SECONDS:
+                raise SystemExit(f"Android has not let the new app use the network within {NETWORK_SECONDS:.0f} seconds.")
+            time.sleep(0.2)
+        waited = time.monotonic() - began
+        if waited > 1:
+            say(f"Android let the new app use the network after {waited:.1f} seconds.")
 
     def uninstall(self) -> None:
         packages = [line.removeprefix("package:") for line in self.shell("pm list packages").splitlines()]
