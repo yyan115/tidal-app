@@ -56,7 +56,8 @@ class ScreenStackTest {
             pages
         ->
         val top = ScreenStack.top(destination, settingsOpen, page, downloads, detail, pages)
-        val onStack = ScreenStack.onStack(destination, settingsOpen, page, downloads, detail, pages)
+        val onStack =
+            ScreenStack.onStack(destinations, settingsOpen, page, downloads, detail, pages)
         assertTrue(
             "$top is shown but not kept ($destination, $settingsOpen, $page, $downloads, $detail, $pages)",
             top in onStack
@@ -64,7 +65,7 @@ class ScreenStackTest {
     }
 
     @Test fun theMainScreensAreAlwaysOnTheStack() = everyCombination {
-            destination,
+            _,
             settingsOpen,
             page,
             downloads,
@@ -73,7 +74,7 @@ class ScreenStackTest {
         ->
         assertTrue(
             ScreenStack.onStack(
-                destination,
+                destinations,
                 settingsOpen,
                 page,
                 downloads,
@@ -81,6 +82,21 @@ class ScreenStackTest {
                 pages
             ).containsAll(destinations)
         )
+    }
+
+    // Fixes the kind (table): Library folder of the previous TIDAL account open for the next one
+    @Test fun aMainScreenThatNeedsTheAccountLeavesTheStackWithIt() = everyCombination {
+            _,
+            settingsOpen,
+            page,
+            downloads,
+            detail,
+            pages
+        ->
+        // Without an account the app offers the screen of the device alone.
+        val offered = listOf("device")
+        val onStack = ScreenStack.onStack(offered, settingsOpen, page, downloads, detail, pages)
+        assertEquals(offered, onStack.filter { it in destinations })
     }
 
     @Test fun whatIsShownFollowsTheOrderOfTheScreens() {
@@ -96,7 +112,8 @@ class ScreenStackTest {
     }
 
     @Test fun aPageStaysOnTheStackWhileSettingsIsOpenOverIt() {
-        val onStack = ScreenStack.onStack("home", true, null, false, null, listOf("artist/123"))
+        val onStack =
+            ScreenStack.onStack(destinations, true, null, false, null, listOf("artist/123"))
         assertTrue(ScreenStack.page(0, "artist/123") in onStack)
         assertEquals(
             "settings",
@@ -105,14 +122,14 @@ class ScreenStackTest {
     }
 
     @Test fun settingsLeavesTheStackWhenItIsClosed() = everyCombination {
-            destination,
+            _,
             _,
             page,
             downloads,
             detail,
             pages
         ->
-        val onStack = ScreenStack.onStack(destination, false, page, downloads, detail, pages)
+        val onStack = ScreenStack.onStack(destinations, false, page, downloads, detail, pages)
         assertFalse(
             "Settings is closed, but ${onStack.filter { it.startsWith("settings") }} is kept",
             onStack.any { it.startsWith("settings") }
@@ -121,7 +138,7 @@ class ScreenStackTest {
 
     @Test fun theSamePageTwiceOnTheStackHasTwoPlaces() {
         val onStack = ScreenStack.onStack(
-            "home",
+            destinations,
             false,
             null,
             false,
@@ -133,7 +150,7 @@ class ScreenStackTest {
 
     @Test fun aLicenceDocumentKeepsTheLicenceListAndSettingsBelowIt() {
         val onStack = ScreenStack.onStack(
-            "home",
+            destinations,
             true,
             SettingsPage.Apache,
             false,
@@ -148,16 +165,17 @@ class ScreenStackTest {
     @Test fun aClosedPageLeavesTheStack() {
         assertFalse(
             ScreenStack.page(1, "album/2") in
-                ScreenStack.onStack("home", false, null, false, null, listOf("artist/1"))
+                ScreenStack.onStack(destinations, false, null, false, null, listOf("artist/1"))
         )
     }
 
     @Test fun theDownloadQueueAndADetailPageStayWhileTheyAreOpen() {
-        val onStack = ScreenStack.onStack("device", false, null, true, "local:1", emptyList())
+        val onStack = ScreenStack.onStack(destinations, false, null, true, "local:1", emptyList())
         assertTrue("downloads" in onStack)
         assertTrue(ScreenStack.detail("local:1") in onStack)
         assertFalse(
-            "downloads" in ScreenStack.onStack("device", false, null, false, "local:1", emptyList())
+            "downloads" in
+                ScreenStack.onStack(destinations, false, null, false, "local:1", emptyList())
         )
     }
 }

@@ -113,7 +113,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      */
     @Volatile var pages: (path: String, offset: Int) -> String? = { _, _ -> null }
 
-    val userId = "9"
+    /** The account whose lists the fake holds. A test of two accounts changes it with the lists. */
+    @Volatile var userId = "9"
 
     // Every item is a copy of an item of a real answer of the service, with its own id and title.
     // So the app reads the fields that TIDAL really sends, and a field that the app needs but the
