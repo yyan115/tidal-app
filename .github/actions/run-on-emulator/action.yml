@@ -5,8 +5,8 @@ description: Starts an emulator and runs a script on it, and starts the emulator
 # build-log/emulator-ready when it has prepared it (see scripts/emulator_alive.sh), and a failure after the marker is a failure of the tests or of the
 # build. It is never answered by a new start, so that no test is run again to make it pass. The script of the device tests takes the marker back when
 # the emulator is lost and no test has failed (scripts/run_tests_with_adb.py). The second start then runs only the tests that have no result. When the
-# emulator fails twice, the step fails at once. The record of the losses names the test that ran each time (scripts/lost_emulators.py). A job with
-# one keeps it as an artifact of its own, so that the losses of many runs can be counted without their other files.
+# emulator fails twice, the step fails at once. The record of the losses names the test that ran each time, and a job with one keeps it as an artifact of
+# its own, so that scripts/lost_emulators.py can count the losses of many runs without their other files.
 # The first start downloads the emulator and its system image, which takes about a minute and several times as long on a bad moment of the service. The log says when that
 # began and when it was done, and scripts/check_job_times.py does not count the time above the usual one against the time budget of the job.
 inputs:
