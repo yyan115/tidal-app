@@ -1,0 +1,29 @@
+# The lines under Fixed of CHANGELOG.md that no test covers for the kind of their fault. They were fixed before scripts/check_fixes.py asked for one.
+# The list only gets shorter: a new fix gets a test of its kind, and a line leaves the list when such a test names it.
+Fade-in at the start of a song on Bit-perfect USB output
+Song saved after its download was cancelled at the last moment
+Slow removal of a folder with thousands of songs
+Artist added twice after two quick taps on Follow
+Crash when the library cannot be changed, for example with full storage
+Backup holding only the newest 5,000 plays
+Songs shown as downloaded after restoring a backup
+Scrobbling server taken from a backup without a check
+Crash when restoring from a very large file
+Play count of the last song lost when playback stops
+Crash when a car or headset picks a song and its list cannot be read
+Player freezing while the library is busy with a long write
+Audio details showing reduced for a 16-bit WAV file after a 24-bit song
+Cut song file left in a picked folder after an interrupted download
+Downloads still waiting after sign-out
+Every waiting download failing when the storage is full
+24-bit output staying off for good on a phone that failed its check once
+Selected option not announced by screen readers in dialogs and menus with a choice
+Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
+Cancel in the download notification answering late on Android 13 and earlier
+24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
+Download failing when it was interrupted at its last byte
+Song file cut when the song changed on the server during a pause of the download
+Loud, distorted and fast sound after a seek on some phones
+Song shown as downloaded without its file after the storage ran full
+Downloaded song listed twice after the app was stopped while saving it
+Parts of a cancelled download left on the device after the app was stopped

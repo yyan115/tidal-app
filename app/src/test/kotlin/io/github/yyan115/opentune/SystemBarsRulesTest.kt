@@ -102,6 +102,7 @@ class SystemBarsRulesTest {
      * other way.
      */
     // Fixes: Buttons under the system buttons and cut navigation labels with the phone on its side
+    // Fixes the kind (rule): Buttons under the system buttons and cut navigation labels with the phone on its side
     @Test fun noScreenKeepsClearOfOneSideOnly() {
         val wrong = places(Regex("""WindowInsetsSides\.(Start|End|Left|Right)\b"""))
         assertTrue("Keep clear of both sides, with Horizontal: $wrong", wrong.isEmpty())

@@ -80,6 +80,7 @@ class OutsideJsonRulesTest {
         )
     }
 
+    // Fixes the kind (rule): Crash on an answer with thousands of nested brackets
     @Test fun everyParserCallIsBehindTheDoorOrOnTheList() {
         val left = allowed.toMutableList()
         val offenders = parserCalls().filter { call ->

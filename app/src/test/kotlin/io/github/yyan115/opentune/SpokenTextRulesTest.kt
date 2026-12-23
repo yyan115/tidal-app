@@ -87,6 +87,7 @@ class SpokenTextRulesTest {
         assertTrue("Found $places places that set a spoken text by name", places > 10)
     }
 
+    // Fixes the kind (rule): Screen reader reading a changing position text over a playing video
     @Test fun noSpokenTextIsALiteral() {
         val bad = files.associate { it.name to literals(it.readText()) }.filterValues {
             it.isNotEmpty()

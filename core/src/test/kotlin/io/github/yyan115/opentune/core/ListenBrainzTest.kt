@@ -96,6 +96,7 @@ class ListenBrainzTest {
     }
 
     // Fixes: Crash on Check in the scrobbling settings
+    // Fixes the kind (table): Crash on Check in the scrobbling settings
     @Test fun aCheckAnsweredWithAnythingButAJsonObjectIsAFailedCheck() {
         val answers =
             listOf("<html>Welcome to nginx</html>", "", "[1,2]", "\"valid\"", "null", "{\"valid\":")
