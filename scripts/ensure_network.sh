@@ -9,6 +9,10 @@
 # Android mark a network as validated when it connects. A network keeps the mode that it connected with, so both networks are disconnected and
 # connected again. The Wi-Fi of the emulator is joined by its name when Android does not join it by itself. The run stops when no network is
 # validated.
+#
+# Wi-Fi connects before mobile data. In the other order Android used mobile data first, changed to Wi-Fi and gave mobile data up 30 seconds later,
+# in the middle of the tests. On Android 10 WorkManager stops a job that runs when any network goes, also when the job has another one, and a
+# download of a test was stopped that way. Mobile data that connects beside Wi-Fi is only held ready, so no app sees it come or go.
 # Usage: scripts/ensure_network.sh, with one emulator running
 set -u
 
@@ -37,10 +41,12 @@ adb shell svc data disable
 adb shell svc wifi disable
 # The networks from before are gone before the new ones are counted.
 wait_for none_connected
-adb shell svc data enable
 adb shell svc wifi enable
+wifi=yes
+wait_for wifi_validated || wifi=no
+adb shell svc data enable
 
-if ! wait_for wifi_validated; then
+if [ "$wifi" = no ]; then
   # The emulator names its Wi-Fi network AndroidWifi, and VirtWifi on some images. Android 10 has no command for this, and its Wi-Fi comes back
   # by itself.
   for name in AndroidWifi VirtWifi; do

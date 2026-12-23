@@ -8,7 +8,8 @@ import org.junit.rules.ExternalResource
 
 /**
  * Starts a test with an empty queue of downloads and no job that works through it, and leaves both
- * that way.
+ * that way. The test starts on a network that stays, because Android can stop a job when a network
+ * goes, see [SettledNetwork].
  */
 @UnstableApi
 class EmptyDownloadQueue : ExternalResource() {
@@ -16,7 +17,11 @@ class EmptyDownloadQueue : ExternalResource() {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
-    override fun before() = clear()
+    override fun before() {
+        SettledNetwork.await()
+        clear()
+    }
+
     override fun after() {
         app.downloads.waitScale = 1.0
         clear()
