@@ -44,6 +44,7 @@ class FolderScanEndToEndTest {
     private val tree get() = DocumentsContract.buildTreeDocumentUri(authority, "root")
     private lateinit var folder: LocalFolder
 
+    @IgnorableReturnValue
     private fun flac(path: String) = File(base, path).also {
         it.parentFile!!.mkdirs()
         InstrumentationRegistry.getInstrumentation().context.assets.open(

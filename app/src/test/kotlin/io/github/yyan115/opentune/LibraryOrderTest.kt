@@ -22,21 +22,21 @@ class LibraryOrderTest {
     }
 
     @Test fun aListIsSortedOnceHoweverOftenTheScreenDrawsItAgain() {
-        order.of(songs, LibrarySort.Title)
+        val _ = order.of(songs, LibrarySort.Title)
         val sorted = titlesRead
         assertTrue("The first call sorts the list", sorted > 0)
         // A download that runs draws the screen again at every step of its progress.
-        repeat(30) { order.of(songs, LibrarySort.Title) }
+        repeat(30) { val _ = order.of(songs, LibrarySort.Title) }
         assertEquals("The later calls sort nothing", sorted, titlesRead)
     }
 
     @Test fun aChangedListOrAChangedOrderIsSorted() {
-        order.of(songs, LibrarySort.Title)
+        val _ = order.of(songs, LibrarySort.Title)
         val afterFirst = titlesRead
-        order.of(songs.toList(), LibrarySort.Title)
+        val _ = order.of(songs.toList(), LibrarySort.Title)
         val afterOtherList = titlesRead
         assertTrue("Another list is sorted", afterOtherList > afterFirst)
-        order.of(songs.toList(), LibrarySort.Artist)
+        val _ = order.of(songs.toList(), LibrarySort.Artist)
         assertTrue("Another order is sorted", titlesRead > afterOtherList)
     }
 

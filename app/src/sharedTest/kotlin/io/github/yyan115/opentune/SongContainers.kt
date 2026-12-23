@@ -255,6 +255,7 @@ object SongContainers {
         private val data = ByteArray(size)
         private var used = 0
 
+        @IgnorableReturnValue
         fun put(value: Long, count: Int) = apply {
             for (bit in count - 1 downTo 0) {
                 if (value shr bit and 1 == 1L) {

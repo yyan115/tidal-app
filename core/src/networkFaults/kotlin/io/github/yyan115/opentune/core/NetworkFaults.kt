@@ -556,7 +556,7 @@ object NetworkFaults {
     fun cutProblems(rows: List<FaultRow>): List<String> = Sweep().use { sweep ->
         val trials = rows.filter { NetworkFault.CUT_IN_BODY in it.covers }.flatMap { row ->
             val size = sweep.serve(FaultServer(row, null)) { server ->
-                act(row, server)
+                val _ = act(row, server)
                 server.aimedSize.toInt()
             }
             Cuts.lengths(size).map { length ->

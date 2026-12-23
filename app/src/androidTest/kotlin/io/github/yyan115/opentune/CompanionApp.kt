@@ -18,6 +18,7 @@ class CompanionApp {
     private val component
         get() = "${instrumentation.context.packageName}/${CompanionService::class.java.name}"
 
+    @IgnorableReturnValue
     fun shell(command: String): String =
         instrumentation.uiAutomation.executeShellCommand(command).use { descriptor ->
             ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {

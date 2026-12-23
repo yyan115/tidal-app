@@ -59,7 +59,10 @@ class OtherWindowOverTheAppTest {
         assertOnlyTheHardTextIsFound()
         startTheDialog(millis = 6_000)
         DisplayPicture.patienceMillis = 1_000
-        val end = assertThrows(OtherWindowOverTheApp::class.java) { Readability.problems(compose) }
+        val end =
+            assertThrows(OtherWindowOverTheApp::class.java) {
+                val _ = Readability.problems(compose)
+            }
         assertEquals(
             "The app cannot be seen, so none of its colours was read. " +
                 "Over it lies the window \"$dialog\" of $otherApp",

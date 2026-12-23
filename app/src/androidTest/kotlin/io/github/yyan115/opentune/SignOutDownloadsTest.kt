@@ -59,7 +59,9 @@ class SignOutDownloadsTest {
     @After fun removeTheFiles() {
         tidal.hold = null
         songs.forEach { song ->
-            app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
+            app.library.get(song.id)?.localUri?.let {
+                val _ = app.downloadFiles.delete(Uri.parse(it))
+            }
         }
     }
 

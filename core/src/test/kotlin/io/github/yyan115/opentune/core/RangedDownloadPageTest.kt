@@ -80,7 +80,7 @@ class RangedDownloadPageTest {
     @Test fun aPageThatAnswersInPlaceOfTheSongIsNotSavedAsTheSongInAFirstTry() {
         for (type in pages) {
             server.enqueue(answer(type, page.toByteArray()))
-            val error = assertThrows(type, IOException::class.java) { fetch(null) }
+            val error = assertThrows(type, IOException::class.java) { val _ = fetch(null) }
             assertFalse("$type: $error", part.exists())
             assertNull("$type: nothing is described", described)
         }
@@ -93,7 +93,7 @@ class RangedDownloadPageTest {
             part.writeBytes(kept)
             server.enqueue(answer(type, page.toByteArray()))
             assertThrows(type, IOException::class.java) {
-                fetch(PartInfo(quality, song.size.toLong()))
+                val _ = fetch(PartInfo(quality, song.size.toLong()))
             }
             assertArrayEquals(type, kept, part.readBytes())
             assertNull("$type: nothing is described", described)

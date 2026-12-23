@@ -140,7 +140,7 @@ class TidalClientRequestsTest {
 
     @Test fun theNextPageOfTheSavedTracksIsAskedForByOffsetNewestFirst() = runBlocking {
         answer(items(song))
-        client.favorites(100)
+        val _ = client.favorites(100)
         taken().let {
             assertEquals("users/123/favorites/tracks", it.where())
             assertEquals("100", it.query("limit"))
@@ -152,14 +152,14 @@ class TidalClientRequestsTest {
 
     @Test fun theNextPagesOfAlbumsAndPlaylistsAreAskedForByOffset() = runBlocking {
         answer(items("""{"id":1,"title":"A"}"""))
-        client.favoriteAlbums(100)
+        val _ = client.favoriteAlbums(100)
         taken().let {
             assertEquals("users/123/favorites/albums", it.where())
             assertEquals("100", it.query("offset"))
             assertEquals("100", it.query("limit"))
         }
         answer(items("""{"uuid":"p","title":"P"}"""))
-        client.playlists(50)
+        val _ = client.playlists(50)
         taken().let {
             assertEquals("users/123/playlistsAndFavoritePlaylists", it.where())
             assertEquals("50", it.query("offset"))
@@ -176,7 +176,7 @@ class TidalClientRequestsTest {
         )
         for ((type, address) in cases) {
             answer(items(song))
-            client.tracks(Release("9", "Title", "", null, type = type), 200)
+            val _ = client.tracks(Release("9", "Title", "", null, type = type), 200)
             taken().let {
                 assertEquals(address, it.where())
                 assertEquals("200", it.query("offset"))
@@ -188,7 +188,7 @@ class TidalClientRequestsTest {
     @Test fun aVideoOrAFolderHasNoListOfTracks() = runBlocking {
         for (type in listOf(ReleaseType.VIDEO, ReleaseType.FOLDER)) {
             val error = try {
-                client.tracks(Release("9", "Title", "", null, type = type))
+                val _ = client.tracks(Release("9", "Title", "", null, type = type))
                 null
             } catch (error: IllegalArgumentException) {
                 error
@@ -200,19 +200,19 @@ class TidalClientRequestsTest {
 
     @Test fun radioAndMixAndArtistTracksAskForOneHundred() = runBlocking {
         answer(items(song))
-        client.trackRadio("42")
+        val _ = client.trackRadio("42")
         taken().let {
             assertEquals("tracks/42/radio", it.where())
             assertEquals("100", it.query("limit"))
         }
         answer(items(song))
-        client.mixTracks("mix1")
+        val _ = client.mixTracks("mix1")
         taken().let {
             assertEquals("mixes/mix1/items", it.where())
             assertEquals("100", it.query("limit"))
         }
         answer(items(song))
-        client.artistTopTracks("31")
+        val _ = client.artistTopTracks("31")
         taken().let {
             assertEquals("artists/31/toptracks", it.where())
             assertEquals("100", it.query("limit"))

@@ -103,7 +103,7 @@ class ListenBrainzTest {
         for (body in answers) {
             server.enqueue(MockResponse().setBody(body))
             try {
-                client.validate()
+                val _ = client.validate()
                 fail("The answer \"$body\" was taken for a result")
             } catch (error: ServiceException) {
                 assertEquals(Problem.SCROBBLE_CHECK_FAILED, error.problem)
@@ -115,7 +115,7 @@ class ListenBrainzTest {
     @Test fun aMissingTokenIsReportedBeforeAnyRequest() {
         token = null
         try {
-            client.validate()
+            val _ = client.validate()
             fail()
         } catch (error: ServiceException) {
             assertEquals(401, error.status)
@@ -126,7 +126,7 @@ class ListenBrainzTest {
     @Test fun anInvalidServerAddressIsReported() {
         val broken = ListenBrainzClient(OkHttpClient(), { "not a url" }, { "t" })
         try {
-            broken.validate()
+            val _ = broken.validate()
             fail()
         } catch (error: ServiceException) {
             assertEquals(400, error.status)

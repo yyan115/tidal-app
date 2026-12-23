@@ -270,6 +270,7 @@ class PlayerRun(
      * player does not settle, and the test tools of Media3 throw an error of the player. Neither
      * knows the run, so a failure of that kind gets the run and its actions here, like a fault.
      */
+    @IgnorableReturnValue
     fun run(step: Step): Seen {
         actions += step.label
         try {

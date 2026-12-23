@@ -105,7 +105,7 @@ class DownloadFolderTest {
     @Test fun aFailedWriteLeavesNoFileInThePickedFolder() = runBlocking {
         val name = "OpenTune folder test - Failed.flac"
         try {
-            app.downloadFiles.create("2600190", name, "audio/flac") {
+            val _ = app.downloadFiles.create("2600190", name, "audio/flac") {
                 it.write(1)
                 throw java.io.IOException("The write failed")
             }
@@ -157,7 +157,7 @@ class DownloadFolderTest {
             )
             assertEquals(DocumentKey.of(stored.uri.toString()), stored.key)
         } finally {
-            app.downloadFiles.delete(stored.uri)
+            val _ = app.downloadFiles.delete(stored.uri)
         }
     }
 
@@ -169,7 +169,7 @@ class DownloadFolderTest {
         }
         val cut = "OpenTune folder test - Cut.flac"
         try {
-            app.downloadFiles.create("2600190", cut, "audio/flac") {
+            val _ = app.downloadFiles.create("2600190", cut, "audio/flac") {
                 it.write(1)
                 throw Stopped()
             }
@@ -197,7 +197,7 @@ class DownloadFolderTest {
             assertArrayEquals(byteArrayOf(9), own.readBytes())
             assertArrayEquals(byteArrayOf(8), alike.readBytes())
         } finally {
-            app.downloadFiles.delete(next.uri)
+            val _ = app.downloadFiles.delete(next.uri)
         }
     }
 
@@ -222,8 +222,8 @@ class DownloadFolderTest {
                 app.downloadFiles.readable(first.uri) && app.downloadFiles.readable(second.uri)
             )
         } finally {
-            app.downloadFiles.delete(first.uri)
-            app.downloadFiles.delete(second.uri)
+            val _ = app.downloadFiles.delete(first.uri)
+            val _ = app.downloadFiles.delete(second.uri)
         }
     }
 
@@ -255,8 +255,8 @@ class DownloadFolderTest {
             assertTrue("The new download can be read", app.downloadFiles.readable(new.uri))
             assertEquals(authority, new.uri.authority)
         } finally {
-            app.downloadFiles.delete(old.uri)
-            app.downloadFiles.delete(new.uri)
+            val _ = app.downloadFiles.delete(old.uri)
+            val _ = app.downloadFiles.delete(new.uri)
         }
         assertFalse(app.downloadFiles.readable(old.uri))
         assertFalse(app.downloadFiles.readable(new.uri))
@@ -265,7 +265,7 @@ class DownloadFolderTest {
     @Test fun aFolderThatIsGoneStopsTheDownloadWithAClearReason() = runBlocking {
         app.settings.update { it.copy(downloadFolder = "content://$authority/tree/missing") }
         try {
-            app.downloadFiles.create(
+            val _ = app.downloadFiles.create(
                 "2600190",
                 "OpenTune folder test - Nowhere.flac",
                 "audio/flac"

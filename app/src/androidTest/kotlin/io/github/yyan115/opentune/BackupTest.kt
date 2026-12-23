@@ -97,7 +97,7 @@ class BackupTest {
         var longest = 0L
         while (!done.get()) {
             val start = SystemClock.elapsedRealtime()
-            app.library.playlists()
+            val _ = app.library.playlists()
             longest = maxOf(longest, SystemClock.elapsedRealtime() - start)
             Thread.sleep(5)
         }

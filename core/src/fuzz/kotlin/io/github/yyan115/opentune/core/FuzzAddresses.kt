@@ -54,7 +54,7 @@ class FuzzAddresses {
     )
     @FuzzTest
     fun signInCallback(address: ByteArray?) = Reader.readingText(address) {
-        if (SignInCallback.supported(it)) SignInCallback.parameters(it)
+        if (SignInCallback.supported(it)) SignInCallback.parameters(it) else null
     }
 
     @DictionaryEntries(
@@ -85,9 +85,9 @@ class FuzzAddresses {
     )
     @FuzzTest
     fun documentKey(uri: ByteArray?) = Reader.readingText(uri) {
-        DocumentKey.of(it)
-        DocumentKey.treeLocation(it)
-        DocumentKey.location(it)
+        val _ = DocumentKey.of(it)
+        val _ = DocumentKey.treeLocation(it)
+        val _ = DocumentKey.location(it)
         DocumentKey.fromPath("primary", it, it)
     }
 }

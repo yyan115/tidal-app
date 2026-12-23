@@ -129,7 +129,7 @@ class TidalClientTest {
         client.onLibraryWritten = { written += it }
         server.enqueue(MockResponse().setBody("""{"items":[]}"""))
         server.enqueue(MockResponse().setResponseCode(500))
-        client.probeLibrary(setOf(LibraryList.Albums))
+        val _ = client.probeLibrary(setOf(LibraryList.Albums))
         val _ = runCatching { client.setFavorite("555", true) }
         assertTrue(written.isEmpty())
     }
@@ -162,7 +162,7 @@ class TidalClientTest {
             )
         )
         server.enqueue(MockResponse().setBody("""{"tracks":{"items":[]}}"""))
-        client.search("song")
+        val _ = client.search("song")
         server.takeRequest()
         val refresh = server.takeRequest()
         assertEquals("/oauth/token", refresh.path)
@@ -179,7 +179,7 @@ class TidalClientTest {
             MockResponse().setResponseCode(401).setBody("""{"error":"invalid_client"}""")
         )
         val error = try {
-            client.search("song")
+            val _ = client.search("song")
             null
         } catch (error: ServiceException) {
             error
@@ -192,7 +192,7 @@ class TidalClientTest {
         store.value = store.value!!.copy(expiresAt = 0)
         server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}"""))
         val error = try {
-            client.search("song")
+            val _ = client.search("song")
             null
         } catch (error: ServiceException) {
             error
@@ -204,14 +204,14 @@ class TidalClientTest {
         store.value = store.value!!.copy(expiresAt = 0)
         server.enqueue(MockResponse().setBody("""{"access_token":"new","expires_in":3600}"""))
         server.enqueue(MockResponse().setBody("""{"tracks":{"items":[]}}"""))
-        client.search("song")
+        val _ = client.search("song")
         assertEquals("refresh-before", store.read()!!.refreshToken)
     }
 
     @Test fun doesNotExposeServerErrorBody() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(403).setBody("private-token-from-server"))
         val error = try {
-            client.search("song")
+            val _ = client.search("song")
             null
         } catch (error: ServiceException) {
             error
@@ -233,7 +233,7 @@ class TidalClientTest {
         server.enqueue(MockResponse().setBody(streamResponse("mp4a.40.2")))
         server.enqueue(MockResponse().setBody(trackResponse("LOSSLESS", listOf("LOSSLESS"))))
         try {
-            client.stream("42", AudioQuality.LOSSLESS)
+            val _ = client.stream("42", AudioQuality.LOSSLESS)
             fail("Lossy audio was accepted for a lossless request")
         } catch (error: ServiceException) {
             assertEquals(406, error.status)
@@ -289,7 +289,7 @@ class TidalClientTest {
 
     @Test fun aHiResAnswerToAHiResRequestAsksNothingElse() = runBlocking {
         server.enqueue(MockResponse().setBody(streamResponse("flac")))
-        client.stream("42", AudioQuality.HI_RES_LOSSLESS)
+        val _ = client.stream("42", AudioQuality.HI_RES_LOSSLESS)
         assertEquals(1, server.requestCount)
     }
 
@@ -720,7 +720,7 @@ class TidalClientTest {
             )
         )
         try {
-            client.stream("1", AudioQuality.LOSSLESS)
+            val _ = client.stream("1", AudioQuality.LOSSLESS)
             fail("A removed track played")
         } catch (error: ServiceException) {
             assertEquals(Problem.TRACK_UNAVAILABLE, error.problem)
@@ -742,7 +742,7 @@ class TidalClientTest {
         for (body in bodies) {
             server.enqueue(MockResponse().setResponseCode(403).setBody(body))
             try {
-                client.stream("1", AudioQuality.LOSSLESS)
+                val _ = client.stream("1", AudioQuality.LOSSLESS)
                 fail("A refused song played")
             } catch (error: ServiceException) {
                 assertEquals(body, Problem.HTTP_FORBIDDEN, error.problem)
@@ -759,7 +759,7 @@ class TidalClientTest {
             )
         )
         try {
-            client.stream("1", AudioQuality.LOSSLESS)
+            val _ = client.stream("1", AudioQuality.LOSSLESS)
             fail("A preview played as a song")
         } catch (error: ServiceException) {
             assertEquals(Problem.PREVIEW_ONLY, error.problem)
@@ -777,11 +777,11 @@ class TidalClientTest {
             locale = { language }
         )
         server.enqueue(MockResponse().setBody("""{"id":"x","title":"T","rows":[]}"""))
-        translated.page("pages/home")
+        val _ = translated.page("pages/home")
         assertEquals("de_DE", server.takeRequest().requestUrl!!.queryParameter("locale"))
         language = "fr_CA"
         server.enqueue(MockResponse().setBody("""{"id":"x","title":"T","rows":[]}"""))
-        translated.page("pages/home")
+        val _ = translated.page("pages/home")
         assertEquals("fr_CA", server.takeRequest().requestUrl!!.queryParameter("locale"))
     }
 
@@ -830,11 +830,11 @@ class TidalClientTest {
             )
         )
         try {
-            StreamManifest.parseVideo(response("""{"urls":["http://video.example/a.m3u8"]}"""))
+            val _ = StreamManifest.parseVideo(response("""{"urls":["http://v.example/a"]}"""))
             fail("Plain HTTP accepted")
         } catch (_: ServiceException) { }
         try {
-            StreamManifest.parseVideo(
+            val _ = StreamManifest.parseVideo(
                 response("""{"urls":["https://v.example/a"],"encryptionType":"AES"}""")
             )
             fail("Protected video accepted")

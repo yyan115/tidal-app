@@ -267,10 +267,10 @@ class LongQueueTest {
         // What the listener or the app does, and how many of the songs the main thread may read.
         val steps = listOf<Triple<String, Int, (QueuePlayer) -> Unit>>(
             Triple("save", 0) { saver(it).save() },
-            Triple("add to queue", 2) { add(it, next = false) },
-            Triple("play next", 2) { add(it, next = true) },
-            Triple("show", items.size) { QueueTracks(log).of(it.queue) },
-            Triple("shuffle on", items.size + 2) { shuffled(it) },
+            Triple("add to queue", 2) { val _ = add(it, next = false) },
+            Triple("play next", 2) { val _ = add(it, next = true) },
+            Triple("show", items.size) { val _ = QueueTracks(log).of(it.queue) },
+            Triple("shuffle on", items.size + 2) { val _ = shuffled(it) },
             Triple("shuffle off", items.size + 2) {
                 val queue = shuffled(it)
                 it.queue.readers.clear()

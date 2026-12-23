@@ -137,7 +137,7 @@ class LimitsFormatTest {
             when {
                 size > 2_000_000 -> {
                     val error = assertThrows(ServiceException::class.java) {
-                        StreamManifest.parse(answer)
+                        val _ = StreamManifest.parse(answer)
                     }
                     assertEquals(502, error.status)
                     assertTrue(error.message!!.contains("unsupported XML declarations"))
@@ -145,7 +145,7 @@ class LimitsFormatTest {
 
                 size >= shortest -> assertEquals("flac", StreamManifest.parse(answer).codec)
 
-                else -> assertThrows(Exception::class.java) { StreamManifest.parse(answer) }
+                else -> assertThrows(Exception::class.java) { val _ = StreamManifest.parse(answer) }
             }
         }
     }
@@ -172,7 +172,8 @@ class LimitsFormatTest {
     }
 
     private fun refusedWith(part: String, initialization: ByteArray) {
-        val error = assertThrows(IOException::class.java) { FlacMp4.flacHeader(initialization) }
+        val error =
+            assertThrows(IOException::class.java) { val _ = FlacMp4.flacHeader(initialization) }
         assertTrue("'${error.message}' names $part", error.message!!.contains(part))
     }
 
@@ -209,7 +210,7 @@ class LimitsFormatTest {
         val limit = 2 * 1024 * 1024
         for (size in listOf(0, 1, limit, limit + 1)) {
             val error = assertThrows(IOException::class.java) {
-                FlacMp4.flacHeader(ByteArray(size))
+                val _ = FlacMp4.flacHeader(ByteArray(size))
             }
             assertEquals("$size bytes", size > limit, error.message!!.contains("too large"))
         }
@@ -217,7 +218,7 @@ class LimitsFormatTest {
 
     private fun usable(mime: String, size: Int) = try {
         val tags = linkedMapOf("TITLE" to "x")
-        FlacMp4.flacHeader(initialization(), tags, FlacMp4.Picture(mime, ByteArray(size)))
+        val _ = FlacMp4.flacHeader(initialization(), tags, FlacMp4.Picture(mime, ByteArray(size)))
         true
     } catch (refused: IOException) {
         false
@@ -236,7 +237,7 @@ class LimitsFormatTest {
     }
 
     private fun usable(tags: Map<String, String>) = try {
-        FlacMp4.flacHeader(initialization(), tags)
+        val _ = FlacMp4.flacHeader(initialization(), tags)
         true
     } catch (refused: IllegalArgumentException) {
         false
@@ -271,17 +272,19 @@ class LimitsFormatTest {
         .putInt(size).put(ascii("mdat")).put(body).array()
 
     private fun copied(segment: ByteArray) = ByteArrayOutputStream().also {
-        FlacMp4.copyFrames(ByteArrayInputStream(segment), it)
+        val _ = FlacMp4.copyFrames(ByteArrayInputStream(segment), it)
     }.toByteArray()
 
     @Test fun aMediaBoxHasAHeaderOfEightBytesAndAtLeastTwoBytesOfAudio() {
         val frame = byteArrayOf(255.toByte(), 248.toByte())
         for (size in listOf(1, 7)) {
-            assertThrows("size $size", IOException::class.java) { copied(segment(size, frame)) }
+            assertThrows("size $size", IOException::class.java) {
+                val _ = copied(segment(size, frame))
+            }
         }
         for (audio in 0..1) {
             assertThrows("$audio bytes", IOException::class.java) {
-                copied(segment(8 + audio, frame.copyOf(audio)))
+                val _ = copied(segment(8 + audio, frame.copyOf(audio)))
             }
         }
         assertEquals(2, copied(segment(10, frame)).size)
@@ -327,7 +330,7 @@ class LimitsFormatTest {
                 assertEquals("size $size", size - 16, FlacMp4.copyFrames(stream, Counting()))
             } else {
                 assertThrows("size $size", IOException::class.java) {
-                    FlacMp4.copyFrames(stream, Counting())
+                    val _ = FlacMp4.copyFrames(stream, Counting())
                 }
             }
         }

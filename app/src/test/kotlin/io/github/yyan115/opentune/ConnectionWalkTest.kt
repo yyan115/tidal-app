@@ -79,7 +79,7 @@ class ConnectionWalkTest {
         val outcomes = mutableSetOf<String>()
         fun walk(prefix: List<ConnectionEvent>, left: Int) {
             val world = ConnectionWorld()
-            prefix.forEach { world.step(it) }
+            prefix.forEach { val _ = world.step(it) }
             outcomes += world.outcome
             if (left > 0) {
                 for (event in ConnectionEvent.entries.filter(world::sendable)) {

@@ -172,7 +172,7 @@ class LibraryStoreTest {
     @Test fun upgradesToTheFolderTablesFromVersionThree() {
         val name = "migration-folders.db"
         context.deleteDatabase(name)
-        withStore(name) { it.folders() }
+        withStore(name) { val _ = it.folders() }
         context.deleteDatabase(name)
         val file = context.getDatabasePath(name).also { it.parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->

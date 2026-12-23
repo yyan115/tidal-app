@@ -64,7 +64,7 @@ class PartDescriptionCutTest {
         promptServer().use { server ->
             server.enqueue(MockResponse().setBody(Buffer().write(song)))
             server.start()
-            RangedDownload(OkHttpClient()).fetch(
+            val _ = RangedDownload(OkHttpClient()).fetch(
                 server.url("/song.flac").toString(),
                 kept.part,
                 info.quality,

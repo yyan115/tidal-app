@@ -12,6 +12,7 @@ fun BackupManager.text(): String =
 
 /** Restores a backup that is given as text. */
 @UnstableApi
+@IgnorableReturnValue
 fun BackupManager.restore(text: String) = restore { text.byteInputStream() }
 
 /** Writes the backup to a file, as the app does for a document that the listener picked. */

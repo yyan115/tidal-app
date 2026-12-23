@@ -66,7 +66,7 @@ class TrackMenuRowsTest {
     @After fun clean() {
         compose.runOnIdle { model.settings { it.copy(allowAiContent = true) } }
         saved.forEach(app.library::removeLocal)
-        downloadUri?.let(app.downloadFiles::delete)
+        val _ = downloadUri?.let(app.downloadFiles::delete)
     }
 
     /** Saves a picture of the screen, so that a failed wait shows what the screen held. */
