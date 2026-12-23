@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.yyan115.opentune.AccessibilityChecks
+import io.github.yyan115.opentune.ChecksOnTheBuildMachine
 import io.github.yyan115.opentune.LayoutRules
 import io.github.yyan115.opentune.NothingThere
 import io.github.yyan115.opentune.Readability
@@ -38,9 +39,10 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Every screen of the catalog in every state, on the rows of the matrix that have one size of
- * screen, held to the layout rules and the contrast rule of the device tests, with a picture of
- * each render. The window has the size of the screen, so a sheet or a dialog is as large as it is
- * on that phone. The subclasses set the size and take a part of the screens each.
+ * screen, held to the layout rules, the accessibility checks and the contrast rule of the device
+ * tests, with a picture of each render. The window has the size of the screen, so a sheet or a
+ * dialog is as large as it is on that phone. The subclasses set the size and take a part of the
+ * screens each.
  *
  * A picture is the same in every run. The screens get their data from the catalog, the time zone
  * and the language are fixed, and the work of the app in the background waits while a picture is
@@ -52,6 +54,9 @@ import org.robolectric.Shadows.shadowOf
 @OptIn(ExperimentalRoborazziApi::class)
 @UnstableApi
 abstract class ScreenPicturesTest(private val screen: String, private val size: String) {
+    @get:Rule(order = -1)
+    val checks = ChecksOnTheBuildMachine()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val zone = TimeZone.getDefault()

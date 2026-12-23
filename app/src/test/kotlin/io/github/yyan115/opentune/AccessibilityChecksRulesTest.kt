@@ -66,6 +66,20 @@ class AccessibilityChecksRulesTest {
         )
     }
 
+    /** Without the rule the checks read nothing on the build machine, and every screen passes. */
+    @Test fun everyTestOfTheBuildMachineThatAsksForTheChecksLetsThemReadTheScreen() {
+        val asks = Regex("""(?<!")(LayoutRules\.problems|AccessibilityChecks\.\w+)\(compose""")
+        val asking = File("src/test/kotlin").walkTopDown().filter {
+            it.extension == "kt" && asks.containsMatchIn(it.readText())
+        }.toList()
+        assertTrue(
+            "The picture tests are among them, found ${asking.map { it.name }}",
+            asking.any { it.name == "ScreenPicturesTest.kt" }
+        )
+        val without = asking.filterNot { "= ChecksOnTheBuildMachine()" in it.readText() }
+        assertTrue("These tests do not have the rule: $without", without.isEmpty())
+    }
+
     @Test fun theChecksAreSwitchedOnInOnePlaceOnly() {
         val users = tests.filter {
             val code = it.readText()
