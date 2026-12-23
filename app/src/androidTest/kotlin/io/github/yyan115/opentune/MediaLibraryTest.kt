@@ -211,9 +211,8 @@ class MediaLibraryTest {
             songOf(it) == track.id
         }
         instrumentation.runOnMainSync {
-            // The player keeps the wish to play of an earlier test while its service lives. The
-            // song stands still here, so that the position says which commands have arrived.
-            browser.pause()
+            // Nobody asks the song to play. It stands still, so that the position says which
+            // commands have arrived.
             browser.setMediaItem(item)
             browser.prepare()
         }
