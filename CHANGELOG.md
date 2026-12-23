@@ -4,15 +4,16 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+
+- Download button on mix and radio pages
+
 ### Changed
 
 - Round loading indicator on every page
 - Same search field on every page
-- Picture in picture icon on the video button
-### Added
-
-- Download button on mix and radio pages
 - Shorter messages when TIDAL refuses a song
+- Picture in picture icon on the video button
 
 ### Fixed
 
@@ -457,14 +458,14 @@ Please note that the minimum supported Android version has been bumped from Andr
 - TIDAL pages, such as Home and Explore, now ask TIDAL for text in the language of the device.
 - Checks for translation: a script rejects text that is written in code, and a device test runs the main screens in a pseudo-language to show that no text is left untranslated.
 
+### Changed
+
+- The ATMOS badge is gone. TIDAL sends this client the stereo mix of every track that also has an Atmos mix, so OpenTune cannot play Atmos. The limit is listed in the usage guide.
+
 ### Fixed
 
 - Missing fields from TIDAL no longer appear as the word "null" in lists.
 - The button row at the bottom of the player wraps onto a second line when the labels do not fit, instead of squeezing them. This affects small screens and longer text.
-
-### Changed
-
-- The ATMOS badge is gone. TIDAL sends this client the stereo mix of every track that also has an Atmos mix, so OpenTune cannot play Atmos. The limit is listed in the usage guide.
 
 ## [0.3.0] - 2026-11-01
 
