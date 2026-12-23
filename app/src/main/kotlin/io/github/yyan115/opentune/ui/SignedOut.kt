@@ -6,6 +6,7 @@ package io.github.yyan115.opentune.ui
  * sign-out, unless it is named here.
  */
 internal fun AppState.signedOut() = AppState(
+    account = account + 1,
     settings = settings,
     local = local,
     recent = recent,

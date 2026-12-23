@@ -124,6 +124,8 @@ data class CreditsUi(
 )
 
 data class AppState(
+    /** How many accounts have signed out. The screens start anew with each of them. */
+    val account: Int = 0,
     val signedIn: Boolean = false,
     val settings: Settings = Settings(),
     val local: List<Track> = emptyList(),
@@ -256,7 +258,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // The taps on Follow, on the hearts and on the saves of albums and playlists. A tap is carried
     // out only after the tap before it on the same item.
-    private val switches = Switches()
+    private var switches = Switches()
     private var collectionReady = false
     private var updateChecked = false
     private val themePreview = MutableStateFlow<String?>(null)
@@ -447,7 +449,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.map { it.signedIn }.distinctUntilChanged(),
                 searchRetry
             ) { text, offline, signedIn, _ -> Triple(text, offline, signedIn) }
-                .collectLatest { (text, offline, signedIn) ->
+                .collectLatest { (_, offline, signedIn) ->
+                    // The text as it is now. The one that waited can be of an account that went.
+                    val text = query.value
                     ui.update { it.copy(searchQuery = text, searchError = null) }
                     if (text.isBlank() || !signedIn || offline) {
                         ui.update { it.copy(search = SearchResult(), searching = false) }
@@ -485,7 +489,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun hydrateCollection() {
         val account = app.tidal.accountId
         if (account.isNotBlank()) {
-            app.account.enter(account)
+            app.account.opened(account)
             val top = TidalClient.ROOT_FOLDER
             val tracks = app.copyOf(account, "favorites", JsonCodec::decodeTracks)
             val copies = mapOf(
@@ -504,6 +508,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun refreshLocal() {
+        val gone = app.account.gone
         val local = withContext(Dispatchers.IO) { app.library.localTracks() }
         val favorites = withContext(Dispatchers.IO) { app.library.favorites() }
         val recent = withContext(Dispatchers.IO) { app.library.recent() }
@@ -512,6 +517,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val folderFiles = withContext(Dispatchers.IO) { app.library.folderFileIds() }
         val pending =
             withContext(Dispatchers.IO) { app.library.pendingFavorites(app.tidal.accountId) }
+        // What was read before a sign-out holds songs of the account that is gone.
+        if (gone != app.account.gone) return refreshLocal()
         val localById = local.associateBy(Track::id)
         ui.update {
             it.copy(
@@ -617,6 +624,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cloudFavorites = emptyList()
         libraryProbes = null
         syncFailedAt = null
+        switches = Switches()
         query.value = ""
         // The player takes the songs of TIDAL out of its queue and saves the rest. A player that
         // is not there cannot, so its saved queue goes as a whole.

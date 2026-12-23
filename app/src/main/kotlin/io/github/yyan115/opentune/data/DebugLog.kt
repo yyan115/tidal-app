@@ -96,6 +96,26 @@ class DebugLog(
         }
     }
 
+    /**
+     * Takes the songs out of every line, and keeps what happened and when. It runs before another
+     * listener is signed in, who has nothing to do with the songs of the one before.
+     */
+    fun forgetSongs() = writer.execute {
+        try {
+            if (file.exists()) {
+                replace(
+                    lines().map {
+                        it.split('\t').take(SONG_PLACE).joinToString("\t")
+                    }
+                )
+            }
+        } catch (error: java.io.IOException) {
+            //noinspection SilentCatch: the log counts its lost lines and writes the count with its next line
+            lost++
+            lostCause = describe(error)
+        }
+    }
+
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
 
     private fun entry(category: Category, text: String, song: Song?): Entry = Entry(
@@ -131,8 +151,12 @@ class DebugLog(
             room -= it.toByteArray().size + 1
             room >= 0
         }
+        replace(kept)
+    }
+
+    private fun replace(lines: List<String>) {
         val next = File(file.path + ".new")
-        next.writeText(kept.joinToString("") { it + "\n" })
+        next.writeText(lines.joinToString("") { it + "\n" })
         next.renameTo(file)
         size = file.length()
     }
@@ -147,6 +171,9 @@ class DebugLog(
 
     companion object {
         const val SONG = "{song}"
+
+        /** The parts of a stored line before its song: the category, the time and the words. */
+        private const val SONG_PLACE = 3
 
         fun faultText(fault: Fault, detail: String?, cause: Throwable?): String = listOfNotNull(
             fault.text,

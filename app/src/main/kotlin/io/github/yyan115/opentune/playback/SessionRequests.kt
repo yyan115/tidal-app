@@ -6,8 +6,9 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.google.common.util.concurrent.SettableFuture
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.ui.AccountWork
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 /**
  * Answers the requests of controllers, such as the app of a car that picks a song or opens a list.
@@ -16,7 +17,13 @@ import kotlinx.coroutines.launch
  * controller waits for an answer that never comes. A failure is written to the debug log as a
  * fault of the car lists, named by [what].
  */
-internal class SessionRequests(private val log: DebugLog, private val scope: CoroutineScope) {
+internal class SessionRequests(private val log: DebugLog, scope: CoroutineScope) {
+    // A sign-out ends the requests, so that no song of the account reaches the player after it.
+    private val ofAccount = AccountWork(scope)
+
+    /** Ends every request that waits for its answer. The result is over once all have stopped. */
+    fun end(): Job = ofAccount.end()
+
     /** The answer of a request that [work] reads at once. */
     fun <T> now(what: String, work: () -> T): ListenableFuture<T> = try {
         Futures.immediateFuture(work())
@@ -31,7 +38,7 @@ internal class SessionRequests(private val log: DebugLog, private val scope: Cor
      */
     fun <T> later(what: String, work: suspend () -> T): ListenableFuture<T> {
         val answer = SettableFuture.create<T>()
-        val job = scope.launch {
+        val job = ofAccount.launch {
             try {
                 answer.set(work())
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

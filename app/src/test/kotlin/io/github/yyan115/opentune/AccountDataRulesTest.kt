@@ -56,6 +56,7 @@ class AccountDataRulesTest {
         "SEARCHES" to "getSharedPreferences(SEARCHES,",
         "FILE" to "device: the widget follows the player",
         "debug" to "device: which exits of the app are in the log",
+        "name" to "every file: writes what is on its way, and nothing new",
         "download_progress" to "downloads.dropKept(",
         "output" to "device: what its audio output can do",
         "playback" to "device: the holders take the songs of TIDAL out of its queue",
@@ -161,9 +162,9 @@ class AccountDataRulesTest {
 
     /** The parts of the state of the screens that belong to the device. */
     private val stateOfTheDevice = setOf(
-        "settings", "local", "recent", "localPlaylists", "deviceFolders", "folderFiles", "scans",
-        "library", "downloads", "playback", "playingTrackQueued", "sleepEndsAt",
-        "sleepAtTrackEnd", "update"
+        "account", "settings", "local", "recent", "localPlaylists", "deviceFolders",
+        "folderFiles", "scans", "library", "downloads", "playback", "playingTrackQueued",
+        "sleepEndsAt", "sleepAtTrackEnd", "update"
     )
 
     @Test fun theStateOfTheScreensTakesOverOnlyWhatBelongsToTheDevice() {

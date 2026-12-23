@@ -29,6 +29,16 @@ private const val CACHE_PART = 400_000
 /** The rows of the stored answers that belong to no account. */
 private const val SHARED = "shared"
 private const val LISTENER = "listener"
+private const val LEAVING = "leaving"
+
+/**
+ * The songs of TIDAL that no mark, no file and no playlist of the device names. It takes the start
+ * of the numbers of files, [DEVICE_ID_PREFIX].
+ */
+private const val NAMED_BY_NOTHING = "favorite=0 AND payload NOT LIKE '%\"localUri\"%' " +
+    "AND substr(id, 1, ${DEVICE_ID_PREFIX.length})<>? " +
+    "AND id NOT IN (SELECT track_id FROM playlist_tracks) " +
+    "AND id NOT IN (SELECT track_id FROM download_files)"
 
 /**
  * The plays that a backup reads or writes in one step. The library is locked during a step, so a
@@ -65,10 +75,23 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         createRepeatTables(db)
         createDownloadFileTables(db)
         createDownloadQueueTables(db)
+        // A new library knows that nobody signed in yet. The library of an earlier version does
+        // not know who did, see listener.
+        db.insert(
+            "cloud_cache",
+            null,
+            ContentValues().apply {
+                put("account", SHARED)
+                put("kind", LISTENER)
+                put("payload", NOBODY)
+            }
+        )
     }
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
+        // What is removed is written over, so that nothing of an account stays in the file.
+        db.rawQuery("PRAGMA secure_delete=ON", null).use { it.moveToFirst() }
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createCollectionTables(db)
@@ -307,29 +330,82 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /**
      * Removes the answers of TIDAL that are kept for [account]. The songs of [saved], which are on
-     * the device, stay marked as saved, and no other song of TIDAL does. All of it happens, or
-     * nothing.
+     * the device, stay marked as saved, and no other song of TIDAL does. A song that no file, no
+     * play and no playlist of the device names leaves the library, with its lyrics. All of it
+     * happens, or nothing.
      */
     @Synchronized fun forgetAccount(account: String, saved: List<Track>) = atomically {
         saved.forEach { setFavorite(it, true) }
         clearFavorites(favorites().filterNot(Track::onDevice).map(Track::id))
         clearCache(account)
+        writableDatabase.execSQL(
+            "DELETE FROM repeat_releases WHERE track_id NOT IN (SELECT track_id FROM plays)"
+        )
+        writableDatabase.execSQL(
+            "DELETE FROM tracks WHERE played=0 AND id NOT IN (SELECT track_id FROM plays) " +
+                "AND $NAMED_BY_NOTHING",
+            arrayOf(DEVICE_ID_PREFIX)
+        )
+        removeLyricsWithoutSong()
     }
 
-    /** The account that signed in last, or null before the first one. It outlives a sign-out. */
-    @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
+    private fun removeLyricsWithoutSong() = writableDatabase.execSQL(
+        "DELETE FROM cloud_cache WHERE account=? AND kind LIKE 'lyrics:%' " +
+            "AND substr(kind, 8) NOT IN (SELECT id FROM tracks)",
+        arrayOf(SHARED)
+    )
+
+    /** The addresses of the covers of all songs of the library. */
+    @Synchronized fun covers(): Set<String> =
+        readableDatabase.rawQuery("SELECT payload FROM tracks", null).use { rows ->
+            buildSet { while (rows.moveToNext()) track(rows)?.artwork?.let(::add) }
+        }
 
     /**
-     * Keeps [account] as the one that signed in last. When another one did before, its listens for
-     * ListenBrainz go, and no song of TIDAL is marked as saved any more. All of it happens, or
-     * nothing.
+     * The account that signed in last, [NOBODY] before the first one, or null when it is not known,
+     * as in the library of an earlier version. It outlives a sign-out.
      */
-    @Synchronized fun changeListener(account: String) = atomically {
-        if (listener().let { it != null && it != account }) {
-            clearFavorites(favorites().filterNot(Track::isFile).map(Track::id))
-            writableDatabase.delete("pending_scrobbles", null, null)
+    @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
+
+    /** The account whose sign-out began and did not come to its end, or null. */
+    @Synchronized fun leaving(): String? = cache(SHARED, LEAVING)
+
+    /** Keeps that the sign-out of [account] began, until [left]. */
+    @Synchronized fun leave(account: String) = cache(SHARED, LEAVING, account)
+
+    /** The sign-out came to its end. */
+    @Synchronized fun left() {
+        writableDatabase.delete("cloud_cache", "account=? AND kind=?", arrayOf(SHARED, LEAVING))
+        emptyTheChanges()
+    }
+
+    /**
+     * Moves the latest changes into the file of the database and empties the file that held them,
+     * because that one still has every row that was removed.
+     */
+    private fun emptyTheChanges() = writableDatabase
+        .rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+
+    /**
+     * Keeps [account] as the one that signed in last. When another one did before, or somebody
+     * who is not known, its listens for ListenBrainz go, no song of TIDAL is marked as saved any
+     * more, and no stored answer for another account stays. All of it happens, or nothing.
+     * [same] says that the library is the one of [account], although it does not know it yet.
+     */
+    @Synchronized fun changeListener(account: String, same: Boolean = false) {
+        atomically {
+            if (!same && listener().let { it != NOBODY && it != account }) {
+                clearFavorites(favorites().filterNot(Track::isFile).map(Track::id))
+                writableDatabase.delete("pending_scrobbles", null, null)
+                writableDatabase.delete(
+                    "cloud_cache",
+                    "account NOT IN (?, ?)",
+                    arrayOf(SHARED, account)
+                )
+            }
+            cache(SHARED, LISTENER, account)
         }
-        cache(SHARED, LISTENER, account)
+        emptyTheChanges()
     }
 
     @Synchronized fun queueFavorite(account: String, trackId: String, favorite: Boolean) {
@@ -705,8 +781,18 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         return result
     }
 
+    /**
+     * Clears the plays. A song of TIDAL that only its plays named leaves the library with them,
+     * and so do its lyrics.
+     */
     @Synchronized fun clearHistory() {
         atomically {
+            writableDatabase.execSQL(
+                "DELETE FROM tracks WHERE (played>0 OR id IN (SELECT track_id FROM plays)) " +
+                    "AND $NAMED_BY_NOTHING",
+                arrayOf(DEVICE_ID_PREFIX)
+            )
+            removeLyricsWithoutSong()
             writableDatabase.delete("plays", null, null)
             writableDatabase.delete("repeat_releases", null, null)
             writableDatabase.update(
@@ -1133,6 +1219,11 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /** Whether a file was added by hand. */
     @Synchronized fun isDirect(trackId: String): Boolean = trackId in directTrackIds()
+
+    companion object {
+        /** The last listener of a library that nobody has signed in to yet, see [listener]. */
+        const val NOBODY = ""
+    }
 }
 
 /**

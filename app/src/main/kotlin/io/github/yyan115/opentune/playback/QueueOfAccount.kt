@@ -3,15 +3,18 @@ package io.github.yyan115.opentune.playback
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import io.github.yyan115.opentune.core.isDeviceId
+import io.github.yyan115.opentune.data.AccountsGone
 
 /**
- * Takes the songs out of the queue that need the account of TIDAL: every song that is no file of
- * the device and not among the downloads, [onDevice]. The songs that stay keep their order. When
+ * Takes the songs out of the queue that need an account of TIDAL that is gone: every song that is
+ * no file of the device, that is not among the downloads, [onDevice], and whose item was made
+ * before the last account went. The songs that stay keep their order. When
  * the song that plays goes, playback pauses, because nobody asked for the song after it. Returns
  * how many songs left.
  */
 fun Player.removeSongsOfAccount(onDevice: Set<String>): Int {
-    fun MediaItem.stays() = isDeviceId(mediaId) || mediaId in onDevice
+    val gone = AccountsGone.count
+    fun MediaItem.stays() = isDeviceId(mediaId) || mediaId in onDevice || accountsGone == gone
     val before = mediaItemCount
     if (currentMediaItem?.stays() == false) pause()
     var end = mediaItemCount

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.annotation.MainThread
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +31,16 @@ fun interface AccountHolder {
      * more, and null says that nothing ran.
      */
     @MainThread fun forgetAccount(onDevice: Set<String>): Job?
+}
+
+/**
+ * Counts the accounts that went since the app started. What was made for an account, such as an
+ * item of the queue or a list that was read from the library, names the count of its time and is
+ * for nobody any more once the count has changed. It changes on the main thread.
+ */
+object AccountsGone {
+    @Volatile var count = 0
+        internal set
 }
 
 /**
@@ -62,8 +74,32 @@ class AccountData(private val app: OpenTuneApp) {
         holders -= holder
     }
 
+    /** See [AccountsGone]. */
+    val gone get() = AccountsGone.count
+
     /** Waits until a sign-out that runs has forgotten everything. */
     suspend fun settled() = turn.withLock { }
+
+    /**
+     * Called when the app starts, before anything else of it. A sign-out that the end of the app
+     * cut off goes on from its start, and a sign-in waits for its end.
+     */
+    fun start(): Job = scope.launch { turn.withLock { goOn() } }
+
+    /** Forgets the account whose sign-out began and did not come to its end, if there is one. */
+    private suspend fun goOn() {
+        var cutOff: String? = null
+        stored("sign-out that was cut off not read") { cutOff = app.library.leaving() }
+        val account = cutOff ?: return
+        app.debugLog.add(DebugLog.Category.APP, "sign-out that was cut off goes on")
+        var saved = emptyList<Track>()
+        stored("saved songs of the account not read") {
+            val ofAccount = app.library.cache(account, "favorites")
+                ?.let(JsonCodec::decodeTracks).orEmpty().mapTo(HashSet(), Track::id)
+            saved = app.library.localTracks().filter { it.id in ofAccount }
+        }
+        forget(account, saved) { if (app.tidal.accountId == account) app.tidal.signOut() }
+    }
 
     /**
      * Signs the listener out and forgets the account. The songs of [saved] are saved ones of the
@@ -75,30 +111,58 @@ class AccountData(private val app: OpenTuneApp) {
     }
 
     /**
-     * Called before the session of [account] is stored, and when the app starts with it. A sign-out
-     * leaves what the same listener finds again after the next sign-in: the login for ListenBrainz
-     * and the downloads that are marked as saved. Another listener gets none of it.
+     * Called when the app opens with the session of [account]. The library of an earlier version
+     * does not know who signed in last, and the one whose session is there is that listener.
+     */
+    suspend fun opened(account: String) = turn.withLock {
+        goOn()
+        val last = lastListener()
+        if (last != account) {
+            if (!last.isNullOrEmpty()) another(last)
+            remember(account, same = last == null)
+        }
+    }
+
+    /**
+     * Called before the session of [account] is stored. A sign-out leaves what the same listener
+     * finds again after the next sign-in: the login for ListenBrainz and the downloads that are
+     * marked as saved. Another listener gets none of it. The library of an earlier version does
+     * not know who signed out, and that listener counts as another one.
      */
     suspend fun enter(account: String) = turn.withLock {
+        goOn()
+        val last = lastListener()
+        if (last != account) {
+            if (last != LibraryStore.NOBODY) another(last.orEmpty())
+            remember(account)
+        }
+    }
+
+    private suspend fun lastListener(): String? {
         var last: String? = null
         stored("account of the last sign-in not read") { last = app.library.listener() }
-        val before = last
-        if (before == account) return@withLock
-        if (before != null) {
-            // A session can be lost without a sign-out, and nothing was forgotten then.
-            forget(before, emptyList()) {}
-            // The login goes before the new account is kept. If that fails, this runs again at the
-            // next start, and no play reaches the wrong profile until then.
-            app.sessions.setScrobbleToken("")
-            app.settings.update {
-                it.copy(scrobble = false, scrobbleServer = Settings().scrobbleServer)
-            }
+        return last
+    }
+
+    private suspend fun remember(account: String, same: Boolean = false) =
+        stored("rest of the previous account not removed") {
+            app.library.changeListener(account, same)
         }
-        stored("rest of the previous account not removed") { app.library.changeListener(account) }
+
+    /** Forgets [account] and what a sign-out leaves for the same listener. */
+    private suspend fun another(account: String) {
+        // A session can be lost without a sign-out, and nothing was forgotten then.
+        forget(account, emptyList()) {}
+        // The login goes before the new account is kept. If that fails, this runs again at the
+        // next start, and no play reaches the wrong profile until then.
+        withContext(Dispatchers.IO) { app.scrobbler.forget() }
+        app.debugLog.forgetSongs()
     }
 
     /** Forgets [account]. Its session ends with [leave], after the downloads have stopped. */
     private suspend fun forget(account: String, saved: List<Track>, leave: () -> Unit) {
+        // The end of the app can come at any step. This is what the next start goes on from.
+        stored("start of the sign-out not written") { app.library.leave(account) }
         // Nothing downloads without the account. The song that runs stops, and the songs that wait
         // leave the queue before the account is gone, so that none of them asks TIDAL for its
         // address and fails. Files that are complete stay.
@@ -110,8 +174,10 @@ class AccountData(private val app: OpenTuneApp) {
         }
         withContext(Dispatchers.Main.immediate) {
             leave()
+            AccountsGone.count++
             // The offline switch belongs to the account, so it cannot stay on without one.
             app.settings.update { it.copy(offline = false) }
+            app.sources.forget(onDevice)
             holders.mapNotNull { it.forgetAccount(onDevice) }
         }.joinAll()
         // Nothing writes for the account from here on, so what is removed stays removed.
@@ -121,12 +187,29 @@ class AccountData(private val app: OpenTuneApp) {
         }
         stored("parts of cancelled downloads not removed") { app.downloads.dropKept(running) }
         stored("songs of the account not kept") { app.library.forgetAccount(account, saved) }
+        stored("covers of the account not removed", Fault.FILE_DELETE_FAILED) {
+            KeptPictures.keepOnly(app, app.library.covers())
+        }
         stored("streamed audio not removed", Fault.FILE_DELETE_FAILED) {
             app.sources.clearStreamingCache()
         }
         app.getSharedPreferences(SEARCHES, Context.MODE_PRIVATE).edit().clear().apply()
+        stored("preferences not written") { writePreferences() }
+        stored("end of the sign-out not written") { app.library.left() }
         signOuts.value++
     }
+
+    /**
+     * Writes what is still on its way into the files of the preferences. Until then the end of the
+     * app would bring back what was removed from them.
+     */
+    private fun writePreferences() = File(app.dataDir, "shared_prefs").list().orEmpty()
+        .filter { it.endsWith(".xml") }.forEach { file ->
+            val name = file.removeSuffix(".xml")
+            check(app.getSharedPreferences(name, Context.MODE_PRIVATE).edit().commit()) {
+                "The preferences $name are not written."
+            }
+        }
 
     /** Changes what is stored on the device, off the main thread. A failure is written. */
     private suspend fun stored(

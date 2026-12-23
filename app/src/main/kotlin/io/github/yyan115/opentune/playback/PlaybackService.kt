@@ -63,6 +63,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -120,6 +121,7 @@ class PlaybackService : MediaLibraryService() {
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }
     private lateinit var resumption: QueueResumption
+    private lateinit var autoplay: AutoplayListener
     private val notifications by lazy {
         var shown = notificationNumber.current
         DefaultMediaNotificationProvider.Builder(this).setNotificationIdProvider {
@@ -254,20 +256,29 @@ class PlaybackService : MediaLibraryService() {
     private var listenedMs = 0L
     private var playingSince = 0L
 
+    /** The songs that were on the device when the last account went, or null before that. */
+    private var songsThatStayed: Set<String>? = null
+
     /** The songs of TIDAL that are not on the device leave the queue with the account. */
     private val accountHolder = AccountHolder { onDevice ->
+        songsThatStayed = onDevice
         val removed = player.removeSongsOfAccount(onDevice)
         if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
         }
         // The queue that the player holds now is saved at once. A saved queue that did not reach
         // the player goes as a whole.
-        if (player.mediaItemCount > 0) {
-            saveQueue(wait = false)
-        } else {
-            playbackPreferences.edit().remove("queue").apply()
+        if (removed > 0) audioRenderer?.forgetSong()
+        // The player tells every controller that connects which song was there before the last
+        // jump. A jump to where it stands takes the place of the one that left the song.
+        if (removed > 0 && !player.playWhenReady) player.seekTo(player.currentPosition)
+        val saving = if (player.mediaItemCount > 0) saveQueue(wait = false) else dropSavedQueue()
+        autoplay.end()
+        val answering = requests.end()
+        scope.launch {
+            saving?.join()
+            answering.join()
         }
-        null
     }
 
     override fun onCreate() {
@@ -304,13 +315,18 @@ class PlaybackService : MediaLibraryService() {
         player = buildOpenTunePlayer(this, renderers, OpenTuneSourceFactory(app))
         player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
-        player.addListener(AutoplayListener(app, player, scope))
+        autoplay = AutoplayListener(app, player, scope)
+        player.addListener(autoplay)
         resumption = QueueResumption(app, player, scope)
         player.addListener(object : Player.Listener {
             // A queue can come from the app, from a car, from a headset or from the last session.
             // Whatever its origin, it holds no track that the listener does not allow.
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) keepAiOutOfTheQueue()
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                    keepAiOutOfTheQueue()
+                    // A song of an account that is gone can arrive late, on whatever way.
+                    songsThatStayed?.let(player::removeSongsOfAccount)
+                }
                 // An empty player has no notification, so the next one is a new one.
                 if (timeline.isEmpty) notificationNumber.next()
             }
@@ -794,6 +810,9 @@ class PlaybackService : MediaLibraryService() {
         ).setSessionActivity(activity).build().also { openSession = it }
     }
 
+    private var widgetCover: Job? = null
+    private val widgetLock = Any()
+
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
     private fun updateWidget(reloadArtwork: Boolean = false) {
         val track = player.currentMediaItem?.let(::trackOf)
@@ -804,7 +823,8 @@ class PlaybackService : MediaLibraryService() {
         NowPlayingWidget.refresh(this)
         if (!reloadArtwork) return
         val artwork = track?.artwork
-        scope.launch(Dispatchers.IO) {
+        widgetCover?.cancel()
+        widgetCover = scope.launch(Dispatchers.IO) {
             val bytes = artwork?.takeIf {
                 it.startsWith("https://") || it.startsWith("file:")
             }?.let { address ->
@@ -830,8 +850,11 @@ class PlaybackService : MediaLibraryService() {
                     app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it)
                 }.getOrNull()
             }
+            // The cover of an earlier song can arrive after the one of this song.
             runCatching {
-                WidgetState.saveArtwork(this@PlaybackService, bytes)
+                synchronized(widgetLock) {
+                    if (isActive) WidgetState.saveArtwork(this@PlaybackService, bytes)
+                }
             }.onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not saved", it) }
             withContext(Dispatchers.Main) { NowPlayingWidget.refresh(this@PlaybackService) }
         }
@@ -1496,7 +1519,7 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun saveQueue(wait: Boolean) {
+    private fun saveQueue(wait: Boolean): Job? {
         val snapshot = player.queueSnapshot()
         val number = ++snapshotsTaken
         fun write() {
@@ -1514,9 +1537,19 @@ class PlaybackService : MediaLibraryService() {
             snapshot.tracks.isEmpty()
         ) {
             write()
-        } else {
-            scope.launch(Dispatchers.Default) { write() }
+            return null
         }
+        return scope.launch(Dispatchers.Default) { write() }
+    }
+
+    /** Removes the saved queue. A write of it that is still on its way comes too late. */
+    private fun dropSavedQueue(): Job? {
+        val number = ++snapshotsTaken
+        synchronized(writeLock) {
+            snapshotsWritten = number
+            playbackPreferences.edit().remove("queue").apply()
+        }
+        return null
     }
 
     /**

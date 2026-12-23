@@ -137,6 +137,7 @@ class OpenTuneApp : Application() {
         } catch (error: RuntimeException) {
             debugLog.add(DebugLog.Category.NET, "network not watched: ${DebugLog.describe(error)}")
         }
+        val _ = account.start()
         downloads.start()
     }
 

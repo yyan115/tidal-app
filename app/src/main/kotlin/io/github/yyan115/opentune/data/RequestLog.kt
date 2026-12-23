@@ -63,8 +63,12 @@ class RequestLog(
          * The path of a request with every identifier replaced, such as
          * /v1/users/{id}/favorites/tracks.
          */
-        fun shape(url: HttpUrl): String = url.pathSegments.joinToString("/", prefix = "/") {
-            if (identifier.matches(it)) "{id}" else it
-        }
+        fun shape(url: HttpUrl): String = "/" + shape(url.pathSegments)
+
+        /** The path of a page of TIDAL in the same form, without what it asks for. */
+        fun shape(page: String): String = shape(page.substringBefore('?').split('/'))
+
+        private fun shape(parts: List<String>) =
+            parts.joinToString("/") { if (identifier.matches(it)) "{id}" else it }
     }
 }

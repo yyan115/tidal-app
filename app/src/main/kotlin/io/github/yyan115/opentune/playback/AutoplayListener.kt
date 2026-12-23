@@ -52,6 +52,11 @@ class AutoplayListener(
         if (playbackState == Player.STATE_ENDED) continueQueue()
     }
 
+    /** Ends the search for music, because the account that it runs for is gone. */
+    fun end() {
+        running?.cancel()
+    }
+
     private fun continueQueue() {
         val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
         // The id of an item is the id of its track. The last track that can be read is the one

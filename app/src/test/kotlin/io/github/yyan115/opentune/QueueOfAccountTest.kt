@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.AccountsGone
 import io.github.yyan115.opentune.playback.removeSongsOfAccount
 import io.github.yyan115.opentune.playback.unresolvedItem
 import org.junit.After
@@ -50,6 +51,22 @@ class QueueOfAccountTest {
 
     private fun isFile(id: String) = id.startsWith("local:")
 
+    /** What the player does when an account goes while [downloads] are on the device. */
+    private fun signOut(downloads: Set<String>): Int {
+        AccountsGone.count++
+        return player.removeSongsOfAccount(downloads)
+    }
+
+    @Test fun aSongThatIsQueuedAfterTheSignOutStays() {
+        fill("sSs")
+        val late = unresolvedItem(Track("s9", "Late", "Artist"))
+        assertEquals(3, signOut(emptySet()))
+        // A song of the account that is gone arrives late, and the next listener queues one.
+        player.addMediaItems(listOf(late, unresolvedItem(Track("s8", "New", "Artist"))))
+        assertEquals(1, player.removeSongsOfAccount(emptySet()))
+        assertEquals("s8", player.getMediaItemAt(0).mediaId)
+    }
+
     // Fixes the kind (table): Queue of the previous TIDAL account still there after a sign-out
     @Test fun onlyWhatPlaysWithoutTheAccountStaysInTheQueue() {
         val cases = mapOf(
@@ -71,7 +88,7 @@ class QueueOfAccountTest {
             val downloads = queue.lowercase().mapIndexedNotNull { place, sign ->
                 id(sign, place).takeIf { sign == 'd' }
             }
-            val removed = player.removeSongsOfAccount(downloads.toSet())
+            val removed = signOut(downloads.toSet())
             assertEquals(queue, queue.lowercase().count { it == 's' }, removed)
             left()
         }
@@ -79,7 +96,7 @@ class QueueOfAccountTest {
     }
 
     @Test fun anEmptyQueueStaysAsItIs() {
-        assertEquals(0, player.removeSongsOfAccount(emptySet()))
+        assertEquals(0, signOut(emptySet()))
         assertEquals(0, player.mediaItemCount)
     }
 
@@ -87,7 +104,7 @@ class QueueOfAccountTest {
         fill("S" + "sdsf".repeat(500))
         val order = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
         val downloads = order.filter { it.startsWith("d") }.toSet()
-        player.removeSongsOfAccount(downloads)
+        assertEquals(1_001, signOut(downloads))
         assertEquals(
             order.filter { isFile(it) || it in downloads },
             (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }

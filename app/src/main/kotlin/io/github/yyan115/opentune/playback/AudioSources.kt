@@ -12,6 +12,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -98,8 +99,18 @@ class AudioSources(private val app: OpenTuneApp) {
 
     fun downloadSource(): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
+
+    /** Forgets what TIDAL said about the songs that are not on the device, [onDevice]. */
+    fun forget(onDevice: Set<String>) {
+        qualities.keys.retainAll(onDevice)
+        gains.keys.retainAll(onDevice)
+    }
+
     fun clearStreamingCache() {
         streamingCache.keys.toList().forEach(streamingCache::removeResource)
+        // The index names the address of each stream. The cache writes it with its next change, so
+        // this one follows at once.
+        streamingCache.applyContentMetadataMutations(INDEX_WRITTEN, ContentMetadataMutations())
     }
 
     fun wifi(): Boolean {
@@ -255,6 +266,9 @@ class AudioSources(private val app: OpenTuneApp) {
     }
 
     companion object {
+        /** An entry of the cache without audio, which stands for no stream. */
+        private const val INDEX_WRITTEN = "index written"
+
         /** The start of an address that holds the manifest of a stream. */
         private const val MANIFEST_ADDRESS = "data:application/dash+xml;base64,"
 

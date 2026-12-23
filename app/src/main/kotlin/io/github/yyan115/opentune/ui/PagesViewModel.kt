@@ -17,6 +17,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
 import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.RequestLog
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +83,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 cached?.let {
                     app.debugLog.readOrNull(
                         Fault.CACHE_UNREADABLE,
-                        "page ${key.substringBefore(':')}"
+                        "page ${RequestLog.shape(key)}"
                     ) { PageCodec.parse(JSONObject(it)) }
                 }
                     ?.let { page -> update(key) { it.copy(page = page) } }
@@ -120,7 +121,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 val kept = mutable.value[key]?.page?.let { ", earlier page kept" }.orEmpty()
                 app.debugLog.fault(
                     Fault.PAGE_LOAD_FAILED,
-                    "${key.substringBefore(':')}$kept",
+                    "${RequestLog.shape(key)}$kept",
                     error
                 )
                 update(key) {
@@ -218,7 +219,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 if (error is CancellationException) throw error
                 app.debugLog.fault(
                     Fault.PAGE_LOAD_FAILED,
-                    "more of a row of ${routeKey.substringBefore(':')}",
+                    "more of a row of ${RequestLog.shape(routeKey)}",
                     error
                 )
             } finally {

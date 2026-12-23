@@ -88,6 +88,17 @@ class OpenTuneAudioRenderer(
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
     }
 
+    /** Without a stream there is no song, and none of the queue before it is kept. */
+    override fun onDisabled() {
+        songsByOffset.clear()
+        super.onDisabled()
+    }
+
+    /** Forgets the song when it left the queue with an account, so that no log line names it. */
+    fun forgetSong() {
+        song = null
+    }
+
     override fun onOutputStreamOffsetUsChanged(outputStreamOffsetUs: Long) {
         super.onOutputStreamOffsetUsChanged(outputStreamOffsetUs)
         if (outputStreamOffsetUs in songsByOffset) song = songsByOffset[outputStreamOffsetUs]

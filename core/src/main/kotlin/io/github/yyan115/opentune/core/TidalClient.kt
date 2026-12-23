@@ -741,12 +741,18 @@ class TidalClient(
      * the account that is gone.
      */
     fun signOut() {
-        synchronized(accountLock) {
-            generation.incrementAndGet()
+        endSession()
+    }
+
+    /** Ends the session and its requests, and gives the number of the account after it. */
+    private fun endSession(): Long {
+        val next = synchronized(accountLock) {
             sessions.clear()
             etags.clear()
+            generation.incrementAndGet()
         }
         waiting.forEach(Call::cancel)
+        return next
     }
 
     /**
@@ -803,13 +809,19 @@ class TidalClient(
         }
         currentCoroutineContext().ensureActive()
         val user = profile.get("userId").toString()
+        // Another account can sign in over the one that is there, or after its session was lost.
+        // The requests of that one end first, so that none of them goes on with the new session.
+        val account = synchronized(accountLock) {
+            stayWith(expectedGeneration)
+            if (sessions.read()?.userId == user) expectedGeneration else endSession()
+        }
         beforeSignIn?.invoke(user)
         saveSession(
             pending.copy(
                 userId = user,
                 country = profile.optString("countryCode", "US")
             ),
-            expectedGeneration
+            account
         )
     }
 

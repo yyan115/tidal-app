@@ -19,13 +19,34 @@ import kotlinx.coroutines.withContext
 @UnstableApi
 class Scrobbler(private val app: OpenTuneApp) {
     private val lock = Mutex()
-    private val client by lazy {
-        ListenBrainzClient(app.http, {
-            app.settings.state.value.scrobbleServer
-        }, { app.sessions.scrobbleToken() }, BuildConfig.VERSION_NAME)
+
+    /**
+     * The login of one listener. A listen is kept and sent with the login that was there when it
+     * was heard, so that it never reaches the profile of a listener who came later.
+     */
+    private inner class Login(val number: Int, server: String, token: String) {
+        val client = ListenBrainzClient(app.http, { server }, { token }, BuildConfig.VERSION_NAME)
     }
-    val enabled: Boolean get() = app.settings.state.value.scrobble &&
-        !app.sessions.scrobbleToken().isNullOrBlank()
+
+    // Changes with each listener. A listen is only kept while its number is the present one.
+    private val gate = Any()
+    private var number = 0
+
+    /** The login that is there now, or null while scrobbling is off or has no token. */
+    private fun login(): Login? = synchronized(gate) {
+        val settings = app.settings.state.value
+        val token = if (settings.scrobble) app.sessions.scrobbleToken() else null
+        if (token.isNullOrBlank()) null else Login(number, settings.scrobbleServer, token)
+    }
+
+    /** Forgets the login before another listener is signed in. Scrobbling is off from then on. */
+    fun forget() = synchronized(gate) {
+        number++
+        app.sessions.setScrobbleToken("")
+        app.settings.update {
+            it.copy(scrobble = false, scrobbleServer = Settings().scrobbleServer)
+        }
+    }
 
     /** A file without an artist tag has nothing worth sending. */
     private fun sendable(track: Track) = !(
@@ -36,10 +57,11 @@ class Scrobbler(private val app: OpenTuneApp) {
         )
 
     suspend fun playingNow(track: Track) {
-        if (!enabled || !sendable(track)) return
+        if (!sendable(track)) return
+        val login = login() ?: return
         withContext(Dispatchers.IO) {
             runCatching {
-                client.playingNow(track.artist, track.title, track.album, track.durationMs)
+                login.client.playingNow(track.artist, track.title, track.album, track.durationMs)
             }
                 .onFailure {
                     app.debugLog.fault(
@@ -53,7 +75,8 @@ class Scrobbler(private val app: OpenTuneApp) {
     }
 
     suspend fun listened(track: Track, startedAtMs: Long) {
-        if (!enabled || !sendable(track)) return
+        if (!sendable(track)) return
+        val login = login() ?: return
         val queued = withContext(Dispatchers.IO) {
             val listen = Listen(
                 startedAtMs / 1000,
@@ -64,7 +87,10 @@ class Scrobbler(private val app: OpenTuneApp) {
                 track.trackNumber
             )
             runCatching {
-                app.library.queueScrobble(listen.listenedAt, client.listenJson(listen).toString())
+                val text = login.client.listenJson(listen).toString()
+                synchronized(gate) {
+                    if (login.number == number) app.library.queueScrobble(listen.listenedAt, text)
+                }
             }
                 .onFailure {
                     app.debugLog.fault(
@@ -84,13 +110,14 @@ class Scrobbler(private val app: OpenTuneApp) {
      * never reaches the caller.
      */
     suspend fun flush() {
-        if (!enabled) return
         lock.withLock {
+            val login = login() ?: return
+
             withContext(Dispatchers.IO) {
                 runCatching {
                     ListenUpload.flush({
                         app.library.pendingScrobbles(50)
-                    }, client::submit, app.library::scrobblesSent) { error, dropped ->
+                    }, login.client::submit, app.library::scrobblesSent) { error, dropped ->
                         app.debugLog.fault(
                             Fault.SCROBBLE_FAILED,
                             if (dropped > 0) {

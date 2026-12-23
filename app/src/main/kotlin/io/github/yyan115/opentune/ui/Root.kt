@@ -45,9 +45,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +82,18 @@ import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.data.openOrLog
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The main screen that is open. It names nothing of an account, so it stays after a sign-out. */
+private class Place(
+    val destination: MutableState<String>,
+    val libraryFilter: MutableIntState,
+    val settings: MutableState<Boolean>
+)
+
+/**
+ * The app on the screen. What the screens remember, such as the song of an open menu or the text
+ * of a dialog, belongs to the account. When it goes, everything on the screen starts anew. Only
+ * the [Place] stays.
+ */
 @UnstableApi
 @Composable
 fun OpenTuneRoot(
@@ -96,15 +110,54 @@ fun OpenTuneRoot(
     link: io.github.yyan115.opentune.core.TidalLink? = null,
     onLinkTaken: () -> Unit = {}
 ) {
+    val destination = rememberSaveable { mutableStateOf(initialDestination.name) }
+    val libraryFilter = rememberSaveable { mutableIntStateOf(0) }
+    val settings = rememberSaveable { mutableStateOf(initialSettings) }
+    val place = remember(destination, libraryFilter, settings) {
+        Place(destination, libraryFilter, settings)
+    }
+    key(state.account) {
+        ScreensOfAccount(
+            vm,
+            state,
+            place,
+            initialPlayer && state.account == 0,
+            initialLyrics,
+            showDownloadQueue,
+            onDownloadQueueShown,
+            showPlayer,
+            onPlayerShown,
+            link,
+            onLinkTaken
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@UnstableApi
+@Composable
+private fun ScreensOfAccount(
+    vm: MainViewModel,
+    state: AppState,
+    place: Place,
+    initialPlayer: Boolean,
+    initialLyrics: Boolean,
+    showDownloadQueue: Boolean,
+    onDownloadQueueShown: () -> Unit,
+    showPlayer: Boolean,
+    onPlayerShown: () -> Unit,
+    link: io.github.yyan115.opentune.core.TidalLink?,
+    onLinkTaken: () -> Unit
+) {
     // The position changes twice a second. Only the mini player reads it, so the rest of the screen
     // does not recompose.
     val position = LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val resources = LocalResources.current
     val pagesVm: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-    var destinationName by rememberSaveable { mutableStateOf(initialDestination.name) }
-    var libraryFilter by rememberSaveable { mutableIntStateOf(0) }
-    var settings by rememberSaveable { mutableStateOf(initialSettings) }
+    var destinationName by place.destination
+    var libraryFilter by place.libraryFilter
+    var settings by place.settings
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var downloadQueue by rememberSaveable { mutableStateOf(false) }
     var cancelAllDownloads by rememberSaveable { mutableStateOf(false) }
