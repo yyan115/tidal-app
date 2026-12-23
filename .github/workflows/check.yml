@@ -152,8 +152,56 @@ jobs:
           git fetch --no-tags --filter=blob:none origin "$BASE_SHA"
           python3 scripts/check_ruleset.py "$BASE_SHA"
 
+  gradle-cache:
+    name: Gradle cache
+    # One entry of the Gradle cache exists for each state of the build files. Every job with Gradle restores it, and a job of new build files starts from the newest
+    # earlier entry. This job is the only one that writes it. It starts from an empty Gradle folder, so that the entry holds what the jobs of today need. An entry that
+    # is written on top of an earlier one keeps all of that as well. After a week it had the changed copies of the libraries that Gradle makes in nine generations,
+    # and every job unpacked 5.7 GB of which it needed 2.
+    # The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A cache that a run of
+    # a pull request or of another branch saves can be read by later runs of the same branch only, and GitHub keeps it when the pull request closes. Such
+    # caches of up to 3 GB each took the place of the caches of main, which every branch starts from. So a run of a branch reads the caches of main,
+    # downloads what its own build files add, and saves nothing, and this job runs on main alone. It ends at once when the entry is there.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - id: gradle-cache
+        uses: ./.github/actions/gradle-cache
+        with:
+          lookup: true
+      - if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: ./.github/actions/maven-mirror
+      # The checks of the code and the compilers run here, because what Gradle makes of a library is made when a task needs it. The tests do not run, and
+      # fetchTestLibraries fetches their libraries. The build for the device tests has an entry of its own (device-libraries.yml). The results of the tasks are
+      # no libraries, so they stay out of the entry.
+      - name: Fetch the libraries of every job
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        run: scripts/gradle_with_retry.sh --no-daemon --no-build-cache --max-workers=4 -Dorg.gradle.jvmargs='-Xmx3g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=1g -Dfile.encoding=UTF-8' detekt detektComposables detektTest detektMeasure spotlessCheck :core:testClasses :core:fuzzClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease
+      - name: Save the Gradle cache for the other jobs
+        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.key }}
+
   build:
     name: Build and lint
+    # The checks of the code: its format, its size and Lint. The debug app and the test app are built by the job Build for device tests, the release app by the job
+    # Release build, and the unit tests are compiled by the job Unit tests. Until this job left them out, it built all of them a second time, which was more
+    # than a quarter of its work.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -164,74 +212,50 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # One entry of the Gradle cache exists for each state of the build files. This job is the only one that writes it, and only in a run of main. It builds
-      # the debug app and the test app and runs Lint on the release app, so the entry holds the libraries and the plugins that the other jobs need. Every
-      # other job only reads, and a job of new build files starts from the newest earlier entry.
-      # The caches of the repository share 10 GB, and GitHub removes the ones that were read the longest time ago when they need more. A cache that a run of
-      # a pull request or of another branch saves can be read by later runs of the same branch only, and GitHub keeps it when the pull request closes. Such
-      # caches of up to 3 GB each took the place of the caches of main, which every branch starts from. So a run of a branch reads the caches of main,
-      # downloads what its own build files add, and saves nothing.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
-      - id: gradle-cache
-        uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
-      # The results of the tasks of the newest build of main. A task whose inputs did not change is taken from them, and the tests always run.
+      # The results of the tasks of this job in the newest run of main. A task whose inputs did not change is taken from them. A run of main starts without them, so
+      # that it saves what one run needs and the cache never grows.
       - uses: ./.github/actions/build-results-cache
+        with:
+          name: lint-results
+          restore: ${{ github.ref != 'refs/heads/main' }}
+      # The runners bring both packages, and only the question of sdkmanager whether they are there takes up to fifteen seconds.
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      # The release app is built by the job Release build. lintRelease stays here and runs all checks of Lint on the code of the release app.
-      # The unit tests run in the job Unit tests. This job compiles them and fetches their libraries, so that the Gradle cache that it saves and
-      # the results of the tasks that the build of main saves hold what that job needs.
-      - name: Check the format, lint, and build the debug app and the test app
-        run: scripts/gradle_with_retry.sh --no-daemon detekt detektComposables detektTest detektMeasure :core:testClasses :lint-rules:testClasses :app:compileDebugUnitTestKotlin :core:fetchTestLibraries :lint-rules:fetchTestLibraries :app:fetchTestLibraries :core:lint :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest spotlessCheck
+          [ -d "$ANDROID_HOME/platforms/android-36" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ] ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      # lintRelease runs all checks of Lint on the code of the release app, which the job Release build builds without them.
+      # Lint, detekt and ktlint run in the process of Gradle and bring so much code that the room for compiled code, 240 MB without the setting, was full again and
+      # again. Java then threw away code that it had compiled and collected all garbage. The parallel collector takes less of the processors than the default one.
+      - name: Check the format and the size of the code, and run Lint
+        run: scripts/gradle_with_retry.sh --no-daemon -Dorg.gradle.jvmargs='-Xmx3g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=1g -Dfile.encoding=UTF-8' detekt detektComposables detektTest detektMeasure :core:lint :app:lintDebug :app:lintRelease spotlessCheck
       # The job Time budgets reads the values from the log and says how far each limit is from the code.
       - name: Measure the values behind the limits of the size and the tangle
         run: python3 scripts/limit_slack.py measure detekt build/detekt-measure
-      - name: Delete from the Gradle cache what no build reads
-        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
-        run: |
-          version="$(sed -n 's/^distributionUrl=.*gradle-\(.*\)-bin\.zip$/\1/p' gradle/wrapper/gradle-wrapper.properties)"
-          python3 scripts/gradle_cache_housekeeping.py home "$HOME/.gradle" "$version"
-      - name: Save the Gradle cache for the other jobs
-        if: success() && github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ steps.gradle-cache.outputs.key }}
-      # Only a run of main saves the results. Every other run restores the results of main and writes none, and a build that added no result leaves the saved
-      # results as they are.
-      - name: Find out whether the build added results
-        id: results
+      # Only a run of main saves the results. Every other run restores the results of main and writes none.
+      - name: Save the results of the checks of the code for the next builds
         if: success() && github.ref == 'refs/heads/main'
-        run: |
-          python3 scripts/gradle_cache_housekeeping.py expire "$OPENTUNE_BUILD_RESULTS" 3
-          echo "added=$(python3 scripts/gradle_cache_housekeeping.py changed "$OPENTUNE_BUILD_RESULTS" "$RUNNER_TEMP/build-results.list")" >> "$GITHUB_OUTPUT"
-      - name: Save the results of the tasks for the next builds
-        if: steps.results.outputs.added == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/build-results
-          key: build-results-${{ runner.os }}-${{ github.sha }}
-      - name: Upload reports and debug APK
+          path: ${{ runner.temp }}/lint-results
+          key: lint-results-${{ runner.os }}-${{ github.sha }}
+      - name: Upload the reports of Lint
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-results
           retention-days: 14
-          path: |
-            app/build/reports/lint-results-*
-            app/build/outputs/apk/debug/*.apk
+          path: app/build/reports/lint-results-*
 
   unit-tests:
     name: Unit tests
     # The unit tests of the three modules and the floors of their coverage run here, beside the job that lints and builds. Tests are added with
     # every round of work. In one job with the build they took that job over its time budget when a change of the build files left no result of
-    # a task to reuse. The job Build and lint compiles the tests and fetches their libraries, so this job downloads nothing.
+    # a task to reuse. The entry of the Gradle cache holds the libraries of the tests, so this job downloads nothing.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -247,16 +271,31 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
-      # The results of the tasks of the newest build of main. The compiled code is taken from them when it did not change, and the tests always run.
+      # The results of the tasks of this job in the newest run of main. The compiled code is taken from them when it did not change, and the tests always run. A run of
+      # main starts without them, so that it saves what one run needs and the cache never grows.
       - uses: ./.github/actions/build-results-cache
+        with:
+          restore: ${{ github.ref != 'refs/heads/main' }}
+      # The runners bring both packages, and only the question of sdkmanager whether they are there takes up to fifteen seconds.
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      # The runner has four cores. Four workers compile a module while the tests of another one run, and the unit tests of the app run in two processes.
+          [ -d "$ANDROID_HOME/platforms/android-36" ] && [ -d "$ANDROID_HOME/build-tools/36.0.0" ] ||
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      # The runner has four cores. Four workers compile a module while the tests of another one run, and the unit tests of the app run in two processes. The process of
+      # Gradle only hands out the work, so the second compiler of Java would not pay off in it. fetchTestLibraries comes first, because the work that Gradle
+      # does on new libraries would otherwise begin when the unit tests of the app do, after everything else.
       - name: Run the unit tests and check the floors of the coverage
-        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 -Dorg.gradle.jvmargs='-Xmx2g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8' :app:fetchTestLibraries :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
       - name: Measure the coverage
         run: python3 scripts/limit_slack.py measure coverage core/build/reports/kover/report.xml app/build/reports/kover/reportDebug.xml
+      # Only a run of main saves the results, for the jobs that need the compiled code of the app and of its unit tests. Every other run restores the results of main
+      # and writes none.
+      - name: Save the results of the tasks for the next builds
+        if: success() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/build-results
+          key: build-results-${{ runner.os }}-${{ github.sha }}
       - name: Upload the reports of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -655,7 +694,7 @@ jobs:
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result]
+    needs: [device-build, scripts, gradle-cache, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result]
     if: always() && github.workflow == 'Check'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

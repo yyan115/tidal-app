@@ -112,11 +112,18 @@ subprojects {
 // Only the libraries from outside are fetched. A module of this project on the classpath of a test
 // is a file that a build makes, and this task builds nothing. The classpath of the Android unit
 // tests is read as the Android Gradle plugin reads it, by the type of its files, because the
-// libraries of Android have more than one form.
+// libraries of Android have more than one form: their classes, and their other files, which the
+// plugin packs again.
 subprojects {
     tasks.register("fetchTestLibraries") {
         val names =
-            setOf("testRuntimeClasspath", "koverJvmAgent", "koverJvmReporter", "robolectricAndroid")
+            setOf(
+                "testRuntimeClasspath",
+                "fuzzRuntimeClasspath",
+                "koverJvmAgent",
+                "koverJvmReporter",
+                "robolectricAndroid"
+            )
         val type = Attribute.of("artifactType", String::class.java)
         val libraries = files(
             provider {
@@ -129,11 +136,13 @@ subprojects {
         )
         val ofAndroid = files(
             provider {
-                configurations.matching { it.name == "debugUnitTestRuntimeClasspath" }.map {
-                    it.incoming.artifactView {
-                        attributes { attribute(type, "android-classes-jar") }
-                        componentFilter { part -> part is ModuleComponentIdentifier }
-                    }.files
+                configurations.matching { it.name == "debugUnitTestRuntimeClasspath" }.flatMap {
+                    listOf("android-classes-jar", "android-java-res").map { form ->
+                        it.incoming.artifactView {
+                            attributes { attribute(type, form) }
+                            componentFilter { part -> part is ModuleComponentIdentifier }
+                        }.files
+                    }
                 }
             }
         )

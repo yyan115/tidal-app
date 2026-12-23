@@ -2,13 +2,13 @@ name: Build results of main
 description: Gives Gradle the results of the tasks of the newest build of main, from a folder of its own, so that a task whose inputs did not change is not run again.
 inputs:
   name:
-    description: The name of the cache. build-results holds the results of the job Build and lint, and device-results those of the job Build for device tests.
+    description: The name of the cache. build-results holds the results of the job Unit tests, with the compiled code of the app and of its unit tests, lint-results those of the job Build and lint, and device-results those of the job Build for device tests.
     default: build-results
   restore:
     description: Whether to start from the results of main. A build that starts without them leaves its own results in the folder and no others.
     default: 'true'
 # Gradle keeps the result of a task under a key made from the content of all its inputs, and takes the result when a later build has the same key, so a result is never
-# taken for other inputs. The build job saves the folder at the end of a run of main. A run of a pull request or of another branch restores the folder of main and never
+# taken for other inputs. The job that a cache belongs to saves the folder at the end of a run of main, which starts without earlier results. A run of a pull request or of another branch restores the folder of main and never
 # saves, so that code of a branch cannot write a result that the checks of main take later, and so that its cache does not take the place of the caches of main.
 # The results of the tests are not kept. A test runs in every build, because a test that passed once can fail with the same inputs on another day or on another run,
 # and the checks must see that.
@@ -28,10 +28,8 @@ runs:
       run: |
         echo "OPENTUNE_BUILD_RESULTS=$RUNNER_TEMP/$NAME" >> "$GITHUB_ENV"
         mkdir -p "$HOME/.gradle/init.d" "$RUNNER_TEMP/$NAME"
-        python3 scripts/gradle_cache_housekeeping.py snapshot "$RUNNER_TEMP/$NAME" "$RUNNER_TEMP/$NAME.list"
         cat > "$HOME/.gradle/init.d/build-results.init.gradle" <<'EOF'
-        // Used by the CI only. The build cache of Gradle is in the folder that OPENTUNE_BUILD_RESULTS names, where the build job gets the results of main. The build job
-        // deletes the results that nobody used for three days before it saves the folder, so that the folder does not grow.
+        // Used by the CI only. The build cache of Gradle is in the folder that OPENTUNE_BUILD_RESULTS names, where a job finds the results of main.
         def folder = System.getenv('OPENTUNE_BUILD_RESULTS')
         if (folder) {
             settingsEvaluated { settings ->
