@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.graphics.Rect
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.test.isRoot
@@ -10,9 +11,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult
+import com.google.android.apps.common.testing.accessibility.framework.ViewHierarchyElementUtils
 import com.google.android.apps.common.testing.accessibility.framework.checks.TextContrastCheck
 import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
+import com.google.android.apps.common.testing.accessibility.framework.uielement.ViewHierarchyElement
 import java.util.Locale
 import org.hamcrest.Description
 import org.hamcrest.TypeSafeMatcher
@@ -31,11 +34,17 @@ object AccessibilityChecks {
 
     /** One result of a check: the check, the element that it names and what it says. */
     data class Finding(val check: String, val element: String, val message: String) {
-        /** Where the element is on the screen, for the person who reads a failure. */
-        var bounds = ""
+        /**
+         * Where the finding is on the screen, to find its controls again and for the person who
+         * reads a failure: the element that the check names, and when two are spoken with the same
+         * text each of them.
+         */
+        var places = emptyList<Place>()
+    }
 
-        /** The same place as a rectangle, to find the control that the element stands for. */
-        var screenBounds = android.graphics.Rect()
+    /** Where an element is on the screen, and whether it is a control. */
+    data class Place(val bounds: Rect, val clickable: Boolean) {
+        override fun toString() = bounds.toString()
     }
 
     /**
@@ -166,20 +175,23 @@ object AccessibilityChecks {
         }
     }
 
+    /**
+     * Starts the checks. A device needs nothing more, and a test on the build machine puts another
+     * start here, because the framework of the checks reads no Compose screen there by itself.
+     */
+    var start: (() -> Unit) -> Unit = { checks -> checks() }
+
     /** Milliseconds that the checks took in this run, for the report of a test. */
     @Volatile var milliseconds = 0L
         private set
 
-    /**
-     * The checks that read the text of a control. An edge that cuts a control can cut its text, and
-     * then the check finds none.
-     */
-    private val readText = setOf("SpeakableTextPresentCheck", "DuplicateSpeakableTextCheck")
+    private const val NO_TEXT = "SpeakableTextPresentCheck"
+    private const val SAME_WORDS = "DuplicateSpeakableTextCheck"
 
     /**
      * Every error and warning that the checks find on the screen now. A finding about the text of
-     * a control that an edge cuts is left out, because the control is whole after a scroll and
-     * judged then.
+     * a control counts only the controls whose texts are all shown. The others are judged where
+     * their texts are shown.
      */
     fun findings(compose: ComposeTestRule): List<Finding> {
         // Two controls can have the same name, so the findings are made distinct only after the
@@ -187,16 +199,27 @@ object AccessibilityChecks {
         return uncut(compose, checked(compose)).distinct()
     }
 
-    /** What the checks say, with the findings about the text of a cut control. */
+    /** What the checks say, with the findings about a text that an edge hides in part. */
     internal fun checked(compose: ComposeTestRule): List<Finding> {
         if (Build.VERSION.SDK_INT < FIRST_VERSION) return emptyList()
         return run(compose)
     }
 
     private fun uncut(compose: ComposeTestRule, found: List<Finding>): List<Finding> {
-        if (found.none { it.check in readText }) return found
+        if (found.none { it.check == NO_TEXT || it.check == SAME_WORDS }) return found
         val cut = CutControls.shown(compose)
-        return found.filterNot { it.check in readText && CutControls.names(it, cut) }
+        fun judged(finding: Finding) =
+            finding.places.filterNot { CutControls.holds(cut, it.bounds) }
+        return found.filter { finding ->
+            when (finding.check) {
+                NO_TEXT -> judged(finding).isNotEmpty()
+
+                // The check asks for two of them, one of which is a control.
+                SAME_WORDS -> judged(finding).let { it.size > 1 && it.any(Place::clickable) }
+
+                else -> true
+            }
+        }
     }
 
     /**
@@ -207,7 +230,10 @@ object AccessibilityChecks {
         val entries = known.filter { screen == null || it.screen == screen }
         return findings(compose).filter { finding ->
             entries.none { it.names(finding) }
-        }.map { "accessibility check ${it.check}: ${it.element} at ${it.bounds}: ${it.message}" }
+        }.map {
+            "accessibility check ${it.check}: ${it.element} at ${it.places.joinToString()}: " +
+                it.message
+        }
     }
 
     @RequiresApi(FIRST_VERSION)
@@ -226,7 +252,7 @@ object AccessibilityChecks {
         val started = System.currentTimeMillis()
         compose.enableAccessibilityChecks(validator)
         try {
-            compose.onAllNodes(isRoot()).onFirst().tryPerformAccessibilityChecks()
+            start { compose.onAllNodes(isRoot()).onFirst().tryPerformAccessibilityChecks() }
         } finally {
             compose.disableAccessibilityChecks()
             milliseconds += System.currentTimeMillis() - started
@@ -251,15 +277,29 @@ object AccessibilityChecks {
             result.getMessage(Locale.ENGLISH).toString().replace('\n', ' ')
                 .replace(Regex("[0-9]+"), "#")
         ).also {
-            it.bounds = element?.boundsInScreen?.toString().orEmpty()
-            element?.boundsInScreen?.let { shown ->
-                it.screenBounds = android.graphics.Rect(
-                    shown.left,
-                    shown.top,
-                    shown.right,
-                    shown.bottom
-                )
+            it.places = when {
+                element == null -> emptyList()
+                it.check == SAME_WORDS -> spokenAs(element).map(::place)
+                else -> listOf(place(element))
             }
+        }
+    }
+
+    private fun place(element: ViewHierarchyElement) = element.boundsInScreen.let {
+        Place(Rect(it.left, it.top, it.right, it.bottom), element.isClickable)
+    }
+
+    /**
+     * The controls and texts of the window that a screen reader says with the same words as
+     * [element], and [element] itself. The check names the first of them only.
+     */
+    private fun spokenAs(element: ViewHierarchyElement): List<ViewHierarchyElement> {
+        fun spoken(of: ViewHierarchyElement) =
+            ViewHierarchyElementUtils.getSpeakableTextForElement(of, Locale.ENGLISH).toString()
+                .trim()
+        val words = spoken(element)
+        return element.window.allViews.filter {
+            ViewHierarchyElementUtils.shouldFocusView(it) && spoken(it) == words
         }
     }
 }
