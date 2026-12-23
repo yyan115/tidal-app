@@ -16,6 +16,8 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 IMAGE = "system-images;android-36;google_apis;x86_64"
+# What gives the emulator of Android 10 a fast clock, see scripts/boot_emulator.sh.
+FAST_CLOCK = "-qemu -append tsc=reliable -global x86_64-cpu.tsc-frequency=1000000000"
 
 
 KINDS = 'xmlns:sys-img="http://schemas.android.com/sdk/android/repo/sys-img2/03" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
@@ -197,6 +199,14 @@ exit 0""")
         for setting in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
             self.assertIn(f"adb shell settings put global {setting} 0", self.calls())
 
+    def test_android_10_alone_starts_with_the_counter_of_the_processor_as_its_clock(self):
+        for api in ("29", "30", "36", "37.0"):
+            (self.root / "calls").unlink(missing_ok=True)
+            self.assertEqual(0, self.run_script("scripts/boot_emulator.sh", api).returncode)
+            start = next(call for call in self.calls() if call.startswith("emulator"))
+            # Everything after -qemu goes to the machine, so these options are the last ones.
+            self.assertEqual([FAST_CLOCK] if api == "29" else [], re.findall(r"-qemu.*$", start), api)
+
     def test_the_device_gets_the_profile_that_is_asked_for(self):
         self.run_script("scripts/boot_emulator.sh", "36", "pixel_6")
         self.assertTrue(self.calls()[0].endswith("--device pixel_6"), self.calls()[0])
@@ -238,7 +248,51 @@ exit 0""")
         self.assertFalse((self.root / "later").exists())
 
 
+# What starts an emulator: the action of another project, the command of the emulator with the name of a device, and a device that Gradle manages.
+STARTS = re.compile(r"android-emulator-runner@|(?<![\w-])-avd\s|emulator[\"']?\s+@\w|managedDevices")
+# The emulator with a USB DAC is one of Android 16, because install.sh installs its audio module into nothing else.
+NEVER_ANDROID_10 = {"scripts/usb_dac/start_emulator.sh"}
+
+
+def slow_starts(name: str, text: str) -> list[str]:
+    """The starts of an emulator in the file [name] that give Android 10 no fast clock. Without it, a read of the clock is 200 times as slow on most machines, and the
+    device tests measure the emulator and not the app."""
+    lines = [line for line in text.splitlines() if STARTS.search(line) and not line.lstrip().startswith("#")]
+    if not lines or name in NEVER_ANDROID_10:
+        return []
+    if not name.endswith((".yml", ".yaml")):
+        return [] if FAST_CLOCK in text and "managedDevices" not in text else lines
+    file = yaml.safe_load(text)
+    parts = file["jobs"].values() if "jobs" in file else [file["runs"]]
+    steps = [step for part in parts for step in part.get("steps") or [] if "android-emulator-runner@" in str(step.get("uses"))]
+    given = re.compile(r" \$\{\{ (inputs\.api-level|matrix\.api) == 29 && '" + re.escape(FAST_CLOCK) + r"' \|\| '' \}\}$")
+    fast = [step for step in steps if given.search(str(step["with"].get("emulator-options")))]
+    # A line of a workflow that starts an emulator in another way than with the action is a slow start too.
+    return lines if len(fast) < len(lines) else []
+
+
 class OneWayToAnEmulator(unittest.TestCase):
+    def test_every_start_of_an_android_10_emulator_has_a_fast_clock(self):
+        found = []
+        for path in sorted([*(ROOT / ".github").rglob("*.y*ml"), *SCRIPTS.rglob("*"), *ROOT.glob("*.kts"), *ROOT.glob("*/*.kts")]):
+            if not path.is_file() or path.suffix not in {".yml", ".yaml", ".sh", ".py", ".kts"} or path.name.startswith("test_"):
+                continue
+            text, name = path.read_text(encoding="utf-8"), path.relative_to(ROOT).as_posix()
+            self.assertEqual([], slow_starts(name, text), f"{name} starts an emulator without the options that boot_emulator.sh gives to Android 10")
+            if STARTS.search(text):
+                found.append(name)
+        self.assertEqual([".github/workflows/release.yml", "scripts/boot_emulator.sh", "scripts/usb_dac/start_emulator.sh"], found)
+        self.assertIn("an emulator of Android 16", (SCRIPTS / "usb_dac/install.sh").read_text(encoding="utf-8"))
+
+    def test_a_start_without_a_fast_clock_is_found(self):
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        boot = (SCRIPTS / "boot_emulator.sh").read_text(encoding="utf-8")
+        for name, text in (("release.yml", release.replace(FAST_CLOCK, "-qemu -append tsc=reliable")), ("release.yml", release.replace("matrix.api == 29", "matrix.api == 30")),
+                           ("release.yml", re.sub(r"\n +emulator-options: .*", "", release)), ("boot_emulator.sh", boot.replace(FAST_CLOCK, "")),
+                           ("check.yml", "jobs:\n  device:\n    steps:\n      - run: $ANDROID_HOME/emulator/emulator -avd test -no-window &"),
+                           ("new.sh", '"$sdk/emulator/emulator" @test -no-window'), ("build.gradle.kts", 'testOptions { managedDevices { } }')):
+            self.assertEqual(1, len(slow_starts(name, text)), f"{name}: {text[-100:]}")
+
     def test_every_emulator_of_the_checks_and_of_the_nightly_run_is_started_by_the_action(self):
         for path in [ROOT / ".github/workflows/check.yml", ROOT / ".github/workflows/nightly.yml", *(ROOT / ".github/actions").glob("*/action.yml")]:
             text = path.read_text(encoding="utf-8")
