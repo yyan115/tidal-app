@@ -326,7 +326,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         val url = requireNotNull(stream.uri)
         StreamManifest.requireHttps(url)
         val part = partial.part
-        io.github.yyan115.opentune.core.RangedDownload(app.http).fetch(
+        val _ = io.github.yyan115.opentune.core.RangedDownload(app.http).fetch(
             url,
             part,
             stream.qualityLabel,

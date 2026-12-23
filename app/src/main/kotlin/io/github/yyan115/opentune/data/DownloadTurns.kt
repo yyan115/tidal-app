@@ -101,7 +101,8 @@ internal class DownloadTurns(private val queue: Queue) {
             queue.removeWaiting()
         } finally {
             turn?.also {
-                it.cancel()
+                // A song whose file is complete is saved at this moment, and keeps its place.
+                val _ = it.cancel()
                 nudge()
             }
         }

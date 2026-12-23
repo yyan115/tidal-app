@@ -12,6 +12,10 @@ SWITCHED_OFF = re.compile(
     re.IGNORECASE,
 )
 SCRIPT_SETTING = "org.gradle.kotlin.dsl.allWarningsAsErrors=true"
+# The checker of Kotlin that warns of a result that nobody uses. In its full mode it covers every function of the project. In the mode that it has
+# without the option it covers the functions of Kotlin itself.
+RESULTS = re.compile(r"compilerOptions\s*\{[^}]*\bfreeCompilerArgs\.add\(\s*\"-Xreturn-value-checker=full\"\s*\)")
+RESULTS_LEFT_OUT = re.compile(r"-Xreturn-value-checker=(?!full\")|returnValueCheckerMode", re.IGNORECASE)
 
 
 def modules() -> list[str]:
@@ -25,6 +29,11 @@ def modules() -> list[str]:
 def fails_on_warnings(build: str) -> bool:
     """Whether the text of a build file turns the warnings of the Kotlin compiler into errors."""
     return ENABLED.search(build) is not None and SWITCHED_OFF.search(build) is None
+
+
+def fails_on_dropped_results(build: str) -> bool:
+    """Whether the text of a build file makes a result that nobody uses an error, for every function of the module."""
+    return fails_on_warnings(build) and RESULTS.search(build) is not None and RESULTS_LEFT_OUT.search(build) is None
 
 
 class WarningsAreErrors(unittest.TestCase):
@@ -52,6 +61,30 @@ class WarningsAreErrors(unittest.TestCase):
         self.assertFalse(fails_on_warnings(enabled.replace("allWarningsAsErrors = true", "allWarningsAsErrors = false")))
         self.assertFalse(fails_on_warnings(enabled + "tasks.configureEach { suppressWarnings = true }\n"))
         self.assertFalse(fails_on_warnings(enabled + 'freeCompilerArgs.add("-Xsuppress-warning=DEPRECATION")\n'))
+
+
+class DroppedResultsAreErrors(unittest.TestCase):
+    """The answer of a function says whether its work was done. A call that drops it fails the build, unless the call says that it does so on purpose."""
+
+    def test_every_module_fails_on_a_result_that_nobody_uses(self):
+        for module in modules():
+            build = (ROOT / module / "build.gradle.kts").read_text(encoding="utf-8")
+            self.assertTrue(fails_on_dropped_results(build), f'{module}/build.gradle.kts must add "-Xreturn-value-checker=full" to freeCompilerArgs')
+
+    def test_the_check_notices_a_module_that_leaves_the_checker_out(self):
+        full = 'kotlin {\n    compilerOptions {\n        allWarningsAsErrors = true\n        freeCompilerArgs.add("-Xreturn-value-checker=full")\n    }\n}\n'
+        self.assertTrue(fails_on_dropped_results(full))
+        self.assertFalse(fails_on_dropped_results(full.replace("allWarningsAsErrors = true", "")))
+        self.assertFalse(fails_on_dropped_results(full.replace("=full", "=check")))
+        self.assertFalse(fails_on_dropped_results(full.replace('freeCompilerArgs.add("-Xreturn-value-checker=full")', "")))
+        self.assertFalse(fails_on_dropped_results(full + 'tasks.configureEach { args.add("-Xreturn-value-checker=disable") }\n'))
+        self.assertFalse(fails_on_dropped_results(full + "kotlin { returnValueCheckerModeForTests = ReturnValueCheckerMode.Disabled }\n"))
+
+    def test_no_annotation_turns_the_checker_off_for_a_piece_of_code(self):
+        """A call says it itself with val _ = call(), so that a reader sees each of them."""
+        found = [path.relative_to(ROOT).as_posix() for module in modules() for path in sorted((ROOT / module / "src").rglob("*.kt"))
+                 if re.search(r'@(?:file:)?Suppress\([^)]*"RETURN_VALUE_NOT_USED', path.read_text(encoding="utf-8"))]
+        self.assertEqual([], found)
 
 
 if __name__ == "__main__":

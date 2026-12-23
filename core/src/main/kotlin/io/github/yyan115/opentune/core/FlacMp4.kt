@@ -175,7 +175,7 @@ object FlacMp4 {
                     MAX_SEGMENT - consumed - headerSize - 2
                 )
             } else {
-                transfer(segment, null, length, MAX_SEGMENT - consumed - headerSize)
+                val _ = transfer(segment, null, length, MAX_SEGMENT - consumed - headerSize)
             }
             if (size == 0L) break
             consumed += size
