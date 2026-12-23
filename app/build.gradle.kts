@@ -248,7 +248,7 @@ kover {
         variant("debug") {
             verify {
                 rule {
-                    minBound(10, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                    minBound(12, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
                 }
             }
         }
