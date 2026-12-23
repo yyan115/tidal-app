@@ -68,7 +68,7 @@ class DownloadFilesTest {
     @Test fun aFailedWriteLeavesNoFile() = runBlocking {
         val name = "OpenTune test - Failed.flac"
         try {
-            app.downloadFiles.create("2600190", name, "audio/flac") {
+            val _ = app.downloadFiles.create("2600190", name, "audio/flac") {
                 it.write(1)
                 throw IOException("The write failed")
             }
@@ -98,8 +98,8 @@ class DownloadFilesTest {
             assertNotEquals(first.uri, second.uri)
             assertNotEquals("Each file has its own key", first.key, second.key)
         } finally {
-            app.downloadFiles.delete(first.uri)
-            app.downloadFiles.delete(second.uri)
+            val _ = app.downloadFiles.delete(first.uri)
+            val _ = app.downloadFiles.delete(second.uri)
         }
     }
 
@@ -116,7 +116,7 @@ class DownloadFilesTest {
         app.settings.update { it.copy(offline = true) }
         try {
             try {
-                app.sources.resolve(track)
+                val _ = app.sources.resolve(track)
                 fail("The missing file was played")
             } catch (error: ServiceException) {
                 assertEquals(Problem.NOT_AVAILABLE_OFFLINE, error.problem)

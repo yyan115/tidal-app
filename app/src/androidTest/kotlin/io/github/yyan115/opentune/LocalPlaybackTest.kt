@@ -652,13 +652,13 @@ class LocalPlaybackTest {
             }
             up()
         }
-        dragFirstRowDown()
+        val _ = dragFirstRowDown()
         compose.waitUntil(5_000) {
             model.state.value.playback.queue.map(Track::title) ==
                 listOf("Second Track", "First Track", "Third Track")
         }
         compose.waitForIdle()
-        dragFirstRowDown()
+        val _ = dragFirstRowDown()
         compose.waitUntil(5_000) {
             model.state.value.playback.queue.map(Track::title) ==
                 listOf("Second Track", "Third Track", "First Track")

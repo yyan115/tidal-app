@@ -45,7 +45,7 @@ class FuzzAnswers {
     )
     @FuzzTest
     fun timesAndImages(text: ByteArray?) = Reader.readingText(text) {
-        JsonCodec.time(it)
+        val _ = JsonCodec.time(it)
         JsonCodec.image(it)
     }
 
@@ -77,7 +77,7 @@ class FuzzAnswers {
      * writes the answer around it. The first byte chooses the type of the manifest.
      */
     @FuzzTest fun streamManifests(data: ByteArray?) = Reader.reading(data) {
-        if (it.isEmpty()) return@reading
+        if (it.isEmpty()) return@reading null
         val type = if (it[0].toInt() and 1 == 0) {
             "application/vnd.tidal.bts"
         } else {

@@ -51,13 +51,13 @@ class SongFileReaderTest {
 
     @Test fun aFileThatThePlayerCannotReadIsRefused() {
         for (kind in SongKinds.all.filterNot { it.readable }) {
-            assertThrows("$kind", IOException::class.java) { read(bytes(kind)) }
+            assertThrows("$kind", IOException::class.java) { val _ = read(bytes(kind)) }
         }
     }
 
     @Test fun theReaderAsksNoServerForAFile() {
         val address = Uri.parse("https://example.com/song.flac")
-        val refused = assertThrows(IOException::class.java) { reader.read(address) }
+        val refused = assertThrows(IOException::class.java) { val _ = reader.read(address) }
         assertEquals("PlaceholderDataSource cannot be opened", refused.message)
     }
 
@@ -83,7 +83,7 @@ class SongFileReaderTest {
                     if (place in data.indices) data[place] = random.nextInt().toByte()
                 }
                 try {
-                    read(data)
+                    val _ = read(data)
                 } catch (_: IOException) {
                     //noinspection SilentCatch: a damaged file may be refused
                 }

@@ -47,7 +47,7 @@ class FuzzTidalAnswers {
     private val album = Release("1", "Album", "Artist")
 
     /** The requests, in the order of the numbers that the first byte of an input is taken by. */
-    private val reads = listOf<suspend (TidalClient) -> Unit>(
+    private val reads = listOf<suspend (TidalClient) -> Any?>(
         { it.search("words") },
         { it.allFavorites() },
         { it.probeLibrary() },
@@ -85,7 +85,7 @@ class FuzzTidalAnswers {
         *Reader.cleanFailures,
         budget = ::budget
     ) {
-        if (it.isEmpty()) return@reading
+        if (it.isEmpty()) return@reading null
         answer = Reader.text(it, 1)
         requests = 0
         runBlocking { reads[(it[0].toInt() and 0xFF) % reads.size](client()) }

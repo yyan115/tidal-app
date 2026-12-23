@@ -102,7 +102,7 @@ class SpectrumAnalysisTest {
         assertTrue("The result is the array that was given", returned === into)
         assertArrayEquals(Spectrum.bands(samples, 44_100), into, 1e-6f)
         // A second call on the same analyzer does not carry anything over from the first.
-        analyzer.bands(tone(90.0, 44_100, 1.0), 44_100, into = into)
+        val _ = analyzer.bands(tone(90.0, 44_100, 1.0), 44_100, into = into)
         assertArrayEquals(
             Spectrum.bands(samples, 44_100),
             analyzer.bands(samples, 44_100, into = into),

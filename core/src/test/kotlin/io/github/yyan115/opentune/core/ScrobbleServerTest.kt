@@ -37,7 +37,7 @@ class ScrobbleServerTest {
         )) {
             val client = ListenBrainzClient(OkHttpClient(), { text }, { null })
             val valid = try {
-                client.validate()
+                val _ = client.validate()
                 true
             } catch (error: ServiceException) {
                 error.problem != Problem.SCROBBLE_ADDRESS_INVALID

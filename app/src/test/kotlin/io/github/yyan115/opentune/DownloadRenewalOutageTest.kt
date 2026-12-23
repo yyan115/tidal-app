@@ -59,7 +59,7 @@ class DownloadRenewalOutageTest {
             apiBaseV2 = server.url("/v2/").toString()
         )
         assertThrows(Exception::class.java) {
-            runBlocking { client.stream("42", AudioQuality.LOSSLESS) }
+            runBlocking { val _ = client.stream("42", AudioQuality.LOSSLESS) }
         }
     }
 

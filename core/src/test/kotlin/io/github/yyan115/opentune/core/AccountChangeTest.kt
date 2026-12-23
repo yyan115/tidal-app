@@ -157,10 +157,10 @@ class AccountChangeTest {
 
     @Test fun aRequestOfTheNextAccountIsAnswered() = runBlocking {
         store.value = session("token-of-first", "1")
-        client.search("song")
+        val _ = client.search("song")
         client.signOut()
         store.value = session("token-of-second", "2")
-        client.search("song")
+        val _ = client.search("song")
         assertEquals(
             listOf("first", "second").map { "/v1/search with Bearer token-of-$it" },
             sent.toList()

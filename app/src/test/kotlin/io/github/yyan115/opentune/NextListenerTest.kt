@@ -165,7 +165,7 @@ class NextListenerTest {
     // Fixes the kind (table): Failed downloads of the previous TIDAL account kept for the next
     @Test fun noDownloadOfTheFirstListenerIsLeftInTheQueue() {
         val songs = (1..3).map { Track("23010$it", "Queued $it", "Artist") }
-        app.downloads.list.add(
+        val _ = app.downloads.list.add(
             listOf(
                 Download(songs[0]),
                 Download(songs[1], failed = true, error = "storage"),
@@ -234,7 +234,7 @@ class NextListenerTest {
         load()
         until("the pages of the first listener") { titles() == routes.map { "Page of 1" } }
         model.rememberSearch("gift for anna")
-        app.downloads.list.add(
+        val _ = app.downloads.list.add(
             listOf(Download(Track("230601", "Failed", "Artist"), failed = true, error = "gone"))
         )
         tidal.loseSession()

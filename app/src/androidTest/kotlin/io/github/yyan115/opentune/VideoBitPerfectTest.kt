@@ -102,6 +102,7 @@ class VideoBitPerfectTest {
     }
 
     /** The samples of output number [output] after its silence, once there are [count] of them. */
+    @IgnorableReturnValue
     private fun written(output: Int, bits: Int, rate: Int, count: Int): List<Int> {
         val lead = rate / 50 * 2
         val size = bits / 8

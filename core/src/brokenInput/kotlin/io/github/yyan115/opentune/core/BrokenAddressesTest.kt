@@ -64,7 +64,9 @@ class BrokenAddressesTest {
             )
         ) { address ->
             try {
-                if (SignInCallback.supported(address)) SignInCallback.parameters(address)
+                if (SignInCallback.supported(address)) {
+                    val _ = SignInCallback.parameters(address)
+                }
             } catch (error: Throwable) {
                 throw AssertionError("${error.javaClass.name} for $address", error)
             }

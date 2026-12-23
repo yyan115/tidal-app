@@ -227,7 +227,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
             .put("manifest", Base64.getEncoder().encodeToString(manifest.toByteArray())).toString()
     }
 
-    fun queue() = app.downloads.list.add(listOf(Download(song)))
+    fun queue() {
+        val _ = app.downloads.list.add(listOf(Download(song)))
+    }
 
     /**
      * One run of the job, which works until nothing waits. [at] hears the number of each place in
@@ -396,10 +398,12 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         File(app.dataDir, it)
     }
 
-    private fun flushSettings() = ReflectionHelpers.callStaticMethod<Any?>(
-        Class.forName("android.app.QueuedWork"),
-        "waitToFinish"
-    )
+    private fun flushSettings() {
+        val _ = ReflectionHelpers.callStaticMethod<Any?>(
+            Class.forName("android.app.QueuedWork"),
+            "waitToFinish"
+        )
+    }
 
     // The log of the app has a thread of its own that can write at any time, so it is left out.
     private fun parts(folder: File) = folder.listFiles().orEmpty().filter { it.name != "debug" }

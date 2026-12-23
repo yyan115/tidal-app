@@ -151,9 +151,9 @@ class RepeatRunnerTest {
     }
 
     @Test fun noRunIsLeftInTheProperty() {
-        run(5, "$samples#failsInTheThirdRun")
+        val _ = run(5, "$samples#failsInTheThirdRun")
         assertNull(System.getProperty(RepeatRunner.RUN))
-        run(2, "$samples#passes")
+        val _ = run(2, "$samples#passes")
         assertNull(System.getProperty(RepeatRunner.RUN))
     }
 

@@ -94,7 +94,7 @@ class PlayerStateWorld(private val h: PlayerHarness, private val rules: PlayerRu
 
             PlayerEvent.REBUILD -> Step("rebuild", Effect.REBUILD, queue) {
                 stop()
-                restore()
+                val _ = restore()
             }
         }
     }

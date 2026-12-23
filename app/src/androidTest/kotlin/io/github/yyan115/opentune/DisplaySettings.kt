@@ -41,6 +41,7 @@ class DisplaySettings : ExternalResource() {
     private var turned = 0
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
+    @IgnorableReturnValue
     private fun shell(command: String) = ScreenOverride.shell(command).trim()
 
     /** The value of a setting, or "null" when it is not set. */
