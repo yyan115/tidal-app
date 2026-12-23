@@ -76,6 +76,7 @@ fun FastScroller(
             shown = false
         }
     }
+    @IgnorableReturnValue
     fun jump(fraction: Float) = scope.launch {
         position.target(fraction).let { (index, offset) -> state.scrollToItem(index, offset) }
     }

@@ -158,6 +158,8 @@ fun DebugLogActions(state: DebugLogState) {
             scope.launch(Dispatchers.IO) { saveLog(context, uri, DebugReport.text(lines)) }
         }
     }
+
+    @IgnorableReturnValue
     fun share(text: String) = scope.launch {
         val file = withContext(Dispatchers.IO) {
             runCatching {

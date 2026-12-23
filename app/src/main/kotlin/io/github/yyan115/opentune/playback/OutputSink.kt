@@ -135,7 +135,7 @@ class OutputSink(
         val stream = Waiting(audioSinkConfig, floatExpected, sourceBits)
         waiting = stream
         if (held.isEmpty() && (outputFor(stream) === current || !current.hasPendingData())) {
-            startWaiting()
+            val _ = startWaiting()
         }
     }
 
@@ -221,8 +221,8 @@ class OutputSink(
         }
         // One buffer waits at most. The decoder keeps the next one until the output took it.
         if (!deliverHeld()) return false
-        hold(buffer, presentationTimeUs, encodedAccessUnitCount)
-        deliverHeld()
+        val _ = hold(buffer, presentationTimeUs, encodedAccessUnitCount)
+        val _ = deliverHeld()
         return true
     }
 
@@ -232,7 +232,9 @@ class OutputSink(
      * which can be late or never come, and the end of the song would wait here for it.
      */
     fun deliverWaiting() {
-        if (waiting == null && verdict != StreamGuard.Verdict.Pending) deliverHeld()
+        if (waiting == null && verdict != StreamGuard.Verdict.Pending) {
+            val _ = deliverHeld()
+        }
     }
 
     /**
@@ -269,7 +271,9 @@ class OutputSink(
                 policy.block(next.reason)
             }
 
-            StreamGuard.Verdict.Ok -> deliverHeld()
+            StreamGuard.Verdict.Ok -> {
+                val _ = deliverHeld()
+            }
 
             StreamGuard.Verdict.Pending -> {}
         }
@@ -373,7 +377,7 @@ class OutputSink(
             if (verdict == StreamGuard.Verdict.Pending) {
                 decide(guard?.end() ?: StreamGuard.Verdict.Ok)
             }
-            deliverHeld()
+            val _ = deliverHeld()
         } catch (error: AudioSink.InitializationException) {
             // The player expects only a failed write at the end of a stream, and an output can open
             // this late for a short one.

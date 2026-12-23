@@ -456,7 +456,7 @@ class PlaybackService : MediaLibraryService() {
         val controlled = SessionPlayer(
             player,
             scope,
-            restoreQueue = { resumption.restore() },
+            restoreQueue = { val _ = resumption.restore() },
             beforePlaying = { item ->
                 session?.let { foreground.enter(it, item.mediaMetadata) }
             },
@@ -635,7 +635,7 @@ class PlaybackService : MediaLibraryService() {
                     query: String,
                     params: LibraryParams?
                 ): ListenableFuture<LibraryResult<Void>> {
-                    requests.later("search for ${who(session, browser)}") {
+                    val _ = requests.later("search for ${who(session, browser)}") {
                         session.notifySearchResultChanged(
                             browser,
                             query,
