@@ -1,0 +1,36 @@
+name: Stack results
+
+# Reports the check Full run to the pull requests below the top of a stack, when the full run of the top has passed on a commit that holds them
+# (scripts/stack_run.py). A run of the checks of a pull request may not write a result itself, because it runs the code of the pull request. This workflow starts
+# after it, with the code of main and nothing of the pull request.
+
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  stack-results:
+    name: Report the full runs of the stacks
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the checks and the results of their jobs.
+      actions: read
+      # Reads the open pull requests.
+      pull-requests: read
+      # Writes the check Full run as a commit status. No other workflow has this permission.
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report every full run that passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/stack_run.py grant

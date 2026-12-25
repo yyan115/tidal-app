@@ -13,3 +13,4 @@ Analyze Kotlin
 Release build
 Unit tests
 Picture tests
+Full run

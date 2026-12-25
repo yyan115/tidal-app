@@ -15,14 +15,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  stack:
+    name: Place in the stack
+    # The pull requests of a stack share one full run. A pull request that has another open one on top of it leaves the slow jobs out, because the top one holds
+    # its changes and tests them. It cannot be merged before that run has passed: the job Full run has another name then, the ruleset of main waits for a
+    # check of this name, and the workflow Stack results reports it (scripts/stack_run.py). While no rule of main waits for that check, nothing is left out. Every
+    # slow job waits for the answer of this job, so it is the first one. It is skipped outside a pull request. Then, and after a failure of this job, no job is
+    # left out.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the open pull requests. The rules of main need no permission, because the repository is public.
+      pull-requests: read
+    outputs:
+      full_run: ${{ steps.place.outputs.full_run }}
+      base: ${{ steps.place.outputs.base }}
+      branches: ${{ steps.place.outputs.branches }}
+    steps:
+      # A pull request is judged by the script of main, so that it cannot change it for itself. The pull request that adds the script finds none there.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+      - name: Look for an open pull request on top of this one
+        id: place
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: if [ -f scripts/stack_run.py ]; then python3 scripts/stack_run.py place "$NUMBER" "$HEAD_SHA"; fi
+
   device-decision:
     name: Decision on the device tests
     # The device tests take most of the runners of a run, and this job looks for the proof that they passed on the same inputs before
     # (scripts/device_tests_of_main.py). After a push to main that is the case when the pull request, or the last one of a stack, passed them on the same code. For
     # a pull request it is the case when it changes only files that cannot reach the device tests (.github/outside-device-tests.txt) and main has their result.
     # They are left out only when the job finds the proof. Without it and after any error they run. A run by hand and a release never ask and run them, and this
-    # job is skipped there. It is the first job, because the device jobs wait for its answer.
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    # job is skipped there. It starts after the place in the stack is known and not at the same time. That place can take 30 seconds for a pull request that was
+    # just opened. With an answer before that, the device jobs would ask for their runners at the same moment as the job that builds the apps for them.
+    needs: stack
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -49,7 +83,10 @@ jobs:
   device-build:
     name: Build for device tests
     # Every device job needs the app and the test app. This job builds both once and hands them to the device jobs, which take them while their emulator
-    # starts and need no Gradle. It waits for no other job, so that a runner is free for it before the device jobs fill the runners that are left.
+    # starts and need no Gradle. It waits for the place in the stack alone. The device jobs wait for the decision on the device tests as well, which begins when this
+    # job does and takes some seconds, so this job asks for its runner before they fill the runners that are left.
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -144,6 +181,8 @@ jobs:
 
   build:
     name: Build and lint
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -222,6 +261,8 @@ jobs:
     # The unit tests of the three modules and the floors of their coverage run here, beside the job that lints and builds. Tests are added with
     # every round of work. In one job with the build they took that job over its time budget when a change of the build files left no result of
     # a task to reuse. The job Build and lint compiles the tests and fetches their libraries, so this job downloads nothing.
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -266,6 +307,8 @@ jobs:
     # Building the release app runs the analysis of the vital checks of Lint, which are the checks of the highest severity. lintRelease in the job
     # Build and lint runs all checks of Lint on the same code and fails for each of them, so that analysis finds nothing more and is left out
     # here. The release workflow builds the app without lintRelease and keeps it.
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -291,7 +334,8 @@ jobs:
     name: Preview app
     # The preview app installs next to the real app and is built like the release app. It has its own job, so that it is built beside the
     # other jobs and adds no time to the check. The release workflow does not need a preview.
-    if: github.workflow == 'Check'
+    needs: stack
+    if: ${{ !cancelled() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -340,7 +384,10 @@ jobs:
     # screen for the branch of the pull request, and so does a picture that the same code draws in two ways. The pictures are no part of the repository, and
     # the job uploads them. The jobs have their own runners, so that they add no time to Build and lint, and each draws the screens of one size of the matrix,
     # so that all of them take about the same time. The screens of a size are shared by three test classes, which the build runs side by side. The base is the
-    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build.
+    # newest build of main in most runs, so the job takes the compiled code of main from the results of that build. The full run of a stack draws the base of
+    # its lowest pull request, so that the pictures that any pull request of the stack changes are listed, and takes the screens that each of them names.
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -370,11 +417,11 @@ jobs:
         env:
           MATRIX_SIZE: ${{ matrix.size }}
         run: scripts/gradle_with_retry.sh --daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
-      # The base is the commit that the pull request is based on. It is drawn by the picture tests of its own code.
+      # The base is the commit that the pull request, or its stack, is based on. It is drawn by the picture tests of its own code.
       - name: Draw the screens of the base
         if: always() && github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ needs.stack.outputs.base || github.event.pull_request.base.sha }}
           MATRIX_SIZE: ${{ matrix.size }}
         run: scripts/base_pictures.sh "$BASE_SHA" "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*"
       # The screens whose pictures differ are drawn a second time, so that a picture that is not the same in every run fails here. The shell stops at a
@@ -384,7 +431,7 @@ jobs:
         shell: bash
         env:
           MATRIX_SIZE: ${{ matrix.size }}
-          BRANCH: ${{ github.head_ref }}
+          BRANCH: ${{ needs.stack.outputs.branches || github.head_ref }}
         run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the pictures
         if: always()
@@ -400,9 +447,9 @@ jobs:
   pictures-result:
     name: Picture tests
     # One check for the picture tests, whatever the number of sizes. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that
-    # it needs has failed, so this job runs always and fails unless every size passed.
-    needs: pictures
-    if: always()
+    # it needs has failed, so this job runs always and fails unless every size passed. It is left out with the picture jobs below the top of a stack.
+    needs: [stack, pictures]
+    if: ${{ always() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -410,8 +457,11 @@ jobs:
         env:
           RESULT: ${{ needs.pictures.result }}
         run: test "$RESULT" = success
+
   mutation:
     name: Mutation tests
+    needs: stack
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -442,7 +492,8 @@ jobs:
   regression:
     name: Fix tests on the code of main
     # A test that proves a fix fails while the fault is there. This job runs the unit tests of a pull request that are marked for a line under
-    # Fixed of the changelog on the code of main, where each must fail.
+    # Fixed of the changelog on the code of main, where each must fail. In a stack that is the code of the pull request below, so each pull request proves
+    # its own fixes, also when it leaves the slow jobs out. Most pull requests mark no test, and then nothing is prepared for a build.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -451,24 +502,37 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Look for marked tests
+        id: marked
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          chosen="$(python3 scripts/regression_tests.py "$(git merge-base "$BASE" HEAD)" HEAD)"
+          echo "tests=$(sed -n '/^prove/p' <<< "$chosen" | wc -l)" >> "$GITHUB_OUTPUT"
+      - if: steps.marked.outputs.tests != '0'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - if: steps.marked.outputs.tests != '0'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-disabled: true
-      - uses: ./.github/actions/gradle-cache
-      - uses: ./.github/actions/maven-mirror
+      - if: steps.marked.outputs.tests != '0'
+        uses: ./.github/actions/gradle-cache
+      - if: steps.marked.outputs.tests != '0'
+        uses: ./.github/actions/maven-mirror
       - name: Run the marked tests on the code of main
-        run: scripts/regression_proof.sh "origin/${{ github.base_ref }}"
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: scripts/regression_proof.sh "$BASE"
 
   device:
     name: Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 8
-    needs: device-decision
+    needs: [stack, device-decision]
     # A job that needs a skipped or a failed job is skipped unless its condition names the state of the run, so it does, and a decision that was not made or that
     # failed leaves the device tests running.
-    if: ${{ !cancelled() && !((github.event_name == 'push' || github.event_name == 'pull_request') && needs.device-decision.outputs.device_tests == 'skip') }}
+    if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' && !((github.event_name == 'push' || github.event_name == 'pull_request') && needs.device-decision.outputs.device_tests == 'skip') }}
     runs-on: ubuntu-24.04
     # The slowest part takes six and a half minutes. Two starts of the emulator and the tests fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
@@ -577,8 +641,9 @@ jobs:
     # The ruleset waits for one check of each Android version, under this name, so the number of parts can change without a change of the
     # ruleset. A ruleset counts a job that was skipped as passed, and a job is skipped when a job that it needs has failed. So this job runs
     # always, and it fails unless every part of its version passed or the decision left all of them out. GitHub gives the jobs of a matrix that is skipped one name
-    # without the version, so a pull request needs this job for its checks also then. Only on main, where no ruleset waits for it, it is left out with the parts.
-    needs: [device, device-decision]
+    # without the version, so a pull request needs this job for its checks also then, and so does a pull request below the top of a stack. Only on main, where no
+    # ruleset waits for it, it is left out with the parts.
+    needs: [stack, device, device-decision]
     if: ${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -599,15 +664,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEVICE_TESTS: ${{ needs.device-decision.outputs.device_tests }}
           DEVICE_JOBS: ${{ needs.device.result }}
+          FULL_RUN: ${{ needs.stack.outputs.full_run }}
         run: scripts/device_result.sh ${{ matrix.api }} 8
+
+  full-run:
+    name: Full run${{ github.event_name != 'pull_request' && ' outside a pull request' || needs.stack.outputs.full_run == 'skip' && ' left to the top of the stack' || '' }}
+    # The ruleset counts a job that was skipped as passed, and the slow jobs can be skipped: below the top of a stack, and in a run that is cancelled before they
+    # start. So the ruleset waits for the check Full run as well. This job reports it, and only in a full run, where it fails unless every job passed. The name is
+    # another one in every other run, so that no skipped job and no run without the slow jobs can stand for it.
+    needs: [stack, device-decision, device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The name of the step tells the workflow Stack results from which commit the run judged the change.
+      - name: Judge the change from ${{ needs.stack.outputs.base || github.event.pull_request.base.sha }}
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/stack_run.py result
 
   budgets:
     name: Time budgets
     # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
     # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
     # because its jobs share the run with the jobs of that workflow.
-    needs: [device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result]
-    if: always() && github.workflow == 'Check'
+    needs: [stack, device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
+    if: ${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

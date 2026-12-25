@@ -19,10 +19,10 @@ def lookup(values: dict, path: str):
 
 
 def job_names(workflow: pathlib.Path) -> set[str]:
-    """The names of the checks that a workflow reports, with the matrix of each job written out."""
+    """The names of the checks that a workflow reports, with the matrix of each job written out. The name of a full run has an expression that is empty there."""
     names = set()
     for job in (yaml.safe_load(workflow.read_text(encoding="utf-8")).get("jobs") or {}).values():
-        name = str(job.get("name", ""))
+        name = re.sub(r"\$\{\{ github\.event_name .*?\}\}$", "", str(job.get("name", "")))
         matrix = (job.get("strategy") or {}).get("matrix") or {}
         keys = [key for key, values in matrix.items() if isinstance(values, list) and key not in ("include", "exclude")]
         if not keys:
@@ -53,7 +53,7 @@ class RequiredChecks(unittest.TestCase):
         # left the device tests out. The one exception is a push to main, where no ruleset waits for a check. scripts/test_device_tests_of_main.py holds that no
         # other event leaves the job out.
         self.assertEqual("${{ always() && !(github.event_name == 'push' && needs.device-decision.outputs.device_tests == 'skip') }}", result["if"])
-        self.assertEqual(["device", "device-decision"], result["needs"])
+        self.assertEqual(["stack", "device", "device-decision"], result["needs"])
         self.assertFalse(result["strategy"]["fail-fast"])
         # Each version of the device tests has its check, and the check counts the parts that the version runs in.
         self.assertEqual(device["strategy"]["matrix"]["api"], result["strategy"]["matrix"]["api"])

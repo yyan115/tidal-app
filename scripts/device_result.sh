@@ -8,6 +8,10 @@
 # (scripts/device_tests_of_main.py). DEVICE_TESTS is its answer, skip or run, and DEVICE_JOBS the result that GitHub gives all parts together. The check
 # passes without a part only when the answer is skip and GitHub started no part. An answer that is missing changes nothing.
 #
+# A pull request that stands below another one in a stack leaves the device tests to the top of the stack. FULL_RUN is the answer of the job "Place in the
+# stack", skip or run. The check passes then as well, and the required check "Full run" holds the pull request back until the top has passed them
+# (scripts/stack_run.py).
+#
 # Usage: scripts/device_result.sh API PARTS
 set -euo pipefail
 
@@ -19,6 +23,11 @@ parts="${2:?The number of parts of the device tests}"
 
 if [ "${DEVICE_TESTS:-}" = "skip" ] && [ "${DEVICE_JOBS:-}" = "skipped" ]; then
   echo "The device tests of Android $api passed on the same inputs before, so this run left them out. The job 'Decision on the device tests' shows the proof."
+  exit 0
+fi
+
+if [ "${FULL_RUN:-}" = "skip" ] && [ "${DEVICE_JOBS:-}" = "skipped" ]; then
+  echo "This run leaves the device tests of Android $api to the full run of the top of its stack. The check 'Full run' waits for that run."
   exit 0
 fi
 

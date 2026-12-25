@@ -8,6 +8,8 @@ import tempfile
 import time
 import unittest
 
+import yaml
+
 FOLDER = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(FOLDER))
 import regression_tests  # noqa: E402
@@ -273,6 +275,29 @@ class RegressionProof(unittest.TestCase):
         self.assertIn("No unit test of this change proves a fix.", done.stdout)
 
     # The code under test
+
+    def test_the_job_prepares_a_build_only_for_a_change_that_has_a_test_to_prove(self):
+        job = yaml.safe_load((FOLDER.parent / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]["regression"]
+        count, *build, prove = job["steps"][1:]
+        self.assertEqual({"steps.marked.outputs.tests != '0'"}, {step["if"] for step in build})
+        # The proof runs in any case. It says itself that nothing is to be proved, and it would fail without the build that the count left out.
+        self.assertEqual(("marked", None, None), (count["id"], count.get("if"), prove.get("if")))
+        self.assertEqual("origin/${{ github.base_ref }}", count["env"]["BASE"])
+        self.assertEqual(count["env"], prove["env"])
+        output = self.outside / "output"
+
+        def counted() -> str:
+            output.write_text("")
+            done = subprocess.run(["bash", "-e", "-c", count["run"]], cwd=self.folder, env={**ENVIRONMENT, "BASE": "main", "GITHUB_OUTPUT": str(output)}, capture_output=True, text=True)
+            self.assertEqual(0, done.returncode, done.stderr)
+            return output.read_text()
+        self.write("app/src/test/kotlin/OldTest.kt", test_class("OldTest", ("Released fix", "oldPasses"), ("Released fix", "another")))
+        self.commit()
+        self.assertEqual("tests=0\n", counted())
+        self.new_fix()
+        self.write("app/src/test/kotlin/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "oneFails"), ("New fix line", "twoFails")))
+        self.commit()
+        self.assertEqual("tests=2\n", counted())
 
     def test_the_main_code_is_exactly_the_main_code_of_the_base_during_the_run_and_the_head_after_it(self):
         self.new_fix()

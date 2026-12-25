@@ -279,6 +279,13 @@ class Decision(Asks):
         self.github.trees[OTHER] = files(**{"scripts/limit.sh": "second"})
         self.runs("`scripts/limit.sh`")
 
+    def test_a_part_of_a_stack_that_was_merged_without_the_top_runs_them(self):
+        # The checks of the pull request left the device tests to the full run of the top, which had other files. Main tests the files that it has now.
+        self.github.leave_out()
+        self.github.answers[f"git/commits/{PARENT}"]["tree"]["sha"] = OTHER
+        self.github.trees[OTHER] = files(**{"app/src/main/App.kt": "before the stack"})
+        self.assertIn("actions/runs/77/attempts/1) left the device tests out", self.runs("`app/src/main/App.kt`"))
+
     def test_the_way_back_ends_after_some_commits(self):
         self.github.leave_out()
         self.github.leave_out(OLD_RUN)
@@ -459,10 +466,11 @@ def workflow(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
-def holds(condition: str, event: str, output: str, cancelled: bool = False) -> bool:
-    """The value of the condition of a job in a run of an event, with an output of the decision."""
+def holds(condition: str, event: str, output: str, cancelled: bool = False, full_run: str = "") -> bool:
+    """The value of the condition of a job in a run of an event, with an output of the decision and of the place in the stack."""
     text = condition.removeprefix("${{").removesuffix("}}")
-    for expression, value in (("needs.device-decision.outputs.device_tests", repr(output)), ("github.event_name", repr(event)), ("always()", "True"),
+    for expression, value in (("needs.device-decision.outputs.device_tests", repr(output)), ("needs.stack.outputs.full_run", repr(full_run)),
+                              ("github.event_name", repr(event)), ("github.workflow", "'Check'"), ("always()", "True"),
                               ("cancelled()", repr(cancelled)), ("&&", " and "), ("||", " or ")):
         text = text.replace(expression, value)
     return bool(eval(re.sub(r"!(?!=)", " not ", text).strip(), {"__builtins__": {}}))
@@ -523,14 +531,32 @@ class DecisionInTheChecks(unittest.TestCase):
 
     def test_the_decision_is_made_for_a_push_and_a_pull_request_and_nothing_else_waits_for_it(self):
         job = self.jobs["device-decision"]
-        self.assertEqual("github.event_name == 'push' || github.event_name == 'pull_request'", job["if"])
-        self.assertNotIn("needs", job)
-        self.assertEqual("device-decision", next(iter(self.jobs)), "The device jobs wait for the decision, so it is the first job and gets a runner first")
+        for event in ("push", "pull_request", "workflow_dispatch", "schedule", "merge_group"):
+            self.assertEqual(event in ("push", "pull_request"), holds(job["if"], event, ""), event)
+            self.assertFalse(holds(job["if"], event, "", cancelled=True), event)
+        # The place in the stack is skipped after a push and can fail. GitHub skips a job after that unless its condition names the state of the run.
+        self.assertEqual("stack", job["needs"])
+        self.assertIn("!cancelled()", job["if"])
+        self.assertEqual(["stack", "device-decision"], list(self.jobs)[:2], "Other jobs wait for these two, so they stand first")
         self.assertEqual("${{ steps.decision.outputs.device_tests }}", job["outputs"]["device_tests"])
         self.assertEqual("decision", job["steps"][-1]["id"])
         waiting = [key for key, other in self.jobs.items() if "device-decision" in str(other.get("needs", ""))]
-        # The time check waits for every job. The jobs that save the caches of main and the job that builds for the device tests start at once.
-        self.assertEqual(["device", "device-result", "budgets"], waiting)
+        # The check of a full run and the time check wait for every job. The other jobs do not wait for the decision.
+        self.assertEqual(["device", "device-result", "full-run", "budgets"], waiting)
+
+    def test_a_pull_request_below_the_top_of_a_stack_starts_no_device_job_and_still_reports_the_result(self):
+        for output in ("", "run", "skip"):
+            self.assertFalse(holds(self.jobs["device"]["if"], "pull_request", output, full_run="skip"))
+            self.assertTrue(holds(self.jobs["device-result"]["if"], "pull_request", output, full_run="skip"))
+        self.assertEqual("${{ needs.stack.outputs.full_run }}", self.jobs["device-result"]["steps"][-1]["env"]["FULL_RUN"])
+
+    def test_main_tests_a_part_of_a_stack_itself(self):
+        # The job that finds the place in a stack is skipped on a push, so its output is empty. Every job of the checks runs then. The device tests run unless they are
+        # proved, and the pull request that left them to the top of its stack proves nothing (see the test of a part of a stack above).
+        self.assertFalse(holds(self.jobs["stack"]["if"], "push", ""))
+        for key, job in self.jobs.items():
+            if key not in ("stack", "regression", "full-run"):
+                self.assertTrue(holds(job.get("if", "always()"), "push", "run"), key)
 
     def test_a_pull_request_is_judged_by_the_script_and_the_list_of_main(self):
         take, ask = self.jobs["device-decision"]["steps"]

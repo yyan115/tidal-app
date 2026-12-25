@@ -91,8 +91,8 @@ class BuildResultsCache(unittest.TestCase):
         self.assertIn("gradle/wrapper/gradle-wrapper.properties", clean["run"])
 
     def test_the_vital_checks_of_lint_are_left_out_only_where_lintrelease_runs(self):
-        # The job Release build leaves the analysis out, and the build job of the same workflow runs lintRelease in every run of it: neither
-        # job has a condition of its own.
+        # The job Release build leaves the analysis out, and the build job of the same workflow runs lintRelease in every run that has it: both jobs have the
+        # same condition, which leaves them out together below the top of a stack.
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
         release = next(step["run"] for step in jobs["release-build"]["steps"] if ":app:assembleRelease" in str(step.get("run")))
         self.assertIn("-x :app:lintVitalRelease", release)
@@ -100,8 +100,7 @@ class BuildResultsCache(unittest.TestCase):
         for task in (":app:lintRelease", ":app:lintDebug", ":core:lint"):
             self.assertIn(task, run)
         for key in ("build", "release-build"):
-            self.assertNotIn("if", jobs[key], f"The job {key} runs in every run of the checks")
-            self.assertNotIn("needs", jobs[key])
+            self.assertEqual(("stack", "${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}"), (jobs[key]["needs"], jobs[key]["if"]), key)
         # The other workflows build the release app without lintRelease, and the analysis of the vital checks stays there.
         for name in ("release.yml", "nightly.yml"):
             self.assertNotIn("lintVital", (WORKFLOW.parent / name).read_text(encoding="utf-8"))
