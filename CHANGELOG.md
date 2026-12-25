@@ -119,6 +119,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Plays of a backup left out without a message when the storage is full
 - Playlist opening behind the page that it was tapped on
 - Playlist that was left opening again, or another page closing, after a slow change
+- Another song playing after a tap on the top search result
 
 ## [0.8.5] - 2026-12-20
 

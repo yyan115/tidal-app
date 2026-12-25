@@ -108,10 +108,8 @@ fun ListenContent(
     val aiAllowed = LocalAiGate.current.allowed
     val hero = current
         ?: recent.firstOrNull { !io.github.yyan115.opentune.core.AiContent.blocked(it, aiAllowed) }
-    val heroTracks = recent.ifEmpty { listOfNotNull(hero) }
-    val heroIndex = heroTracks.indexOfFirst { it.id == hero?.id }.coerceAtLeast(0)
     fun openHero() {
-        if (hero != null && current?.id != hero.id) vm.play(heroTracks, heroIndex)
+        if (hero != null && current?.id != hero.id) vm.play(recent, hero)
         onPlayer()
     }
     val scope = rememberCoroutineScope()
@@ -171,7 +169,7 @@ fun ListenContent(
                         if (current?.id == hero.id) {
                             vm.togglePlay()
                         } else {
-                            vm.play(heroTracks, heroIndex)
+                            vm.play(recent, hero)
                         }
                     }
                     // A phone held upright shows the cover across the screen. A wider space, such
@@ -295,7 +293,7 @@ fun ListenContent(
                     TrackRow(
                         track,
                         false,
-                        { vm.play(recent, recent.indexOf(track)) },
+                        { vm.play(recent, track) },
                         { onMenu(track) }
                     )
                 }
@@ -323,7 +321,7 @@ fun ListenContent(
                     TrackRow(
                         track,
                         false,
-                        { vm.play(state.local, state.local.indexOf(track)) },
+                        { vm.play(state.local, track) },
                         { onMenu(track) }
                     )
                 }

@@ -19,7 +19,7 @@
 # rows	version	19
 # rows	timeout	3
 # rows	service	55
-# rows	screen	102
+# rows	screen	101
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
 core/src/main/kotlin/io/github/yyan115/opentune/core/AiContent.kt	coerce	coerceIn(list.indices)	1	tested	LimitsRulesTest#aChosenTrackIsAPlaceInTheListAndTheFirstOneThatMayPlay
@@ -384,7 +384,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/FastScroller.kt	const	MIN_SCRE
 app/src/main/kotlin/io/github/yyan115/opentune/ui/FastScroller.kt	const	HIDE_AFTER_MS = 1_500L	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/FastScroller.kt	const	FADE_IN_MS = 150	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/FastScroller.kt	const	FADE_OUT_MS = 300	1	exempt	screen
-app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	coerce	coerceAtLeast(0)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	bound	minOf(space * 0.4f, 360.dp, (configuration.screenHeightDp * 0.35f * 1.5f).dp)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	compare	if (configuration.screenHeightDp < 700	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	cut	take(12)	1	exempt	screen

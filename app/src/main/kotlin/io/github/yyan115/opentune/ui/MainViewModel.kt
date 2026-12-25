@@ -49,6 +49,7 @@ import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.startingAt
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
 import io.github.yyan115.opentune.data.AccountData
@@ -925,6 +926,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             player.prepare()
             player.play()
         }
+    }
+
+    /** Plays the song [chosen] that the listener tapped in [list], and the list after it. */
+    fun play(list: List<Track>, chosen: Track, source: String = "") {
+        val (queue, start) = list.startingAt(chosen)
+        play(queue, start, source)
     }
 
     /**

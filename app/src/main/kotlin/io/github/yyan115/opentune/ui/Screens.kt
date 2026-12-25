@@ -236,7 +236,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
             val play: (Track) -> Unit = { track ->
                 keyboard?.hide()
                 vm.rememberSearch(query)
-                vm.play(songs, songs.indexOf(track), searchLabel)
+                vm.play(songs, track, searchLabel)
             }
             when (filter) {
                 0 -> {
@@ -824,7 +824,7 @@ fun LibraryContent(
                         TrackRow(
                             track,
                             state.playback.track?.id == track.id,
-                            { vm.play(tracks, tracks.indexOf(track), savedTracks) },
+                            { vm.play(tracks, track, savedTracks) },
                             { onMenu(track) }
                         )
                     }
