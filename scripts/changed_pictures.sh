@@ -2,7 +2,8 @@
 # Lists the pictures that differ between the base and the head of a pull request, and draws the screens of those pictures a second time, each side
 # with its own code. A picture that the head does not draw the same twice fails the run, so that it is found in the pull request that draws it.
 # The second drawing takes about a minute, and most pull requests change no picture, so nothing is drawn again for them.
-# A picture that changed, was added or was removed fails the run as well, unless .github/picture-changes.json names its screen for the branch BRANCH.
+# A picture that changed, was added or was removed fails the run as well, unless .github/picture-changes.json names its screen for the branch BRANCH. The
+# top pull request of a stack gives the branches of the whole stack, with a space between them.
 # Usage: BRANCH=NAME scripts/changed_pictures.sh BASE_CHECKOUT TEST_CLASS HEAD_PICTURES CHANGED_FOLDER
 # BASE_CHECKOUT is the folder that scripts/base_pictures.sh drew the base in, with the pictures beside it in BASE_CHECKOUT-pictures. The list goes to
 # the output and everything else to the error output, so that the summary of the job holds the list alone.
@@ -26,5 +27,6 @@ if [ -n "$screens" ]; then
   # A base from before the switches of this script would draw every screen.
   if grep -q picturesScreens "$base/app/build.gradle.kts" 2> /dev/null; then draw_again "$base"; fi
 fi
+read -r -a branches <<< "${BRANCH:?}"
 python3 "$scripts/compare_pictures.py" "$base-pictures" "$head_pictures" --base-again "$base_again" --head-again "$head_again" --changed "$changed" \
-  --named .github/picture-changes.json --branch "${BRANCH:?}"
+  --named .github/picture-changes.json --branch "${branches[@]}"

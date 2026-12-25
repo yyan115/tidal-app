@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lists the pictures of the picture tests that differ between the base of a pull request and its head.
 
-Usage: compare_pictures.py BASE_FOLDER HEAD_FOLDER --named FILE --branch BRANCH [--base-again FOLDER] [--head-again FOLDER] [--changed FOLDER]
+Usage: compare_pictures.py BASE_FOLDER HEAD_FOLDER --named FILE --branch BRANCH... [--base-again FOLDER] [--head-again FOLDER] [--changed FOLDER]
        compare_pictures.py BASE_FOLDER HEAD_FOLDER --screens-to-draw-again MOST
        compare_pictures.py FIRST_FOLDER SECOND_FOLDER --same-code
 
@@ -14,7 +14,8 @@ A picture that changed, was added or was removed fails the run, unless the pull 
 changes, whose entries have the branch of a pull request, the screens that it changes and the reason. The screen "*" stands for all of them, as
 for a change of the theme. A pull request that moves code and must not change a picture has nothing to switch on, so nobody can forget it, and
 one that changes the look of a screen names it in its own diff, where the reviewer reads it. An entry counts for its branch alone, and it can be
-taken out once the branch is merged.
+taken out once the branch is merged. The run of the top pull request of a stack compares the pictures of the whole stack, so it gives the branches of all of its
+pull requests, the top one last.
 
 The drawing of the same code on the same machine gives the same file every time. A picture that does not is of no use: it hides a change, and it
 is listed as changed in a pull request that did not touch it. So the job draws the screens that differ a second time, and --screens-to-draw-again
@@ -120,8 +121,8 @@ class Unusable(Exception):
     """The file with the changes cannot be read, so the check fails."""
 
 
-def named_screens(settings: pathlib.Path, branch: str) -> set[str]:
-    """The screens that the entries of the branch name. Every entry of the file is checked."""
+def named_screens(settings: pathlib.Path, branches: list[str]) -> set[str]:
+    """The screens that the entries of the branches name. Every entry of the file is checked."""
     try:
         entries = json.loads(settings.read_text(encoding="utf-8"))["changes"]
         screens = set()
@@ -129,7 +130,7 @@ def named_screens(settings: pathlib.Path, branch: str) -> set[str]:
             texts = [entry["branch"], entry["reason"], *entry["screens"]]
             if not isinstance(entry["screens"], list) or not entry["screens"] or not all(isinstance(text, str) and text.strip() for text in texts):
                 raise ValueError(f"an entry needs a branch, a list of screens and a reason, and this one has not: {entry}")
-            if entry["branch"] == branch:
+            if entry["branch"] in branches:
                 screens.update(entry["screens"])
         return screens
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -167,7 +168,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--head-again", type=pathlib.Path)
     parser.add_argument("--changed", type=pathlib.Path)
     parser.add_argument("--named", type=pathlib.Path)
-    parser.add_argument("--branch")
+    parser.add_argument("--branch", nargs="+")
     parser.add_argument("--screens-to-draw-again", type=int)
     parser.add_argument("--same-code", action="store_true")
     arguments = parser.parse_args(argv)
@@ -204,7 +205,7 @@ def main(argv: list[str]) -> int:
               "test gives to the screen.", file=sys.stderr)
     unnamed = not_named(result, named)
     if unnamed:
-        print(how_to_name(unnamed, arguments.branch, arguments.named), file=sys.stderr)
+        print(how_to_name(unnamed, arguments.branch[-1], arguments.named), file=sys.stderr)
     return 1 if result["unsteady"] or unnamed else 0
 
 

@@ -77,10 +77,11 @@ class GitHub:
         self.wait = wait
         self.now = datetime.datetime.now(datetime.timezone.utc)
 
-    def get(self, path: str):
-        """The answer of the GitHub API for a path of the repository. A question without an answer is asked again."""
+    def get(self, path: str, *options: str):
+        """The answer of the GitHub API for a path of the repository. A question without an answer is asked again. The options are those of gh, such as the
+        fields of a commit status that is written."""
         for attempt in range(1, TRIES + 1):
-            done = subprocess.run(["gh", "api", f"repos/{self.repository}/{path}"], capture_output=True, text=True, timeout=60)
+            done = subprocess.run(["gh", "api", f"repos/{self.repository}/{path}", *options], capture_output=True, text=True, timeout=60)
             if done.returncode == 0:
                 return json.loads(done.stdout)
             if attempt < TRIES:
