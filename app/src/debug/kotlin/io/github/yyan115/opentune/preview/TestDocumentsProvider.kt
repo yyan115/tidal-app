@@ -9,6 +9,7 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A folder tree for the tests of the folder scan and of the download folder. It serves the files in
@@ -89,8 +90,13 @@ class TestDocumentsProvider : DocumentsProvider() {
         documentId: String,
         mode: String,
         signal: CancellationSignal?
-    ): ParcelFileDescriptor =
-        ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.parseMode(mode))
+    ): ParcelFileDescriptor {
+        opened.incrementAndGet()
+        return ParcelFileDescriptor.open(
+            fileOf(documentId),
+            ParcelFileDescriptor.parseMode(mode)
+        )
+    }
 
     // A name that is taken gets a number, as on a device.
     private fun freeFile(parent: File, displayName: String): File {
@@ -133,6 +139,9 @@ class TestDocumentsProvider : DocumentsProvider() {
 
     companion object {
         const val ROOT = "root"
+
+        /** How many files the provider was asked to open. */
+        val opened = AtomicInteger()
         private val DEFAULT_COLUMNS = arrayOf(
             Document.COLUMN_DOCUMENT_ID,
             Document.COLUMN_DISPLAY_NAME,

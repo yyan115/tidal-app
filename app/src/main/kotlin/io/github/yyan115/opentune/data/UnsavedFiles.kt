@@ -86,12 +86,16 @@ class UnsavedFiles(private val app: OpenTuneApp) {
 
     /**
      * Removes a file that was not saved, and its note. A failure keeps the note, so that the next
-     * run tries again.
+     * run tries again, and so does a memory card that is away.
      */
     fun discard(entry: Entry) {
         synchronized(this) { busy -= entry }
         try {
-            if (!app.downloadFiles.delete(Uri.parse(entry.uri))) {
+            val file = Uri.parse(entry.uri)
+            if (!app.downloadFiles.delete(file, missing = {
+                    !app.downloadFiles.gone.isAway(file)
+                })
+            ) {
                 throw IOException("Android does not let the app remove the file.")
             }
             remove(entry)

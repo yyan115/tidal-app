@@ -117,6 +117,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Change that TIDAL made shown as failed after a lost connection
 - Endless wait for a very slow answer of the scrobbling server
 - Plays of a backup left out without a message when the storage is full
+- Downloads on a memory card lost from the library when the card was away
 
 ## [0.8.5] - 2026-12-20
 

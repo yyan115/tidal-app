@@ -48,6 +48,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     private val music = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
+    /** Which downloads have lost their file for good. */
+    val gone = GoneFiles(app)
+
     /**
      * A file that was written. [key] is the key of the same file as a folder scan would find it, so
      * that a scan can leave it out.
@@ -465,9 +468,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     /**
      * Removes the file. Returns false when Android does not let the app remove it, as with a file
-     * of an earlier install.
+     * of an earlier install. A file that is not found gives the answer of [missing].
      */
-    fun delete(uri: Uri): Boolean = withDownloadFile(uri, missing = true) {
+    fun delete(uri: Uri, missing: () -> Boolean = { true }) = withDownloadFile(uri, missing) {
         if (uri.scheme == "file") {
             File(uri.path.orEmpty()).let { !it.exists() || (ours(it) && it.delete()) }
         } else if (DocumentsContract.isDocumentUri(app, uri)) {
@@ -493,10 +496,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
     }
 
     /**
-     * Whether the file can be read now. A file that the listener removed, or that a new install
-     * cannot open, cannot.
+     * Whether the file can be read now. A file that the listener removed, that a new install cannot
+     * open, or whose storage is away cannot. [gone] tells whether it can come back.
      */
-    fun readable(uri: Uri): Boolean = withDownloadFile(uri, missing = false) {
+    fun readable(uri: Uri): Boolean = withDownloadFile(uri, missing = { false }) {
         if (uri.scheme == "file") {
             File(uri.path.orEmpty()).canRead()
         } else {
@@ -506,23 +509,24 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     /**
      * Runs [action] on a download file. A file that Android does not let the app touch gives false,
-     * and a file that is gone gives [missing]. Both are written down, as a download that is gone or
-     * locked is what a listener reports.
+     * and a file that is not found gives the answer of [missing]. Both are written down, as a
+     * download that is gone or locked is what a listener reports.
      */
-    private fun withDownloadFile(uri: Uri, missing: Boolean, action: () -> Boolean): Boolean = try {
-        action()
-    } catch (error: Exception) {
-        val answer = when (error) {
-            is SecurityException -> false
-            is java.io.FileNotFoundException, is IllegalArgumentException -> missing
-            else -> throw error
+    private fun withDownloadFile(uri: Uri, missing: () -> Boolean, action: () -> Boolean): Boolean =
+        try {
+            action()
+        } catch (error: Exception) {
+            val answer = when (error) {
+                is SecurityException -> false
+                is java.io.FileNotFoundException, is IllegalArgumentException -> missing()
+                else -> throw error
+            }
+            app.debugLog.add(
+                DebugLog.Category.DL,
+                "download file ${if (error is SecurityException) "not accessible" else "missing"}: ${error.javaClass.simpleName}"
+            )
+            answer
         }
-        app.debugLog.add(
-            DebugLog.Category.DL,
-            "download file ${if (error is SecurityException) "not accessible" else "missing"}: ${error.javaClass.simpleName}"
-        )
-        answer
-    }
 
     companion object {
         const val FOLDER = "Music/OpenTune"

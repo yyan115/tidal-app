@@ -385,12 +385,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "downloads without a file not removed",
                 tell = false
             ) {
-                app.library.localTracks().filter {
+                val files = app.library.localTracks().filter {
                     it.isDownload && it.localUri?.startsWith("opentune-offline:") == false
                 }
-                    .filter {
-                        !app.downloadFiles.readable(Uri.parse(it.localUri.orEmpty()))
-                    }.forEach { app.library.removeLocal(it.id) }
+                app.downloadFiles.gone.among(files).forEach { app.library.removeLocal(it.id) }
                 if (app.library.localTracks().any {
                         it.localUri?.startsWith("opentune-offline:") == true
                     }

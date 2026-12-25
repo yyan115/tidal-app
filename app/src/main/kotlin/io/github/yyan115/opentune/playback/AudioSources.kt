@@ -121,7 +121,8 @@ class AudioSources(private val app: OpenTuneApp) {
                 return item(saved, readOffline(saved.id))
             }
             // The file of a download is in a folder that the listener can reach. When it is gone,
-            // the track is a stream again.
+            // the track is a stream again. A file whose storage is away stays a download, and the
+            // track is streamed until the storage is back.
             if (!saved.isDownload || app.downloadFiles.readable(Uri.parse(local))) {
                 note(
                     DebugLog.Category.AUDIO,
@@ -129,8 +130,12 @@ class AudioSources(private val app: OpenTuneApp) {
                 )
                 return metadata(saved).setUri(local).build()
             }
-            note(DebugLog.Category.AUDIO, "download file missing: streaming")
-            app.library.removeLocal(saved.id)
+            if (app.downloadFiles.gone.among(listOf(saved)).isEmpty()) {
+                note(DebugLog.Category.AUDIO, "download storage not available: streaming")
+            } else {
+                note(DebugLog.Category.AUDIO, "download file missing: streaming")
+                app.library.removeLocal(saved.id)
+            }
         }
         if (app.settings.state.value.offline) {
             throw ServiceException(
