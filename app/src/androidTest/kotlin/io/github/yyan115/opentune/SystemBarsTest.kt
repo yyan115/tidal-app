@@ -118,7 +118,7 @@ class SystemBarsTest {
         val directory = (
             output?.let(::File) ?: File(compose.activity.getExternalFilesDir(null), "bars")
             ).apply { mkdirs() }
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.asItIs() ?: return
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }

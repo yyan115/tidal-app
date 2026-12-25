@@ -75,4 +75,19 @@ class ReadabilitySamplingTest {
         assertTrue(Readability.contrast(colours!!.first, colours.second) < 2.0)
         bitmap.recycle()
     }
+
+    @Test fun aTextThatStaysHardToReadCountsAlsoWhenTheDimmingOverItEnds() {
+        fun reading(text: String, contrast: String, colours: String, at: String = "(8.0, 9.0)") =
+            "\"$text\" has contrast $contrast (text $colours) at Offset$at 91 x 16 shown Rect"
+        val dimmed = listOf(
+            reading("Hard to read", "1.1", "#0C0D0E on #060607"),
+            reading("Easy to read", "2.0", "#414346 on #060607"),
+            reading("Moved", "1.1", "#0C0D0E on #060607")
+        )
+        val later = listOf(
+            reading("Hard to read", "1.3", "#2A2C30 on #0F1012"),
+            reading("Moved", "1.3", "#2A2C30 on #0F1012", at = "(8.0, 40.0)")
+        )
+        assertEquals(later.take(1), stillHardToRead(dimmed, later))
+    }
 }

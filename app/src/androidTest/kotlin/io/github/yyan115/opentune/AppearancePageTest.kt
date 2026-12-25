@@ -47,7 +47,7 @@ class AppearancePageTest {
             output?.let(::File)
                 ?: File(compose.activity.getExternalFilesDir(null), "screenshots")
             ).apply { mkdirs() }
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.asItIs() ?: return
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }

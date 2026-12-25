@@ -1,0 +1,25 @@
+WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #0 Window{13a8662 u0 StatusBar}:
+    mOwnerUid=10111 mShowToOwnerOnly=false package=com.android.systemui appop=NONE
+    mAttrs={(0,0)(fillx24) gr=TOP CENTER_VERTICAL sim={adjust=resize} layoutInDisplayCutoutMode=always ty=STATUS_BAR fmt=TRANSLUCENT
+    mFrame=[0,0][320,24] last=[0,0][320,24]
+    isOnScreen=true
+    isVisible=true
+  Window #1 Window{d1863ed u0 Application Not Responding: com.android.settings}:
+    mOwnerUid=1000 mShowToOwnerOnly=false package=android appop=SYSTEM_ALERT_WINDOW
+    mAttrs={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan forwardNavigation} ty=SYSTEM_ALERT fmt=TRANSLUCENT wanim=0x10302ff surfaceInsets=Rect(32, 32 - 32, 32)
+    mFrame=[8,233][312,430] last=[8,233][312,430]
+    isOnScreen=true
+    isVisible=true
+  Window #4 Window{4c849e0 u0 io.github.yyan115.opentune.debug/io.github.yyan115.opentune.MainActivity}:
+    mOwnerUid=10146 mShowToOwnerOnly=true package=io.github.yyan115.opentune.debug appop=NONE
+    mAttrs={(0,0)(fillxfill) sim={adjust=resize forwardNavigation} layoutInDisplayCutoutMode=always ty=BASE_APPLICATION wanim=0x10302fe
+    mFrame=[0,0][320,640] last=[0,0][320,640]
+    isOnScreen=true
+    isVisible=true
+  Window #5 Window{afc89d4 u0 com.android.settings/com.android.settings.homepage.SettingsHomepageActivity}:
+    mOwnerUid=1000 mShowToOwnerOnly=true package=com.android.settings appop=NONE
+    mAttrs={(0,0)(fillxfill) sim={adjust=resize forwardNavigation} ty=BASE_APPLICATION wanim=0x10302f1
+    mFrame=[0,0][320,640] last=[0,0][320,640]
+    isOnScreen=false
+    isVisible=true
