@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.ClientIdentity
@@ -20,6 +21,7 @@ import io.github.yyan115.opentune.data.DownloadRetry
 import io.github.yyan115.opentune.data.DownloadWorker
 import io.github.yyan115.opentune.data.PartialDownload
 import java.io.File
+import java.net.UnknownHostException
 import java.util.Base64
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
@@ -96,6 +98,17 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
     @Volatile private var signOut: Job? = null
 
     @Volatile private var passing = false
+
+    /** The network of the phone. Every request without one fails, as on a phone. */
+    @Volatile var network = PhoneNetwork.WIFI
+        set(value) {
+            field = value
+            value.use(app)
+        }
+
+    /** What the last run of the job told Android. */
+    var result: ListenableWorker.Result? = null
+        private set
 
     init {
         // The app of the test environment cleans up when it starts, on a thread of its own. The
@@ -183,6 +196,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         val request = chain.request()
         val name = request.url.pathSegments.last()
         reach("a request for $name")
+        if (network == PhoneNetwork.NONE) throw UnknownHostException("No address: $name")
         val from = request.header("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
         val audio = when (name) {
             "song.m4a" -> whole
@@ -240,7 +254,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         worker = running
         pass(at) {
             try {
-                running.doWork()
+                result = running.doWork()
             } catch (error: Exception) {
                 // A job that Android stopped ends with the error of its last call, and a job whose
                 // library cannot be written ends as failed.
@@ -350,6 +364,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         notes.forEach { File(app.filesDir, it).delete() }
         storage.clear()
         sent = 0
+        network = PhoneNetwork.WIFI
         connect()
     }
 

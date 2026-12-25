@@ -1,7 +1,5 @@
 package io.github.yyan115.opentune
 
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
@@ -268,16 +266,15 @@ class DebugLogEventsTest {
         }
         // The emulator has Wi-Fi and mobile data. Android uses the Wi-Fi when it found the internet
         // through it, and mobile data when it did not.
-        val found = networkKind()
-            ?: throw AssertionError("The phone has no network that reaches the internet")
-        val wifi = wifiName()
+        val network = RealNetwork.now()
+        val found = network.kind
         val lost = try {
             shell("svc wifi disable")
             shell("svc data disable")
             written(Category.NET, "^network: none$")
             lines().last { it.category == Category.NET && it.text == "network: none" }.at
         } finally {
-            restoreNetwork(found, wifi)
+            network.restore()
         }
         fun back() = lines().any {
             it.category == Category.NET && it.at >= lost && it.text.startsWith("network: $found")
@@ -288,68 +285,6 @@ class DebugLogEventsTest {
             "No line for $found after the network came back in:\n" +
                 DebugLog.format(lines(), names = true).joinToString("\n"),
             back()
-        )
-    }
-
-    /**
-     * The kind of the network that Android uses, in the words of the log. Null without a network
-     * that Android found to reach the internet.
-     */
-    private fun networkKind(): String? {
-        val connectivity = app.getSystemService(ConnectivityManager::class.java)
-        val capabilities =
-            connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return null
-        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return null
-        return when {
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
-            else -> null
-        }
-    }
-
-    /**
-     * The name of the Wi-Fi network of an emulator that the phone is connected to. Null on a phone,
-     * and before Android 11, which cannot tell.
-     */
-    private fun wifiName(): String? = Regex(
-        "Wifi is connected to \"([^\"]+)\""
-    ).find(String(shell("cmd wifi status")))?.groupValues?.get(1)?.takeIf {
-        it in
-            EMULATOR_WIFI
-    }
-
-    private fun networkIs(kind: String, seconds: Int): Boolean {
-        val until = System.currentTimeMillis() + seconds * 1_000L
-        while (System.currentTimeMillis() < until) {
-            if (networkKind() == kind) return true
-            Thread.sleep(500)
-        }
-        return false
-    }
-
-    /**
-     * Puts back the kind of network that Android used and waits for it, so that the tests after
-     * this one have it. Android does not always join a Wi-Fi network again when Wi-Fi is switched
-     * on. The network tests of Android join their network themselves for that reason, and so does
-     * this test with the network of the emulator. A network that stays away fails this test, where
-     * the tests after it would fail for a reason that is not theirs.
-     *
-     * Mobile data comes back after Wi-Fi. Android would use it until Wi-Fi is there and give it up
-     * 30 seconds later, in the middle of another test, see [SettledNetwork].
-     */
-    private fun restoreNetwork(kind: String, wifi: String?) {
-        shell("svc wifi enable")
-        if (kind != "Wi-Fi") shell("svc data enable")
-        var back = networkIs(kind, 30)
-        if (!back && wifi != null) {
-            shell("cmd wifi connect-network $wifi open")
-            back = networkIs(kind, 60)
-        }
-        shell("svc data enable")
-        if (back) return
-        fail(
-            "The network did not come back after it was switched off. It was $kind, and Android now has ${networkKind() ?: "none that reaches the internet"}."
         )
     }
 
@@ -386,13 +321,5 @@ class DebugLogEventsTest {
         } finally {
             server.shutdown()
         }
-    }
-
-    private companion object {
-        /**
-         * The Wi-Fi networks that emulators offer. They have no password, so the test can join them
-         * by name.
-         */
-        val EMULATOR_WIFI = setOf("AndroidWifi", "VirtWifi")
     }
 }

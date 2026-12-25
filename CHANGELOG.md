@@ -118,6 +118,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Endless wait for a very slow answer of the scrobbling server
 - Plays of a backup left out without a message when the storage is full
 - Downloads on a memory card lost from the library when the card was away
+- Downloads set to Wi-Fi only going on over mobile data
+- Waiting downloads failing one after another while there is no network
 
 ## [0.8.5] - 2026-12-20
 

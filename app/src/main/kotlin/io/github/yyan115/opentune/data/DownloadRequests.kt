@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.data
 
+import android.net.NetworkCapabilities
 import androidx.media3.common.util.UnstableApi
 import androidx.work.NetworkType
 import io.github.yyan115.opentune.OpenTuneApp
@@ -14,6 +15,20 @@ object DownloadRequests {
     /** The network that a download needs: an unmetered one, such as Wi-Fi, or any connection. */
     fun networkTypeFor(wifiOnly: Boolean): NetworkType =
         if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+
+    /**
+     * Whether a download may use the network with these [capabilities], or null for no network.
+     * WorkManager asks for the same ones for the types of [networkTypeFor].
+     */
+    fun allows(capabilities: NetworkCapabilities?, wifiOnly: Boolean): Boolean =
+        capabilities != null &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            (
+                !wifiOnly || capabilities.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED
+                )
+                )
 
     /** Whether the free storage allows an automatic download. */
     fun hasRoom(app: OpenTuneApp): Boolean =

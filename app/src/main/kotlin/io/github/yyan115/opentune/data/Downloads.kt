@@ -260,6 +260,9 @@ class Downloads(private val app: OpenTuneApp) {
         turns.pause((millis * waitScale).toLong())
     }
 
+    /** Ends the wait of a song before its next try. */
+    internal fun nudge() = turns.nudge()
+
     /** Shortens the waits between the tries in tests. */
     @androidx.annotation.VisibleForTesting
     @Volatile var waitScale = 1.0

@@ -1,0 +1,146 @@
+package io.github.yyan115.opentune
+
+import androidx.media3.common.util.UnstableApi
+import androidx.work.ListenableWorker
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Download
+import io.github.yyan115.opentune.data.DownloadRetry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The downloads keep to the rule for the network by themselves. Android stops a job whose network
+ * went away, and WorkManager ignores that stop when the job began while the app was in the
+ * background. No stop comes in these tests, as on such a phone.
+ */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+class DownloadNetworkTest {
+    /** A network that a download with this rule may not use. */
+    private data class Loss(val wifiOnly: Boolean, val network: PhoneNetwork) {
+        val name get() = "${if (wifiOnly) "Wi-Fi only" else "any network"}, then $network"
+    }
+
+    private val losses = listOf(
+        Loss(wifiOnly = true, PhoneNetwork.MOBILE),
+        Loss(wifiOnly = true, PhoneNetwork.LOGIN_PAGE),
+        Loss(wifiOnly = true, PhoneNetwork.NONE),
+        Loss(wifiOnly = false, PhoneNetwork.LOGIN_PAGE),
+        Loss(wifiOnly = false, PhoneNetwork.NONE)
+    )
+
+    private val more = (1..3).map { Track("271000$it", "More $it", "Network Artist") }
+
+    private fun stages(test: (DownloadStage) -> Unit) {
+        for (segments in listOf(true, false)) {
+            DownloadStage(segments, picked = false, renames = true).use(test)
+        }
+    }
+
+    private fun DownloadStage.start(loss: Loss) {
+        clear()
+        app.settings.update { it.copy(downloadOnWifi = loss.wifiOnly) }
+        queue()
+    }
+
+    private fun DownloadStage.requests() = places.count { it.startsWith("a request") }
+
+    // Fixes: Downloads set to Wi-Fi only going on over mobile data
+    // Fixes the kind (table): Downloads set to Wi-Fi only going on over mobile data
+    @Test fun aSongMakesNoRequestAfterItsNetworkWentAtAnyPlace() = stages { stage ->
+        stage.start(losses[0])
+        stage.run()
+        assertTrue("The song is not saved: ${stage.log()}", stage.saved)
+        val places = stage.places.toList()
+        for (number in places.indices) {
+            // Each place has another loss than the one before it, which covers every loss at a
+            // request, at a percent and at a call to the storage in a fifth of the time.
+            val loss = losses[number % losses.size]
+            val name = "${loss.name} at ${places[number]} ($number)"
+            stage.start(loss)
+            var before = 0
+            stage.run {
+                if (it == number) {
+                    before = stage.requests()
+                    stage.network = loss.network
+                }
+            }
+            assertEquals("Requests after the loss: $name", before, stage.requests())
+            assertEquals("Songs that failed: $name", 0, stage.app.downloads.list.failed())
+            assertTrue("$name: the song is lost", stage.saved || stage.waits)
+            if (stage.waits) {
+                assertEquals(name, ListenableWorker.Result.retry(), stage.result)
+                stage.network = PhoneNetwork.WIFI
+                stage.run()
+            }
+            assertEquals("With the network again: $name", emptyList<String>(), stage.wrong())
+            assertTrue("With the network again: $name", stage.saved)
+        }
+    }
+
+    // Fixes: Waiting downloads failing one after another while there is no network
+    // Fixes the kind (table): Waiting downloads failing one after another while there is no network
+    @Test fun aQueueWaitsWithAllOfItsSongsForItsNetworkHoweverOftenItIsTried() = stages { stage ->
+        for (loss in losses) {
+            stage.start(loss)
+            val _ = stage.app.downloads.list.add(more.map { Download(it) })
+            stage.network = loss.network
+            repeat(8) {
+                stage.run()
+                assertEquals(loss.name, ListenableWorker.Result.retry(), stage.result)
+            }
+            assertEquals("Songs that failed: ${loss.name}", 0, stage.app.downloads.list.failed())
+            assertEquals(loss.name, 1 + more.size, stage.app.downloads.list.waiting())
+            assertEquals("Requests: ${loss.name}", 0, stage.requests())
+            stage.network = PhoneNetwork.WIFI
+            stage.run()
+            assertEquals(loss.name, 0, stage.app.downloads.list.waiting())
+            assertEquals(ListenableWorker.Result.success(), stage.result)
+        }
+    }
+
+    @Test fun aNetworkThatGoesForAMomentAgainAndAgainTakesNoTryFromTheSong() = stages { stage ->
+        for (loss in losses) {
+            stage.start(loss)
+            var left = 3 * DownloadRetry.TRIES
+            var runs = 0
+            while (stage.waits && runs++ < 3 * DownloadRetry.TRIES) {
+                stage.run {
+                    if (stage.places[it].startsWith("a request") && left-- > 0) {
+                        stage.network = loss.network
+                        stage.network = PhoneNetwork.WIFI
+                    }
+                }
+            }
+            assertTrue("${loss.name}: ${stage.log()}", stage.saved)
+            assertEquals(loss.name, emptyList<String>(), stage.wrong())
+        }
+    }
+
+    @Test fun aNetworkThatWentIsNotUsedWhileAndroidStillNamesIt() = stages { stage ->
+        for (loss in losses) {
+            stage.start(loss)
+            var before = 0
+            stage.run {
+                if (before == 0 && stage.places[it].startsWith("a request")) {
+                    before = stage.requests()
+                    tellThatTheNetworkWent(stage.app)
+                }
+            }
+            assertEquals(loss.name, before, stage.requests())
+            assertEquals(loss.name, ListenableWorker.Result.retry(), stage.result)
+            stage.run()
+            assertTrue("${loss.name}: ${stage.log()}", stage.saved)
+        }
+    }
+
+    @Test fun anEmptyQueueNeedsNoNetwork() = stages { stage ->
+        stage.clear()
+        stage.network = PhoneNetwork.NONE
+        stage.run()
+        assertEquals(ListenableWorker.Result.success(), stage.result)
+    }
+}

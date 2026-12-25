@@ -49,7 +49,7 @@ class DownloadConnectionTest {
     private lateinit var segments: FlacSegments
 
     @Before fun serveTheStream() {
-        app.settings.update { it.copy(offline = false) }
+        app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
         // The waits between the tries are left out, unless a test looks at one.
         app.downloads.waitScale = 0.0
         segments = FlacSegments()
