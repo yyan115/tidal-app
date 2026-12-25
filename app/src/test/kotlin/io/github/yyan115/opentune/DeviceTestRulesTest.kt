@@ -27,6 +27,28 @@ class DeviceTestRulesTest {
         assertTrue("A read is no addition", !adds.containsMatchIn("app.library.savedTracks()"))
     }
 
+    /**
+     * What gives a test the data of the app: its library, its settings and its downloads. A song
+     * that plays is written into the library as well, and so is an answer of TIDAL. A screen of the
+     * app takes over the queue that an earlier player saved.
+     */
+    private val app = Regex(
+        """as\s+OpenTuneApp|MainViewModel::class|Rule<MainActivity>|ActivityScenario\.launch|""" +
+            """(EmptyPlayer|EmptyDownloadQueue|FakeTidal)\("""
+    )
+
+    @Test fun aDeviceTestThatUsesTheAppLeavesItsDataAsItFoundThem() {
+        val using = tests.filter { file ->
+            file.readText().let { "@RunWith" in it && app.containsMatchIn(it) }
+        }
+        assertTrue("Only ${using.size} tests that use the app are found", using.size >= 100)
+        assertEquals(
+            "These tests use the app without the LibraryCleanup rule",
+            emptyList<String>(),
+            using.filter { "LibraryCleanup()" !in it.readText() }.map { it.name }
+        )
+    }
+
     @Test fun aDeviceTestThatAddsToTheLibraryTakesItOutAgain() {
         assertTrue("The device tests are not found from ${File(".").absolutePath}", tests.size > 20)
         val leaving = tests.filter { file ->

@@ -21,6 +21,9 @@ class SignInFaultTest {
     private val fake = FakeTidal(signedIn = false)
     private val screen = createAndroidComposeRule<MainActivity>()
 
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(fake).around(screen)
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]

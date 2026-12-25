@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,6 +18,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class ScreenChangeTest {
+    @get:Rule(order = -1)
+    val cleanup = LibraryCleanup()
+
     /** The heights of the bar at the bottom that the app is told in its first two seconds. */
     private fun heightsOfTheBar(): List<Int> {
         val heights = mutableListOf<Int>()

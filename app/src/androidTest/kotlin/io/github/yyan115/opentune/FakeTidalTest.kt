@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Base64
 import okhttp3.OkHttpClient
@@ -12,8 +13,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** The fake TIDAL answers as a test tells it to, and as before when a test tells it nothing. */
+@UnstableApi
 @RunWith(AndroidJUnit4::class)
 class FakeTidalTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val tidal = FakeTidal()
 
     /** The answer of the fake to a request for [path], as the app would send it. */

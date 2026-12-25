@@ -32,6 +32,9 @@ class PlaybackSoakLiveTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
+    @get:Rule(order = -1)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = 0)
     val account = LiveAccount.rule()
 

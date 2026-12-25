@@ -30,6 +30,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class MixScrollbarTest {
+    @get:Rule(order = -5)
+    val cleanup = LibraryCleanup()
+
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
 
