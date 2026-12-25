@@ -18,6 +18,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PreviewReadabilityTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createEmptyComposeRule()
 
     private fun check(page: String, lyrics: Boolean = false) {

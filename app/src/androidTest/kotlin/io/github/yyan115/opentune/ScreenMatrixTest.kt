@@ -23,6 +23,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
 class ScreenMatrixTest(private val part: String) {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)

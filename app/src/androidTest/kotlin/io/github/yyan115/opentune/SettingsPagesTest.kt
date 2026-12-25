@@ -36,6 +36,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class SettingsPagesTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     // The page of Avoid repeats follows each change of the keyboard, which goes for a moment when
     // the next field takes the focus. The default dispatcher of the rule tells the page of a change
     // only when the test waits for the screen, so the page can miss that moment and leave the line

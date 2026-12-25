@@ -36,6 +36,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BitPerfectSettingsTest {
+    @get:Rule(order = -2)
+    val cleanup = LibraryCleanup()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val settings get() = app.settings.state.value
