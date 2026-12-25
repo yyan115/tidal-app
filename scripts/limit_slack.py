@@ -18,7 +18,9 @@ report reads its own run only and gives no value for a time.
 The value that is proposed:
 - A threshold of detekt is the first value that fails, so it is one above the largest value of the code. The most return or throw statements of a
   function are the largest value itself. For these two detekt does not tell the value, so they go down one step at a time.
-- A floor is the measured share, rounded down to a whole percent. PIT rounds its score to a whole percent before it compares.
+- A floor is the lowest measured share of the newest MINIMUM_RUNS runs on main, rounded down to a whole percent. PIT rounds its score to a whole percent before
+  it compares, and the score of the same code moves between runs, because a change that makes the tests run into their time limit counts as noticed. A
+  single run, and fewer runs, give no proposal.
 - A time budget is the longest time of a job, or of a test, that passed in the runs, with a fifth on top and rounded up. The same work takes a
   fifth to a third longer on a slow runner than in the median, and without a margin one run in a hundred is over the longest time of the hundred
   runs before it. Fewer than MINIMUM_RUNS runs give no proposal, and for the nightly run fewer than MINIMUM_NIGHTS of the newest ten nights. The
@@ -237,13 +239,17 @@ def proposal(entry: dict, value: float, measured: float) -> float | None:
     return wanted if check_limits.looser(entry, value, wanted) else None
 
 
+def is_floor(entry: dict) -> bool:
+    return entry["direction"] == "up"
+
+
 def describe(value: float) -> str:
     return check_limits.number(round(value, 2))
 
 
-def rows(root: pathlib.Path, measured: dict[str, float], history: dict[str, tuple[list[float], bool]]) -> list[dict]:
+def rows(root: pathlib.Path, measured: dict[str, float], history: dict[str, tuple[list[float], bool]], shares: dict[str, list[float]]) -> list[dict]:
     """Every limit with what was measured for it. history holds the times by the name of the limit and the key of the job, and whether they come from
-    enough runs for a tighter value."""
+    enough runs for a tighter value. shares holds the measured shares of the newest runs on main by the name of the floor."""
     found = []
     for entry, keys, value in limits(root):
         label = check_limits.label(entry, keys)
@@ -254,6 +260,10 @@ def rows(root: pathlib.Path, measured: dict[str, float], history: dict[str, tupl
             if len(taken) > 1:
                 row["measured"] = f"median {describe(statistics.median(taken))}, 90th percentile {describe(taken[math.ceil(0.9 * len(taken)) - 1])}, longest {describe(taken[-1])}"
             row["wanted"] = proposal(entry, value, taken[-1]) if enough else None
+        elif entry["name"] in measured and is_floor(entry):
+            taken = shares.get(entry["name"], [])
+            row["measured"] = describe(measured[entry["name"]]) + (f", lowest of {len(taken)} runs {describe(min(taken))}" if taken else "")
+            row["wanted"] = proposal(entry, value, min(taken)) if len(taken) >= MINIMUM_RUNS else None
         elif entry["name"] in measured:
             row["measured"] = describe(measured[entry["name"]])
             row["wanted"] = proposal(entry, value, measured[entry["name"]])
@@ -303,7 +313,14 @@ def gather(root: pathlib.Path, repository: str, jobs: list[dict], runs: list[dic
         device = [job for listed in newest for job in listed if any(fits(job, pattern) for pattern in budgets.get("waits_for") or {}) and job.get("conclusion") == "success"]
         slowest = [float(found.group(2)) for found in map(SLOWEST.search, side_by_side(lambda job: log_of(repository, job), device)) if found]
         history |= {names["test_seconds"]: (slowest, len(slowest) >= MINIMUM_RUNS)} if slowest else {}
-    return rows(root, measured, history)
+    of_main = [listed for run, listed in zip(runs, lists) if run["event"] == "push"]
+    shares: dict[str, list[float]] = {}
+    for kind in (MUTATION, UNIT):
+        jobs_of_kind = [job for listed in of_main for job in listed if check_job_times.own_name(job["name"]) == kind and job.get("conclusion") == "success"]
+        for values in map(told, side_by_side(lambda job: log_of(repository, job), jobs_of_kind[:MINIMUM_RUNS])):
+            for name, value in values.items():
+                shares.setdefault(name, []).append(value)
+    return rows(root, measured, history, shares)
 
 
 def write(root: pathlib.Path, found: list[dict]) -> list[str]:

@@ -194,11 +194,12 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
         self.log(13, 'Measured limit: {"name": "Lines", "value": 156}', 'Measured limit: {"name": "Throws", "value": 8}')
         done, summary = self.run_script("report")
         self.assertEqual(0, done.returncode, done.stderr)
-        self.assertIn("### Slack of the limits\n\n3 of 16 limits can be tighter.", summary)
+        self.assertIn("### Slack of the limits\n\n1 of 16 limits can be tighter.", summary)
         loose, tight = summary.split("<details>")
-        self.assertEqual(["71", "74", "74"], self.row(loose, "Score"))
-        self.assertEqual(["10", "12.01", "12"], self.row(loose, "Coverage of app"))
         self.assertEqual(["9", "8", "8"], self.row(loose, "Throws"))
+        # The score of the same code moves between runs, so one run gives no floor.
+        self.assertEqual(["71", "74", ""], self.row(tight, "Score"))
+        self.assertEqual(["10", "12.01", ""], self.row(tight, "Coverage of app"))
         self.assertEqual(["157", "156", ""], self.row(tight, "Lines"))
         self.assertEqual(["5", "counted, no slack", ""], self.row(tight, "Gaps"))
         self.assertEqual(["124", "not measured in this run", ""], self.row(tight, "Functions in a class"))
@@ -217,15 +218,18 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
 
     # The proposal from many runs
 
-    def many_runs(self, count: int, build: float = 5.8) -> None:
+    def many_runs(self, count: int, build: float = 5.8, scores: tuple[int, ...] = (74,)) -> None:
+        """Runs on main and of pull requests, with the newest one first. The scores are those of the newest runs on main, and the last one repeats."""
         for event, first in (("push", 100), ("pull_request", 200)):
             runs = [{"id": first + number, "event": event, "conclusion": "success" if number else "cancelled"} for number in range(count + 1)]
             (self.answers / f"actions_workflows_check.yml_runs-{event}").write_text(json.dumps({"workflow_runs": runs}))
             for number in range(1, count + 1):
-                self.jobs(first + number, [job("Build and lint", build if number == 1 else 4, 1000 + first + number), job("Mutation tests", 7, 11),
+                self.jobs(first + number, [job("Build and lint", build if number == 1 else 4, 1000 + first + number), job("Mutation tests", 7, 3000 + first + number),
                                            job("Android 36 device tests, part 1 of 2", 6, 5000 + number), job("Time budgets", 0.2, 9000 + number),
                                            job("Android 36 device tests, part 2 of 2", 30, 6000 + number, conclusion="failure")])
-        self.log(11, 'Measured limit: {"name": "Score", "value": 74}')
+                # A score of a pull request is no score of main.
+                score = scores[min(number, len(scores)) - 1] if event == "push" else 60
+                self.log(3000 + first + number, json.dumps({"name": "Score", "value": score}).join(("Measured limit: ", "")))
         for number, seconds in ((5001, 31.0), (5002, 32.4), (5003, 20.0), (5004, 39.9)):
             self.log(number, "| Test | Time | Budget |", "| --- | ---: | ---: |", f"| ATest#slow | {seconds} s | 40 s |", "| ATest#fast | 3.0 s | 40 s |")
 
@@ -245,7 +249,17 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
         self.many_runs(9)
         done, _ = self.run_script("propose", "9")
         self.assertEqual("", self.row(done.stdout, "Job, Build and lint")[-1])
-        self.assertEqual("74", self.row(done.stdout, "Score")[-1])
+        self.assertEqual(["71", "74, lowest of 9 runs 74", ""], self.row(done.stdout, "Score"))
+
+    def test_a_floor_follows_the_lowest_share_of_the_newest_twenty_runs_on_main(self):
+        # The same code reached 77 percent in one of these runs and 78 in the others. A floor of 78 would fail by chance.
+        self.many_runs(21, scores=(78, 78, 77, *[78] * 17, 70))
+        done, _ = self.run_script("propose", "21")
+        self.assertEqual(["71", "78, lowest of 20 runs 77", "77"], self.row(done.stdout, "Score"))
+        self.many_runs(20, scores=(78,))
+        self.assertEqual("78", self.row(self.run_script("propose", "20")[0].stdout, "Score")[-1])
+        self.many_runs(20, scores=(78, 70))
+        self.assertEqual("", self.row(self.run_script("propose", "20")[0].stdout, "Score")[-1], "The floor is never loosened")
 
     def test_the_nights_give_their_own_times_and_a_job_that_failed_counts_there(self):
         self.write(".github/limits.json", json.dumps({"limits": REGISTRY["limits"] + NIGHT}))
@@ -269,8 +283,8 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
         git("add", "-A")
         git("commit", "-q", "-m", "before")
         before, values = git("rev-parse", "HEAD"), self.values()
-        self.many_runs(12)
-        done, _ = self.run_script("propose", "12", "--write")
+        self.many_runs(20)
+        done, _ = self.run_script("propose", "20", "--write")
         self.assertIn("Changed: .github/time-budgets.json, core/build.gradle.kts", done.stdout)
         self.assertEqual({"Job, Build and lint": 7, "Job, Android * device tests, part * of 2": 8, "Score": 74},
                          {name: value for name, value in self.values().items() if value != values[name]})
