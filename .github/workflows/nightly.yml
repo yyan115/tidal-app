@@ -335,18 +335,19 @@ jobs:
             core/src/test/resources/**/Fuzz*Inputs/*/leak-*
             core/build/reports/tests/
 
-  # The last job. Each job and the whole run have a time budget in the section nightly of .github/time-budgets.json. The run has more jobs than the account has
-  # runners, so the budget of all jobs together holds its length, and a job that is added needs a faster one somewhere when the budget is used up. A run over a
-  # budget fails here. The second step lists how far each limit of the project is from what the newest runs reached, and fails nothing.
-  budgets:
-    name: Time budgets of the night
+  # The time budgets of .github/time-budgets.json, held against the last runs of the checks on main and of the pull requests, and against the last nights. A single
+  # run can get slow machines, so it only shows its times. The middle of the last 20 times of a job of the checks, and of the last 7 of a job of the night, says
+  # how long its work takes, and the night fails when that is over the budget. This job waits for the jobs that work, because the times of this night count
+  # as the newest ones: a night in which a job was made fast enough again is green.
+  last-times:
+    name: Times of the last runs
     needs: [device-build, device, large-queues, steady-pictures, generated-cases, fuzz]
-    if: always()
+    if: ${{ !cancelled() && !inputs.queues_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
-      # Reads the times and the logs of the jobs of this run and of the newest runs of the checks.
+      # Reads the last runs with the times and the logs of their jobs.
       actions: read
       # Reads the notices of the device jobs of the checks, which tell how long they waited for the build.
       checks: read
@@ -354,14 +355,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every job and the whole run kept within their time budgets
+      - name: The middle of the last runs kept within the time budgets
         env:
           GH_TOKEN: ${{ github.token }}
-          TIMES_JOB: Time budgets of the night
-          TIMES_SECTION: nightly
-        run: python3 scripts/check_job_times.py
+        run: python3 scripts/check_middle_times.py
+      # The step fails nothing. It lists how far each limit of the project is from what the newest runs reached.
       - name: Slack of the limits
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/limit_slack.py propose
+
+  # The last job. Each job and the whole run have a time budget in the section nightly of .github/time-budgets.json. The run has more jobs than the account has
+  # runners, so the budget of all jobs together holds its length, and a job that is added needs a faster one somewhere when the budget is used up. This job lists
+  # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
+  budgets:
+    name: Time budgets of the night
+    needs: [device-build, device, large-queues, steady-pictures, generated-cases, fuzz, last-times]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the times of the jobs of this run.
+      actions: read
+      # Reads the notices of the device jobs of the checks, which tell how long they waited for the build.
+      checks: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Times of the jobs and of the whole run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIMES_JOB: Time budgets of the night
+          TIMES_SECTION: nightly
+        run: python3 scripts/check_job_times.py

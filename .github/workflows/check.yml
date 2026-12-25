@@ -688,9 +688,10 @@ jobs:
 
   budgets:
     name: Time budgets
-    # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. A check
-    # over its budget fails here, as the sign that the checks need to be made faster again. A run that another workflow calls is not measured,
-    # because its jobs share the run with the jobs of that workflow.
+    # Each job and the whole check have a time budget in .github/time-budgets.json, and each device test has one that its part checks. This job lists the times
+    # of the run next to the budgets. It fails for a job without a budget and never for a time, because a single run can get slow machines. The nightly run
+    # holds the middle of the last 20 runs to the budgets and fails when the checks need to be made faster again. A run that another workflow calls is not
+    # measured, because its jobs share the run with the jobs of that workflow.
     needs: [stack, device-build, scripts, build, unit-tests, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
     if: ${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
@@ -705,7 +706,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Every job and the whole check kept within their time budgets
+      - name: Times of the jobs and of the whole check
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_job_times.py

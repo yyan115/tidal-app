@@ -192,9 +192,9 @@ def jobs_of(repository: str, run: int | str, attempt: int = 1) -> list[dict]:
         return []
 
 
-def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, list[float]], dict[str, float]]:
-    """The minutes of each job that passed, by the name of its budget, and those of the whole run when every job passed. In a run of the night most
-    jobs run hundreds of tests and go on after a test that failed, so there a job that failed counts as well."""
+def times(repository: str, jobs: list[dict], budgets: dict, by_job: bool = False) -> tuple[dict[str, list[float]], dict[str, float]]:
+    """The minutes of each job that passed, by the name of its budget or by its own name, and those of the whole run when every job passed. In a run of the
+    night most jobs run hundreds of tests and go on after a test that failed, so there a job that failed counts as well."""
     ran = [job for job in jobs if job.get("status") == "completed" and job.get("conclusion") != "skipped"
            and check_job_times.seconds(job.get("started_at"), job.get("completed_at")) is not None]
     first = {check_job_times.own_name(job["name"]): job["started_at"] for job in ran}
@@ -209,6 +209,7 @@ def times(repository: str, jobs: list[dict], budgets: dict) -> tuple[dict[str, l
     for job in ran:
         name = next((pattern for pattern in budgets["job_minutes"] if fits(job, pattern)), None)
         if name and job["conclusion"] in ended:
+            name = check_job_times.own_name(job["name"]) if by_job else name
             found.setdefault(name, []).append((check_job_times.seconds(job["started_at"], job["completed_at"]) - waits[id(job)]) / 60)
     measured = [job for job in ran if not check_job_times.own_name(job["name"]).startswith(check_job_times.SELF)]
     if not measured or any(job["conclusion"] not in ended for job in measured):

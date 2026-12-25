@@ -95,18 +95,18 @@ class Times(unittest.TestCase):
         self.assertIn("The check took 9.2 min without its waits for runners", done.stdout)
         self.assertIn("| &nbsp;&nbsp;Build | 300 s |", done.stdout)
 
-    def test_a_job_over_its_budget_fails(self):
+    def test_a_job_over_its_budget_is_named_and_fails_nothing(self):
         done = self.check_jobs([job("Android 29 device tests, part 4 of 4", "00:00", "09:30")])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
 
     def test_a_budget_that_fits_the_names_of_several_jobs_gives_none_of_them_more_time(self):
         for order in ({"Build*": 10, **BUDGETS["job_minutes"]}, {**BUDGETS["job_minutes"], "Build*": 10}):
             self.budgets.write_text(json.dumps({**BUDGETS, "job_minutes": order}))
             done = self.check_jobs([job("Build and lint", "00:00", "09:30"), job("Build of another kind", "00:00", "09:30")])
-            self.assertEqual(done.returncode, 1)
-            self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
-            self.assertNotIn("::error::Build of another kind", done.stdout)
+            self.assertEqual(done.returncode, 0, done.stdout)
+            self.assertIn("::notice title=Over the budget in this run::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
+            self.assertNotIn("::Build of another kind", done.stdout)
 
     def run_attempt(self, attempts: list[list[dict]], notices: dict[int, str] | None = None):
         """Runs the check as the last attempt of a run on GitHub. The gh tool is a script that answers from files."""
@@ -132,7 +132,7 @@ esac
         done = subprocess.run([sys.executable, str(root / "scripts" / "check_job_times.py")], capture_output=True, text=True,
                               env={"PATH": f"{self.folder}:/usr/bin:/bin", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": str(len(attempts)),
                                    "GITHUB_STEP_SUMMARY": str(summary)})
-        return done, summary.read_text()
+        return done, summary.read_text() if summary.exists() else ""
 
     def test_a_job_that_was_over_its_budget_in_an_earlier_attempt_is_named_after_it_passed(self):
         first = [{**job("Build and lint", "00:00", "09:48"), "id": 1}, {**job("Android 36 device tests", "09:50", "10:00"), "id": 2}]
@@ -154,9 +154,9 @@ esac
         self.assertNotIn("earlier attempt", summary)
         self.assertNotIn("::warning", done.stdout)
 
-    def test_a_whole_check_over_its_budget_fails_when_each_job_is_within_its_own(self):
+    def test_a_whole_check_over_its_budget_is_named_when_each_job_is_within_its_own(self):
         done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 33 device tests, part 1 of 4", "02:00", "10:30")])
-        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("The check took 10.5 min without its waits for runners, over its budget of 10 min", done.stdout)
 
     def test_the_waits_for_runners_are_not_counted(self):
@@ -209,39 +209,39 @@ esac
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("| **Android 29 device tests, part 4 of 4** | 8.5 min | 9 min |", done.stdout)
         slow = self.check_jobs([late, job("Android 29 device tests, part 4 of 4", "00:30", "17:00", created="00:00", waited=("00:40", 420))])
-        self.assertEqual(slow.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", slow.stdout)
+        self.assertEqual(slow.returncode, 0, slow.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", slow.stdout)
 
     def test_a_job_that_tells_no_wait_keeps_its_whole_time(self):
         done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"),
                                 job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00")])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
 
-    def test_a_slow_job_fails_when_the_build_job_had_its_runner(self):
+    def test_a_slow_job_is_over_its_budget_when_the_build_job_had_its_runner(self):
         done = self.check_jobs([job("Build for device tests", "00:10", "03:00", created="00:00"),
                                 job("Android 29 device tests, part 4 of 4", "00:30", "11:30", created="00:00", waited=("00:40", 240))])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 11.0 min, over its budget of 9 min", done.stdout)
 
     def test_only_the_time_before_the_build_job_got_its_runner_is_taken_off(self):
         # The wait lasted from 00:30 to 05:30, and the build job had no runner until 02:30.
         done = self.check_jobs([job("Build for device tests", "02:30", "05:00", created="00:00"),
                                 job("Android 29 device tests, part 4 of 4", "00:30", "12:00", created="00:00", waited=("00:30", 300))])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 9.5 min, over its budget of 9 min", done.stdout)
 
     def test_a_job_that_takes_no_build_keeps_its_whole_time(self):
         done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="00:00"), job("Build and lint", "00:30", "10:00", created="00:00")])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
 
     def test_the_wait_is_not_taken_off_when_the_creation_of_the_build_job_is_not_known(self):
         # GitHub lists the build job of the first attempt with a new creation. Without the list of that attempt the time that it waited is not known.
         done = self.check_jobs([job("Build for device tests", "06:00", "09:00", created="40:00"),
                                 job("Android 29 device tests, part 4 of 4", "40:05", "51:00", created="40:01", waited=("40:10", 300))])
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("::error::Android 29 device tests, part 4 of 4 took 10.9 min, over its budget of 9 min", done.stdout)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 29 device tests, part 4 of 4 took 10.9 min, over its budget of 9 min", done.stdout)
 
     def test_a_job_of_an_earlier_attempt_gets_its_creation_and_its_number_back(self):
         sys.path.insert(0, str(FOLDER))
@@ -287,11 +287,11 @@ esac
         self.assertEqual(again.returncode, 0, again.stdout)
         self.assertIn("Only some jobs of this run were started again", again.stdout)
         slow = self.check_jobs([*done, job("Android 33 device tests, part 4 of 4", "40:05", "59:00", created="40:01")])
-        self.assertEqual(slow.returncode, 1, "The budget of each job still counts")
+        self.assertIn("::notice title=Over the budget in this run::Android 33 device tests, part 4 of 4 took 18.9 min", slow.stdout, "The budget of each job still counts")
 
     def test_a_chain_of_jobs_counts_each_of_them(self):
         done = self.check_jobs([job("Android 33 device tests, part 1 of 4", "00:00", "08:00"), job("Android 33 device tests", "08:00", "10:30", created="08:00")])
-        self.assertEqual(done.returncode, 1)
+        self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("The check took 10.5 min without its waits for runners", done.stdout)
 
     def night(self, *jobs: dict, **budgets):
@@ -305,8 +305,8 @@ esac
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("Its budget is 30 min", done.stdout)
         slow = self.night(job("Android 36, phone", "00:00", "26:00"), job("Damaged answers", "00:00", "04:00"))
-        self.assertEqual(slow.returncode, 1)
-        self.assertIn("::error::Android 36, phone took 26.0 min, over its budget of 25 min", slow.stdout)
+        self.assertEqual(slow.returncode, 0, slow.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Android 36, phone took 26.0 min, over its budget of 25 min", slow.stdout)
         # A job of the checks has no budget there, and the job that runs the script is left out by its name.
         other = self.night(job("Build and lint", "00:00", "05:00"))
         self.assertIn("::error::Build and lint has no time budget", other.stdout)
@@ -318,8 +318,8 @@ esac
         self.assertEqual(done.returncode, 0, done.stdout)
         self.assertIn("| **All jobs together** | 40 min | 40 min |", done.stdout)
         more = self.night(*[job(f"Android {api}, phone", "00:00", "20:00") for api in (34, 35)], job("Damaged answers", "00:00", "01:00"))
-        self.assertEqual(more.returncode, 1)
-        self.assertIn("::error::All jobs together took 41 min, over their budget of 40 min", more.stdout)
+        self.assertEqual(more.returncode, 0, more.stdout)
+        self.assertIn("::notice title=Over the budget in this run::All jobs together took 41 min, over their budget of 40 min", more.stdout)
 
     def test_the_last_job_of_the_night_checks_the_times_of_every_job_before_it(self):
         budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())["nightly"]
@@ -345,6 +345,12 @@ esac
             if name in budgets["job_minutes"]:
                 self.assertLess(budgets["job_minutes"][name], item["timeout-minutes"], name)
 
+    def test_a_run_whose_jobs_github_does_not_give_fails_nothing(self):
+        done, summary = self.run_attempt([])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("::warning title=Job times::GitHub did not give the jobs of this run, so their times are not shown", done.stdout)
+        self.assertEqual("", summary)
+
     def test_a_job_without_a_budget_fails(self):
         done = self.check_jobs([job("New job", "00:00", "01:00")])
         self.assertEqual(done.returncode, 1)
@@ -364,7 +370,7 @@ esac
         self.assertIn("The check took 5.0 min without its waits for runners", done.stdout)
         self.assertNotIn("matrix.api", done.stdout)
         slow = self.check_jobs([job("Build and lint", "00:00", "09:30"), job("Android ${{ matrix.api }} device tests", "00:21", "00:21", "skipped")])
-        self.assertIn("::error::Build and lint took 9.5 min, over its budget of 9 min", slow.stdout)
+        self.assertIn("::notice title=Over the budget in this run::Build and lint took 9.5 min, over its budget of 9 min", slow.stdout)
 
     def test_a_job_that_has_not_ended_fails(self):
         done = self.check_jobs([job("Build and lint", "00:00", "05:00"), job("Android 36 device tests", "05:00", None)])
