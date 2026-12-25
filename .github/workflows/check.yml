@@ -124,6 +124,33 @@ jobs:
           path: ${{ runner.temp }}/device-results
           key: device-results-${{ runner.os }}-${{ github.sha }}
 
+  nightly-state:
+    name: Nightly state
+    # A change does not get into main while the last nightly run on main is red. The job fails then, and its log names the run, the jobs that failed in it and
+    # the commits of main since the last green run. A head commit that has a green run of the workflow Nightly of its own passes, which is how a fix of the
+    # nightly gets in, and so does one below it in a stack. When a nightly run has ended, the workflow Refresh of the nightly state starts this job again in the
+    # newest run of every open pull request (scripts/nightly_state.py). It runs for pull requests and for runs by hand, and not for the push to main. The
+    # release workflow does not run it: a release needs a green nightly run of its own commit.
+    if: github.workflow == 'Check' && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the workflow Nightly and their jobs.
+      actions: read
+      # Reads the open pull requests, for the ones above in a stack.
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The last nightly run on main is not red
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The commit of the pull request, and for a run by hand the commit of the branch.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/nightly_state.py check
+
   scripts:
     name: Release scripts
     runs-on: ubuntu-24.04
@@ -723,7 +750,7 @@ jobs:
     # The ruleset counts a job that was skipped as passed, and the slow jobs can be skipped: below the top of a stack, and in a run that is cancelled before they
     # start. So the ruleset waits for the check Full run as well. This job reports it, and only in a full run, where it fails unless every job passed. The name is
     # another one in every other run, so that no skipped job and no run without the slow jobs can stand for it.
-    needs: [stack, device-decision, device-build, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
+    needs: [stack, device-decision, device-build, nightly-state, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -743,7 +770,7 @@ jobs:
     # of the run next to the budgets. It fails for a job without a budget and never for a time, because a single run can get slow machines. The nightly run
     # holds the middle of the last 20 runs to the budgets and fails when the checks need to be made faster again. A run that another workflow calls is not
     # measured, because its jobs share the run with the jobs of that workflow.
-    needs: [stack, device-build, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
+    needs: [stack, device-build, nightly-state, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
     if: ${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

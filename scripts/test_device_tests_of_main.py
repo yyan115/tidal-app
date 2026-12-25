@@ -555,7 +555,8 @@ class DecisionInTheChecks(unittest.TestCase):
         # proved, and the pull request that left them to the top of its stack proves nothing (see the test of a part of a stack above).
         self.assertFalse(holds(self.jobs["stack"]["if"], "push", ""))
         for key, job in self.jobs.items():
-            if key not in ("stack", "regression", "full-run"):
+            # These four are about a change that is not in main yet.
+            if key not in ("stack", "nightly-state", "regression", "full-run"):
                 self.assertTrue(holds(job.get("if", "always()"), "push", "run"), key)
 
     def test_a_pull_request_is_judged_by_the_script_and_the_list_of_main(self):

@@ -16,3 +16,4 @@ Thread checks
 Picture tests
 Full run
 New tests, many runs
+Nightly state

@@ -577,6 +577,10 @@ esac; done
                 name = line.split("name:", 1)[1].strip().replace("${{ matrix.api }}", "36").replace("${{ matrix.part }}", "1")
                 self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' of check.yml has no time budget")
 
+    def test_the_job_that_holds_a_change_back_while_the_nightly_run_is_red_is_measured(self):
+        budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
+        self.assertEqual(1, budgets["job_minutes"]["Nightly state"])
+
     def test_the_job_that_checks_the_times_waits_for_every_other_job(self):
         """The check of the times fails for a job that has not ended, so it must start after all of them. A job that it does not wait for can still
         run when it reads the times, and the check then fails on a slow day and passes on a fast one."""

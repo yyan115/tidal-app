@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -9,8 +10,11 @@ import sys
 import tempfile
 import unittest
 
+import yaml
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "nightly_state.py"
+WORKFLOWS = ROOT / ".github" / "workflows"
 sys.path.insert(0, str(SCRIPT.parent))
 import nightly_state  # noqa: E402
 
@@ -572,6 +576,74 @@ class Refresh(Script):
         done = subprocess.run([sys.executable, str(SCRIPT), "refresh"], capture_output=True, text=True, env=env)
         self.assertEqual(2, done.returncode)
         self.assertIn("NIGHTLY_COMMIT is not set.", done.stderr)
+
+
+class Workflows(unittest.TestCase):
+    """The workflows give the script what it reads, and nothing more."""
+
+    def setUp(self):
+        self.check = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))
+        self.nightly = yaml.safe_load((WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))
+        self.state = self.check["jobs"]["nightly-state"]
+
+    def test_the_job_of_the_checks_is_named_as_the_script_expects(self):
+        self.assertEqual(nightly_state.JOB, self.state["name"])
+        self.assertEqual("Nightly state", self.state["name"])
+
+    def test_the_job_runs_for_pull_requests_and_runs_by_hand_and_not_in_the_release_or_for_the_push_to_main(self):
+        # A workflow that another workflow calls has the event of the caller, and its name is that of the caller's workflow, which is Release for the release.
+        self.assertEqual("github.workflow == 'Check' && github.event_name != 'push'", self.state["if"])
+        events = self.check[True]
+        self.assertEqual({"push", "pull_request", "workflow_dispatch", "workflow_call"}, set(events))
+        self.assertEqual(["main"], events["push"]["branches"])
+        self.assertEqual("Check", self.check["name"])
+        self.assertEqual("Release", yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))["name"])
+
+    def test_the_job_only_reads_and_gets_the_commit_of_the_pull_request(self):
+        self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read"}, self.state["permissions"])
+        step = self.state["steps"][1]
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha || github.sha }}"}, step["env"])
+        self.assertEqual("python3 scripts/nightly_state.py check", step["run"])
+        self.assertNotIn("continue-on-error", self.state)
+        self.assertNotIn("continue-on-error", step)
+        self.assertNotIn("needs", self.state)
+
+    def test_the_job_is_started_again_when_the_whole_nightly_run_has_ended(self):
+        # A job of the nightly run itself would start it while that run still goes on, and the job reads only runs that have ended. It would also need a list of all
+        # jobs of the nightly run. GitHub starts this workflow after the whole run, whatever its jobs did, so a new job of the nightly run cannot be missing.
+        refresh = yaml.safe_load((WORKFLOWS / "nightly-refresh.yml").read_text(encoding="utf-8"))
+        self.assertEqual({"workflow_run": {"workflows": [self.nightly["name"]], "types": ["completed"]}}, refresh[True])
+        (job,) = refresh["jobs"].values()
+        self.assertNotIn("if", job)
+        self.assertNotIn("nightly_state", (WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))
+        take, start = job["steps"]
+        self.assertEqual({"persist-credentials": False}, take["with"], "It takes the code of main")
+        self.assertEqual("python3 scripts/nightly_state.py refresh", start["run"])
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "NIGHTLY_BRANCH": "${{ github.event.workflow_run.head_branch }}",
+                          "NIGHTLY_COMMIT": "${{ github.event.workflow_run.head_sha }}"}, start["env"])
+
+    def test_the_permission_to_start_a_job_again_is_given_to_that_job_only(self):
+        writers = {}
+        for path in WORKFLOWS.glob("*.yml"):
+            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            self.assertNotEqual("write", (workflow.get("permissions") or {}).get("actions"), path.name)
+            writers |= {f"{path.name}:{key}": job_of["permissions"] for key, job_of in workflow["jobs"].items() if (job_of.get("permissions") or {}).get("actions") == "write"}
+        self.assertEqual({"nightly-refresh.yml:refresh-nightly-state": {"contents": "read", "pull-requests": "read", "actions": "write"}}, writers)
+
+    def test_the_names_that_the_script_reads_are_those_of_the_workflows(self):
+        device = self.nightly["jobs"]["device"]["name"]
+        rendered = re.sub(r"\$\{\{\s*matrix\.api\s*\}\}", "37.0", re.sub(r"\$\{\{\s*matrix\.screen\.name\s*\}\}", "small phone", device))
+        self.assertRegex(rendered, nightly_state.DEVICE_JOB)
+        self.assertNotRegex(self.nightly["jobs"]["large-queues"]["name"], nightly_state.DEVICE_JOB)
+        self.assertNotRegex(self.nightly["jobs"]["generated-cases"]["name"], nightly_state.DEVICE_JOB)
+        self.assertTrue((WORKFLOWS / nightly_state.NIGHTLY).exists())
+        self.assertTrue((WORKFLOWS / nightly_state.CHECK).exists())
+        self.assertEqual("Nightly", self.nightly["name"])
+
+    def test_the_run_of_only_the_download_queues_skips_the_device_jobs(self):
+        # A run by hand with only the download queues skips these jobs, and a run that skips them does not count.
+        self.assertIn("!inputs.queues_only", self.nightly["jobs"]["device"]["if"])
+        self.assertIn("queues_only", self.nightly[True]["workflow_dispatch"]["inputs"])
 
 
 if __name__ == "__main__":

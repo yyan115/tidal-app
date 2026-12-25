@@ -1,0 +1,35 @@
+name: Refresh of the nightly state
+
+# A change does not get into main while the last nightly run on main is red. The checks of a pull request that ran before a nightly run ended hold an old answer
+# of their job Nightly state, so this workflow starts that job again when the nightly run has ended (scripts/nightly_state.py). GitHub starts it after the whole
+# run, whatever its jobs did, so it needs no list of them, and its own failure is no failure of the nightly run. It has the code of main.
+
+on:
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-nightly-state:
+    name: Refresh of the nightly state
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Reads the open pull requests.
+      pull-requests: read
+      # Starts a job of another run again. No other job has this permission, and it reaches only the runs of workflows.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Start the nightly state of the pull requests again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          NIGHTLY_COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: python3 scripts/nightly_state.py refresh

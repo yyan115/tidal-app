@@ -207,9 +207,11 @@ class RequiredChecks(unittest.TestCase):
         self.assertIn(f"part ${{{{ matrix.part }}}} of {len(parts)}", device["name"])
 
     def test_the_nightly_run_is_not_a_required_check(self):
-        required = REQUIRED.read_text(encoding="utf-8")
-        self.assertNotIn("Nightly", required)
-        self.assertFalse([name for name in job_names(WORKFLOWS / "nightly.yml") if name in required.splitlines()])
+        # A pull request waits for the state of the nightly run on main, which a job of the checks reads, and for no job of a nightly run.
+        required = REQUIRED.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(["Nightly state"], [name for name in required if "ightly" in name])
+        self.assertIn("Nightly state", job_names(WORKFLOWS / "check.yml"))
+        self.assertFalse([name for name in job_names(WORKFLOWS / "nightly.yml") if name in required])
 
     def test_the_nightly_run_covers_every_android_version_and_five_sizes(self):
         nightly = yaml.safe_load((WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))

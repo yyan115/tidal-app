@@ -21,7 +21,7 @@ OTHER_VALUE = "'a value that the condition does not name'"
 # The jobs of the pictures ask for the answer about the pictures, which says skip in fewer runs.
 SLOW = re.compile(r"\$\{\{ (?:!cancelled\(\)|always\(\)) && (?:(.+) && )?needs\.stack\.outputs\.(full_run|pictures) != 'skip' \}\}")
 # The jobs that every pull request runs, also below the top of a stack: they judge the change itself, or they answer for the jobs that were left out.
-ALWAYS = {"stack", "device-decision", "scripts", "regression", "device-result", "full-run"}
+ALWAYS = {"stack", "device-decision", "nightly-state", "scripts", "regression", "device-result", "full-run"}
 
 
 def events(workflow: dict) -> list[str]:
