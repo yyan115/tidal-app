@@ -92,7 +92,7 @@ class BottomStripSheetsTest {
             "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
             height >= 40 * density
         )
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val bitmap = DisplayPicture.ofTheApp()
         try {
             BottomStrip.problem(bitmap, height)?.let { failures += "$name: $it" }
         } finally {

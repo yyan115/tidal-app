@@ -124,8 +124,8 @@ class DeviceJobRules(unittest.TestCase):
             self.assertNotIn("reactivecircus/android-emulator-runner", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
     def test_every_command_that_waits_for_the_emulator_runs_under_a_limit(self):
-        waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "run_device_tests.sh", "run_tests_with_adb.py",
-                 "gradle_with_retry.sh", "check_outside_events.sh", "check_first_press.sh", "getprop")
+        waits = ("adb shell", "prepare_emulator.sh", "ensure_network.sh", "quiet_emulator_log.sh", "close_notices.sh", "run_device_tests.sh",
+                 "run_tests_with_adb.py", "gradle_with_retry.sh", "check_outside_events.sh", "check_first_press.sh", "getprop")
         for name, key, _, step in device_steps():
             for line in step["with"]["script"].splitlines():
                 if any(word in line for word in waits):

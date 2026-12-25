@@ -538,8 +538,8 @@ jobs:
           # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
           cores: 4
           # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the
-          # notice of Android that an app is full screen. The launcher can stop answering while the emulator starts, and its notice stays until the
-          # launcher is stopped, which starts it again.
+          # notice of Android that an app is full screen. An app of the image or the system itself can stop answering while the emulator starts, and that
+          # notice came up before the setting, so it is closed after it.
           script: |
             scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
             scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
@@ -548,7 +548,7 @@ jobs:
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
             scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
-            scripts/limit.sh 30 "The stop of the launcher" adb shell am force-stop com.google.android.apps.nexuslauncher
+            scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             scripts/limit.sh 30 "The read of the properties of the emulator" bash -c "adb shell getprop | grep -iE 'dalvik.vm|heap|low_ram|ro.hw.ram' | sed 's/^/emulator property /'"
             mkdir -p logcat build-log
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-part-${{ matrix.part }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &

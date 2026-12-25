@@ -1,0 +1,43 @@
+WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #2 Window{866ad3c u0 Taskbar}:
+    mOwnerUid=10180 showForAllUsers=true package=com.google.android.apps.nexuslauncher appop=NONE
+    mAttrs={(0,0)(fillx24) gr=BOTTOM CENTER_VERTICAL sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=NAVIGATION_BAR fmt=TRANSLUCENT receive insets ignoring z-order
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,616][320,640] last=[0,616][320,640] insetsChanged=false
+    isOnScreen=true
+    isVisible=true
+  Window #3 Window{27a2b93 u0 NotificationShade}:
+    mOwnerUid=10185 showForAllUsers=true package=com.android.systemui appop=NONE
+    mAttrs={(0,0)(fillxfill) gr=TOP CENTER_VERTICAL sim={adjust=pan} layoutInDisplayCutoutMode=always ty=NOTIFICATION_SHADE fmt=TRANSLUCENT
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,0][320,640] last=[0,0][320,640] insetsChanged=false
+    isOnScreen=false
+    isVisible=false
+  Window #4 Window{b167385 u0 StatusBar}:
+    mOwnerUid=10185 showForAllUsers=true package=com.android.systemui appop=NONE
+    mAttrs={(0,0)(fillx24) gr=TOP CENTER_VERTICAL sim={adjust=pan} layoutInDisplayCutoutMode=always ty=STATUS_BAR fmt=TRANSLUCENT
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,0][320,24] last=[0,0][320,24] insetsChanged=false
+    isOnScreen=true
+    isVisible=true
+  Window #5 Window{f73ad2e u0 Application Not Responding: com.android.settings}:
+    mOwnerUid=1000 showForAllUsers=true package=android appop=SYSTEM_ALERT_WINDOW
+    mAttrs={(0,0)(wrapxwrap) gr=CENTER sim={adjust=pan forwardNavigation} ty=SYSTEM_ALERT fmt=TRANSLUCENT wanim=0x103030f surfaceInsets=Rect(32, 32 - 32, 32)
+    Frames: parent=[0,24][320,616] display=[0,24][320,616] frame=[8,221][312,418] last=[8,221][312,418] insetsChanged=false
+    isOnScreen=true
+    isVisible=true
+  Window #6 Window{23b6de4 u0 ShellDropTarget}:
+    mOwnerUid=10185 showForAllUsers=true package=com.android.systemui appop=SYSTEM_ALERT_WINDOW
+    mAttrs={(0,0)(fillxfill) sim={adjust=pan} layoutInDisplayCutoutMode=always ty=APPLICATION_OVERLAY fmt=TRANSLUCENT
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,0][320,640] last=[0,0][320,640] insetsChanged=false
+    isOnScreen=false
+    isVisible=false
+  Window #8 Window{e0ab59b u0 io.github.yyan115.opentune.debug/io.github.yyan115.opentune.MainActivity}:
+    mOwnerUid=10216 showForAllUsers=false package=io.github.yyan115.opentune.debug appop=NONE
+    mAttrs={(0,0)(fillxfill) sim={adjust=resize} layoutInDisplayCutoutMode=always ty=BASE_APPLICATION wanim=0x103030e
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,0][320,640] last=[0,0][320,640] insetsChanged=false
+    isOnScreen=true
+    isVisible=true
+  Window #9 Window{71419f6 u0 com.android.settings/com.android.settings.homepage.SettingsHomepageActivity}:
+    mOwnerUid=1000 showForAllUsers=false package=com.android.settings appop=NONE
+    mAttrs={(0,0)(fillxfill) sim={adjust=resize} layoutInDisplayCutoutMode=always ty=BASE_APPLICATION wanim=0x1030302
+    Frames: parent=[0,0][320,640] display=[0,0][320,640] frame=[0,0][320,640] last=[0,0][320,640] insetsChanged=false
+    isOnScreen=false
+    isVisible=true
