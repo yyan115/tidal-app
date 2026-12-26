@@ -122,6 +122,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playlist or folder created more than once when the connection broke
 - Endless wait for a very slow answer of the scrobbling server
 - Library not showing a change that TIDAL made before the connection broke
+- Plays of a backup left out without a message when the storage is full
 
 ## [0.8.5] - 2026-12-20
 
