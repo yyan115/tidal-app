@@ -9,6 +9,7 @@ import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -17,15 +18,22 @@ import io.github.yyan115.opentune.playback.SongDataSource
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -34,10 +42,10 @@ class SongDataSourceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     private fun DataSource.readAll(address: Uri): ByteArray {
-        open(DataSpec(address))
         val all = ByteArrayOutputStream()
         val buffer = ByteArray(1_000)
         try {
+            open(DataSpec(address))
             while (true) {
                 val count = read(buffer, 0, buffer.size)
                 if (count == C.RESULT_END_OF_INPUT) return all.toByteArray()
@@ -97,6 +105,32 @@ class SongDataSourceTest {
             assertEquals(address, place, source.readAll(Uri.parse(address)).decodeToString())
             assertNull("A closed source has no address", source.uri)
         }
+    }
+
+    /**
+     * A network that asks for a login answers with its page once. The cache of the streams keeps
+     * the song that the next try gets, and a later read asks for nothing.
+     */
+    // Fixes: Login page of a network saved as a song
+    @Test fun aPageInPlaceOfAStreamIsRefusedAndTheNextTryReadsTheSong() {
+        val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
+        val song = ByteArray(3_000) { (it * 31).toByte() }
+        val answers = ArrayDeque(
+            listOf(
+                "<html>Log in</html>".toResponseBody("text/html".toMediaType()),
+                song.toResponseBody()
+            )
+        )
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
+                .code(200).body(answers.removeFirst()).build()
+        }.build()
+        ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
+        val address = Uri.parse("https://audio.example.test/seg1.m4s")
+        fun read() = app.sources.dataSource().createDataSource().readAll(address)
+        assertThrows(HttpDataSource.InvalidContentTypeException::class.java) { val _ = read() }
+        assertArrayEquals("The next try", song, read())
+        assertArrayEquals("From the cache", song, read())
     }
 
     @Test fun aSourceThatFailedToOpenCanBeClosedAndUsedAgain() {
