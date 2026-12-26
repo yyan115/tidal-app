@@ -34,6 +34,9 @@ class RawFileDepthTest {
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
+
+    @get:Rule(order = -1)
+    val outputs = AndroidOutputs()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val app get() = context.applicationContext as OpenTuneApp
@@ -103,19 +106,13 @@ class RawFileDepthTest {
                 controller.prepare()
                 controller.play()
             }
-            for ((index, kind) in kinds.withIndex()) {
+            for (index in kinds.indices) {
+                // A seek opens another output. The details are written before it opens.
+                val opened = outputs.opened
                 if (index > 0) instrumentation.runOnMainSync { controller.seekToNextMediaItem() }
-                await("song $index to play") {
-                    controller.currentMediaItemIndex == index && controller.isPlaying &&
-                        controller.currentPosition > 300
-                }
-                // The details are written when the output takes the stream, a moment after the
-                // song starts.
-                val end = System.currentTimeMillis() + 3_000
-                while (PlaybackPath.state.value?.sourceBits != kind.bits &&
-                    System.currentTimeMillis() < end
-                ) {
-                    Thread.sleep(100)
+                await("song $index in the output") {
+                    controller.currentMediaItemIndex == index &&
+                        (index == 0 || outputs.opened > opened) && outputs.playedMs() > 300
                 }
                 shown += PlaybackPath.state.value?.sourceBits
             }
