@@ -111,6 +111,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song skipped after a short failure of the decoder or sound output
 - Music staying silent after a short failure while the screen is off
 - Music starting by itself after Stop when the connection returns or a USB DAC is connected
+- Autoplay starting late while the screen is off
+- Autoplay starting the music again after a pause at the end of the queue
+- Sleep timer not stopping the music at the end of the last song
 
 ## [0.8.5] - 2026-12-20
 
