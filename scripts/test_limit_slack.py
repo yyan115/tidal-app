@@ -312,8 +312,8 @@ class Wiring(unittest.TestCase):
         self.assertEqual(["python3 scripts/check_job_times.py", "python3 scripts/limit_slack.py report"], [step["run"] for step in steps])
         self.assertEqual("always()", steps[1]["if"])
 
-    def test_the_last_job_of_the_night_reports_from_the_newest_runs(self):
-        steps = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]["budgets"]["steps"]
+    def test_the_job_of_the_night_that_reads_the_last_runs_reports_from_them(self):
+        steps = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]["last-times"]["steps"]
         self.assertEqual([("python3 scripts/limit_slack.py propose", "always()")], [(step["run"], step["if"]) for step in steps if "limit_slack" in step.get("run", "")])
 
     def test_every_limit_of_detekt_names_a_rule_and_a_setting_that_the_script_reads(self):

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Fails when a job of the checks, or the whole check, took longer than its time budget, and lists the time of every job and step.
+"""Lists the time of every job and step of a run, and names each job, and the whole check, that took longer than its time budget.
+
+A time over a budget fails nothing here. A single run does not tell how long the work takes, because GitHub gives a job a faster or a slower machine. The nightly
+run judges the middle of the last runs against the same budgets (scripts/check_middle_times.py). A job without a budget fails this check.
 
 The budgets are in .github/time-budgets.json: check_minutes for the whole check and job_minutes for each job, from its start to its end, by its
 name. A name may hold * for any text, such as the Android version. The smallest budget counts when more than one name fits a job, so that a name
-that is added for another job gives no job more time. A job without a budget fails the check, so that each new job gets one.
+that is added for another job gives no job more time. Each new job gets a budget, because the check fails without it.
 
 Another workflow can measure its own jobs in the same way. The job that runs the script names itself in TIMES_JOB, and TIMES_SECTION names the part of
 the budgets file that holds the budgets of its workflow, such as nightly. There, check_minutes is the budget of the whole run, and machine_minutes is
@@ -33,8 +36,8 @@ What a person waits for is the time from the start of a run to its end, with eve
 else the account runs. The summary gives it lines of its own: the time from the first job of this attempt to the job that reads the times, the
 longest wait of a job for its runner, and the waits of all jobs together.
 
-A job that was over its budget and is started again can pass on a faster runner. The check judges the last attempt, and it names every job that was
-over its budget in an earlier attempt of the run, in the summary and in a warning, so that a pass after a slow attempt is seen.
+A job that was over its budget and is started again can be faster on another runner. The list is about the last attempt, and it names every job that was
+over its budget in an earlier attempt of the run, in the summary and in a warning, so that a slow attempt is seen.
 
 Usage: scripts/check_job_times.py [JOBS] [BUDGETS]
 JOBS is a file with the jobs of the run, one JSON object a line, as the GitHub API gives them. A job in it can carry its wait as build_wait, with
@@ -292,11 +295,17 @@ def main(arguments: list[str]) -> int:
         print("Usage: scripts/check_job_times.py [JOBS] [BUDGETS]", file=sys.stderr)
         return 2
     budgets = read_budgets(pathlib.Path(arguments[1] if len(arguments) == 2 else ROOT / ".github" / "time-budgets.json"))
-    listed_jobs = read_jobs(arguments[0] if arguments else None, budgets)
+    try:
+        listed_jobs = read_jobs(arguments[0] if arguments else None, budgets)
+        before = [] if arguments else earlier_overruns(budgets)
+    except subprocess.CalledProcessError as error:
+        # The times are only shown, and a refusal of GitHub, such as too many requests in an hour, says nothing about the change.
+        print(f"::warning title=Job times::GitHub did not give the jobs of this run, so their times are not shown: {(error.stderr or '').strip()[:300]}")
+        return 0
     jobs = [job for job in listed_jobs if own_name(job["name"]) != own_job()]
     # A skipped job did not run. A job that has not ended is reported and left out of the sums.
     ran = [job for job in jobs if job.get("conclusion") != "skipped" and job.get("status") == "completed" and seconds(job.get("started_at"), job.get("completed_at")) is not None]
-    errors = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"]
+    errors, over = [f"{job['name']} has not ended" for job in jobs if job.get("status") != "completed"], []
     if not ran:
         print("No job of this run has ended, so the times cannot be checked.", file=sys.stderr)
         return 1
@@ -315,23 +324,24 @@ def main(arguments: list[str]) -> int:
         if limit is None:
             errors.append(f"{job['name']} has no time budget in .github/time-budgets.json")
         elif took > limit * 60:
-            errors.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
+            over.append(f"{job['name']} took {took / 60:.1f} min, over its budget of {limit:.0f} min")
     span = seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran))
     whole = work_time(ran, waits, needed_jobs(ran))
     partial = any(carried_over(job) or job.get("earlier_attempt") for job in ran)
     if partial:
         print("Only some jobs of this run were started again, so the time of the whole check is not measured.")
     elif whole > budgets["check_minutes"] * 60:
-        errors.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
+        over.append(f"The check took {whole / 60:.1f} min without its waits for runners, over its budget of {budgets['check_minutes']} min")
     together = sum(seconds(job["started_at"], job["completed_at"]) - waits[id(job)] for job in ran)
     if "machine_minutes" in budgets:
         lines.insert(2, f"| **All jobs together** | {together / 60:.0f} min | {budgets['machine_minutes']} min |")
         if together > budgets["machine_minutes"] * 60:
-            errors.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
+            over.append(f"All jobs together took {together / 60:.0f} min, over their budget of {budgets['machine_minutes']} min")
     report = ("" if partial else f"The check took {whole / 60:.1f} min without its waits for runners, and {span / 60:.1f} min from its start to its end. "
               f"Its budget is {budgets['check_minutes']} min.\n\n") + "\n".join(lines) + "\n"
     report = "\n".join(waiting(listed_jobs)) + "\n\n" + report
-    before = [] if arguments else earlier_overruns(budgets)
+    if over:
+        report += "\nOver the budget in this run. The middle of the last runs is judged in the nightly run:\n\n" + "".join(f"- {text}\n" for text in over)
     if before:
         report += "\nOver the budget in an earlier attempt of this run:\n\n" + "".join(f"- {text}\n" for text in before)
     print(report)
@@ -340,6 +350,8 @@ def main(arguments: list[str]) -> int:
             summary.write("### Job times\n\n" + report + "\n")
     for text in before:
         print(f"::warning title=Over the budget before::{text}")
+    for text in over:
+        print(f"::notice title=Over the budget in this run::{text}")
     for error in errors:
         print(f"::error::{error}")
     return 1 if errors else 0

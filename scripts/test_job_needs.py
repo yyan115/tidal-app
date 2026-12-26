@@ -88,20 +88,20 @@ class Needs(unittest.TestCase):
     def test_every_job_that_ended_before_counts_when_a_job_is_not_in_the_workflow_file(self):
         """Without the needs the time is the one of the chain or more, never less."""
         done = self.check(late_runner(), {"check.yml": CHECKS.replace("  preview:\n    name: Preview app\n", "")})
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("The workflow file does not tell the needs of every job of this run", done.stdout)
         self.assertIn("The check took 10.6 min without its waits for runners, over its budget of 10 min", done.stdout)
 
     def test_every_job_that_ended_before_counts_when_two_jobs_have_the_name(self):
         done = self.check(late_runner(), {"check.yml": CHECKS + "  again:\n    name: Preview app\n"})
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("The check took 10.6 min", done.stdout)
 
     def test_every_job_that_ended_before_counts_when_the_workflow_file_cannot_be_read(self):
         for workflows in ({"check.yml": "jobs: ["}, {"check.yml": "jobs: [decision]"}, {"other.yml": CHECKS}):
             with self.subTest(workflows=workflows):
                 done = self.check(late_runner(), workflows, "check.yml")
-                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("The check took 10.6 min", done.stdout)
 
     def test_every_job_that_ended_before_counts_when_the_run_names_no_workflow_file(self):
@@ -109,7 +109,7 @@ class Needs(unittest.TestCase):
         (self.folder / "jobs.txt").write_text("\n".join(json.dumps(item) for item in late_runner()))
         done = subprocess.run([sys.executable, str(SCRIPT), str(self.folder / "jobs.txt"), str(self.folder / "budgets.json")], capture_output=True,
                               text=True, env={"PATH": "/usr/bin:/bin"})
-        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("The check took 10.6 min", done.stdout)
 
     def test_a_job_of_a_called_workflow_follows_what_the_calling_job_needs(self):
