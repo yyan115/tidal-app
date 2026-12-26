@@ -38,6 +38,7 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	compare
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	limitMs = 5_000	1	tested	LimitsRulesTest#anOutputStandsStillAfterFiveSecondsWithoutAStepOfOneSecond
 core/src/main/kotlin/io/github/yyan115/opentune/core/AudioOutputRules.kt	const	stepUs = 1_000_000	1	tested	LimitsRulesTest#aPositionCountsAsProgressFromAStepOfOneSecond
 core/src/main/kotlin/io/github/yyan115/opentune/core/BackupFile.kt	const	MAX_BYTES = 1L shl 30	1	tested	LimitsRulesTest#aBackupFileMayHoldOneGibibyte
+core/src/main/kotlin/io/github/yyan115/opentune/core/ChangesOnce.kt	compare	if (changes(request) && response.code == 503	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	const	MAX_SEGMENT = 256L * 1024 * 1024	1	tested	LimitsFormatTest#aSegmentHasUpToTwoHundredFiftySixMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (initialization.size > 2	1	tested	LimitsFormatTest#aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/FlacMp4.kt	compare	if (handler.end - handler.payload < 12	1	tested	LimitsFormatTest#theBoxesOfTheInitializationNeedTheirOwnMinimumSizes
