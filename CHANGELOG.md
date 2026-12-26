@@ -88,6 +88,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Bit-perfect USB output skipped after a switch from Bluetooth
 - Bit-perfect USB output skipped after another app used the DAC
 - Slow changes of an open play queue with thousands of songs
+- Slow start of a play queue with thousands of songs
 
 ## [0.8.5] - 2026-12-20
 

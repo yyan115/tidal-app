@@ -63,8 +63,8 @@ class ShuffledQueue(
     }
 
     private fun reorderUpcoming(recent: Set<String>, minutes: Int) {
-        val count = player.mediaItemCount
-        orderBeforeShuffle = (0 until count).map(player::getMediaItemAt)
+        orderBeforeShuffle = player.currentTimeline.items()
+        val count = orderBeforeShuffle.size
         val first = player.currentMediaItemIndex + 1 + player.leadingManual()
         if (count - first < 2) return
         val upcoming = orderBeforeShuffle.subList(first, count)
@@ -104,7 +104,7 @@ class ShuffledQueue(
         original.forEachIndexed { position, item ->
             positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position)
         }
-        val queue = (0 until count).map(player::getMediaItemAt)
+        val queue = player.currentTimeline.items()
         val current = player.currentMediaItemIndex
         val held = queue.subList(current + 1, current + 1 + player.leadingManual())
         val others = queue.filterIndexed { index, _ ->
@@ -122,8 +122,11 @@ class ShuffledQueue(
         // The media session hears of both changes after the second one, and it reads the place of
         // the current track then. The part before the current track goes first, so that the queue
         // of each change is long enough to hold that place. The other way round, the session
-        // stopped the app.
-        player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        // stopped the app. Without a track before the current one there is nothing to replace, and
+        // the player would go through the whole queue to find that out.
+        if (current > 0 || at > 0) {
+            player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
+        }
         player.replaceMediaItems(
             at + 1,
             player.mediaItemCount,

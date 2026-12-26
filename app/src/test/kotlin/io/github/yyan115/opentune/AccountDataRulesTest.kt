@@ -127,7 +127,6 @@ class AccountDataRulesTest {
             "collectionReady" to "whether the app has started",
             "controller" to "device: its player",
             "coversLoadedFor" to "device: the songs of its player",
-            "decodedTracks" to "device: the songs of its player",
             "detailJob" to "work of the account, which ends with it",
             "foregroundJob" to "looks for changes only with an account",
             "linkJob" to "work of the account, which ends with it",
@@ -135,9 +134,9 @@ class AccountDataRulesTest {
             "lyricsJob" to "work of the account, which ends with it",
             "missingLyrics" to "songs without lyrics, whoever asks",
             "networkCallbackRegistered" to "whether the app has started",
+            "queueTracks" to "device: the songs of its player",
             "searchRetry" to "a number of presses",
             "themePreview" to "device: its settings",
-            "undecodable" to "device: the songs of its player",
             "updateChecked" to "whether the app has started"
         ),
         "PagesViewModel.kt" to emptyMap()
@@ -145,7 +144,8 @@ class AccountDataRulesTest {
 
     @Test fun everythingThatAHolderKeepsIsForgottenOrStaysForAReason() {
         val holding = """(?m)^    (?:@\w+ )?(?:private |internal )?(?:var (\w+)|""" +
-            """val (\w+)\b[^\n]*(?:MutableStateFlow|mutable\w+Of|Hash(?:Map|Set)|ArrayDeque))"""
+            """val (\w+)\b[^\n]*""" +
+            """(?:MutableStateFlow|mutable\w+Of|Hash(?:Map|Set)|ArrayDeque|QueueTracks\())"""
         for ((name, reasons) in stays) {
             val held = Regex(holding).findAll(code(name).substringAfter("ViewModel("))
                 .map { it.groupValues[1] + it.groupValues[2] }.toSet()
