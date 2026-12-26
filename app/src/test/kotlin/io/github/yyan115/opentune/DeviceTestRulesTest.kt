@@ -155,6 +155,23 @@ class DeviceTestRulesTest {
     }
 
     /**
+     * The player service puts the result of the check of the 24-bit output in place and starts the
+     * song again when the check fails. A screen of the catalog put another one there for the time
+     * that it showed. The next screen was made before that one had gone, so the wrong result stayed
+     * for every test after them, and no song was started again.
+     */
+    @Test fun noTestReplacesTheResultOfTheOutputCheckOfTheApp() {
+        val replaces = Regex("""OutputPolicy\.state\s*=(?!=)""")
+        assertTrue(replaces.containsMatchIn("OutputPolicy.state = it"))
+        assertFalse(replaces.containsMatchIn("if (OutputPolicy.state == before)"))
+        val shared = File("src/sharedTest/kotlin").walkTopDown().filter { it.extension == "kt" }
+        assertEquals(
+            emptyList<String>(),
+            (tests + shared).filter { replaces.containsMatchIn(it.readText()) }.map { it.name }
+        )
+    }
+
+    /**
      * The player keeps a setting while its service lives, also without a queue, and the device
      * tests share one player. What a test sets is taken back by EmptyPlayer, or it would decide how
      * the player of a later test starts.

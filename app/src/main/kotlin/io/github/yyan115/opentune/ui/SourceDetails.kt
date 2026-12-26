@@ -179,6 +179,7 @@ fun SourceDetailsSheet(
     vm: MainViewModel?,
     path: PlaybackPath? = playingPath(track, vm),
     facts: FileFacts? = fileFacts(track, vm),
+    highResolution: Boolean = OutputPolicy.state.floatAllowed,
     onClose: () -> Unit
 ) {
     val source = SourceReadout.from(label)
@@ -244,7 +245,7 @@ fun SourceDetailsSheet(
                 // A phone that failed the check of the 24-bit output plays such a song at 16-bit,
                 // and the sheet says why.
                 val blocked = source.bits?.toIntOrNull()?.takeIf {
-                    it > 16 && !OutputPolicy.state.floatAllowed
+                    it > 16 && !highResolution
                 }?.let { stringResource(R.string.source_output_blocked, it) }
                 if (path != null) {
                     addAll(pathRows(path, blocked))

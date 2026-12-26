@@ -15,8 +15,6 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadTransfer
 import io.github.yyan115.opentune.data.Settings
-import io.github.yyan115.opentune.playback.OutputPolicy
-import io.github.yyan115.opentune.playback.OutputPolicyState
 import io.github.yyan115.opentune.ui.AddSongsSheet
 import io.github.yyan115.opentune.ui.AddToPlaylistSheet
 import io.github.yyan115.opentune.ui.AiGate
@@ -365,18 +363,15 @@ object ScreenCatalog {
         // must fit on every screen.
         add(
             ScreenCase("SourceDetailsSheet", "24-bit not supported") {
-                val before = androidx.compose.runtime.remember { OutputPolicy.state }
-                androidx.compose.runtime.remember {
-                    OutputPolicyState().also {
-                        it.block("The check failed.")
-                        OutputPolicy.state = it
-                    }
-                }
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    onDispose { OutputPolicy.state = before }
-                }
                 val track = Fixtures.track(5).copy(quality = "FLAC · 24-bit · 96 kHz")
-                SourceDetailsSheet(track.quality.orEmpty(), track, null, null, null) {}
+                SourceDetailsSheet(
+                    track.quality.orEmpty(),
+                    track,
+                    null,
+                    null,
+                    null,
+                    highResolution = false
+                ) {}
             }
         )
         add(ScreenCase("SleepTimerSheet", "idle") { vm -> SleepTimerSheet(AppState(), vm) {} })
