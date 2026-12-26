@@ -40,6 +40,17 @@ class DisplaySettings(
          */
         val hasCamera = Build.VERSION.SDK_INT != Build.VERSION_CODES.S
 
+        /**
+         * Why this screen must not get the [Edge.BUTTONS], or null when it can. They would be on
+         * the taskbar of the launcher here, and no test can see the app behind them. The launcher
+         * of Android 13 also ends with a division by zero while it makes room for them on a
+         * foldable (DeviceProfile.calculateHotseatBorderSpace). It starts again and ends again, and
+         * no screen of the app closes until the buttons are off.
+         */
+        val noButtons: String?
+            get() =
+                BottomStrip.coveredBy(Build.VERSION.SDK_INT, ScreenOverride.now().smallestWidthDp)
+
         private const val WAIT_MS = 15_000L
 
         /** A turn, an edge and the night can change once more a moment after they are back. */
@@ -174,6 +185,7 @@ class DisplaySettings(
     fun show(edge: Edge) {
         looks = STAYS
         check(edge != Edge.CAMERA || hasCamera) { "Android 12 crashes with this camera" }
+        if (edge == Edge.BUTTONS) noButtons?.let { error(it) }
         if (edge == Edge.CAMERA) show(Edge.GESTURES)
         if (edge.overlay in shown()) return
         change("enable-exclusive --category ${edge.overlay}")

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import android.os.Build
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -21,7 +22,9 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +33,10 @@ import org.junit.runner.RunWith
 /**
  * With the three-button navigation, the strip behind the buttons has no band of another colour
  * behind a sheet or a pop-up either.
+ *
+ * Each window can let Android draw a veil over the strip, a dark one in a dark theme and a light
+ * one in a light theme. The tests use a theme of each kind in which it shows. In the theme Dark it
+ * changes the strip by 9 of 255 at the most, and [BottomStrip.problem] allows 10.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -47,6 +54,7 @@ class BottomStripSheetsTest {
     private lateinit var tracks: List<Track>
 
     @Before fun prepare() {
+        DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
         display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
         val file = File(app.filesDir, "strip-test.flac")
@@ -67,7 +75,7 @@ class BottomStripSheetsTest {
         tracks.forEach(app.library::save)
         compose.runOnIdle {
             model.settings {
-                it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
+                it.copy(welcomeDone = true, offline = false, visualizer = false)
             }
         }
     }
@@ -89,7 +97,7 @@ class BottomStripSheetsTest {
                 ?: 0
         }
         val density = compose.activity.resources.displayMetrics.density
-        org.junit.Assume.assumeTrue(
+        assumeTrue(
             "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
             height >= 40 * density
         )
@@ -123,7 +131,26 @@ class BottomStripSheetsTest {
         compose.onAllNodes(hasText(text) and hasClickAction()).onFirst().performClick()
     }
 
-    @Test fun noSheetOrPopUpHasABandBehindTheButtons() {
+    private fun useTheme(theme: String) =
+        compose.runOnIdle { model.settings { it.copy(theme = theme) } }
+
+    /** The veil of Android is found in both themes, or the other tests could not fail. */
+    @Test fun aWindowThatLetsAndroidDrawItsVeilHasABandInBothThemes() {
+        compose.runOnIdle { compose.activity.window.isNavigationBarContrastEnforced = true }
+        for (theme in listOf(DARK, LIGHT)) {
+            useTheme(theme)
+            check(theme)
+        }
+        val found = failures.map { it.substringBefore(':') }
+        assertEquals("$failures", listOf(DARK, LIGHT), found)
+    }
+
+    @Test fun noSheetOrPopUpHasABandBehindTheButtons() = noBandIn(DARK)
+
+    @Test fun noSheetOrPopUpHasABandBehindTheButtonsInALightTheme() = noBandIn(LIGHT)
+
+    private fun noBandIn(theme: String) {
+        useTheme(theme)
         compose.runOnIdle { model.play(tracks, 0, "Strip list") }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 4 }
         compose.waitUntil(10_000) {
@@ -184,5 +211,16 @@ class BottomStripSheetsTest {
             "A band shows behind the three buttons:\n" + failures.joinToString("\n"),
             failures.isEmpty()
         )
+    }
+
+    private companion object {
+        /**
+         * The veil of a dark theme is black up to Android 12L and changes only a page that has some
+         * light in it. From Android 13 on it is a dark grey and shows the most on a black page.
+         */
+        val DARK = if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2) "obsidian" else "ocean"
+
+        /** The page of this theme is the least white one. */
+        const val LIGHT = "paper"
     }
 }
