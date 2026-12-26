@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
@@ -60,6 +61,9 @@ class QueueSavingTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
+    /** The index or the position of the saved queue, as the next start reads it. */
+    private fun place(name: String) = SavedQueueFiles(app).values()[name]
+
     private fun savedTitles() =
         JsonCodec.decodeTracks(saved.getString("queue", "[]").orEmpty()).map(Track::title)
 
@@ -76,7 +80,7 @@ class QueueSavingTest {
         compose.runOnIdle { model.next() }
         compose.waitUntil(15_000) { model.state.value.playback.index == 1 }
         // The service writes a moment after the last change.
-        compose.waitUntil(10_000) { saved.getInt("index", -1) == 1 && savedTitles().size == 5 }
+        compose.waitUntil(10_000) { place("index") == 1 && savedTitles().size == 5 }
         assertEquals(
             listOf("Saved 1", "Saved Extra", "Saved 2", "Saved 3", "Saved 4"),
             savedTitles()
@@ -108,7 +112,7 @@ class QueueSavingTest {
         compose.runOnIdle { model.play(tracks(2, uri())) }
         compose.waitUntil(15_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.seek(12_000) }
-        compose.waitUntil(20_000) { saved.getLong("position", 0) >= 12_000 }
-        assertTrue(saved.getLong("position", 0) >= 12_000)
+        compose.waitUntil(20_000) { (place("position") as? Long ?: 0) >= 12_000 }
+        assertTrue(place("position") as Long >= 12_000)
     }
 }
