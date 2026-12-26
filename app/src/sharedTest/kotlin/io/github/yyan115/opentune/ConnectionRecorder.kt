@@ -15,7 +15,8 @@ import java.net.URI
  * - A connection to a host of [standIns] goes to them.
  * - A connection to any other host is written into [servers]. A test that may reach real servers
  *   gets the route of [previous], the selector that was there. In every other test the way ends on
- *   the device, so that nothing leaves it.
+ *   the device, so that nothing leaves it. The client of Android would go around a proxy that it
+ *   cannot reach, so it gets one that refuses it, see [StandInServers.refusal].
  *
  * It has to be in place before the app creates its clients, because a client keeps the selector
  * that was the default when it was built.
@@ -32,8 +33,15 @@ class ConnectionRecorder(
             return listOf(standIns.proxy)
         }
         servers.note(host, SeenServers.Way.CONNECTION)
-        return if (servers.realOnes) usual(uri) else listOf(StandInServers.CLOSED)
+        return when {
+            servers.realOnes -> usual(uri)
+            standIns != null && isClientOfAndroid() -> listOf(standIns.refusal)
+            else -> listOf(StandInServers.CLOSED)
+        }
     }
+
+    private fun isClientOfAndroid() =
+        Throwable().stackTrace.any { it.className.startsWith("com.android.okhttp.") }
 
     private fun usual(uri: URI?) = previous?.select(uri) ?: listOf(Proxy.NO_PROXY)
 
