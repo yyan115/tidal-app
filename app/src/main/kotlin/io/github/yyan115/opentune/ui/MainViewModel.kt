@@ -453,7 +453,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 searchRetry
             ) { text, offline, signedIn, _ -> Triple(text, offline, signedIn) }
                 .collectLatest { (text, offline, signedIn) ->
-                    ui.update { it.copy(searchQuery = text, searchError = null) }
+                    // The field can hold a newer text, which comes when it has waited as well. The
+                    // one from before must not get back into the field, and is not searched again.
+                    if (text != query.value) return@collectLatest
+                    ui.update { it.copy(searchError = null) }
                     if (text.isBlank() || !signedIn || offline) {
                         ui.update { it.copy(search = SearchResult(), searching = false) }
                     } else {

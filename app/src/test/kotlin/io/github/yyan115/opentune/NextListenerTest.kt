@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.util.UnstableApi
@@ -178,7 +179,45 @@ class NextListenerTest {
         assertEquals("The recent searches", emptyList<String>(), state.recentSearches)
         val stored = app.getSharedPreferences("search", Context.MODE_PRIVATE)
         until("the stored searches are removed") { stored.all.isEmpty() }
-        until("the search waits for a new text") { model.state.value.searchQuery == "" }
+    }
+
+    /** Runs the main thread for [ms] of its clock and gives the texts that the search field had. */
+    private fun textsOfTheSearch(ms: Long): Set<String> {
+        val seen = mutableSetOf(model.state.value.searchQuery)
+        look = { seen += model.state.value.searchQuery }
+        val end = SystemClock.uptimeMillis() + ms
+        until("$ms ms have passed") { SystemClock.uptimeMillis() >= end }
+        look = {}
+        return seen
+    }
+
+    /** The search waits until the text rests, and the next listener can sign in before that. */
+    @Test fun noTextOfTheFirstListenerComesBackIntoTheSearchField() {
+        model.search("gift for anna")
+        until("the first search") { tidal.log.any { it.startsWith("1 ") && "search" in it } }
+        signOut()
+        assertEquals("After the sign-out", setOf(""), textsOfTheSearch(100))
+        signIn("2")
+        assertEquals("After the sign-in", setOf(""), textsOfTheSearch(1_000))
+        val asked = tidal.log.filter { it.startsWith("2 ") && "search" in it }
+        assertEquals("The searches of the next listener", emptyList<String>(), asked)
+    }
+
+    // Fixes: Search text jumping back to an earlier one while typing
+    // Fixes the kind (table): Search text jumping back to an earlier one while typing
+    @Test fun theTextInTheSearchFieldStaysWhateverChangesWhileTheSearchWaits() {
+        val changes = mapOf(
+            "offline mode goes on" to { app.settings.update { it.copy(offline = true) } },
+            "offline mode goes off" to { app.settings.update { it.copy(offline = false) } },
+            "the search is tried again" to { model.retrySearch() }
+        )
+        for ((name, change) in changes) {
+            model.search("gift")
+            assertEquals(name, setOf("gift"), textsOfTheSearch(500))
+            model.search("gift for anna")
+            change()
+            assertEquals(name, setOf("gift for anna"), textsOfTheSearch(1_000))
+        }
     }
 
     // Fixes: Failed downloads of the previous TIDAL account kept for the next
