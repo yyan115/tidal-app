@@ -27,6 +27,18 @@ object LayoutRules {
         it.parent
     }.any { it.config.contains(SemanticsProperties.HorizontalScrollAxisRange) }
 
+    /**
+     * A text or a control with what the rules ask of it. Every one is held against every other one,
+     * and Compose works out the bounds of a node anew for each question, through all its parents.
+     */
+    private class Seen(val node: SemanticsNode, val words: String) {
+        val bounds = node.boundsInRoot
+        val area = bounds.width * bounds.height
+        val isTag = node.config.getOrNull(SemanticsProperties.TestTag) in tags
+    }
+
+    private val tags = setOf("ai-tag", "explicit-tag")
+
     private fun overlap(a: Rect, b: Rect): Float {
         val i = a.intersect(b)
         return if (i.isEmpty) {
@@ -41,19 +53,10 @@ object LayoutRules {
      * lies within the box of the title, in the indent of its first line. It is held against the
      * words of the other text instead of against its box.
      */
-    private fun covered(a: SemanticsNode, b: SemanticsNode): Float {
-        val tag = listOf(a, b).firstOrNull {
-            it.config.getOrNull(SemanticsProperties.TestTag) in
-                setOf("ai-tag", "explicit-tag")
-        }
-            ?: return overlap(a.boundsInRoot, b.boundsInRoot)
-        return lines(
-            if (tag === a) {
-                b
-            } else {
-                a
-            }
-        ).sumOf { overlap(tag.boundsInRoot, it).toDouble() }.toFloat()
+    private fun covered(a: Seen, b: Seen): Float = when {
+        a.isTag -> lines(b.node).sumOf { overlap(a.bounds, it).toDouble() }.toFloat()
+        b.isTag -> lines(a.node).sumOf { overlap(b.bounds, it).toDouble() }.toFloat()
+        else -> overlap(a.bounds, b.bounds)
     }
 
     private fun lines(node: SemanticsNode): List<Rect> {
@@ -92,27 +95,24 @@ object LayoutRules {
             useUnmergedTree = true
         ).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
         for ((rootIndex, root) in unmerged.withIndex()) {
-            val texts = Readability.texts(root).filter {
+            val all = Readability.texts(root)
+            val texts = all.filter {
                 placed(it) && !Readability.isDisabled(it) && textOf(it).isNotBlank()
-            }
+            }.map { Seen(it, textOf(it)) }
             for (i in texts.indices) {
                 for (j in i + 1 until texts.size) {
                     val a = texts[i]
                     val b = texts[j]
-                    val shared = covered(a, b)
-                    val smaller = minOf(
-                        a.boundsInRoot.width * a.boundsInRoot.height,
-                        b.boundsInRoot.width * b.boundsInRoot.height
-                    )
-                    if (smaller > 0f && shared > 0.25f * smaller) {
-                        found += "overlap: \"${textOf(a).take(30)}\" and \"${textOf(b).take(30)}\""
+                    val smaller = minOf(a.area, b.area)
+                    if (smaller > 0f && covered(a, b) > 0.25f * smaller) {
+                        found += "overlap: \"${a.words.take(30)}\" and \"${b.words.take(30)}\""
                     }
                 }
             }
             val screen = if (rootIndex == 0 && box != null) box else root.boundsInRoot
             // A text that is cut by the edge of the screen has its centre inside or outside of it,
             // so only whether it touches the screen counts.
-            for (text in Readability.texts(root).filter {
+            for (text in all.filter {
                 it.layoutInfo.isPlaced && !it.boundsInRoot.isEmpty && textOf(it).isNotBlank() &&
                     !scrollsSideways(it)
             }) {
@@ -162,27 +162,22 @@ object LayoutRules {
                         "${touch.height / compose.density.density} dp"
                 }
             }
+            // The handle of a sheet is made by the library, which puts its description and the
+            // action that closes the sheet on the same place.
+            val own = controls.map { Seen(it, describe(it)) }
+                .filter { it.words !in libraryControls }
             // Two controls that lie on each other are hard to hit, and the finger cannot tell which
             // one it chose.
-            for (i in controls.indices) {
-                for (j in i + 1 until controls.size) {
-                    val a = controls[i]
-                    val b = controls[j]
-                    // The handle of a sheet is made by the library, which puts its description and
-                    // the action that closes the sheet on the same place.
-                    if (describe(a) in libraryControls || describe(b) in libraryControls) continue
-                    val ancestor = generateSequence(a.parent) { it.parent }.any { it.id == b.id } ||
-                        generateSequence(b.parent) { it.parent }.any { it.id == a.id }
-                    val shared = overlap(a.boundsInRoot, b.boundsInRoot)
-                    val smaller = minOf(
-                        a.boundsInRoot.width * a.boundsInRoot.height,
-                        b.boundsInRoot.width * b.boundsInRoot.height
-                    )
-                    if (!ancestor && smaller > 0f && shared > 0.5f * smaller) {
-                        found +=
-                            "controls on top of each other: \"${describe(
-                                a
-                            ).take(25)}\" and \"${describe(b).take(25)}\""
+            for (i in own.indices) {
+                for (j in i + 1 until own.size) {
+                    val a = own[i]
+                    val b = own[j]
+                    val smaller = minOf(a.area, b.area)
+                    if (smaller > 0f && overlap(a.bounds, b.bounds) > 0.5f * smaller &&
+                        !isInside(a.node, b.node) && !isInside(b.node, a.node)
+                    ) {
+                        found += "controls on top of each other: \"${a.words.take(25)}\" and " +
+                            "\"${b.words.take(25)}\""
                     }
                 }
             }
@@ -190,6 +185,9 @@ object LayoutRules {
         found += AccessibilityChecks.problems(compose, screen)
         return found.distinct()
     }
+
+    private fun isInside(node: SemanticsNode, other: SemanticsNode) =
+        generateSequence(node.parent) { it.parent }.any { it.id == other.id }
 
     private val libraryControls = setOf("Drag handle", "Close sheet")
 
