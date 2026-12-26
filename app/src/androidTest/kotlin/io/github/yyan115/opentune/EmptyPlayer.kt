@@ -2,12 +2,14 @@ package io.github.yyan115.opentune
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.playback.PlaybackCommands
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.util.concurrent.TimeUnit
 import org.junit.rules.ExternalResource
@@ -16,11 +18,16 @@ import org.junit.rules.ExternalResource
  * Empties the player and its saved queue before a test starts. The device tests share one app. The
  * player can still hold the queue of an earlier test, and the app restores the saved queue when its
  * screen connects to the player, which can be after a test asked the screen for an empty queue.
- * This rule runs before the screen starts, so the screen finds neither queue. Repeat and shuffle
- * are turned off as well: the player keeps them while its service lives, so a test that left repeat
- * on made the single song of a later test start again and again. After the test, the rule checks
- * that the player had no error inside itself. [LibraryCleanup] empties the player when a test has
- * ended, so that no song of it goes on into the next test.
+ * This rule runs before the screen starts, so the screen finds neither queue.
+ *
+ * The player also keeps the wish to play, repeat, shuffle and the sleep timer while its service
+ * lives, and an empty player keeps them too. A test that left repeat on made the single song of a
+ * later test start again and again, and a test that left the wish to play on made a song play that
+ * a later test had only prepared. So every one of them is taken back, and a test that wants a song
+ * to play asks for it.
+ *
+ * After the test, the rule checks that the player had no error inside itself. [LibraryCleanup]
+ * empties the player when a test has ended, so that no song of it goes on into the next test.
  */
 @UnstableApi
 class EmptyPlayer : ExternalResource() {
@@ -48,8 +55,11 @@ class EmptyPlayer : ExternalResource() {
             held = player.mediaItemCount
             player.stop()
             player.clearMediaItems()
+            player.playWhenReady = false
             player.repeatMode = Player.REPEAT_MODE_OFF
             player.shuffleModeEnabled = false
+            // Without a time in it, the command ends the timer.
+            player.sendCustomCommand(PlaybackCommands.SleepTimer, Bundle.EMPTY)
         }
         // The player takes the commands of a controller one after another, and drops the ones that
         // still wait when the controller leaves. So this controller stays until another one reads
@@ -58,8 +68,10 @@ class EmptyPlayer : ExternalResource() {
             val other = connect()
             var done = false
             instrumentation.runOnMainSync {
-                done = other.mediaItemCount == 0 && other.repeatMode == Player.REPEAT_MODE_OFF &&
-                    !other.shuffleModeEnabled
+                done = other.mediaItemCount == 0 && !other.playWhenReady &&
+                    other.repeatMode == Player.REPEAT_MODE_OFF && !other.shuffleModeEnabled &&
+                    other.sessionExtras.getLong(PlaybackCommands.EXTRA_ENDS_AT) == 0L &&
+                    !other.sessionExtras.getBoolean(PlaybackCommands.EXTRA_AT_TRACK_END)
                 other.release()
             }
             return done
