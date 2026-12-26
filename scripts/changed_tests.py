@@ -46,6 +46,7 @@ UNIT_SECONDS_PER_PART = 150
 # run, and took 92 seconds alone and 211 beside other tests. The tests of the faults of the network wait for time limits, and were measured on 2026-12-23.
 SLOW_TESTS = {
     "io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow": 150,
+    "io.github.yyan115.opentune.core.faults.CutBodiesTest#everyRequestOfTidalEndsTheSameWayAtEveryLength": 15,
     "io.github.yyan115.opentune.core.faults.TidalClientFaultsTest#everyRowEndsInTheWayTheFaultDemands": 70,
 }
 # The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to

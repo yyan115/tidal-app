@@ -72,6 +72,7 @@
    "Long runs and thread checks": 75,
    "Failed and flaky tests": 9,
    "Damaged answers and files": 23,
+   "Cuts at every length": 9,
    "Fuzzing of the readers, *": 51,
    "Pictures drawn three times, * screen": 13,
    "Times of the last runs": 4,

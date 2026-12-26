@@ -85,6 +85,9 @@ tasks.test {
         "repeated",
         listOf("REPEAT_TESTS", "REPEAT_RUNS").map { System.getenv(it).orEmpty() }
     )
+    // The run of the night cuts every answer at every length, and the result of a run that cuts
+    // a few is no result for it.
+    inputs.property("faultSweep", System.getenv("FAULT_SWEEP").orEmpty())
 }
 
 // The fuzz tests of the readers (src/fuzz) run in two ways.
