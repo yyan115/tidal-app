@@ -5,16 +5,20 @@ The parts of the many runs are jobs that exist only when the pull request adds o
 skipped as passed. So this job always runs, and it fails unless every part that had to run passed. The ruleset waits for this job and not for the
 parts, so that the number of the parts can change from one pull request to the next.
 
-Usage: scripts/new_tests_result.py LIST UNIT DEVICE UNIT_COUNT DEVICE_COUNT
+Usage: scripts/new_tests_result.py LIST UNIT DEVICE UNIT_COUNT DEVICE_COUNT [NEW_TESTS]
 LIST, UNIT and DEVICE are the results of the jobs (success, failure, cancelled or skipped), and the counts are the numbers of tests that the list
-gave. A count that is no number, such as the empty text of a list that did not run, fails the job.
+gave. A count that is no number, such as the empty text of a list that did not run, fails the job. NEW_TESTS is skip in a pull request that left the
+runs to the top of its stack, and on main when the pull requests ran the tests (scripts/stack_run.py). It may be empty.
 """
 import sys
 
 
-def decide(listing: str, unit: str, device: str, unit_count: str, device_count: str) -> tuple[bool, str]:
+def decide(listing: str, unit: str, device: str, unit_count: str, device_count: str, new_tests: str = "") -> tuple[bool, str]:
     if listing != "success":
         return False, f"The tests that are new or changed could not be listed: the job that lists them ended with {listing}."
+    if new_tests == "skip":
+        return True, ("No test ran here. The new and changed tests of a pull request run at the top of its stack, and the check 'New tests, many runs' comes from there. "
+                      "After a push to main, the pull requests ran them.")
     if not (unit_count.isdigit() and device_count.isdigit()):
         return False, f"The list gave no number of tests (unit tests: '{unit_count}', device tests: '{device_count}')."
     problems = []
@@ -29,8 +33,8 @@ def decide(listing: str, unit: str, device: str, unit_count: str, device_count: 
 
 
 def main(arguments: list[str]) -> int:
-    if len(arguments) != 5:
-        print("Usage: scripts/new_tests_result.py LIST UNIT DEVICE UNIT_COUNT DEVICE_COUNT", file=sys.stderr)
+    if len(arguments) not in (5, 6):
+        print("Usage: scripts/new_tests_result.py LIST UNIT DEVICE UNIT_COUNT DEVICE_COUNT [NEW_TESTS]", file=sys.stderr)
         return 2
     passed, text = decide(*arguments)
     # Each line is an error of its own, so that the checks of the pull request show every part that failed.

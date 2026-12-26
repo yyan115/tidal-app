@@ -44,6 +44,15 @@ class NewTestsResult(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertIn("could not be listed", done.stdout)
 
+    def test_runs_that_were_left_to_the_top_of_the_stack_pass_and_say_so(self):
+        done = result("success", "skipped", "skipped", "0", "0", "skip")
+        self.assertEqual(0, done.returncode)
+        self.assertIn("No test ran here. The new and changed tests of a pull request run at the top of its stack", done.stdout)
+        # The place is read only when the job that found it ended well, and any other word changes nothing.
+        self.assertEqual(1, result("failure", "skipped", "skipped", "0", "0", "skip").returncode)
+        self.assertEqual(1, result("success", "failure", "skipped", "3", "0", "run").returncode)
+        self.assertEqual(0, result("success", "skipped", "skipped", "0", "0", "").returncode)
+
     def test_a_count_that_is_no_number_fails_the_job(self):
         self.assertEqual(1, result("success", "skipped", "skipped", "", "0").returncode)
         self.assertEqual(1, result("success", "skipped", "skipped", "0", "x").returncode)

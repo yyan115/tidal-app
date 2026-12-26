@@ -179,9 +179,9 @@ def check_run(github, run: dict, names: dict[str, list[str]]) -> str | None:
     return codes.pop()
 
 
-def runs_on(github, commit: str) -> list[dict]:
-    """Every run of the checks on a commit."""
-    answer = github.get(f"actions/workflows/{WORKFLOW}/runs?head_sha={commit}&per_page=100")
+def runs_on(github, commit: str, workflow: str = WORKFLOW) -> list[dict]:
+    """Every run of the checks, or of another workflow, on a commit."""
+    answer = github.get(f"actions/workflows/{workflow}/runs?head_sha={commit}&per_page=100")
     if len(answer["workflow_runs"]) != answer["total_count"]:
         raise NotProved(f"The list of the runs of the checks on {commit} is not complete.")
     return answer["workflow_runs"]
