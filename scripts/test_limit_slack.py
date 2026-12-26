@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -295,6 +296,25 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
         checked = subprocess.run([sys.executable, "scripts/check_limits.py", before, "HEAD"], cwd=self.root, capture_output=True, text=True)
         self.assertEqual(0, checked.returncode, checked.stdout + checked.stderr)
         self.assertIn("Score went up from 71 to 74.", checked.stdout)
+
+    def test_the_finished_runs_come_from_as_many_pages_as_they_need(self):
+        # Every fourth run was cancelled.
+        runs = [{"id": number, "conclusion": "cancelled" if number % 4 == 3 else "success"} for number in range(250)]
+        asked: list[str] = []
+
+        def ask(address: str, missing: int = 0) -> str | None:
+            asked.append(address)
+            size, page = (int(re.search(rf"[?&]{name}=(\d+)", address).group(1)) for name in ("per_page", "page"))
+            return None if page == missing else json.dumps({"workflow_runs": runs[(page - 1) * size:page * size]})
+        for count, found, pages in ((20, 20, 1), (75, 75, 1), (76, 76, 2), (180, 180, 3), (300, 188, 3)):
+            asked.clear()
+            with mock.patch.object(limit_slack, "ask", ask):
+                listed = limit_slack.finished("o/r", "check.yml", "event=pull_request", count)
+            self.assertEqual([run for run in runs if run["conclusion"] == "success"][:found], listed)
+            self.assertEqual(pages, len(asked), count)
+        # A page without an answer leaves no part of the runs, and the caller asks again.
+        with mock.patch.object(limit_slack, "ask", lambda address: ask(address, missing=2)):
+            self.assertEqual([], limit_slack.finished("o/r", "check.yml", "event=pull_request", 180))
 
     def test_the_usage_is_printed_for_other_words(self):
         for arguments in ([], ["measure"], ["measure", "size", "x"], ["report", "5"], ["report", "--write"], ["propose", "0"], ["propose", "x"], ["propose", "1", "2"]):
