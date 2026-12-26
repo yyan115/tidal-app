@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
  *
  * [nothingToPlay] is called for a press that finds no queue in the player and none saved, and for
  * one that a pause took back before the queue was read.
+ *
+ * [stopped] is called after a stop. A player that waits for its next try after a failure is idle
+ * already, so it reports no change then.
  */
 @UnstableApi
 class SessionPlayer(
@@ -32,7 +35,8 @@ class SessionPlayer(
     private val scope: CoroutineScope,
     private val restoreQueue: suspend () -> Unit,
     private val beforePlaying: (MediaItem) -> Unit,
-    private val nothingToPlay: () -> Unit
+    private val nothingToPlay: () -> Unit,
+    private val stopped: () -> Unit
 ) : ForwardingPlayer(player) {
     private var restoring: Job? = null
 
@@ -87,6 +91,7 @@ class SessionPlayer(
     override fun stop() {
         stopRestoring()
         super.stop()
+        stopped()
     }
 
     private fun stopRestoring() {

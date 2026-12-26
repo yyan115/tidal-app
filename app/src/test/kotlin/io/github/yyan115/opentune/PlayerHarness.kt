@@ -1,8 +1,11 @@
 package io.github.yyan115.opentune
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Looper
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
@@ -28,6 +31,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.SavedQueue
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.AwakeLock
 import io.github.yyan115.opentune.playback.HeldQueue
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.PlaybackRecovery
@@ -47,6 +51,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import org.robolectric.Shadows.shadowOf
 
 /** Songs of tones in WAV files, of 16 bits and of 24 bits, for the tests of the player. */
 class Songs(folder: File, count: Int = 6, val seconds: Int = SECONDS_OF_A_SONG) {
@@ -378,6 +384,30 @@ private class FileSources(context: Context, private val songs: Songs, loads: Pla
     }
 }
 
+/** A lock on the processor that ends by [clock], as the one of Android ends by its own. */
+@UnstableApi
+class LockOnAClock(private val clock: Clock) : AwakeLock {
+    private var until = 0L
+
+    /** How often somebody asked for it. */
+    var holds = 0
+        private set
+
+    /** How long it is held from now on when nobody gives it back. */
+    val leftMs get() = (until - clock.elapsedRealtime()).coerceAtLeast(0)
+
+    override val held get() = leftMs > 0
+
+    override fun hold(ms: Long) {
+        holds++
+        until = clock.elapsedRealtime() + ms
+    }
+
+    override fun release() {
+        until = 0
+    }
+}
+
 /**
  * The player of the app, built by the code that the service uses, with the fake clock of the Media3
  * test tools and outputs that record what they are given. A song is a file of [songs].
@@ -417,6 +447,19 @@ class PlayerHarness(
     val recoveries = mutableListOf<String>()
     lateinit var recovery: PlaybackRecovery
         private set
+
+    /** The scope of the service, in which the recovery waits. */
+    lateinit var scope: CoroutineScope
+        private set
+
+    /** The lock of the recovery, which keeps the phone awake. */
+    lateinit var lock: LockOnAClock
+        private set
+
+    /**
+     * How long the phone slept. The clock of the player and the waits stand still in that time.
+     */
+    var sleptMs = 0L
     private val sleepers = mutableListOf<Pair<Long, CompletableDeferred<Unit>>>()
 
     /** Whether a try of the recovery waits for its time. */
@@ -457,15 +500,24 @@ class PlayerHarness(
         // Playback goes on after a failure as in the service, and its waits follow the clock.
         sleepers.clear()
         recoveries.clear()
+        scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        lock = LockOnAClock(clock)
         recovery = PlaybackRecovery(
             player,
-            CoroutineScope(Dispatchers.Unconfined),
+            scope,
+            lock,
             { recoveries += it },
             { videoPlays },
+            { clock.elapsedRealtime() + sleptMs },
             { ms ->
                 val passed = CompletableDeferred<Unit>()
-                sleepers += clock.elapsedRealtime() + ms to passed
-                passed.await()
+                val sleeper = clock.elapsedRealtime() + ms to passed
+                sleepers += sleeper
+                try {
+                    passed.await()
+                } finally {
+                    sleepers -= sleeper
+                }
             }
         )
         player.addAnalyticsListener(recovery)
@@ -517,6 +569,13 @@ class PlayerHarness(
     fun loadRest() {
         loads.held = false
         while (loads.waiting > 0) loadNext()
+    }
+
+    /** The headphones are unplugged, which Android tells every app that plays. */
+    fun unplugHeadphones() {
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        shadowOf(Looper.getMainLooper()).idle()
+        settle()
     }
 
     /** The clock moves by [ms], and the player does what it has to do in that time. */

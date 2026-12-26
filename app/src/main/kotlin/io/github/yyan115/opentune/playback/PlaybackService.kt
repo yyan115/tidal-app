@@ -218,6 +218,7 @@ class PlaybackService : MediaLibraryService() {
         PlaybackRecovery(
             player,
             scope,
+            ProcessorLock(this, "next-try"),
             { app.debugLog.add(Category.PLAYER, it) },
             { app.videoPlays }
         )
@@ -455,7 +456,8 @@ class PlaybackService : MediaLibraryService() {
             beforePlaying = { item ->
                 session?.let { foreground.enter(it, item.mediaMetadata) }
             },
-            nothingToPlay = { foreground.endWithoutPlaying() }
+            nothingToPlay = { foreground.endWithoutPlaying() },
+            stopped = recovery::stopped
         )
         session = MediaLibrarySession.Builder(
             this,
@@ -1418,6 +1420,7 @@ class PlaybackService : MediaLibraryService() {
         NowPlayingWidget.refresh(this)
         releaseEqualizer()
         bitPerfect?.release()
+        recovery.end()
         scope.cancel()
         session?.player?.release()
         session?.release()
