@@ -247,11 +247,26 @@ class LongPlayJob(unittest.TestCase):
         steps = self.job()["steps"]
         record = next(step for step in steps if "record_tests.py" in step.get("run", ""))
         self.assertEqual("always()", record["if"])
-        self.assertIn("app/build/outputs/androidTest-results", record["run"])
+        self.assertIn("app/build/outputs/androidTest-results long-play-results", record["run"])
         upload = next(step for step in steps if step.get("with", {}).get("name") == "long-play-${{ matrix.api }}-results")
         self.assertIn("app/build/outputs/connected_android_test_additional_output/", upload["with"]["path"])
         keep = next(step for step in steps if step.get("with", {}).get("name") == "test-record-long-play-${{ matrix.api }}")
         self.assertEqual(90, keep["with"]["retention-days"])
+
+    def test_the_run_is_held_to_the_budgets_of_its_version_before_its_result_is_recorded(self):
+        steps = self.job()["steps"]
+        judged = next(index for index, step in enumerate(steps) if "long_play_result.py" in step.get("run", ""))
+        recorded = next(index for index, step in enumerate(steps) if "record_tests.py" in step.get("run", ""))
+        self.assertLess(judged, recorded)
+        self.assertEqual("always()", steps[judged]["if"])
+        self.assertNotIn("continue-on-error", steps[judged])
+        self.assertIn("--android ${{ matrix.api }} --junit long-play-results/result.xml", steps[judged]["run"])
+        source = (ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune/LongPlayTest.kt").read_text(encoding="utf-8")
+        self.assertIn('"long-play.json"', source)
+        self.assertIn("-name long-play.json", steps[judged]["run"])
+        budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))["long_play"]
+        for name, versions in budgets.items():
+            self.assertEqual({str(api) for api in self.job()["strategy"]["matrix"]["api"]}, set(versions), name)
 
 
 if __name__ == "__main__":
