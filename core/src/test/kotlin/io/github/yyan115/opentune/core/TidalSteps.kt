@@ -248,12 +248,7 @@ object TidalSteps {
                 others = mapOf("GET v1 tracks/{}" to Reply(TRACK)),
                 session = EXPIRED,
                 label = "POST auth token, renewal",
-                covers = NetworkFault.entries.toSet() - setOf(
-                    NetworkFault.CUT_IN_BODY,
-                    NetworkFault.SERVER_ERROR,
-                    NetworkFault.RATE_LIMIT,
-                    NetworkFault.NOT_JSON
-                )
+                covers = NetworkFault.entries.toSet() - NetworkFault.CUT_IN_BODY
             )
         ) { track("42") }
     )
