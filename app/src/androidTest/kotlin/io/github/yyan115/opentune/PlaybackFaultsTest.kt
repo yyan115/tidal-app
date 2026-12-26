@@ -4,6 +4,7 @@ import android.media.audiofx.Equalizer
 import android.net.Uri
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
@@ -12,11 +13,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.OutputPolicy
+import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -152,10 +156,15 @@ class PlaybackFaultsTest {
     @Test fun anEqualizerThatAnotherAppHoldsIsWritten() {
         play(song("night-walk.flac", "equalizer"))
         screen.waitUntil(20_000) { model.state.value.playback.playing }
-        val session = Regex("""^audio session (\d+)$""").let { pattern ->
-            app.debugLog.entries().last {
-                pattern.matches(it.text)
-            }.text.let { pattern.find(it)!!.groupValues[1].toInt() }
+        var session = C.AUDIO_SESSION_ID_UNSET
+        screen.runOnIdle {
+            session = checkNotNull(PlaybackService.openSession).player.audioSessionId
+        }
+        assertNotEquals("The player has a session", C.AUDIO_SESSION_ID_UNSET, session)
+        // The app writes the number once for each player. The log keeps its newest 2 MB, so the
+        // line of a player that an earlier test started can be gone.
+        app.debugLog.entries().lastOrNull { it.text.startsWith("audio session ") }?.let {
+            assertEquals("audio session $session", it.text)
         }
         // An equalizer of another app with a higher priority holds the effect of the session, so
         // the one of this app has no control of it.
