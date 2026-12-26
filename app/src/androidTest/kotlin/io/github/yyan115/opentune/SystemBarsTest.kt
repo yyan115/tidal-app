@@ -308,6 +308,7 @@ class SystemBarsTest {
     }
 
     @Test fun noControlLiesUnderTheCameraOnEitherSide() {
+        assumeTrue("Android 12 crashes with a camera", DisplaySettings.hasCamera)
         start()
         val problems = listOf(1, 3).flatMap { screens(it, Edge.CAMERA) }
         assertTrue("Controls under the camera: $problems", problems.isEmpty())
@@ -322,8 +323,9 @@ class SystemBarsTest {
             compose.waitUntil(10_000) {
                 compose.activity.resources.configuration.fontScale == scale.toFloat()
             }
-            // The camera is at the side that is away from the rail.
-            turnTo(3, Edge.CAMERA)
+            // The camera is at the side that is away from the rail. Android 12 has none here, and
+            // the strip for the gestures is at the bottom.
+            turnTo(3, if (DisplaySettings.hasCamera) Edge.CAMERA else Edge.GESTURES)
             problems += lasting(::cutLabels).map { "$it at the text size $scale" }
             picture("rail-scale-$scale")
         }

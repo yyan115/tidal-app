@@ -28,8 +28,10 @@ The app and the test app are built before, with ./gradlew :app:assembleDebug :ap
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
 STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
 EMULATOR_READY_FILE is the marker of the ready emulator, build-log/emulator-ready when it is not set. EARLIER_FAILURE is 1 when an earlier run of the job had a failed test.
+The system interface, the process of the bars and the notices, can crash as soon as it has started, again and again. Android then takes the screen of the app away for a
+moment each time, and tests without a fault fail. The script ends such a run and names the reason, because no result after it says anything about the app.
 QUIET_SECONDS is the time without a word of the tests after which the device is asked twice for an answer, 30 when it is not set, and ALIVE_SECONDS limits the wait for each
-answer, 15 when it is not set.
+answer, 15 when it is not set. INTERFACE_SECONDS is the time between two looks at the process of the system interface, 5 when it is not set.
 """
 import datetime
 import os
@@ -72,6 +74,8 @@ GONE = re.compile(r"device offline|device '[^']*' not found|no devices/emulators
 LEAVE_OUT, FINISHED = f"{PACKAGE}FinishedTests", "/data/local/tmp/finished-tests.txt"
 # How long the second connection may take to end after the one of the tests, and how long a lost device is asked whether it is back.
 LOSS_SECONDS = float(os.environ.get("LOSS_SECONDS", 5))
+# The system interface of Android, and how many looks in a row have to find a new process of it before it counts as one that does not stay.
+SYSTEM_INTERFACE, NEW_ONES = "com.android.systemui", 6
 
 # Android reads the storage once after each start, in its own time, and puts its list of the media files in order. A file that an app adds in that moment loses its entry,
 # and the app cannot open it any more. On the emulators this ended up to 40 seconds after the first test had started. The media provider writes the end into the log:
@@ -366,13 +370,20 @@ class Connection:
 
     def __init__(self, device: Device) -> None:
         self.device, self.heard, self.still = device, time.monotonic(), False
+        # Why the run was ended here, in the words for its results. Empty when it was not.
+        self.ended = ""
+        self.interval, self.looked, self.process, self.new_ones = float(os.environ.get("INTERFACE_SECONDS", 5)), 0.0, "", 0
         self.quiet = float(os.environ.get("QUIET_SECONDS", 30))
         self.second = subprocess.Popen(["adb", "shell", "cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def watch(self, run: subprocess.Popen) -> None:
-        """Ends the run when the device stands still."""
+        """Ends the run when the device stands still, and when its system interface crashes again and again."""
         while run.poll() is None:
-            time.sleep(min(1.0, self.quiet))
+            time.sleep(min(1.0, self.quiet, self.interval))
+            if self.interface_does_not_stay():
+                self.ended = f"The system interface of Android crashes again and again, and {self.new_ones} looks in a row found no process of it that stays."
+                run.kill()
+                return
             if time.monotonic() - self.heard < self.quiet:
                 continue
             if self.device.answers() or self.device.answers():
@@ -381,10 +392,26 @@ class Connection:
                 self.still = True
                 run.kill()
 
+    def interface_does_not_stay(self) -> bool:
+        """Looks at the process of the system interface now and then. One that starts again by itself has a new process once and keeps it."""
+        if time.monotonic() - self.looked < self.interval:
+            return False
+        self.looked = time.monotonic()
+        process = self.device.ask("shell", f"pidof {SYSTEM_INTERFACE}", seconds=15)
+        if process.returncode == 124 or GONE.search(process.stdout):
+            return False
+        # A look between two processes finds none, which is no sign of one that stays.
+        found = process.stdout.strip()
+        self.new_ones = self.new_ones + 1 if found != self.process or not found else 0
+        self.process = found
+        return self.new_ones >= NEW_ONES
+
     def lost(self) -> bool:
         """Whether adb lost the device, for a run that has ended without a word of Android."""
         if self.still:
             return True
+        if self.ended:
+            return False
         try:
             self.second.wait(LOSS_SECONDS)
             return True
@@ -502,6 +529,7 @@ def main(arguments: list[str]) -> int:
         finish("It was stopped at its time limit.")
         sys.exit(143)
 
+    ended = ""
     if left != 0:
         signal.signal(signal.SIGTERM, cut)
         wait_for_storage(log_folder, float(os.environ.get("STORAGE_SECONDS", "90")))
@@ -520,14 +548,15 @@ def main(arguments: list[str]) -> int:
         if lost:
             write()
             return report_loss(device, kept, run, loss["announced"] if loss else run.announced, arguments)
+        ended = connection.ended
 
-    failed = finish(run.reason())
+    failed = finish(ended or run.reason())
     cases = [*kept, *run.cases]
     skipped = sum(1 for case in cases if case.outcome == "skipped")
     say(f"{len(cases)} tests, {len(failed)} failed, {skipped} skipped")
     device.fetch(FILES / device.serial)
     device.uninstall()
-    fault = run.fault() if left != 0 else ""
+    fault = " ".join(words for words in (run.fault() if left != 0 else "", ended) if words)
     if loss:
         say(notes["lost emulator"])
         if not fault and left is not None and left != 0 and run.announced != left:

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.view.Display
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
@@ -30,25 +31,33 @@ class DisplaySettings(
         CAMERA("com.android.internal.display.cutout.emulation.tall")
     }
 
-    private companion object {
-        const val WAIT_MS = 15_000L
+    companion object {
+        /**
+         * Whether Android can draw the camera of [Edge.CAMERA]. The system interface of Android 12
+         * ends with a NullPointerException in ScreenDecorations when it is there, starts again and
+         * ends again, about once a second. Android takes the screen of the app away for a moment
+         * each time, so the test fails, and it can go on after the camera is off.
+         */
+        val hasCamera = Build.VERSION.SDK_INT != Build.VERSION_CODES.S
+
+        private const val WAIT_MS = 15_000L
 
         /** A turn, an edge and the night can change once more a moment after they are back. */
-        const val STAYS = 5
+        private const val STAYS = 5
 
         /** The settings, each with the value that Android takes when it is not set. */
-        val names = mapOf(
+        private val names = mapOf(
             "system accelerometer_rotation" to "0",
             "system user_rotation" to "0",
             "system font_scale" to "1.0",
             POP_UPS to "1"
         )
-        val kinds = Edge.entries.map { it.overlay.substringBeforeLast('.') }.distinct()
+        private val kinds = Edge.entries.map { it.overlay.substringBeforeLast('.') }.distinct()
 
-        const val POP_UPS = "global heads_up_notifications_enabled"
+        private const val POP_UPS = "global heads_up_notifications_enabled"
 
         /** The value of the setting navigation_mode while the phone is used with gestures. */
-        const val GESTURE_MODE = "2"
+        private const val GESTURE_MODE = "2"
     }
 
     private var settings = emptyMap<String, String>()
@@ -164,6 +173,7 @@ class DisplaySettings(
     /** Puts the [edge] on the screen, in the place of the others of its kind. */
     fun show(edge: Edge) {
         looks = STAYS
+        check(edge != Edge.CAMERA || hasCamera) { "Android 12 crashes with this camera" }
         if (edge == Edge.CAMERA) show(Edge.GESTURES)
         if (edge.overlay in shown()) return
         change("enable-exclusive --category ${edge.overlay}")
