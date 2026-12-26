@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.core
 
+import io.kotest.property.Arb
 import io.kotest.property.checkAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -213,34 +214,41 @@ class BrokenAnswersTest {
             """media="https://audio.example/1.mp4" startNumber="1"/>""" +
             """</Representation></AdaptationSet></Period></MPD>"""
 
-    @Test fun streams() {
-        val reads = arrayOf<Pair<String, suspend (TidalClient) -> Any?>>(
-            "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
-            "video" to { it.videoUrl("1") }
-        )
-        broken(3_000, playback("application/vnd.tidal.bts", Broken.text(direct)), *reads)
-        broken(3_000, playback("application/dash+xml", dash), *reads)
-        // The manifest is a file inside the answer, so it gets its own changes.
-        runBlocking {
-            checkAll(
-                Generated.cases(3_000),
-                Broken.answers(direct),
-                Broken.texts(dash, Broken.text(direct))
-            ) { files, texts ->
-                for ((type, manifest) in listOf(
-                    "application/vnd.tidal.bts" to files,
-                    "application/vnd.tidal.bts" to texts,
-                    "application/dash+xml" to texts
-                )) {
-                    answer = Broken.text(playback(type, manifest))
-                    requests = 0
-                    for ((name, read) in reads) {
-                        Broken.readOrRefuse({ "$name, $type: $manifest" }) { read(client()) }
-                    }
+    private val bts = "application/vnd.tidal.bts"
+    private val mpd = "application/dash+xml"
+
+    /** The reads that find the address of the sound in an answer. */
+    private val streams = arrayOf<Pair<String, suspend (TidalClient) -> Any?>>(
+        "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
+        "video" to { it.videoUrl("1") }
+    )
+
+    // Each kind of damage has a test of its own. In one test they took up to 198 of the 240
+    // seconds that a test has on Android 11 to 12L.
+    @Test fun streams() = broken(3_000, playback(bts, Broken.text(direct)), *streams)
+
+    @Test fun streamsOfDash() = broken(3_000, playback(mpd, dash), *streams)
+
+    /** The manifest is a file inside the answer, so it gets its own changes. */
+    private fun manifests(type: String, damaged: Arb<String>) = runBlocking<Unit> {
+        checkAll(Generated.cases(3_000), damaged) { manifest ->
+            answer = Broken.text(playback(type, manifest))
+            for ((name, read) in streams) {
+                requests = 0
+                Broken.readOrRefuse({ "$name, $type: $manifest" }) {
+                    withTimeout(20_000) { read(client()) }
                 }
             }
         }
     }
+
+    @Test fun manifestsWithOtherValues() = manifests(bts, Broken.answers(direct))
+
+    private val otherTexts get() = Broken.texts(dash, Broken.text(direct))
+
+    @Test fun manifestsWithOtherTexts() = manifests(bts, otherTexts)
+
+    @Test fun manifestsOfDashWithOtherTexts() = manifests(mpd, otherTexts)
 
     /**
      * The read of an answer that nests far deeper than any real one. Recursive parsers, such as the
@@ -262,7 +270,7 @@ class BrokenAnswersTest {
 
     /** The manifest is a file inside the answer. */
     private fun aManifestThatNestsTooDeeply(open: String) {
-        answer = Broken.text(playback("application/vnd.tidal.bts", open.repeat(DEEP)))
+        answer = Broken.text(playback(bts, open.repeat(DEEP)))
         for ((name, read) in listOf<Pair<String, suspend (TidalClient) -> Any?>>(
             "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
             "video" to { it.videoUrl("1") }
@@ -280,7 +288,7 @@ class BrokenAnswersTest {
     @Test fun aDashManifestThatNestsTooDeeply() {
         // The manifest is XML, which Android reads into a tree by recursion as well.
         val deep = "<a>".repeat(DEEP) + "</a>".repeat(DEEP)
-        answer = Broken.text(playback("application/dash+xml", deep))
+        answer = Broken.text(playback(mpd, deep))
         requests = 0
         refusedRead("stream, dash manifest") { it.stream("1", AudioQuality.HI_RES_LOSSLESS) }
     }
