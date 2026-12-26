@@ -1,12 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.content.Context
-import android.net.Uri
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -14,10 +11,7 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.RobolectricUtil
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.core.label
@@ -47,6 +41,9 @@ import org.robolectric.RobolectricTestRunner
 
 private const val STEREO = 12
 
+/** Longer than the second after which an output asks again which device Android plays it on. */
+private const val SETTLE_MS = 2_000L
+
 /**
  * The player of the songs and the one of a music video on one USB DAC. Android keeps one format of
  * the DAC for the whole app and sends every other sound of the app through its mixer. Each output
@@ -58,6 +55,9 @@ private const val STEREO = 12
 class TwoPlayersOneDacTest {
     @get:Rule val folder = TemporaryFolder()
     private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    /** The clock of both players. */
+    private val testClock = PlayerClock()
 
     private class Usb : MixerPort {
         private val dac = Dac(3, "DAC")
@@ -91,13 +91,12 @@ class TwoPlayersOneDacTest {
     private val players = mutableListOf<ExoPlayer>()
 
     /**
-     * An output of [player] that plays on the [clock] of its player. It takes half a second of
-     * audio ahead, and it sounds while it is told to play.
+     * An output of [player] that plays on the clock of its player. It takes half a second of audio
+     * ahead, and it sounds while it is told to play.
      */
     private inner class Sound(
         private val player: String,
-        private val config: AudioOutputProvider.OutputConfig,
-        private val clock: Clock
+        private val config: AudioOutputProvider.OutputConfig
     ) : InvocationHandler {
         private val bits = if (config.encoding == C.ENCODING_PCM_16BIT) 16 else 24
         private var writtenUs = 0L
@@ -105,7 +104,7 @@ class TwoPlayersOneDacTest {
         private var since: Long? = null
 
         private fun positionUs(): Long {
-            val now = since?.let { (clock.elapsedRealtime() - it) * 1_000 } ?: 0
+            val now = since?.let { (testClock.fake.elapsedRealtime() - it) * 1_000 } ?: 0
             return minOf(playedUs + now, writtenUs)
         }
 
@@ -124,7 +123,7 @@ class TwoPlayersOneDacTest {
 
         override fun invoke(proxy: Any, method: Method, arguments: Array<out Any?>?): Any? {
             when (method.name) {
-                "play" -> since = since ?: clock.elapsedRealtime()
+                "play" -> since = since ?: testClock.fake.elapsedRealtime()
 
                 "pause" -> {
                     playedUs = positionUs()
@@ -153,7 +152,7 @@ class TwoPlayersOneDacTest {
         }
     }
 
-    private fun renderers(player: String, clock: Clock, waits: () -> Boolean): RenderersFactory {
+    private fun renderers(player: String, waits: () -> Boolean): RenderersFactory {
         val outputs = PlatformOutputs(
             { BitPerfectControl(usb) { true } },
             { opened += "$player: ${it.bitPerfect?.label() ?: "mixer"}" },
@@ -171,7 +170,7 @@ class TwoPlayersOneDacTest {
                         Proxy.newProxyInstance(
                             AudioOutput::class.java.classLoader,
                             arrayOf(AudioOutput::class.java),
-                            Sound(player, config, clock)
+                            Sound(player, config)
                         ) as AudioOutput
                 }
             }
@@ -185,43 +184,40 @@ class TwoPlayersOneDacTest {
     }
 
     /** Plays a file of one second over and over. */
-    private fun ExoPlayer.load(bits: Int, rate: Int) = apply {
+    private fun ExoPlayer.load(bits: Int, rate: Int, own: MediaSource.Factory? = null) = apply {
         players += this
         repeatMode = Player.REPEAT_MODE_ONE
         val file = folder.newFile().apply { writeBytes(SongFiles.wav(bits, rate, rate) { it }) }
-        setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-        prepare()
+        testClock.load(this, file, own)
     }
 
-    private fun song(clock: Clock = FakeClock(true)): ExoPlayer {
-        val sources = DefaultMediaSourceFactory(context)
-        val renderers = renderers("song", clock) { videoPlays }
-        return buildOpenTunePlayer(context, renderers, sources, clock).load(24, 96_000)
+    private fun song(): ExoPlayer {
+        val sources = testClock.sources(context)
+        val renderers = renderers("song") { videoPlays }
+        return buildOpenTunePlayer(context, renderers, sources, testClock.fake).load(24, 96_000)
     }
 
-    private fun video(clock: Clock = FakeClock(true)): ExoPlayer =
-        buildVideoPlayer(context, renderers("video", clock) { false }, clock).load(16, 48_000)
+    private fun video(): ExoPlayer =
+        buildVideoPlayer(context, renderers("video") { false }, testClock.fake)
+            .load(16, 48_000, testClock.sources(context))
 
     @After fun release() = players.forEach { it.release() }
 
     private fun ExoPlayer.playUntilHeard() {
         heard.clear()
         play()
-        RobolectricUtil.runMainLooperUntil { heard.isNotEmpty() || playerError != null }
+        testClock.until("a player is heard") { heard.isNotEmpty() || playerError != null }
         settle()
         assertNull(playerError)
     }
 
     private fun ExoPlayer.pauseAll() {
         pause()
-        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(this)
+        testClock.handled()
     }
 
     /** Lets both players do what they still have to do. */
-    private fun settle() {
-        val until = System.nanoTime() + 100_000_000
-        RobolectricUtil.runMainLooperUntil { System.nanoTime() > until }
-    }
+    private fun settle() = testClock.pass(SETTLE_MS)
 
     @Test fun eachPlayerGetsItsConnectionBackAfterTheOtherOnePlayed() {
         val song = song()
@@ -260,8 +256,7 @@ class TwoPlayersOneDacTest {
         heard.clear()
         song.reopenOutput()
         settle()
-        val beside = opened.filterNot { it.startsWith("video") }
-        assertEquals("Outputs that opened beside the video", emptyList<String>(), beside)
+        assertEquals("Outputs that opened beside the video", emptyList<String>(), opened)
         assertEquals(DacFormat(48_000, 16, STEREO), usb.held)
         // The video ends, and the song has its connection when it goes on.
         video.release()
