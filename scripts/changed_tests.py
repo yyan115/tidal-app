@@ -48,6 +48,9 @@ SLOW_TESTS = {"io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToThe
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
 # tests leave room in the budget of ten minutes.
 DEVICE_TESTS_PER_PART = 6
+# A test of the long lists runs with each of five sizes, up to 10,000 songs. One run of it takes about 17 seconds, so ten runs fill a part.
+LONG_LISTS = "io.github.yyan115.opentune.LongListsTest#"
+SLOW_DEVICE_TESTS = {LONG_LISTS + method: DEVICE_TESTS_PER_PART for method in ("aPlaylist", "savedTracks", "thePlayQueue")}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
 # The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
@@ -455,7 +458,7 @@ def plan(found: Found, number: int, api: str | None = None) -> dict:
             if not SAFE_NAME.fullmatch(name):
                 raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
             if group.kind == "device":
-                entries["device"][name] = 1
+                entries["device"][name] = SLOW_DEVICE_TESTS.get(name, 1)
             else:
                 kind = group.module if group.module in UNIT_SECONDS else "robolectric" if name in found.heavy else "plain"
                 entries["unit"][f"{group.module}:{name}"] = SLOW_TESTS.get(name, UNIT_SECONDS[kind])

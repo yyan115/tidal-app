@@ -170,15 +170,15 @@ class LimitsPlaybackTest {
 
     // The place of a freeze
 
-    @Test fun theMainThreadIsNamedByItsTopEightFrames() {
+    @Test fun theMainThreadIsNamedByItsTopFortyFrames() {
         assertEquals(2_000L, FreezeWatch.LIMIT_MS)
-        for (frames in edges(8)) {
+        for (frames in edges(40)) {
             val stack = Array(frames) { StackTraceElement("a.B", "m$it", "B.kt", it + 1) }
             val place = FreezeWatch.place(stack)
             if (frames == 0) {
                 assertEquals("no stack", place)
             } else {
-                assertEquals("$frames frames", minOf(frames, 8), place.split(" < ").size)
+                assertEquals("$frames frames", minOf(frames, 40), place.split(" < ").size)
             }
         }
     }
