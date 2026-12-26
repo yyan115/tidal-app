@@ -20,6 +20,9 @@ import kotlin.concurrent.thread
  *
  * [usual] gives the answer of each host to a path. A test that is about such a server gives its own
  * answers in [answers].
+ *
+ * A connection that is sent here for any other host is refused in a way that is no failure of the
+ * network, see [refusal].
  */
 class StandInServers(private val usual: Map<String, (path: String) -> Answer>) {
     class Answer(val type: String, val body: ByteArray, val code: Int = 200)
@@ -47,6 +50,15 @@ class StandInServers(private val usual: Map<String, (path: String) -> Answer>) {
         Proxy(Proxy.Type.HTTP, InetSocketAddress(HERE, server.localPort))
     }
 
+    /**
+     * The way for a client that goes the direct way when a proxy cannot be reached or ends the
+     * connection, as the HttpURLConnection of Android does. It looked the name up in the network of
+     * the machine then, and with the name of a real server it would have reached that. Here it is
+     * answered, over HTTP with a refusal and over HTTPS with a certificate of other servers, and
+     * neither is a reason to try another way.
+     */
+    val refusal: Proxy get() = proxy
+
     /** Forgets what the test before asked for and answered. */
     fun startAgain() {
         answers = { _, _ -> null }
@@ -56,16 +68,21 @@ class StandInServers(private val usual: Map<String, (path: String) -> Answer>) {
     private fun serve(client: Socket) {
         try {
             client.use {
-                val host = firstLine(client.getInputStream())
-                    ?.substringAfter("CONNECT ", "")?.substringBefore(':')
-                if (host !in hosts) return
+                val line = firstLine(client.getInputStream()) ?: return
                 client.tcpNoDelay = true
+                if (!line.startsWith("CONNECT ")) {
+                    client.getOutputStream().write(REFUSED.toByteArray())
+                    return
+                }
+                val host = line.substringAfter(' ').substringBefore(':')
                 client.getOutputStream().write("HTTP/1.1 200 OK\r\n\r\n".toByteArray())
                 val tunnel = secured.createSocket(client, host, client.port, true) as SSLSocket
                 tunnel.useClientMode = false
                 while (true) {
+                    // A client of another host ends here, because the certificate does not name it.
                     val request = firstLine(tunnel.getInputStream()) ?: return
-                    tunnel.getOutputStream().write(answer(host.orEmpty(), request))
+                    if (host !in hosts) return
+                    tunnel.getOutputStream().write(answer(host, request))
                 }
             }
         } catch (_: IOException) {
@@ -105,6 +122,7 @@ class StandInServers(private val usual: Map<String, (path: String) -> Answer>) {
         private const val NAME = "stand-in-servers"
         private const val WAITING = 50
         private const val NOT_ALLOWED = 405
+        private const val REFUSED = "HTTP/1.1 403 Refused\r\nContent-Length: 0\r\n\r\n"
         private val HERE = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
 
         /** A way that ends on the device: nothing listens there, so the connection is refused. */

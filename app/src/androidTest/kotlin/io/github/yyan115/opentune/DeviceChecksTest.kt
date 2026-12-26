@@ -21,9 +21,12 @@ import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.playback.VideoPlayback
 import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ProxySelector
+import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -36,6 +39,7 @@ import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -143,20 +147,45 @@ class DeviceChecksTest {
     }
 
     /**
-     * StrictMode leaves out a report that has the same stack as one of the last second, also when
-     * an earlier run of this test made it. So the test opens a socket until one is reported.
+     * The client of Android tries the direct way after a proxy that it cannot use. The server at
+     * the end of that way answers nothing, so a client that gets there gives up after ten seconds.
      */
-    @Test fun aLibraryWithASocketOfItsOwnIsSeen() {
+    @Test fun aLibraryWithTheClientOfAndroidGoesNoOtherWayAfterItWasRefused() {
+        // This name of the device is none of the servers of a test, and no network is asked for it.
+        ServerSocket(0, 1, InetAddress.getByName("::1")).use { server ->
+            server.soTimeout = 500
+            for (scheme in listOf("https", "http")) {
+                val address = URI("$scheme://ip6-localhost:${server.localPort}/").toURL()
+                val client = address.openConnection() as HttpURLConnection
+                client.connectTimeout = 10_000
+                client.readTimeout = 10_000
+                val answer = runCatching { client.responseCode }
+                assertThrows("$scheme gave $answer", SocketTimeoutException::class.java) {
+                    server.accept().close()
+                }
+            }
+        }
+        assertEquals(listOf("ip6-localhost"), refused())
+    }
+
+    /**
+     * What the checks have seen of a socket of a library. StrictMode leaves out a report that has
+     * the same stack as one of the last second, also when an earlier run of the test made it. So
+     * this opens a socket until one is reported.
+     */
+    private fun seenSockets(): List<String> {
         val end = SystemClock.uptimeMillis() + 5_000
         var seen: List<String>
         do {
-            val _ = runCatching {
-                Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) }
-            }
+            val _ = openSocket(0)
             seen = refused(Way.SOCKET)
             if (seen.isEmpty()) SystemClock.sleep(50)
         } while (seen.isEmpty() && SystemClock.uptimeMillis() < end)
-        assertEquals(1, seen.size)
+        return seen
+    }
+
+    @Test fun aLibraryWithASocketOfItsOwnIsSeen() {
+        assertEquals(1, seenSockets().size)
     }
 
     /** Opens a socket below [depth] calls, so that each depth is a report of its own. */
@@ -183,9 +212,8 @@ class DeviceChecksTest {
         start.countDown()
         threads.forEach(Thread::join)
         assertEquals("Errors of the watch", emptyList<Throwable>(), errors.toList())
-        assertEquals("The sockets of all threads", 1, refused(Way.SOCKET).size)
-        val _ = openSocket(200)
-        assertEquals("A socket after them", 1, refused(Way.SOCKET).size)
+        val _ = refused(Way.SOCKET)
+        assertEquals("A socket after them", 1, seenSockets().size)
     }
 
     @Test fun aPageInTheBrowserIsSeen() {

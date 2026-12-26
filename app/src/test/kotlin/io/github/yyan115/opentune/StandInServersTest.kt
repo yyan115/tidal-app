@@ -5,6 +5,7 @@ import java.net.ConnectException
 import java.net.ProxySelector
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
+import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -88,6 +90,19 @@ class StandInServersTest {
             val _ = client().get("https://api.tidal.com/v1/x")
         }
         assertEquals(listOf("api.tidal.com"), seen.take().map { it.host })
+    }
+
+    /** Neither is a failure of the network, after which a client tries another way. */
+    @Test fun theRefusalOfAnotherServerIsAnAnswerAndNoBrokenConnection() {
+        val client = client().newBuilder().proxy(standIns.refusal).build()
+        client.newCall(Request.Builder().url("http://other.example.com/").build()).execute().use {
+            assertEquals(403, it.code)
+        }
+        val failure = assertThrows(SSLPeerUnverifiedException::class.java) {
+            val _ = client.get("https://other.example.com/")
+        }
+        assertTrue(failure.message, "other.example.com not verified" in failure.message.orEmpty())
+        assertEquals("No request arrives", 0, standIns.requests.size)
     }
 
     @Test fun theCertificateNamesItsServersAndNoOtherOneIsTrusted() {
