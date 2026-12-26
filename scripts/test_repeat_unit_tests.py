@@ -1,5 +1,6 @@
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -21,6 +22,7 @@ class RepeatUnitTests(unittest.TestCase):
         gradle = folder / "gradlew"
         gradle.write_text(f"""#!/usr/bin/env bash
 echo "$* | $REPEAT_TESTS | $REPEAT_RUNS" >> calls.log
+env | grep -E '^(PLAYER|OUTPUT|CONNECTION)_' | sort > walks.log
 if [ "{outcome}" = fail ]; then
   mkdir -p core/build/test-results/test
   echo '<testsuite><testcase name="m" classname="io.github.yyan115.opentune.core.A"><failure>Run 3 of 50 failed: boom</failure></testcase></testsuite>' > core/build/test-results/test/TEST-A.xml
@@ -31,6 +33,7 @@ fi
         environment = {**os.environ, "TESTS": tests, "RETRY_SECONDS": "0", **({"REPEAT_RUNS": runs} if runs else {})}
         done = subprocess.run(["bash", "scripts/repeat_unit_tests.sh"], cwd=folder, env=environment, capture_output=True, text=True)
         calls = (folder / "calls.log").read_text(encoding="utf-8").splitlines() if (folder / "calls.log").exists() else []
+        self.walks = dict(line.split("=", 1) for line in (folder / "walks.log").read_text(encoding="utf-8").splitlines()) if calls else {}
         return done, calls
 
     def test_each_module_runs_once_with_its_tests_and_the_runs_that_were_asked_for(self):
@@ -44,6 +47,17 @@ fi
     def test_the_runs_are_fifty_when_the_number_is_left_out(self):
         _, calls = self.run_script("core:a.A#one")
         self.assertTrue(calls[0].endswith("| a.A#one | 50"), calls)
+
+    def test_a_walk_and_a_random_run_are_shorter_in_each_run_than_in_the_unit_tests(self):
+        self.run_script("app:b.B#two")
+        tests = FOLDER.parent / "app" / "src" / "test" / "kotlin" / "io" / "github" / "yyan115" / "opentune"
+        for name, file, constant in (("PLAYER_SEEDS", "PlayerRandomRunsTest", "SEEDS"), ("PLAYER_WALK_LENGTH", "PlayerWalkTest", "LENGTH"),
+                                     ("OUTPUT_WALK_LENGTH", "OutputWalkTest", "LENGTH"), ("OUTPUT_WALK_RUNS", "OutputWalkTest", "RUNS"),
+                                     ("CONNECTION_WALK_LENGTH", "ConnectionWalkTest", "LENGTH"), ("CONNECTION_WALK_RUNS", "ConnectionWalkTest", "RUNS")):
+            source = (tests / f"{file}.kt").read_text(encoding="utf-8")
+            self.assertIn(f'"{name}"', source)
+            whole = int(re.search(rf"const val {constant} = ([\d_]+)", source).group(1).replace("_", ""))
+            self.assertLess(int(self.walks[name]), whole, name)
 
     def test_a_failure_fails_the_script_and_the_log_names_the_test_and_the_run(self):
         done, calls = self.run_script("core:a.A#m app:b.B#two", outcome="fail")

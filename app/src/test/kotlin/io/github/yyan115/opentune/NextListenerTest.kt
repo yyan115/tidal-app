@@ -10,7 +10,7 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
-import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Session
@@ -198,7 +198,8 @@ class NextListenerTest {
 
     @Test fun aSongThatCountsAsPlayedDuringTheSignOutIsNotDownloaded() {
         app.settings.update { it.copy(offline = false).withDownloadPlayed(true) }
-        WorkManager.initialize(app, Configuration.Builder().build())
+        // Each run gets a WorkManager of its own. The one of the app is there once in a process.
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
         // The account is there when the app asks for it, and gone when the song is in the queue.
         val session = Session("token-1", "r", Long.MAX_VALUE, "1", "US")
         val left = AtomicInteger(2)
