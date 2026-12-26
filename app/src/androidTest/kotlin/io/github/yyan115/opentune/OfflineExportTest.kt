@@ -21,11 +21,14 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class OfflineExportTest {
-    @get:Rule(order = -4)
+    @get:Rule(order = -5)
     val cleanup = LibraryCleanup()
 
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
@@ -68,10 +71,13 @@ class OfflineExportTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { model.position.value > 500 }
+        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
         val nearEnd = model.state.value.playback.duration - 20_000
+        // A seek opens a new output.
+        val beforeTheSeek = outputs.opened
         compose.runOnIdle { model.seek(nearEnd) }
-        compose.waitUntil(10_000) { model.position.value > nearEnd + 500 }
+        compose.waitUntil(10_000) { outputs.opened > beforeTheSeek && outputs.playedMs() > 500 }
+        assertTrue("The song is at ${model.position.value}", model.position.value >= nearEnd)
         assertTrue(model.state.value.playback.playing)
         compose.runOnIdle {
             model.togglePlay()

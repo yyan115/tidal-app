@@ -31,8 +31,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackFeaturesTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -73,6 +76,13 @@ class PlaybackFeaturesTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
+    }
+
+    /** Android plays half a second more of the song. */
+    private fun soundGoesOn() {
+        val played = outputs.playedMs()
+        compose.waitUntil(10_000) { outputs.playedMs() > played + 500 }
+        assertTrue(model.state.value.playback.playing)
     }
 
     private fun volume(player: MediaController): Float = compose.runOnUiThread { player.volume }
@@ -144,9 +154,9 @@ class PlaybackFeaturesTest {
             }
         }
         compose.waitUntil(5_000) { model.state.value.settings.equalizer }
-        compose.waitUntil(10_000) { model.position.value > 500 }
-        assertTrue(model.state.value.playback.playing)
+        soundGoesOn()
         compose.runOnIdle { model.settings { it.copy(equalizer = false) } }
-        compose.waitUntil(10_000) { model.state.value.playback.playing }
+        compose.waitUntil(5_000) { !model.state.value.settings.equalizer }
+        soundGoesOn()
     }
 }
