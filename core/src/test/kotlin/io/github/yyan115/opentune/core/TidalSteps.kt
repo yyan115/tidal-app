@@ -237,8 +237,7 @@ object TidalSteps {
                     NetworkFault.SERVER_ERROR to Expect.Refusal(Problem.SIGN_IN_FAILED),
                     NetworkFault.RATE_LIMIT to Expect.Refusal(Problem.SIGN_IN_FAILED),
                     NetworkFault.NOT_JSON to Expect.Refusal(Problem.SIGN_IN_FAILED)
-                ),
-                covers = NetworkFault.entries.toSet() - NetworkFault.CUT_IN_BODY
+                )
             )
         ) { signIn() },
         step(
@@ -247,8 +246,7 @@ object TidalSteps {
             Variant(
                 others = mapOf("GET v1 tracks/{}" to Reply(TRACK)),
                 session = EXPIRED,
-                label = "POST auth token, renewal",
-                covers = NetworkFault.entries.toSet() - NetworkFault.CUT_IN_BODY
+                label = "POST auth token, renewal"
             )
         ) { track("42") }
     )
