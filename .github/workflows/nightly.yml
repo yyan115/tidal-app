@@ -390,6 +390,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/flaky_record.py --current "$GITHUB_RUN_ID"
+      - name: Print the tests that ran when an emulator was lost
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/lost_emulators.py
 
   # Every screen of the picture tests, drawn three times from the same code. A picture that is not the same each time fails the job, which names it. The checks of
   # a pull request compare its pictures with those of its base, so a picture has to be the same in every run. The second drawing gives the screens another
