@@ -64,7 +64,9 @@ class UpdateCheckTest {
 
     @Test fun anAnswerThatIsNoListThrowsSoThatTheCheckWritesIt() {
         listOf("{\"message\":\"Not Found\"}", "not json").forEach { answer ->
-            assertThrows(answer, org.json.JSONException::class.java) { UpdateCheck.newest(answer) }
+            assertThrows(answer, org.json.JSONException::class.java) {
+                val _ = UpdateCheck.newest(answer)
+            }
         }
     }
 }

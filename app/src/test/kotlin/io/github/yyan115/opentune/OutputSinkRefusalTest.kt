@@ -121,7 +121,8 @@ class OutputSinkRefusalTest {
         assertEquals("The output is told to play what it has", 1, fixture.integer.toldToEnd)
         assertFalse("No buffer of the next song is taken", fixture.buffer())
         fixture.integer.pending = false
-        val error = assertThrows(AudioSink.InitializationException::class.java) { fixture.buffer() }
+        val error =
+            assertThrows(AudioSink.InitializationException::class.java) { val _ = fixture.buffer() }
         assertSame("The player hears the reason", fixture.reason, error.cause?.cause)
         assertEquals("Only the first song was configured", 1, fixture.configured)
         assertEquals(

@@ -60,7 +60,7 @@ class BrokenAnswersTest {
     private fun broken(
         times: Int,
         real: Any?,
-        vararg reads: Pair<String, suspend (TidalClient) -> Unit>
+        vararg reads: Pair<String, suspend (TidalClient) -> Any?>
     ) = runBlocking<Unit> {
         checkAll(Generated.cases(times), Broken.answers(real)) { text ->
             answer = text
@@ -214,7 +214,7 @@ class BrokenAnswersTest {
             """</Representation></AdaptationSet></Period></MPD>"""
 
     @Test fun streams() {
-        val reads = arrayOf<Pair<String, suspend (TidalClient) -> Unit>>(
+        val reads = arrayOf<Pair<String, suspend (TidalClient) -> Any?>>(
             "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
             "video" to { it.videoUrl("1") }
         )
@@ -246,14 +246,14 @@ class BrokenAnswersTest {
      * The read of an answer that nests far deeper than any real one. Recursive parsers, such as the
      * ones of Android, end in a StackOverflowError for it, which no reader catches.
      */
-    private fun refused(name: String, read: () -> Unit) {
+    private fun refused(name: String, read: () -> Any?) {
         val error = runCatching(read).exceptionOrNull()
         if (error == null || !Broken.isClean(error)) {
             throw AssertionError("$name: no clean refusal, got ${error?.javaClass?.name}", error)
         }
     }
 
-    private fun refusedRead(name: String, read: suspend (TidalClient) -> Unit) = refused(name) {
+    private fun refusedRead(name: String, read: suspend (TidalClient) -> Any?) = refused(name) {
         runBlocking { withTimeout(20_000) { read(client()) } }
     }
 
@@ -263,7 +263,7 @@ class BrokenAnswersTest {
     /** The manifest is a file inside the answer. */
     private fun aManifestThatNestsTooDeeply(open: String) {
         answer = Broken.text(playback("application/vnd.tidal.bts", open.repeat(DEEP)))
-        for ((name, read) in listOf<Pair<String, suspend (TidalClient) -> Unit>>(
+        for ((name, read) in listOf<Pair<String, suspend (TidalClient) -> Any?>>(
             "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
             "video" to { it.videoUrl("1") }
         )) {
@@ -366,7 +366,7 @@ class BrokenAnswersTest {
             // The check shows the listener a message for a failure of the service or of the
             // connection, and for nothing else, so a JSON error is not a clean error here.
             try {
-                server.validate()
+                val _ = server.validate()
             } catch (_: ServiceException) {
             } catch (_: java.io.IOException) {
             } catch (error: Exception) {

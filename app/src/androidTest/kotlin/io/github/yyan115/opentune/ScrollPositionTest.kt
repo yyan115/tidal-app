@@ -39,7 +39,7 @@ class ScrollPositionTest {
     private val titles = (1..40).map { "Scroll %02d".format(it) }
 
     @Before fun makePlaylists() {
-        titles.forEach { app.library.createPlaylist(it) }
+        titles.forEach { val _ = app.library.createPlaylist(it) }
         compose.runOnIdle {
             model.clearQueue()
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }

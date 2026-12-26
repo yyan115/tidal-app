@@ -237,6 +237,8 @@ class PlaybackSoakLiveTest {
                     controller.currentPosition
                 )
             }
+
+            @IgnorableReturnValue
             fun until(what: String, timeoutMs: Long, condition: (Snapshot) -> Boolean): Snapshot {
                 val end = System.currentTimeMillis() + timeoutMs
                 while (System.currentTimeMillis() < end) {

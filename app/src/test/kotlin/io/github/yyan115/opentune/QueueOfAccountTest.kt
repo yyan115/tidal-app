@@ -87,7 +87,7 @@ class QueueOfAccountTest {
         fill("S" + "sdsf".repeat(500))
         val order = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
         val downloads = order.filter { it.startsWith("d") }.toSet()
-        player.removeSongsOfAccount(downloads)
+        val _ = player.removeSongsOfAccount(downloads)
         assertEquals(
             order.filter { isFile(it) || it in downloads },
             (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }

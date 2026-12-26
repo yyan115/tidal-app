@@ -22,7 +22,7 @@ class ReaderFaultsTest {
     @Test fun aReleaseOfAnUnknownTypeIsUnreadableData() {
         val stored = """[{"id":"4","title":"Album","artist":"Ana","type":"ALBLIST"}]"""
         try {
-            JsonCodec.decodeReleases(stored)
+            val _ = JsonCodec.decodeReleases(stored)
             fail("The list is read")
         } catch (expected: JSONException) {
             assertEquals("Unknown release type", expected.message)

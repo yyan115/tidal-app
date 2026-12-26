@@ -57,7 +57,7 @@ class DownloadConnectionTest {
         tidal.audio["init.mp4"] = segments.initialization
         tidal.audio["seg1.m4s"] = segments.first
         tidal.audio["seg2.m4s"] = segments.second
-        app.downloads.list.add(listOf(Download(track)))
+        val _ = app.downloads.list.add(listOf(Download(track)))
     }
 
     @After fun clean() {
@@ -154,7 +154,7 @@ class DownloadConnectionTest {
     @Test fun aDownloadWhoseConnectionBreaksOffAtEveryTryFailsAndTheNextSongGoesOn() {
         val from = System.currentTimeMillis()
         val next = track.copy(id = "2200302", title = "Next Walk")
-        app.downloads.list.add(listOf(Download(next)))
+        val _ = app.downloads.list.add(listOf(Download(next)))
         tidal.breaks["seg2.m4s"] = DownloadRetry.TRIES
         try {
             runBlocking { run() }
@@ -179,7 +179,9 @@ class DownloadConnectionTest {
             assertFalse(app.sources.offlineFile(track.id).exists())
             assertTrue("The song behind it was saved", app.library.get(next.id)?.onDevice == true)
         } finally {
-            app.library.get(next.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
+            app.library.get(next.id)?.localUri?.let {
+                val _ = app.downloadFiles.delete(Uri.parse(it))
+            }
             app.library.removeLocal(next.id)
         }
     }

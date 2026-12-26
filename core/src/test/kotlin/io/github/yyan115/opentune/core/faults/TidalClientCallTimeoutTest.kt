@@ -66,8 +66,8 @@ class TidalClientCallTimeoutTest {
     }
 
     private val cases = listOf(
-        Case("a request", "/v1/tracks", TidalSteps.SESSION) { track("42") },
-        Case("a renewal", "/oauth/token", expired) { track("42") },
+        Case("a request", "/v1/tracks", TidalSteps.SESSION) { val _ = track("42") },
+        Case("a renewal", "/oauth/token", expired) { val _ = track("42") },
         Case("the exchange of a code", "/oauth/token", null) { signIn() },
         Case("the account request", "/v1/sessions", null) { signIn() }
     )
@@ -168,12 +168,12 @@ class TidalClientCallTimeoutTest {
             }
         }
         // Whether this call ends within its limit depends on the machine and does not matter here.
-        NetworkFaults.attempt {
+        val _ = NetworkFaults.attempt {
             runBlocking { client(http, TidalSteps.SESSION, 500).track("42") }
         }
         val part = File(folder.root, "song.part")
         val started = System.nanoTime()
-        RangedDownload(http).fetch(
+        val _ = RangedDownload(http).fetch(
             server.url("/song.flac").toString(),
             part,
             "quality",

@@ -173,7 +173,7 @@ class SampleFormatRulesTest {
                 "$it" to if (it.bits > 16) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT
             },
             formats.associate {
-                played(it)
+                val _ = played(it)
                 "$it" to opened.single().encoding
             }
         )
@@ -195,7 +195,7 @@ class SampleFormatRulesTest {
         for (format in SampleFormats.all()) {
             if (format.floating) {
                 val error = assertThrows("$format", AudioSink.ConfigurationException::class.java) {
-                    played(format)
+                    val _ = played(format)
                 }
                 val reason = error.cause as BitPerfectReducedException
                 assertEquals("$format", "${format.bits}-bit 48 kHz", reason.label)

@@ -301,8 +301,15 @@ android {
 }
 kotlin {
     jvmToolchain(21)
-    // A warning of the compiler fails the build, in the code of the app and in its tests.
-    compilerOptions { allWarningsAsErrors = true }
+    // A warning of the compiler fails the build, in the code of the app and in its tests. A
+    // result that nobody uses is one, for every function of the project and for those of Kotlin. A
+    // call that drops its result on purpose is written as "val _ = call()", and a function whose
+    // result is an extra is marked @IgnorableReturnValue. Kotlin has a setting of its own for the
+    // checker since 2.5.0, and the older version that CodeQL reads knows only this option.
+    compilerOptions {
+        allWarningsAsErrors = true
+        freeCompilerArgs.add("-Xreturn-value-checker=full")
+    }
 }
 // Kover counts the lines of this module that the unit tests run. These are the tests of
 // :app:testDebugUnitTest, which run on the build machine. The tests of the device are not part of

@@ -37,8 +37,8 @@ class StreamGuardTest {
     @Test fun floatSamplesThatThePlayerBelievesToBe16BitAreCaught() {
         // The buffers hold 4-byte samples, the player counts 2-byte samples.
         val guard = StreamGuard(frameBytes / 2, rate, isFloat = false)
-        guard.add(frames * frameBytes, 0)
-        guard.add(frames * frameBytes, bufferUs)
+        val _ = guard.add(frames * frameBytes, 0)
+        val _ = guard.add(frames * frameBytes, bufferUs)
         val verdict = guard.add(frames * frameBytes, 2 * bufferUs)
         assertTrue("$verdict", verdict is Verdict.Mismatch)
     }
@@ -62,9 +62,9 @@ class StreamGuardTest {
     @Test fun oneOddBufferAtTheStartDoesNotRaiseTheAlarm() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
         // The first buffer is short, as after a seek, and the next ones are right.
-        guard.add(frames * frameBytes / 3, 0)
-        guard.add(frames * frameBytes, bufferUs)
-        guard.add(frames * frameBytes, 2 * bufferUs)
+        val _ = guard.add(frames * frameBytes / 3, 0)
+        val _ = guard.add(frames * frameBytes, bufferUs)
+        val _ = guard.add(frames * frameBytes, 2 * bufferUs)
         assertEquals(Verdict.Ok, guard.add(frames * frameBytes, 3 * bufferUs))
     }
 
@@ -99,25 +99,25 @@ class StreamGuardTest {
 
     @Test fun aStreamThatEndsEarlyWithoutProofOfAFaultIsAccepted() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
-        guard.add(frames * frameBytes, 0)
-        guard.add(frames * frameBytes, bufferUs)
+        val _ = guard.add(frames * frameBytes, 0)
+        val _ = guard.add(frames * frameBytes, bufferUs)
         assertEquals(Verdict.Ok, guard.end())
         assertEquals(Verdict.Ok, StreamGuard(frameBytes, rate, isFloat = true).end())
     }
 
     @Test fun aSingleBadStepAtTheEndIsNotEnoughToBlockAPhone() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
-        guard.add(frames * frameBytes * 2, 0)
-        guard.add(frames * frameBytes, bufferUs)
+        val _ = guard.add(frames * frameBytes * 2, 0)
+        val _ = guard.add(frames * frameBytes, bufferUs)
         assertEquals(Verdict.Ok, guard.end())
     }
 
     @Test fun aJumpInTimeIsNotTreatedAsAFault() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
-        guard.add(frames * frameBytes, 0)
+        val _ = guard.add(frames * frameBytes, 0)
         guard.discontinuity()
-        guard.add(frames * frameBytes, 5_000_000)
-        guard.add(frames * frameBytes, 5_000_000 + bufferUs)
+        val _ = guard.add(frames * frameBytes, 5_000_000)
+        val _ = guard.add(frames * frameBytes, 5_000_000 + bufferUs)
         assertEquals(Verdict.Ok, guard.add(frames * frameBytes, 5_000_000 + 2 * bufferUs))
     }
 

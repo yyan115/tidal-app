@@ -71,7 +71,9 @@ class LocalImporterTest {
         )
         try {
             assertThrows(SQLiteException::class.java) {
-                runBlocking { app.importer.import(uri, modified = 5, size = file.length()) }
+                val _ = runBlocking {
+                    app.importer.import(uri, modified = 5, size = file.length())
+                }
             }
             assertTrue(
                 "The file has no track without the record of its source",

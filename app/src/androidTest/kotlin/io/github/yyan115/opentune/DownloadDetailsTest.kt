@@ -84,7 +84,7 @@ class DownloadDetailsTest {
             ).assertCountEquals(0)
             compose.onNodeWithTag("source-size").assertExists()
         } finally {
-            app.downloadFiles.delete(stored.uri)
+            val _ = app.downloadFiles.delete(stored.uri)
         }
     }
 

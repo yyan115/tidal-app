@@ -67,7 +67,7 @@ class DownloadQueueTest {
                 it.copy(theme = "dark", welcomeDone = true, offline = true, downloadOnWifi = true)
             }
         }
-        app.downloads.list.add(listOf(Download(track)))
+        val _ = app.downloads.list.add(listOf(Download(track)))
     }
 
     @After fun leaveOfflineMode() {
@@ -171,7 +171,7 @@ class DownloadQueueTest {
     }
 
     @Test fun cancelAllStopsEveryWaitingDownloadAfterTheListenerAnswers() {
-        app.downloads.list.add(
+        val _ = app.downloads.list.add(
             listOf(
                 Download(Track("2200002", "Second Song", "Queue Artist")),
                 Download(Track("2200003", "Third Song", "Queue Artist"))
@@ -246,7 +246,7 @@ class DownloadQueueTest {
      * has to arrive as well.
      */
     @Test fun aLongQueueShowsEveryPartOfItself() {
-        app.downloads.list.add(
+        val _ = app.downloads.list.add(
             (1..2_000).map { Download(Track("22100$it", "Long $it", "Queue Artist")) }
         )
         openTheQueue()

@@ -88,7 +88,7 @@ class BrokenSongFilesTest {
         assertEquals(62L, FlacMp4.copyFrames(segment.inputStream(), ByteArrayOutputStream()))
     }
 
-    private fun broken(times: Int, file: ByteArray, read: (ByteArray) -> Unit) = runBlocking<Unit> {
+    private fun broken(times: Int, file: ByteArray, read: (ByteArray) -> Any?) = runBlocking<Unit> {
         checkAll(Generated.cases(times), Broken.files(file)) { bytes ->
             Broken.readOrRefuse({ bytes.joinToString("") { "%02x".format(it) } }) { read(bytes) }
         }

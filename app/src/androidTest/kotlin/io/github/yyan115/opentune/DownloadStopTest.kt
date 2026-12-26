@@ -71,7 +71,7 @@ class DownloadStopTest {
         listOf(song, other).forEach {
             PartialDownload(app, it.id).drop()
             app.library.get(it.id)?.localUri?.let { uri ->
-                app.downloadFiles.delete(Uri.parse(uri))
+                val _ = app.downloadFiles.delete(Uri.parse(uri))
             }
         }
         (filesOfTheApp() - before.keys).forEach { (id, _) ->

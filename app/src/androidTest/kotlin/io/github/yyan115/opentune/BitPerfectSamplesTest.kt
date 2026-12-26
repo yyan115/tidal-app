@@ -135,6 +135,7 @@ class BitPerfectSamplesTest {
     }
 
     /** Waits until output number [output] has taken [samples] samples of [song], and gives them. */
+    @IgnorableReturnValue
     private fun written(song: Song, output: Int, samples: Int): IntArray {
         compose.waitUntil(40_000) {
             recordings.size > output && song.written(recordings[output].bytes()).size >= samples

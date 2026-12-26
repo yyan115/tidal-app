@@ -45,7 +45,7 @@ class DebugLogTest {
     @Test fun keepsItsLinesWhenTheAppStartsAgain() {
         log().apply {
             add(Category.APP, "Before")
-            entries()
+            val _ = entries()
         }
         val again = log()
         again.add(Category.APP, "After")
@@ -80,7 +80,7 @@ class DebugLogTest {
         log.crash(
             IllegalStateException("content://media/external/audio/media/42 is gone\nsecond line")
         )
-        log.entries()
+        val _ = log.entries()
         val text = file.readText()
         listOf(
             "Anna", "Track.flac", "1000000001", "abcdef", "anna@example.org", "media/42", "104.18",
@@ -300,7 +300,7 @@ class DebugLogTest {
 
     /** The messages that the reader of this computer makes, which can be of another form. */
     private fun readMessage(text: String): String? = try {
-        JsonCodec.decodeTrack(JSONObject(text))
+        val _ = JsonCodec.decodeTrack(JSONObject(text))
         null
     } catch (error: JSONException) {
         error.message
@@ -310,7 +310,7 @@ class DebugLogTest {
     private fun bigLog() = log(limit = 200 * 1024 * 1024)
 
     private fun written(log: DebugLog): String {
-        log.entries()
+        val _ = log.entries()
         return file.readText()
     }
 

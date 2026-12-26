@@ -93,7 +93,7 @@ class Downloads(private val app: OpenTuneApp) {
             cleanUp()
             // The job is there already in most cases. It is missing after its record was lost, such
             // as when the data of the system was cleared.
-            queueJob(ExistingWorkPolicy.KEEP)
+            val _ = queueJob(ExistingWorkPolicy.KEEP)
             app.settings.state.map {
                 it.offline to it.downloadOnWifi
             }.distinctUntilChanged().drop(1).collect {
@@ -237,7 +237,8 @@ class Downloads(private val app: OpenTuneApp) {
     }
 
     internal fun begin(wifiOnly: Boolean, job: UUID? = null) = DownloadRun(wifiOnly, job).also {
-        turns.begin(it)
+        // A run that did not begin gets no turn.
+        val _ = turns.begin(it)
         cleanUp()
     }
 

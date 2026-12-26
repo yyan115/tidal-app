@@ -32,6 +32,7 @@ class MixPageTest {
         compose.setContent { OpenTuneTheme("dark") { PageCase(page, model) } }
     }
 
+    @IgnorableReturnValue
     private fun scrollTo(song: Int) =
         compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song $song"))
 

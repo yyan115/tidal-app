@@ -83,7 +83,7 @@ class BrokenFilesTest {
             }
             val whole = Broken.tree(JSONObject(BackupManager(app).text()))
             app.library.deletePlaylist(playlist.id)
-            removePlaysAfter(last)
+            val _ = removePlaysAfter(last)
             app.settings.update { settings }
             val playlists = app.library.playlists().map { it.id }.toSet()
             runBlocking {
@@ -93,7 +93,7 @@ class BrokenFilesTest {
                         BackupManager(app).restore(text)
                         // A backup that was taken leaves settings that the app can work with and
                         // write again.
-                        themeFor(app.settings.state.value.theme, false)
+                        val _ = themeFor(app.settings.state.value.theme, false)
                         JSONObject(BackupManager(app).text())
                     } catch (refused: Exception) {
                         if (refused !is JSONException && refused !is BackupException) {
@@ -111,13 +111,13 @@ class BrokenFilesTest {
                         app.library.playlists().filter {
                             it.id !in playlists
                         }.forEach { app.library.deletePlaylist(it.id) }
-                        removePlaysAfter(last)
+                        val _ = removePlaysAfter(last)
                         app.settings.update { settings }
                     }
                 }
             }
         } finally {
-            removePlaysAfter(last)
+            val _ = removePlaysAfter(last)
             app.settings.update { settings }
         }
     }

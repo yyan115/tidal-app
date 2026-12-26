@@ -121,7 +121,7 @@ class BackupManager(private val app: OpenTuneApp) {
                 input,
                 object : Parts {
                     override fun settings(values: JSONObject) {
-                        settingsOf(values, app.settings.state.value)
+                        val _ = settingsOf(values, app.settings.state.value)
                     }
 
                     override fun playlist(title: String, tracks: List<Track>) = Unit

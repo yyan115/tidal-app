@@ -92,6 +92,8 @@ class OutputSinkTest {
         data.rewind()
         return ByteBuffer.wrap(data.array()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
     }
+
+    @IgnorableReturnValue
     private fun pushed(f: Fixture, index: Int, bytes: Int): Boolean = f.sink.handleBuffer(
         buffer(bytes, index),
         index * stepUs,

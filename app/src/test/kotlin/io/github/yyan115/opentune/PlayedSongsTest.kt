@@ -82,10 +82,11 @@ class PlayedSongsTest {
         init {
             val bandwidth = DefaultBandwidthMeter.getSingletonInstance(app)
             source.prepareSource(this, PlayerId.UNSET, bandwidth)
-            waitFor {
+            val prepared = waitFor {
                 source.maybeThrowSourceInfoRefreshError()
                 timeline != null
             }
+            assertTrue("The player prepared ${track.title}", prepared)
         }
 
         override fun onSourceInfoRefreshed(source: MediaSource, timeline: Timeline) {
@@ -140,7 +141,8 @@ class PlayedSongsTest {
     private fun threadsOf(tracks: List<Track>): List<Int> {
         val before = loaderThreads()
         fun held(expected: Int): Int {
-            waitFor { (loaderThreads() - before).size == expected }
+            // The caller compares the number, also when the time is over.
+            val _ = waitFor { (loaderThreads() - before).size == expected }
             return (loaderThreads() - before).size
         }
         val songs = tracks.map { Prepared(it) }

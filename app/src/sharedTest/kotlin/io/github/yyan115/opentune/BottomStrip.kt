@@ -28,6 +28,7 @@ object BottomStrip {
         if (before.isNotEmpty()) shell("cmd overlay enable-exclusive --category $before")
     }
 
+    @IgnorableReturnValue
     fun shell(command: String): String {
         val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation
             .executeShellCommand(command)

@@ -28,6 +28,7 @@ class DownloadKeptPartsTest {
     private val other = Track("2500302", "Other Song", "Kept Artist")
     private val wifiOnly get() = app.settings.state.value.downloadOnWifi
 
+    @IgnorableReturnValue
     private fun queued(track: Track) = app.downloads.list.add(listOf(Download(track)))
 
     // The app looks for waiting downloads on a thread of its own when it starts, and it can see the

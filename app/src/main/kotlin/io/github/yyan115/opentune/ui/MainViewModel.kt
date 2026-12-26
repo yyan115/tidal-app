@@ -380,14 +380,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
         viewModelScope.launch {
-            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folders not checked", tell = false) {
+            val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folders not checked", tell = false) {
                 app.folders.rescanStale()
             }
         }
         // A download whose file the listener removed is a stream again. Downloads that an earlier
         // version kept as segments move into the download folder.
         viewModelScope.launch {
-            libraryWrite(
+            val _ = libraryWrite(
                 Fault.LIBRARY_WRITE_FAILED,
                 "downloads without a file not removed",
                 tell = false
@@ -1172,7 +1172,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun favorite(track: Track) = work.launch {
+    @IgnorableReturnValue fun favorite(track: Track) = work.launch {
         val account = app.tidal.accountId
         val saved = switches.flip(
             "track:${track.id}",
@@ -1291,7 +1291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * [announce] is false on the permissions page, which is the first set-up and says nothing about
      * a change.
      */
-    fun setDownloadFolder(tree: Uri, announce: Boolean = true) =
+    @IgnorableReturnValue fun setDownloadFolder(tree: Uri, announce: Boolean = true) =
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 app.contentResolver.takePersistableUriPermission(
@@ -1316,22 +1316,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (announce) notify(app.getString(R.string.notify_download_folder_changed))
     }
 
-    fun addDeviceFolder(tree: Uri) = viewModelScope.launch(Dispatchers.IO) {
+    @IgnorableReturnValue fun addDeviceFolder(tree: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
-            app.folders.add(tree)
+            val _ = app.folders.add(tree)
         } catch (error: Exception) {
             logged(error, Fault.FOLDER_SCAN_FAILED, "folder not added")
             notify(app.getString(R.string.notify_folder_failed))
         }
     }
-    fun removeDeviceFolder(id: String) = viewModelScope.launch {
-        libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folder not removed") { app.folders.remove(id) }
+
+    @IgnorableReturnValue fun removeDeviceFolder(id: String) = viewModelScope.launch {
+        val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folder not removed") {
+            app.folders.remove(id)
+        }
     }
+
+    @IgnorableReturnValue
     fun rescanDeviceFolder(id: String) = viewModelScope.launch(Dispatchers.IO) {
         app.library.folders().firstOrNull { it.id == id }?.let(app.folders::rescan)
     }
 
-    fun import(uris: List<Uri>) = viewModelScope.launch {
+    @IgnorableReturnValue fun import(uris: List<Uri>) = viewModelScope.launch {
         var imported = 0
         var alreadyThere = 0
         for (uri in uris) {
@@ -1357,7 +1362,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun download(track: Track, quiet: Boolean = false) = work.launch {
+    @IgnorableReturnValue fun download(track: Track, quiet: Boolean = false) = work.launch {
         // A track that may not play is not downloaded either, whichever rule or button asked for
         // it.
         if (AiContent.blocked(track, aiAllowed)) {
@@ -1390,7 +1395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Downloads the songs of a whole page. They go into the queue in one step, however many they
      * are.
      */
-    fun downloadAll(tracks: List<Track>) = work.launch {
+    @IgnorableReturnValue fun downloadAll(tracks: List<Track>) = work.launch {
         if (tracks.size == 1) {
             download(tracks.single())
             return@launch
@@ -1431,7 +1436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelDownload(track: Track) {
         app.debugLog.add(Category.DL, "download cancelled by user", DebugLog.song(track))
         viewModelScope.launch {
-            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "download not cancelled") {
+            val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "download not cancelled") {
                 app.downloads.cancel(track.id)
             }
         }
@@ -1444,20 +1449,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelAllDownloads() {
         app.debugLog.add(Category.DL, "${ui.value.downloads.waiting} downloads cancelled by user")
         viewModelScope.launch {
-            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "downloads not cancelled") {
+            val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "downloads not cancelled") {
                 app.downloads.cancelAll()
             }
         }
     }
     fun clearDownloadHistory() {
         viewModelScope.launch {
-            libraryWrite(Fault.LIBRARY_WRITE_FAILED, "failed downloads not cleared") {
+            val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "failed downloads not cleared") {
                 app.downloads.list.removeFailed()
             }
         }
     }
 
-    fun removeLocal(track: Track) = viewModelScope.launch {
+    @IgnorableReturnValue fun removeLocal(track: Track) = viewModelScope.launch {
         try {
             controller?.let { player ->
                 if (track.isFile) {
@@ -1476,7 +1481,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // The file of a download lies in the download folder. A file that Android does not
                 // let the app remove stays, and the track leaves the library.
                 else if (track.isDownload && track.localUri != null) {
-                    app.downloadFiles.delete(Uri.parse(track.localUri))
+                    val _ = app.downloadFiles.delete(Uri.parse(track.localUri))
                 }
                 app.library.removeLocal(track.id)
                 if (track.isFile && track.localUri?.startsWith("content:") == true) {
@@ -1506,7 +1511,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createPlaylist(title: String, initialTrack: Track? = null) =
+    @IgnorableReturnValue fun createPlaylist(title: String, initialTrack: Track? = null) =
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (title.isNotBlank()) {
@@ -1519,6 +1524,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 notify(app.getString(R.string.notify_playlist_not_saved))
             }
         }
+
+    @IgnorableReturnValue
     fun addToPlaylist(playlist: LocalPlaylist, track: Track) = viewModelScope.launch {
         if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "song not added") {
                 app.library.addToPlaylist(playlist.id, track)
@@ -1527,7 +1534,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_added_to, playlist.title))
         }
     }
-    fun deletePlaylist(id: String) = viewModelScope.launch {
+
+    @IgnorableReturnValue fun deletePlaylist(id: String) = viewModelScope.launch {
         if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "not deleted") {
                 app.library.deletePlaylist(id)
             }
@@ -1616,7 +1624,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Plays the best matches for a spoken request such as "play Nujabes". */
-    fun playFromSearch(query: String) = work.launch {
+    @IgnorableReturnValue fun playFromSearch(query: String) = work.launch {
         val text = query.trim()
         if (text.isEmpty()) return@launch
         val local = withContext(Dispatchers.IO) {
@@ -1710,13 +1718,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Lets an excluded track play again at once. */
-    fun allowAgain(track: Track) = viewModelScope.launch {
-        libraryWrite(Fault.LIBRARY_WRITE_FAILED, "song not allowed again") {
+    @IgnorableReturnValue fun allowAgain(track: Track) = viewModelScope.launch {
+        val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "song not allowed again") {
             app.library.allowAgain(track.id)
         }
     }
 
-    fun clearListeningHistory() = viewModelScope.launch {
+    @IgnorableReturnValue fun clearListeningHistory() = viewModelScope.launch {
         if (libraryWrite(Fault.LIBRARY_WRITE_FAILED, "history not cleared") {
                 app.library.clearHistory()
             }
@@ -1725,11 +1733,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportBackup(destination: Uri) = exportBackup(destination) {
+    @IgnorableReturnValue fun exportBackup(destination: Uri) = exportBackup(destination) {
         io.github.yyan115.opentune.data.BackupManager(app).write(it)
     }
 
     /** Saves the backup that [write] gives to [destination]. */
+    @IgnorableReturnValue
     internal fun exportBackup(destination: Uri, write: (java.io.OutputStream) -> Unit) =
         viewModelScope.launch(Dispatchers.IO) {
             var opened = false
@@ -1780,7 +1789,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return app.contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L
     }
 
-    fun importBackup(source: Uri) = viewModelScope.launch(Dispatchers.IO) {
+    @IgnorableReturnValue fun importBackup(source: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
             // A file that is too large to be a backup is refused before any of it is read.
             if (BackupFile.tooLarge(sizeOf(source))) {
@@ -1881,7 +1890,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun fresh(tracks: List<Track>, source: String): List<Track> =
         freshSongs.of(tracks, source)
 
-    fun playTrackRadio(track: Track) = accountAction {
+    @IgnorableReturnValue fun playTrackRadio(track: Track) = accountAction {
         val radio = fresh(
             playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id },
             "track radio"
@@ -1892,10 +1901,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             play(listOf(track) + radio)
         }
     }
-    fun playArtistRadio(artistId: String) = accountAction {
+
+    @IgnorableReturnValue fun playArtistRadio(artistId: String) = accountAction {
         val radio = fresh(playable(app.tidal.artistRadio(artistId)), "artist radio")
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_artist)) else play(radio)
     }
+
+    @IgnorableReturnValue
     fun playArtistTopTracks(artistId: String, shuffle: Boolean = false) = accountAction {
         val tracks = playable(app.tidal.artistTopTracks(artistId))
         if (tracks.isEmpty()) {
@@ -1904,7 +1916,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             playTracks(tracks, shuffle)
         }
     }
-    fun playMix(mixId: String, shuffle: Boolean = false) = accountAction {
+
+    @IgnorableReturnValue fun playMix(mixId: String, shuffle: Boolean = false) = accountAction {
         val tracks = playable(app.tidal.mixTracks(mixId))
         if (tracks.isEmpty()) {
             notify(app.getString(R.string.notify_mix_empty))
@@ -1936,7 +1949,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Loads the playlists and folders inside a folder. The last result stays on screen until a new
      * one arrives. A folder without its list keeps the reason, which its page shows.
      */
-    fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = work.launch {
+    @IgnorableReturnValue fun loadFolder(id: String = TidalClient.ROOT_FOLDER) = work.launch {
         val account = app.tidal.accountId
         if (account.isBlank()) return@launch
         ui.update { it.withoutFolder(id, null) }
@@ -1964,14 +1977,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.value.folders.keys.plus(TidalClient.ROOT_FOLDER).forEach { loadFolder(it).join() }
     }
 
-    fun createFolder(name: String) = accountAction {
+    @IgnorableReturnValue fun createFolder(name: String) = accountAction {
         if (name.isBlank()) return@accountAction
-        app.tidal.createFolder(name)
+        val _ = app.tidal.createFolder(name)
         refreshFolders()
         notify(app.getString(R.string.notify_folder_created))
     }
 
-    fun renameFolder(folder: Release, name: String) = accountAction {
+    @IgnorableReturnValue fun renameFolder(folder: Release, name: String) = accountAction {
         if (name.isBlank()) return@accountAction
         app.tidal.renameFolder(folder.id, name)
         refreshFolders()
@@ -1981,7 +1994,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Deletes a folder after moving its playlists to the top level, because TIDAL hides the
      * playlists of a deleted folder.
      */
-    fun deleteFolder(folder: Release) = accountAction {
+    @IgnorableReturnValue fun deleteFolder(folder: Release) = accountAction {
         val inside = app.tidal.playlistFolder(folder.id)
         if (inside.any { it.type == ReleaseType.FOLDER }) {
             notify(app.getString(R.string.notify_folder_nested))
@@ -1994,12 +2007,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notify(app.getString(R.string.notify_folder_deleted))
     }
 
-    fun moveToFolder(playlist: Release, folderId: String) = accountAction {
+    @IgnorableReturnValue fun moveToFolder(playlist: Release, folderId: String) = accountAction {
         app.tidal.moveToFolder(playlist.id, folderId)
         refreshFolders()
     }
 
-    fun toggleFollow(artist: Release) = accountAction {
+    @IgnorableReturnValue fun toggleFollow(artist: Release) = accountAction {
         switches.flip("follow:${artist.id}", {
             ui.value.artists.any { it.id == artist.id }
         }) { follow ->
@@ -2028,6 +2041,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Saves the queue as a playlist on the account or on the device. A queue with a local file can
      * only go to the device.
      */
+    @IgnorableReturnValue
     fun saveQueueAsPlaylist(title: String, home: PlaylistHome = PlaylistHome.Device) =
         work.launch(Dispatchers.IO) {
             val queue = ui.value.playback.queue
@@ -2183,6 +2197,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Adds a track to a playlist of the account or to a playlist made on the device. A page of the
      * playlist that is open shows the new track.
      */
+    @IgnorableReturnValue
     fun addToPlaylist(playlist: Release, track: Track, quiet: Boolean = false) = work.launch {
         if (!canEdit(playlist)) return@launch
         try {
@@ -2216,6 +2231,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @IgnorableReturnValue
     fun createCloudPlaylist(title: String, initialTrack: Track? = null) = accountAction {
         val playlist = app.tidal.createPlaylist(title.trim())
         ui.update { it.copy(playlists = it.playlists + playlist) }
@@ -2223,7 +2239,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         notify(app.getString(R.string.notify_tidal_playlist_created))
     }
 
-    fun renamePlaylist(release: Release, title: String) = work.launch {
+    @IgnorableReturnValue fun renamePlaylist(release: Release, title: String) = work.launch {
         if (!canEdit(release) || title.isBlank()) return@launch
         try {
             if (release.isDevicePlaylist) {
@@ -2250,6 +2266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @IgnorableReturnValue
     fun removeFromPlaylist(release: Release, track: Track, index: Int) = work.launch {
         if (!canEdit(release)) return@launch
         try {
@@ -2265,6 +2282,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    @IgnorableReturnValue
     fun moveInPlaylist(release: Release, position: Int, delta: Int) = work.launch {
         val tracks = ui.value.detailTracks
         val target = position + delta
@@ -2286,7 +2304,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deletePlaylist(release: Release) = work.launch {
+    @IgnorableReturnValue fun deletePlaylist(release: Release) = work.launch {
         if (!canEdit(release)) return@launch
         try {
             if (release.isDevicePlaylist) {
@@ -2306,7 +2324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun favoriteAlbum(release: Release) = accountAction {
+    @IgnorableReturnValue fun favoriteAlbum(release: Release) = accountAction {
         switches.flip("album:${release.id}", {
             ui.value.albums.any { it.id == release.id }
         }) { save ->
@@ -2315,7 +2333,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun favoritePlaylist(release: Release) = accountAction {
+    @IgnorableReturnValue fun favoritePlaylist(release: Release) = accountAction {
         switches.flip(
             "playlist:${release.id}",
             { ui.value.playlists.any { it.id == release.id } }

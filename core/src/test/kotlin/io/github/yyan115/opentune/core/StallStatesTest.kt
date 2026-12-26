@@ -37,7 +37,9 @@ song changes | once B | - | fresh
     }
 
     private fun policyIn(state: String) = StallPolicy().also {
-        if (state != "fresh") it.stalled(state.last().toString())
+        if (state != "fresh") {
+            val _ = it.stalled(state.last().toString())
+        }
     }
 
     private fun send(policy: StallPolicy, event: String): String = when (event) {
@@ -65,7 +67,7 @@ song changes | once B | - | fresh
             assertEquals(
                 "State after $row",
                 answers { policyIn(row.to) },
-                answers { policyIn(row.from).also { send(it, row.event) } }
+                answers { policyIn(row.from).also { val _ = send(it, row.event) } }
             )
         }
     }
@@ -227,7 +229,7 @@ song changes | once B | - | fresh
                     }
 
                     2 -> {
-                        detector.stalled(false, oracle.now)
+                        val _ = detector.stalled(false, oracle.now)
                         oracle.paused()
                         trace += "paused at ${oracle.now}"
                     }

@@ -17,6 +17,7 @@ internal class AccountWork(private val scope: CoroutineScope) {
 
     private fun begin() = SupervisorJob(scope.coroutineContext[Job])
 
+    @IgnorableReturnValue
     fun launch(
         context: CoroutineContext = EmptyCoroutineContext,
         work: suspend CoroutineScope.() -> Unit

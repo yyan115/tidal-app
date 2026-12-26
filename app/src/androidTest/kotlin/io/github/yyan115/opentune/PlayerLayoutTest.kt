@@ -363,7 +363,7 @@ class PlayerLayoutTest {
     ).fetchSemanticsNodes().isNotEmpty()
 
     private fun shell(command: String) {
-        shellOutput(command)
+        val _ = shellOutput(command)
     }
 
     private fun shellOutput(command: String): String =

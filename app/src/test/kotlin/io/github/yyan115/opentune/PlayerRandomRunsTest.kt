@@ -51,9 +51,9 @@ class PlayerRandomRunsTest : PlayerBase() {
             val fast = mutableListOf<String>()
             val slow = mutableListOf<String>()
             h.loads.slowMs = 0
-            runSeed(seed, fast)
+            val _ = runSeed(seed, fast)
             h.loads.slowMs = SLOW_MS
-            runSeed(seed, slow)
+            val _ = runSeed(seed, slow)
             assertEquals("Seed $seed", fast.joinToString("\n"), slow.joinToString("\n"))
         }
     }
@@ -154,12 +154,12 @@ class PlayerRandomRunsTest : PlayerBase() {
 
             in 92..94 -> step("stop and build again", Effect.REBUILD) {
                 stop()
-                restore()
+                val _ = restore()
             }
 
             else -> step("kill and build again", Effect.REBUILD) {
                 kill()
-                restore()
+                val _ = restore()
             }
         }
     }

@@ -14,7 +14,7 @@ class FuzzFlacMp4 {
      * the initialization segment.
      */
     @FuzzTest fun flacHeader(data: ByteArray?) = Reader.reading(data, IOException::class) {
-        if (it.isEmpty()) return@reading
+        if (it.isEmpty()) return@reading null
         val tags = if (it[0].toInt() and 1 != 0) mapOf("TITLE" to "Song") else emptyMap()
         val picture = if (it[0].toInt() and 2 != 0) {
             FlacMp4.Picture("image/jpeg", ByteArray(10))

@@ -91,7 +91,9 @@ class UnsavedFiles(private val app: OpenTuneApp) {
     fun discard(entry: Entry) {
         synchronized(this) { busy -= entry }
         try {
-            app.downloadFiles.delete(Uri.parse(entry.uri))
+            if (!app.downloadFiles.delete(Uri.parse(entry.uri))) {
+                throw IOException("Android does not let the app remove the file.")
+            }
             remove(entry)
         } catch (error: Exception) {
             app.debugLog.fault(

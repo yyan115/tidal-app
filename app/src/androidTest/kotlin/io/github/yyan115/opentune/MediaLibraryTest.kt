@@ -165,7 +165,7 @@ class MediaLibraryTest {
         }
         // The service takes the calls of a controller in their order, so its answer to this one
         // comes after it took the one before.
-        onMain { browser.getLibraryRoot(null) }.ok()
+        val _ = onMain { browser.getLibraryRoot(null) }.ok()
         assertEquals(
             "The offload mode of the player after another app asked for offload",
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED,
@@ -235,7 +235,7 @@ class MediaLibraryTest {
                 val position = 5_000L + round * 1_000
                 controls.transportControls.seekTo(position)
                 waitFor("The last command arrived") { browser.currentPosition == position }
-                onMain { browser.getLibraryRoot(null) }.ok()
+                val _ = onMain { browser.getLibraryRoot(null) }.ok()
                 assertEquals(
                     "Speed, volume and use of the sound with bit-perfect output $bitPerfect",
                     Triple(1f, 1f, C.USAGE_MEDIA),

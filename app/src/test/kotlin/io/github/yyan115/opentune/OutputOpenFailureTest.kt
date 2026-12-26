@@ -74,9 +74,9 @@ class OutputOpenFailureTest {
     @Test fun aResetBringsTheOutputBack() {
         for (case in cases) {
             val world = SinkWorld(refuseReduced = case.refusing)
-            for (event in case.before) world.step(event)
+            case.before.forEach { val _ = world.step(it) }
             fail(world, case.failing, true)
-            world.step(case.event)
+            val _ = world.step(case.event)
             fail(world, case.failing, false)
             assertEquals(emptyList<String>(), world.step(SinkEvent.RESET))
             assertEquals(emptyList<String>(), world.step(SinkEvent.CFG16))

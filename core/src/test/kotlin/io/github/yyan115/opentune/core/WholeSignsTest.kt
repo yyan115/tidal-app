@@ -75,11 +75,11 @@ class WholeSignsTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun aNegativeCountIsRefused() {
-        "text".takeWholeSigns(-1)
+        val _ = "text".takeWholeSigns(-1)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun aNegativeCountFromTheEndIsRefused() {
-        "text".takeLastWholeSigns(-1)
+        val _ = "text".takeLastWholeSigns(-1)
     }
 }

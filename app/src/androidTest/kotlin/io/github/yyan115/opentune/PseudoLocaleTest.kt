@@ -106,7 +106,7 @@ class PseudoLocaleTest {
         app.library.playlists().forEach { app.library.deletePlaylist(it.id) }
         app.library.folders().forEach { app.library.removeFolder(it.id) }
         app.library.save(track)
-        app.library.createPlaylist("Evening")
+        val _ = app.library.createPlaylist("Evening")
     }
 
     @After fun restoreLanguage() {

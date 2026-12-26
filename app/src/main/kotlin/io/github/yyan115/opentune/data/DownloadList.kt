@@ -105,7 +105,7 @@ class DownloadList(private val library: LibraryStore) {
     internal fun announce() = changed()
 
     /** Takes a download out that waits or runs, and returns whether it was there. */
-    fun remove(trackId: String): Boolean = (
+    @IgnorableReturnValue fun remove(trackId: String): Boolean = (
         library.writableDatabase.delete(
             "download_queue",
             "track_id=? AND failed=0",

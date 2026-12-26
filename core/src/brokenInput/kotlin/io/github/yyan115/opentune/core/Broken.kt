@@ -242,9 +242,9 @@ object Broken {
      * Runs [read]. It gives a result or a clean error. Anything else, such as a crash of the
      * parser, fails with the start of [input].
      */
-    inline fun readOrRefuse(input: () -> String, read: () -> Unit) {
+    inline fun readOrRefuse(input: () -> String, read: () -> Any?) {
         try {
-            read()
+            val _ = read()
         } catch (error: Throwable) {
             if (!isClean(error)) {
                 throw AssertionError(

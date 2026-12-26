@@ -128,7 +128,7 @@ class FlacMp4Test {
         val unbounded = ByteBuffer.allocate(8).putInt(0).put("mdat".toByteArray()).array() + frame
         for (segment in listOf(extended, unbounded)) {
             val output = ByteArrayOutputStream()
-            FlacMp4.copyFrames(ByteArrayInputStream(segment), output)
+            val _ = FlacMp4.copyFrames(ByteArrayInputStream(segment), output)
             assertArrayEquals(frame, output.toByteArray())
         }
     }
@@ -169,9 +169,9 @@ class FlacMp4Test {
     private fun box(type: String, bytes: ByteArray) = ByteBuffer.allocate(
         8 + bytes.size
     ).putInt(8 + bytes.size).put(type.toByteArray(Charsets.US_ASCII)).put(bytes).array()
-    private fun expectInvalid(action: () -> Unit) {
+    private fun expectInvalid(action: () -> Any?) {
         try {
-            action()
+            val _ = action()
             fail("Invalid container was accepted")
         } catch (_: IOException) { }
     }

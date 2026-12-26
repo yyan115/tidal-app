@@ -56,7 +56,9 @@ class FullStorageTest {
 
     @After fun removeTheFiles() {
         songs.forEach { song ->
-            app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
+            app.library.get(song.id)?.localUri?.let {
+                val _ = app.downloadFiles.delete(Uri.parse(it))
+            }
         }
         app.downloadFiles.writeFailure = null
     }

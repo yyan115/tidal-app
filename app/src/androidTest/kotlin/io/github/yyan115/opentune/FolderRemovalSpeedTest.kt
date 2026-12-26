@@ -176,7 +176,7 @@ class FolderRemovalSpeedTest {
             reading.countDown()
             while (!done.get()) {
                 val start = System.nanoTime()
-                store.get(id(0))
+                val _ = store.get(id(0))
                 longest = maxOf(longest, (System.nanoTime() - start) / 1_000_000)
             }
         }

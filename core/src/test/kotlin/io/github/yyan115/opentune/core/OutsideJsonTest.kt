@@ -31,8 +31,10 @@ class OutsideJsonTest {
     @Test fun theParsedValuesAreThoseOfTheParser() {
         assertEquals(1, OutsideJson.jsonObject("""{"a":[1,2,{"b":"c"}]}""").getJSONArray("a")[0])
         assertEquals(3, OutsideJson.jsonArray("""[1, 2, 3]""").length())
-        assertThrows(JSONException::class.java) { OutsideJson.jsonObject(objects(limit + 1)) }
-        assertThrows(JSONException::class.java) { OutsideJson.jsonArray(arrays(limit + 1)) }
+        assertThrows(JSONException::class.java) {
+            val _ = OutsideJson.jsonObject(objects(limit + 1))
+        }
+        assertThrows(JSONException::class.java) { val _ = OutsideJson.jsonArray(arrays(limit + 1)) }
     }
 
     @Test fun aTextThatHasNoEndIsLeftToTheParser() {
@@ -40,8 +42,8 @@ class OutsideJsonTest {
             OutsideJson.requireShallow(open.repeat(limit))
             refused(open.repeat(200_000))
         }
-        assertThrows(JSONException::class.java) { OutsideJson.jsonObject("{\"a\":\"[[[[") }
-        assertThrows(JSONException::class.java) { OutsideJson.jsonObject("") }
+        assertThrows(JSONException::class.java) { val _ = OutsideJson.jsonObject("{\"a\":\"[[[[") }
+        assertThrows(JSONException::class.java) { val _ = OutsideJson.jsonObject("") }
     }
 
     @Test fun bracketsInsideStringsDoNotCount() {
@@ -97,7 +99,7 @@ class OutsideJsonTest {
         refused("[\"a" + bs + "u12")
         // A backslash at the end belongs to a string that has no end, which the parser refuses.
         OutsideJson.requireShallow("[\"a" + bs)
-        assertThrows(JSONException::class.java) { OutsideJson.jsonArray("[\"a" + bs) }
+        assertThrows(JSONException::class.java) { val _ = OutsideJson.jsonArray("[\"a" + bs) }
     }
 
     @Test fun aByteOrderMarkAndAnyWhitespaceOfJsonPass() {

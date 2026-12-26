@@ -84,7 +84,9 @@ class StandInServersTest {
     }
 
     @Test fun anotherServerIsRefusedOnTheDevice() {
-        assertThrows(ConnectException::class.java) { client().get("https://api.tidal.com/v1/x") }
+        assertThrows(ConnectException::class.java) {
+            val _ = client().get("https://api.tidal.com/v1/x")
+        }
         assertEquals(listOf("api.tidal.com"), seen.take().map { it.host })
     }
 
@@ -98,6 +100,8 @@ class StandInServersTest {
             mapOf("other.example.com" to { Answer("text/plain", ByteArray(0)) })
         )
         ProxySelector.setDefault(ConnectionRecorder(before, seen, others))
-        assertThrows(SSLException::class.java) { client().get("https://other.example.com/") }
+        assertThrows(SSLException::class.java) {
+            val _ = client().get("https://other.example.com/")
+        }
     }
 }

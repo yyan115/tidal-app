@@ -31,13 +31,14 @@ class StreamManifestTest {
 
     @Test fun doesNotTreatPreviewAsFullTrack() {
         val response = response("{}").put("assetPresentation", "PREVIEW")
-        val error = assertThrows(ServiceException::class.java) { StreamManifest.parse(response) }
+        val error =
+            assertThrows(ServiceException::class.java) { val _ = StreamManifest.parse(response) }
         assertEquals(403, error.status)
     }
 
     @Test fun rejectsProtectedBts() {
         assertThrows(ProtectedStreamException::class.java) {
-            StreamManifest.parse(
+            val _ = StreamManifest.parse(
                 response(
                     """{"urls":["https://audio.example/song.flac"],"encryptionType":"OLD_AES"}"""
                 )
@@ -61,7 +62,7 @@ class StreamManifestTest {
 
     @Test fun rejectsDashProtectionAndExternalEntities() {
         assertThrows(ProtectedStreamException::class.java) {
-            StreamManifest.parse(
+            val _ = StreamManifest.parse(
                 response(
                     """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period><AdaptationSet><ContentProtection/></AdaptationSet></Period></MPD>""",
                     "application/dash+xml"
@@ -69,7 +70,7 @@ class StreamManifestTest {
             )
         }
         assertThrows(ServiceException::class.java) {
-            StreamManifest.parse(
+            val _ = StreamManifest.parse(
                 response(
                     """<!DOCTYPE MPD [<!ENTITY xxe SYSTEM "https://example.invalid/secret">]><MPD>&xxe;</MPD>""",
                     "application/dash+xml"

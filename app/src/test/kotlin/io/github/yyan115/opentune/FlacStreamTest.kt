@@ -70,6 +70,6 @@ class FlacStreamTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun aFileThatIsNoFlacFileIsRefused() {
-        FlacStream(ByteArray(100))
+        val _ = FlacStream(ByteArray(100))
     }
 }

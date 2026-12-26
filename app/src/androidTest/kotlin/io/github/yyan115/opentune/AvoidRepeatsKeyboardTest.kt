@@ -115,7 +115,7 @@ class AvoidRepeatsKeyboardTest {
             compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("repeats-days").performClick()
-        settledKeyboardTop()
+        val _ = settledKeyboardTop()
         fields.forEach { compose.onNodeWithTag(it).performTextReplacement("") }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty()

@@ -65,6 +65,8 @@ class SettingsPagesTest {
 
     private fun top(text: String) =
         compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    @IgnorableReturnValue
     private fun scrollTo(text: String) =
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText(text))
 

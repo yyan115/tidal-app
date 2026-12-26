@@ -70,7 +70,9 @@ class DownloadRunTest {
         tidal.slow = null
         tidal.hold = null
         songs.forEach { song ->
-            app.library.get(song.id)?.localUri?.let { app.downloadFiles.delete(Uri.parse(it)) }
+            app.library.get(song.id)?.localUri?.let {
+                val _ = app.downloadFiles.delete(Uri.parse(it))
+            }
         }
         app.settings.update { it.copy(offline = false) }
     }

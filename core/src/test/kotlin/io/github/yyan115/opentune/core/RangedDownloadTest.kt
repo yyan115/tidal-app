@@ -79,7 +79,7 @@ class RangedDownloadTest {
     @Test fun anInterruptedFileGoesOnWhereItStopped() {
         breaks = 1
         try {
-            fetch()
+            val _ = fetch()
             fail("The first try did not break off")
         } catch (expected: IOException) { }
         val kept = part().length()

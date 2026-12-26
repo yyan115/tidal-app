@@ -108,7 +108,9 @@ class ScreenMatrixTest(private val part: String) {
                     // report can be read against what was on the screen.
                     if ((layout.isNotEmpty() || contrast.isNotEmpty()) && saved < 12) {
                         saved++
-                        if (contrast.isEmpty()) Readability.problems(compose, keep = name)
+                        if (contrast.isEmpty()) {
+                            val _ = Readability.problems(compose, keep = name)
+                        }
                     }
                     layout.forEach { failures += "$where: $it" }
                     contrast.forEach { failures += "$where: $it" }

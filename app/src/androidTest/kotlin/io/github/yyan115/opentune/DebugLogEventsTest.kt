@@ -45,6 +45,7 @@ class DebugLogEventsTest {
     private var started = 0L
     private lateinit var kept: io.github.yyan115.opentune.data.Settings
 
+    @IgnorableReturnValue
     private fun shell(command: String) =
         InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
             android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
@@ -368,15 +369,15 @@ class DebugLogEventsTest {
             fun get(client: OkHttpClient, path: String) = runCatching {
                 client.newCall(Request.Builder().url(server.url(path)).build()).execute().close()
             }
-            get(tidal, "/v1/users/1000000001/favorites?countryCode=ZZ&query=hidden")
+            val _ = get(tidal, "/v1/users/1000000001/favorites?countryCode=ZZ&query=hidden")
             written(Category.TIDAL, "^GET /v1/users/\\{id\\}/favorites answered 200 in \\d+ ms$")
-            get(tidal, "/v1/tracks/42")
+            val _ = get(tidal, "/v1/tracks/42")
             written(Category.TIDAL, "^GET /v1/tracks/\\{id\\} answered 429 in \\d+ ms, wait 7 s$")
-            get(tidal, "/v1/search?query=hidden")
+            val _ = get(tidal, "/v1/search?query=hidden")
             written(Category.TIDAL, "^GET /v1/search failed after \\d+ ms: ")
             compose.runOnIdle { model.settings { it.copy(offline = false) } }
             compose.waitUntil(10_000) { !app.settings.state.value.offline }
-            get(app.http, "/cover/1000000001.jpg")
+            val _ = get(app.http, "/cover/1000000001.jpg")
             written(Category.NET, "answered 404$")
             val text = DebugLog.format(lines(), names = true).joinToString("\n")
             listOf("1000000001", "hidden", "countryCode", "ZZ", "cover/").forEach {

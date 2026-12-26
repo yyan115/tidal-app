@@ -182,7 +182,7 @@ class AccountDataRulesTest {
     )
 
     @Test fun theWorkForTheAccountEndsWithIt() {
-        val declared = Regex("""(?m)^    (?:\w+ )*(?:fun|val) (?:<[^>]+> )?(\w+)""")
+        val declared = Regex("""(?m)^    (?:@?\w+ )*(?:fun|val) (?:<[^>]+> )?(\w+)""")
         val found = askers.filterValues { it == HOLDER }.keys.flatMap { name ->
             Regex("""viewModelScope\.launch""").findAll(code(name)).map { launch ->
                 declared.findAll(code(name).substring(0, launch.range.first)).last().groupValues[1]

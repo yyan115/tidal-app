@@ -102,7 +102,7 @@ class DamagedDataLogTest {
     }
 
     private fun androidMessage(text: String): String? = try {
-        JsonCodec.decodeTrack(JSONObject(text))
+        val _ = JsonCodec.decodeTrack(JSONObject(text))
         null
     } catch (error: JSONException) {
         error.message
@@ -131,7 +131,7 @@ class DamagedDataLogTest {
                     }
                 )
                 since = System.currentTimeMillis()
-                store.get("damaged-$index")
+                val _ = store.get("damaged-$index")
                 val line = lineSince(Fault.LIBRARY_UNREADABLE, since)
                 assertFalse("The log quotes the stored song: $line", marker in line)
                 assertTrue(line, "org.json.JSONException" in line)

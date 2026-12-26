@@ -34,9 +34,11 @@ class WatchControlTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val companion = CompanionApp()
 
+    @IgnorableReturnValue
     private fun shell(command: String) = companion.shell(command)
 
     /** Sends a button to the companion app and returns the package whose player got it. */
+    @IgnorableReturnValue
     private fun press(command: String) = companion.send(command)
 
     @Before fun playTwoSongs() {

@@ -76,7 +76,7 @@ class LeadInSink(sink: AudioSink, private val opened: OpenedOutputs) : Forwardin
     private fun led(timeUs: Long): Boolean {
         if (silence == null) {
             // An output that opened earlier has its audio already.
-            opened.takeBitPerfect()
+            val _ = opened.takeBitPerfect()
             if (!super.handleBuffer(EMPTY, timeUs, 0)) return false
             if (!opened.takeBitPerfect()) return true
             silence = format?.let(::silenceOf) ?: return true

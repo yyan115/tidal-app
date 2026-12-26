@@ -75,7 +75,7 @@ class MonkeyHolderTest {
     @After fun removeTheDownloads() {
         queue.clear()
         app.library.localTracks().filter { it.isDownload }
-            .forEach { app.downloadFiles.delete(Uri.parse(it.localUri)) }
+            .forEach { val _ = app.downloadFiles.delete(Uri.parse(it.localUri)) }
     }
 
     @OptIn(DelicateCoilApi::class)
@@ -148,7 +148,7 @@ class MonkeyHolderTest {
         waitFor("The library of the fake TIDAL was not loaded") {
             it.favorites.size >= 100 && it.albums.isNotEmpty() && it.playlists.isNotEmpty()
         }
-        onMain { model ->
+        val _ = onMain { model ->
             val songs = model.state.value.favorites
             model.play(songs.take(40), 0, "Monkey", shuffle = false)
             model.downloadAll(songs.drop(40))

@@ -334,7 +334,7 @@ class LimitsRulesTest {
         assertEquals(4096, Spectrum.SIZE)
         for (size in listOf(0, 1, 4_095)) {
             assertThrows("$size samples", IllegalArgumentException::class.java) {
-                Spectrum.bands(FloatArray(size), 48_000)
+                val _ = Spectrum.bands(FloatArray(size), 48_000)
             }
         }
         for (size in listOf(4_096, 4_097)) {
@@ -363,7 +363,7 @@ class LimitsRulesTest {
             assertEquals(count, Spectrum.bands(tone, 48_000, count = count).size)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            analyzer.bands(tone, 48_000, count = 33, into = FloatArray(32))
+            val _ = analyzer.bands(tone, 48_000, count = 33, into = FloatArray(32))
         }
         assertEquals(1, analyzer.bands(tone, 48_000, count = 1, into = FloatArray(1)).size)
     }

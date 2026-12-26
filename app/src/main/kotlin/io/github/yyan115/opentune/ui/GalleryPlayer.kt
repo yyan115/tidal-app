@@ -919,7 +919,7 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
                     last = now
                     val heard = playing && AudioSpectrum.latest(samples)
                     if (heard) {
-                        analyzer.bands(
+                        val _ = analyzer.bands(
                             samples,
                             AudioSpectrum.sampleRate,
                             SPECTRUM_BANDS,

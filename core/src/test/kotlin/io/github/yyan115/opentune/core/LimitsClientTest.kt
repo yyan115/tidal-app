@@ -62,7 +62,7 @@ class LimitsClientTest {
                 assertEquals("$status", 0, runBlocking { client.pageJson("page").length() })
             } else {
                 val error = assertThrows(ServiceException::class.java) {
-                    runBlocking { client.pageJson("page") }
+                    runBlocking { val _ = client.pageJson("page") }
                 }
                 assertEquals(status, error.status)
                 assertEquals(Problem.forStatus(status), error.problem)
@@ -104,7 +104,7 @@ class LimitsClientTest {
         }
         runBlocking {
             // The session ran out, so a renewal comes before the request.
-            tidal.pageJson("page")
+            val _ = tidal.pageJson("page")
             val login = tidal.beginPkce()
             val answer = "${TidalClient.PKCE_REDIRECT}?code=one-time-code&state=${login.state}"
             // The exchange of the code and the account request.
@@ -154,7 +154,7 @@ class LimitsClientTest {
             ListenBrainzClient(watched(), { server.url("/").toString() }, { "token" }, "1.0")
         server.enqueue(MockResponse().setBody("""{"valid":true,"user_name":"someone"}"""))
         server.enqueue(MockResponse().setBody("{}"))
-        client.validate()
+        val _ = client.validate()
         client.submit(listOf(listen))
         assertEquals(List(2) { 60_000L }, callLimits)
     }
@@ -223,10 +223,12 @@ class LimitsClientTest {
         for (size in edges(limit)) {
             val body = ByteArray(size.toInt())
             when {
-                size == 0L -> assertThrows(IOException::class.java) { download(body, limit) }
+                size == 0L -> assertThrows(IOException::class.java) {
+                    val _ = download(body, limit)
+                }
 
                 size > limit -> assertThrows(IllegalStateException::class.java) {
-                    download(body, limit)
+                    val _ = download(body, limit)
                 }
 
                 else -> assertEquals(size, download(body, limit))

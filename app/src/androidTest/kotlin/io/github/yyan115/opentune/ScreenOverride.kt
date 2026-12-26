@@ -55,6 +55,7 @@ class ScreenOverride private constructor(val size: String?, val density: String?
             it.startsWith("Override")
         }?.substringAfter(":")?.trim()?.takeIf { it.isNotEmpty() }
 
+        @IgnorableReturnValue
         internal fun shell(command: String): String =
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
                 command

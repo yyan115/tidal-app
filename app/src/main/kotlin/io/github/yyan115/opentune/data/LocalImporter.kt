@@ -133,7 +133,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
      * file that cannot be opened now, such as one on a card that is away, is not refused.
      */
     fun refuses(uri: Uri): Boolean = try {
-        reader.read(uri)
+        val _ = reader.read(uri)
         false
     } catch (error: IOException) {
         //noinspection SilentCatch: the import that failed before this question wrote the failure to the log

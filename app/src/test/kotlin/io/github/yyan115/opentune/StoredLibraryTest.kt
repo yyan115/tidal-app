@@ -44,6 +44,7 @@ class StoredLibraryTest {
         BackupManager(app).write(it)
     }.toByteArray()
 
+    @IgnorableReturnValue
     private fun restore(bytes: ByteArray) =
         BackupManager(app).restore { ByteArrayInputStream(bytes) }
 
@@ -103,7 +104,7 @@ class StoredLibraryTest {
         val plays = tracks(random, 300, 100_000).mapIndexed { number, track ->
             LibraryStore.PlayEntry(track, 1_700_000_000_000L + number, number * 1_000L)
         }
-        app.library.importPlays(plays)
+        val _ = app.library.importPlays(plays)
         val settings = Settings(
             quality = AudioQuality.entries.random(random),
             equalizer = true,
@@ -130,7 +131,7 @@ class StoredLibraryTest {
             val plays = tracks(random, count, 1).map {
                 LibraryStore.PlayEntry(it, 1_000L + it.id.toLong(), 5L)
             }
-            app.library.importPlays(plays)
+            val _ = app.library.importPlays(plays)
             val bytes = backupOf()
             wipe()
             assertEquals("$count plays", count, restore(bytes).plays)
@@ -266,7 +267,7 @@ class StoredLibraryTest {
     @Test fun aPageOfTheWaitingDownloadsIsTheSliceOfTheQueue() {
         val queued = downloads(Random(MadeUp.seed), 12)
         val list = DownloadList(LibraryStore(app, "downloads-pages.db"))
-        list.add(queued)
+        val _ = list.add(queued)
         for (limit in listOf(0, 1, 5, 12, 13)) {
             for (offset in listOf(0, 1, 11, 12, 13)) {
                 assertEquals(
@@ -284,7 +285,7 @@ class StoredLibraryTest {
         val queued = MadeUp.signs.mapIndexed { place, (_, sign) ->
             Download(signed(MadeUp.track(random, place + 1), sign))
         }
-        list.add(queued)
+        val _ = list.add(queued)
         assertEquals(queued, list.rows(0, queued.size))
     }
 }

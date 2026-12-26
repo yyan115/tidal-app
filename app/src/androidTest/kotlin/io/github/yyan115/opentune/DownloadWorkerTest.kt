@@ -44,7 +44,7 @@ class DownloadWorkerTest {
     @Test fun aDownloadGoesOnWhenAndroidRefusesItsNotification() {
         assumeTrue("This test needs a device without an account", !app.tidal.signedIn)
         app.settings.update { it.copy(offline = false) }
-        app.downloads.list.add(listOf(Download(track)))
+        val _ = app.downloads.list.add(listOf(Download(track)))
         // Android 12 and later refuse the foreground service of work that starts while the app is
         // in the background.
         val worker = TestListenableWorkerBuilder<DownloadWorker>(app)
@@ -67,7 +67,11 @@ class DownloadWorkerTest {
     @Test fun onlyOneSongTransfersAtATimeWhenSeveralJobsRun() {
         assumeTrue("This test needs a device without an account", !app.tidal.signedIn)
         app.settings.update { it.copy(offline = false) }
-        app.downloads.list.add((0 until 8).map { Download(track.copy(id = "22000${20 + it}")) })
+        val _ = app.downloads.list.add(
+            (0 until 8).map {
+                Download(track.copy(id = "22000${20 + it}"))
+            }
+        )
         val inside = AtomicInteger()
         val peak = AtomicInteger()
         val timer = Executors.newSingleThreadScheduledExecutor()
