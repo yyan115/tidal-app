@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.RangedDownload
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
@@ -76,8 +77,17 @@ class AudioSources(private val app: OpenTuneApp) {
             java.util.concurrent.TimeUnit.SECONDS
         ).readTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build()
     }
+
+    /**
+     * Reads from the network or from the device. A page in the place of audio, such as the login
+     * page of a network, is refused before a cache keeps it as a part of the song.
+     */
     private val upstream: DataSource.Factory by lazy {
-        DefaultDataSource.Factory(app, OkHttpDataSource.Factory(streamingHttp))
+        DefaultDataSource.Factory(
+            app,
+            OkHttpDataSource.Factory(streamingHttp)
+                .setContentTypePredicate { !RangedDownload.isPage(it) }
+        )
     }
     fun dataSource(offlineOnly: Boolean = false): CacheDataSource.Factory =
         CacheDataSource.Factory()

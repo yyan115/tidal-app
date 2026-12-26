@@ -21,6 +21,7 @@ import io.github.yyan115.opentune.data.DownloadWorker
 import io.github.yyan115.opentune.data.PartialDownload
 import java.io.File
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -35,6 +36,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -80,6 +82,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
     private val whole = parts.reduce(ByteArray::plus)
 
     val size get() = whole.size
+
+    /** The files that a network answers with its login page, once each. */
+    val pages = CopyOnWriteArraySet<String>()
 
     /** The bytes of the song that TIDAL has sent. */
     @Volatile var sent = 0
@@ -192,6 +197,10 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
             else -> null
         }
         val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+        if (pages.remove(name)) {
+            return response.code(200).header("Content-Type", "text/html")
+                .body("<html>Log in</html>".toResponseBody("text/html".toMediaType())).build()
+        }
         return when {
             audio == null -> response.code(200).body(stream().toResponseBody())
 
