@@ -7,9 +7,9 @@ package io.github.yyan115.opentune
  * which output is told to play, never the state.
  *
  * What the code does for each row is in OutputSink: configure and startWaiting for cfg16, cfgF and
- * cfg24, handleBuffer and decide for data, dataFull and bad, and the methods of the same name for
- * the others. The check of the decoder is StreamGuard, which decides after two buffers whose sizes
- * agree with their time.
+ * cfg24, handleBuffer and decide for data, dataFull and bad, deliverWaiting for pass, and the
+ * methods of the same name for the others. The check of the decoder is StreamGuard, which decides
+ * after two buffers whose sizes agree with their time.
  */
 object OutputStateTable {
     /** What an event does in a state: a new state, or a reason why it is not sent. */
@@ -91,6 +91,15 @@ play | i.none f.none i.open f.open f.c3 f.c2 f.c1 f.drop i.full f.full | =
 pause | i.none f.none i.open f.open f.c3 f.c2 f.c1 f.drop i.full f.full | =
 """
 
+    // The player does its work every few milliseconds, also when it has no buffer to hand over. A
+    // buffer that is held because the output was full is given to it then. The check of the decoder
+    // and a stream that waits go on with the next buffer.
+    private const val PASSING = """
+pass | i.none f.none i.open f.open f.c3 f.c2 f.c1 f.drop | =
+pass | i.full | i.open
+pass | f.full | f.open
+"""
+
     // A phone that is marked for 16 bits sends every stream to the integer output.
     private const val MARKED = """
 cfg16 | i.none! f.none! i.open! f.open! | i.open!
@@ -135,6 +144,7 @@ cfg24 | f.w16 f.wF f.w24 | f.w24
 cfg24 | i.v16 f.v16 i.vF f.vF i.v24 f.v24 | f.open
 play | i.w16 f.w16 i.wF f.wF i.w24 f.w24 i.v16 f.v16 i.vF f.vF i.v24 f.v24 | =
 pause | i.w16 f.w16 i.wF f.wF i.w24 f.w24 i.v16 f.v16 i.vF f.vF i.v24 f.v24 | =
+pass | i.w16 f.w16 i.wF f.wF i.w24 f.w24 i.v16 f.v16 i.vF f.vF i.v24 f.v24 | =
 """
 
     /** The states that a row starts from, with the events that lead to them from the start. */
@@ -194,5 +204,5 @@ pause | i.w16 f.w16 i.wF f.wF i.w24 f.w24 i.v16 f.v16 i.vF f.vF i.v24 f.v24 | =
 
     /** Every row of every table, one for each event and each state. */
     val rows: List<Row> =
-        listOf(STREAMS, BUFFERS, TIME, PLAYING, MARKED, WAITING).flatMap(::parse)
+        listOf(STREAMS, BUFFERS, TIME, PLAYING, PASSING, MARKED, WAITING).flatMap(::parse)
 }
