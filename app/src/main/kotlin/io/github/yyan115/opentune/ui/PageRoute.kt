@@ -5,7 +5,7 @@ data class PageRoute(
     val path: String,
     val query: Map<String, String> = emptyMap(),
     val title: String = ""
-) {
+) : OpenPage {
     val key: String get() = path + query.entries.sortedBy {
         it.key
     }.joinToString("&", if (query.isEmpty()) "" else "?") { "${it.key}=${it.value}" }

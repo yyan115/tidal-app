@@ -79,7 +79,7 @@ class PlaylistNotLoadedTest {
     private fun settled() {
         compose.waitUntil(30_000) {
             tidal.log.any { "playlistsAndFavoritePlaylists" in it } &&
-                !model.state.value.syncing && !model.state.value.detailLoading
+                !model.state.value.syncing && model.state.value.opened.release?.loading != true
         }
         compose.waitForIdle()
     }

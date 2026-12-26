@@ -14,6 +14,8 @@ import io.github.yyan115.opentune.ShownPage.Window
 import io.github.yyan115.opentune.ShownPage.Words
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.Destination
+import io.github.yyan115.opentune.ui.PageRoute
+import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.SettingsPage
 
 /**
@@ -63,8 +65,9 @@ class ShownWindows(context: Context) {
             }
             Window(window === main, tags, texts)
         }
-        val route = state.routes.lastOrNull()?.path
-        val detail = state.detail?.type?.name
+        val top = state.opened.top
+        val route = (top as? PageRoute)?.path
+        val detail = (top as? ReleasePage)?.release?.type?.name
         return ShownPage.name(Seen(windows, title, route, detail, playerOpen), words)
     }
 

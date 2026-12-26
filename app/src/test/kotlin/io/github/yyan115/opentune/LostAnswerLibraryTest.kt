@@ -200,7 +200,7 @@ class LostAnswerLibraryTest {
         await("the message about the player") { model.state.value.message != null }
         model.messageShown()
         model.open(mine)
-        await("the page of the playlist") { !model.state.value.detailLoading }
+        await("the page of the playlist") { !model.state.value.opened.release!!.loading }
         return model
     }
 

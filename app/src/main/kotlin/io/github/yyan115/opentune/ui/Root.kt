@@ -163,22 +163,19 @@ fun OpenTuneRoot(
     // closed is forgotten, and it starts again from the top the next time.
     val saveable = rememberSaveableStateHolder()
     val kept = remember { mutableSetOf<String>() }
-    val pageKeys = state.routes.map { it.key }
     val top = ScreenStack.top(
         destination.name.lowercase(),
         settings,
         settingsPageOpen,
         downloadQueue,
-        state.detail?.id,
-        pageKeys
+        state.opened
     )
     val onStack = ScreenStack.onStack(
         destinations.map { it.name.lowercase() },
         settings,
         settingsPageOpen,
         downloadQueue,
-        state.detail?.id,
-        pageKeys
+        state.opened
     )
     LaunchedEffect(onStack) {
         kept.filter { it !in onStack }.forEach {
@@ -201,7 +198,7 @@ fun OpenTuneRoot(
     val snackbar = remember { SnackbarHostState() }
     val endOfQueue = stringResource(R.string.queue_end)
     val startOfQueue = stringResource(R.string.queue_start)
-    val inDetail = state.detail != null || state.routes.isNotEmpty()
+    val openPage = state.opened.top
     val importer =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             vm.import(uris)
@@ -296,7 +293,7 @@ fun OpenTuneRoot(
         }
     }
     BackHandler(
-        enabled = state.detail != null || settings || downloadQueue || state.routes.isNotEmpty()
+        enabled = openPage != null || settings || downloadQueue
     ) {
         if (downloadQueue) {
             downloadQueue = false
@@ -354,7 +351,7 @@ fun OpenTuneRoot(
                     Column(Modifier.statusBarsPadding()) {
                         // A page that opens over a tab has a back button. The button and the
                         // distance of the row from the edge follow this one value.
-                        val backButton = settings || inDetail || downloadQueue
+                        val backButton = settings || openPage != null || downloadQueue
                         Row(
                             Modifier.fillMaxWidth().padding(
                                 start = if (backButton || largeText) {
@@ -408,7 +405,7 @@ fun OpenTuneRoot(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             if (!settings && !downloadQueue) {
-                                state.detail?.takeIf { state.routes.isEmpty() }?.let { release ->
+                                (openPage as? ReleasePage)?.release?.let { release ->
                                     if (vm.canEdit(release)) {
                                         IconButton(onClick = {
                                             playlistTitle = release.title
@@ -481,7 +478,7 @@ fun OpenTuneRoot(
                         val subPage = settingsPageOpen != null || downloadQueue
                         val titleActions = settingsPageOpen == SettingsPage.Statistics ||
                             settingsPageOpen == SettingsPage.DebugLog || downloadQueue
-                        if (!inDetail || settings || downloadQueue) {
+                        if (openPage == null || settings || downloadQueue) {
                             Row(
                                 Modifier.fillMaxWidth().padding(
                                     start = 24.dp,
@@ -624,15 +621,15 @@ fun OpenTuneRoot(
                                         }
                                     }
 
-                                    state.routes.isNotEmpty() -> PageScreen(
-                                        state.routes.last(),
+                                    openPage is PageRoute -> PageScreen(
+                                        openPage,
                                         state,
                                         vm,
                                         pagesVm,
                                         openTrackMenu
                                     )
 
-                                    state.detail != null -> DetailScreen(state, vm, {
+                                    openPage is ReleasePage -> DetailScreen(state, vm, {
                                             track,
                                             index
                                         ->

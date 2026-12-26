@@ -149,11 +149,8 @@ data class AppState(
     val error: String? = null,
     val message: String? = null,
     val signingIn: Boolean = false,
-    val detail: Release? = null,
-    val detailTracks: List<Track> = emptyList(),
-    val detailLoading: Boolean = false,
-    /** Why the release that is open did not load. */
-    val detailError: String? = null,
+    /** The pages over the main screens. The one that opened last is shown. */
+    val opened: OpenPages = OpenPages(),
     val downloads: DownloadQueueState = DownloadQueueState(),
     val playback: PlaybackState = PlaybackState(),
     /** Whether the song that plays waits for its download or is downloaded now. */
@@ -161,7 +158,6 @@ data class AppState(
     val lyrics: Lyrics? = null,
     val lyricsStatus: LyricsStatus = LyricsStatus.Idle,
     val lyricsTrackId: String = "",
-    val routes: List<PageRoute> = emptyList(),
     val artists: List<Release> = emptyList(),
     val credits: CreditsUi? = null,
     val recentSearches: List<String> = emptyList(),
@@ -174,7 +170,11 @@ data class AppState(
      * A release that is newer than the installed version, shown in a dialog until it is dismissed.
      */
     val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
-)
+) {
+    /** The album or the playlist that opened last, with its songs. */
+    val detail: Release? get() = opened.release?.release
+    val detailTracks: List<Track> get() = opened.release?.tracks.orEmpty()
+}
 
 /** The copy that the last load left of the list [name] of the account, or null without one. */
 @UnstableApi
@@ -249,9 +249,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             com.google.common.util.concurrent.Futures.immediateFailedFuture(error)
         }
     private val work = AccountWork(viewModelScope)
+    private val pages = PageOpener(app, work, ui)
 
     private var loginJob: Job? = null
-    private var detailJob: Job? = null
     private var lyricsJob: Job? = null
     private val searchPreferences = application.getSharedPreferences(
         AccountData.SEARCHES,
@@ -755,8 +755,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
                 before?.let { libraryProbes = it }
                 syncFailedAt = null
-                ui.value.detail?.takeIf { unconfirmed && canEdit(it) }?.let { open ->
-                    openDetail(playlists.firstOrNull { it.id == open.id } ?: open)
+                ui.value.opened.releases.filter { unconfirmed && canEdit(it) }.forEach { open ->
+                    pages.reload(playlists.firstOrNull { it.id == open.id } ?: open)
                 }
                 unconfirmed = false
             } catch (error: Exception) {
@@ -852,81 +852,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Opens an album, artist, mix or playlist, or starts a music video. */
     fun open(release: Release) {
         when (release.type) {
-            ReleaseType.ARTIST -> pushRoute(PageRoute.artist(release.id, release.title))
+            ReleaseType.ARTIST -> openPage(PageRoute.artist(release.id, release.title))
 
-            ReleaseType.MIX -> pushRoute(PageRoute.mix(release.id, release.title))
+            ReleaseType.MIX -> openPage(PageRoute.mix(release.id, release.title))
 
             ReleaseType.VIDEO -> ui.update { it.copy(video = release) }
 
             ReleaseType.ALBUM -> if (app.tidal.signedIn && !ui.value.settings.offline) {
-                pushRoute(PageRoute.album(release.id, release.title))
+                openPage(PageRoute.album(release.id, release.title))
             } else {
-                openDetail(release)
+                pages.open(release)
             }
 
-            ReleaseType.PLAYLIST -> openDetail(release)
+            ReleaseType.PLAYLIST -> pages.open(release)
 
             ReleaseType.FOLDER -> Unit
         }
     }
-    fun openPage(route: PageRoute) = pushRoute(route)
+    fun openPage(route: PageRoute) = pages.open(route)
     fun closeVideo() {
         ui.update { it.copy(video = null) }
     }
-    private fun pushRoute(route: PageRoute) = ui.update { state ->
-        if (state.routes.lastOrNull()?.key == route.key) {
-            state
-        } else {
-            state.copy(routes = state.routes + route)
-        }
-    }
 
-    private fun openDetail(release: Release) {
-        detailJob?.cancel()
-        ui.update {
-            it.copy(
-                detail = release,
-                detailLoading = true,
-                detailTracks = emptyList(),
-                detailError = null
-            )
-        }
-        detailJob = work.launch {
-            try {
-                val tracks = app.songsOf(release, ui.value.settings.offline)
-                val missing = app.getString(R.string.page_error_offline).takeIf { tracks == null }
-                ui.update {
-                    it.copy(
-                        detailTracks = tracks.orEmpty(),
-                        detailLoading = false,
-                        detailError = missing
-                    )
-                }
-            } catch (error: Exception) {
-                logged(error, Fault.DETAIL_LOAD_FAILED, release.type.name.lowercase())
-                ui.update { it.copy(detailLoading = false, detailError = userMessage(error)) }
-            }
-        }
-    }
-    fun closeDetail() {
-        if (ui.value.routes.isNotEmpty()) {
-            ui.update { it.copy(routes = it.routes.dropLast(1)) }
-            return
-        }
-        detailJob?.cancel()
-        ui.update { it.copy(detail = null, detailTracks = emptyList(), detailError = null) }
-    }
-    fun closeAll() {
-        detailJob?.cancel()
-        ui.update {
-            it.copy(
-                routes = emptyList(),
-                detail = null,
-                detailTracks = emptyList(),
-                detailError = null
-            )
-        }
-    }
+    /** Closes the page that is shown, and the one below it shows again. */
+    fun closeDetail() = pages.back()
+    fun closeAll() = pages.closeAll()
 
     /**
      * Plays [tracks] from [index]. While shuffle is on, the tracks after the first one play in
@@ -1443,7 +1393,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
-            ui.value.detail?.takeIf { it.isDevicePlaylist }?.let(::open)
+            ui.value.opened.releases.filter { it.isDevicePlaylist }.forEach(pages::reload)
         } catch (error: Exception) {
             logged(
                 error,
@@ -1484,7 +1434,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.library.deletePlaylist(id)
             }
         ) {
-            closeDetail()
+            pages.close(id)
         }
     }
 
@@ -2158,7 +2108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     app.tidal.addToPlaylist(playlist.id, track.id)
                 }
             }
-            if (ui.value.detail?.id == playlist.id) openDetail(playlist)
+            pages.reload(playlist)
             if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not added", DebugLog.song(track))
@@ -2192,9 +2142,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.tidal.renamePlaylist(release.id, title.trim())
             }
             val renamed = release.copy(title = title.trim())
+            pages.rename(renamed)
             ui.update {
                 it.copy(
-                    detail = renamed,
                     playlists = it.playlists.map { playlist ->
                         if (playlist.id == release.id) {
                             renamed
@@ -2219,7 +2169,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 app.tidal.removeFromPlaylist(release.id, index, track.id)
             }
-            open(release)
+            pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not removed", DebugLog.song(track))
             notify(userMessage(error))
@@ -2228,7 +2178,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     @IgnorableReturnValue
     fun moveInPlaylist(release: Release, position: Int, delta: Int) = work.launch {
-        val tracks = ui.value.detailTracks
+        val tracks = ui.value.opened.of(release.id)?.tracks.orEmpty()
         val target = position + delta
         if (!canEdit(release) || position !in tracks.indices || target !in tracks.indices) {
             return@launch
@@ -2241,7 +2191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 app.tidal.moveInPlaylist(release.id, position, target, tracks[position].id)
             }
-            openDetail(release)
+            pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not moved")
             notify(userMessage(error))
@@ -2261,7 +2211,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     playlists = it.playlists.filterNot { playlist -> playlist.id == release.id }
                 )
             }
-            closeDetail()
+            pages.close(release.id)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not deleted")
             notify(userMessage(error))

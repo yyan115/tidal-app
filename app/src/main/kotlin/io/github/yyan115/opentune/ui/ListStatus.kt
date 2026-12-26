@@ -157,10 +157,13 @@ internal fun AppState.statusOfFolder(folder: String): ListStatus {
 }
 
 /** What the app knows of the songs of the album or the playlist that is open. */
-internal fun AppState.statusOfDetail(): ListStatus = when {
-    detailLoading -> ListStatus.Loading
-    detailError != null -> ListStatus.Failed(detailError)
-    else -> ListStatus.Known
+internal fun AppState.statusOfDetail(): ListStatus {
+    val error = opened.release?.error
+    return when {
+        opened.release?.loading == true -> ListStatus.Loading
+        error != null -> ListStatus.Failed(error)
+        else -> ListStatus.Known
+    }
 }
 
 /**

@@ -58,33 +58,33 @@ class ScreenTransitionTest {
         Sequence(
             "DetailScreen loading to loaded",
             listOf(
-                "loading" to AppState(detail = release, detailLoading = true),
-                "loaded" to AppState(detail = release, detailTracks = songs)
+                "loading" to AppState(opened = Fixtures.opened(release, loading = true)),
+                "loaded" to AppState(opened = Fixtures.opened(release, songs))
             ),
             listOf("Play", "Download all tracks")
         ) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },
         Sequence(
             "DetailScreen loading to empty",
             listOf(
-                "loading" to AppState(detail = release, detailLoading = true),
-                "empty" to AppState(detail = release)
+                "loading" to AppState(opened = Fixtures.opened(release, loading = true)),
+                "empty" to AppState(opened = Fixtures.opened(release))
             ),
             listOf("Play", "Download all tracks")
         ) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },
         Sequence(
             "DetailScreen loading to failed",
             listOf(
-                "loading" to AppState(detail = release, detailLoading = true),
-                "failed" to AppState(detail = release, detailError = Fixtures.failure)
+                "loading" to AppState(opened = Fixtures.opened(release, loading = true)),
+                "failed" to AppState(opened = Fixtures.opened(release, error = Fixtures.failure))
             ),
             listOf("Play", "Download all tracks")
         ) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },
         Sequence(
             "DetailScreen loaded to everything on the device",
             listOf(
-                "loaded" to AppState(detail = release, detailTracks = songs),
+                "loaded" to AppState(opened = Fixtures.opened(release, songs)),
                 "on the device" to
-                    AppState(detail = release, detailTracks = Fixtures.tracks(30, onDevice = 30))
+                    AppState(opened = Fixtures.opened(release, Fixtures.tracks(30, onDevice = 30)))
             ),
             listOf("Play", "Download all tracks")
         ) { vm, s -> DetailScreen(s, vm, { _, _ -> }) },

@@ -1,5 +1,10 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.ui.OpenPages
+import io.github.yyan115.opentune.ui.PageRoute
+import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.ScreenStack
 import io.github.yyan115.opentune.ui.SettingsPage
 import org.junit.Assert.assertEquals
@@ -14,12 +19,26 @@ import org.junit.Test
 class ScreenStackTest {
     private val destinations = listOf("home", "search", "library", "device")
     private val settingsPages = listOf<SettingsPage?>(null) + SettingsPage.entries
-    private val details = listOf<String?>(null, "local:1")
-    private val pageLists = listOf(
-        emptyList(),
-        listOf("artist/1"),
-        listOf("artist/1", "album/2"),
-        listOf("artist/1", "album/2", "artist/1")
+
+    /** An address opens a page of TIDAL, and "local:" and a number a playlist of the device. */
+    private fun opened(vararg pages: String) = OpenPages(
+        pages.map { name ->
+            if (name.startsWith("local:")) {
+                ReleasePage(Release(name, name, "", type = ReleaseType.PLAYLIST))
+            } else {
+                PageRoute(name)
+            }
+        }
+    )
+    private val openLists = listOf(
+        opened(),
+        opened("local:1"),
+        opened("artist/1"),
+        opened("artist/1", "local:1"),
+        opened("local:1", "artist/1"),
+        opened("artist/1", "album/2"),
+        opened("artist/1", "album/2", "artist/1"),
+        opened("local:1", "artist/1", "local:1")
     )
 
     private fun everyCombination(
@@ -28,18 +47,15 @@ class ScreenStackTest {
             settingsOpen: Boolean,
             page: SettingsPage?,
             downloads: Boolean,
-            detail: String?,
-            pages: List<String>
+            opened: OpenPages
         ) -> Unit
     ) {
         for (destination in destinations) {
             for (settingsOpen in listOf(false, true)) {
                 for (page in settingsPages) {
                     for (downloads in listOf(false, true)) {
-                        for (detail in details) {
-                            for (pages in pageLists) {
-                                check(destination, settingsOpen, page, downloads, detail, pages)
-                            }
+                        for (opened in openLists) {
+                            check(destination, settingsOpen, page, downloads, opened)
                         }
                     }
                 }
@@ -52,14 +68,13 @@ class ScreenStackTest {
             settingsOpen,
             page,
             downloads,
-            detail,
-            pages
+            opened
         ->
-        val top = ScreenStack.top(destination, settingsOpen, page, downloads, detail, pages)
+        val top = ScreenStack.top(destination, settingsOpen, page, downloads, opened)
         val onStack =
-            ScreenStack.onStack(destinations, settingsOpen, page, downloads, detail, pages)
+            ScreenStack.onStack(destinations, settingsOpen, page, downloads, opened)
         assertTrue(
-            "$top is shown but not kept ($destination, $settingsOpen, $page, $downloads, $detail, $pages)",
+            "$top is shown but not kept ($destination, $settingsOpen, $page, $downloads, $opened)",
             top in onStack
         )
     }
@@ -69,8 +84,7 @@ class ScreenStackTest {
             settingsOpen,
             page,
             downloads,
-            detail,
-            pages
+            opened
         ->
         assertTrue(
             ScreenStack.onStack(
@@ -78,8 +92,7 @@ class ScreenStackTest {
                 settingsOpen,
                 page,
                 downloads,
-                detail,
-                pages
+                opened
             ).containsAll(destinations)
         )
     }
@@ -90,35 +103,31 @@ class ScreenStackTest {
             settingsOpen,
             page,
             downloads,
-            detail,
-            pages
+            opened
         ->
         // Without an account the app offers the screen of the device alone.
         val offered = listOf("device")
-        val onStack = ScreenStack.onStack(offered, settingsOpen, page, downloads, detail, pages)
+        val onStack = ScreenStack.onStack(offered, settingsOpen, page, downloads, opened)
         assertEquals(offered, onStack.filter { it in destinations })
     }
 
     @Test fun whatIsShownFollowsTheOrderOfTheScreens() {
-        assertEquals("downloads", ScreenStack.top("home", true, null, true, "d", listOf("p")))
-        assertEquals("settings", ScreenStack.top("home", true, null, false, "d", listOf("p")))
-        assertEquals(
-            "settings.Repeats",
-            ScreenStack.top("home", true, SettingsPage.Repeats, false, "d", listOf("p"))
-        )
-        assertEquals("page:1:b", ScreenStack.top("home", false, null, false, "d", listOf("a", "b")))
-        assertEquals("detail:d", ScreenStack.top("home", false, null, false, "d", emptyList()))
-        assertEquals("library", ScreenStack.top("library", false, null, false, null, emptyList()))
+        fun top(settings: Boolean, page: SettingsPage?, downloads: Boolean, opened: OpenPages) =
+            ScreenStack.top("home", settings, page, downloads, opened)
+        val pages = opened("local:1", "artist/1")
+        assertEquals("downloads", top(true, null, true, pages))
+        assertEquals("settings", top(true, null, false, pages))
+        assertEquals("settings.Repeats", top(true, SettingsPage.Repeats, false, pages))
+        assertEquals("page:1:artist/1", top(false, null, false, pages))
+        assertEquals("detail:1:local:1", top(false, null, false, opened("artist/1", "local:1")))
+        assertEquals("home", top(false, null, false, opened()))
     }
 
     @Test fun aPageStaysOnTheStackWhileSettingsIsOpenOverIt() {
-        val onStack =
-            ScreenStack.onStack(destinations, true, null, false, null, listOf("artist/123"))
-        assertTrue(ScreenStack.page(0, "artist/123") in onStack)
-        assertEquals(
-            "settings",
-            ScreenStack.top("home", true, null, false, null, listOf("artist/123"))
-        )
+        val pages = opened("artist/123")
+        val onStack = ScreenStack.onStack(destinations, true, null, false, pages)
+        assertTrue(ScreenStack.page(0, PageRoute("artist/123")) in onStack)
+        assertEquals("settings", ScreenStack.top("home", true, null, false, pages))
     }
 
     @Test fun settingsLeavesTheStackWhenItIsClosed() = everyCombination {
@@ -126,10 +135,9 @@ class ScreenStackTest {
             _,
             page,
             downloads,
-            detail,
-            pages
+            opened
         ->
-        val onStack = ScreenStack.onStack(destinations, false, page, downloads, detail, pages)
+        val onStack = ScreenStack.onStack(destinations, false, page, downloads, opened)
         assertFalse(
             "Settings is closed, but ${onStack.filter { it.startsWith("settings") }} is kept",
             onStack.any { it.startsWith("settings") }
@@ -137,45 +145,36 @@ class ScreenStackTest {
     }
 
     @Test fun theSamePageTwiceOnTheStackHasTwoPlaces() {
-        val onStack = ScreenStack.onStack(
-            destinations,
-            false,
-            null,
-            false,
-            null,
-            listOf("artist/1", "album/2", "artist/1")
-        )
-        assertEquals(3, onStack.count { it.startsWith("page:") })
+        for ((first, second) in listOf("artist/1" to "album/2", "local:1" to "artist/1")) {
+            val pages = opened(first, second, first)
+            val onStack = ScreenStack.onStack(destinations, false, null, false, pages)
+            assertEquals("$onStack", destinations.size + 3, onStack.size)
+        }
     }
 
     @Test fun aLicenceDocumentKeepsTheLicenceListAndSettingsBelowIt() {
-        val onStack = ScreenStack.onStack(
-            destinations,
-            true,
-            SettingsPage.Apache,
-            false,
-            null,
-            emptyList()
-        )
+        val onStack =
+            ScreenStack.onStack(destinations, true, SettingsPage.Apache, false, opened())
         assertTrue(ScreenStack.settingsPage(SettingsPage.Apache) in onStack)
         assertTrue(ScreenStack.settingsPage(SettingsPage.Licenses) in onStack)
         assertTrue("settings" in onStack)
     }
 
     @Test fun aClosedPageLeavesTheStack() {
+        val pages = opened("artist/1", "album/2").back()
         assertFalse(
-            ScreenStack.page(1, "album/2") in
-                ScreenStack.onStack(destinations, false, null, false, null, listOf("artist/1"))
+            ScreenStack.page(1, PageRoute("album/2")) in
+                ScreenStack.onStack(destinations, false, null, false, pages)
         )
     }
 
     @Test fun theDownloadQueueAndADetailPageStayWhileTheyAreOpen() {
-        val onStack = ScreenStack.onStack(destinations, false, null, true, "local:1", emptyList())
+        val pages = opened("local:1")
+        val onStack = ScreenStack.onStack(destinations, false, null, true, pages)
         assertTrue("downloads" in onStack)
-        assertTrue(ScreenStack.detail("local:1") in onStack)
+        assertTrue(ScreenStack.page(0, pages.list.single()) in onStack)
         assertFalse(
-            "downloads" in
-                ScreenStack.onStack(destinations, false, null, false, "local:1", emptyList())
+            "downloads" in ScreenStack.onStack(destinations, false, null, false, pages)
         )
     }
 }

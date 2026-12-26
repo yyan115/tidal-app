@@ -49,6 +49,7 @@ import io.github.yyan115.opentune.ui.NewPlaylistDialog
 import io.github.yyan115.opentune.ui.NormalizationDialog
 import io.github.yyan115.opentune.ui.NowPlayingScreen
 import io.github.yyan115.opentune.ui.OnDeviceScreen
+import io.github.yyan115.opentune.ui.OpenPages
 import io.github.yyan115.opentune.ui.OutputStopDialog
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PageScreenContent
@@ -57,6 +58,7 @@ import io.github.yyan115.opentune.ui.PermissionsPage
 import io.github.yyan115.opentune.ui.PlaybackState
 import io.github.yyan115.opentune.ui.PlayerSheet
 import io.github.yyan115.opentune.ui.QueueSheet
+import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.ScrobbleDialog
 import io.github.yyan115.opentune.ui.SearchScreen
 import io.github.yyan115.opentune.ui.SettingsPage
@@ -117,6 +119,14 @@ object Fixtures {
     }
     val failure = "TIDAL could not be reached. Check the connection and try again."
 
+    /** One album or playlist is open over the main screens. */
+    fun opened(
+        release: Release,
+        tracks: List<Track> = emptyList(),
+        loading: Boolean = false,
+        error: String? = null
+    ) = OpenPages(listOf(ReleasePage(release, tracks, loading, error)))
+
     /** The library once the app has all of it, so a list without rows is empty. */
     val library = LibraryState(read = true, known = LibraryList.entries.toSet())
 }
@@ -173,14 +183,20 @@ object ScreenCatalog {
 
         addAll(
             state(
-                "loading" to AppState(detail = Fixtures.playlist, detailLoading = true),
-                "loaded" to AppState(detail = Fixtures.playlist, detailTracks = songs),
-                "empty" to AppState(detail = Fixtures.playlist),
-                "failed" to AppState(detail = Fixtures.playlist, detailError = Fixtures.failure),
+                "loading" to
+                    AppState(opened = Fixtures.opened(Fixtures.playlist, loading = true)),
+                "loaded" to AppState(opened = Fixtures.opened(Fixtures.playlist, songs)),
+                "empty" to AppState(opened = Fixtures.opened(Fixtures.playlist)),
+                "failed" to
+                    AppState(
+                        opened = Fixtures.opened(Fixtures.playlist, error = Fixtures.failure)
+                    ),
                 "everything on the device" to
                     AppState(
-                        detail = Fixtures.playlist,
-                        detailTracks = Fixtures.tracks(5, onDevice = 5)
+                        opened = Fixtures.opened(
+                            Fixtures.playlist,
+                            Fixtures.tracks(5, onDevice = 5)
+                        )
                     ),
                 screen = "DetailScreen",
                 content = { vm, s -> DetailScreen(s, vm, { _, _ -> }) }
@@ -703,8 +719,7 @@ object ScreenCatalog {
             ScreenCase("DetailScreen", "playlist of the device loading", known = false) { vm ->
                 DetailScreen(
                     AppState(
-                        detail = deviceRelease(files),
-                        detailLoading = true,
+                        opened = Fixtures.opened(deviceRelease(files), loading = true),
                         localPlaylists = listOf(files)
                     ),
                     vm,

@@ -46,7 +46,7 @@ class PlaylistsLiveTest {
         try {
             compose.runOnIdle { model.open(playlist) }
             compose.waitUntil(30_000) {
-                model.state.value.detail?.id == playlist.id && !model.state.value.detailLoading
+                model.state.value.opened.of(playlist.id)?.loading == false
             }
             compose.onNodeWithTag("add-songs").performClick()
             compose.onNodeWithTag("add-songs-search").performTextInput("Norah Jones Don't Know Why")
