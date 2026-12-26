@@ -84,6 +84,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Visualizer standing still for 8-bit and 64-bit files
 - Playback speed or player volume changed by another app
 - Song file left in the download folder by a stopped download
+- Song file left in the download folder after the app was stopped
+- Song downloaded again after the app was stopped while saving it
 
 ## [0.8.5] - 2026-12-20
 

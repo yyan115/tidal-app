@@ -203,14 +203,20 @@ class Downloads(private val app: OpenTuneApp) {
 
     /**
      * Removes what a stop of the app left behind: the parts that the tries of songs kept when the
-     * songs are not in the queue any more, and the files that an earlier run of the app wrote and
-     * did not save. It runs when the app starts and when a run starts, and it leaves the song that
-     * has its turn alone.
+     * songs are not in the queue any more, and the files that an earlier run of the app began or
+     * wrote and did not save. It runs when the app starts and when a run starts, and it leaves the
+     * song that has its turn alone. The start of the app and the start of a run can come together,
+     * so the second one waits for the first.
      */
-    fun cleanUp() {
+    fun cleanUp() = synchronized(cleaning) { removeLeftovers() }
+
+    private val cleaning = Any()
+
+    private fun removeLeftovers() {
         try {
             dropKept(synchronized(lock) { turn?.track?.id })
             unsaved.removeUnsaved()
+            app.downloadFiles.removeUnfinished()
         } catch (error: Exception) {
             app.debugLog.fault(Fault.FILE_DELETE_FAILED, "leftovers of downloads", error)
         }

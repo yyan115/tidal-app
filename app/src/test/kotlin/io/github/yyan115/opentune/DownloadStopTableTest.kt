@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -98,4 +99,48 @@ class DownloadStopTableTest {
             atOnce + next(it)
         }
     )
+
+    /**
+     * Stops the whole app at each place of the download of the [route] and starts it again. Gives
+     * what [check] finds wrong after the clean-up of that start. It hears whether TIDAL had sent
+     * the whole song before the stop.
+     */
+    private fun problemsAfterTheEnd(
+        route: Route,
+        check: (DownloadStage, Boolean) -> List<String>
+    ): String = stage(route).use { stage ->
+        val places = places(stage)
+        val lastRequest = places.indexOfLast { it.startsWith("a request") }
+        stage.clear()
+        stage.queue()
+        val photos = mutableListOf<File>()
+        stage.run { photos += stage.photograph("${route.name}-$it") }
+        photos.flatMapIndexed { number, photo ->
+            stage.startFrom(photo)
+            stage.cleanUp()
+            check(stage, number > lastRequest).map { "${places[number]} ($number): $it" }
+        }.joinToString("\n")
+    }
+
+    // Fixes: Song file left in the download folder after the app was stopped
+    // Fixes the kind (table): Song file left in the download folder after the app was stopped
+    @Test fun anEndOfTheAppAtAnyPlaceLeavesNothingBehindAfterTheNextStart() {
+        for (route in Route.entries) {
+            val wrong = problemsAfterTheEnd(route) { stage, _ -> stage.wrong() + next(stage) }
+            assertEquals(route.text, "", wrong)
+        }
+    }
+
+    // Fixes: Song downloaded again after the app was stopped while saving it
+    // Fixes the kind (table): Song downloaded again after the app was stopped while saving it
+    @Test fun aSongThatHadArrivedAtTheEndOfTheAppIsNotSentAgain() {
+        for (route in Route.entries) {
+            val wrong = problemsAfterTheEnd(route) { stage, whole ->
+                stage.run()
+                val again = whole && stage.sent == stage.size
+                if (again) listOf("TIDAL sends the whole song again") else emptyList()
+            }
+            assertEquals(route.text, "", wrong)
+        }
+    }
 }

@@ -123,13 +123,13 @@ class LimitsDataTest {
         }
     }
 
-    @Test fun aNameWithATabKeepsItsWholeTextAndALineWithoutOneIsPassedOver() {
-        val file = folder.newFile("tabs.txt")
-        val record = CutFileRecord(file)
-        val entry = CutFileRecord.Entry("tree", "a\tb\tc")
-        record.add(entry)
-        file.appendText("no separator\n")
-        assertEquals(listOf(entry), record.entries())
+    @Test fun aLineOfTheRecordHasTwoPartsOrFiveAndAnyOtherIsPassedOver() {
+        val file = folder.newFile("parts-of-a-line.txt")
+        val parts = listOf("tree", "name", "Song.flac", "4000", "77", "more")
+        file.writeText((1..6).joinToString("") { parts.take(it).joinToString("\t") + "\n" })
+        val cut = CutFileRecord.Entry("tree", "name")
+        val whole = CutFileRecord.Whole("Song.flac", 4_000, 77)
+        assertEquals(listOf(cut, cut.copy(whole = whole)), CutFileRecord(file).entries())
     }
 
     // The question before a long download
