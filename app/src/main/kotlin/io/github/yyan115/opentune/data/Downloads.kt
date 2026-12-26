@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,36 +216,39 @@ class Downloads(private val app: OpenTuneApp) {
         }
     }
 
-    private fun queueJob(policy: ExistingWorkPolicy) {
-        if (offline || list.next() == null) return
+    /** Queues a job when a song waits, and gives its id. */
+    private fun queueJob(policy: ExistingWorkPolicy): UUID? {
+        if (offline || list.next() == null) return null
         val wifi = wifiOnly
-        WorkManager.getInstance(app).enqueueUniqueWork(
-            WORK,
-            policy,
-            OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf(WIFI_ONLY to wifi))
-                .setConstraints(
-                    Constraints.Builder().setRequiredNetworkType(
-                        DownloadRequests.networkTypeFor(wifi)
-                    ).build()
-                )
-                .setBackoffCriteria(
-                    BackoffPolicy.LINEAR,
-                    DownloadRetry.WAIT_SECONDS,
-                    TimeUnit.SECONDS
+        val job = OneTimeWorkRequestBuilder<DownloadWorker>()
+            .setInputData(workDataOf(WIFI_ONLY to wifi))
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(
+                    DownloadRequests.networkTypeFor(wifi)
                 ).build()
-        )
+            )
+            .setBackoffCriteria(
+                BackoffPolicy.LINEAR,
+                DownloadRetry.WAIT_SECONDS,
+                TimeUnit.SECONDS
+            ).build()
+        WorkManager.getInstance(app).enqueueUniqueWork(WORK, policy, job)
+        return job.id
     }
 
-    internal fun begin(wifiOnly: Boolean) = DownloadRun(wifiOnly).also {
+    internal fun begin(wifiOnly: Boolean, job: UUID? = null) = DownloadRun(wifiOnly, job).also {
         turns.begin(it)
         cleanUp()
     }
 
     /**
-     * The turn of the next song, or null when [of] is over: nothing waits, offline mode is on, or
-     * the rule for the network changed.
+     * The turn of the next song, or null when [of] is over: nothing waits, offline mode is on, the
+     * rule for the network changed, or another job took the place of its job.
      */
     internal fun nextTurn(of: DownloadRun): DownloadTurn? = turns.next(of)
+
+    /** Whether [of] began, see [DownloadTurns.begin]. */
+    internal fun works(of: DownloadRun): Boolean = turns.works(of)
 
     /** The end of [of], also when Android stopped it. */
     internal fun end(of: DownloadRun) = turns.end(of) { wifiOnly }
