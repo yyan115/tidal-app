@@ -8,7 +8,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HELPERS = [
-    ROOT / "core" / "src" / "test" / "kotlin" / "io" / "github" / "yyan115" / "opentune" / "core" / "PromptServer.kt",
+    ROOT / "core" / "src" / "networkFaults" / "kotlin" / "io" / "github" / "yyan115" / "opentune" / "core" / "PromptServer.kt",
     ROOT / "app" / "src" / "androidTest" / "kotlin" / "io" / "github" / "yyan115" / "opentune" / "PromptServer.kt",
 ]
 

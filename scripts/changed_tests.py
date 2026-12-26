@@ -48,6 +48,11 @@ SLOW_TESTS = {
     "io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow": 150,
     "io.github.yyan115.opentune.core.faults.CutBodiesTest#everyRequestOfTidalEndsTheSameWayAtEveryLength": 15,
     "io.github.yyan115.opentune.core.faults.TidalClientFaultsTest#everyRowEndsInTheWayTheFaultDemands": 70,
+    "io.github.yyan115.opentune.core.faults.DownloadFaultsTest#everyTryEndsInTheWayTheFaultDemands": 45,
+    "io.github.yyan115.opentune.core.faults.ScrobblerFaultsTest#everyRequestEndsInTheWayTheFaultDemands": 45,
+    "io.github.yyan115.opentune.core.faults.ScrobblerFaultsTest#theListensThatWaitAreLostToNoFault": 30,
+    "io.github.yyan115.opentune.CoverFaultsTest#aCoverIsWholeOrNotThere": 55,
+    "io.github.yyan115.opentune.UpdateCheckFaultsTest#theCheckEndsInTheWayTheFaultDemands": 55,
 }
 # The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
@@ -84,8 +89,8 @@ class Group:
 GROUPS = (
     Group("unit", "core", ("core/src/test/kotlin", "core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "core/src/networkFaults/kotlin",
                            "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ("core/src/test/resources",)),
-    Group("unit", "app", ("app/src/test/kotlin", "app/src/sharedTest/kotlin", "core/src/sourceText/kotlin", "core/src/repeat/kotlin",
-                          "core/src/repeatUnit/kotlin"), ("app/src/test/resources",)),
+    Group("unit", "app", ("app/src/test/kotlin", "app/src/sharedTest/kotlin", "core/src/sourceText/kotlin", "core/src/networkFaults/kotlin",
+                          "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ("app/src/test/resources",)),
     Group("unit", "lint-rules", ("lint-rules/src/test/kotlin", "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ()),
     Group("device", "device", ("app/src/androidTest/kotlin", "app/src/sharedTest/kotlin", "core/src/brokenInput/kotlin", "core/src/repeat/kotlin"),
           ("app/src/androidTest/assets", "app/src/androidTest/AndroidManifest.xml", "core/src/test/resources/fixtures")),
