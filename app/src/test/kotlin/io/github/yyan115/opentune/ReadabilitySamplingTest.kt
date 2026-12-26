@@ -3,6 +3,9 @@ package io.github.yyan115.opentune
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -53,6 +56,42 @@ class ReadabilitySamplingTest {
         assertNotNull(colours)
         assertEquals(1.0, Readability.contrast(colours!!.first, colours.second), 0.01)
         bitmap.recycle()
+    }
+
+    /** The colours as the rule describes them, worked out for each pixel by itself. */
+    private fun coloursByTheRule(pixels: List<Int>): Pair<Int, Int> {
+        fun light(value: Int): Double {
+            val c = value / 255.0
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        fun luminance(color: Int) = 0.2126 * light(Color.red(color)) +
+            0.7152 * light(Color.green(color)) + 0.0722 * light(Color.blue(color))
+        val groups = pixels.groupBy { it and 0xF0F0F0 }
+        val background = groups.values.maxBy { it.size }.first()
+        return pixels.maxBy { abs(luminance(it) - luminance(background)) } to background
+    }
+
+    @Test fun theColoursAreThoseOfTheRuleInAnyPicture() {
+        val random = Random(20)
+        repeat(200) { round ->
+            val back = random.nextInt() or Color.BLACK
+            val letters = random.nextInt() or Color.BLACK
+            val pixels = List(26 * 16) {
+                when (random.nextInt(10)) {
+                    in 0..5 -> back
+                    in 6..7 -> letters
+                    else -> random.nextInt() or Color.BLACK
+                }
+            }
+            val bitmap = Bitmap.createBitmap(26, 16, Bitmap.Config.ARGB_8888)
+            bitmap.setPixels(pixels.toIntArray(), 0, 26, 0, 0, 26, 16)
+            assertEquals(
+                "Picture $round",
+                coloursByTheRule(pixels),
+                Readability.coloursIn(bitmap, Rect(0f, 0f, 26f, 16f), statusBar = 0)
+            )
+            bitmap.recycle()
+        }
     }
 
     @Test fun aPictureOfOneColourIsToldApartFromAPictureWithALineOfText() {
