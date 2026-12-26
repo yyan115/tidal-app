@@ -1,12 +1,12 @@
 name: Stack results
 
-# Reports the check Full run to the pull requests below the top of a stack, when the full run of the top has passed on a commit that holds them
+# Reports the checks Full run and New tests, many runs to the pull requests below the top of a stack, when the run of the top has passed on a commit that holds them
 # (scripts/stack_run.py). A run of the checks of a pull request may not write a result itself, because it runs the code of the pull request. This workflow starts
 # after it, with the code of main and nothing of the pull request.
 
 on:
   workflow_run:
-    workflows: [Check]
+    workflows: [Check, New tests]
     types: [completed]
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
       actions: read
       # Reads the open pull requests.
       pull-requests: read
-      # Writes the check Full run as a commit status. No other workflow has this permission.
+      # Writes the two checks as commit statuses. No other workflow has this permission.
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

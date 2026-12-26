@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lets the pull requests of a stack share one full run of the checks.
+"""Lets the pull requests of a stack share one full run of the checks, and the many runs of the tests that they add or change.
 
 A full run builds, tests and measures everything, and it takes about 200 minutes of the runners. The head of the top pull request of a stack holds the
 changes of every pull request below it, so a full run of the top tests all of them together. The pull requests below it run only the checks that judge
@@ -18,6 +18,15 @@ its pictures alone. The pull requests between two of them are one part, and none
 also when it leaves the other slow jobs out, and compares them with those of the commit below the part. So a picture that a pull request changes by accident is seen
 as well when another one of the stack names the same screen.
 
+tests NUMBER HEAD is the same question for the workflow New tests, which runs every new or changed test many times. A pull request below the top leaves these runs
+to the top, which runs the tests that any pull request of the stack adds or changes, in their last form. A test that a later change of the stack repairs does not
+stop the stack then, because a whole stack brings the last form to main. They are left out only while the rules wait for the check TESTS_CHECK, and the pull request
+gets that check like the other one: the job that counts the runs has another name there, and grant reports the check when the top has passed them.
+
+merged COMMIT is the question of that workflow after a push to main. When only a part of a stack was merged, main holds its tests in a form that the top never ran. So
+the script goes back from the commit through the pull requests that were merged, up to one whose own run listed the tests since a commit of main. The tests that
+changed since the commit below the oldest pull request without a run of its own run many times on main then.
+
 result is the last but one job of the checks. It reads the results of all other jobs and fails unless each of them passed. That matters because the ruleset
 of main counts a job that was skipped as passed, and a run that is cancelled early skips its slow jobs. The job has the name CHECK in a full run only, and
 the ruleset requires that name. In a run that left the slow jobs out it has another name, so the check is missing there and the pull request waits.
@@ -28,18 +37,24 @@ it reports the check to the pull requests below, as a commit status with the sam
 2. The pictures of the part of the stack with the pull request were compared with those of the commit below that part. The run on the last pull request of the part
    shows it. A run that began when the stack had other parts, or none, did not compare them.
 3. The head of the top, and that of the last pull request of the part, hold the head of the pull request that gets the check.
+The check TESTS_CHECK comes in the same way from the newest run of the workflow New tests on the head of the top, when that run listed the tests since a commit of the
+branch that the stack goes into. The name of its step shows the commit. The two checks do not wait for each other.
 A status belongs to one commit, so a push takes it away. The script reads only what GitHub says now, and it only adds a check that is proved, so it can run at any
 time and in any order. GitHub advises against a check run that a workflow creates itself, because a newer run of a workflow on the commit can hide it.
 
 What reaches main:
 - A whole stack: the last commit of main has the files that the full run of the top tested, because the ruleset wants a branch that is up to date.
 - A part of a stack: the files of that commit had no full run of their own. The run of the checks on main leaves no slow job out, and the device tests run
-  there as well, because the checks of that pull request left them out (scripts/device_tests_of_main.py).
-When the top is closed without a merge, start all jobs of the checks of the next pull request again. It is the top then and gets a full run.
+  there as well, because the checks of that pull request left them out (scripts/device_tests_of_main.py). The new and changed tests of the part run many
+  times there (merged).
+When the top is closed without a merge, start all jobs of the workflows Check and New tests of the next pull request again. It is the top then and runs everything
+itself. The same helps a pull request whose own run failed before another one stood on top of it: GitHub wants its failed check to pass as well as the reported one.
 
-Usage: scripts/stack_run.py place NUMBER HEAD | result | grant
-GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run) and base, the commit below the part, to GITHUB_OUTPUT. result
-reads NEEDS, the results of the jobs as GitHub gives them. DECISION_WAIT_SECONDS is the time between two tries of a question, 5 when it is not set.
+Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant
+GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run) and base, the commit below the part, to GITHUB_OUTPUT. tests writes
+new_tests (skip or run) and base, the commit below the stack, which is empty when the pull request answers for its own change alone. merged writes the same two, and an
+empty base stands for the commit before the push. result reads NEEDS, the results of the jobs as GitHub gives them. DECISION_WAIT_SECONDS is the time between two
+tries of a question, 5 when it is not set.
 """
 import base64
 import datetime
@@ -51,7 +66,7 @@ import sys
 import time
 from typing import NamedTuple
 
-from device_tests_of_main import MAIN, GitHub, NotProved, jobs_of, runs_on
+from device_tests_of_main import MAIN, GitHub, NotProved, jobs_of, pull_request, runs_on
 
 # The name of the required check.
 CHECK = "Full run"
@@ -60,10 +75,18 @@ STEP = "Judge the change from "
 # The list of the screens whose look a pull request changes, by its branch, and the job that counts the picture tests of every size.
 PICTURES = ".github/picture-changes.json"
 PICTURE_CHECK = "Picture tests"
+# The workflow that runs new and changed tests many times, with the names of its required check, of the job that lists the tests, and of the step that lists them. The
+# commit since which they are listed follows the name of the step.
+TESTS_WORKFLOW = "new-tests.yml"
+TESTS_CHECK = "New tests, many runs"
+TESTS_LIST = "New tests, list"
+TESTS_STEP = "List the tests that are new or changed since "
 # The key of the job that finds the place of the pull request in its stack.
 PLACE = "stack"
 # The seconds in which the next pull request of a stack is opened. They follow each other after about seven seconds.
 SETTLE = 30
+# The commits of main that merged goes back at most. A stack has about ten pull requests. After a longer way the tests since the commit before the push are listed.
+STEPS = 20
 
 
 class Unclear(NotProved):
@@ -136,9 +159,9 @@ def place(github, number: int, head: str) -> tuple[Pull, list[Pull]]:
         time.sleep(min(github.wait, left))
 
 
-def required(github, branch: str) -> bool:
+def required(github, branch: str, name: str = CHECK) -> bool:
     """Whether a rule of the branch waits for the check. GitHub gives the rules that are in force to everyone who can read the repository."""
-    return any(check["context"] == CHECK for rule in github.get(f"rules/branches/{branch}?per_page=100") if rule["type"] == "required_status_checks"
+    return any(check["context"] == name for rule in github.get(f"rules/branches/{branch}?per_page=100") if rule["type"] == "required_status_checks"
                for check in rule["parameters"]["required_status_checks"])
 
 
@@ -185,6 +208,56 @@ def decide(github, number: int, head: str) -> tuple[dict[str, str], str]:
     return outputs, "This is a full run. No other pull request stands on top of this one or below it."
 
 
+def decide_tests(github, number: int, head: str) -> tuple[dict[str, str], str]:
+    """The outputs of the job that lists the new tests, and the text that says why. Without an answer the pull request runs its own tests."""
+    try:
+        pull, stack = place(github, number, head)
+        if stack[-1] != pull and not required(github, stack[0].base_branch, TESTS_CHECK):
+            raise Unclear(f"No rule of {stack[0].base_branch} waits for the check '{TESTS_CHECK}', so nothing would hold #{number} back without these runs.")
+    except Exception as error:  # An answer that cannot be read is no proof, whatever is wrong with it.
+        reason = str(error) if isinstance(error, NotProved) else f"The question ended with an error: {type(error).__name__}: {error}"
+        return {"new_tests": "run", "base": ""}, f"This pull request runs the tests that it adds or changes. {reason}"
+    if stack[-1] != pull:
+        return {"new_tests": "skip", "base": stack[0].base}, (
+            f"This run leaves the many runs of new and changed tests to #{stack[-1].number}, the top of the stack {described(stack)}. The check '{TESTS_CHECK}' comes to this "
+            f"pull request when they have passed there on a commit that holds this one. When the pull requests above are closed without a merge, start all jobs of this run "
+            f"again.")
+    if len(stack) > 1:
+        return {"new_tests": "run", "base": stack[0].base}, f"This run lists the tests that any pull request of the stack {described(stack)} adds or changes."
+    return {"new_tests": "run", "base": ""}, "This pull request runs the tests that it adds or changes. No other one stands on top of it or below it."
+
+
+def decide_merged(github, commit: str) -> tuple[dict[str, str], str]:
+    """The outputs of the job that lists the new tests after a push to main, and the text that says why. Without an answer the tests that the push changed run."""
+    base, without, at = "", [], commit
+    try:
+        for _ in range(STEPS):
+            merged, below_it = pull_request(github, at), github.get(f"git/commits/{at}")["parents"][0]["sha"]
+            head = merged["head"]
+            opened = datetime.datetime.fromisoformat(merged["created_at"].replace("Z", "+00:00"))
+            pull = Pull(merged["number"], head["ref"], head["sha"], merged["base"]["ref"], merged["base"]["sha"], True, opened)
+            try:
+                since = many_runs(github, pull)[1]
+            except Unclear:
+                base = below_it
+                without.append(f"#{pull.number}")
+            else:
+                if len(since) == 1 and holds(github, MAIN, since[0]):
+                    break
+            at = below_it
+        else:
+            if without:
+                raise Unclear(f"The last {STEPS} commits of main lead to no run that listed the tests since a commit of main.")
+    except Exception as error:  # An answer that cannot be read is no proof, whatever is wrong with it.
+        reason = str(error) if isinstance(error, NotProved) else f"The question ended with an error: {type(error).__name__}: {error}"
+        return {"new_tests": "run", "base": ""}, f"This run lists the tests that the push added or changed. {reason}"
+    if without:
+        return {"new_tests": "run", "base": base}, (
+            f"{', '.join(reversed(without))} came to main without a run of the new tests of its own that passed. This run lists the tests that were added or changed "
+            f"since {base}.")
+    return {"new_tests": "skip", "base": ""}, "The tests that the merged pull requests add or change ran many times in the form that main has now."
+
+
 def result(needs: dict) -> tuple[bool, str]:
     """Whether every job of a full run passed. A run that left the slow jobs out has nothing to say."""
     if needs[PLACE]["outputs"].get("full_run") == "skip":
@@ -195,15 +268,15 @@ def result(needs: dict) -> tuple[bool, str]:
     return not failed, f"Jobs that did not pass: {', '.join(failed)}." if failed else f"All {len(needs)} jobs of the full run passed."
 
 
-def passed_run(github, pull: Pull) -> tuple[dict, list[dict]]:
-    """The newest run of the checks on the head of a pull request with its jobs. Fails when that run has not passed."""
-    runs = [run for run in runs_on(github, pull.head) if run["event"] == "pull_request" and run["head_branch"] == pull.branch
+def passed_run(github, pull: Pull, *workflow: str) -> tuple[dict, list[dict]]:
+    """The newest run of the checks, or of another workflow, on the head of a pull request with its jobs. Fails when that run has not passed."""
+    runs = [run for run in runs_on(github, pull.head, *workflow) if run["event"] == "pull_request" and run["head_branch"] == pull.branch
             and (run["head_repository"] or {}).get("full_name") == github.repository]
     if not runs:
-        raise Unclear(f"#{pull.number} has no run of the checks on {pull.head}.")
+        raise Unclear(f"#{pull.number} has no run of {''.join(workflow) or 'the checks'} on {pull.head}.")
     run = max(runs, key=lambda run: run["run_number"])
     if (run["status"], run["conclusion"]) != ("completed", "success"):
-        raise Unclear(f"The newest run of #{pull.number} has not passed: {run['status']}, {run['conclusion']}.")
+        raise Unclear(f"The newest run {'of ' + workflow[0] + ' ' if workflow else ''}of #{pull.number} has not passed: {run['status']}, {run['conclusion']}.")
     return run, jobs_of(github, run["id"], run["run_attempt"])
 
 
@@ -224,9 +297,14 @@ def holds(github, end: str, commit: str) -> bool:
     return github.get(f"compare/{commit}...{end}?per_page=1")["merge_base_commit"]["sha"] == commit
 
 
-def has_check(github, commit: str) -> bool:
-    statuses = github.get(f"commits/{commit}/status?per_page=100")["statuses"]
-    return any(status["context"] == CHECK and status["state"] == "success" for status in statuses)
+def report(github, pull: Pull, name: str, top: Pull, run: dict, words: str) -> str:
+    """Gives a pull request the check that the run of the top has proved. The line says what was done."""
+    statuses = github.get(f"commits/{pull.head}/status?per_page=100")["statuses"]
+    if any(status["context"] == name and status["state"] == "success" for status in statuses):
+        return f"#{pull.number}: has the check '{name}' on {pull.head}."
+    github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={name}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
+               "-f", f"description={words} of #{top.number} passed on {top.head[:9]}, which holds this commit.")
+    return f"#{pull.number}: got the check '{name}' on {pull.head} from run {run['id']} of #{top.number}."
 
 
 def grant_stack(github, stack: list[Pull]) -> list[str]:
@@ -250,13 +328,28 @@ def grant_stack(github, stack: list[Pull]) -> list[str]:
             apart = [end for end in dict.fromkeys((part[-1], top)) if end != pull and not holds(github, end.head, pull.head)]
             if apart:
                 lines.append(f"#{pull.number}: the head of #{apart[0].number} does not hold {pull.head}, so it waits for another run there.")
-            elif has_check(github, pull.head):
-                lines.append(f"#{pull.number}: has the check on {pull.head}.")
             else:
-                github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={CHECK}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
-                           "-f", f"description=The full run of #{top.number} passed on {top.head[:9]}, which holds this commit.")
-                lines.append(f"#{pull.number}: got the check on {pull.head} from run {run['id']} of #{top.number}.")
+                lines.append(report(github, pull, CHECK, top, run, "The full run"))
     return lines
+
+
+def many_runs(github, pull: Pull) -> tuple[dict, list[str]]:
+    """The newest run on the head of a pull request that ran its new tests many times, and the commits since which it listed them. Fails without such a run."""
+    run, jobs = passed_run(github, pull, TESTS_WORKFLOW)
+    if [job["conclusion"] for job in jobs if job["name"] == TESTS_CHECK] != ["success"]:
+        raise Unclear(f"The run {run['id']} of #{pull.number} ran no test many times.")
+    return run, [step["name"].removeprefix(TESTS_STEP) for job in jobs if job["name"] == TESTS_LIST for step in job["steps"] if step["name"].startswith(TESTS_STEP)]
+
+
+def grant_tests(github, stack: list[Pull]) -> list[str]:
+    """Reports the check of the many runs to each pull request below the top. The run of the top has to have listed the tests of the whole stack."""
+    top = stack[-1]
+    run, since = many_runs(github, top)
+    if len(since) != 1 or not holds(github, stack[0].base_branch, since[0]):
+        raise Unclear(f"The run {run['id']} of #{top.number} listed the tests since {', '.join(since) or 'no commit'}, which is no commit of {stack[0].base_branch}. Start all "
+                      f"its jobs again.")
+    return [report(github, pull, TESTS_CHECK, top, run, "The many runs") if holds(github, top.head, pull.head)
+            else f"#{pull.number}: the head of #{top.number} does not hold {pull.head}, so it waits for another run there." for pull in stack[:-1]]
 
 
 def grant(github) -> tuple[bool, str]:
@@ -265,14 +358,15 @@ def grant(github) -> tuple[bool, str]:
     for top in pulls:
         if not below(top, pulls) or above(top, pulls):
             continue
-        try:
-            stack = stack_of(top, pulls)
-            lines += [f"Stack {described(stack)}:", *grant_stack(github, stack)]
-        except Unclear as missing:
-            lines.append(f"#{top.number}: {missing}")
-        except Exception as error:  # The other stacks get their checks all the same, and the job fails.
-            lines.append(f"#{top.number}: {type(error).__name__}: {error}")
-            whole = False
+        for give in (grant_stack, grant_tests):
+            try:
+                stack = stack_of(top, pulls)
+                lines += [f"Stack {described(stack)}:", *give(github, stack)]
+            except Unclear as missing:
+                lines.append(f"#{top.number}: {missing}")
+            except Exception as error:  # The other checks are given all the same, and the job fails.
+                lines.append(f"#{top.number}: {type(error).__name__}: {error}")
+                whole = False
     return whole, "\n".join(lines) or "No stack is open."
 
 
@@ -284,22 +378,27 @@ def write(variable: str, text: str) -> None:
 
 def main(arguments: list[str]) -> int:
     command, passed = arguments[:1], True
-    if command == ["place"] and len(arguments) == 3 and arguments[1].isdigit() and re.fullmatch(r"[0-9a-f]{40}", arguments[2]):
+    if command in (["place"], ["tests"]) and len(arguments) == 3 and arguments[1].isdigit() and re.fullmatch(r"[0-9a-f]{40}", arguments[2]):
+        pass
+    elif command == ["merged"] and len(arguments) == 2 and re.fullmatch(r"[0-9a-f]{40}", arguments[1]):
         pass
     elif command not in (["result"], ["grant"]) or len(arguments) != 1:
-        print("Usage: scripts/stack_run.py place NUMBER HEAD | result | grant", file=sys.stderr)
+        print("Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant", file=sys.stderr)
         return 2
     if command == ["result"]:
         passed, text = result(json.loads(os.environ["NEEDS"]))
     else:
         github = GitHub(os.environ["GITHUB_REPOSITORY"], float(os.environ.get("DECISION_WAIT_SECONDS", "5")))
-        if command == ["place"]:
-            outputs, text = decide(github, int(arguments[1]), arguments[2])
+        if command != ["grant"]:
+            if command == ["merged"]:
+                outputs, text = decide_merged(github, arguments[1])
+            else:
+                outputs, text = (decide if command == ["place"] else decide_tests)(github, int(arguments[1]), arguments[2])
             write("GITHUB_OUTPUT", "".join(f"{key}={value}\n" for key, value in outputs.items()))
         else:
             passed, text = grant(github)
     print(text)
-    write("GITHUB_STEP_SUMMARY", f"### {CHECK}\n\n" + text.replace("\n", "\n\n") + "\n")
+    write("GITHUB_STEP_SUMMARY", f"### {TESTS_CHECK if command in (['tests'], ['merged']) else CHECK}\n\n" + text.replace("\n", "\n\n") + "\n")
     return 0 if passed else 1
 
 

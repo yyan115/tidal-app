@@ -5,7 +5,7 @@
   "New tests, build for device tests": 5,
   "New tests, many runs, unit tests part * of *": 8,
   "New tests, many runs, Android * part * of *": 10,
-  "New tests, many runs": 2,
+  "*New tests, many runs": 2,
   "Build for device tests": 5,
   "Release scripts": 2,
   "Build and lint": 9,

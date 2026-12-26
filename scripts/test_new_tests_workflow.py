@@ -10,6 +10,7 @@ FOLDER = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(FOLDER))
 import changed_tests  # noqa: E402
 import check_job_times  # noqa: E402
+import stack_run  # noqa: E402
 
 ROOT = FOLDER.parent
 WORKFLOW = ROOT / ".github" / "workflows" / "new-tests.yml"
@@ -26,8 +27,12 @@ class NewTestsWorkflow(unittest.TestCase):
     def test_the_list_gives_every_output_that_the_other_jobs_read_and_no_other(self):
         jobs = workflow()["jobs"]
         plan = changed_tests.plan(changed_tests.Found({"core": {}, "app": {}, "lint-rules": {}, "device": {}}, [], [], []), 0)
-        written = set(changed_tests.outputs(plan))
+        written = {"new_tests", *changed_tests.outputs(plan)}
         self.assertEqual(written, set(jobs["list"]["outputs"]))
+        # The step that lists the tests does not run below the top of a stack, and no part may start then. A list that ran and gave no number is a fault, and the empty
+        # text has to reach the result.
+        for kind in ("unit", "device"):
+            self.assertEqual(f"${{{{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.{kind}_count }}}}", jobs["list"]["outputs"][f"{kind}_count"])
         read = set(re.findall(r"needs\.list\.outputs\.(\w+)", WORKFLOW.read_text(encoding="utf-8")))
         self.assertEqual(set(), read - written)
 
@@ -54,22 +59,31 @@ class NewTestsWorkflow(unittest.TestCase):
 
     def test_the_job_that_the_ruleset_waits_for_runs_always_and_waits_for_every_other_job(self):
         jobs = workflow()["jobs"]
-        self.assertEqual("New tests, many runs", jobs["result"]["name"])
+        left, name = jobs["result"]["name"].split(" }}")
+        self.assertEqual(stack_run.TESTS_CHECK, name)
+        # Every run of a pull request has the name, except one whose list was left to the top of its stack.
+        outside = "${{ github.event_name != 'pull_request' && 'Outside a pull request, ' || "
+        self.assertEqual(outside + "needs.list.outputs.new_tests == 'skip' && 'Left to the top of the stack, ' || ''", left)
         self.assertEqual("always()", jobs["result"]["if"])
         self.assertEqual(sorted(key for key in jobs if key != "result"), sorted(jobs["result"]["needs"]))
         steps = jobs["result"]["steps"]
-        self.assertIn("scripts/new_tests_result.py", str(steps))
+        judge = next(step for step in steps if "new_tests_result.py" in step.get("run", ""))
+        self.assertEqual('python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$UNIT_COUNT" "$DEVICE_COUNT" "$NEW_TESTS"', judge["run"])
+        self.assertEqual({"LIST": "${{ needs.list.result }}", "UNIT": "${{ needs.unit.result }}", "DEVICE": "${{ needs.device.result }}",
+                          **{key.upper(): f"${{{{ needs.list.outputs.{key} }}}}" for key in ("unit_count", "device_count", "new_tests")}}, judge["env"])
         # The times are checked also when the parts failed.
         times = [step for step in steps if "check_job_times.py" in step.get("run", "")]
-        self.assertEqual(["always()"], [step["if"] for step in times])
-        self.assertEqual("New tests, many runs", times[0]["env"]["TIMES_JOB"])
+        self.assertEqual(["always() && needs.list.outputs.new_tests != 'skip'"], [step["if"] for step in times])
+        # The job looks for itself by its name.
+        self.assertEqual(outside + "'' }}New tests, many runs", times[0]["env"]["TIMES_JOB"])
         self.assertEqual("actions: read", ", ".join(f"{key}: {value}" for key, value in jobs["result"]["permissions"].items() if key != "contents"))
 
     def test_every_job_has_a_time_budget_and_the_workflow_has_one_for_its_whole_run(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
         for job in workflow()["jobs"].values():
-            name = re.sub(r"\$\{\{[^}]*\}\}", "7", job["name"])
-            self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' has no time budget")
+            for left in ("", "Left to the top of the stack, ", "Outside a pull request, "):
+                name = re.sub(r"\$\{\{[^}]*\}\}", "7", re.sub(r"\$\{\{ github\.event_name [^}]*\}\}", left, job["name"]))
+                self.assertIsNotNone(check_job_times.budget_of(name, budgets), f"The job '{name}' has no time budget")
         self.assertIn(workflow()["name"], budgets["workflows"])
         # A device part waits for the build job as the parts of the checks do, and the budgets say which job that is.
         pattern = "New tests, many runs, Android * part * of *"
@@ -82,7 +96,9 @@ class NewTestsWorkflow(unittest.TestCase):
         asked = dict(loaded.get("permissions") or {})
         for job in loaded["jobs"].values():
             asked.update(job.get("permissions") or {})
-        self.assertEqual({"contents": "read", "actions": "read"}, asked)
+        self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read"}, asked)
+        # The list reads the pull requests, and after a push to main also their runs. A question that is refused would run every test again.
+        self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read"}, loaded["jobs"]["list"]["permissions"])
         for used in re.findall(r"uses: (\S+)", text):
             self.assertTrue(used.startswith("./") or re.fullmatch(r".+@[0-9a-f]{40}", used), used)
 
@@ -106,10 +122,34 @@ class NewTestsWorkflow(unittest.TestCase):
         self.assertIn("pull_request", loaded[True])
         self.assertEqual(["api", "base"], sorted(loaded[True]["workflow_dispatch"]["inputs"]))
         step = [step for step in loaded["jobs"]["list"]["steps"] if step.get("id") == "list"][0]
-        self.assertEqual("${{ github.event.pull_request.base.sha }}", step["env"]["BASE_SHA"])
+        self.assertEqual("${{ steps.place.outputs.base || github.event.pull_request.base.sha || github.event.before }}", step["env"]["BASE_SHA"])
         self.assertIn("${{ github.event.pull_request.number || github.run_number }}", step["env"]["NUMBER"])
         self.assertIn("scripts/changed_tests.py", step["run"])
         self.assertIn('"$GITHUB_SHA"', step["run"])
+
+    def test_the_place_in_the_stack_is_decided_by_the_script_of_main_and_a_run_without_an_answer_lists_its_tests(self):
+        own, main, place, listing = workflow()["jobs"]["list"]["steps"]
+        self.assertNotIn("ref", own["with"])
+        self.assertEqual({"persist-credentials": False, "ref": "main", "path": "code-of-main", "sparse-checkout": "scripts"}, main["with"])
+        for step in (main, place):
+            self.assertEqual("github.event_name != 'workflow_dispatch'", step["if"])
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "NUMBER": "${{ github.event.pull_request.number }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, place["env"])
+        # A script that does not know the question, as before this one was on main, fails, and the outputs stay empty.
+        self.assertIn('  python3 code-of-main/scripts/stack_run.py tests "$NUMBER" "$HEAD_SHA"\nelse\n', place["run"])
+        self.assertIn("\nfi || echo ", place["run"])
+        self.assertEqual("steps.place.outputs.new_tests != 'skip'", listing["if"])
+        # Stack results reads the commit from the name of the step.
+        self.assertEqual(stack_run.TESTS_STEP + "${{ steps.place.outputs.base || github.event.pull_request.base.sha || github.event.before || inputs.base }}", listing["name"])
+        self.assertEqual(stack_run.TESTS_LIST, workflow()["jobs"]["list"]["name"])
+
+    def test_every_push_to_main_asks_for_the_tests_that_no_run_had_in_their_last_form(self):
+        loaded = workflow()
+        self.assertEqual({"branches": ["main"]}, loaded[True]["push"])
+        # A push that comes after it does not run these tests, so it must not end the run.
+        self.assertEqual("new-tests-${{ github.event.pull_request.number || github.event_name == 'push' && github.sha || github.ref }}", loaded["concurrency"]["group"])
+        place = next(step for step in loaded["jobs"]["list"]["steps"] if step.get("id") == "place")
+        self.assertTrue(place["run"].startswith('if [ -n "$NUMBER" ]; then\n'))
+        self.assertIn('\nelse\n  python3 code-of-main/scripts/stack_run.py merged "$GITHUB_SHA"\nfi', place["run"])
 
     def test_the_job_that_the_ruleset_waits_for_is_a_required_check(self):
         self.assertIn("New tests, many runs", REQUIRED.read_text(encoding="utf-8").splitlines())

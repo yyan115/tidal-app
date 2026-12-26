@@ -49,8 +49,9 @@ def combinations(matrix) -> list[dict] | None:
 
 
 def written_name(identifier: str, job: dict) -> str:
-    """The name of a job as its workflow writes it. The name of a full run has an expression at its end that is empty there."""
-    return re.sub(r"\$\{\{ github\.event_name .*?\}\}$", "", str(job.get("name", identifier)))
+    """The name of a job as its workflow writes it. The name of a full run has an expression at its end that is empty there, and that of the many runs of new tests has one
+    at its beginning."""
+    return re.sub(r"^\$\{\{ github\.event_name .*?\}\}|\$\{\{ github\.event_name .*?\}\}$", "", str(job.get("name", identifier)))
 
 
 def own_names(identifier: str, job: dict) -> list[str]:

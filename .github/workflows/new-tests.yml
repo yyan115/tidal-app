@@ -8,8 +8,15 @@ name: New tests
 # that runs all of them takes its place when @SdkSuppress keeps one of them off that version. The job
 # "New tests, many runs" is the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
 # A run by hand compares the branch of the run with a base that it is given.
+# The pull requests of a stack share these runs. The top runs the tests that any of them adds or changes, in their last form, and the ones below it leave them out. A
+# test that a later change repairs does not stop the stack then, because a whole stack brings the last form to main. The job "New tests, many runs" has another name in a
+# pull request that left them out, so it cannot be merged before the workflow Stack results has reported the check from the run of the top (scripts/stack_run.py).
+# When only a part of a stack was merged, main holds its tests in a form that the top never ran. The run after the push to main runs them many times then, and in every
+# other case it lists no test.
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -28,7 +35,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: new-tests-${{ github.event.pull_request.number || github.ref }}
+  # Each push to main has a group of its own, because a later push does not run the tests of an earlier one.
+  group: new-tests-${{ github.event.pull_request.number || github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,13 +44,20 @@ jobs:
     name: New tests, list
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the open pull requests, to find the place of this one in its stack. The rules of main need no permission, because the repository is public.
+      pull-requests: read
+      # Reads the runs of the merged pull requests after a push to main.
+      actions: read
     outputs:
+      new_tests: ${{ steps.place.outputs.new_tests }}
       api: ${{ steps.list.outputs.api }}
-      unit_count: ${{ steps.list.outputs.unit_count }}
+      unit_count: ${{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.unit_count }}
       unit_runs: ${{ steps.list.outputs.unit_runs }}
       unit_parts: ${{ steps.list.outputs.unit_parts }}
       unit_tests: ${{ steps.list.outputs.unit_tests }}
-      device_count: ${{ steps.list.outputs.device_count }}
+      device_count: ${{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.device_count }}
       device_runs: ${{ steps.list.outputs.device_runs }}
       device_parts: ${{ steps.list.outputs.device_parts }}
       device_tests: ${{ steps.list.outputs.device_tests }}
@@ -50,14 +65,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The script of main decides the place, so that a pull request cannot change it for itself. Without an answer the pull request runs its own tests.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          persist-credentials: false
+          ref: main
+          path: code-of-main
+          sparse-checkout: scripts
+      - name: Look for the run that has the new tests of this commit
+        id: place
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -n "$NUMBER" ]; then
+            python3 code-of-main/scripts/stack_run.py tests "$NUMBER" "$HEAD_SHA"
+          else
+            python3 code-of-main/scripts/stack_run.py merged "$GITHUB_SHA"
+          fi || echo "The place is not known, so this run lists the tests of its own change."
       # The checkout is shallow, so it holds neither the base nor the commits between the base and the head. The fetch brings the commits and the folders of the base
       # without the files, which git reads from the repository when the lists need them. The repository is public, so the fetch needs no credentials. The head is the
       # merge of the branch into its base, which is the commit that the job has checked out. The values of the event reach the script through the environment and not
-      # through the command.
-      - name: List the tests that are new or changed
+      # through the command. The name of the step tells the workflow Stack results since which commit the tests were listed.
+      - name: List the tests that are new or changed since ${{ steps.place.outputs.base || github.event.pull_request.base.sha || github.event.before || inputs.base }}
         id: list
+        if: steps.place.outputs.new_tests != 'skip'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.place.outputs.base || github.event.pull_request.base.sha || github.event.before }}
           BASE_BRANCH: ${{ inputs.base }}
           NUMBER: ${{ github.event.pull_request.number || github.run_number }}
           API: ${{ inputs.api }}
@@ -245,10 +282,12 @@ jobs:
             build-log/
 
   result:
-    name: New tests, many runs
+    name: ${{ github.event_name != 'pull_request' && 'Outside a pull request, ' || needs.list.outputs.new_tests == 'skip' && 'Left to the top of the stack, ' || '' }}New tests, many runs
     # The ruleset waits for this job, under this name, so that the number of the parts can change from one pull request to the next. A ruleset counts a job that was skipped
     # as passed, and a job is skipped when a job that it needs has failed. So this job runs always, and it fails unless every part that had to run passed. The parts that
-    # no test needs are skipped, and the job says so.
+    # no test needs are skipped, and the job says so. A run that left the tests to the top of its stack has another name, so that it cannot stand for the check, and so
+    # has a run by hand, which can compare a branch with any other one. The addition stands in front, because the names of the parts begin with the name of the check, and
+    # each has a time budget of its own.
     needs: [list, unit, build, device]
     if: always()
     runs-on: ubuntu-24.04
@@ -268,11 +307,12 @@ jobs:
           DEVICE: ${{ needs.device.result }}
           UNIT_COUNT: ${{ needs.list.outputs.unit_count }}
           DEVICE_COUNT: ${{ needs.list.outputs.device_count }}
-        run: python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$UNIT_COUNT" "$DEVICE_COUNT"
+          NEW_TESTS: ${{ needs.list.outputs.new_tests }}
+        run: python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$UNIT_COUNT" "$DEVICE_COUNT" "$NEW_TESTS"
       # The budgets are in .github/time-budgets.json, with the budget of the whole run under the name of this workflow.
       - name: Every job kept within its time budget
-        if: always()
+        if: always() && needs.list.outputs.new_tests != 'skip'
         env:
           GH_TOKEN: ${{ github.token }}
-          TIMES_JOB: New tests, many runs
+          TIMES_JOB: ${{ github.event_name != 'pull_request' && 'Outside a pull request, ' || '' }}New tests, many runs
         run: python3 scripts/check_job_times.py
