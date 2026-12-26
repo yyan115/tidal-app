@@ -227,6 +227,15 @@ class OutputSink(
     }
 
     /**
+     * Gives the output the buffer that waits for it. The player hands over the next buffer only
+     * when it has one. After the last buffer of a song that is the first one of the next song,
+     * which can be late or never come, and the end of the song would wait here for it.
+     */
+    fun deliverWaiting() {
+        if (waiting == null && verdict != StreamGuard.Verdict.Pending) deliverHeld()
+    }
+
+    /**
      * Takes the whole buffer over as a copy, in the little-endian order that the output accepts.
      */
     private fun hold(

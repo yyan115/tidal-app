@@ -38,8 +38,8 @@ class OutputStateTableTest {
     }
 
     @Test fun noRowIsLostFromTheTables() {
-        // Ten states of a stream and twelve of waiting with twelve events each, and the rows of the
-        // marked phone.
-        assertEquals(120 + 144 + 13, rows.size)
+        // Ten states of a stream and twelve of waiting with thirteen events each, and the rows of
+        // the marked phone.
+        assertEquals(130 + 156 + 13, rows.size)
     }
 }
