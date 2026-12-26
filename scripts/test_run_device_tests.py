@@ -4,6 +4,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -15,7 +16,16 @@ PACKAGE = "io.github.yyan115.opentune"
 class DeviceTestRun(unittest.TestCase):
     """The script that runs the device tests starts scripts/run_tests_with_adb.py once for each shard, with the arguments of its shard and its Android version."""
 
-    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, cut_to: str = "", part: str | None = None):
+    CLASSES = ["io.github.yyan115.opentune.ATest", "io.github.yyan115.opentune.BTest", "io.github.yyan115.opentune.CTest"]
+
+    def expected_classes(self, seed: str) -> list[str]:
+        """The classes of the made-up tests in the order that the seed gives."""
+        sys.path.insert(0, str(SCRIPT.parent))
+        import shuffled_classes
+        return shuffled_classes.shuffled(self.CLASSES, seed)
+
+    def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, cut_to: str = "", part: str | None = None,
+                   classes: bool = True):
         """Runs the script with a stand-in for run_tests_with_adb.py that behaves as [behaviour] says for each call, in turn: 'ok', 'failed', 'offline', 'dead',
         'refused' for an app that Android does not install, or 'resets' for a run whose tests leave the display without the screen of the run. The display takes
         each size, or [cut_to] when given."""
@@ -24,6 +34,12 @@ class DeviceTestRun(unittest.TestCase):
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
             shutil.copy(SCRIPT.with_name("device_crashes.py"), root / "scripts" / "device_crashes.py")
+            for name in ("shuffled_classes.py", "kotlin_tests.py", "changed_tests.py"):
+                shutil.copy(SCRIPT.with_name(name), root / "scripts" / name)
+            folder = root / "app" / "src" / "androidTest" / "kotlin" / "io" / "github" / "yyan115" / "opentune"
+            folder.mkdir(parents=True)
+            for name in ("ATest", "BTest", "CTest") if classes else ():
+                (folder / f"{name}.kt").write_text(f"package io.github.yyan115.opentune\n\nclass {name} {{\n    @Test fun one() {{}}\n}}\n", encoding="utf-8")
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             (root / "build-log").mkdir()
             (root / "build-log" / "emulator-ready").touch()
@@ -89,6 +105,43 @@ exit 0
         self.assertIn("shardIndex=0", calls[0]); self.assertIn("shardIndex=1", calls[1])
         self.assertIn("numShards=2", calls[0])
         self.assertEqual(["0", "1"], results)
+
+    def test_a_nightly_run_gives_the_runner_every_class_in_the_order_of_its_seed_and_the_seed_also_names_the_generated_cases(self):
+        _, calls, _ = self.run_script("ok", shards=2, env={"FULL_MATRIX": "1", "SEED": "4242", "GITHUB_RUN_ID": "77"})
+        self.assertEqual(2, len(calls))
+        for call in calls:
+            self.assertIn("class=" + ",".join(self.expected_classes("4242")), call)
+            self.assertIn("GENERATED_SEED=4242", call)
+            self.assertNotIn("filter=", call)
+        self.assertIn("Seed of this run: 4242.", self.output)
+        self.assertIn("The first classes: " + ",".join(self.expected_classes("4242")), self.output)
+
+    def test_the_seed_is_the_number_of_the_run_when_none_is_given(self):
+        _, calls, _ = self.run_script("ok", shards=1, env={"FULL_MATRIX": "1", "GITHUB_RUN_ID": "77", "SEED": ""})
+        self.assertIn("class=" + ",".join(self.expected_classes("77")), calls[0])
+        self.assertIn("GENERATED_SEED=77", calls[0])
+
+    def test_the_checks_of_a_pull_request_keep_the_order_of_the_classes(self):
+        _, calls, _ = self.run_script("ok", shards=2, part="2")
+        self.assertNotIn("class=", calls[0])
+        self.assertNotIn("Seed of this run", self.output)
+
+    def test_a_part_of_a_nightly_run_keeps_its_filter_and_shuffles(self):
+        _, calls, _ = self.run_script("ok", shards=2, part="2", env={"FULL_MATRIX": "1", "SEED": "5"})
+        self.assertIn("filter=io.github.yyan115.opentune.DeviceTestParts", calls[0])
+        self.assertIn("class=" + ",".join(self.expected_classes("5")), calls[0])
+
+    def test_a_nightly_run_stops_when_the_classes_cannot_be_listed(self):
+        code, calls, _ = self.run_script("ok", shards=1, env={"FULL_MATRIX": "1", "SEED": "5"}, classes=False)
+        self.assertEqual(1, code)
+        self.assertEqual([], calls)
+
+    def test_tests_that_run_many_times_in_a_nightly_form_are_not_shuffled(self):
+        _, calls, _ = self.run_script("ok", shards=1, env={"FULL_MATRIX": "1", "SEED": "4242", "REPEAT_TESTS": "a.A#one"})
+        self.assertNotIn("class=io.github.yyan115.opentune.ATest", calls[0])
+        self.assertIn("class=io.github.yyan115.opentune.RepeatedDeviceTests", calls[0])
+        self.assertIn("GENERATED_SEED=4242", calls[0])
+        self.assertNotIn("Seed of this run", self.output)
 
     def test_tests_to_repeat_run_once_through_the_class_of_the_many_runs(self):
         code, calls, results = self.run_script("ok", shards=1, env={"REPEAT_TESTS": "a.A#one b.B#two", "REPEAT_RUNS": "7"})
@@ -207,10 +260,10 @@ exit 0
         _, calls, _ = self.run_script("ok", shards=2, env={"FULL_MATRIX": "1"})
         self.assertEqual(["shardIndex=0", "shardIndex=1"], [re.search(r"shardIndex=\d+", call).group() for call in calls])
         for call in calls:
-            # No filter, no class, no part and no sizes of the lists stand in the way of a test. Every test is in the package (the class PackageOfTheTests).
+            # No filter, no package, no part and no sizes of the lists stand in the way of a test. The classes are all classes in the order of the seed, which
+            # scripts/test_shuffled_classes.py holds.
             asked = set(re.findall(r"(\w+)=", call))
-            self.assertIn(f"package={PACKAGE} ", call)
-            self.assertEqual({"package", "screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
+            self.assertEqual({"class", "screenTour", "crawl", "GENERATED_SEED", "GENERATED_FACTOR", "matrixStride", "matrixOffset", "numShards", "shardIndex"}, asked)
 
     def test_the_size_and_density_of_the_display_are_set_before_the_tests_start(self):
         code, _, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"})
