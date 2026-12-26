@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo
@@ -44,6 +45,8 @@ class SongLoadPolicyTest {
         val never = List<Long?>(9) { null }
         val stream = "https://example.com/song.flac"
         assertEquals("A stream that is cut off", again, waits(stream, EOFException()))
+        val page = HttpDataSource.InvalidContentTypeException("text/html", DataSpec(Uri.EMPTY))
+        assertEquals("The login page of a network", again, waits(stream, page))
         for (file in listOf("file:///music/song.m4a", "content://media/song")) {
             assertEquals("$file ends too early", never, waits(file, EOFException()))
             assertEquals("$file, a failed read", again, waits(file, IOException("I/O error")))
