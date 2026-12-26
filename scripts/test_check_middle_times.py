@@ -293,8 +293,24 @@ class MiddleTimes(unittest.TestCase):
             code, output, _ = self.judge([newest] * (middle.BATCH + 5) + [check(9)] * middle.RUNS, sources=sources)
             self.assertEqual((1, "20"), (code, self.row(output, "Unit tests")[0]))
 
+    def test_the_top_of_each_stack_is_found_behind_the_runs_of_the_pull_requests_below_it(self):
+        # Stacks of ten, each pushed as a whole some times. The top alone has the slow jobs, its runs count once, and the runs on main left the device tests out.
+        for pushes, times in ((1, 20), (3, 10), (6, 5)):
+            stacks = [(stack, place) for stack in range(middle.PULL_REQUESTS) for _ in range(pushes) for place in range(10)][:middle.PULL_REQUESTS]
+            code, output, _ = self.judge([check(9) if place == 0 else [job("Release scripts", 1)] for _, place in stacks], main=[[job("Release scripts", 1)]] * middle.RUNS,
+                                         sources=[f"stack-{stack}-{place}" for stack, place in stacks])
+            self.assertEqual((1, str(times)), (code, self.row(output, "Unit tests")[0]), pushes)
+            self.assertEqual(str(times), self.row(output, "Whole run, without the waits for runners", "Checks")[0])
+
+    def test_a_budget_that_holds_nothing_is_named_in_a_warning(self):
+        code, output, _ = self.judge([[job("Unit tests", 5), job("Time budgets", 1)]] * 5)
+        self.assertEqual(0, code)
+        self.assertIn("::warning title=Time budget::Checks: fewer than 5 runs have a time for Whole run, without the waits for runners; Android * device tests, part * of 2\n", output)
+        self.assertNotIn("::warning title=Time budget::New tests", output)
+        self.assertNotIn("::warning title=Time budget::Checks", self.judge([check(5)] * 5)[1])
+
     def test_no_more_runs_are_read_than_the_check_needs(self):
-        self.judge([check(5)] * 100)
+        self.judge([check(5)] * middle.PULL_REQUESTS)
         self.assertEqual(middle.BATCH + 5 + 5 + 1, len(self.read), "One batch of the checks, the runs of the new tests, the nights and this night")
 
 

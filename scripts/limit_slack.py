@@ -29,6 +29,7 @@ The value that is proposed:
 A value that would loosen the limit is never proposed. The report only tells and fails nothing.
 """
 import concurrent.futures
+import itertools
 import json
 import math
 import os
@@ -178,10 +179,18 @@ def side_by_side(work, items: list) -> list:
 
 
 def finished(repository: str, workflow: str, which: str, count: int) -> list[dict]:
-    """The newest finished runs of a workflow for an event or a branch, without the ones that were cancelled."""
-    text = ask(f"repos/{repository}/actions/workflows/{workflow}/runs?{which}&status=completed&per_page={min(100, 2 * count)}")
-    runs = json.loads(text)["workflow_runs"] if text else []
-    return [run for run in runs if run["conclusion"] not in ("cancelled", "skipped")][:count]
+    """The newest finished runs of a workflow for an event or a branch, without the ones that were cancelled. GitHub gives at most a hundred on a page. Without
+    an answer for one of the pages there are none, so that a part of them never stands for all."""
+    runs: list[dict] = []
+    size = min(100, 2 * count)
+    for page in itertools.count(1):
+        text = ask(f"repos/{repository}/actions/workflows/{workflow}/runs?{which}&status=completed&per_page={size}&page={page}")
+        if not text:
+            return []
+        listed = json.loads(text)["workflow_runs"]
+        runs += [run for run in listed if run["conclusion"] not in ("cancelled", "skipped")]
+        if len(runs) >= count or len(listed) < size:
+            return runs[:count]
 
 
 def jobs_of(repository: str, run: int | str, attempt: int = 1) -> list[dict]:

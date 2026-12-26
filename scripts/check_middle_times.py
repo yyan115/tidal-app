@@ -8,7 +8,7 @@ machine does not move the median over the budget, and work that got slower does.
 
 A job that was made faster again would stay over its budget until half of these times are new ones. So its newest time has to be over the budget as well: the
 median of the newest NEWEST times for the checks, and for the nightly run the time in the run that this check is a part of. A night in which every job was fast
-enough is not red for the nights before it. A job with fewer than MINIMUM times is shown and not judged, and the table says so.
+enough is not red for the nights before it. A job with fewer than MINIMUM times is shown and not judged, and a warning names it.
 
 The runs that count, by the first attempt of each:
 - For the checks, the finished runs on main and those of pull requests, together and the newest first. A job counts when it ran and passed. A run below the top
@@ -51,8 +51,11 @@ MINIMUM = 5
 # GitHub refuses a question now and then. It is asked again, so that no night is red for that.
 TRIES = 3
 PAUSE = 5
-# The newest runs of pull requests that are looked at, and how many of all runs are read at a time. Only one run of a stack is a full one.
-PULL_REQUESTS = 100
+# The most runs of pull requests that are looked at, and how many of all runs are read at a time. Only the runs of the top of a stack are full ones, and those of one
+# branch give one time together. In stacks of ten whose pull requests had six runs each, 300 runs still hold five times. Each run that is read is a request, and
+# GitHub answers 1000 of them in an hour. Most nights have their times after one or two batches. Each pull request has a run of the new tests of its own.
+PULL_REQUESTS = 300
+REPEATED = 100
 BATCH = 40
 # The device tests of the nightly run. A run by hand of the long download queues alone has none of them, so it says nothing about a whole night.
 DEVICES = "Android *, *"
@@ -129,6 +132,7 @@ def history(repository: str, lists, budgets: dict, count: int, by_job: bool = Tr
                     continue
                 counted.add((branch, name))
             found.setdefault(name, []).extend(minutes)
+        # A whole run has every job that a run can have, so each of them has its times when the whole runs have theirs.
         if len(found.get("check_minutes", [])) >= count:
             break
     return {name: minutes[:count] for name, minutes in found.items()}
@@ -173,7 +177,7 @@ def main(arguments: list[str]) -> int:
               # Most weeks have no run by hand, so no answer is an answer here.
               *limit_slack.finished(repository, "check.yml", "branch=main&event=workflow_dispatch", RUNS)]
     checks.sort(key=lambda run: run["created_at"], reverse=True)
-    repeated = finished("new-tests.yml", "event=pull_request", PULL_REQUESTS)
+    repeated = finished("new-tests.yml", "event=pull_request", REPEATED)
     nights = finished("nightly.yml", "branch=main", RUNS)
     tonight = again(lambda: limit_slack.jobs_of(repository, os.environ["GITHUB_RUN_ID"]), ended) if on_main else []
     lines, errors = [], []
@@ -193,6 +197,9 @@ def main(arguments: list[str]) -> int:
         table, over = judge(title, times[title], part, 1 if title == "Nightly run" else NEWEST)
         lines += table
         errors += over
+        if loose := [row.split(" | ")[0].removeprefix("| ") for row in table if UNJUDGED in row]:
+            # The night is green without these budgets, so the page of the run says which ones hold nothing.
+            print(f"::warning title=Time budget::{title}: fewer than {MINIMUM} runs have a time for {'; '.join(loose)}")
     text = "\n".join(lines)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
