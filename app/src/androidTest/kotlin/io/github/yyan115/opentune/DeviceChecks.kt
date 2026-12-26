@@ -3,12 +3,12 @@ package io.github.yyan115.opentune
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.StrictMode
-import android.os.strictmode.UntaggedSocketViolation
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.SeenServers.Way
 import io.github.yyan115.opentune.core.ScrobbleServer
 import java.net.ProxySelector
+import java.util.concurrent.Executor
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -79,16 +79,22 @@ object DeviceChecks {
     private fun watchSockets() {
         // OkHttp, also as the test server, and the HttpURLConnection of Android.
         val clients = listOf("okhttp3.", "com.android.okhttp.")
+        // Android hands the executor a task that takes the policy of the process away, calls the
+        // listener and puts the policy back. A socket of another thread is not seen meanwhile, two
+        // tasks at once can take the policy away for good, and on Android 10 the other thread ends
+        // with an error. So the task never runs. The executor is called by the thread that opened
+        // the socket, and its stack says the same as the report.
+        val seen = Executor {
+            val code = Throwable().stackTrace
+            if (code.any { it.methodName == "onUntaggedSocket" } &&
+                code.none { place -> clients.any(place.className::startsWith) }
+            ) {
+                servers.note("a server without a name", Way.SOCKET)
+            }
+        }
         StrictMode.setVmPolicy(
             StrictMode.VmPolicy.Builder(StrictMode.getVmPolicy()).detectUntaggedSockets()
-                .penaltyListener({ it.run() }) { violation ->
-                    val code = violation.stackTrace.map { it.className }
-                    if (violation is UntaggedSocketViolation &&
-                        code.none { name -> clients.any(name::startsWith) }
-                    ) {
-                        servers.note("a server without a name", Way.SOCKET)
-                    }
-                }.build()
+                .penaltyListener(seen) { }.build()
         )
     }
 }

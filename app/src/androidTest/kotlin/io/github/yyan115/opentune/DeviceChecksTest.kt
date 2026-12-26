@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -16,13 +17,16 @@ import io.github.yyan115.opentune.core.BrokenAnswersTest
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.playback.VideoPlayback
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.ProxySelector
 import java.net.Socket
 import java.net.URI
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -109,10 +113,50 @@ class DeviceChecksTest {
         assertEquals(listOf("planted-library.invalid"), refused())
     }
 
+    /**
+     * StrictMode leaves out a report that has the same stack as one of the last second, also when
+     * an earlier run of this test made it. So the test opens a socket until one is reported.
+     */
     @Test fun aLibraryWithASocketOfItsOwnIsSeen() {
-        val _ =
-            runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) } }
-        assertEquals(1, refused(Way.SOCKET).size)
+        val end = SystemClock.uptimeMillis() + 5_000
+        var seen: List<String>
+        do {
+            val _ = runCatching {
+                Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) }
+            }
+            seen = refused(Way.SOCKET)
+            if (seen.isEmpty()) SystemClock.sleep(50)
+        } while (seen.isEmpty() && SystemClock.uptimeMillis() < end)
+        assertEquals(1, seen.size)
+    }
+
+    /** Opens a socket below [depth] calls, so that each depth is a report of its own. */
+    private fun openSocket(depth: Int): Throwable? = if (depth > 0) {
+        openSocket(depth - 1)
+    } else {
+        runCatching {
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) }
+        }.exceptionOrNull()
+    }
+
+    @Test fun socketsOfManyThreadsAtOnceBreakNeitherTheThreadsNorTheWatch() {
+        val errors = ConcurrentLinkedQueue<Throwable>()
+        val start = CountDownLatch(1)
+        val threads = (0 until 8).map { number ->
+            thread {
+                start.await()
+                for (turn in 0 until 25) {
+                    openSocket(number * 25 + turn)?.takeIf { it !is ConnectException }
+                        ?.let(errors::add)
+                }
+            }
+        }
+        start.countDown()
+        threads.forEach(Thread::join)
+        assertEquals("Errors of the watch", emptyList<Throwable>(), errors.toList())
+        assertEquals("The sockets of all threads", 1, refused(Way.SOCKET).size)
+        val _ = openSocket(200)
+        assertEquals("A socket after them", 1, refused(Way.SOCKET).size)
     }
 
     @Test fun aPageInTheBrowserIsSeen() {
