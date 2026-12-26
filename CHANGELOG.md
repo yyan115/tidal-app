@@ -83,6 +83,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - 64-bit floating-point files played with 16 bits
 - Visualizer standing still for 8-bit and 64-bit files
 - Playback speed or player volume changed by another app
+- Bit-perfect USB output skipped when Android does not report the DAC
 
 ## [0.8.5] - 2026-12-20
 

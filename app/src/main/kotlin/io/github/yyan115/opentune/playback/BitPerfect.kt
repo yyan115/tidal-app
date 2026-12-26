@@ -13,12 +13,16 @@ import io.github.yyan115.opentune.core.label
 /** A USB audio device that is connected. */
 data class Dac(val id: Int, val name: String)
 
-/** What Android offers for a bit-perfect connection. Tests put their own devices in its place. */
+/**
+ * What Android offers for a bit-perfect connection. Tests put their own devices in its place.
+ * [connected] and [playing] fail when Android gives no answer, so that no answer is never taken for
+ * the answer that no USB device is there.
+ */
 interface MixerPort {
     /** Every USB audio device that is connected. */
     fun connected(): List<Dac>
 
-    /** The USB device that media plays on, or null. */
+    /** The USB device that media plays on, or null when another device plays. */
     fun playing(): Dac?
     fun offered(dac: Dac): List<DacFormat>
 
@@ -30,6 +34,29 @@ interface MixerPort {
 
     /** Removes what this app asked of [dac]. Nothing happens when it asked nothing. */
     fun clear(dac: Dac)
+}
+
+/**
+ * The USB devices that Android said last are connected, in an answer or in a report of a device
+ * that came or went. Android does not always answer, and this decides then. The players of the app
+ * share one.
+ */
+class ReportedDacs {
+    /** Null until Android said something about its devices. */
+    @Volatile var last: List<Dac>? = null
+        private set
+
+    @Synchronized fun answered(connected: List<Dac>) {
+        last = connected
+    }
+
+    @Synchronized fun came(dac: Dac) {
+        last = last.orEmpty().filter { it.id != dac.id } + dac
+    }
+
+    @Synchronized fun went(dac: Dac) {
+        last = last?.filter { it.id != dac.id }
+    }
 }
 
 /** What became of a request for a bit-perfect connection. */
@@ -47,8 +74,8 @@ sealed interface BitPerfectRequest {
     data class Granted(val dac: Dac, val format: DacFormat) : BitPerfectRequest
 
     /**
-     * Android refused [format] for [dac], or did not keep it. The song does not play until the
-     * output is opened again.
+     * Android refused [format] for [dac], did not keep it, or gave no answer about its devices. The
+     * song does not play until the output is opened again.
      */
     data class Refused(val dac: Dac, val format: DacFormat, val reason: String) : BitPerfectRequest
 }
@@ -58,13 +85,21 @@ sealed interface BitPerfectRequest {
  * is gone, until the app removes it, the device is unplugged or the phone restarts. So it is
  * removed when playback starts and ends, also one that an earlier run of the app left. Every
  * request and every answer of Android is written down through [note], and a call to Android that
- * fails is written down with its error.
+ * fails is written down with its error. [reported] holds what Android said before, for a moment in
+ * which it does not answer.
  */
 class BitPerfectControl(
     private val port: MixerPort,
     private val note: (String) -> Unit = {},
+    private val reported: ReportedDacs = ReportedDacs(),
     private val enabled: () -> Boolean
 ) {
+    /**
+     * The USB device that media plays on. When Android gave no answer about its devices, [answered]
+     * is false and [dac] is the device that it reported before.
+     */
+    private class Playing(val dac: Dac, val answered: Boolean = true)
+
     /** Whether the setting is on, whatever device plays. */
     fun on(): Boolean = enabled()
 
@@ -79,26 +114,33 @@ class BitPerfectControl(
         fallback
     }
 
-    private fun usbDevices() = ask("list the USB devices", emptyList()) { port.connected() }
+    /** Every USB device that is connected, or null when Android gives no answer. */
+    private fun usbDevices(): List<Dac>? =
+        ask("list the USB devices", null) { port.connected() }?.also(reported::answered)
 
     /**
-     * The USB device that media plays on, or null. When Android fails to name the device, a USB
-     * device that is connected counts as the one that plays. The song would otherwise go to it
-     * through the mixer of Android, and only the debug log would say so.
+     * The USB device that media plays on, or null when another device plays. When Android fails to
+     * name the device, a USB device that is connected counts as the one that plays, and when it
+     * fails to list the devices as well, one that it reported before. The song would otherwise go
+     * to it through the mixer of Android, and only the debug log would say so. Android that never
+     * said anything about its devices can hide a USB device, so an unknown one counts then.
      */
-    private fun playingDac(): Dac? {
-        var answered = false
-        val named = ask("name the playing device", null) {
-            port.playing().also { answered = true }
-        }
-        return if (answered) named else usbDevices().firstOrNull()
+    private fun playingDac(): Playing? {
+        val named = ask("name the playing device", null) { listOfNotNull(port.playing()) }
+        val answer = named ?: usbDevices()
+        if (answer != null) return answer.firstOrNull()?.let { Playing(it) }
+        val before = reported.last ?: listOf(UNKNOWN)
+        return before.firstOrNull()?.let { Playing(it, answered = false) }
     }
+
+    /** A USB device that is connected, as Android says or as it said last, or null. */
+    fun connected(): Dac? = (usbDevices() ?: reported.last)?.firstOrNull()
 
     /**
      * The USB device that an output that opens now asks a bit-perfect connection of: the setting is
      * on and the device plays. Null when no output asks for one.
      */
-    fun playing(): Dac? = if (enabled()) playingDac() else null
+    fun playing(): Dac? = if (enabled()) playingDac()?.dac else null
 
     /** Whether an output that opens now asks for a bit-perfect connection. */
     fun wanted(): Boolean = playing() != null
@@ -107,11 +149,19 @@ class BitPerfectControl(
      * Called before an output opens. Asks for the format that carries a song of [songBits] at
      * [sampleRate] in the channels of [channelMask] unchanged, and reads back what Android holds.
      * Leaves nothing asked when the setting is off, no device plays or the device has no such
-     * format.
+     * format. Without an answer about the devices the request is refused, so the player asks again
+     * and the song never opens on a guess.
      */
     @Synchronized fun request(sampleRate: Int, channelMask: Int, songBits: Int): BitPerfectRequest {
         val on = enabled()
-        val dac = if (on) playingDac() else null
+        val playing = if (on) playingDac() else null
+        val dac = playing?.dac
+        fun unanswered(dac: Dac) = BitPerfectRequest.Refused(
+            dac,
+            DacFormat(sampleRate, songBits, channelMask),
+            "Android gives no answer about its devices"
+        )
+        if (playing != null && !playing.answered) return unanswered(playing.dac)
         val format = dac?.let {
             DacChoice.choose(
                 ask("list the formats of ${it.name}", emptyList()) { port.offered(it) },
@@ -120,12 +170,16 @@ class BitPerfectControl(
                 songBits
             )
         }
-        usbDevices().filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
+        val connected = usbDevices()
+        connected.orEmpty().filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
         if (dac == null) {
             if (on) note("bit-perfect off: no USB DAC plays")
             return BitPerfectRequest.Off
         }
         if (format == null) {
+            // Android has no formats for a device that it does not list, which says nothing about
+            // the formats that the device takes.
+            if (connected?.any { it.id == dac.id } != true) return unanswered(dac)
             note(
                 "bit-perfect unavailable: no ${formatLabel(
                     songBits,
@@ -134,11 +188,13 @@ class BitPerfectControl(
             )
             return BitPerfectRequest.Unavailable(dac, songBits, sampleRate)
         }
+        return hold(dac, format)
+    }
+
+    /** Asks Android to send media to [dac] in [format], and reads back what it holds. */
+    private fun hold(dac: Dac, format: DacFormat): BitPerfectRequest {
         note("bit-perfect requested: ${dac.name}, ${format.label()}")
-        if (!ask("set ${format.label()}", false) {
-                port.prefer(dac, format)
-            }
-        ) {
+        if (!ask("set ${format.label()}", false) { port.prefer(dac, format) }) {
             return BitPerfectRequest.Refused(dac, format, "Android refused the format")
         }
         val held = ask("read the held format", null) { port.preferred(dac) }
@@ -188,7 +244,11 @@ class BitPerfectControl(
         note("bit-perfect setting removed from ${dac.name}")
     }
 
-    @Synchronized fun release() = usbDevices().forEach(::clearIfHeld)
+    @Synchronized fun release() = usbDevices().orEmpty().forEach(::clearIfHeld)
+
+    private companion object {
+        val UNKNOWN = Dac(-1, "unknown device")
+    }
 }
 
 /** The mixer settings of Android 14 and later. */
@@ -197,16 +257,33 @@ class AndroidMixerPort(
     private val audio: AudioManager,
     private val attributes: () -> android.media.AudioAttributes
 ) : MixerPort {
-    private fun devices() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
-        isUsb(it.type)
+    private fun outputs() = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
+
+    private fun usb(devices: List<AudioDeviceInfo>) =
+        devices.filter { isUsb(it.type) }.map { Dac(it.id, it.productName.toString()) }
+
+    private fun device(dac: Dac) = outputs().firstOrNull { isUsb(it.type) && it.id == dac.id }
+
+    /**
+     * Android hands over an empty list, and no error, when its audio service does not answer. A
+     * phone always has an output, so an empty list is no answer.
+     */
+    private fun answered(devices: List<AudioDeviceInfo>) = devices.also {
+        check(it.isNotEmpty()) { "an empty list" }
     }
-    private fun device(dac: Dac) = devices().firstOrNull { it.id == dac.id }
 
-    override fun connected(): List<Dac> = devices().map { Dac(it.id, it.productName.toString()) }
+    override fun connected(): List<Dac> = usb(answered(outputs()))
 
-    override fun playing(): Dac? = audio.getAudioDevicesForAttributes(attributes()).firstOrNull {
-        isUsb(it.type)
-    }?.let { Dac(it.id, it.productName.toString()) }
+    /**
+     * Android 15 also names no device while a Bluetooth device plays. It hides the address of that
+     * device from an app without the permission for Bluetooth, and then does not find the device
+     * among its outputs. So an empty list is an answer while a Bluetooth device is connected.
+     */
+    override fun playing(): Dac? {
+        val named = audio.getAudioDevicesForAttributes(attributes())
+        if (named.isEmpty() && answered(outputs()).any { isBluetooth(it.type) }) return null
+        return usb(answered(named)).firstOrNull()
+    }
 
     private fun bitPerfect(dac: Dac): List<AudioMixerAttributes> {
         val device = device(dac) ?: return emptyList()
@@ -278,4 +355,7 @@ class AndroidMixerPort(
 
     private fun isUsb(type: Int) =
         type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET
+
+    private fun isBluetooth(type: Int) = PlaybackPath.kind(type) == OutputDevice.BLUETOOTH ||
+        type == AudioDeviceInfo.TYPE_BLE_BROADCAST
 }
