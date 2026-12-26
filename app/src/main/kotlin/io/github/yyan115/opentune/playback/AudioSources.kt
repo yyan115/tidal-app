@@ -203,13 +203,16 @@ class AudioSources(private val app: OpenTuneApp) {
         mkdirs()
     }.resolve(safeId(id) + ".json")
 
+    /** The description of a stream while it is written. A stop of the app can leave it, cut. */
+    fun unfinishedOfflineFile(id: String): File = File(offlineFile(id).path + ".tmp")
+
     /**
      * Saves the description of the stream of a download. [requested] is the quality that the
      * listener asked for, so that a later try can go on.
      */
     fun saveOffline(id: String, stream: StreamInfo, requested: String? = null) {
         val file = offlineFile(id)
-        val temp = File(file.path + ".tmp")
+        val temp = unfinishedOfflineFile(id)
         temp.writeText(
             JSONObject().apply {
                 requested?.let { put("requested", it) }
