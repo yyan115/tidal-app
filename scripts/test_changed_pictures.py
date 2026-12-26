@@ -50,9 +50,9 @@ class ChangedPictures(unittest.TestCase):
         draw(self.base / "again", base_again)
         draw(self.head / "again", head_again)
 
-    def run_script(self, branch: str = "new-search") -> subprocess.CompletedProcess:
+    def run_script(self, branch: str = "new-search", **variables: str) -> subprocess.CompletedProcess:
         return subprocess.run(["scripts/changed_pictures.sh", str(self.base), "SmallScreenPictures*", "pictures", "changes"], cwd=self.head,
-                              env={**os.environ, "CALLS": str(self.calls), "BRANCH": branch}, capture_output=True, text=True)
+                              env={**os.environ, "CALLS": str(self.calls), "BRANCH": branch, **variables}, capture_output=True, text=True)
 
     def called(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -86,7 +86,8 @@ class ChangedPictures(unittest.TestCase):
         self.pictures({"Search/a.png": "1"}, {"Search/a.png": "2"}, {"Search/a.png": "1"}, {"Search/a.png": "2"})
         done = self.run_script(branch="move-the-search")
         self.assertEqual(1, done.returncode)
-        self.assertIn("changes pictures of Search and does not say so", done.stderr)
+        self.assertIn("This pull request changes pictures of Search and does not say so", done.stderr)
+        self.assertIn("One of the pull requests #1, #2 changes pictures of Search", self.run_script(branch="move-the-search", PART="#1, #2").stderr)
 
     def test_a_base_that_does_not_know_the_switches_is_not_drawn_again(self):
         (self.base / "app" / "build.gradle.kts").write_text("picturesFilter")

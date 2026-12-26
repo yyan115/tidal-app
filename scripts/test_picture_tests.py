@@ -81,8 +81,9 @@ class PictureTests(unittest.TestCase):
         step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
         # The entries of another pull request of the same stack do not count. The one that names a screen compares its own pictures (scripts/stack_run.py).
         self.assertEqual("${{ github.head_ref }}", step["env"]["BRANCH"])
+        self.assertEqual("${{ needs.stack.outputs.part }}", step["env"]["PART"])
         script = (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8")
-        self.assertIn('--named .github/picture-changes.json --branch "${BRANCH:?}"', script)
+        self.assertIn('--named .github/picture-changes.json --branch "${BRANCH:?}" --part "${PART:-}"', script)
         for entry in json.loads((ROOT / ".github" / "picture-changes.json").read_text(encoding="utf-8"))["changes"]:
             self.assertEqual({"branch", "screens", "reason"}, set(entry))
 
