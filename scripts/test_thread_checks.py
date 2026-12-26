@@ -51,5 +51,41 @@ class ThreadChecks(unittest.TestCase):
         self.assertEqual({TESTS / "threads"}, {path.parent for path in used})
 
 
+class LongRuns(unittest.TestCase):
+    """The nightly run gives the random runs new seeds, walks further than the checks of a pull request, and runs the checks of the threads with Android."""
+
+    def step(self, word: str = TASK) -> dict:
+        found = [step for step in jobs("nightly.yml")["long-runs"]["steps"] if word in str(step.get("run", ""))]
+        self.assertEqual(1, len(found), word)
+        return found[0]
+
+    def test_every_walk_goes_further_than_in_the_checks_of_a_pull_request(self):
+        for name, variable in (("PlayerWalkTest", "PLAYER_WALK_LENGTH"), ("OutputWalkTest", "OUTPUT_WALK_LENGTH"), ("ConnectionWalkTest", "CONNECTION_WALK_LENGTH")):
+            source = (TESTS / f"{name}.kt").read_text(encoding="utf-8")
+            self.assertIn(f'"{variable}"', source)
+            length = int(re.search(r"const val LENGTH = (\d+)", source).group(1))
+            self.assertGreater(int(self.step(f"--tests '*.{name}'")["env"][variable]), length, name)
+
+    def test_the_parts_of_the_walk_of_the_player_are_all_of_it(self):
+        run = self.step("--tests '*.PlayerWalkTest'")["run"]
+        parts = re.search(r"for part in ([\d ]+);", run).group(1).split()
+        self.assertEqual([str(number) for number in range(1, len(parts) + 1)], parts)
+        self.assertIn(f'PLAYER_WALK_PART="$part/{len(parts)}"', run)
+        self.assertIn('"PLAYER_WALK_PART"', (TESTS / "PlayerWalkTest.kt").read_text(encoding="utf-8"))
+
+    def test_every_seed_comes_from_the_number_of_the_run_and_a_run_by_hand_can_repeat_it(self):
+        step = self.step()
+        self.assertEqual("${{ inputs.seed || github.run_id }}", step["env"]["SEED"])
+        for variable in ("PLAYER_SEED", "OUTPUT_WALK_SEED", "CONNECTION_WALK_SEED", "LINCHECK_SEED"):
+            self.assertRegex(step["run"], rf'\b{variable}="\$(SEED"|\(seq -s, "\$SEED" )')
+            self.assertTrue([path for path in TESTS.rglob("*.kt") if f'"{variable}"' in path.read_text(encoding="utf-8")], variable)
+        self.assertIn("--tests '*.PlayerRandomRunsTest'", step["run"])
+
+    def test_the_checks_that_need_android_run_with_more_scenarios(self):
+        self.assertEqual("1", self.step()["env"]["LINCHECK_ANDROID"])
+        defaults = [int(number) for path in (TESTS / "threads").glob("*.kt") for number in re.findall(r"const val SCENARIOS = (\d+)", path.read_text(encoding="utf-8"))]
+        self.assertGreater(int(self.step()["env"]["LINCHECK_SCENARIOS"]), max(defaults))
+
+
 if __name__ == "__main__":
     unittest.main()
