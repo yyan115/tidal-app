@@ -53,10 +53,15 @@ class AppCrawlerTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private lateinit var tracks: List<Track>
 
+    /** On a screen that must not get the three buttons, the crawler leaves their strip out. */
+    private val stripShowsTheApp = DisplaySettings.noButtons == null
+
     @Before fun startWithSongs() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("crawl") == "true")
-        display.show(DisplaySettings.Edge.BUTTONS)
-        Thread.sleep(1500)
+        if (stripShowsTheApp) {
+            display.show(DisplaySettings.Edge.BUTTONS)
+            Thread.sleep(1500)
+        }
         display.noPopUps()
         val file = File(app.filesDir, "crawl-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
@@ -229,7 +234,10 @@ class AppCrawlerTest {
             LayoutRules.problems(compose).forEach { problems += "$path: $it" }
             val bitmap = DisplayPicture.ofTheApp()
             try {
-                BottomStrip.problem(bitmap, navigationHeight())?.let { problems += "$path: $it" }
+                if (stripShowsTheApp) {
+                    BottomStrip.problem(bitmap, navigationHeight())
+                        ?.let { problems += "$path: $it" }
+                }
             } finally {
                 bitmap.recycle()
             }

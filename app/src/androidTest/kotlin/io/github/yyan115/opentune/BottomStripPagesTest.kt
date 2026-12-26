@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +31,7 @@ class BottomStripPagesTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun threeButtons() {
+        DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
         display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
     }
@@ -56,7 +58,7 @@ class BottomStripPagesTest {
             val density = context.resources.displayMetrics.density
             // The three buttons need a bar of 48 dp. A smaller inset means that the phone shows no
             // such bar and the test would prove nothing.
-            org.junit.Assume.assumeTrue(
+            assumeTrue(
                 "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
                 height >= 40 * density
             )

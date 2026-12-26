@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.ui.appThemes
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,9 +68,10 @@ class PreviewReadabilityTest {
 
     /**
      * A phone with three buttons gives the app less room, and the sample screens of the theme page
-     * must still show their texts in full.
+     * must still show their texts in full. A large screen has room for them in either way.
      */
     @Test fun appearanceOnAPhoneWithThreeButtons() {
+        DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
         display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
         check("appearance")
