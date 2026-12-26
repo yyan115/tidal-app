@@ -86,8 +86,12 @@ class AvoidRepeatsKeyboardTest {
     }
 
     /**
-     * Opens the page with a custom time and takes the time out of every field, so that the line of
-     * the error shows. The screen is at rest after that.
+     * Opens the page with a custom time and takes the days out, so that the line of the error
+     * shows. The screen is at rest after that.
+     *
+     * Only the field with the cursor changes. A test that puts a text into another field moves the
+     * cursor without a touch. The keyboard of Android 12 and 12L closes itself then now and then,
+     * and nothing asks for it again.
      */
     private fun showTheLineOfTheError() {
         // Two days is none of the preset windows, so the page opens with the fields of a custom
@@ -116,9 +120,9 @@ class AvoidRepeatsKeyboardTest {
         }
         compose.onNodeWithTag("repeats-days").performClick()
         val _ = settledKeyboardTop()
-        fields.forEach { compose.onNodeWithTag(it).performTextReplacement("") }
+        compose.onNodeWithTag("repeats-days").performTextReplacement("")
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Time must not be empty").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(ERROR).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
     }
@@ -126,7 +130,7 @@ class AvoidRepeatsKeyboardTest {
     private fun assertTheKeyboardCoversNothing() {
         val top = settledKeyboardTop()
         val shown = fields.map { compose.onNodeWithTag(it) } +
-            compose.onNodeWithText("Time must not be empty")
+            compose.onNodeWithText(ERROR)
         shown.forEach { node ->
             node.assertIsDisplayed()
             val place = node.fetchSemanticsNode()
@@ -159,9 +163,16 @@ class AvoidRepeatsKeyboardTest {
         assertTrue("The app draws no frames", drawn.await(10, TimeUnit.SECONDS))
     }
 
+    /** Whether Android holds the keyboard for shown. */
+    private fun androidShowsIt() =
+        "mInputShown=true" in ScreenOverride.shell("dumpsys input_method")
+
     /**
      * Opens or closes the keyboard and waits until the page is laid out for it. The wait does not
      * ask the rule of the screen, which would let the page look at the keyboard.
+     *
+     * The app knows at once that the keyboard goes, and tells Android when it has slid away. A
+     * keyboard that is asked for in between goes with the one before.
      */
     private fun keyboard(open: Boolean) {
         compose.runOnUiThread {
@@ -171,7 +182,7 @@ class AvoidRepeatsKeyboardTest {
             if (open) keyboard.show(type) else keyboard.hide(type)
         }
         val end = System.currentTimeMillis() + 20_000
-        while ((keyboardTop() != null) != open) {
+        while ((keyboardTop() != null) != open || (!open && androidShowsIt())) {
             check(System.currentTimeMillis() < end) { "The keyboard did not move" }
             Thread.sleep(50)
         }
@@ -185,5 +196,10 @@ class AvoidRepeatsKeyboardTest {
         keyboard(open = true)
         compose.waitForIdle()
         assertTheKeyboardCoversNothing()
+    }
+
+    private companion object {
+        /** What the page says about a time of no days, 0 hours and 0 minutes. */
+        const val ERROR = "Time must be at least 1 minute"
     }
 }
