@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class PlaybackSoakLiveTest {
     private val app
         get() = InstrumentationRegistry.getInstrumentation()

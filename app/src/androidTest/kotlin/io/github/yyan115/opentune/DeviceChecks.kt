@@ -1,22 +1,36 @@
 package io.github.yyan115.opentune
 
+import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.os.StrictMode
 import android.os.strictmode.UntaggedSocketViolation
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
 import io.github.yyan115.opentune.SeenServers.Way
 import io.github.yyan115.opentune.core.ScrobbleServer
 import java.net.ProxySelector
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.junit.runner.Description
+
+/**
+ * Marks the tests that are made for the real servers. They run only with `-e liveAccount true`,
+ * see [LiveAccount]. Every other test runs against servers on the device.
+ */
+@Target(AnnotationTarget.CLASS)
+annotation class RealServers
 
 /**
  * The checks that every device test passes. [DeviceTestRunner] starts them before the app, and
  * [CheckedRunner] asks for their result after each test.
  *
- * The app reaches no server that [AllowedServers] does not name. Three places see the servers:
- * - [ConnectionRecorder] sees each connection that an HTTP client plans.
+ * A device test reaches no real server. The servers that the app asks in almost every test, GitHub
+ * for a new release and TIDAL for the covers, are the ones of [StandIns]. A connection to any other
+ * server ends on the device, and the test fails. Only a test with [RealServers] reaches the servers
+ * that [AllowedServers] names, and it fails for any other one. Three places see the servers:
+ * - [ConnectionRecorder] sees each connection that an HTTP client plans, and decides where it goes.
  * - [Pages] sees each address that the app hands to the browser or to another app.
  * - StrictMode reports each socket that is opened without an HTTP client, as a library could do.
  *   It names the code and not the server.
@@ -38,53 +52,78 @@ object DeviceChecks {
 
     fun start(runner: Instrumentation) {
         instrumentation = runner
-        ProxySelector.setDefault(ConnectionRecorder(ProxySelector.getDefault(), servers))
+        TestTrust({ StandIns.servers.certificate.certificate }, LiveAccount::asked).install()
+        ProxySelector.setDefault(
+            ConnectionRecorder(ProxySelector.getDefault(), servers, StandIns.servers)
+        )
         runner.addMonitor(Pages())
         watchSockets()
     }
 
-    fun testStarts(test: String) {
-        servers.moment = "during $test"
+    fun testStarts(test: Description) {
+        val realOnes = LiveAccount.asked() &&
+            test.testClass?.isAnnotationPresent(RealServers::class.java) == true
+        if (realOnes != servers.realOnes) {
+            servers.realOnes = realOnes
+            closeConnections()
+        }
+        servers.moment = "during ${test.displayName}"
+        StandIns.servers.startAgain()
     }
 
     /**
-     * What is wrong after [test], or null. A connection to a host of the list goes to a real
-     * server, which a test with a fake one does not need, so the log names it.
+     * A client keeps its connections for the next request to the same name. After a change between
+     * the real servers and the stand-ins, that request would go to the wrong one of the two.
      */
-    fun testEnds(test: String): String? {
-        servers.moment = "after $test"
+    @OptIn(DelicateCoilApi::class)
+    private fun closeConnections() {
+        (instrumentation.targetContext.applicationContext as OpenTuneApp)
+            .http.connectionPool.evictAll()
+        SingletonImageLoader.reset()
+    }
+
+    /** What is wrong after [test], or null. The log names the real servers that it reached. */
+    fun testEnds(test: Description): String? {
+        servers.moment = "after ${test.displayName}"
         val seen = servers.take()
-        seen.filter { it.allowed }.takeIf { it.isNotEmpty() }?.let { real ->
-            Log.i(TAG, "$test reached ${real.joinToString { "${it.host} (${it.way.text})" }}")
+        seen.filter { it.allowed && servers.realOnes }.takeIf { it.isNotEmpty() }?.let { real ->
+            val names = real.joinToString { "${it.host} (${it.way.text})" }
+            Log.i(TAG, "${test.displayName} reached $names")
         }
         val blind = "Another proxy selector is the default, so nobody sees the connections"
             .takeIf { ProxySelector.getDefault() !is ConnectionRecorder }
-        return (SeenServers.problem(seen) ?: blind)?.also { Log.e(TAG, "$test: $it") }
+        return (SeenServers.problem(seen) ?: blind)?.also { Log.e(TAG, "${test.displayName}: $it") }
     }
 
-    /** Sees the pages that the app opens outside itself. It answers none, so they open as usual. */
+    /**
+     * Sees the pages that the app opens outside itself. The browser and the other apps are not a
+     * part of the test, and they would load the page from its real server. So the page opens only
+     * in a test that may reach one, and the app is told that nobody chose anything in it.
+     */
     private class Pages : Instrumentation.ActivityMonitor() {
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
             val own = instrumentation.targetContext.packageName
             val address = intent.data?.takeIf { it.scheme in setOf("http", "https") }
-            if (address != null && intent.`package` != own &&
-                intent.component?.packageName != own
+            if (address == null || intent.`package` == own ||
+                intent.component?.packageName == own
             ) {
-                servers.note(address.host.orEmpty(), Way.PAGE)
+                return null
             }
-            return null
+            servers.note(address.host.orEmpty(), Way.PAGE)
+            return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+                .takeIf { !servers.realOnes }
         }
     }
 
     private fun watchSockets() {
-        // OkHttp, also as the test server, and the HttpURLConnection of Android.
-        val clients = listOf("okhttp3.", "com.android.okhttp.")
+        // OkHttp, also as the test server, the HttpURLConnection of Android and the stand-ins.
+        val known = listOf("okhttp3.", "com.android.okhttp.", StandInServers::class.java.name)
         StrictMode.setVmPolicy(
             StrictMode.VmPolicy.Builder(StrictMode.getVmPolicy()).detectUntaggedSockets()
                 .penaltyListener({ it.run() }) { violation ->
                     val code = violation.stackTrace.map { it.className }
                     if (violation is UntaggedSocketViolation &&
-                        code.none { name -> clients.any(name::startsWith) }
+                        code.none { name -> known.any(name::startsWith) }
                     ) {
                         servers.note("a server without a name", Way.SOCKET)
                     }
