@@ -29,6 +29,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadFolderTest {
+    @get:Rule(order = -2)
+    val queue = EmptyDownloadQueue()
+
     @get:Rule(order = -1)
     val cleanup = LibraryCleanup()
 
@@ -75,6 +78,7 @@ class DownloadFolderTest {
     @Test fun aFileIsWrittenToThePickedFolderReadBackAndRemoved() = runBlocking {
         val bytes = audio
         val stored = app.downloadFiles.create(
+            "2600190",
             "OpenTune folder test - Night Walk.flac",
             "audio/flac"
         ) { it.write(bytes) }
@@ -104,7 +108,7 @@ class DownloadFolderTest {
     @Test fun aFailedWriteLeavesNoFileInThePickedFolder() = runBlocking {
         val name = "OpenTune folder test - Failed.flac"
         try {
-            app.downloadFiles.create(name, "audio/flac") {
+            app.downloadFiles.create("2600190", name, "audio/flac") {
                 it.write(1)
                 throw java.io.IOException("The write failed")
             }
@@ -131,7 +135,7 @@ class DownloadFolderTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val download = async(Dispatchers.IO) {
-            app.downloadFiles.create(name, "audio/flac") {
+            app.downloadFiles.create("2600190", name, "audio/flac") {
                 it.write(1)
                 started.complete(Unit)
                 release.await()
@@ -168,7 +172,7 @@ class DownloadFolderTest {
         }
         val cut = "OpenTune folder test - Cut.flac"
         try {
-            app.downloadFiles.create(cut, "audio/flac") {
+            app.downloadFiles.create("2600190", cut, "audio/flac") {
                 it.write(1)
                 throw Stopped()
             }
@@ -176,7 +180,11 @@ class DownloadFolderTest {
         } catch (_: Stopped) { }
         val afterTheStop = namesInTheFolder()
         assertFalse("A cut file has the name of a song: $afterTheStop", cut in afterTheStop)
-        val next = app.downloadFiles.create("OpenTune folder test - Next.flac", "audio/flac") {
+        val next = app.downloadFiles.create(
+            "2600190",
+            "OpenTune folder test - Next.flac",
+            "audio/flac"
+        ) {
             it.write(2)
         }
         try {
@@ -197,10 +205,11 @@ class DownloadFolderTest {
     }
 
     @Test fun twoFilesWithTheSameNameBothStay() = runBlocking {
-        val first = app.downloadFiles.create("OpenTune folder test - Twin.flac", "audio/flac") {
+        val name = "OpenTune folder test - Twin.flac"
+        val first = app.downloadFiles.create("2600190", name, "audio/flac") {
             it.write(1)
         }
-        val second = app.downloadFiles.create("OpenTune folder test - Twin.flac", "audio/flac") {
+        val second = app.downloadFiles.create("2600190", name, "audio/flac") {
             it.write(2)
         }
         try {
@@ -216,11 +225,19 @@ class DownloadFolderTest {
 
     @Test fun downloadsThatExistKeepWorkingAfterTheFolderChanges() = runBlocking {
         app.settings.update { it.copy(downloadFolder = "") }
-        val old = app.downloadFiles.create("OpenTune folder test - Old.flac", "audio/flac") {
+        val old = app.downloadFiles.create(
+            "2600190",
+            "OpenTune folder test - Old.flac",
+            "audio/flac"
+        ) {
             it.write(7)
         }
         app.settings.update { it.copy(downloadFolder = tree.toString()) }
-        val new = app.downloadFiles.create("OpenTune folder test - New.flac", "audio/flac") {
+        val new = app.downloadFiles.create(
+            "2600190",
+            "OpenTune folder test - New.flac",
+            "audio/flac"
+        ) {
             it.write(8)
         }
         try {
@@ -244,7 +261,11 @@ class DownloadFolderTest {
     @Test fun aFolderThatIsGoneStopsTheDownloadWithAClearReason() = runBlocking {
         app.settings.update { it.copy(downloadFolder = "content://$authority/tree/missing") }
         try {
-            app.downloadFiles.create("OpenTune folder test - Nowhere.flac", "audio/flac") {
+            app.downloadFiles.create(
+                "2600190",
+                "OpenTune folder test - Nowhere.flac",
+                "audio/flac"
+            ) {
                 it.write(1)
             }
             fail("A file was written to a folder that is gone")
