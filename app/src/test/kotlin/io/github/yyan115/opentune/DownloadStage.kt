@@ -39,6 +39,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
@@ -105,6 +106,12 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
             field = value
             value.use(app)
         }
+
+    /**
+     * What TIDAL answers in the place of a good answer, as the status with the body, or null for a
+     * good answer. An error is a connection that breaks.
+     */
+    @Volatile var trouble: (Request) -> Pair<Int, String>? = { null }
 
     /** What the last run of the job told Android. */
     var result: ListenableWorker.Result? = null
@@ -197,6 +204,11 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         val name = request.url.pathSegments.last()
         reach("a request for $name")
         if (network == PhoneNetwork.NONE) throw UnknownHostException("No address: $name")
+        val made = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+        trouble(request)?.let { (status, body) ->
+            return made.code(status).body(body.toResponseBody()).build()
+        }
+        ofTheSession[name]?.let { return made.code(200).body(it.toResponseBody()).build() }
         val from = request.header("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
         val audio = when (name) {
             "song.m4a" -> whole
@@ -205,36 +217,35 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
             "seg2.m4s" -> parts[2]
             else -> null
         }
-        val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
         return when {
-            audio == null -> response.code(200).body(stream().toResponseBody())
+            audio == null -> made.code(200).body(stream(songOf(request)).toResponseBody())
 
-            from != null && from >= audio.size -> response.code(416)
+            from != null && from >= audio.size -> made.code(416)
                 .header("Content-Range", "bytes */${audio.size}").body("".toResponseBody())
 
             else -> {
                 val rest = audio.copyOfRange(from ?: 0, audio.size)
                 sent += rest.size
-                response.code(if (from == null) 200 else 206)
+                made.code(if (from == null) 200 else 206)
                     .header("Content-Range", "bytes ${from ?: 0}-${audio.size - 1}/${audio.size}")
                     .body(rest.toResponseBody())
             }
         }.build()
     }
 
-    /** What TIDAL says about the stream of the song: segments, or one file. */
-    private fun stream(): String {
+    /** What TIDAL says about the stream of a song: segments, or one file. */
+    private fun stream(id: String): String {
         val manifest = if (segments) {
             """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
             mediaPresentationDuration="PT2S" minBufferTime="PT1S"
             profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet
             mimeType="audio/mp4"><Representation id="1" codecs="mp4a.40.2" bandwidth="320000"
-            audioSamplingRate="44100"><BaseURL>https://audio.example.test/</BaseURL><SegmentTemplate
+            audioSamplingRate="44100"><BaseURL>https://audio.example.test/$id/</BaseURL><SegmentTemplate
             timescale="1" duration="1" startNumber="1" initialization="init.mp4"
             media="seg${'$'}Number${'$'}.m4s"/></Representation></AdaptationSet></Period></MPD>"""
         } else {
             JSONObject().put("mimeType", "audio/mp4").put("codecs", "mp4a.40.2")
-                .put("urls", JSONArray().put("https://audio.example.test/song.m4a")).toString()
+                .put("urls", JSONArray().put("https://audio.example.test/$id/song.m4a")).toString()
         }
         val type = if (segments) "application/dash+xml" else "application/vnd.tidal.bts"
         return JSONObject().put("audioQuality", "HIGH").put("manifestMimeType", type)
@@ -365,6 +376,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         storage.clear()
         sent = 0
         network = PhoneNetwork.WIFI
+        trouble = { null }
         connect()
     }
 
@@ -459,4 +471,15 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
 
     /** The clean-up that each start of the app and each run of the job begin with. */
     fun cleanUp() = app.downloads.cleanUp()
+}
+
+/** The answers to a renewal of the session and to a sign-in. */
+private val ofTheSession = mapOf(
+    "token" to """{"access_token":"new","refresh_token":"new","expires_in":3600}""",
+    "sessions" to """{"userId":"9","countryCode":"US"}"""
+)
+
+/** The song that a request for a stream or for the audio of a stream is about. */
+fun songOf(request: Request): String = request.url.pathSegments.let { parts ->
+    parts.getOrNull(parts.indexOf("tracks") + 1).orEmpty()
 }

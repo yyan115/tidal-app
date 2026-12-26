@@ -5,6 +5,7 @@ import io.github.yyan115.opentune.data.DownloadRun
 import io.github.yyan115.opentune.data.DownloadTurn
 import io.github.yyan115.opentune.data.DownloadTurns
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Param
@@ -15,7 +16,8 @@ import org.junit.Test
  * The songs of the download queue get their turns from the worker while the screens add and cancel
  * songs. A song that was cancelled before its turn gets none, a song that was cancelled in its turn
  * is not saved, and a song that waits always has a run or a job that comes to it. A job begins no
- * run when another one has replaced it.
+ * run when another one has replaced it. A run that nobody is signed in for leaves the songs without
+ * a job, unless the listener signed in after the run had asked.
  */
 class DownloadTurnsThreadsTest {
     /** The queue without Android. Every call is one step, as it is for the stored queue. */
@@ -73,8 +75,19 @@ class DownloadTurnsThreadsTest {
         private var run: DownloadRun? = null
         private var turn: DownloadTurn? = null
 
+        private val signIns = AtomicInteger()
+        private var asked = 0
+
+        /** The number of sign-ins at the last request that no one was signed in for. */
+        private var held = -1
+
         @Operation fun add(@Param(name = "song") song: Int) {
             if (songs.add("$song")) turns.wake()
+        }
+
+        @Operation fun signIn() {
+            signIns.incrementAndGet()
+            turns.wake(changed = true)
         }
 
         @Operation fun cancel(@Param(name = "song") song: Int) = turns.cancel("$song")
@@ -88,8 +101,21 @@ class DownloadTurnsThreadsTest {
                 run = DownloadRun(false, songs.takeJob()).takeIf(turns::begin)
             }
             turn = turns.next(run!!)
+            asked = signIns.get()
             if (turn == null) run = null
             return turn?.track?.id
+        }
+
+        /** TIDAL refuses the session, so the run ends and the songs wait for a sign-in. */
+        @Operation(nonParallelGroup = "worker")
+        fun hold() {
+            if (turn == null) return
+            run?.let { of ->
+                turns.end(of) { of.wifiOnly }
+                held = asked
+            }
+            run = null
+            turn = null
         }
 
         @Operation(nonParallelGroup = "worker")
@@ -114,7 +140,9 @@ class DownloadTurnsThreadsTest {
         }
 
         @Validate fun everySongThatWaitsHasARunOrAJob() =
-            check(run != null || !songs.waitForNobody()) { "A song waits, and nothing comes to it" }
+            check(run != null || held == signIns.get() || !songs.waitForNobody()) {
+                "A song waits, and nothing comes to it"
+            }
     }
 
     /** What the turns must be: one step at a time. */
@@ -150,6 +178,10 @@ class DownloadTurnsThreadsTest {
         fun stopped() {
             turn = null
         }
+        fun hold() {
+            turn = null
+        }
+        fun signIn() = Unit
         fun replacedJobBegins() = false
     }
 

@@ -82,7 +82,7 @@ class OpenTuneApp : Application() {
     }
     private val tidalOfTheApp by lazy {
         TidalClient(sessions::identity, sessions, http, locale = ::tidalLocale)
-            .also { it.beforeSignIn = account::enter }
+            .also(::followSignIns)
     }
     private var tidalReplacement: TidalClient? = null
     val tidal: TidalClient get() = tidalReplacement ?: tidalOfTheApp
@@ -92,7 +92,12 @@ class OpenTuneApp : Application() {
      * the device. Null puts the client of the app back.
      */
     fun replaceTidal(client: TidalClient?) {
-        tidalReplacement = client?.also { it.beforeSignIn = account::enter }
+        tidalReplacement = client?.also(::followSignIns)
+    }
+
+    private fun followSignIns(client: TidalClient) {
+        client.beforeSignIn = account::enter
+        client.afterSignIn = downloads::goOn
     }
     val importer by lazy { LocalImporter(this, library) }
     val scrobbler by lazy { io.github.yyan115.opentune.data.Scrobbler(this) }

@@ -215,13 +215,18 @@ object Placeholders {
 /**
  * A request that a service answered with an error. [message] is written for the listener, [cause]
  * keeps what the service said, and [askedWaitMs] is the wait that it asked for.
+ *
+ * [needsSignIn] says that every request ends so until the listener signs in or updates the app:
+ * nobody is signed in, or TIDAL refused to renew the session. A 401 to a request whose token was
+ * just renewed is about that request alone.
  */
 class ServiceException(
     val status: Int,
     message: String,
     val problem: Problem = Problem.forStatus(status),
     cause: Throwable? = null,
-    override val askedWaitMs: Long? = null
+    override val askedWaitMs: Long? = null,
+    val needsSignIn: Boolean = problem == Problem.SIGN_IN_REQUIRED
 ) : Exception(message, cause),
     AskedWait {
     /**

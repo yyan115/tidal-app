@@ -227,8 +227,7 @@ class DownloadQueueTest {
     }
 
     @Test fun aFailedDownloadCanBeTriedAgainAndClearedAndOnlyThenTheButtonShows() {
-        // Nobody is signed in, so the download fails as soon as it may run.
-        compose.runOnIdle { model.settings { it.copy(offline = false, downloadOnWifi = false) } }
+        app.downloads.list.fail(track.id, "interrupted")
         openTheQueue()
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText("Clear failed downloads").fetchSemanticsNodes().isNotEmpty()

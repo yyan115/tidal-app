@@ -71,6 +71,9 @@ class TidalClient(
      */
     @Volatile var beforeSignIn: (suspend (account: String) -> Unit)? = null
 
+    /** Called once the session of a sign-in is stored, so that what waited for it can go on. */
+    @Volatile var afterSignIn: (() -> Unit)? = null
+
     /**
      * Called when a change was sent and nobody can say whether TIDAL made it: its answer was lost,
      * cannot be read or comes from a server that is down. The change is not sent again, so the app
@@ -827,6 +830,7 @@ class TidalClient(
             ),
             expectedGeneration
         )
+        afterSignIn?.invoke()
     }
 
     private fun userId() = sessions.read()?.userId?.takeIf(String::isNotBlank)
@@ -891,14 +895,16 @@ class TidalClient(
             401,
             "TIDAL no longer accepts this version of OpenTune. Update the app and try again.",
             Problem.SIGN_IN_CONFIG_REJECTED,
-            error
+            error,
+            needsSignIn = true
         )
 
         error.code == "invalid_grant" -> ServiceException(
             401,
             "Your TIDAL session expired. Sign in again.",
             Problem.SESSION_EXPIRED,
-            error
+            error,
+            needsSignIn = true
         )
 
         else -> ServiceException(

@@ -92,8 +92,13 @@ class Downloads(private val app: OpenTuneApp) {
             takeEarlier()
             cleanUp()
             // The job is there already in most cases. It is missing after its record was lost, such
-            // as when the data of the system was cleared.
-            val _ = queueJob(ExistingWorkPolicy.KEEP)
+            // as when the data of the system was cleared. A queue that stands still is tried at
+            // each start.
+            if (list.held()) {
+                turns.wake()
+            } else {
+                val _ = queueJob(ExistingWorkPolicy.KEEP)
+            }
             app.settings.state.map {
                 it.offline to it.downloadOnWifi
             }.distinctUntilChanged().drop(1).collect {
@@ -120,7 +125,11 @@ class Downloads(private val app: OpenTuneApp) {
             turns.wake()
             throw error
         }
-        if (count == 0) return
+        if (count == 0) {
+            // The listener asks again for songs that wait, so a queue that stands still is tried.
+            if (list.held()) turns.wake()
+            return
+        }
         val rule = if (wifiOnly) "Wi-Fi only" else "any network"
         if (count == 1 && tracks.size == 1) {
             app.debugLog.add(
@@ -139,9 +148,17 @@ class Downloads(private val app: OpenTuneApp) {
         if (list.add(listOf(Download(track))) > 0) turns.wake()
     }
 
+    /** Goes on with a queue that waited for a sign-in. */
+    fun goOn() {
+        val _ = scope.launch { turns.wake(changed = true) }
+    }
+
     /** Cancels the download of a song that waits or runs. Nothing of it stays behind. */
     fun cancel(trackId: String) {
+        val held = list.held()
         if (turns.cancel(trackId)) drop(trackId)
+        // The reason for which the queue stands still can be about the song that left it.
+        if (held && !list.held()) turns.wake()
     }
 
     /**
@@ -236,11 +253,12 @@ class Downloads(private val app: OpenTuneApp) {
         return job.id
     }
 
-    internal fun begin(wifiOnly: Boolean, job: UUID? = null) = DownloadRun(wifiOnly, job).also {
-        // A run that did not begin gets no turn.
-        val _ = turns.begin(it)
-        cleanUp()
-    }
+    internal fun begin(wifiOnly: Boolean, job: UUID? = null) =
+        DownloadRun(wifiOnly, job, list.held()).also {
+            // A run that did not begin gets no turn.
+            val _ = turns.begin(it)
+            cleanUp()
+        }
 
     /**
      * The turn of the next song, or null when [of] is over: nothing waits, offline mode is on, the

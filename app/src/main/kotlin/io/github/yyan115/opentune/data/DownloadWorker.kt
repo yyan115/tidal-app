@@ -45,11 +45,12 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private var lastNotified = 0L
     private var inForeground = false
 
-    // Set when the storage of the device is full. The run ends then, and the songs that wait stay
-    // in the queue.
-    private var storageFull = false
+    // Set when no song can arrive for now, as when the storage of the device is full. The run ends
+    // with it, and the songs that wait stay in the queue.
+    private var ending: Result? = null
 
-    /** The network of this run, and the song that it works on. */
+    /** The run of this job with its network, and the song that it works on. */
+    private lateinit var run: DownloadRun
     private lateinit var network: DownloadNetwork
 
     @Volatile private var turn: DownloadTurn? = null
@@ -84,9 +85,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 Downloads.WIFI_ONLY,
                 app.settings.state.value.downloadOnWifi
             )
-            val run = app.downloads.begin(wifiOnly, id)
+            run = app.downloads.begin(wifiOnly, id)
             try {
-                DownloadNetwork(app, wifiOnly, ::interrupt).use { workThrough(run, it) }
+                DownloadNetwork(app, wifiOnly, ::interrupt).use { workThrough(it) }
             } finally {
                 app.downloads.end(run)
             }
@@ -97,18 +98,18 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * Downloads one song after another until nothing waits. A run whose network goes away ends with
      * a retry, and the job then waits for a network that fits, as Android would have it wait.
      */
-    private suspend fun workThrough(run: DownloadRun, allowed: DownloadNetwork): Result {
+    private suspend fun workThrough(allowed: DownloadNetwork): Result {
         network = allowed
-        while (!isStopped && !storageFull) {
+        while (!isStopped && ending == null) {
             val next = app.downloads.nextTurn(run) ?: break
             if (!allowed.fits()) {
                 app.debugLog.add(DebugLog.Category.DL, "downloads paused: ${allowed.missing}")
                 return Result.retry()
             }
             turn = next
-            download(next)
+            if (download(next)) gotThrough()
         }
-        return Result.success()
+        return ending ?: Result.success()
     }
 
     /** Ends what waits for the network now: the transfer of the song, or its next try. */
@@ -129,12 +130,13 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         if (halted(turn)) throw InterruptedIOException("Download paused")
     }
 
-    private suspend fun download(turn: DownloadTurn) {
+    /** Downloads the song of [turn] and says whether it arrived. */
+    private suspend fun download(turn: DownloadTurn): Boolean {
         val track = turn.track
         // The song may have arrived another way while it waited.
         if (track.onDevice || app.library.get(track.id)?.onDevice == true) {
             app.downloads.list.remove(track.id)
-            return
+            return false
         }
         val partial = PartialDownload(app, track.id)
         lastProgress = -1
@@ -165,8 +167,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             // A file in the download folder is only kept once it is whole, and it is removed only
             // while its song is not saved. What arrived from TIDAL is kept for the next try.
             if (!saved) stored?.let { discard(track, it) }
-            brokeOff(turn, partial, error)
+            brokeOff(turn, error)
         }
+        return saved
     }
 
     /**
@@ -226,7 +229,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
 
     /** Decides what becomes of a song whose try ended with [error]. */
     @WritesLog
-    private suspend fun brokeOff(turn: DownloadTurn, partial: PartialDownload, error: Exception) {
+    private suspend fun brokeOff(turn: DownloadTurn, error: Exception) {
         val track = turn.track
         if (turn.cancelled) {
             DownloadRetry.forget(track.id)
@@ -254,26 +257,50 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             return
         }
         if (error is kotlinx.coroutines.CancellationException) throw error
-        // A lost connection is not the end of a download. The song keeps its place and runs again
-        // after a wait.
-        val wait = if (DownloadRetry.passes(error)) {
-            DownloadRetry.waitForAnother(track.id, serverWait(error))
-        } else {
-            null
+        when {
+            DownloadRetry.needsSignIn(error) -> hold(track, error, Result.success())
+            DownloadRetry.passes(error) -> waitOrFail(track, error)
+            else -> fail(track, error)
         }
-        if (wait != null) {
-            note(
-                track,
-                "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying from there"
-            )
-            app.downloads.pause(wait)
+    }
+
+    /**
+     * A lost connection is not the end of a download. The song keeps its place and runs again after
+     * a wait, as long as it has a try left.
+     */
+    private suspend fun waitOrFail(track: Track, error: Exception) {
+        val wait = DownloadRetry.waitForAnother(track.id, serverWait(error))
+        if (wait == null) {
+            fail(track, error)
             return
         }
-        fail(track, partial, error)
+        note(
+            track,
+            "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying from there"
+        )
+        app.downloads.pause(wait)
+    }
+
+    /** A song arrived, so nothing holds the queue any more. */
+    private fun gotThrough() {
+        if (run.held) {
+            app.downloads.list.release()
+            run.held = false
+        }
+    }
+
+    /** Ends the run with [result]. The songs keep waiting, and the reason shows with [track]. */
+    private fun hold(track: Track, error: Exception, result: Result) {
+        app.debugLog.add(
+            DebugLog.Category.DL,
+            "downloads stand still: ${downloadErrorCode(error)}, ${DebugLog.describe(error)}"
+        )
+        app.downloads.list.hold(track.id, downloadErrorCode(error))
+        ending = result
     }
 
     /** Marks the song as failed and removes what its tries kept. */
-    private fun fail(track: Track, partial: PartialDownload, error: Exception) {
+    private fun fail(track: Track, error: Exception) {
         DownloadRetry.forget(track.id)
         app.debugLog.fault(
             Fault.DOWNLOAD_FAILED,
@@ -281,11 +308,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             error,
             DebugLog.song(track)
         )
-        dropParts(track, partial)
+        dropParts(track, PartialDownload(app, track.id))
         app.downloads.list.fail(track.id, downloadErrorCode(error))
         if (DownloadRetry.storageFull(error)) {
             note(track, "downloads stopped: the storage is full, the other songs keep waiting")
-            storageFull = true
+            ending = Result.success()
         }
     }
 

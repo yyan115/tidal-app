@@ -4,8 +4,15 @@ import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** One run of [job], under the rule for the network that the job was queued with. */
-class DownloadRun internal constructor(val wifiOnly: Boolean, val job: UUID? = null)
+/**
+ * One run of [job], under the rule for the network that the job was queued with. It is [held] while
+ * the queue stood still before it and no song has arrived since.
+ */
+class DownloadRun internal constructor(
+    val wifiOnly: Boolean,
+    val job: UUID? = null,
+    internal var held: Boolean = false
+)
 
 /**
  * Who works through the queue of downloads: the run of the job and the turn of its song. The
@@ -37,6 +44,9 @@ internal class DownloadTurns(private val queue: Queue) {
     private var run: DownloadRun? = null
     private var turn: DownloadTurn? = null
 
+    /** Whether another job follows the run of now, also when that run holds the queue. */
+    private var again = false
+
     /** The job that was queued last. */
     private var latest: UUID? = null
 
@@ -50,11 +60,15 @@ internal class DownloadTurns(private val queue: Queue) {
 
     /**
      * Makes sure that a job works through the queue. A job that waits for its network is replaced,
-     * so that it follows the rule of now.
+     * so that it follows the rule of now. A run of now goes on. When something that it can have
+     * waited for has [changed], another job follows it, because it may just hold the queue.
      */
     @Synchronized
-    fun wake() {
-        if (run != null) return
+    fun wake(changed: Boolean = false) {
+        if (run != null) {
+            again = again || changed
+            return
+        }
         val job = queue.startJob() ?: return
         latest?.let(replaced::add)
         latest = job
@@ -75,6 +89,7 @@ internal class DownloadTurns(private val queue: Queue) {
         if (run.job in replaced) return false
         // Android has stopped the jobs before the last one when that one begins.
         if (run.job == latest) replaced.clear()
+        again = false
         this.run = run
         return true
     }
@@ -129,7 +144,8 @@ internal class DownloadTurns(private val queue: Queue) {
     /**
      * The end of [of], also when Android stopped it. Android then starts the job again by itself,
      * under the rule that it was queued with, so a job of its own is queued only when [wifiOnly]
-     * gives another rule. The rule is read under the lock, so that no switch is missed.
+     * gives another rule or something changed for a queue that is held, see [wake]. The rule is
+     * read under the lock, so that no switch is missed.
      */
     @Synchronized
     fun end(of: DownloadRun, wifiOnly: () -> Boolean) {
@@ -137,7 +153,7 @@ internal class DownloadTurns(private val queue: Queue) {
         queue.idle()
         if (run === of) {
             run = null
-            if (of.wifiOnly != wifiOnly()) wake()
+            if (again || of.wifiOnly != wifiOnly()) wake()
         }
     }
 

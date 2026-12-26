@@ -39,6 +39,9 @@ object DownloadRetry {
         else -> false
     }
 
+    /** Whether no song can arrive after [error] until the listener signs in. */
+    fun needsSignIn(error: Throwable): Boolean = error is ServiceException && error.needsSignIn
+
     /**
      * Whether the device could not keep the file: no room, a read-only volume or a file that cannot
      * be opened.

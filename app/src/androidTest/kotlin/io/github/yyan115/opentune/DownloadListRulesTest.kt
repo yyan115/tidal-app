@@ -43,6 +43,8 @@ class DownloadListRulesTest {
     private data class Fail(val song: Int) : Step
     private data class Remove(val song: Int) : Step
     private data object Finish : Step
+    private data class Hold(val song: Int) : Step
+    private data object Release : Step
     private data object RemoveWaiting : Step
     private data object RemoveFailed : Step
 
@@ -52,11 +54,13 @@ class DownloadListRulesTest {
      */
     private val steps: Arb<Step> = arbitrary { source ->
         val random = source.random
-        when (random.nextInt(10)) {
+        when (random.nextInt(12)) {
             0, 1, 2, 3 -> Add(List(random.nextInt(1, 6)) { random.nextInt(SONGS) })
             4, 5 -> Finish
             6, 7 -> Fail(random.nextInt(SONGS))
             8 -> Remove(random.nextInt(SONGS))
+            9 -> Hold(random.nextInt(SONGS))
+            10 -> Release
             else -> if (random.nextInt(4) == 0) RemoveWaiting else RemoveFailed
         }
     }
@@ -108,6 +112,22 @@ class DownloadListRulesTest {
                         if (there) expected = expected.filterNot { it.track.id == "s${step.song}" }
                     }
 
+                    is Hold -> {
+                        expected = expected.map {
+                            when {
+                                it.failed -> it
+                                it.track.id == "s${step.song}" -> it.copy(error = "outage")
+                                else -> it.copy(error = null)
+                            }
+                        }
+                        list.hold("s${step.song}", "outage")
+                    }
+
+                    Release -> {
+                        expected = expected.map { if (it.failed) it else it.copy(error = null) }
+                        list.release()
+                    }
+
                     Finish -> expected.firstOrNull { !it.failed }?.let { first ->
                         val _ = list.remove(checkNotNull(list.next()).track.id)
                         expected = expected - first
@@ -125,6 +145,7 @@ class DownloadListRulesTest {
                 }
                 assertEquals(where, expected, list.rows(0, 1_000))
                 assertEquals(where, expected.firstOrNull { !it.failed }, list.next())
+                assertEquals(where, expected.any { !it.failed && it.error != null }, list.held())
                 assertEquals(
                     where,
                     expected.count { !it.failed } to expected.count { it.failed },

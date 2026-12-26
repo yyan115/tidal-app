@@ -102,16 +102,17 @@ private fun DownloadQueueState.percent(download: Download): Int = when {
 
 /**
  * The status of a download that waits, in the words that the card and the page of the queue share.
- * While another one runs, it waits for its turn and not for Wi-Fi.
+ * While another one runs, it waits for its turn and not for Wi-Fi. While the whole queue stands
+ * still, one download says why.
  */
 @Composable
-private fun DownloadQueueState.waitingStatus(onWifiOnly: Boolean): String = stringResource(
-    if (onWifiOnly && transfer == null) {
-        R.string.download_queued_wifi
-    } else {
-        R.string.download_queued
+private fun DownloadQueueState.waitingStatus(download: Download, onWifiOnly: Boolean): String =
+    when {
+        transfer != null -> stringResource(R.string.download_queued)
+        download.error != null -> LocalContext.current.downloadErrorText(download.error)
+        onWifiOnly -> stringResource(R.string.download_queued_wifi)
+        else -> stringResource(R.string.download_queued)
     }
-)
 
 /**
  * The card of the downloads in the list of what is on the device, and the one entry to the queue
@@ -129,7 +130,7 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
             if (queue.transfers(it)) {
                 stringResource(R.string.download_current_status, percent)
             } else {
-                queue.waitingStatus(onWifiOnly)
+                queue.waitingStatus(it, onWifiOnly)
             }
         },
         (queue.waiting - 1).takeIf {
@@ -265,7 +266,10 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                                     download.error
                                 )
 
-                                else -> queue.waitingStatus(state.settings.downloadOnWifi)
+                                else -> queue.waitingStatus(
+                                    download,
+                                    state.settings.downloadOnWifi
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

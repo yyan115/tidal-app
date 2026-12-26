@@ -5,6 +5,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -153,6 +154,9 @@ class TokenRenewalOutageTest {
 
             told.refused -> "$answer: the failure counts as a refusal of the request"
 
+            told.needsSignIn != (told.status == 401) ->
+                "$answer: a sign-in is asked for: ${told.needsSignIn}"
+
             else -> null
         }
     }
@@ -168,6 +172,19 @@ class TokenRenewalOutageTest {
 
     @Test fun anAnswerThatSaysTheGrantIsGoneTellsTheListenerToSignInAgain() {
         assertEquals(emptyList<String>(), complaints(grantGone))
+    }
+
+    @Test fun aRequestThatIsRefusedWithAFreshTokenDoesNotNeedASignIn() {
+        val fresh = Answer(
+            200,
+            """{"access_token":"new","expires_in":3600}""",
+            Problem.SESSION_EXPIRED,
+            401
+        )
+        val ended = renew(fresh, ran) { MockResponse().setResponseCode(401).setBody("{}") }
+        val told = ended.error as ServiceException
+        assertEquals(401, told.status)
+        assertFalse("TIDAL has just renewed the session", told.needsSignIn)
     }
 
     // Fixes: Message to sign in again and failed downloads during an outage of TIDAL

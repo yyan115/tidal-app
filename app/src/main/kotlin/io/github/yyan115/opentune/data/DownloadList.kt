@@ -12,7 +12,8 @@ import org.json.JSONObject
 
 /**
  * A download of the queue. A [failed] one ended without a file and stays until it is cleared or
- * tried again. [error] is the code of its reason.
+ * tried again. [error] is the code of its reason. A download that waits has one when the whole
+ * queue stands still, and the reason is about every download.
  */
 data class Download(val track: Track, val failed: Boolean = false, val error: String? = null)
 
@@ -70,6 +71,39 @@ class DownloadList(private val library: LibraryStore) {
         null
     )
         .use { if (it.moveToFirst()) read(it) else null }
+
+    /** Whether the whole queue stands still, for the reason that one of its downloads has. */
+    fun held(): Boolean = library.readableDatabase.rawQuery(
+        "SELECT 1 FROM download_queue WHERE failed=0 AND error IS NOT NULL LIMIT 1",
+        null
+    ).use { it.moveToFirst() }
+
+    /**
+     * Keeps the reason with the code [error] for which the queue stands still. One download has it,
+     * so that the reason shows once.
+     */
+    fun hold(trackId: String, error: String) {
+        val changed = library.writableDatabase.inTransaction {
+            val others = clearReasons("AND track_id<>?", trackId)
+            val values = ContentValues().apply { put("error", error) }
+            val same = "track_id=? AND failed=0 AND error IS NOT ?"
+            others + update("download_queue", values, same, arrayOf(trackId, error))
+        }
+        if (changed > 0) changed()
+    }
+
+    /** The queue goes on. */
+    fun release() {
+        if (library.writableDatabase.clearReasons() > 0) changed()
+    }
+
+    private fun SQLiteDatabase.clearReasons(where: String = "", vararg values: String): Int =
+        update(
+            "download_queue",
+            ContentValues().apply { putNull("error") },
+            "failed=0 AND error IS NOT NULL $where",
+            values
+        )
 
     /** The downloads from place [offset] on, at most [limit] of them, in the order of the queue. */
     fun rows(offset: Int, limit: Int): List<Download> = library.readableDatabase.rawQuery(
