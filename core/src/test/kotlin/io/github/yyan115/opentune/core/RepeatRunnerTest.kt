@@ -53,6 +53,10 @@ class ParameterizedRepeatSamples(private val size: Int) {
         calls += "size $size"
     }
 
+    @Test fun namesItsRun() {
+        calls += "size $size in run ${System.getProperty(RepeatRunner.RUN)}"
+    }
+
     companion object {
         @JvmStatic
         @Parameterized.Parameters(name = "{0} songs")
@@ -124,11 +128,43 @@ class RepeatRunnerTest {
         assertEquals(listOf("size 500", "size 1000", "size 500", "size 1000"), calls)
     }
 
+    @Test fun theSharesOfATestRunEachParameterOnceInEachRun() {
+        val all = (1..5).flatMap { run -> listOf("size 500 in run $run", "size 1000 in run $run") }
+        for (shares in listOf(2, 3, 4, 10)) {
+            calls.clear()
+            val counts = (1..shares).map { share ->
+                val before = calls.size
+                val result = run(5, "$sizes#namesItsRun@${share}of$shares")
+                assertEquals(0, result.failureCount)
+                assertEquals(calls.size - before, result.runCount)
+                result.runCount
+            }
+            assertEquals("$shares shares", all.sorted(), calls.sorted())
+            assertTrue("$shares shares: $counts", counts.max() - counts.min() <= 1)
+        }
+    }
+
+    @Test fun aShareStandsBesideWholeTests() {
+        val result = run(2, "$samples#passes", "$sizes#runsWithEachSize@2of4")
+        assertEquals(0, result.failureCount)
+        assertEquals(listOf("passes", "size 1000", "passes"), calls)
+    }
+
     @Test fun aTestThatDoesNotExistFails() {
-        val result = run(2, "$samples#missing")
-        assertEquals(1, result.failureCount)
-        assertTrue(result.failures[0].message!!.contains("No tests found"))
+        for (missing in listOf("$samples#missing", "$samples#missing@2of2")) {
+            val result = run(2, missing)
+            assertEquals(missing, 1, result.failureCount)
+            assertTrue(result.failures[0].message!!.contains("No tests found"))
+        }
         assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test fun aShareThatIsNoneIsRefused() {
+        for (share in listOf("@0of2", "@3of2", "@2", "@of2", "@1of2@1of2", "")) {
+            val test = if (share.isEmpty()) "$samples#" else "$sizes#runsWithEachSize$share"
+            val error = runCatching { run(2, test) }.exceptionOrNull()
+            assertTrue("$test: $error", error is IllegalArgumentException)
+        }
     }
 
     @Test fun aNameWithoutAMethodIsRefused() {
