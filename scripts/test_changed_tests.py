@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import pathlib
 import re
@@ -13,6 +14,8 @@ import yaml
 FOLDER = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(FOLDER))
 import changed_tests  # noqa: E402
+import check_job_times  # noqa: E402
+import kotlin_tests  # noqa: E402
 
 ROOT = FOLDER.parent
 ENVIRONMENT = {**os.environ, "HOME": "/nonexistent", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_AUTHOR_NAME": "Test",
@@ -23,6 +26,92 @@ DEVICE = "app/src/androidTest/kotlin/io/github/yyan115/opentune/"
 LINT = "lint-rules/src/test/kotlin/io/github/yyan115/opentune/lint/"
 BROKEN = "core/src/brokenInput/kotlin/io/github/yyan115/opentune/core/"
 PREFIX = "io.github.yyan115.opentune.core."
+
+
+# The 133 tests of the module core that the plan of the pull request 509 put into one part (run 51985811975, unit tests part 38 of 46). It counted each as
+# 1 second for fifty runs, and the job ended at its limit of 20 minutes after 30 of them.
+PART_38 = {
+    "AccountChangeTest": "aRequestOfTheNextAccountIsAnswered",
+    "BrokenAddressesTest": "aLinkIsReadOrRefused aLinkOfAnotherSiteIsNeverRead aSignInCallbackIsReadOrRefused",
+    "BrokenAnswersTest": ("aDashManifestThatNestsTooDeeply aListOfDeepArrays aListOfDeepObjects aManifestOfDeepArrays aManifestOfDeepObjects aRenewedSignIn "
+               "aRenewedSignInOfDeepArrays aRenewedSignInOfDeepObjects aTokenCheckOfAScrobblingServer aTokenCheckOfDeepArrays aTokenCheckOfDeepObjects "
+               "albumsAndArtists anAnswerOfDeepArrays anAnswerOfDeepObjects lyricsAndCredits manifestsOfDashWithOtherTexts manifestsWithOtherTexts "
+               "manifestsWithOtherValues oneSongOrRelease pages playlistFolders savedTracks search songsOfAlbumsMixesAndPlaylists streams streamsOfDash "
+               "theListOfReleases"),
+    "BrokenSongFilesTest": "downloadedSegments downloadedSongs flacHeaders theUndamagedFilesAreRead wavHeaders",
+    "DeepNestingTest": ("aDashManifestThatNestsTooDeeplyIsRefused aListOfReleasesThatNestsTooDeeplyIsRefused aStreamManifestThatNestsTooDeeplyIsRefused "
+               "aTokenCheckThatNestsTooDeeplyIsRefused anAnswerOfTidalThatNestsTooDeeplyIsRefused"),
+    "FlacMp4Test": "refusesAnEmptyOrOversizedCover rejectsTruncationEncryptedEntriesAndNonFlacPayloads supportsExtendedAndEndOfStreamMediaBoxes",
+    "LimitsClientTest": ("aCallToTheScrobblingServerMayTakeAMinuteInAll aCallToTidalMayTakeAMinuteInAll aDownloadMayHoldUpToItsLimitInBytes "
+               "aServerThatRejectsAListenAnswersByTheStatus anAnswerOfTheServiceIsGoodFromTwoHundredToTwoHundredNinetyNine"),
+    "LimitsFormatTest": ("aBoxNeedsItsHeaderAndTheInitializationMayHoldTwoMebibytes aCoverHasOneByteToEightMebibytesAndANameOfOneToSixtyFourSigns "
+               "aFileHasUpToSixtyFourTagsAndEachTextHasUpToTwoHundredFiftySixKibibytes aManifestOfTwoMillionSignsIsReadAndOneMoreIsRefused "
+               "aMediaBoxHasAHeaderOfEightBytesAndAtLeastTwoBytesOfAudio aSegmentHasUpToTwoHundredFiftySixMebibytes allTagsTogetherHaveUpToTwoMebibytes "
+               "theBoxesOfTheInitializationNeedTheirOwnMinimumSizes theStreamInfoBlockHasThirtyFourBytesAndNoPartOfABlockMayFollow"),
+    "LimitsRulesTest": ("anAnalysisGivesThirtyTwoBandsFromFortyToSixteenThousandHertz anAnalysisReadsFourThousandNinetySixSamples "
+               "everyWaitOfTheRetryIsUsedOnceAndTheNextOneIsRefused"),
+    "ListenBrainzTest": "aCheckAnsweredWithAnythingButAJsonObjectIsAFailedCheck aMissingTokenIsReportedBeforeAnyRequest anInvalidServerAddressIsReported",
+    "LostAnswerTest": ("aChangeThatRunsOutOfTimeIsALostAnswer aChangeThatTidalConfirmedIsMadeAlsoWhenTheAnswerBreaksOff aChangeThatWasNeverSentIsNoLostAnswer "
+               "aNewPlaylistWhoseAnswerBreaksOffIsALostAnswer aStatusFromFiveHundredLeavesAChangeOpenAndALowerOneRefusesIt"),
+    "OutsideJsonTest": ("aByteOrderMarkAndAnyWhitespaceOfJsonPass aTextAtTheLimitPassesAndOneDeeperIsRefused aTextCannotHideBracketsFromTheCheck "
+               "aTextOfFiveMegabytesIsCheckedFast aTextThatHasNoEndIsLeftToTheParser anEscapedBackslashBeforeAQuoteDoesEndTheString "
+               "anEscapedQuoteDoesNotEndTheString bracketsInsideStringsDoNotCount closingBracketsLowerTheDepth everyFixtureOfTheLiveAnswersPasses "
+               "onlyTheEscapesOfJsonPass theParsedValuesAreThoseOfTheParser"),
+    "OutsideXmlTest": "aTextOfFiveMegabytesIsCheckedFast",
+    "RangedDownloadPageTest": "aPageThatAnswersInPlaceOfTheSongIsNotSavedAsTheSongInAFirstTry aPageThatAnswersInPlaceOfTheSongLeavesTheEarlierPartAsItWas",
+    "RangedDownloadTest": "anInterruptedFileGoesOnWhereItStopped",
+    "ReaderFaultsTest": "aReleaseOfAnUnknownTypeIsUnreadableData",
+    "RepeatRunnerTest": "noRunIsLeftInTheProperty",
+    "RetryAfterTest": ("aDateIsAWaitFromTheDateOfTheAnswer aFailureKeepsTheWaitThatTheServerNamed aNumberIsAWaitInSeconds aPauseLastsAsLongAsTheServerAsked "
+               "aRefusedUploadKeepsTheEndOfTheLimitThatListenBrainzNames aValueThatIsNeitherNamesNoWait theWaitIsFoundBehindOtherFailures"),
+    "RetryBackoffTest": ("aResetStartsAgainWithTheShortestWait aWaitIsBetweenHalfOfItsTimeAndOneAndAHalfTimesOfIt aWaitThatTheServerNamedTakesTheTryThatItBelongsTo "
+               "eachTryWaitsAtLeastAsLongAsTheOneBeforeAndThenTheTriesEnd noTryComesBeforeTheWaitThatTheServerNamed "
+               "phonesThatFailTogetherComeBackSpreadOverTheWait repeatedFailuresDoNotStartTheScheduleAgain"),
+    "ScrobbleServerTest": "aRestoreUsesTheCheckOfTheClientThatSendsTheListens",
+    "SpectrumAnalysisTest": "theAnalyzerGivesTheSameLevelsAsTheFunctionAndFillsTheArrayItIsGiven",
+    "StallStatesTest": "everyRowHolds randomRunsKeepTheRules",
+    "StreamManifestTest": "doesNotTreatPreviewAsFullTrack rejectsDashProtectionAndExternalEntities rejectsProtectedBts",
+    "TidalClientMoreRequestsTest": "morePageItemsAreAskedForByOffsetAndLimitThroughThePathOfTheModule",
+    "TidalClientRequestsTest": ("aVideoOrAFolderHasNoListOfTracks radioAndMixAndArtistTracksAskForOneHundred theNextPageOfTheSavedTracksIsAskedForByOffsetNewestFirst "
+               "theNextPagesOfAlbumsAndPlaylistsAreAskedForByOffset theTracksOfEachKindOfReleaseComeFromItsOwnAddress"),
+    "TidalClientTest": ("aHiResAnswerToAHiResRequestAsksNothingElse aPreviewIsNotAFullSongAndTellsItsOwnProblem aReadAndAFailedWriteReportNothing "
+               "aRefusedAppDuringRenewalIsReportedAsSuchAndKeepsTheSession aRefusedPlaybackRequestIsAPlainRefusalWhateverTheAnswerSays "
+               "aRemovedTrackIsNotReportedAsAnExpiredSession anExpiredRefreshTokenStillMeansSignInAgain doesNotExposeServerErrorBody "
+               "losslessRequestRejectsAacInsteadOfSilentlyDowngrading pagesAskForTheLanguageOfTheDevice preservesRefreshTokenWhenServerDoesNotRotateIt "
+               "renewsOnceAfter401AndKeepsRotatedRefreshToken videoManifestsYieldAnHttpsAddressAndRejectProtectedOnes"),
+    "UpdateCheckTest": "anAnswerThatIsNoListThrowsSoThatTheCheckWritesIt",
+    "WholeSignsTest": "aNegativeCountFromTheEndIsRefused aNegativeCountIsRefused",
+    "faults.AccountAnswerCutTest": "anAccountAnswerThatTheConnectionCutIsALostConnectionWhereverItIsCut",
+    "faults.CutBodiesTest": "aDownloadThatIsCutAtAnyLengthLeavesTheStartOfTheSong everyRequestOfTheScrobblingServerEndsTheSameWayAtEveryLength",
+}
+# What fifty runs of each of its slow tests take on the runner, from the 30 runs that the part made. The other tests took 34 seconds together.
+PART_38_SECONDS = {
+    "BrokenAnswersTest#manifestsOfDashWithOtherTexts": 359,
+    "BrokenAnswersTest#manifestsWithOtherTexts": 335,
+    "BrokenAnswersTest#albumsAndArtists": 178,
+    "BrokenAnswersTest#songsOfAlbumsMixesAndPlaylists": 176,
+    "BrokenAnswersTest#savedTracks": 143,
+    "BrokenAnswersTest#pages": 95,
+    "BrokenAnswersTest#oneSongOrRelease": 95,
+    "BrokenAnswersTest#search": 68,
+    "BrokenAnswersTest#manifestsWithOtherValues": 51,
+    "BrokenAnswersTest#streamsOfDash": 49,
+    "BrokenAnswersTest#streams": 36,
+    "BrokenAnswersTest#lyricsAndCredits": 32,
+    "BrokenAnswersTest#aRenewedSignIn": 28,
+    "BrokenAnswersTest#playlistFolders": 27,
+    "LostAnswerTest#aChangeThatRunsOutOfTimeIsALostAnswer": 16,
+    "BrokenSongFilesTest#downloadedSegments": 12,
+    "OutsideXmlTest#aTextOfFiveMegabytesIsCheckedFast": 9,
+    "BrokenAddressesTest#aLinkIsReadOrRefused": 9,
+    "BrokenAddressesTest#aSignInCallbackIsReadOrRefused": 8,
+    "BrokenAnswersTest#aTokenCheckOfAScrobblingServer": 7,
+    "BrokenSongFilesTest#downloadedSongs": 6,
+    "OutsideJsonTest#aTextOfFiveMegabytesIsCheckedFast": 6,
+}
+PART_38_OTHERS = 34
+# The longest time that a job needed around its tests in 99 of 100 unit test parts, in the runs of 2026-12-26.
+AROUND_UNIT_TESTS = 253
 
 
 def source(name: str, body: str, header: str = "", package: str = "io.github.yyan115.opentune.core") -> str:
@@ -327,20 +416,29 @@ class Plan(unittest.TestCase):
                                     [], [], [], {f"io.github.R#t{number}" for number in range(11)})
         self.assertEqual(3, len(changed_tests.plan(heavy, 0)["unit"]["parts"]))
 
-    def test_a_test_that_is_slower_than_its_kind_counts_with_its_own_time(self):
-        for name, seconds in changed_tests.SLOW_TESTS.items():
-            class_name, method = name.split("#")
-            module = "core" if class_name.startswith("io.github.yyan115.opentune.core.") else "app"
-            path = ROOT / module / "src/test/kotlin" / f"{class_name.replace('.', '/')}.kt"
-            text = path.read_text(encoding="utf-8")
-            self.assertIn(f"fun {method}(", text)
-            kind = "robolectric" if "Robolectric" in text else "plain"
-            self.assertGreater(seconds, changed_tests.UNIT_SECONDS[kind], name)
-            # Quick tests fill the rest of the part. With one more there is a second part.
-            for quick, parts in ((changed_tests.UNIT_SECONDS_PER_PART - seconds, 1), (changed_tests.UNIT_SECONDS_PER_PART - seconds + 1, 2)):
-                others = {f"io.github.A#t{number}": "new test" for number in range(quick)}
-                plan = changed_tests.plan(self.found(**{module: {name: "new test", **others}}), 0)
-                self.assertEqual(parts, len(plan["unit"]["parts"]), name)
+    def test_a_test_with_a_row_counts_with_its_seconds_and_a_long_one_is_shared_by_parts(self):
+        for name, seconds in changed_tests.times_of(changed_tests.UNIT_TEST_TIMES).items():
+            module, test = name.split(":")
+            parts = changed_tests.plan(self.found(**{module: {test: "new test"}}), 0)["unit"]["parts"]
+            shares = math.ceil(seconds / changed_tests.UNIT_SECONDS_PER_PART)
+            self.assertEqual([[name]] if shares == 1 else [[f"{name}@{share}of{shares}"] for share in range(1, shares + 1)], parts)
+        # Quick tests fill the rest of a part. With one more there is a second part.
+        name = f"core:{PREFIX}BrokenAnswersTest#pages"
+        seconds = changed_tests.times_of(changed_tests.UNIT_TEST_TIMES)[name]
+        for quick, parts in ((changed_tests.UNIT_SECONDS_PER_PART - seconds, 1), (changed_tests.UNIT_SECONDS_PER_PART - seconds + 1, 2)):
+            others = {f"io.github.A#t{number}": "new test" for number in range(quick)}
+            plan = changed_tests.plan(self.found(core={name.split(":")[1]: "new test", **others}), 0)
+            self.assertEqual(parts, len(plan["unit"]["parts"]))
+
+    def test_long_tests_next_to_each_other_do_not_fill_a_part_over_its_time(self):
+        # Dividing by the middle of each test would put a and b into one part of 160 seconds.
+        seconds = {"a": 60, "b": 100, "c": 100, "d": 20}
+        self.assertEqual([["a"], ["b"], ["c", "d"]], changed_tests.chunks(sorted(seconds), seconds, 150))
+
+    def test_parts_that_cannot_be_divided_by_the_middle_are_as_few_and_as_even_as_they_can_be(self):
+        # Filling up to 150 seconds needs four parts, with c and d in one. Filling up to 100 needs no more, and no part of them takes longer.
+        seconds = {"a": 60, "b": 100, "c": 100, "d": 40, "e": 40}
+        self.assertEqual([["a"], ["b"], ["c"], ["d", "e"]], changed_tests.chunks(sorted(seconds), seconds, 150))
 
     def test_each_test_of_the_long_lists_is_a_part_of_its_own(self):
         names = sorted(changed_tests.SLOW_DEVICE_TESTS)
@@ -419,6 +517,89 @@ class Plan(unittest.TestCase):
         self.assertEqual([f"{screen['size']}@{screen['density']}" for screen in nightly["screen"]], changed_tests.SCREENS)
         rows = len(changed_tests.VERSIONS) * len(changed_tests.SCREENS)
         self.assertEqual(rows, len({(changed_tests.version_for(number), changed_tests.screen_for(number)) for number in range(rows)}))
+
+
+def declarations(group: changed_tests.Group) -> list[kotlin_tests.Declaration]:
+    """The declarations of the tests of a group in this repository."""
+    return [declaration for folder in group.sources for path in (ROOT / folder).rglob("*.kt")
+            for declaration in kotlin_tests.parse(path.as_posix(), path.read_text(encoding="utf-8"))]
+
+
+def tests_of(group: changed_tests.Group) -> tuple[dict[str, str], set[str]]:
+    """Every test of a group as if it were new, and the ones that use Robolectric."""
+    found = declarations(group)
+    listed = {f"{name}#{method}": "new test" for name, methods in changed_tests.test_classes(found).items() for method in methods}
+    heavy = changed_tests.robolectric_classes(found)
+    listed = {name: reason for name, reason in listed.items() if not name.startswith((changed_tests.THREAD_CHECKS, changed_tests.PICTURE_TESTS))}
+    return listed, {name for name in listed if name.split("#")[0] in heavy}
+
+
+class Times(unittest.TestCase):
+    """The parts of the many runs are planned by the seconds that the tests take, so that no part comes near the limit of its job."""
+
+    def found(self, **listed: dict[str, str]) -> changed_tests.Found:
+        return changed_tests.Found({"core": {}, "app": {}, "lint-rules": {}, "device": {}, **listed}, [], [], [])
+
+    def budget(self, job: str) -> float:
+        budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
+        return 60 * check_job_times.budget_of(job, budgets)
+
+    def test_the_tests_of_the_unit_part_that_reached_its_limit_are_in_parts_that_stay_below_their_time(self):
+        names = [f"{PREFIX}{class_name}#{method}" for class_name, methods in PART_38.items() for method in methods.split()]
+        self.assertEqual(133, len(set(names)))
+        measured = {f"core:{PREFIX}{name}": seconds for name, seconds in PART_38_SECONDS.items()}
+        other = PART_38_OTHERS / (len(names) - len(measured))
+        parts = changed_tests.plan(self.found(core={name: "new test" for name in names}), 509)["unit"]["parts"]
+        planned = set()
+        for part in parts:
+            seconds = 0.0
+            for entry in part:
+                test, _, share = entry.partition("@")
+                planned.add(test)
+                shares = int(share.split("of")[1]) if share else 1
+                seconds += measured.get(test, other) * math.ceil(changed_tests.UNIT_RUNS / shares) / changed_tests.UNIT_RUNS
+            self.assertLessEqual(seconds + AROUND_UNIT_TESTS, self.budget("New tests, many runs, unit tests part 1 of 9"), part)
+        self.assertEqual({f"core:{name}" for name in names}, planned)
+
+    def test_a_part_that_is_planned_fully_leaves_room_below_what_it_may_take_and_its_job_has_time_for_that(self):
+        self.assertLess(changed_tests.UNIT_SECONDS_PER_PART, changed_tests.UNIT_SECONDS_LIMIT)
+        self.assertLessEqual(changed_tests.UNIT_SECONDS_PER_PART + AROUND_UNIT_TESTS, self.budget("New tests, many runs, unit tests part 1 of 9"))
+
+    def test_every_row_names_a_test_that_exists_and_no_row_stays_for_one_that_is_gone(self):
+        rows = changed_tests.times_of(changed_tests.UNIT_TEST_TIMES)
+        existing: dict[str, set[str]] = {}
+        for group in changed_tests.GROUPS:
+            if group.kind != "unit":
+                continue
+            listed, heavy = tests_of(group)
+            existing[group.module] = set(listed)
+            for name, seconds in rows.items():
+                module, test = name.split(":")
+                if module == group.module and test in listed:
+                    kind = module if module in changed_tests.UNIT_SECONDS else "robolectric" if test in heavy else "plain"
+                    self.assertGreater(seconds, changed_tests.UNIT_SECONDS[kind], name)
+        self.assertEqual([], [name for name in rows if name.split(":")[1] not in existing[name.split(":")[0]]])
+
+    def test_every_test_of_the_repository_at_once_fits_into_the_parts_that_a_run_may_have(self):
+        listed, heavy = {}, set()
+        for group in changed_tests.GROUPS:
+            listed[group.module], group_heavy = tests_of(group)
+            heavy |= group_heavy
+        plan = changed_tests.plan(changed_tests.Found(listed, [], [], [], heavy), 0, "36")
+        for kind in ("unit", "device"):
+            self.assertLessEqual(len(plan[kind]["parts"]), changed_tests.MAX_PARTS, kind)
+
+    def test_a_file_of_times_with_a_row_that_is_no_test_and_its_seconds_is_refused(self):
+        folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = folder / "times.tsv"
+        path.write_text("# A comment\ntest\tseconds\na.B#c\t12\n", encoding="utf-8")
+        self.assertEqual({"a.B#c": 12}, changed_tests.read_seconds(path))
+        for rows in ("a.B#c 12", "a.B#c\t", "a.B#c\t0", "a.B#c\t-1", "a.B#c\t1.5", "a.B#c\t1\na.B#c\t2"):
+            path.write_text(f"test\tseconds\n{rows}\n", encoding="utf-8")
+            with self.assertRaises(SystemExit, msg=rows) as raised:
+                changed_tests.read_seconds(path)
+            self.assertIn("times.tsv", str(raised.exception))
 
 
 class Groups(unittest.TestCase):

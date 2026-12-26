@@ -23,7 +23,8 @@ import org.junit.runner.notification.RunNotifier
  * is in. A test that fails in a chosen run proves that a failure is found and named.
  *
  * [checked] puts the checks around a runner that every test of the module passes, so that a check
- * that fails ends the runs as well.
+ * that fails ends the runs as well. No run begins after [until], and the runs fail when they stop
+ * there, because the job that runs them would be cancelled without a report of their times.
  */
 open class RepeatRunner(
     testClass: Class<*>,
@@ -31,7 +32,11 @@ open class RepeatRunner(
     private val runs: Int,
     private val checked: (Runner) -> Runner = { it }
 ) : Runner() {
+    /** The time in milliseconds since 1970 after which no further run begins, or null for none. */
+    protected open val until: Long? = null
+
     private val asked = tests.map(::Asked)
+    private val inTime = Description.createTestDescription(testClass, "theRunsEndInTheirTime")
 
     // Without tests to repeat the class holds this one test, which passes, so that it adds no test
     // without a name to the other runs.
@@ -77,7 +82,18 @@ open class RepeatRunner(
                 runner.run(inner)
             }
             if (failed) return
+            if (number < runs && until?.let { System.currentTimeMillis() >= it } == true) {
+                tooLong(notifier, number)
+                return
+            }
         }
+    }
+
+    private fun tooLong(notifier: RunNotifier, done: Int) {
+        val text = "The runs stopped after run $done of $runs, because their time was over"
+        notifier.fireTestStarted(inTime)
+        notifier.fireTestFailure(Failure(inTime, AssertionError(text)))
+        notifier.fireTestFinished(inTime)
     }
 
     // A runner holds the state of one run, so each run builds its own.

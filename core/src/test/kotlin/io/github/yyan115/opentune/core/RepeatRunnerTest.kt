@@ -122,6 +122,28 @@ class RepeatRunnerTest {
         assertEquals(listOf("run 1", "passes", "run 2", "passes", "run 3", "passes"), calls)
     }
 
+    /** The runs of one test with the time after which no run begins. */
+    private fun runUntil(time: Long, runs: Int): Result {
+        val tests = listOf("$samples#passes")
+        val repeats = object : RepeatRunner(RepeatedUnitTests::class.java, tests, runs) {
+            override val until = time
+        }
+        return JUnitCore().run(repeats)
+    }
+
+    @Test fun noRunBeginsAfterTheTimeOfTheRunsAndTheyFail() {
+        val result = runUntil(0, 5)
+        assertEquals(listOf("passes"), calls)
+        val message = result.failures.single().message!!
+        assertTrue(message, message.startsWith("The runs stopped after run 1 of 5"))
+    }
+
+    @Test fun runsThatEndInTheirTimeAllRunAndTheLastOneMayEndAfterIt() {
+        assertEquals(0, runUntil(Long.MAX_VALUE, 3).failureCount)
+        assertEquals(0, runUntil(0, 1).failureCount)
+        assertEquals(listOf("passes", "passes", "passes", "passes"), calls)
+    }
+
     @Test fun aParameterizedTestRunsWithEachParameterInEachRun() {
         val result = run(2, "$sizes#runsWithEachSize")
         assertEquals(0, result.failureCount)

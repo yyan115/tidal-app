@@ -15,6 +15,10 @@ A test that only got a new name, with the same text, is not listed: its text ran
 that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
 value, without naming the helper or another changed helper, is not found.
 
+The listed unit tests are divided into parts by the seconds that their runs take (scripts/unit_test_seconds.tsv and UNIT_SECONDS), so that each part
+ends within the time of its job. A test whose runs take longer than a part is shared by several parts. The job of a part fails when a unit test takes
+much longer than it is counted (scripts/check_repeat_times.py).
+
 Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
 BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress keeps a
 listed test off that version, the next one that runs all of them takes its place. --api and --screen set them, and a listed test that the version does not run
@@ -25,6 +29,7 @@ they are set. A file that it cannot read fails it, and so does a list that needs
 import argparse
 import collections
 import dataclasses
+import functools
 import json
 import math
 import os
@@ -39,30 +44,37 @@ import kotlin_tests  # noqa: E402
 
 UNIT_RUNS = 50
 DEVICE_RUNS = 10
-# The seconds that the runs of one unit test take, measured on 2026-12-21 for 50 runs: a test of the core module 0.2 seconds, a test with Robolectric
-# 29 seconds and a test of the rules of Lint 97 seconds. A part has 150 seconds of tests, so that it fits its time budget with its build.
+# The seconds that the fifty runs of one unit test take, for a test that UNIT_TEST_TIMES does not name: a test of the core module, a test with
+# Robolectric and a test of the rules of Lint. A part has 150 seconds of tests, so that it fits its time budget with its build.
 UNIT_SECONDS = {"plain": 1, "robolectric": 30, "lint-rules": 100}
 UNIT_SECONDS_PER_PART = 150
-# The tests that take longer than their kind, with the seconds of fifty runs. A test with a row for each state and event of the player starts 66 apps in one
-# run, and took 92 seconds alone and 211 beside other tests. The tests of the faults of the network wait for time limits, and were measured on 2026-12-23.
-SLOW_TESTS = {
-    "io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow": 150,
-    "io.github.yyan115.opentune.core.faults.CutBodiesTest#everyRequestOfTidalEndsTheSameWayAtEveryLength": 15,
-    "io.github.yyan115.opentune.core.faults.TidalClientFaultsTest#everyRowEndsInTheWayTheFaultDemands": 70,
-    "io.github.yyan115.opentune.core.faults.DownloadFaultsTest#everyTryEndsInTheWayTheFaultDemands": 45,
-    "io.github.yyan115.opentune.core.faults.ScrobblerFaultsTest#everyRequestEndsInTheWayTheFaultDemands": 45,
-    "io.github.yyan115.opentune.core.faults.ScrobblerFaultsTest#theListensThatWaitAreLostToNoFault": 30,
-    "io.github.yyan115.opentune.CoverFaultsTest#aCoverIsWholeOrNotThere": 55,
-    "io.github.yyan115.opentune.UpdateCheckFaultsTest#theCheckEndsInTheWayTheFaultDemands": 55,
-    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#aSlowAnswerThatEndsWithinTheLimitIsNotCut": 35,
-    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#anAnswerThatNeverStopsArrivingEndsEveryKindOfCallWithALostConnection": 105,
-    "io.github.yyan115.opentune.core.faults.TidalClientCallTimeoutTest#theLimitOfTheClientOfTidalDoesNotReachTheOtherUsersOfTheSameHttpClient": 40,
-    "io.github.yyan115.opentune.core.faults.SlowBodyTest#aBodyThatTakesLongerThanTheReadTimeoutInAllArrivesWhole": 115,
-    "io.github.yyan115.opentune.core.faults.SentOnceTest#aChangeArrivesOnceWhateverTheConnectionDoes": 30,
-    "io.github.yyan115.opentune.LostAnswerLibraryTest#aChangeWhoseAnswerWasLostIsShownAndIsMadeOnce": 130,
-    "io.github.yyan115.opentune.core.faults.ListenBrainzCallTimeoutTest#aSlowAnswerThatEndsWithinTheLimitIsNotCut": 25,
-    "io.github.yyan115.opentune.core.faults.ListenBrainzCallTimeoutTest#aSlowServerEndsEveryKindOfCallWithALostConnection": 25,
-}
+# What the tests of a part may take on the runner before the part fails. A few runners of GitHub are up to four times slower than the others, and a part
+# that ends there within its job is no fault of a test. So this stands just below the time after which scripts/repeat_unit_tests.sh begins no further run.
+UNIT_SECONDS_LIMIT = 700
+# The unit tests that take longer than their kind, with the seconds of their fifty runs on a runner of the checks. A test with more seconds than a
+# part holds is shared by several parts, and each of them runs a share of its runs (RepeatRunner.kt). No row has to be found by hand: the job of a
+# part compares the times with these and prints the row of a test that took much longer (scripts/check_repeat_times.py).
+UNIT_TEST_TIMES = pathlib.Path(__file__).resolve().parent / "unit_test_seconds.tsv"
+
+
+def read_seconds(path: pathlib.Path) -> dict[str, int]:
+    """The rows of a file of times, each a test, a tab and whole seconds. A line that starts with # is a comment."""
+    rows = [line for line in path.read_text(encoding="utf-8").splitlines() if line and not line.startswith("#")]
+    seconds: dict[str, int] = {}
+    for row in rows[1:]:
+        name, _, value = row.partition("\t")
+        if not value.isdecimal() or not int(value) or name in seconds:
+            raise SystemExit(f"::error::{path.name}: the row {row!r} is not a test, a tab and a number of seconds, or its test has a row already.")
+        seconds[name] = int(value)
+    return seconds
+
+
+@functools.cache
+def times_of(path: pathlib.Path) -> dict[str, int]:
+    """The rows of one of the files of times of this repository. Each is read once, and only by what needs its times."""
+    return read_seconds(path)
+
+
 # The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
 # tests leave room in the budget of ten minutes.
@@ -279,6 +291,19 @@ def _chain(declaration: kotlin_tests.Declaration, by_name: dict[str, list[kotlin
     return found
 
 
+def uses_robolectric(chain: list[kotlin_tests.Declaration]) -> bool:
+    """Whether a test of the class that the chain begins with runs with Robolectric."""
+    return any(word.startswith("Robolectric") for parent in chain for word in parent.words)
+
+
+def robolectric_classes(declarations: list[kotlin_tests.Declaration]) -> set[str]:
+    """The classes that use Robolectric, by their full name."""
+    by_name: dict[str, list[kotlin_tests.Declaration]] = collections.defaultdict(list)
+    for declaration in declarations:
+        by_name[declaration.name].append(declaration)
+    return {declaration.fqn for declaration in declarations if uses_robolectric(_chain(declaration, by_name))}
+
+
 def _changed_helpers(head_all, helpers: list[Helper], resources: list[str], by_name) -> tuple[set[str], dict[str, set[str]], list[str]]:
     """The names of the helpers that changed, those of every file and those that are private to a file, and the changed data that no class names."""
     present = {declaration.fqn for declaration in head_all}
@@ -394,7 +419,7 @@ def select(head_all: list[kotlin_tests.Declaration], changes: dict[str, Change],
                 continue
             selected[f"{declaration.fqn}#{name}"] = reason
             shapes[f"{declaration.fqn}#{name}"] = member.shape
-            if any(word.startswith("Robolectric") for parent in chain for word in parent.words):
+            if uses_robolectric(chain):
                 heavy.add(f"{declaration.fqn}#{name}")
             limit = android_versions(member, declaration)
             if limit != ANY_VERSION:
@@ -480,8 +505,8 @@ def screen_for(number: int) -> str:
 
 
 def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list[list[str]]:
-    """The entries in parts of nearly the same time, each with entries next to each other, so that a class stays in one part. A part has the budget of
-    seconds when it can, and a single entry that takes more is a part of its own."""
+    """The entries in parts of nearly the same time, each with entries next to each other, so that a class stays in one part. No part takes more than
+    the budget of seconds, unless it is a single entry that does."""
     total = sum(seconds[entry] for entry in entries)
     parts = max(1, math.ceil(total / budget)) if entries else 0
     result: list[list[str]] = [[] for _ in range(parts)]
@@ -489,35 +514,70 @@ def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list
     for entry in entries:
         result[min(parts - 1, int((done + seconds[entry] / 2) / (total / parts)))].append(entry)
         done += seconds[entry]
-    return [part for part in result if part]
+    if all(len(part) < 2 or sum(seconds[entry] for entry in part) <= budget for part in result):
+        return [part for part in result if part]
+    # Dividing by the middle of each entry can put long tests next to each other into one part. Filling one part after the other to the budget needs
+    # the fewest parts, and the smallest time of a part that needs no more of them than that divides the entries most evenly.
+    fewest = len(filled(entries, seconds, budget))
+    low, high = 0, int(budget)
+    while low < high:
+        middle = (low + high) // 2
+        if len(filled(entries, seconds, middle)) <= fewest:
+            high = middle
+        else:
+            low = middle + 1
+    return filled(entries, seconds, high)
+
+
+def filled(entries: list[str], seconds: dict[str, float], capacity: float) -> list[list[str]]:
+    """The entries in parts that are filled one after the other, each up to the capacity of seconds. A longer entry is a part of its own."""
+    parts: list[list[str]] = []
+    used = 0.0
+    for entry in entries:
+        if not parts or used + seconds[entry] > capacity:
+            parts.append([])
+            used = 0.0
+        parts[-1].append(entry)
+        used += seconds[entry]
+    return parts
+
+
+def counted_seconds(entry: str, heavy: bool) -> int:
+    """What the plan counts for the fifty runs of a unit test, named with its module. heavy says that its class uses Robolectric."""
+    module = entry.split(":")[0]
+    return times_of(UNIT_TEST_TIMES).get(entry, UNIT_SECONDS[module if module in UNIT_SECONDS else "robolectric" if heavy else "plain"])
 
 
 def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
-    shared = []
+    # The tests of each kind that are divided into shares, with the number of their shares.
+    shared: dict[str, dict[str, int]] = {"unit": {}, "device": {}}
     for group in GROUPS:
         for name in found.listed[group.module]:
             if not SAFE_NAME.fullmatch(name):
                 raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
             if group.kind == "device" and name in SHARED_DEVICE_TESTS:
-                shared.append(name)
+                shared["device"][name] = SHARED_DEVICE_TESTS[name]
             elif group.kind == "device":
                 entries["device"][name] = SLOW_DEVICE_TESTS.get(name, 1)
             else:
-                kind = group.module if group.module in UNIT_SECONDS else "robolectric" if name in found.heavy else "plain"
-                entries["unit"][f"{group.module}:{name}"] = SLOW_TESTS.get(name, UNIT_SECONDS[kind])
+                entry = f"{group.module}:{name}"
+                seconds = counted_seconds(entry, name in found.heavy)
+                if seconds > UNIT_SECONDS_PER_PART:
+                    shared["unit"][entry] = math.ceil(seconds / UNIT_SECONDS_PER_PART)
+                else:
+                    entries["unit"][entry] = seconds
     result = {}
     for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_TESTS_PER_PART, DEVICE_RUNS)):
         parts, count = chunks(sorted(entries[kind]), entries[kind], budget), len(entries[kind])
-        if kind == "device":
-            parts += [[f"{name}@{share}of{SHARED_DEVICE_TESTS[name]}"] for name in sorted(shared) for share in range(1, SHARED_DEVICE_TESTS[name] + 1)]
-            count += len(shared)
+        parts += [[f"{name}@{share}of{shares}"] for name, shares in sorted(shared[kind].items()) for share in range(1, shares + 1)]
+        count += len(shared[kind])
         if len(parts) > MAX_PARTS:
             raise SystemExit(f"::error::{count} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
                              "The change has to be split so that fewer tests are affected.")
         result[kind] = {"count": count, "runs": runs, "parts": parts}
-    limits = {name: found.versions[name] for name in (*entries["device"], *shared) if name in found.versions}
+    limits = {name: found.versions[name] for name in (*entries["device"], *shared["device"]) if name in found.versions}
     refused = sorted(name for name, limit in limits.items() if api and not runs_on(api, limit))
     if refused:
         raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")
