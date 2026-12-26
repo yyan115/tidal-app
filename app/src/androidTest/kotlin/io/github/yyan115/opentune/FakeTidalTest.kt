@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Base64
@@ -7,10 +8,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.Description
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 /** The fake TIDAL answers as a test tells it to, and as before when a test tells it nothing. */
 @UnstableApi
@@ -46,6 +50,23 @@ class FakeTidalTest {
             "One stream for every song",
             Base64.getDecoder().decode(shared).decodeToString()
         )
+    }
+
+    /**
+     * The app keeps the files of a stream under their address after the test is over, and Android
+     * can give the port of an earlier fake to a later one.
+     */
+    @Test fun theStreamsOfEachFakeHaveAPlaceOfTheirOwn() {
+        val later = FakeTidal()
+        var place: String? = null
+        val look = object : Statement() {
+            override fun evaluate() {
+                place = Uri.parse(later.audioAddress).path
+            }
+        }
+        val here = Uri.parse(tidal.audioAddress).path
+        later.apply(look, Description.EMPTY).evaluate()
+        assertNotEquals("The place of the streams without the port", here, place)
     }
 
     @Test fun anAnswerOfTheTestComesFirstAndEveryTextIsChangedButNoSound() {
