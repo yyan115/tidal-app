@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -30,24 +31,41 @@ import kotlinx.coroutines.launch
  * After [MAX_SKIPPED] songs in a row the player stops, so that a queue in which nothing plays, for
  * example after the account signed out, does not run through.
  *
+ * A player that stopped on an error lets the phone sleep. So [lock] is held from the failure until
+ * the next try has begun, and only while a try is planned for a player that wants to play. A
+ * connection that comes and goes starts the tries again each time. After [AWAKE_LIMIT_MS] without a
+ * sound the tries go on, and the phone may sleep between them.
+ *
  * The object is used on the main thread. [log] takes the lines of the debug log. [videoPlays] says
- * whether a music video plays now. [wait] lets time pass, which tests replace.
+ * whether a music video plays now. [now] is a clock that goes on while the phone sleeps, and [wait]
+ * lets time pass while it is awake. Tests replace both.
  */
 @UnstableApi
 class PlaybackRecovery(
     private val player: Player,
     private val scope: CoroutineScope,
+    lock: AwakeLock,
     private val log: (String) -> Unit,
     private val videoPlays: () -> Boolean,
+    private val now: () -> Long = SystemClock::elapsedRealtime,
     private val wait: suspend (ms: Long) -> Unit = { delay(it) }
 ) : AnalyticsListener {
+    private val awake = LimitedLock(lock, AWAKE_LIMIT_MS, now)
     private val backoff = RetryBackoff()
     private val tries = SongTries()
     private var retry: Job? = null
+
+    /** When the try of [retry] begins, by [now]. */
+    private var due = 0L
+
+    /** The listener stopped the player, and nothing was loaded since. */
+    private var silent = false
     private var skipped = 0
 
     /** Goes on after [error]. [decided] hears first whether the same song plays again. */
     fun failed(error: PlaybackException, decided: (again: Boolean) -> Unit) {
+        // A try that still waits was planned for an earlier failure.
+        retry?.cancel()
         val kind = PlaybackFailures.kind(error)
         val again = if (kind == PlaybackFailures.Kind.PASSING) {
             null
@@ -67,15 +85,39 @@ class PlaybackRecovery(
         }
     }
 
-    /** The connection is back, so a song that waits for it plays at once. */
+    /**
+     * The connection is back, so a song that waits for it plays at once. One that the listener
+     * stopped stays silent.
+     */
     fun connected() {
         val error = player.playerError ?: return
-        if (PlaybackFailures.kind(error) != PlaybackFailures.Kind.PASSING) return
+        if (silent || PlaybackFailures.kind(error) != PlaybackFailures.Kind.PASSING) return
         Log.i("OpenTune", "Network is back, preparing the player again")
         log("network back: retrying song")
         backoff.reset()
+        tryNow()
+    }
+
+    /**
+     * The listener stopped the player, so the song that waits for its next try stays silent until
+     * the player loads a song again. The player keeps its error after a stop and its wish to play
+     * as well, which the pause takes back. An output that is opened again would start the song.
+     */
+    fun stopped() {
+        silent = true
+        retry?.cancel()
+        player.pause()
+    }
+
+    /** The service ends, and nothing plays after it. */
+    fun end() {
+        retry?.cancel()
+        awake.release()
+    }
+
+    private fun tryNow() {
         giveWay()
-        player.prepare()
+        begin()
     }
 
     /**
@@ -92,6 +134,7 @@ class PlaybackRecovery(
      */
     fun chosen() {
         skipped = 0
+        awake.renew()
         tries.reset()
     }
 
@@ -102,12 +145,24 @@ class PlaybackRecovery(
     ) {
         backoff.reset()
         tries.reset()
+        when {
+            !waits() -> Unit
+
+            // The queue was emptied, so there is nothing left to try.
+            mediaItem == null -> retry?.cancel()
+
+            // The listener went to another song. It does not wait for the try of the song before.
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> tryNow()
+        }
     }
 
     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
-        if (state != Player.STATE_READY) return
-        retry?.cancel()
-        backoff.reset()
+        if (state != Player.STATE_IDLE) silent = false
+        if (state == Player.STATE_READY) {
+            retry?.cancel()
+            backoff.reset()
+        }
+        stayAwake()
     }
 
     /**
@@ -120,6 +175,7 @@ class PlaybackRecovery(
         playoutStartSystemTimeMs: Long
     ) {
         skipped = 0
+        awake.renew()
     }
 
     // The listener asked to play, so a failure after this starts with the shortest wait.
@@ -130,7 +186,29 @@ class PlaybackRecovery(
     ) {
         if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
             backoff.reset()
+            awake.renew()
         }
+        stayAwake()
+    }
+
+    /** Whether a try is planned, and the player still wants to play. */
+    private fun waits() =
+        retry?.isActive == true && player.playerError != null && player.playWhenReady
+
+    /**
+     * Holds the lock while a try is planned and gives it back otherwise. It is called at every
+     * change that can plan a try or end the need for one.
+     */
+    private fun stayAwake() = when {
+        waits() -> awake.hold(due - now() + SPARE_MS)
+        player.playWhenReady && player.playbackState == Player.STATE_BUFFERING -> awake.handOver()
+        else -> awake.release()
+    }
+
+    /** Tells the player to load the song. The phone stays awake until the player sees to it. */
+    private fun begin() {
+        if (player.playWhenReady) awake.hold(AwakeLock.HANDOVER_MS)
+        player.prepare()
     }
 
     private fun skip() {
@@ -148,12 +226,25 @@ class PlaybackRecovery(
         log("skipping to next song: $skipped skipped in a row")
         Log.i("OpenTune", "Skipping a track that cannot play ($skipped in a row)")
         player.seekToNextMediaItem()
-        player.prepare()
+        begin()
     }
 
     private fun playAgain() {
         retries++
-        player.prepare()
+        begin()
+    }
+
+    /**
+     * Waits until [due]. The time of [wait] stands still while the phone sleeps, so it is asked for
+     * short parts. A phone that slept in spite of the lock then goes on in the first part after it
+     * wakes, and not after the rest of the whole wait. A video that starts meanwhile takes the
+     * sound.
+     */
+    private suspend fun waitUntilDue() {
+        while (now() < due) {
+            wait(minOf(STEP_MS, due - now()))
+            if (waits()) giveWay()
+        }
     }
 
     /**
@@ -162,16 +253,15 @@ class PlaybackRecovery(
      * play.
      */
     private fun scheduleRetry(ms: Long?) {
-        retry?.cancel()
         if (ms == null) {
             Log.i("OpenTune", "Retry stopped: every try is used")
             log("retries used up")
             return
         }
         log("retry in ${ms / 1000} s")
-        retry = scope.launch {
-            wait(ms)
-            giveWay()
+        due = now() + ms
+        val planned = scope.launch {
+            waitUntilDue()
             if (player.playerError == null || !player.playWhenReady) {
                 Log.i(
                     "OpenTune",
@@ -187,10 +277,25 @@ class PlaybackRecovery(
             Log.i("OpenTune", "Retrying playback after ${ms / 1000} s")
             playAgain()
         }
+        retry = planned
+        planned.invokeOnCompletion { stayAwake() }
+        stayAwake()
     }
 
     companion object {
         const val MAX_SKIPPED = 5
+
+        /** How long the phone is kept awake at the most before a song sounds. */
+        const val AWAKE_LIMIT_MS = 600_000L
+
+        /**
+         * How much longer than its wait the lock can be held. The main thread can be busy when the
+         * wait is over.
+         */
+        private const val SPARE_MS = 10_000L
+
+        /** The longest part of a wait, and so the time that a phone needs after its sleep. */
+        private const val STEP_MS = 250L
 
         /** How often a player was prepared again after a failure, for tests and reports. */
         @Volatile var retries = 0

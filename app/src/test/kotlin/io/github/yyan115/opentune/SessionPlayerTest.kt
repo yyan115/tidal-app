@@ -50,7 +50,8 @@ class SessionPlayerTest : PlayerBase() {
                 shown += item.mediaId
                 audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
             },
-            nothingToPlay = { pressesWithoutQueue++ }
+            nothingToPlay = { pressesWithoutQueue++ },
+            stopped = h.recovery::stopped
         )
     }
 

@@ -109,6 +109,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Empty line in the debug log at which TalkBack stopped
 - Download failing for good after the app was stopped while saving the part of a song
 - Song skipped after a short failure of the decoder or sound output
+- Music staying silent after a short failure while the screen is off
+- Music starting by itself after Stop when the connection returns or a USB DAC is connected
 
 ## [0.8.5] - 2026-12-20
 
