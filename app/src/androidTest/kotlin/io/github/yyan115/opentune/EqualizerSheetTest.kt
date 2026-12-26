@@ -1,7 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.graphics.Rect
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,7 +35,27 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class EqualizerSheetTest {
+    private companion object {
+        /** The space that Material keeps above the first entry of a menu and below the last. */
+        const val MENU_SPACE_DP = 8
+
+        /** The distance that Material keeps between a menu and the edge of the screen. */
+        const val MENU_MARGIN_DP = 48
+    }
+
     @get:Rule val compose = createComposeRule()
+
+    /**
+     * The height that the screen leaves for the menu, above or below the [field]. It is told from
+     * the screen and not from the menu, because a menu that is too low by mistake would look like
+     * a screen without room.
+     */
+    private fun roomFor(field: SemanticsNode, view: View, density: Float): Float {
+        val screen = Rect().also(view::getWindowVisibleDisplayFrame)
+        val top = field.positionOnScreen.y
+        val below = screen.bottom - (top + field.size.height)
+        return maxOf(top - screen.top, below) - MENU_MARGIN_DP * density
+    }
 
     private fun check(density: Float, fontScale: Float) {
         val info = EqualizerInfo.read {}
@@ -40,14 +63,18 @@ class EqualizerSheetTest {
             "This device has no equalizer with enough presets",
             info != null && info.presets.size >= 6
         )
+        lateinit var view: View
         compose.setContent {
+            view = LocalView.current
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 OpenTuneTheme("dark") {
                     EqualizerSheet(Settings(equalizer = true, equalizerUsesCustom = true), {}, {})
                 }
             }
         }
-        compose.onNode(hasText("Custom") and hasClickAction()).performClick()
+        val field = compose.onNode(hasText("Custom") and hasClickAction())
+        val room = roomFor(field.fetchSemanticsNode(), view, density)
+        field.performClick()
         compose.waitForIdle()
         // The first entry is "Flat", and the presets of the device follow it. The text of an entry
         // is in the middle of its row, so an entry that is cut off by a few pixels shows no text at
@@ -59,14 +86,10 @@ class EqualizerSheetTest {
             (if (node.config.contains(SemanticsProperties.Text)) listOf(node) else emptyList()) +
                 node.children.flatMap(::texts)
         val boxes = texts(menu).map { it.boundsInRoot }
-        // The window of the menu is as high as the room that the screen leaves for it. When that is
-        // less than four and a half entries and the space around them, the screen cuts the menu and
-        // says nothing about the height of the list.
-        val pitch = boxes[1].top - boxes[0].top
-        assumeTrue(
-            "The screen leaves room for four and a half entries",
-            menu.size.height >= pitch * 4.5f + pitch * 0.4f
-        )
+        // A screen with less room cuts the menu, which says nothing about the height of the list.
+        // One entry more is asked for, because Material keeps a distance of its own to the bars.
+        val needed = (boxes[1].top - boxes[0].top) * 5.5f + 2 * MENU_SPACE_DP * density
+        assumeTrue("The menu needs $needed pixels and the screen leaves $room", room >= needed)
         val full = boxes.first().height
         val shown = boxes.map { it.height / full }
         val whole = shown.takeWhile { it >= 0.999f }.size
