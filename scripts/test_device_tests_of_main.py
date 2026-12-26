@@ -613,7 +613,7 @@ class NightlyRun(unittest.TestCase):
         self.assertNotIn("exclude", self.device["strategy"]["matrix"])
         # The script gets the version and a number of shards, and no part. It then runs all shards (scripts/test_run_device_tests.py), and with FULL_MATRIX every
         # row of the matrix, every size of the lists, the tour of the screens and the crawler.
-        self.assertRegex(self.script(self.device), r'"The device tests" scripts/run_device_tests\.sh \$\{\{ matrix\.api \}\} \d+\n')
+        self.assertRegex(self.script(self.device), r'"The device tests" scripts/run_device_tests\.sh \$\{\{ matrix\.api \}\} \d+ \|\| code=\$\?\n')
         self.assertEqual("1", next(step for step in self.device["steps"] if "FULL_MATRIX" in step.get("env", {}))["env"]["FULL_MATRIX"])
 
     def test_it_runs_the_checks_from_outside_the_app_too(self):
@@ -622,7 +622,8 @@ class NightlyRun(unittest.TestCase):
         self.assertEqual({"scripts/check_outside_events.sh", "scripts/check_first_press.sh"}, scripts)
         lines = self.script(self.device).splitlines()
         for script in scripts:
-            self.assertTrue([line for line in lines if line.startswith("scripts/limit.sh ") and line.endswith(f" {script}")], script)
+            # They run after a failed test as well, and each failure fails the job (see ChecksAfterTheDeviceTests of scripts/test_nightly_jobs.py).
+            self.assertTrue([line for line in lines if line.startswith("scripts/limit.sh ") and line.endswith(f" {script} || code=1")], script)
 
 
 if __name__ == "__main__":
