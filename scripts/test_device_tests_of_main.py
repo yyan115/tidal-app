@@ -602,8 +602,8 @@ class NightlyRun(unittest.TestCase):
         for word in ("device_tests_of_main", "outside_device_tests", "outside-device-tests", "device-decision", "check.yml", "device_tests ="):
             self.assertNotIn(word, text)
         self.assertEqual("device-build", self.device["needs"])
-        # A run of the schedule has no inputs, so the condition holds in every night, also after a failed build.
-        self.assertEqual("${{ !cancelled() && !inputs.queues_only }}", self.device["if"])
+        # A run of the schedule has no inputs, so the condition holds in every night, also after a failed build (see also scripts/test_nightly_jobs.py).
+        self.assertEqual("${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}", self.device["if"])
         for step in self.device["steps"]:
             self.assertIn(step.get("if"), (None, "always()"), step.get("name"))
             self.assertNotIn("continue-on-error", step)
