@@ -2,15 +2,21 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.SongTries
+import io.github.yyan115.opentune.data.ServerWaits
 import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackFailures.Kind
 import io.github.yyan115.opentune.playback.PlaybackRecovery
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -184,6 +190,117 @@ class PlaybackRecoveryTest : PlayerBase() {
                     onDevice = false
                 )
             )
+        }
+    }
+
+    /** The answer of a server that is busy, with the seconds that it asks to be left alone. */
+    private fun busy(seconds: Int?) = PlaybackException(
+        "busy",
+        seconds?.let { busyAnswer("retry-after" to "$it") } ?: busyAnswer(),
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS
+    )
+
+    /** A player that wants to play and stopped on [error], and a recovery on a clock of its own. */
+    private inner class Stopped(private val error: PlaybackException) : ForwardingPlayer(h.player) {
+        private var step = CompletableDeferred<Unit>()
+        private var now = 0L
+        var prepared = 0
+        val lock = LockOnAClock(h.clock)
+        val asked = ServerWaits { now }
+        val recovery = PlaybackRecovery(
+            this,
+            CoroutineScope(Dispatchers.Unconfined),
+            lock,
+            {},
+            { false },
+            { false },
+            asked,
+            { now },
+            {
+                step = CompletableDeferred()
+                step.await()
+            },
+            HalfRandom
+        )
+
+        /** The clock goes on by [ms] at once, as in the sleep of a phone. */
+        fun pass(ms: Long) {
+            now += ms
+            step.complete(Unit)
+        }
+
+        override fun getPlayerError() = error
+
+        override fun getPlayWhenReady() = true
+
+        override fun prepare() {
+            prepared++
+        }
+    }
+
+    @Test fun aSongWaitsAsLongAsABusyServerAsks() {
+        val rows = mapOf(
+            null to 2_000L,
+            1 to 2_000L,
+            7 to 7_500L,
+            119 to 119_500L,
+            120 to 120_500L,
+            121 to 120_500L,
+            3_600 to 120_500L
+        )
+        for ((seconds, wait) in rows) {
+            val error = busy(seconds)
+            val stopped = Stopped(error)
+            stopped.recovery.failed(error) { again -> assertTrue(again) }
+            assertEquals("$seconds s: the lock", wait + 10_000, stopped.lock.leftMs)
+            // The phone changes its network. That ends the wait only when the server named none.
+            stopped.recovery.connected()
+            val tried = if (seconds == null) 1 else 0
+            assertEquals("$seconds s", tried, stopped.prepared)
+            stopped.pass(wait - 1)
+            assertEquals("$seconds s: a try before its time", tried, stopped.prepared)
+            stopped.pass(1)
+            assertEquals("$seconds s: no try at its time", tried + 1, stopped.prepared)
+        }
+    }
+
+    @Test fun aServerThatStaysBusyKeepsThePhoneAwakeForTenMinutesAtTheMost() {
+        val stopped = Stopped(busy(120))
+        // The random part of each wait comes on top of the two minutes, and the lock has ten
+        // seconds more. The fifth wait reaches the limit, and the tries go on without the lock.
+        val waits = listOf(120_500L, 121_000L, 122_000L, 123_750L) + List(4) { 127_500L }
+        val held = waits.map { wait ->
+            stopped.recovery.failed(busy(120)) {}
+            stopped.lock.leftMs.also { stopped.pass(wait) }
+        }
+        assertEquals(listOf(130_500L, 131_000L, 132_000L, 133_750L, 112_750L, 0L, 0L, 0L), held)
+        assertEquals(waits.size, stopped.prepared)
+    }
+
+    @Test fun theNetworkStartsASongAgainOnceTheWaitOfTheServerIsOver() {
+        val error = busy(10)
+        fun backAfterTheLastTry(ms: Long) = Stopped(error).apply {
+            repeat(RetryBackoff.DEFAULT_WAITS.size + 1) { recovery.failed(error) {} }
+            pass(ms)
+            recovery.connected()
+        }
+        assertEquals("The wait is over", 1, backAfterTheLastTry(10_000).prepared)
+        val early = backAfterTheLastTry(8_000)
+        early.pass(2_499)
+        assertEquals("The server still wants to be left alone", 0, early.prepared)
+        early.pass(1)
+        assertEquals("The network came back during the wait", 1, early.prepared)
+    }
+
+    /** The player asks for the next song early and reports its failure when its turn comes. */
+    @Test fun theWaitOfTheServerRunsFromItsAnswerAndNotFromTheReport() {
+        for ((later, wait) in mapOf(0L to 60_500L, 20_000L to 40_500L, 59_000L to 2_000L)) {
+            val error = busy(60)
+            val stopped = Stopped(error)
+            stopped.asked.heard(error.cause!!)
+            stopped.pass(later)
+            stopped.recovery.failed(error) {}
+            assertEquals("$later ms later", wait + 10_000, stopped.lock.leftMs)
         }
     }
 

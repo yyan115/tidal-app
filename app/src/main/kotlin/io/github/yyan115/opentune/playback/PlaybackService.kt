@@ -226,7 +226,8 @@ class PlaybackService : MediaLibraryService() {
             {
                 SongDataSource.isFile(it) ||
                     trackOf(it)?.localUri?.startsWith("opentune-offline:") == true
-            }
+            },
+            app.sources.waits
         )
     }
     private val autoplay by lazy {

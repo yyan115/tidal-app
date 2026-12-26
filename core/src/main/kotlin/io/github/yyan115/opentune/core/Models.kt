@@ -213,15 +213,17 @@ object Placeholders {
 }
 
 /**
- * A request that a service answered with an error. [message] is written for the listener, and
- * [cause] keeps what the service said.
+ * A request that a service answered with an error. [message] is written for the listener, [cause]
+ * keeps what the service said, and [askedWaitMs] is the wait that it asked for.
  */
 class ServiceException(
     val status: Int,
     message: String,
     val problem: Problem = Problem.forStatus(status),
-    cause: Throwable? = null
-) : Exception(message, cause) {
+    cause: Throwable? = null,
+    override val askedWaitMs: Long? = null
+) : Exception(message, cause),
+    AskedWait {
     /**
      * Whether the service refused the request for good, so that sending it again cannot succeed.
      * A missing sign-in, a timeout and a rate limit pass by, and the request can be sent again.

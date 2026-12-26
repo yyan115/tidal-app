@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.RetryBackoff
+import io.github.yyan115.opentune.data.ServerWaits
 import io.github.yyan115.opentune.playback.AwakeLock
 import io.github.yyan115.opentune.playback.LimitedLock
 import io.github.yyan115.opentune.playback.PlaybackRecovery
@@ -436,7 +437,16 @@ class AwakeBetweenTriesTest : PlayerBase() {
         val lines = mutableListOf<String>()
         val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
         val lock = LockOnAClock(h.clock)
-        val service = PlaybackRecovery(h.player, scope, lock, { lines += it }, { false }, { false })
+        val service = PlaybackRecovery(
+            h.player,
+            scope,
+            lock,
+            { lines += it },
+            { false },
+            { false },
+            ServerWaits(),
+            random = HalfRandom
+        )
         val lost = PlaybackException(
             "lost",
             null,

@@ -14,6 +14,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Same search field on every page
 - Shorter messages when TIDAL refuses a song
 - Picture in picture icon on the video button
+- Next try of a song or download at the time that a busy TIDAL names
 
 ### Fixed
 

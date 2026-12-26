@@ -174,10 +174,10 @@ class LimitsClientTest {
 
     @Test fun aServerThatRejectsAListenAnswersByTheStatus() {
         val kinds = mapOf(
-            200 to null, 299 to null, 300 to IOException::class.java,
-            399 to IOException::class.java, 400 to ServiceException::class.java,
+            200 to null, 299 to null, 300 to BusyServerException::class.java,
+            399 to BusyServerException::class.java, 400 to ServiceException::class.java,
             401 to ServiceException::class.java, 499 to ServiceException::class.java,
-            500 to IOException::class.java, 599 to IOException::class.java
+            500 to BusyServerException::class.java, 599 to BusyServerException::class.java
         )
         for ((status, failure) in kinds) {
             server.enqueue(MockResponse().setResponseCode(status).setBody("{}"))

@@ -147,10 +147,10 @@ class LimitsDataTest {
         assertEquals(10L, DownloadRetry.WAIT_SECONDS)
         val id = "limits-song"
         DownloadRetry.forget(id)
-        val waits = (1..7).map { DownloadRetry.waitForAnother(id) }
+        val waits = (1..7).map { DownloadRetry.waitForAnother(id, random = HalfRandom) }
         assertEquals(listOf(10_000L, 20_000L, 30_000L, 40_000L, null, null, null), waits)
         DownloadRetry.forget(id)
-        assertEquals(10_000L, DownloadRetry.waitForAnother(id))
+        assertEquals(10_000L, DownloadRetry.waitForAnother(id, random = HalfRandom))
         DownloadRetry.forget(id)
     }
 

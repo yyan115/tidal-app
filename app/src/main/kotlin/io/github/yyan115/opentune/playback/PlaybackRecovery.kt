@@ -9,6 +9,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.SongTries
+import io.github.yyan115.opentune.data.ServerWaits
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -19,7 +21,8 @@ import kotlinx.coroutines.launch
  * tells about the song.
  *
  * - A failure that passes by, such as a lost connection: the song plays again after a wait, and
- *   each failure in a row waits longer (see [RetryBackoff]).
+ *   each failure in a row waits longer (see [RetryBackoff]). A server that is busy can name the
+ *   wait itself.
  * - A failure of the phone: the song plays again from where it was, at once and then after a short
  *   wait (see [SongTries]). Android runs its decoders and its sound output in services of their
  *   own and starts a service again that has ended, and it takes the decoder of a paused app away
@@ -39,8 +42,9 @@ import kotlinx.coroutines.launch
  *
  * The object is used on the main thread. [log] takes the lines of the debug log. [videoPlays] says
  * whether a music video plays now, and [onDevice] whether the audio of a song is on the device.
- * [now] is a clock that goes on while the phone sleeps, and [wait] lets time pass while it is
- * awake. Tests replace both.
+ * [asked] knows when a server can be asked again. [now] is a clock that goes on while the phone
+ * sleeps, [wait] lets time pass while it is awake, and [random] gives each wait its random part.
+ * Tests replace all three.
  */
 @UnstableApi
 class PlaybackRecovery(
@@ -50,11 +54,13 @@ class PlaybackRecovery(
     private val log: (String) -> Unit,
     private val videoPlays: () -> Boolean,
     private val onDevice: (MediaItem) -> Boolean,
+    private val asked: ServerWaits,
     private val now: () -> Long = SystemClock::elapsedRealtime,
-    private val wait: suspend (ms: Long) -> Unit = { delay(it) }
+    private val wait: suspend (ms: Long) -> Unit = { delay(it) },
+    random: Random = Random.Default
 ) : AnalyticsListener {
     private val awake = LimitedLock(lock, AWAKE_LIMIT_MS, now)
-    private val backoff = RetryBackoff()
+    private val backoff = RetryBackoff(random = random)
     private val tries = SongTries()
     private var retry: Job? = null
 
@@ -84,20 +90,30 @@ class PlaybackRecovery(
         }
         decided(kind == PlaybackFailures.Kind.PASSING || again != null)
         when {
-            kind == PlaybackFailures.Kind.PASSING -> scheduleRetry(backoff.next())
+            kind == PlaybackFailures.Kind.PASSING ->
+                scheduleRetry(backoff.next(asked.left(error)))
+
             again == null -> skip()
+
             again == 0L -> playAgain()
+
             else -> scheduleRetry(again)
         }
     }
 
     /**
      * The connection is back, so a song that waits for it plays at once. One that the listener
-     * stopped stays silent.
+     * stopped stays silent. A server that asked for a wait is as busy as before, so the song plays
+     * when that wait is over.
      */
     fun connected() {
         val error = player.playerError ?: return
         if (silent || kindOf(error) != PlaybackFailures.Kind.PASSING) return
+        if (asked.left(error) != null) {
+            if (retry?.isActive == true) return
+            backoff.reset()
+            return scheduleRetry(backoff.next(asked.left(error)))
+        }
         Log.i("OpenTune", "Network is back, preparing the player again")
         log("network back: retrying song")
         backoff.reset()

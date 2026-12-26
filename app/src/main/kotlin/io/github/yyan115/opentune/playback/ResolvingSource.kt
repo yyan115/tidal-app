@@ -81,6 +81,7 @@ class ResolvingSource(
                     }
                 } catch (error: Exception) {
                     //noinspection SilentCatch: the failure is passed on to the player by maybeThrowSourceInfoRefreshError, which writes it to the log
+                    app.sources.waits.heard(error)
                     handler.post {
                         if (scope === owner) {
                             failure = IOException(
@@ -106,7 +107,7 @@ class ResolvingSource(
         offlineOnly: Boolean
     ): MediaSource {
         val data = app.sources.dataSource(offlineOnly)
-        val policy = loadPolicy ?: SongLoadPolicy()
+        val policy = loadPolicy ?: SongLoadPolicy(app.sources.waits)
         if (manifest != null) {
             val factory = DashMediaSource.Factory(data).setLoadErrorHandlingPolicy(policy)
             drmProvider?.let(factory::setDrmSessionManagerProvider)

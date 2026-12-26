@@ -26,6 +26,7 @@ import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugReport
+import io.github.yyan115.opentune.data.ServerWaits
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
@@ -36,6 +37,9 @@ import org.json.JSONObject
 class AudioSources(private val app: OpenTuneApp) {
     private val qualities = ConcurrentHashMap<String, String>()
     private val gains = ConcurrentHashMap<String, Gains>()
+
+    /** What the servers of the songs asked for, from their answers to the next try of a song. */
+    val waits = ServerWaits()
     fun quality(id: String): String? = qualities[id]
     fun gains(id: String): Gains? = gains[id]
 

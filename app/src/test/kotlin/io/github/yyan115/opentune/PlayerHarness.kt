@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.SavedQueue
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.ServerWaits
 import io.github.yyan115.opentune.playback.AwakeLock
 import io.github.yyan115.opentune.playback.HeldQueue
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
@@ -369,7 +370,7 @@ private class FileSources(context: Context, private val songs: Songs, loads: Pla
     MediaSource.Factory {
     private val files =
         DefaultMediaSourceFactory(context, SongExtractors()).setDownloadExecutor { loads }
-            .setLoadErrorHandlingPolicy(SongLoadPolicy())
+            .setLoadErrorHandlingPolicy(SongLoadPolicy(ServerWaits(), HalfRandom))
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
         apply { files.setDrmSessionManagerProvider(provider) }
@@ -522,6 +523,7 @@ class PlayerHarness(
             { recoveries += it },
             { videoPlays },
             { onDevice && SongDataSource.isFile(it) },
+            ServerWaits { clock.elapsedRealtime() + sleptMs },
             { clock.elapsedRealtime() + sleptMs },
             { ms ->
                 val passed = CompletableDeferred<Unit>()
@@ -532,7 +534,8 @@ class PlayerHarness(
                 } finally {
                     sleepers -= sleeper
                 }
-            }
+            },
+            HalfRandom
         )
         player.addAnalyticsListener(recovery)
         player.addListener(object : Player.Listener {

@@ -3,11 +3,13 @@ package io.github.yyan115.opentune.data
 import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
+import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.causes
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 /**
  * Which downloads that broke off are run again, and how often. A lost connection and a service that
@@ -19,7 +21,7 @@ object DownloadRetry {
     /** The tries of one download before it counts as failed. */
     const val TRIES = 5
 
-    /** The wait before the next try. It grows by this much with every try. */
+    /** The time of the wait before the next try. It grows by this much with every try. */
     const val WAIT_SECONDS = 10L
 
     private val failures = ConcurrentHashMap<String, Int>()
@@ -60,11 +62,16 @@ object DownloadRetry {
 
     /**
      * Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next
-     * try, or null when it has none left.
+     * try, or null when it has none left. [asked] is the wait that the server asked for, and
+     * [RetryBackoff.wait] says how it counts and what the random part is.
      */
-    fun waitForAnother(trackId: String): Long? = failures.merge(trackId, 1, Int::plus)!!.takeIf {
-        it < TRIES
-    }?.let { it * WAIT_SECONDS * 1_000 }
+    fun waitForAnother(
+        trackId: String,
+        asked: Long? = null,
+        random: Random = Random.Default
+    ): Long? = failures.merge(trackId, 1, Int::plus)!!.takeIf { it < TRIES }?.let {
+        RetryBackoff.wait(it * WAIT_SECONDS * 1_000, asked, random)
+    }
 
     fun forget(trackId: String) {
         failures.remove(trackId)

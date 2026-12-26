@@ -152,10 +152,16 @@ class ListenBrainzClient(
                 response.code in 400..499 -> throw ServiceException(
                     response.code,
                     "The server rejected the listen (HTTP ${response.code}).",
-                    Problem.SCROBBLE_LISTEN_REJECTED
+                    Problem.SCROBBLE_LISTEN_REJECTED,
+                    askedWaitMs = RetryAfter.millis(response.headers)
+                        ?: RetryAfter.untilTheLimitEnds(response.headers)
+                            .takeIf { response.code == 429 }
                 )
 
-                else -> throw IOException("The server answered with HTTP ${response.code}.")
+                else -> throw BusyServerException(
+                    "The server answered with HTTP ${response.code}.",
+                    RetryAfter.millis(response.headers)
+                )
             }
         }
     }
