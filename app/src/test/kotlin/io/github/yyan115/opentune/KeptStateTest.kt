@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.database.sqlite.SQLiteException
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Cuts
 import io.github.yyan115.opentune.core.JsonCodec
@@ -29,6 +30,7 @@ import javax.crypto.KeyGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,6 +48,10 @@ class KeptStateTest {
     private val app get() = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     private val application get() = ApplicationProvider.getApplicationContext<Application>()
     private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+
+    // The app looks for waiting downloads on a thread of its own when it starts, and it can see the
+    // ones of the test. The jobs of this WorkManager wait for a network that never comes.
+    @Before fun startTheWorkManager() = WorkManagerTestInitHelper.initializeTestWorkManager(app)
 
     private fun song(number: Int) = Track(
         "30$number",

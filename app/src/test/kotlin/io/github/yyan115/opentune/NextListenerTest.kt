@@ -70,6 +70,8 @@ class NextListenerTest {
     )
 
     @Before fun theFirstListenerSignsIn() {
+        // Each run gets a WorkManager of its own. The one of the app is there once in a process.
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
         // The playback service does not run here, and the app takes that as a player that is not
         // reachable.
         listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
@@ -237,8 +239,6 @@ class NextListenerTest {
 
     @Test fun aSongThatCountsAsPlayedDuringTheSignOutIsNotDownloaded() {
         app.settings.update { it.copy(offline = false).withDownloadPlayed(true) }
-        // Each run gets a WorkManager of its own. The one of the app is there once in a process.
-        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
         // The account is there when the app asks for it, and gone when the song is in the queue.
         val session = Session("token-1", "r", Long.MAX_VALUE, "1", "US")
         val left = AtomicInteger(2)

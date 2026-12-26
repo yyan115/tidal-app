@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteException
 import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadFiles
@@ -15,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +33,10 @@ class DownloadCommitTest {
     private val app get() = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     private val song = Track("2500201", "Commit Song", "Commit Artist")
     private val other = Track("2500202", "Other Song", "Commit Artist")
+
+    // The app looks for waiting downloads on a thread of its own when it starts, and it can see the
+    // ones of the test. The jobs of this WorkManager wait for a network that never comes.
+    @Before fun startTheWorkManager() = WorkManagerTestInitHelper.initializeTestWorkManager(app)
 
     private fun audioFile(name: String) = File(app.filesDir, "downloads/$name.flac").apply {
         parentFile?.mkdirs()
