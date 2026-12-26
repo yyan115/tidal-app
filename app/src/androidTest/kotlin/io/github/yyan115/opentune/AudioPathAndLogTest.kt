@@ -58,7 +58,13 @@ class AudioPathAndLogTest {
     private fun details(path: PlaybackPath?) {
         compose.setContent {
             OpenTuneTheme("dark") {
-                SourceDetailsSheet("FLAC · 24-bit · 96 kHz", track, null, path = path) {}
+                SourceDetailsSheet(
+                    "FLAC · 24-bit · 96 kHz",
+                    track,
+                    null,
+                    path = path,
+                    highResolution = true
+                ) {}
             }
         }
     }
