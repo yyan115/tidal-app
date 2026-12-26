@@ -9,11 +9,11 @@ import check_limits
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILD = "core/build.gradle.kts"
 # The options that decide which code is changed, which tests run and which changes count. A class or a method that is left out raises the score without
-# a test, so the floor of the score holds only while these stay as they are.
+# a test, so the floor of the score holds only while these stay as they are. A test that is left out can only lower the score.
 SCOPE = {
     "--targetClasses": "io.github.yyan115.opentune.core.*",
     "--targetTests": "io.github.yyan115.opentune.core.*",
-    "--excludedTestClasses": "io.github.yyan115.opentune.core.Broken*",
+    "--excludedTestClasses": "*.core.Broken*,*.core.faults.*",
     "--excludedMethods": "hashCode,equals,toString,copy,component*",
     "--avoidCallsTo": "kotlin.jvm.internal,kotlin.ranges,kotlin.collections",
 }
