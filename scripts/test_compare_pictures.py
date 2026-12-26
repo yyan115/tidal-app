@@ -51,6 +51,21 @@ class ComparePictures(unittest.TestCase):
                 # The message holds the entry to add, for the branch and the screens of this run.
                 self.assertIn('{"branch": "move-the-queue", "screens": ["Queue"], "reason": "The reason"}', done.stderr)
 
+    def test_the_message_names_every_pull_request_whose_pictures_are_compared_together(self):
+        self.name([])
+        draw(self.base, {"Queue/a.png": b"1"})
+        draw(self.head, {"Queue/a.png": b"2"})
+        done = self.run_script("--part", "#4, #5, #6", branch="the-last-one")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("::error::One of the pull requests #4, #5, #6 changes pictures of Queue and does not say so.", done.stderr)
+        # The last one draws for all of them, so an entry with its branch would be the wrong one in most cases.
+        self.assertNotIn("the-last-one", done.stderr)
+        self.assertIn('"screens": ["Queue"]', done.stderr)
+        for alone in ("#6", ""):
+            text = self.run_script("--part", alone, branch="the-last-one").stderr
+            self.assertIn("::error::This pull request changes pictures of Queue and does not say so.", text)
+            self.assertIn('{"branch": "the-last-one", "screens": ["Queue"], "reason": "The reason"}', text)
+
     def test_a_pull_request_that_changes_no_picture_passes_without_an_entry(self):
         self.name([])
         draw(self.base, {"Queue/a.png": b"1"})

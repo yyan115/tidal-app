@@ -153,7 +153,7 @@ class Place(World):
             self.assertIn("leaves the slow jobs to #3, the top of the stack #1, #2, #3", text)
             self.assertEqual(("skip", MAIN), (outputs["pictures"], outputs["base"]))
             self.assertIn("The pictures are compared in the run of #3.", text)
-        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN}, self.full(3), "The top judges the whole stack")
+        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN, "part": "#1, #2, #3"}, self.full(3), "The top judges the whole stack")
         self.assertIn(f"It compares the pictures of #1, #2, #3 with those of {MAIN}.", self.decide(3)[1])
         self.assertEqual([], self.slept)
 
@@ -177,6 +177,7 @@ class Place(World):
         self.github.name_screens(3, 4, among=every)
         self.assertEqual({1: nothing, 2: ("skip", "run", MAIN), 3: ("skip", "run", heads[2]), 4: ("skip", "run", heads[3]), 5: nothing, 6: ("run", "run", heads[4])}, self.places())
         self.assertIn(f"It compares the pictures of #5, #6 with those of {heads[4]}.", self.decide(6)[1])
+        self.assertEqual(["#1, #2", "#1, #2", "#3", "#4", "#5, #6", "#5, #6"], [self.decide(number)[0]["part"] for number in every])
 
     def test_a_pull_request_draws_when_the_next_one_names_a_screen_also_before_the_rest_of_the_stack_is_open(self):
         # The pull requests are opened from the lowest to the top one, and each is placed when the next one is there.
@@ -202,7 +203,7 @@ class Place(World):
                     raise answer
                 return answer
             self.github.get = get
-            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": "", "part": ""}, self.full(1), answer)
 
     def test_without_a_rule_that_waits_for_the_check_every_pull_request_gets_a_full_run(self):
         # The ruleset gets a new check only after the file that lists it is on main. Until then nothing holds back a pull request that left the slow jobs out.
@@ -211,7 +212,7 @@ class Place(World):
             for number in (1, 2):
                 outputs, text = self.decide(number)
                 # Its pictures are compared with those of its own base.
-                self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, outputs)
+                self.assertEqual({"full_run": "run", "pictures": "run", "base": "", "part": ""}, outputs)
                 self.assertIn(f"No rule of main waits for the check 'Full run', so nothing would hold #{number} back", text)
             self.assertEqual(MAIN, self.full(3)["base"])
         self.github.rules["main"] = rules("Full run")
@@ -239,11 +240,11 @@ class Place(World):
                     raise answer
                 return answer
             self.github.get = get
-            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": "", "part": ""}, self.full(1), answer)
 
     def test_a_pull_request_that_stands_alone_gets_a_full_run_from_its_own_base(self):
         self.github.pulls = [pull(1), pull(7)]
-        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN}, self.full(1))
+        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN, "part": "#1"}, self.full(1))
         self.assertNotIn("contents/", " ".join(self.github.asked), "Nothing is asked about the pictures of other pull requests")
 
     def test_a_pull_request_of_a_fork_is_never_part_of_a_stack(self):
@@ -308,7 +309,7 @@ class Place(World):
     def test_an_answer_that_is_missing_or_cannot_be_read_gives_a_full_run(self):
         for answer in (stack_run.NotProved("GitHub gave no answer"), subprocess.TimeoutExpired("gh", 60), {"message": "Not Found"}, None, [{}], [{**pull(1), "created_at": None}]):
             self.github.get = mock.Mock(side_effect=answer) if isinstance(answer, Exception) else mock.Mock(return_value=answer)
-            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": "", "part": ""}, self.full(1), answer)
 
 
 class Result(unittest.TestCase):
@@ -531,12 +532,12 @@ print(json.dumps(answers[sys.argv[2]]))
         stack_run.decide(github, 1, sha("1"))
         answers = {f"repos/owner/app/{path}": github.get(path) for path in dict.fromkeys(github.asked)}
         done, output, summary, _ = self.start("place", "1", sha("1"), answers=answers)
-        self.assertEqual((0, f"full_run=skip\npictures=skip\nbase={MAIN}\n"), (done.returncode, output), done.stderr)
+        self.assertEqual((0, f"full_run=skip\npictures=skip\nbase={MAIN}\npart=#1, #2, #3\n"), (done.returncode, output), done.stderr)
         self.assertIn("leaves the slow jobs to #3", summary)
 
     def test_a_github_that_never_answers_gives_a_full_run_and_no_check(self):
         done, output, summary, calls = self.start("place", "1", sha("1"))
-        self.assertEqual((0, "full_run=run\npictures=run\nbase=\n", 3), (done.returncode, output, len(calls)), done.stderr)
+        self.assertEqual((0, "full_run=run\npictures=run\nbase=\npart=\n", 3), (done.returncode, output, len(calls)), done.stderr)
         self.assertIn("GitHub gave no answer", summary)
         self.assertNotEqual(0, self.start("grant")[0].returncode)
 
@@ -572,7 +573,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual("main", take["with"]["ref"])
         self.assertEqual({"GH_TOKEN": "${{ github.token }}", "NUMBER": "${{ github.event.pull_request.number }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, ask["env"])
         self.assertIn('python3 scripts/stack_run.py place "$NUMBER" "$HEAD_SHA"', ask["run"])
-        self.assertEqual({key: f"${{{{ steps.{ask['id']}.outputs.{key} }}}}" for key in ("full_run", "pictures", "base")}, self.jobs[stack_run.PLACE]["outputs"])
+        self.assertEqual({key: f"${{{{ steps.{ask['id']}.outputs.{key} }}}}" for key in ("full_run", "pictures", "base", "part")}, self.jobs[stack_run.PLACE]["outputs"])
 
     def test_the_full_run_names_the_commit_from_which_the_pictures_are_compared(self):
         step = self.jobs["full-run"]["steps"][-1]

@@ -33,6 +33,7 @@ jobs:
       full_run: ${{ steps.place.outputs.full_run }}
       pictures: ${{ steps.place.outputs.pictures }}
       base: ${{ steps.place.outputs.base }}
+      part: ${{ steps.place.outputs.part }}
     steps:
       # A pull request is judged by the script of main, so that it cannot change it for itself. The pull request that adds the script finds none there.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -480,6 +481,7 @@ jobs:
         env:
           MATRIX_SIZE: ${{ matrix.size }}
           BRANCH: ${{ github.head_ref }}
+          PART: ${{ needs.stack.outputs.part }}
         run: scripts/changed_pictures.sh "$RUNNER_TEMP/base" "${MATRIX_SIZE^}ScreenPictures*" app/build/picture-tests/pictures picture-changes | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload the pictures
         if: always()

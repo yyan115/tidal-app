@@ -38,7 +38,8 @@ What reaches main:
 When the top is closed without a merge, start all jobs of the checks of the next pull request again. It is the top then and gets a full run.
 
 Usage: scripts/stack_run.py place NUMBER HEAD | result | grant
-GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run) and base, the commit below the part, to GITHUB_OUTPUT. result
+GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run), base, the commit below the part, and part, its pull requests, to
+GITHUB_OUTPUT. result
 reads NEEDS, the results of the jobs as GitHub gives them. DECISION_WAIT_SECONDS is the time between two tries of a question, 5 when it is not set.
 """
 import base64
@@ -171,9 +172,9 @@ def decide(github, number: int, head: str) -> tuple[dict[str, str], str]:
         at = next(index for index, part in enumerate(parts) if pull in part)
     except Exception as error:  # An answer that cannot be read is no proof, whatever is wrong with it.
         reason = str(error) if isinstance(error, NotProved) else f"The question ended with an error: {type(error).__name__}: {error}"
-        return {"full_run": "run", "pictures": "run", "base": ""}, f"This is a full run. {reason}"
+        return {"full_run": "run", "pictures": "run", "base": "", "part": ""}, f"This is a full run. {reason}"
     part, base = parts[at], parts[at - 1][-1].head if at else stack[0].base
-    outputs = {"full_run": "run", "pictures": "run" if part[-1] == pull else "skip", "base": base}
+    outputs = {"full_run": "run", "pictures": "run" if part[-1] == pull else "skip", "base": base, "part": described(part)}
     pictures = f"It compares the pictures of {described(part)} with those of {base}." if part[-1] == pull else f"The pictures are compared in the run of #{part[-1].number}."
     if stack[-1] != pull:
         return {**outputs, "full_run": "skip"}, (
