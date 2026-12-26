@@ -215,6 +215,36 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
+    // Fixes: Replaced song file on the device playing its old content
+
+    /** A song of 16 bits plays, and then a copy of 24 bits takes the place of its file. */
+    @Test fun aFileThatWasReplacedByOneOf24BitsPlaysWithItsBits() {
+        assumeFlacCanBeDecoded()
+        val output = io.github.yyan115.opentune.playback.OutputFormat
+        val file = File(app.filesDir, "playback-replaced.flac")
+        val song = track.copy(
+            id = "local:playback-replaced",
+            localUri = Uri.fromFile(file).toString()
+        )
+        val formats = listOf("music-clip.flac", "night-walk.flac").map { asset ->
+            InstrumentationRegistry.getInstrumentation().context.assets.open(asset).use { input ->
+                file.outputStream().use(input::copyTo)
+            }
+            val opened = outputs.opened
+            compose.runOnIdle { model.play(listOf(song)) }
+            compose.waitUntil(15_000) { outputs.opened > opened }
+            // The player has read the whole file by then.
+            compose.waitUntil(10_000) { outputs.playedMs() > 1_000 }
+            (output.encoding to output.sampleRate).also {
+                compose.runOnIdle { model.stopPlayback() }
+                compose.waitUntil(10_000) { model.state.value.playback.queue.isEmpty() }
+            }
+        }
+        file.delete()
+        assertEquals(androidx.media3.common.C.ENCODING_PCM_16BIT to 44_100, formats[0])
+        assertEquals(androidx.media3.common.C.ENCODING_PCM_FLOAT to 96_000, formats[1])
+    }
+
     @Test fun aTwentyFourBitFileKeepsItsBitDepthWhileBitPerfectOutputIsOn() {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
