@@ -5,8 +5,10 @@ import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectRequest
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
+import io.github.yyan115.opentune.playback.ReportedDacs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,8 +30,15 @@ class BitPerfectControlTest {
         /** Android says yes and keeps nothing, as a phone that drops the setting does. */
         var forgets = false
         var broken = false
-        override fun connected() = connected
+
+        /** Android gives no answer about its devices at all. */
+        var silent = false
+        override fun connected(): List<Dac> {
+            check(!silent) { "an empty list" }
+            return connected
+        }
         override fun playing(): Dac? {
+            check(!silent) { "an empty list" }
             if (broken) throw IllegalStateException("audio service died")
             return playing
         }
@@ -50,8 +59,9 @@ class BitPerfectControlTest {
         listOf(DacFormat(44_100, 16, 12), DacFormat(96_000, 24, 12), DacFormat(96_000, 32, 12))
     private fun port() = Port(listOf(dac, other), dac, formats)
     private val notes = mutableListOf<String>()
+    private val reported = ReportedDacs()
     private fun control(port: Port, on: Boolean = true) =
-        BitPerfectControl(port, { notes += it }) { on }
+        BitPerfectControl(port, { notes += it }, reported) { on }
 
     @Test fun aSettingThatAnEarlierRunLeftIsRemoved() {
         val port = port().apply {
@@ -191,5 +201,57 @@ class BitPerfectControlTest {
         }
         assertFalse(control(port).wanted())
         assertEquals(BitPerfectRequest.Off, control(port).request(96_000, stereo, 24))
+    }
+
+    private fun unanswered(dac: Dac) = BitPerfectRequest.Refused(
+        dac,
+        DacFormat(96_000, 24, stereo),
+        "Android gives no answer about its devices"
+    )
+
+    @Test fun whatAndroidReportedLastDecidesWhileItGivesNoAnswer() {
+        val port = port().apply { silent = true }
+        fun request() = control(port).request(96_000, stereo, 24)
+        assertEquals(
+            "Android has not said anything yet",
+            unanswered(Dac(-1, "unknown device")),
+            request()
+        )
+        assertNull("No device is known", control(port).connected())
+        // The reports of devices that came and went.
+        reported.came(other)
+        assertEquals(unanswered(other), request())
+        assertEquals(other, control(port).connected())
+        reported.went(other)
+        assertEquals(BitPerfectRequest.Off, request())
+        assertNull(control(port).connected())
+        // An answer takes the place of every report.
+        port.silent = false
+        assertEquals(dac, control(port).connected())
+        port.silent = true
+        assertEquals(unanswered(dac), request())
+        assertTrue("A song asks for a connection", control(port).wanted())
+        assertFalse("An output through the mixer", control(port).stands(null))
+        assertEquals(
+            "The setting is off",
+            BitPerfectRequest.Off,
+            control(port, on = false).let {
+                it.request(96_000, stereo, 24)
+            }
+        )
+        assertEquals("Nothing was asked of Android", emptyMap<Int, DacFormat>(), port.asked)
+    }
+
+    /** Android has no formats for a device that is gone from its list. */
+    @Test fun aDeviceThatAndroidDoesNotListIsNotTakenForOneWithoutAFormat() {
+        val port = port().apply { connected = listOf(other) }
+        assertEquals(
+            BitPerfectRequest.Refused(
+                dac,
+                DacFormat(48_000, 16, stereo),
+                "Android gives no answer about its devices"
+            ),
+            control(port).request(48_000, stereo, 16)
+        )
     }
 }

@@ -120,7 +120,7 @@ class BitPerfectOutputProvider(
         val songBits = carriedBits(config)
             // A compressed song names no bits. A decoder returns it with 16.
             ?: return control.refuse(config.sampleRate, bitsOf(config.encoding) ?: 16)
-        if (control.wanted()) awaitReleases()
+        if (hasPendingReleases() && control.wanted()) awaitReleases()
         return control.request(config.sampleRate, config.channelMask, songBits)
     }
 
@@ -202,7 +202,6 @@ class BitPerfectOutputProvider(
      * Android sets up the connection.
      */
     private fun awaitReleases() {
-        if (!hasPendingReleases()) return
         val started = System.nanoTime()
         fun waited() = (System.nanoTime() - started) / 1_000_000
         while (hasPendingReleases() && waited() < releaseLimitMs) Thread.sleep(RELEASE_POLL_MS)
