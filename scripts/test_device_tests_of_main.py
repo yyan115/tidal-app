@@ -466,11 +466,11 @@ def workflow(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
 
 
-def holds(condition: str, event: str, output: str, cancelled: bool = False, full_run: str = "") -> bool:
-    """The value of the condition of a job in a run of an event, with an output of the decision and of the place in the stack."""
+def holds(condition: str, event: str, output: str, cancelled: bool = False, full_run: str = "", pictures: str = "") -> bool:
+    """The value of the condition of a job in a run of an event, with the outputs of the decision and of the place in the stack."""
     text = condition.removeprefix("${{").removesuffix("}}")
     for expression, value in (("needs.device-decision.outputs.device_tests", repr(output)), ("needs.stack.outputs.full_run", repr(full_run)),
-                              ("github.event_name", repr(event)), ("github.workflow", "'Check'"), ("always()", "True"),
+                              ("needs.stack.outputs.pictures", repr(pictures)), ("github.event_name", repr(event)), ("github.workflow", "'Check'"), ("always()", "True"),
                               ("cancelled()", repr(cancelled)), ("&&", " and "), ("||", " or ")):
         text = text.replace(expression, value)
     return bool(eval(re.sub(r"!(?!=)", " not ", text).strip(), {"__builtins__": {}}))
