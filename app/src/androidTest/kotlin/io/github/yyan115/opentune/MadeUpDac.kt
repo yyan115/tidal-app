@@ -3,20 +3,32 @@ package io.github.yyan115.opentune
 import android.media.AudioFormat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
+import org.junit.rules.ExternalResource
 
 /**
  * A USB DAC of a test that takes [formats], each a sample rate and a number of bits, in stereo.
  * Android holds whatever format the app asks for, and the audio goes to the output of this phone.
+ *
+ * As a rule of the test, the DAC is connected while the test runs. The service reads what Android
+ * offers when it starts, so the rule has to run before the screen connects to the service.
  */
-class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
+@UnstableApi
+class MadeUpDac(private vararg val formats: Pair<Int, Int>) :
+    ExternalResource(),
+    MixerPort {
     private val dac = Dac(98, "Made up DAC")
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
 
     /** Android refuses every format, as it does for a DAC that no longer answers. */
     @Volatile var refuses = false
@@ -24,6 +36,13 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
     /** The format that Android holds now. */
     @Volatile var held: DacFormat? = null
         private set
+
+    override fun before() {
+        app.mixerPort = this
+    }
+    override fun after() {
+        app.mixerPort = null
+    }
 
     override fun connected() = listOf(dac)
     override fun playing() = dac
@@ -40,10 +59,23 @@ class MadeUpDac(private vararg val formats: Pair<Int, Int>) : MixerPort {
     }
 }
 
-/** Writes down every byte that the output takes from the player library, and its volumes. */
+/**
+ * Writes down every byte that Android takes from the app, and the volumes of the output. Nothing in
+ * the app changes a sample after this place.
+ */
 @UnstableApi
 class RecordedOutput(output: AudioOutput) : ForwardingAudioOutput(output) {
     private val taken = ByteArrayOutputStream()
+
+    /** The encoding of the samples and their rate, as the track of Android names them. */
+    val encoding: Int
+    val rate: Int
+
+    init {
+        val track = (output as AudioTrackAudioOutput).audioTrack
+        encoding = track.audioFormat
+        rate = track.sampleRate
+    }
 
     /** Every volume that the output was told. 1 leaves the samples as they are. */
     val volumes = CopyOnWriteArrayList<Float>()
