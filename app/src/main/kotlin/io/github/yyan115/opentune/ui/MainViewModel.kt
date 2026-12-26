@@ -893,42 +893,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         detailJob = work.launch {
             try {
-                val account = app.tidal.accountId
-                val tracks = when {
-                    release.isDevicePlaylist -> withContext(Dispatchers.IO) {
-                        app.library.playlistTracks(release.id)
-                    }
-
-                    ui.value.settings.offline -> withContext(Dispatchers.IO) {
-                        val cached = app.library.cache(
-                            account,
-                            "release:${release.type}:${release.id}"
-                        )?.let {
-                            app.debugLog.readOrNull(
-                                Fault.CACHE_UNREADABLE,
-                                "${release.type.name.lowercase()} songs"
-                            ) { JsonCodec.decodeTracks(it) }
-                        }
-                        val saved = app.library.localTracks()
-                        val byId = saved.associateBy(Track::id)
-                        val songs = cached?.mapNotNull { byId[it.id] }
-                            ?: saved.filter {
-                                release.type == ReleaseType.ALBUM && it.albumId == release.id
-                            }
-                        // Songs that are not on the device are no reason to call the list empty.
-                        songs.takeIf { it.isNotEmpty() || cached?.isEmpty() == true }
-                    }
-
-                    else -> app.tidal.allTracks(release).also { tracks ->
-                        withContext(Dispatchers.IO) {
-                            app.library.cache(
-                                account,
-                                "release:${release.type}:${release.id}",
-                                JsonCodec.encodeTracks(tracks)
-                            )
-                        }
-                    }
-                }
+                val tracks = app.songsOf(release, ui.value.settings.offline)
                 val missing = app.getString(R.string.page_error_offline).takeIf { tracks == null }
                 ui.update {
                     it.copy(

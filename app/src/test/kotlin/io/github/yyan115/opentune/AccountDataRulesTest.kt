@@ -93,6 +93,7 @@ class AccountDataRulesTest {
     private val askers = mapOf(
         "MainViewModel.kt" to HOLDER,
         "PagesViewModel.kt" to HOLDER,
+        "ReleaseSongs.kt" to "gives the songs to the page, and leaves the copy that is forgotten",
         "AudioSources.kt" to "gives the stream to the player, and keeps formats by song",
         "AutoplayListener.kt" to "puts the songs into the queue of the player",
         "BrowseTree.kt" to "gives the list to the car and keeps none",
