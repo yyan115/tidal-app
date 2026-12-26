@@ -66,23 +66,26 @@ set_screen() {
   fi
 }
 
-# The emulator can go offline after the check right before the tests (scripts/emulator_alive.sh), while the app is installed. The run then fails
-# before the first test, which is a fault of the machine and not of a test. The marker of the ready emulator is taken back then, and the job starts
-# the emulator again once. A failure with the result of any test, in this shard or in one before it, stays a failure of the tests, and so does a
-# failure without a sign that the device was lost, such as an app that Android does not install.
-marker="${EMULATOR_READY_FILE:-build-log/emulator-ready}"
-device_lost() {
-  grep -rqs "<testcase" app/build/outputs/androidTest-results shard-results && return 1
-  grep -qE "device offline|device '[^']*' not found|no devices/emulators found" "$1" && return 0
-  [ "$(timeout "${ALIVE_SECONDS:-30}" adb shell echo alive 2> /dev/null | tr -d '\r')" != "alive" ]
-}
+# The emulator can be lost while the tests run or while the app is installed, which is a fault of the machine and not of a test. scripts/run_tests_with_adb.py tells
+# it from a failure of the tests, takes the marker of the ready emulator back and ends with this code. The job then starts the emulator again once and calls this
+# script again, which runs what is left: no shard that has passed, and in the shard of the loss only the tests without a result. When a test failed in an earlier
+# shard, the job fails and the emulator is not started again.
+lost=3
+[ "${EMULATOR_ATTEMPT:-1}" = 2 ] || rm -f shard-results/*/passed
+
+# An emulator that is lost between two shards has no screen. The check takes the marker back when it does not answer, unless a test has failed.
+stop_when_lost() { [ "$status" -ne 0 ] || [ "$code" -ne 0 ] || "$(dirname "$0")/emulator_alive.sh" || exit 1; }
 
 first=0; last=$((shards - 1))
 if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
-status=0
+status=0; code=0
 for ((shard = first; shard <= last; shard++)); do
+  if [ -f "shard-results/$shard/passed" ]; then
+    echo "Shard $shard passed before the emulator was lost, so it does not run again."
+    continue
+  fi
   # The screen is set before each shard, so that a shard never starts with what the shard before it left behind.
-  set_screen || exit 1
+  set_screen || { stop_when_lost; exit 1; }
   # To find the tests, the runner loads every class of the test app with those of its libraries, which takes seven seconds on a slow runner. All tests are in the
   # package of the app (see scripts/test_run_device_tests.py), so it looks only there.
   selection=(package=io.github.yyan115.opentune)
@@ -97,26 +100,25 @@ for ((shard = first; shard <= last; shard++)); do
   fi
   mkdir -p build-log
   log="build-log/device-tests-$shard.log"
-  python3 "$(dirname "$0")/run_tests_with_adb.py" "${extra[@]}" matrixStride="$stride" matrixOffset="$offset" "${selection[@]}" 2>&1 | tee "$log"
-  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
-    status=1
-    if device_lost "$log"; then
-      rm -f "$marker"
-      echo "::error::The emulator went offline before the first device test, so no test has run. The marker of the ready emulator is taken back."
-      exit 1
-    fi
+  EARLIER_FAILURE="$status" python3 "$(dirname "$0")/run_tests_with_adb.py" "${extra[@]}" matrixStride="$stride" matrixOffset="$offset" "${selection[@]}" 2>&1 | tee "$log"
+  code="${PIPESTATUS[0]}"
+  if [ "$code" -ne 0 ] && [ "$code" -ne "$lost" ]; then
     [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results
     [ -f scripts/device_crashes.py ] && timeout 30 adb logcat -b crash -d -v threadtime 2> /dev/null | python3 scripts/device_crashes.py
   fi
   # The next run replaces the reports, so each run keeps its own.
   mkdir -p "shard-results/$shard"
+  rm -rf "shard-results/$shard/androidTest-results"
   cp -r app/build/outputs/androidTest-results "shard-results/$shard/" 2>/dev/null || true
   # The pictures of a single part stay where they are.
   [ "$first" = "$last" ] || cp -r app/build/outputs/connected_android_test_additional_output "shard-results/$shard/" 2>/dev/null || true
+  [ "$code" -ne "$lost" ] || exit "$lost"
   # A test that changes the screen puts back the screen of the run. One that does not would let the tests after it run on another screen.
   if [ -n "${SCREEN:-}" ] && [ "$(screen_now)" != "$SCREEN" ]; then
+    stop_when_lost
     echo "A test of shard $shard left the screen at $(screen_now). The run asked for $SCREEN."
-    status=1
+    code=1
   fi
+  if [ "$code" -eq 0 ]; then touch "shard-results/$shard/passed"; else status=1; fi
 done
 exit "$status"

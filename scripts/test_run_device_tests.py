@@ -25,16 +25,16 @@ class DeviceTestRun(unittest.TestCase):
         return shuffled_classes.shuffled(self.CLASSES, seed)
 
     def run_script(self, behaviour: str, shards: int = 1, api: str = "29", env: dict | None = None, cut_to: str = "", part: str | None = None,
-                   classes: bool = True):
-        """Runs the script with a stand-in for run_tests_with_adb.py that behaves as [behaviour] says for each call, in turn: 'ok', 'failed', 'offline', 'dead',
-        'refused' for an app that Android does not install, or 'resets' for a run whose tests leave the display without the screen of the run. The display takes
-        each size, or [cut_to] when given."""
+                   classes: bool = True, passed: tuple[str, ...] = ()):
+        """Runs the script with a stand-in for run_tests_with_adb.py that behaves as [behaviour] says for each call, in turn: 'ok', 'failed', 'lost' for an emulator
+        that is lost, 'dies' for one that is lost after the last test, or 'resets' for a run whose tests leave the display without the screen of the run. The display
+        takes each size, or [cut_to] when given. The shards of [passed] have passed on an emulator before."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
             shutil.copy(SCRIPT.with_name("device_crashes.py"), root / "scripts" / "device_crashes.py")
-            for name in ("shuffled_classes.py", "kotlin_tests.py", "changed_tests.py"):
+            for name in ("shuffled_classes.py", "kotlin_tests.py", "changed_tests.py", "emulator_alive.sh"):
                 shutil.copy(SCRIPT.with_name(name), root / "scripts" / name)
             folder = root / "app" / "src" / "androidTest" / "kotlin" / "io" / "github" / "yyan115" / "opentune"
             folder.mkdir(parents=True)
@@ -43,7 +43,12 @@ class DeviceTestRun(unittest.TestCase):
             (root / "behaviour").write_text(behaviour, encoding="utf-8")
             (root / "build-log").mkdir()
             (root / "build-log" / "emulator-ready").touch()
-            (root / "scripts" / "run_tests_with_adb.py").write_text("""import pathlib, sys
+            for shard in passed:
+                (root / "shard-results" / shard).mkdir(parents=True)
+                (root / "shard-results" / shard / "passed").touch()
+            (root / "scripts" / "run_tests_with_adb.py").write_text("""import os, pathlib, sys
+with open("earlier.log", "a") as earlier:
+    earlier.write(os.environ["EARLIER_FAILURE"] + "\\n")
 with open("calls.log", "a") as calls:
     calls.write(" ".join(sys.argv[1:]) + "\\n")
 with open("adb.log", "a") as log:
@@ -51,6 +56,11 @@ with open("adb.log", "a") as log:
 plan = pathlib.Path("behaviour").read_text().split()
 what = plan[min(len(pathlib.Path("calls.log").read_text().splitlines()), len(plan)) - 1]
 if what == "ok":
+    sys.exit(0)
+if what == "lost":
+    sys.exit(3)
+if what == "dies":
+    pathlib.Path("offline").touch()
     sys.exit(0)
 if what == "resets":
     for name in ("size", "density"):
@@ -61,13 +71,6 @@ if what == "failed":
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "TEST-device.xml").write_text('<testsuites><testsuite><testcase name="aTest"><failure/></testcase></testsuite></testsuites>')
     print("failed 1.0 s SomeTest#aTest")
-if what == "offline":
-    print("adb install -t app-debug.apk failed: adb: device offline", file=sys.stderr)
-if what == "dead":
-    pathlib.Path("offline").touch()
-    print("::error::The run of the tests did not come to its end")
-if what == "refused":
-    print("adb install -t app-debug.apk failed: adb: failed to install app-debug.apk: Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]", file=sys.stderr)
 sys.exit(1)
 """, encoding="utf-8")
             # A stand-in for adb is a display that keeps the size and the density it was given, and records what the script asks of it.
@@ -76,12 +79,13 @@ sys.exit(1)
             adb.write_text(f"""#!/usr/bin/env bash
 root="$(dirname "$0")/.."
 echo "$*" >> "$root/adb.log"
+[ ! -f "$root/offline" ] || {{ echo "error: device offline" >&2; exit 1; }}
 case "$*" in
   "shell wm size") echo "Physical size: 1080x2400"; [ -f "$root/size" ] && echo "Override size: $(cat "$root/size")" ;;
   "shell wm density") echo "Physical density: 420"; [ -f "$root/density" ] && echo "Override density: $(cat "$root/density")" ;;
   "shell wm size "*) echo "{cut_to}" > "$root/size"; [ -n "{cut_to}" ] || echo "$4" > "$root/size" ;;
   "shell wm density "*) echo "$4" > "$root/density" ;;
-  "shell echo alive") [ -f "$root/offline" ] || echo alive ;;
+  "shell echo alive") echo alive ;;
   "logcat -b crash -d -v threadtime")
     echo "12-22 03:42:06.436  6461  6461 E AndroidRuntime: FATAL EXCEPTION: main"
     echo "12-22 03:42:06.436  6461  6461 E AndroidRuntime: Process: io.github.yyan115.opentune.debug, PID: 6461" ;;
@@ -95,6 +99,8 @@ exit 0
             calls = (root / "calls.log").read_text(encoding="utf-8").splitlines() if (root / "calls.log").exists() else []
             self.adb_calls = (root / "adb.log").read_text(encoding="utf-8").splitlines() if (root / "adb.log").exists() else []
             self.output = done.stdout
+            self.earlier = (root / "earlier.log").read_text(encoding="utf-8").split() if (root / "earlier.log").exists() else []
+            self.passed = sorted(path.parent.name for path in (root / "shard-results").glob("*/passed"))
             self.marker_left = (root / "build-log" / "emulator-ready").exists()
             return done.returncode, calls, sorted(p.name for p in (root / "shard-results").glob("*"))
 
@@ -203,35 +209,47 @@ exit 0
         self.assertNotEqual(0, code)
         self.assertEqual(1, len(calls))
 
-    def test_an_emulator_that_goes_offline_before_the_first_test_takes_the_marker_back(self):
-        code, calls, _ = self.run_script("offline", shards=2, part="1")
-        self.assertEqual(1, code)
-        self.assertEqual(1, len(calls))
-        self.assertFalse(self.marker_left)
-        self.assertIn("The emulator went offline before the first device test", self.output)
-
-    def test_an_emulator_that_no_longer_answers_after_a_run_without_results_takes_the_marker_back(self):
-        code, _, _ = self.run_script("dead", shards=2, part="1")
-        self.assertEqual(1, code)
-        self.assertFalse(self.marker_left)
-
-    def test_a_failed_test_keeps_the_marker_also_when_the_device_is_lost_after_it(self):
-        # The second shard loses the device before its first test, but a test of the first shard has a result.
-        code, calls, _ = self.run_script("failed offline", shards=2)
-        self.assertEqual(1, code)
+    def test_a_lost_emulator_ends_the_script_with_its_own_code_before_the_next_shard(self):
+        code, calls, results = self.run_script("ok lost ok", shards=3)
+        self.assertEqual(3, code)
         self.assertEqual(2, len(calls))
-        self.assertTrue(self.marker_left)
-        self.assertNotIn("The emulator went offline", self.output)
+        # What the shard of the loss gave so far is kept as well.
+        self.assertEqual(["0", "1"], results)
+        self.assertEqual(["0"], self.passed)
+        self.assertNotIn("Crash 1 of the app", self.output)
 
-    def test_an_app_that_android_does_not_install_keeps_the_marker(self):
-        code, _, _ = self.run_script("refused", shards=2, part="1")
+    def test_after_a_new_start_of_the_emulator_the_shards_that_passed_do_not_run_again(self):
+        code, calls, _ = self.run_script("ok", shards=3, passed=("0",), env={"EMULATOR_ATTEMPT": "2"})
+        self.assertEqual(0, code)
+        self.assertEqual(["shardIndex=1", "shardIndex=2"], [re.search(r"shardIndex=\d+", call).group() for call in calls])
+        self.assertIn("Shard 0 passed before the emulator was lost, so it does not run again.", self.output)
+
+    def test_a_first_start_runs_every_shard_whatever_an_earlier_job_left(self):
+        for env in ({}, {"EMULATOR_ATTEMPT": "1"}):
+            _, calls, _ = self.run_script("ok", shards=2, passed=("0", "1"), env=env)
+            self.assertEqual(2, len(calls))
+
+    def test_the_run_of_a_shard_is_told_that_an_earlier_shard_failed(self):
+        # The emulator is not started again then, because the job has failed anyway.
+        self.run_script("ok failed ok", shards=3)
+        self.assertEqual(["0", "0", "1"], self.earlier)
+        self.assertEqual(["0", "2"], self.passed)
+
+    def test_an_emulator_that_is_lost_between_two_shards_takes_the_marker_back(self):
+        code, calls, _ = self.run_script("dies", shards=2, env={"SCREEN": "1600x2560@320"})
+        self.assertEqual((1, 1), (code, len(calls)))
+        self.assertFalse(self.marker_left)
+
+    def test_a_failed_test_keeps_the_marker_also_when_the_emulator_is_lost_after_it(self):
+        code, _, _ = self.run_script("failed dies ok", shards=3, env={"SCREEN": "1600x2560@320"})
         self.assertEqual(1, code)
         self.assertTrue(self.marker_left)
 
-    def test_a_run_that_passes_keeps_the_marker(self):
-        code, _, _ = self.run_script("ok", shards=2, part="1")
-        self.assertEqual(0, code)
-        self.assertTrue(self.marker_left)
+    def test_a_run_that_passes_or_fails_keeps_the_marker(self):
+        for behaviour, wanted in (("ok", 0), ("failed", 1)):
+            code, _, _ = self.run_script(behaviour, shards=2, part="1")
+            self.assertEqual(wanted, code)
+            self.assertTrue(self.marker_left)
 
     def test_one_failed_shard_fails_the_run_and_the_next_shard_still_runs(self):
         code, calls, results = self.run_script("failed ok", shards=2)
