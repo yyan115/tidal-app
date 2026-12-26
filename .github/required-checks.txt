@@ -14,3 +14,4 @@ Release build
 Unit tests
 Picture tests
 Full run
+New tests, many runs
