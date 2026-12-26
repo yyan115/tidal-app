@@ -1,3 +1,4 @@
+import base64
 import datetime
 import json
 import os
@@ -40,9 +41,10 @@ def run(number: int, of: int, conclusion: str | None = "success", attempt: int =
             "run_attempt": attempt, "head_branch": f"b-{of}", "head_repository": {"full_name": REPOSITORY}, **other}
 
 
-def jobs(name: str = stack_run.CHECK, conclusion: str = "success", base: str | None = MAIN) -> list[dict]:
+def jobs(name: str = stack_run.CHECK, conclusion: str = "success", base: str | None = MAIN, pictures: str = "success") -> list[dict]:
     steps = ["Set up job", *([stack_run.STEP + base] if base else [])]
-    return [{"name": "Build and lint", "conclusion": "success", "steps": []}, {"name": name, "conclusion": conclusion, "steps": [{"name": step} for step in steps]}]
+    return [{"name": "Build and lint", "conclusion": "success", "steps": []}, {"name": "Picture tests", "conclusion": pictures, "steps": []},
+            {"name": name, "conclusion": conclusion, "steps": [{"name": step} for step in steps]}]
 
 
 def rules(*required: str) -> list[dict]:
@@ -52,7 +54,8 @@ def rules(*required: str) -> list[dict]:
             {"type": "required_status_checks", "parameters": {"strict_required_status_checks_policy": True, "required_status_checks": checks}}]
 
 
-LIGHT = jobs("Full run left to the top of the stack")
+LEFT = "Full run left to the top of the stack"
+LIGHT = jobs(LEFT, pictures="skipped")
 
 
 class FakeGitHub:
@@ -63,11 +66,14 @@ class FakeGitHub:
         self.pulls = [pull(3, 2), pull(2, 1), pull(1)]
         # The commits that each end of a history holds.
         self.history = {"main": {OLD_MAIN, MAIN}, "b-1": {OLD_MAIN, MAIN, sha("1")}}
-        self.push(3, 1, 2)
+        for number in (1, 2, 3):
+            self.push(number, *range(1, number))
         self.runs = {sha("3"): [run(30, 3)], sha("2"): [run(20, 2)], sha("1"): [run(10, 1)]}
         self.jobs = {(30, 1): jobs(), (20, 1): LIGHT, (10, 1): LIGHT}
         self.statuses: dict[str, list[dict]] = {}
         self.rules = {"main": rules("Build and lint", stack_run.CHECK)}
+        # The branches with an entry in the list of the picture changes at each head.
+        self.naming: dict[str, list[str]] = {}
         self.written: list[tuple[str, ...]] = []
         self.asked: list[str] = []
 
@@ -83,6 +89,10 @@ class FakeGitHub:
     def close(self, *numbers: int) -> None:
         self.pulls = [item for item in self.pulls if item["number"] not in numbers]
 
+    def name_screens(self, *numbers: int, among: tuple[int, ...] = (1, 2, 3)) -> None:
+        """These pull requests name a screen. The list at each head holds the entries of the pull requests up to its own, and old ones of merged branches."""
+        self.naming = {sha(str(head)): ["merged-long-ago", *(f"b-{number}" for number in numbers if number <= head)] for head in among}
+
     def get(self, path: str, *options: str):
         self.asked.append(path)
         if found := re.fullmatch(r"pulls\?state=open&per_page=100&page=(\d+)", path):
@@ -96,6 +106,10 @@ class FakeGitHub:
             return {"total_count": len(listed), "jobs": listed}
         if found := re.fullmatch(r"compare/(\w+)\.\.\.([\w-]+)\?per_page=1", path):
             return {"merge_base_commit": {"sha": found.group(1) if found.group(1) in self.history[found.group(2)] else OLD_MAIN}}
+        if found := re.fullmatch(r"contents/\.github/picture-changes\.json\?ref=(\w+)", path):
+            changes = [{"branch": branch, "screens": ["Queue"], "reason": "A reason"} for branch in self.naming.get(found.group(1), ["merged-long-ago"])]
+            # GitHub breaks the text into lines.
+            return {"encoding": "base64", "content": base64.encodebytes(json.dumps({"changes": changes}).encode()).decode()}
         if found := re.fullmatch(r"rules/branches/([\w-]+)\?per_page=100", path):
             return self.rules.get(found.group(1), [])
         if found := re.fullmatch(r"commits/(\w+)/status\?per_page=100", path):
@@ -137,8 +151,58 @@ class Place(World):
             outputs, text = self.decide(number)
             self.assertEqual("skip", outputs["full_run"], text)
             self.assertIn("leaves the slow jobs to #3, the top of the stack #1, #2, #3", text)
-        self.assertEqual({"full_run": "run", "base": MAIN, "branches": "b-1 b-2 b-3"}, self.full(3), "The top judges the whole stack")
+            self.assertEqual(("skip", MAIN), (outputs["pictures"], outputs["base"]))
+            self.assertIn("The pictures are compared in the run of #3.", text)
+        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN}, self.full(3), "The top judges the whole stack")
+        self.assertIn(f"It compares the pictures of #1, #2, #3 with those of {MAIN}.", self.decide(3)[1])
         self.assertEqual([], self.slept)
+
+    def places(self) -> dict[int, tuple[str, str, str]]:
+        """What each pull request leaves out, and the commit whose pictures it compares when it draws them."""
+        found = {}
+        for number in sorted(item["number"] for item in self.github.pulls):
+            outputs, _ = self.decide(number)
+            found[number] = (outputs["full_run"], outputs["pictures"], outputs["base"] if outputs["pictures"] == "run" else "")
+        return found
+
+    def test_a_pull_request_that_names_a_screen_answers_for_its_pictures_alone(self):
+        self.github.pulls = [pull(1), *(pull(number, number - 1) for number in range(2, 7))]
+        every, heads = tuple(range(1, 7)), {number: sha(str(number)) for number in range(1, 7)}
+        self.github.name_screens(3, among=every)
+        nothing = ("skip", "skip", "")
+        self.assertEqual({1: nothing, 2: ("skip", "run", MAIN), 3: ("skip", "run", heads[2]), 4: nothing, 5: nothing, 6: ("run", "run", heads[3])}, self.places())
+        self.github.name_screens(1, 6, among=every)
+        self.assertEqual({1: ("skip", "run", MAIN), 2: nothing, 3: nothing, 4: nothing, 5: ("skip", "run", heads[1]), 6: ("run", "run", heads[5])}, self.places())
+        # Two that stand side by side can name the same screen, and each answers for its own change of it.
+        self.github.name_screens(3, 4, among=every)
+        self.assertEqual({1: nothing, 2: ("skip", "run", MAIN), 3: ("skip", "run", heads[2]), 4: ("skip", "run", heads[3]), 5: nothing, 6: ("run", "run", heads[4])}, self.places())
+        self.assertIn(f"It compares the pictures of #5, #6 with those of {heads[4]}.", self.decide(6)[1])
+
+    def test_a_pull_request_draws_when_the_next_one_names_a_screen_also_before_the_rest_of_the_stack_is_open(self):
+        # The pull requests are opened from the lowest to the top one, and each is placed when the next one is there.
+        self.github.name_screens(2)
+        self.github.pulls = [pull(1), pull(2, 1)]
+        self.assertEqual({1: ("skip", "run", MAIN), 2: ("run", "run", sha("1"))}, self.places())
+        self.github.pulls.append(pull(3, 2))
+        self.assertEqual({1: ("skip", "run", MAIN), 2: ("skip", "run", sha("1")), 3: ("run", "run", sha("2"))}, self.places())
+
+    def test_a_full_run_always_draws_the_pictures(self):
+        # The check of a full run fails when a job was left out, so the pictures and the other slow jobs have to fit together.
+        for named in ((), (1,), (2,), (3,), (1, 2, 3)):
+            self.github.name_screens(*named)
+            self.assertNotIn(("run", "skip"), [place[:2] for place in self.places().values()], named)
+
+    def test_a_list_of_picture_changes_that_cannot_be_read_gives_a_full_run(self):
+        ask = self.github.get
+        for answer in (stack_run.NotProved("GitHub gave no answer"), {"message": "Not Found"}, {"content": "e30="}, {"content": base64.b64encode(b"{").decode()}):
+            def get(path: str):
+                if not path.startswith("contents/"):
+                    return ask(path)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            self.github.get = get
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
 
     def test_without_a_rule_that_waits_for_the_check_every_pull_request_gets_a_full_run(self):
         # The ruleset gets a new check only after the file that lists it is on main. Until then nothing holds back a pull request that left the slow jobs out.
@@ -146,10 +210,10 @@ class Place(World):
             self.github.rules["main"] = listed
             for number in (1, 2):
                 outputs, text = self.decide(number)
-                # It is judged from its own base, because the entries of the pull requests above are not its own.
-                self.assertEqual({"full_run": "run", "base": "", "branches": ""}, outputs)
+                # Its pictures are compared with those of its own base.
+                self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, outputs)
                 self.assertIn(f"No rule of main waits for the check 'Full run', so nothing would hold #{number} back", text)
-            self.assertEqual("b-1 b-2 b-3", self.full(3)["branches"])
+            self.assertEqual(MAIN, self.full(3)["base"])
         self.github.rules["main"] = rules("Full run")
         self.assertEqual("skip", self.decide(1)[0]["full_run"])
 
@@ -175,11 +239,12 @@ class Place(World):
                     raise answer
                 return answer
             self.github.get = get
-            self.assertEqual({"full_run": "run", "base": "", "branches": ""}, self.full(1), answer)
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
 
     def test_a_pull_request_that_stands_alone_gets_a_full_run_from_its_own_base(self):
         self.github.pulls = [pull(1), pull(7)]
-        self.assertEqual({"full_run": "run", "base": MAIN, "branches": "b-1"}, self.full(1))
+        self.assertEqual({"full_run": "run", "pictures": "run", "base": MAIN}, self.full(1))
+        self.assertNotIn("contents/", " ".join(self.github.asked), "Nothing is asked about the pictures of other pull requests")
 
     def test_a_pull_request_of_a_fork_is_never_part_of_a_stack(self):
         for repository in ("someone/app", None):
@@ -189,7 +254,7 @@ class Place(World):
             # The branch of a fork can have the name of a branch of this repository.
             self.github.pulls = [pull(1, repository=repository), pull(2, 1)]
             self.full(1)
-            self.assertEqual("b-2", self.full(2)["branches"])
+            self.assertEqual(sha("1"), self.full(2)["base"])
 
     def test_pull_requests_that_do_not_stand_in_one_row_get_full_runs(self):
         self.github.pulls = [pull(1), pull(2, 1), pull(3, 1)]
@@ -204,17 +269,17 @@ class Place(World):
         from_main = pull(8, 1)
         from_main["head"]["ref"] = "main"
         self.github.pulls = [pull(1), pull(7), from_main]
-        self.assertEqual("b-7", self.full(7)["branches"])
+        self.assertIn("No other pull request stands on top", self.decide(7)[1])
+        self.full(7)
         self.full(8)
 
     def test_a_stack_that_lost_a_pull_request_in_the_middle_is_two(self):
         self.github.close(2)
-        self.assertEqual("b-1", self.full(1)["branches"])
-        self.assertEqual((sha("2"), "b-3"), (self.full(3)["base"], self.full(3)["branches"]))
+        self.assertEqual((MAIN, sha("2")), (self.full(1)["base"], self.full(3)["base"]))
 
     def test_the_next_pull_request_gets_a_full_run_after_the_top_was_closed(self):
         self.github.close(3)
-        self.assertEqual("b-1 b-2", self.full(2)["branches"])
+        self.assertEqual(MAIN, self.full(2)["base"])
         self.assertEqual("skip", self.decide(1)[0]["full_run"])
 
     def test_every_page_of_the_open_pull_requests_is_read(self):
@@ -243,7 +308,7 @@ class Place(World):
     def test_an_answer_that_is_missing_or_cannot_be_read_gives_a_full_run(self):
         for answer in (stack_run.NotProved("GitHub gave no answer"), subprocess.TimeoutExpired("gh", 60), {"message": "Not Found"}, None, [{}], [{**pull(1), "created_at": None}]):
             self.github.get = mock.Mock(side_effect=answer) if isinstance(answer, Exception) else mock.Mock(return_value=answer)
-            self.assertEqual({"full_run": "run", "base": "", "branches": ""}, self.full(1), answer)
+            self.assertEqual({"full_run": "run", "pictures": "run", "base": ""}, self.full(1), answer)
 
 
 class Result(unittest.TestCase):
@@ -251,7 +316,7 @@ class Result(unittest.TestCase):
 
     def setUp(self):
         self.needs = {key: {"result": "success", "outputs": {}} for key in ("stack", "device-decision", "scripts", "build", "pictures-result", "device", "device-result")}
-        self.needs["stack"]["outputs"] = {"full_run": "run", "base": MAIN, "branches": "b-1"}
+        self.needs["stack"]["outputs"] = {"full_run": "run", "pictures": "run", "base": MAIN}
         self.needs["device-decision"]["outputs"] = {"device_tests": "run"}
 
     def test_it_passes_only_when_every_job_passed(self):
@@ -327,7 +392,7 @@ class Grant(World):
 
     def test_a_run_without_the_slow_jobs_gives_nothing(self):
         # The top stood below another pull request when its run began, and that one was closed.
-        for listed in (LIGHT, jobs("Full run outside a pull request", "skipped"), jobs(conclusion="skipped"), [], jobs() + jobs()):
+        for listed in (LIGHT, jobs(LEFT), jobs("Full run outside a pull request", "skipped"), jobs(conclusion="skipped"), [], jobs() + jobs()):
             self.github.jobs[30, 1] = listed
             self.assertIn("was no full run", self.granted())
 
@@ -338,6 +403,50 @@ class Grant(World):
             self.assertIn("which is no commit of main", self.granted())
         self.github.jobs[30, 1] = jobs(base=OLD_MAIN)
         self.granted(1, 2)
+
+    def test_every_part_of_the_stack_needs_the_comparison_of_its_own_pictures(self):
+        # The second pull request names a screen, so the first one and the second one draw as well, although they leave the other slow jobs to the top.
+        self.github.name_screens(2)
+        self.github.jobs[30, 1], drawn = jobs(base=sha("2")), {(10, 1): jobs(LEFT), (20, 1): jobs(LEFT, base=sha("1"))}
+        self.assertIn("#1: The run 10 of #1 compared no pictures", self.granted())
+        self.github.jobs |= drawn
+        self.granted(1, 2)
+        for number, first, wrong in ((1, (10, 1), LIGHT), (1, (10, 1), jobs(LEFT, base=sha("2"))), (1, (10, 1), jobs(LEFT, pictures="failure")), (1, (10, 1), []),
+                                     (2, (20, 1), jobs(LEFT)), (2, (20, 1), jobs(LEFT, base=sha("3"))), (2, (20, 1), jobs(LEFT, base=None)), (2, (20, 1), LIGHT)):
+            self.github.written.clear()
+            self.github.jobs |= {**drawn, first: wrong}
+            self.assertIn(f"#{number}: The run {first[0]} of #{number}", self.granted(*{1, 2} - {number}))
+        self.github.jobs |= drawn
+        for conclusion in (None, "failure", "cancelled"):
+            self.github.written.clear()
+            self.github.runs[sha("1")] = [run(10, 1, conclusion)]
+            self.assertIn("#1: The newest run of #1 has not passed", self.granted(2))
+
+    def test_a_top_that_compared_the_whole_stack_proves_nothing_once_a_pull_request_names_a_screen(self):
+        self.github.name_screens(3)
+        self.assertIn("The run 30 of #3 judged the change from " + MAIN + ", which is no commit of #2", self.granted())
+        self.github.jobs[30, 1] = jobs(base=sha("2"))
+        self.assertIn("compared no pictures", self.granted())
+        self.github.jobs[20, 1] = jobs(LEFT)
+        self.granted(1, 2)
+
+    def test_a_pull_request_needs_the_newest_commit_of_its_part_to_hold_it(self):
+        self.github.name_screens(3)
+        self.github.jobs |= {(30, 1): jobs(base=sha("2")), (20, 1): jobs(LEFT)}
+        # The top holds the new commit of the first one, and the second one, which drew the pictures for both, does not.
+        head = self.github.push(1, head=sha("1-new"))
+        self.github.history[sha("3")].add(head)
+        self.assertIn(f"#1: the head of #2 does not hold {head}", self.granted(2))
+
+    def test_a_pull_request_that_drew_its_own_pictures_waits_for_a_full_run_that_holds_it(self):
+        # Each of the three is a part of its own. The first one got a new commit and passed its own run, and the ones above still stand on the old commit.
+        self.github.name_screens(2)
+        head = self.github.push(1, head=sha("1-new"))
+        self.github.runs[head] = [run(11, 1)]
+        self.github.jobs |= {(30, 1): jobs(base=sha("2")), (20, 1): jobs(LEFT, base=sha("1")), (11, 1): jobs(LEFT)}
+        text = self.granted()
+        self.assertIn(f"#1: the head of #3 does not hold {head}", text)
+        self.assertIn(f"#2: The run 20 of #2 judged the change from {sha('1')}, which is no commit of #1", text)
 
     def test_a_push_to_the_middle_takes_the_check_from_that_pull_request_alone(self):
         self.github.push(2, 1, head=sha("2-new"))
@@ -418,14 +527,16 @@ print(json.dumps(answers[sys.argv[2]]))
             return done, read("output"), read("summary"), [json.loads(line) for line in read("calls").splitlines()]
 
     def test_the_place_goes_to_the_output(self):
-        answers = {"repos/owner/app/pulls?state=open&per_page=100&page=1": FakeGitHub().pulls, "repos/owner/app/rules/branches/main?per_page=100": FakeGitHub().rules["main"]}
+        github = FakeGitHub()
+        stack_run.decide(github, 1, sha("1"))
+        answers = {f"repos/owner/app/{path}": github.get(path) for path in dict.fromkeys(github.asked)}
         done, output, summary, _ = self.start("place", "1", sha("1"), answers=answers)
-        self.assertEqual((0, f"full_run=skip\nbase={MAIN}\nbranches=b-1 b-2 b-3\n"), (done.returncode, output), done.stderr)
+        self.assertEqual((0, f"full_run=skip\npictures=skip\nbase={MAIN}\n"), (done.returncode, output), done.stderr)
         self.assertIn("leaves the slow jobs to #3", summary)
 
     def test_a_github_that_never_answers_gives_a_full_run_and_no_check(self):
         done, output, summary, calls = self.start("place", "1", sha("1"))
-        self.assertEqual((0, "full_run=run\nbase=\nbranches=\n", 3), (done.returncode, output, len(calls)), done.stderr)
+        self.assertEqual((0, "full_run=run\npictures=run\nbase=\n", 3), (done.returncode, output, len(calls)), done.stderr)
         self.assertIn("GitHub gave no answer", summary)
         self.assertNotEqual(0, self.start("grant")[0].returncode)
 
@@ -461,7 +572,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual("main", take["with"]["ref"])
         self.assertEqual({"GH_TOKEN": "${{ github.token }}", "NUMBER": "${{ github.event.pull_request.number }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, ask["env"])
         self.assertIn('python3 scripts/stack_run.py place "$NUMBER" "$HEAD_SHA"', ask["run"])
-        self.assertEqual({key: f"${{{{ steps.{ask['id']}.outputs.{key} }}}}" for key in ("full_run", "base", "branches")}, self.jobs[stack_run.PLACE]["outputs"])
+        self.assertEqual({key: f"${{{{ steps.{ask['id']}.outputs.{key} }}}}" for key in ("full_run", "pictures", "base")}, self.jobs[stack_run.PLACE]["outputs"])
 
     def test_the_full_run_names_the_commit_from_which_the_pictures_are_compared(self):
         step = self.jobs["full-run"]["steps"][-1]
@@ -471,6 +582,8 @@ class Workflows(unittest.TestCase):
         base = next(item["env"]["BASE_SHA"] for item in self.jobs["pictures"]["steps"] if "base_pictures.sh" in item.get("run", ""))
         self.assertEqual("${{ needs.stack.outputs.base || github.event.pull_request.base.sha }}", base)
         self.assertEqual(stack_run.STEP + base, step["name"])
+        self.assertEqual(stack_run.PICTURE_CHECK, self.jobs["pictures-result"]["name"])
+        self.assertTrue((ROOT / stack_run.PICTURES).is_file())
 
     def test_the_results_of_the_stacks_are_written_by_the_code_of_main_alone(self):
         workflow = yaml.safe_load((WORKFLOWS / "stack-results.yml").read_text(encoding="utf-8"))
