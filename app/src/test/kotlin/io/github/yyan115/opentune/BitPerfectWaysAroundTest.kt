@@ -1,11 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.content.Context
-import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
@@ -17,10 +15,8 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DacFormat
@@ -174,12 +170,16 @@ class BitPerfectWaysAroundTest {
 
     /** Plays [song] with the player of the app until an output opened or the player stopped. */
     private fun <T> played(song: File, offload: Boolean = false, read: (ExoPlayer) -> T): T {
-        val player = buildOpenTunePlayer(
+        val clock = PlayerClock()
+        val renderers = OpenTuneRenderers(
             context,
-            OpenTuneRenderers(context, outputs::build, refuse = outputs::refusal),
-            DefaultMediaSourceFactory(context),
-            FakeClock(true)
+            outputs::build,
+            refuse = outputs::refusal,
+            // The decoder answers in the call that asks for it, and not on a thread of its own.
+            adapters = { DefaultMediaCodecAdapterFactory(it).forceDisableAsynchronous() }
         )
+        val sources = clock.sources(context)
+        val player = buildOpenTunePlayer(context, renderers, sources, clock.fake)
         try {
             if (offload) {
                 val asked = AudioOffloadPreferences.Builder()
@@ -187,12 +187,9 @@ class BitPerfectWaysAroundTest {
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setAudioOffloadPreferences(asked).build()
             }
-            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(song)))
-            player.prepare()
+            clock.load(player, song)
             player.play()
-            RobolectricUtil.runMainLooperUntil {
-                opened.isNotEmpty() || player.playerError != null
-            }
+            clock.until("an output opens") { opened.isNotEmpty() || player.playerError != null }
             return read(player)
         } finally {
             player.release()
