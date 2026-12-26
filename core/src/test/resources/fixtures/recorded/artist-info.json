@@ -1,0 +1,53 @@
+{
+ "request": "GET v1 artists/{}",
+ "path": "v1/artists/10249?countryCode={country}",
+ "status": 200,
+ "body": {
+  "id": 10249,
+  "name": "Example name 4",
+  "artistTypes": [
+   "ARTIST",
+   "CONTRIBUTOR"
+  ],
+  "url": "https://example.invalid/38",
+  "picture": "00000000-0000-4000-8000-000000000009",
+  "selectedAlbumCoverFallback": null,
+  "popularity": 85,
+  "artistRoles": [
+   {
+    "categoryId": -1,
+    "category": "Artist"
+   },
+   {
+    "categoryId": 2,
+    "category": "Songwriter"
+   },
+   {
+    "categoryId": 1,
+    "category": "Producer"
+   },
+   {
+    "categoryId": 3,
+    "category": "Engineer"
+   },
+   {
+    "categoryId": 10,
+    "category": "Production team"
+   },
+   {
+    "categoryId": 11,
+    "category": "Performer"
+   },
+   {
+    "categoryId": 99,
+    "category": "Misc"
+   }
+  ],
+  "mixes": {
+   "ARTIST_MIX": "000677013868a58ee74f90daf2dfd6"
+  },
+  "handle": null,
+  "userId": null,
+  "spotlighted": false
+ }
+}

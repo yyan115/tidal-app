@@ -1,0 +1,7 @@
+{
+ "request": "POST v1 users/{}/favorites/artists",
+ "path": "v1/users/{user}/favorites/artists?countryCode={country}",
+ "form": "artistIds=10249",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

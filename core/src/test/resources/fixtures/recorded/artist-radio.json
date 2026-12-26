@@ -1,0 +1,145 @@
+{
+ "request": "GET v1 artists/{}/radio",
+ "path": "v1/artists/10249/radio?countryCode={country}&limit=100",
+ "status": 200,
+ "body": {
+  "offset": 0,
+  "limit": 100,
+  "totalNumberOfItems": 100,
+  "items": [
+   {
+    "id": 112706877,
+    "title": "Example title 24",
+    "duration": 187,
+    "replayGain": 0.0,
+    "peak": 0.0,
+    "allowStreaming": true,
+    "streamReady": true,
+    "payToStream": false,
+    "adSupportedStreamReady": false,
+    "djReady": true,
+    "stemReady": false,
+    "streamStartDate": "2019-07-12T00:00:00.000+0000",
+    "premiumStreamingOnly": false,
+    "trackNumber": 1,
+    "volumeNumber": 1,
+    "version": null,
+    "popularity": 86,
+    "copyright": "Example copyright 2",
+    "bpm": 88,
+    "key": "Bb",
+    "keyScale": "MAJOR",
+    "url": "https://example.invalid/36",
+    "isrc": "EX0000000002",
+    "editable": false,
+    "explicit": false,
+    "audioQuality": "HI_RES_LOSSLESS",
+    "audioModes": [
+     "STEREO"
+    ],
+    "mediaMetadata": {
+     "tags": [
+      "HIRES_LOSSLESS",
+      "LOSSLESS"
+     ]
+    },
+    "upload": false,
+    "accessType": "PUBLIC",
+    "spotlighted": false,
+    "ai": false,
+    "artist": {
+     "id": 10249,
+     "name": "Example name 4",
+     "handle": null,
+     "type": "MAIN",
+     "picture": "00000000-0000-4000-8000-000000000009"
+    },
+    "artists": [
+     {
+      "id": 10249,
+      "name": "Example name 4",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000009"
+     }
+    ],
+    "album": {
+     "id": 112706876,
+     "title": "Example title 25",
+     "cover": "00000000-0000-4000-8000-000000000010",
+     "vibrantColor": "#808080",
+     "videoCover": null
+    },
+    "mixes": {
+     "TRACK_MIX": "00188faa4c02e6e6bb68458c5be9e6"
+    }
+   },
+   {
+    "id": 122876,
+    "title": "Example title 26",
+    "duration": 215,
+    "replayGain": 0.0,
+    "peak": 0.0,
+    "allowStreaming": true,
+    "streamReady": true,
+    "payToStream": false,
+    "adSupportedStreamReady": false,
+    "djReady": true,
+    "stemReady": false,
+    "streamStartDate": "2006-02-27T00:00:00.000+0000",
+    "premiumStreamingOnly": false,
+    "trackNumber": 3,
+    "volumeNumber": 1,
+    "version": null,
+    "popularity": 76,
+    "copyright": "Example copyright 5",
+    "bpm": 96,
+    "key": "D",
+    "keyScale": "MAJOR",
+    "url": "https://example.invalid/41",
+    "isrc": "EX0000000006",
+    "editable": false,
+    "explicit": false,
+    "audioQuality": "LOSSLESS",
+    "audioModes": [
+     "STEREO"
+    ],
+    "mediaMetadata": {
+     "tags": [
+      "LOSSLESS"
+     ]
+    },
+    "upload": false,
+    "accessType": "PUBLIC",
+    "spotlighted": false,
+    "ai": false,
+    "artist": {
+     "id": 9040,
+     "name": "Example name 5",
+     "handle": null,
+     "type": "MAIN",
+     "picture": "00000000-0000-4000-8000-000000000011"
+    },
+    "artists": [
+     {
+      "id": 9040,
+      "name": "Example name 5",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000011"
+     }
+    ],
+    "album": {
+     "id": 122873,
+     "title": "Example title 27",
+     "cover": "00000000-0000-4000-8000-000000000012",
+     "vibrantColor": "#808080",
+     "videoCover": null
+    },
+    "mixes": {
+     "TRACK_MIX": "0011aecc440583e1d72b6918b0bb48"
+    }
+   }
+  ]
+ }
+}

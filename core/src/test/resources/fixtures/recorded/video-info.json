@@ -1,0 +1,52 @@
+{
+ "request": "GET v1 videos/{}",
+ "path": "v1/videos/544107832?countryCode={country}",
+ "status": 200,
+ "body": {
+  "id": 544107832,
+  "title": "Example title 40",
+  "volumeNumber": 0,
+  "trackNumber": 0,
+  "releaseDate": "2026-07-09T00:00:00.000+0000",
+  "imagePath": null,
+  "imageId": "00000000-0000-4000-8000-000000000023",
+  "vibrantColor": "#808080",
+  "duration": 206,
+  "quality": "MP4_1080P",
+  "streamReady": true,
+  "adSupportedStreamReady": false,
+  "djReady": true,
+  "stemReady": false,
+  "streamStartDate": "2026-07-23T00:00:00.000+0000",
+  "allowStreaming": true,
+  "explicit": false,
+  "popularity": 1,
+  "type": "Music Video",
+  "adsUrl": null,
+  "adsPrePaywallOnly": false,
+  "artist": {
+   "id": 11168374,
+   "name": "Example name 58",
+   "handle": null,
+   "type": "MAIN",
+   "picture": "00000000-0000-4000-8000-000000000024"
+  },
+  "artists": [
+   {
+    "id": 11168374,
+    "name": "Example name 58",
+    "handle": null,
+    "type": "MAIN",
+    "picture": "00000000-0000-4000-8000-000000000024"
+   },
+   {
+    "id": 10249,
+    "name": "Example name 4",
+    "handle": null,
+    "type": "MAIN",
+    "picture": "00000000-0000-4000-8000-000000000009"
+   }
+  ],
+  "album": null
+ }
+}

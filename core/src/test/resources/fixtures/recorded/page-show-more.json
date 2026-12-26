@@ -1,0 +1,155 @@
+{
+ "request": "DYNAMIC pageJson",
+ "path": "v1/pages/single-module-page/00000000-0000-4000-b000-000000000028/1/00000000-0000-4000-b000-000000000029/1?artistId=10249&countryCode={country}&locale=en_US&deviceType=PHONE",
+ "status": 200,
+ "etag": "\"example-etag-11\"",
+ "body": {
+  "selfLink": "pages/single-module-page/00000000-0000-4000-b000-000000000028/1/00000000-0000-4000-b000-000000000029/1?artistId=10249",
+  "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDI4IiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjkiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+  "title": "Example title 28",
+  "rows": [
+   {
+    "modules": [
+     {
+      "id": "eyJwIjoiMDAwMDAwMDAtMDAwMC00MDAwLWIwMDAtMDAwMDAwMDAwMDI4IiwicFYiOjEsIm0iOiIwMDAwMDAwMC0wMDAwLTQwMDAtYjAwMC0wMDAwMDAwMDAwMjkiLCJtViI6MSwibUgiOiIwMDAwMDAwMCJ9",
+      "type": "TRACK_LIST",
+      "width": 100,
+      "title": "",
+      "description": "",
+      "listFormat": "NUMBERS",
+      "scroll": "VERTICAL",
+      "showMore": null,
+      "pagedList": {
+       "dataApiPath": "pages/data/00000000-0000-4000-b000-000000000002?artistId=10249",
+       "limit": 50,
+       "offset": 0,
+       "totalNumberOfItems": 300,
+       "items": [
+        {
+         "id": 112706877,
+         "title": "Example title 24",
+         "duration": 187,
+         "version": null,
+         "url": "https://example.invalid/27",
+         "artists": [
+          {
+           "id": 10249,
+           "name": "Example name 4",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000009",
+           "handle": null,
+           "userId": null
+          }
+         ],
+         "album": {
+          "id": 112706876,
+          "title": "Example title 25",
+          "cover": "00000000-0000-4000-8000-000000000010",
+          "vibrantColor": "#808080",
+          "videoCover": null,
+          "url": "https://example.invalid/28",
+          "releaseDate": "2002-02-26",
+          "ai": false
+         },
+         "explicit": false,
+         "volumeNumber": 1,
+         "trackNumber": 1,
+         "popularity": 86,
+         "doublePopularity": 0.8612754405965463,
+         "allowStreaming": true,
+         "streamReady": true,
+         "streamStartDate": "2019-07-12T00:00:00.000+0000",
+         "adSupportedStreamReady": true,
+         "djReady": true,
+         "stemReady": false,
+         "editable": false,
+         "replayGain": -10.05,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "mixes": {
+          "TRACK_MIX": "00188faa4c02e6e6bb68458c5be9e6"
+         },
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS",
+           "HIRES_LOSSLESS"
+          ]
+         },
+         "upload": false,
+         "payToStream": false,
+         "accessType": "PUBLIC",
+         "spotlighted": false,
+         "ai": false
+        },
+        {
+         "id": 156230,
+         "title": "Example title 29",
+         "duration": 200,
+         "version": null,
+         "url": "https://example.invalid/31",
+         "artists": [
+          {
+           "id": 10249,
+           "name": "Example name 4",
+           "type": "MAIN",
+           "picture": "00000000-0000-4000-8000-000000000009",
+           "handle": null,
+           "userId": null
+          }
+         ],
+         "album": {
+          "id": 156229,
+          "title": "Example title 30",
+          "cover": "00000000-0000-4000-8000-000000000013",
+          "vibrantColor": "#808080",
+          "videoCover": null,
+          "url": "https://example.invalid/32",
+          "releaseDate": "2004-04-20",
+          "ai": false
+         },
+         "explicit": false,
+         "volumeNumber": 1,
+         "trackNumber": 1,
+         "popularity": 70,
+         "doublePopularity": 0.6957893097823605,
+         "allowStreaming": true,
+         "streamReady": true,
+         "streamStartDate": "2004-02-10T00:00:00.000+0000",
+         "adSupportedStreamReady": true,
+         "djReady": true,
+         "stemReady": false,
+         "editable": false,
+         "replayGain": -8.21,
+         "audioQuality": "LOSSLESS",
+         "audioModes": [
+          "STEREO"
+         ],
+         "mixes": {
+          "TRACK_MIX": "0011f58a8da128a59cd2b6dc2086e3"
+         },
+         "mediaMetadata": {
+          "tags": [
+           "LOSSLESS"
+          ]
+         },
+         "upload": false,
+         "payToStream": false,
+         "accessType": "PUBLIC",
+         "spotlighted": false,
+         "ai": false
+        }
+       ]
+      },
+      "supportsPaging": true,
+      "showTableHeaders": false,
+      "layout": null,
+      "quickPlay": false,
+      "preTitle": null
+     }
+    ]
+   }
+  ]
+ }
+}

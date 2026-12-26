@@ -1,0 +1,7 @@
+{
+ "request": "POST v1 users/{}/favorites/tracks",
+ "path": "v1/users/{user}/favorites/tracks?countryCode={country}",
+ "form": "trackIds=112706877",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

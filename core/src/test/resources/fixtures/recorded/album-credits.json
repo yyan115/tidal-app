@@ -1,0 +1,552 @@
+{
+ "request": "GET v1 albums/{}/credits",
+ "path": "v1/albums/112706876/credits?countryCode={country}",
+ "status": 200,
+ "etag": "\"example-etag-5\"",
+ "body": [
+  {
+   "type": "Producer",
+   "contributors": [
+    {
+     "name": "Example name 6",
+     "id": 4309471
+    },
+    {
+     "name": "Example name 7",
+     "id": 6220514
+    },
+    {
+     "name": "Example name 8",
+     "id": 5971826
+    },
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Accordion",
+   "contributors": [
+    {
+     "name": "Example name 9",
+     "id": 5200041
+    }
+   ]
+  },
+  {
+   "type": "A&R",
+   "contributors": [
+    {
+     "name": "Example name 10"
+    },
+    {
+     "name": "Example name 11"
+    },
+    {
+     "name": "Example name 12",
+     "id": 10429497
+    },
+    {
+     "name": "Example name 13"
+    }
+   ]
+  },
+  {
+   "type": "Art Direction",
+   "contributors": [
+    {
+     "name": "Example name 14"
+    },
+    {
+     "name": "Example name 15"
+    }
+   ]
+  },
+  {
+   "type": "Assistant",
+   "contributors": [
+    {
+     "name": "Example name 16",
+     "id": 10769255
+    }
+   ]
+  },
+  {
+   "type": "Assistant Engineer",
+   "contributors": [
+    {
+     "name": "Example name 17"
+    },
+    {
+     "name": "Example name 18",
+     "id": 11516374
+    },
+    {
+     "name": "Example name 19"
+    },
+    {
+     "name": "Example name 20",
+     "id": 5689097
+    }
+   ]
+  },
+  {
+   "type": "Bass",
+   "contributors": [
+    {
+     "name": "Example name 21",
+     "id": 5530610
+    }
+   ]
+  },
+  {
+   "type": "Creative Director",
+   "contributors": [
+    {
+     "name": "Example name 22"
+    }
+   ]
+  },
+  {
+   "type": "Current Distributor",
+   "contributors": [
+    {
+     "name": "Example name 23"
+    }
+   ]
+  },
+  {
+   "type": "Design",
+   "contributors": [
+    {
+     "name": "Example name 15"
+    },
+    {
+     "name": "Example name 14"
+    }
+   ]
+  },
+  {
+   "type": "Drums",
+   "contributors": [
+    {
+     "name": "Example name 24",
+     "id": 6254177
+    },
+    {
+     "name": "Example name 25",
+     "id": 6374919
+    },
+    {
+     "name": "Example name 26",
+     "id": 3509241
+    }
+   ]
+  },
+  {
+   "type": "Engineer",
+   "contributors": [
+    {
+     "name": "Example name 27"
+    },
+    {
+     "name": "Example name 8",
+     "id": 5971826
+    }
+   ]
+  },
+  {
+   "type": "Featured Artist",
+   "contributors": [
+    {
+     "name": "Example name 28",
+     "id": 3831417
+    },
+    {
+     "name": "Example name 29",
+     "id": 3729625
+    },
+    {
+     "name": "Example name 26",
+     "id": 3509241
+    },
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    },
+    {
+     "name": "Example name 31",
+     "id": 3540084
+    },
+    {
+     "name": "Example name 32",
+     "id": 3605638
+    },
+    {
+     "name": "Example name 33",
+     "id": 14636
+    },
+    {
+     "name": "Example name 25",
+     "id": 6374919
+    },
+    {
+     "name": "Example name 24",
+     "id": 6254177
+    },
+    {
+     "name": "Example name 21",
+     "id": 5530610
+    },
+    {
+     "name": "Example name 9",
+     "id": 5200041
+    },
+    {
+     "name": "Example name 34",
+     "id": 4354418
+    },
+    {
+     "name": "Example name 35",
+     "id": 4082134
+    }
+   ]
+  },
+  {
+   "type": "Guest Artist",
+   "contributors": [
+    {
+     "name": "Example name 26",
+     "id": 3509241
+    },
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    },
+    {
+     "name": "Example name 33",
+     "id": 14636
+    }
+   ]
+  },
+  {
+   "type": "Guitar",
+   "contributors": [
+    {
+     "name": "Example name 28",
+     "id": 3831417
+    },
+    {
+     "name": "Example name 31",
+     "id": 3540084
+    }
+   ]
+  },
+  {
+   "type": "Guitar (Acoustic)",
+   "contributors": [
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    },
+    {
+     "name": "Example name 34",
+     "id": 4354418
+    },
+    {
+     "name": "Example name 28",
+     "id": 3831417
+    },
+    {
+     "name": "Example name 36",
+     "id": 3711153
+    },
+    {
+     "name": "Example name 32",
+     "id": 3605638
+    }
+   ]
+  },
+  {
+   "type": "Guitar (Electric)",
+   "contributors": [
+    {
+     "name": "Example name 34",
+     "id": 4354418
+    },
+    {
+     "name": "Example name 28",
+     "id": 3831417
+    },
+    {
+     "name": "Example name 36",
+     "id": 3711153
+    },
+    {
+     "name": "Example name 30",
+     "id": 3530192
+    },
+    {
+     "name": "Example name 33",
+     "id": 14636
+    }
+   ]
+  },
+  {
+   "type": "Hair Stylist",
+   "contributors": [
+    {
+     "name": "Example name 37"
+    }
+   ]
+  },
+  {
+   "type": "Make-Up",
+   "contributors": [
+    {
+     "name": "Example name 37"
+    }
+   ]
+  },
+  {
+   "type": "Mastering",
+   "contributors": [
+    {
+     "name": "Example name 38",
+     "id": 7999734
+    },
+    {
+     "name": "Example name 39"
+    },
+    {
+     "name": "Example name 40"
+    }
+   ]
+  },
+  {
+   "type": "Mixing",
+   "contributors": [
+    {
+     "name": "Example name 8",
+     "id": 5971826
+    },
+    {
+     "name": "Example name 6",
+     "id": 4309471
+    }
+   ]
+  },
+  {
+   "type": "Mixing Assistant",
+   "contributors": [
+    {
+     "name": "Example name 20",
+     "id": 5689097
+    }
+   ]
+  },
+  {
+   "type": "National Steel Guitar",
+   "contributors": [
+    {
+     "name": "Example name 28",
+     "id": 3831417
+    }
+   ]
+  },
+  {
+   "type": "Organ (Hammond)",
+   "contributors": [
+    {
+     "name": "Example name 35",
+     "id": 4082134
+    }
+   ]
+  },
+  {
+   "type": "Percussion",
+   "contributors": [
+    {
+     "name": "Example name 26",
+     "id": 3509241
+    }
+   ]
+  },
+  {
+   "type": "Photography",
+   "contributors": [
+    {
+     "name": "Example name 41"
+    }
+   ]
+  },
+  {
+   "type": "Piano",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Piano (Electric)",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Pre-Production",
+   "contributors": [
+    {
+     "name": "Example name 42"
+    }
+   ]
+  },
+  {
+   "type": "Primary Artist",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Production Coordination",
+   "contributors": [
+    {
+     "name": "Example name 43"
+    },
+    {
+     "name": "Example name 44"
+    }
+   ]
+  },
+  {
+   "type": "Production Manager",
+   "contributors": [
+    {
+     "name": "Example name 45"
+    }
+   ]
+  },
+  {
+   "type": "Product Manager",
+   "contributors": [
+    {
+     "name": "Example name 45"
+    }
+   ]
+  },
+  {
+   "type": "Pump Organ",
+   "contributors": [
+    {
+     "name": "Example name 9",
+     "id": 5200041
+    }
+   ]
+  },
+  {
+   "type": "Record Label",
+   "contributors": [
+    {
+     "name": "Example name 46"
+    },
+    {
+     "name": "Example name 23"
+    },
+    {
+     "name": "Example name 47"
+    },
+    {
+     "name": "Example name 48"
+    },
+    {
+     "name": "Example name 49"
+    },
+    {
+     "name": "Example name 50"
+    },
+    {
+     "name": "Example name 51"
+    },
+    {
+     "name": "Example name 52"
+    },
+    {
+     "name": "Example name 53"
+    },
+    {
+     "name": "Example name 54"
+    },
+    {
+     "name": "Example name 55"
+    },
+    {
+     "name": "Example name 56",
+     "id": 4410252
+    }
+   ]
+  },
+  {
+   "type": "Remixing",
+   "contributors": [
+    {
+     "name": "Example name 8",
+     "id": 5971826
+    }
+   ]
+  },
+  {
+   "type": "Slide Guitar",
+   "contributors": [
+    {
+     "name": "Example name 32",
+     "id": 3605638
+    }
+   ]
+  },
+  {
+   "type": "String Arrangements",
+   "contributors": [
+    {
+     "name": "Example name 6",
+     "id": 4309471
+    }
+   ]
+  },
+  {
+   "type": "Violin",
+   "contributors": [
+    {
+     "name": "Example name 29",
+     "id": 3729625
+    }
+   ]
+  },
+  {
+   "type": "Vocals",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  },
+  {
+   "type": "Wurlitzer",
+   "contributors": [
+    {
+     "name": "Example name 4",
+     "id": 10249
+    }
+   ]
+  }
+ ]
+}

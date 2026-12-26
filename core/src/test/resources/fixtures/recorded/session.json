@@ -1,0 +1,18 @@
+{
+ "request": "GET v1 sessions",
+ "path": "v1/sessions",
+ "status": 200,
+ "body": {
+  "sessionId": "example-session-1",
+  "userId": 1000000001,
+  "countryCode": "ZZ",
+  "channelId": 0,
+  "partnerId": 0,
+  "client": {
+   "id": 900000010,
+   "name": "Example name 0",
+   "authorizedForOffline": false,
+   "authorizedForOfflineDate": null
+  }
+ }
+}
