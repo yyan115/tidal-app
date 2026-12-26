@@ -101,6 +101,20 @@ class DownloadFiles(private val app: OpenTuneApp) {
             }
         }
 
+    /**
+     * Whether the folder of the downloads can take a file now. It is asked before a song is
+     * fetched, because a song that has no folder is fetched for nothing.
+     */
+    @WorkerThread
+    fun folderReady(): Boolean {
+        val folder = app.settings.state.value.downloadFolder
+        return if (DownloadFolder.isDefault(folder)) {
+            !gone.isAway(music)
+        } else {
+            usable(Uri.parse(folder))
+        }
+    }
+
     /** Whether files can be created in the folder that the listener picked. */
     fun usable(tree: Uri): Boolean = try {
         val document = DocumentsContract.buildDocumentUriUsingTree(
@@ -209,6 +223,10 @@ class DownloadFiles(private val app: OpenTuneApp) {
         null
     }
 
+    /**
+     * Whether the provider can give [document] another name. A folder that went away after the
+     * document was made has no answer, and the document stays on record until the folder is back.
+     */
     private fun canRename(document: Uri): Boolean = app.contentResolver.query(
         document,
         arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
@@ -218,7 +236,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
     )?.use {
         it.moveToFirst() &&
             it.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_RENAME != 0
-    } ?: false
+    } ?: throw DownloadFolderUnavailableException()
 
     /**
      * What tells the whole file at [document] from every other file once it has the name [name].

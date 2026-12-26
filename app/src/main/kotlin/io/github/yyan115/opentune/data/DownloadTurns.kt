@@ -39,9 +39,10 @@ internal class DownloadTurns(private val queue: Queue) {
 
         /**
          * Queues a job that works through the queue, when a song waits, and gives its id. The job
-         * takes the place of the one before it, which Android stops a moment later.
+         * takes the place of the one before it, which Android stops a moment later. A job that is
+         * [forRoom] waits until Android has room on its storage.
          */
-        fun startJob(): UUID?
+        fun startJob(forRoom: Boolean): UUID?
     }
 
     private var run: DownloadRun? = null
@@ -72,7 +73,11 @@ internal class DownloadTurns(private val queue: Queue) {
             again = again || changed
             return
         }
-        val job = queue.startJob() ?: return
+        startJob(forRoom = false)
+    }
+
+    private fun startJob(forRoom: Boolean) {
+        val job = queue.startJob(forRoom) ?: return
         latest?.let(replaced::add)
         latest = job
     }
@@ -148,15 +153,16 @@ internal class DownloadTurns(private val queue: Queue) {
      * The end of [of], also when Android stopped it. Android then starts the job again by itself,
      * under the rule that it was queued with, so a job of its own is queued only when [wifiOnly]
      * gives another rule or something changed for a queue that is held, see [wake]. The rule is
-     * read under the lock, so that no switch is missed.
+     * read under the lock, so that no switch is missed. A run that found the storage full and that
+     * [needsRoom] gets a job that waits for room.
      */
     @Synchronized
-    fun end(of: DownloadRun, wifiOnly: () -> Boolean) {
+    fun end(of: DownloadRun, needsRoom: Boolean = false, wifiOnly: () -> Boolean) {
         finishTurn()
         queue.idle()
         if (run === of) {
             run = null
-            if (again || of.wifiOnly != wifiOnly()) wake()
+            if (again || needsRoom || of.wifiOnly != wifiOnly()) startJob(needsRoom && !again)
         }
     }
 

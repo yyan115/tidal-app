@@ -121,6 +121,23 @@ class DownloadRetryTest {
             .forEach { assertFalse("$it", DownloadRetry.storageFull(it)) }
     }
 
+    @Test fun aStorageThatIsFullOrReadOnlyTakesNoSongAtAll() {
+        val refusing = listOf(
+            IOException("write failed: ENOSPC (No space left on device)"),
+            IOException("The write failed.", IOException("EDQUOT (Disk quota exceeded)")),
+            IOException("The write failed.", IOException("open failed: EROFS")),
+            SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)")
+        )
+        for (error in refusing) assertTrue("$error", DownloadRetry.storageRefuses(error))
+        val others = listOf(
+            FileNotFoundException("gone"),
+            Cache.CacheException("The cache cannot be written."),
+            DownloadFolderUnavailableException(),
+            IOException("The download was interrupted.")
+        )
+        for (error in others) assertFalse("$error", DownloadRetry.storageRefuses(error))
+    }
+
     @Test fun aStorageThatCannotBeWrittenIsNotCalledALostConnection() {
         listOf(
             FileNotFoundException("gone"),

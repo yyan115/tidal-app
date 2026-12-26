@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.database.sqlite.SQLiteException
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -50,6 +51,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     // with it, and the songs that wait stay in the queue.
     private var ending: Result? = null
 
+    /** Whether the storage was full, and the job of now does not wait for room yet. */
+    private var needsRoom = false
+
     /** The run of this job with its network, and the song that it works on. */
     private lateinit var run: DownloadRun
     private lateinit var network: DownloadNetwork
@@ -90,7 +94,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             try {
                 DownloadNetwork(app, wifiOnly, ::interrupt).use { workThrough(it) }
             } finally {
-                app.downloads.end(run)
+                app.downloads.end(run, needsRoom)
             }
         }
     }
@@ -108,7 +112,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 return Result.retry()
             }
             turn = next
-            if (download(next)) gotThrough()
+            if (!app.downloadFiles.folderReady()) {
+                hold(next.track, DownloadFolderUnavailableException())
+            } else if (download(next)) {
+                gotThrough()
+            }
         }
         return ending ?: Result.success()
     }
@@ -260,7 +268,15 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         if (error is kotlinx.coroutines.CancellationException) throw error
         when {
             DownloadRetry.needsSignIn(error) -> hold(track, error, Result.success())
+
+            DownloadRetry.storageRefuses(error) -> waitForRoom(track, error)
+
+            // The folder went away after the song was fetched. What arrived is kept.
+            !app.downloadFiles.folderReady() ->
+                hold(track, DownloadFolderUnavailableException(error))
+
             DownloadRetry.passes(error) || DownloadRetry.refused(error) -> doubt(track, error)
+
             else -> fail(track, error, lastProgress)
         }
     }
@@ -317,15 +333,31 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
     }
 
+    /**
+     * Ends the run, because the storage takes nothing now. What arrived of the song is kept. The
+     * job of now can start again at any time, so another one that waits for room follows it, and
+     * that one comes back after longer and longer waits.
+     */
+    private fun waitForRoom(track: Track, error: Exception) {
+        needsRoom = !inputData.getBoolean(Downloads.FOR_ROOM, false)
+        hold(track, error, if (needsRoom) Result.success() else Result.retry())
+    }
+
     /** Ends the run with [result]. The songs keep waiting, and the reason shows with [track]. */
     private fun hold(track: Track, error: Exception, result: Result = Result.retry()) {
+        ending = result
         DownloadRetry.forgetAll()
         app.debugLog.add(
             DebugLog.Category.DL,
             "downloads stand still: ${downloadErrorCode(error)}, ${DebugLog.describe(error)}"
         )
-        app.downloads.list.hold(track.id, downloadErrorCode(error))
-        ending = result
+        try {
+            app.downloads.list.hold(track.id, downloadErrorCode(error))
+        } catch (failed: SQLiteException) {
+            // A full storage takes no change of the library either. The songs then wait without
+            // a reason.
+            app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "reason of the downloads", failed)
+        }
     }
 
     /** Marks the song as failed and removes what its tries kept. */
@@ -339,10 +371,6 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         )
         dropParts(track, PartialDownload(app, track.id))
         app.downloads.list.fail(track.id, downloadErrorCode(error))
-        if (DownloadRetry.storageFull(error)) {
-            note(track, "downloads stopped: the storage is full, the other songs keep waiting")
-            ending = Result.success()
-        }
     }
 
     private fun dropParts(track: Track, partial: PartialDownload) {

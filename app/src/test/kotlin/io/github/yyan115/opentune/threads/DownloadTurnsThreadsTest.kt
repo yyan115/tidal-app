@@ -59,7 +59,7 @@ class DownloadTurnsThreadsTest {
 
         override fun idle() = Unit
 
-        @Synchronized override fun startJob(): UUID? {
+        @Synchronized override fun startJob(forRoom: Boolean): UUID? {
             if (waiting.isEmpty()) return null
             job = true
             return UUID(0, ++last)
@@ -121,6 +121,14 @@ class DownloadTurnsThreadsTest {
         @Operation(nonParallelGroup = "worker")
         fun commit() = turn?.commit()
 
+        /** The storage is full, so a job that waits for room takes the place of this one. */
+        @Operation(nonParallelGroup = "worker")
+        fun full() {
+            run?.let { of -> turns.end(of, needsRoom = true) { of.wifiOnly } }
+            run = null
+            turn = null
+        }
+
         /** Android stops the job and starts it again later. */
         @Operation(nonParallelGroup = "worker")
         fun stopped() {
@@ -179,6 +187,9 @@ class DownloadTurnsThreadsTest {
             turn = null
         }
         fun hold() {
+            turn = null
+        }
+        fun full() {
             turn = null
         }
         fun signIn() = Unit

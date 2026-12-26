@@ -70,15 +70,21 @@ object DownloadRetry {
 
     private val FULL_ERRORS = listOf("ENOSPC", "EDQUOT")
 
-    private val STORAGE_ERRORS = FULL_ERRORS + "EROFS"
+    private const val READ_ONLY = "EROFS"
 
-    /**
-     * Whether the device has no room left, for a file or for the library. Every song behind the one
-     * that met it would meet it too.
-     */
+    private val STORAGE_ERRORS = FULL_ERRORS + READ_ONLY
+
+    /** Whether the device has no room left, for a file or for the library. */
     fun storageFull(error: Throwable): Boolean = error.causes.any {
         it is SQLiteFullException || FULL_ERRORS.any { code -> it.message?.contains(code) == true }
     }
+
+    /**
+     * Whether the storage takes nothing now, because it is full or lets nobody write. Every song
+     * behind the one that met it would meet it too.
+     */
+    fun storageRefuses(error: Throwable): Boolean =
+        storageFull(error) || error.causes.any { it.message?.contains(READ_ONLY) == true }
 
     /**
      * Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next

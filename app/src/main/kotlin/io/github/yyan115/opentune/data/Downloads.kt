@@ -68,7 +68,7 @@ class Downloads(private val app: OpenTuneApp) {
             current.value = null
         }
 
-        override fun startJob() = queueJob(ExistingWorkPolicy.REPLACE)
+        override fun startJob(forRoom: Boolean) = queueJob(ExistingWorkPolicy.REPLACE, forRoom)
     })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -105,9 +105,10 @@ class Downloads(private val app: OpenTuneApp) {
                 val _ = queueJob(ExistingWorkPolicy.KEEP)
             }
             app.settings.state.map {
-                it.offline to it.downloadOnWifi
+                Triple(it.offline, it.downloadOnWifi, it.downloadFolder)
             }.distinctUntilChanged().drop(1).collect {
-                turns.wake()
+                // A run of now can just hold the queue for the folder of before.
+                turns.wake(changed = true)
                 turns.nudge()
             }
         }
@@ -238,17 +239,22 @@ class Downloads(private val app: OpenTuneApp) {
         }
     }
 
-    /** Queues a job when a song waits, and gives its id. */
-    private fun queueJob(policy: ExistingWorkPolicy): UUID? {
+    /**
+     * Queues a job when a song waits, and gives its id. A job that is [forRoom] follows a run that
+     * found the storage full. Android runs it when its storage is not low any more, and never at
+     * once, because a memory card can be full while the storage of the phone is not.
+     */
+    private fun queueJob(policy: ExistingWorkPolicy, forRoom: Boolean = false): UUID? {
         if (offline || list.next() == null) return null
         val wifi = wifiOnly
         val job = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(WIFI_ONLY to wifi))
+            .setInputData(workDataOf(WIFI_ONLY to wifi, FOR_ROOM to forRoom))
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(
                     DownloadRequests.networkTypeFor(wifi)
-                ).build()
+                ).setRequiresStorageNotLow(forRoom).build()
             )
+            .setInitialDelay(if (forRoom) DownloadRetry.WAIT_SECONDS else 0, TimeUnit.SECONDS)
             .setBackoffCriteria(
                 BackoffPolicy.LINEAR,
                 DownloadRetry.WAIT_SECONDS,
@@ -272,7 +278,8 @@ class Downloads(private val app: OpenTuneApp) {
     internal fun nextTurn(of: DownloadRun): DownloadTurn? = turns.next(of)
 
     /** The end of [of], also when Android stopped it. */
-    internal fun end(of: DownloadRun) = turns.end(of) { wifiOnly }
+    internal fun end(of: DownloadRun, needsRoom: Boolean = false) =
+        turns.end(of, needsRoom) { wifiOnly }
 
     /**
      * Waits before the next try of a song. The wait ends early when the song was cancelled or a
@@ -294,5 +301,6 @@ class Downloads(private val app: OpenTuneApp) {
         /** The name of the one job that works through the list. */
         const val WORK = "download-queue"
         const val WIFI_ONLY = "wifi_only"
+        const val FOR_ROOM = "for_room"
     }
 }
