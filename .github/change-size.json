@@ -12,8 +12,16 @@
   {
    "pattern": "app/src/androidTest/assets/device-test-parts.json",
    "reason": "Written by scripts/split_device_tests.py from the times of earlier check runs."
+  },
+  {
+   "pattern": "core/src/test/resources/fixtures/recorded/[!i]*.json",
+   "reason": "Real answers of the TIDAL service, written by scripts/record_answers.py. The table index.json is written by hand and counts."
   }
  ],
  "exceptions": [
+  {
+   "branch": "recorded-answers-part-4",
+   "reason": "scripts/record_answers.py writes the 59 recorded answers, and the pattern for them in ignored_paths counts from the next pull request on. The other lines are within the limit."
+  }
  ]
 }

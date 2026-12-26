@@ -1,0 +1,7 @@
+{
+ "request": "POST v1 playlists/{}/items/{}",
+ "path": "v1/playlists/{playlist}/items/0?countryCode={country}",
+ "form": "toIndex=1",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

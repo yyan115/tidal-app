@@ -1,0 +1,93 @@
+{
+ "request": "DYNAMIC moduleItems",
+ "path": "v1/pages/data/00000000-0000-4000-b000-000000000001?artistId=10249&countryCode={country}&locale=en_US&deviceType=PHONE&offset=0&limit=50",
+ "status": 200,
+ "etag": "\"example-etag-7\"",
+ "body": {
+  "limit": 50,
+  "offset": 0,
+  "totalNumberOfItems": 18,
+  "items": [
+   {
+    "id": 348343297,
+    "title": "Example title 31",
+    "cover": "00000000-0000-4000-8000-000000000014",
+    "vibrantColor": "#808080",
+    "videoCover": null,
+    "url": "https://example.invalid/33",
+    "artists": [
+     {
+      "id": 10249,
+      "name": "Example name 4",
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000009",
+      "handle": null,
+      "userId": null,
+      "contributionLinkUrl": null
+     }
+    ],
+    "explicit": false,
+    "streamReady": true,
+    "streamStartDate": "2024-03-08T00:00:00.000+00:00",
+    "allowStreaming": true,
+    "payToStream": false,
+    "numberOfTracks": 12,
+    "numberOfVideos": 0,
+    "audioQuality": "LOSSLESS",
+    "audioModes": [
+     "STEREO"
+    ],
+    "releaseDate": "2024-03-08",
+    "duration": 2739,
+    "upload": false,
+    "ai": false,
+    "mediaMetadata": {
+     "tags": [
+      "LOSSLESS",
+      "HIRES_LOSSLESS"
+     ]
+    }
+   },
+   {
+    "id": 254076610,
+    "title": "Example title 32",
+    "cover": "00000000-0000-4000-8000-000000000015",
+    "vibrantColor": "#808080",
+    "videoCover": null,
+    "url": "https://example.invalid/34",
+    "artists": [
+     {
+      "id": 10249,
+      "name": "Example name 4",
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000009",
+      "handle": null,
+      "userId": null,
+      "contributionLinkUrl": null
+     }
+    ],
+    "explicit": false,
+    "streamReady": true,
+    "streamStartDate": "2022-10-21T00:00:00.000+00:00",
+    "allowStreaming": true,
+    "payToStream": false,
+    "numberOfTracks": 24,
+    "numberOfVideos": 0,
+    "audioQuality": "LOSSLESS",
+    "audioModes": [
+     "STEREO"
+    ],
+    "releaseDate": "2021-10-15",
+    "duration": 4890,
+    "upload": false,
+    "ai": false,
+    "mediaMetadata": {
+     "tags": [
+      "LOSSLESS",
+      "HIRES_LOSSLESS"
+     ]
+    }
+   }
+  ]
+ }
+}
