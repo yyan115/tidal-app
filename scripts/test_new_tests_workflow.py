@@ -45,12 +45,12 @@ class NewTestsWorkflow(unittest.TestCase):
         self.assertEqual("needs.list.outputs.device_count != '0'", jobs["build"]["if"])
 
     def test_a_long_list_runs_some_parts_at_a_time(self):
-        """A change of a helper that every test uses lists every test. Its parts are more than the account has runners, so they take turns, and the
-        first one that fails ends the others."""
+        """A change of a helper that every test uses lists every test. Its parts are more than the account has runners, so they take turns."""
         jobs = workflow()["jobs"]
         for key in ("unit", "device"):
             self.assertEqual(changed_tests.PARTS_AT_A_TIME, jobs[key]["strategy"]["max-parallel"])
-            self.assertIs(True, jobs[key]["strategy"]["fail-fast"])
+            # One run shows every test that fails now and then.
+            self.assertIs(False, jobs[key]["strategy"]["fail-fast"])
         # The account runs 40 jobs at a time, and the checks of the same pull request need runners too.
         self.assertLessEqual(2 * changed_tests.PARTS_AT_A_TIME, 32)
         # GitHub starts at most 256 jobs for one job of a workflow.
@@ -113,6 +113,10 @@ class NewTestsWorkflow(unittest.TestCase):
         self.assertEqual("${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}", run["env"]["REPEAT_TESTS"])
         self.assertEqual("${{ needs.list.outputs.device_runs }}", run["env"]["REPEAT_RUNS"])
         self.assertIn("scripts/run_device_tests.sh ${{ needs.list.outputs.api }} 1", run["with"]["script"])
+        # The screen of the run, on the device that can take the screens of the nightly run.
+        self.assertEqual("${{ needs.list.outputs.screen }}", run["env"]["SCREEN"])
+        nightly = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]["device"]["steps"]
+        self.assertEqual([step["with"]["profile"] for step in nightly if "profile" in step.get("with", {})], [run["with"]["profile"]])
         unit = [step for step in jobs["unit"]["steps"] if "repeat_unit_tests.sh" in step.get("run", "")][0]
         self.assertEqual("${{ fromJSON(needs.list.outputs.unit_tests)[format('{0}', matrix.part)] }}", unit["env"]["TESTS"])
         self.assertEqual("${{ needs.list.outputs.unit_runs }}", unit["env"]["REPEAT_RUNS"])
@@ -120,7 +124,7 @@ class NewTestsWorkflow(unittest.TestCase):
     def test_the_pull_request_runs_the_list_with_its_base_and_its_number_and_a_run_by_hand_takes_a_base(self):
         loaded = workflow()
         self.assertIn("pull_request", loaded[True])
-        self.assertEqual(["api", "base"], sorted(loaded[True]["workflow_dispatch"]["inputs"]))
+        self.assertEqual(["api", "base", "screen"], sorted(loaded[True]["workflow_dispatch"]["inputs"]))
         step = [step for step in loaded["jobs"]["list"]["steps"] if step.get("id") == "list"][0]
         self.assertEqual("${{ steps.place.outputs.base || github.event.pull_request.base.sha || github.event.before }}", step["env"]["BASE_SHA"])
         self.assertIn("${{ github.event.pull_request.number || github.run_number }}", step["env"]["NUMBER"])

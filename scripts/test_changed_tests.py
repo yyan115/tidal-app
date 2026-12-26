@@ -220,6 +220,26 @@ class ChangedTests(unittest.TestCase):
         self.assertIn(f"Checks of the threads, which the job Thread checks runs:\n- {package}.LogThreadsTest#stress", text)
         self.assertTrue((ROOT / APP / "threads").is_dir())
 
+    def test_a_picture_test_is_named_and_not_repeated(self):
+        package = changed_tests.PICTURE_TESTS[:-1]
+        text = source("SmallScreenPicturesTest", "    @Test fun drawn() { one() }\n", package=package)
+        found = self.found({}, {APP + "pictures/SmallScreenPicturesTest.kt": text})
+        self.assertEqual(({}, [f"{package}.SmallScreenPicturesTest#drawn"]), (found.listed["app"], found.pictures))
+        report = changed_tests.report(found, changed_tests.plan(found, 0))
+        self.assertIn("No other test was added or changed", report)
+        self.assertIn(f"Picture tests, which the job Picture tests runs:\n- {package}.SmallScreenPicturesTest#drawn", report)
+        self.assertTrue((ROOT / APP / "pictures").is_dir())
+
+    def test_the_test_of_every_screen_is_repeated_on_a_screen_of_the_nightly_run(self):
+        name = next(iter(changed_tests.SHARED_DEVICE_TESTS))
+        class_name, method = name.split("#")
+        text = source(class_name.rsplit(".", 1)[1], f"    @Test fun {method}() {{ one() }}\n", package=class_name.rsplit(".", 1)[0])
+        found = self.found({}, {DEVICE + "ScreenMatrixTest.kt": text})
+        self.assertEqual({name: "new test"}, found.listed["device"])
+        device = changed_tests.plan(found, 2)["device"]
+        self.assertEqual((1, 10, changed_tests.SCREENS[2]), (device["count"], device["runs"], device["screen"]))
+        self.assertEqual(changed_tests.SHARED_DEVICE_TESTS[name], len(device["parts"]))
+
     def test_a_test_of_junit_3_in_the_lint_rules_is_listed_by_its_name(self):
         text = "package io.github.yyan115.opentune.lint\n\nclass RulesTest : LintDetectorTest() {\n    fun testOne() { a() }\n    fun other() { b() }\n}\n"
         found = self.found({LINT + "RulesTest.kt": text}, {LINT + "RulesTest.kt": text.replace("a()", "c()").replace("b()", "d()")})
@@ -278,8 +298,8 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("No test was added or changed", done.stdout)
         output = dict(line.split("=", 1) for line in (folder / "output").read_text().splitlines())
-        self.assertEqual({"unit_count": "0", "device_count": "0", "unit_parts": "[]", "device_parts": "[]", "api": "34"},
-                         {key: output[key] for key in ("unit_count", "device_count", "unit_parts", "device_parts", "api")})
+        self.assertEqual({"unit_count": "0", "device_count": "0", "unit_parts": "[]", "device_parts": "[]", "api": "34", "screen": "720x1280@320"},
+                         {key: output[key] for key in ("unit_count", "device_count", "unit_parts", "device_parts", "api", "screen")})
         self.assertIn("No test was added or changed", (folder / "summary").read_text())
 
 
@@ -291,13 +311,14 @@ class Plan(unittest.TestCase):
         core = {f"io.github.A#t{number:02d}": "new test" for number in range(31)}
         lint = {"io.github.L#one": "new test", "io.github.L#two": "new test"}
         found = self.found(core=core, app={"io.github.B#u": "new test"}, **{"lint-rules": lint})
-        plan = changed_tests.plan(found, 3, "36")
+        plan = changed_tests.plan(found, 3, "36", "1080x2400@420")
         parts = plan["unit"]["parts"]
         # A test of the rules of Lint takes 100 seconds in 50 runs, so two of them are more than a part of 150 seconds holds.
         self.assertEqual((34, 50, 2), (plan["unit"]["count"], plan["unit"]["runs"], len(parts)))
         self.assertEqual("app:io.github.B#u", parts[0][0])
         self.assertEqual(["lint-rules:io.github.L#two"], parts[1])
-        self.assertEqual((0, 10, "36"), (plan["device"]["count"], plan["device"]["runs"], plan["device"]["api"]))
+        device = plan["device"]
+        self.assertEqual((0, 10, "36", "1080x2400@420"), (device["count"], device["runs"], device["api"], device["screen"]))
 
     def test_a_test_with_robolectric_counts_for_thirty_plain_ones(self):
         plain = {f"io.github.A#t{number:02d}": "new test" for number in range(100)}
@@ -392,9 +413,12 @@ class Plan(unittest.TestCase):
             changed_tests.plan(found, 0, "33")
         self.assertIn("Android 33 does not run io.A#usb", str(raised.exception))
 
-    def test_the_versions_are_those_of_the_nightly_run(self):
-        nightly = yaml.safe_load((ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"))["jobs"]["device"]["strategy"]["matrix"]["api"]
-        self.assertEqual([str(version) for version in nightly], changed_tests.VERSIONS)
+    def test_the_versions_and_the_screens_are_those_of_the_nightly_run_and_every_pair_comes_in_a_row(self):
+        nightly = yaml.safe_load((ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"))["jobs"]["device"]["strategy"]["matrix"]
+        self.assertEqual([str(version) for version in nightly["api"]], changed_tests.VERSIONS)
+        self.assertEqual([f"{screen['size']}@{screen['density']}" for screen in nightly["screen"]], changed_tests.SCREENS)
+        rows = len(changed_tests.VERSIONS) * len(changed_tests.SCREENS)
+        self.assertEqual(rows, len({(changed_tests.version_for(number), changed_tests.screen_for(number)) for number in range(rows)}))
 
 
 class Groups(unittest.TestCase):
