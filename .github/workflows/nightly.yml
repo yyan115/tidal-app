@@ -510,7 +510,8 @@ jobs:
         run: scripts/gradle_with_retry.sh --no-daemon :core:test --tests '*.Broken*'
 
   # The tests of faults on purpose cut every answer of a server, and every file that the app keeps, at every length. The checks of a pull request cut them at a few
-  # lengths. A failure names the length at which the cut went wrong.
+  # lengths. A failure names the length at which the cut went wrong. The tables of faults run here with the waits of the app, which are 45 seconds for an answer that
+  # never comes. The checks of a pull request wait a shorter time for it.
   cuts:
     name: Cuts at every length
     if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
@@ -532,10 +533,10 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
-      - name: Cut answers and files at every length
+      - name: Cut answers and files at every length and wait for answers as long as the app does
         env:
           FAULT_SWEEP: full
-        run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test --tests '*.core.faults.*' :app:testDebugUnitTest --tests '*KeptStateTest'
+        run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test --tests '*.core.faults.*' :app:testDebugUnitTest --tests '*KeptStateTest' --tests '*FaultsTest'
       - name: Record the result of every test
         if: always()
         env:

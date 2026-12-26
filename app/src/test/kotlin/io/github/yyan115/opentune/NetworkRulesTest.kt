@@ -55,11 +55,10 @@ class NetworkRulesTest {
     private class Place(val file: String, val kind: Kind, val count: Int, val reason: String)
 
     private val places = listOf(
-        Place("OpenTuneApp.kt", Kind.CLIENT, 1, "The client of the app, parent of the others"),
+        Place("AppHttp.kt", Kind.CLIENT, 1, "The client of the app, parent of the others"),
         Place("AudioSources.kt", Kind.CLIENT, 1, "The same client with the waits of a stream"),
         Place("OfflineExporter.kt", Kind.CLIENT, 1, "The same client with a limit for a cover"),
         Place("UpdateChecker.kt", Kind.CLIENT, 1, "The same client with a limit for the check"),
-        Place("TidalClient.kt", Kind.CLIENT, 1, "Default of the TIDAL client, unused by the app"),
         Place("TidalClient.kt", Kind.REQUEST, 1, "Requests to api.tidal.com and auth.tidal.com"),
         Place("ListenBrainz.kt", Kind.REQUEST, 2, "Listens and token check, scrobbling server"),
         Place("RangedDownload.kt", Kind.REQUEST, 1, "Song file download from an address of TIDAL"),

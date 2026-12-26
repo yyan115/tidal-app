@@ -75,6 +75,12 @@ class LimitsClientTest {
         }
     }
 
+    @Test fun theClientOfTheAppWaitsTwentySecondsToConnectAndFortyFiveForTheNextBytes() {
+        val http = AppHttp.builder().build()
+        assertEquals(20_000, http.connectTimeoutMillis)
+        assertEquals(45_000, http.readTimeoutMillis)
+    }
+
     /** The time that each call through the client of [watched] may take in all, in milliseconds. */
     private val callLimits = CopyOnWriteArrayList<Long>()
 
