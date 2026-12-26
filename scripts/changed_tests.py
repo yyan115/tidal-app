@@ -10,16 +10,17 @@ Kotlin files of the tests at the base and at the head of the pull request, and l
   changed when it, or a helper that uses it, changed. The class counts as changed as a whole, and all of its tests are listed,
 - its class names a file of the test data that changed (a fixture, an asset).
 A check of the threads is only named and not listed. It runs its scenarios many times by itself in the job "Thread checks", and it changes the classes of
-its process, which the tests that are repeated share.
+its process, which the tests that are repeated share. The picture tests are only named as well, because they need a job of their own (see PICTURE_TESTS).
 A test that only got a new name, with the same text, is not listed: its text ran under the old name. A deleted test is not listed. The test data
 that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
 value, without naming the helper or another changed helper, is not found.
 
-Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION]
-BASE and HEAD are commits. The Android version of the device runs comes from N, by turns (see VERSIONS). When @SdkSuppress keeps a listed test off that
-version, the next one that runs all of them takes its place. --api sets the version, and a listed test that it does not run fails the script. The script prints what it
-found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when they are set. A file that it cannot
-read fails it, and so does a list that needs more parts than MAX_PARTS.
+Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
+BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress keeps a
+listed test off that version, the next one that runs all of them takes its place. --api and --screen set them, and a listed test that the version does not run
+fails the script. The other checks of a pull request use a small screen on which a dp is a pixel, and a test that measures wrong by a few dp passes there and
+fails at night. The script prints what it found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when
+they are set. A file that it cannot read fails it, and so does a list that needs more parts than MAX_PARTS.
 """
 import argparse
 import collections
@@ -70,11 +71,15 @@ DEVICE_TESTS_PER_PART = 6
 LONG_LISTS = "io.github.yyan115.opentune.LongListsTest#"
 SLOW_DEVICE_TESTS = {LONG_LISTS + method: DEVICE_TESTS_PER_PART for method in ("aPlaylist", "savedTracks", "thePlayQueue")}
 # The tests whose ten runs take longer than a part, with the number of parts that share them. Each share is a part of its own and runs some of the parameters of each
-# run (RepeatRunner.kt). One run of all screens in all of their states took more than 1,200 seconds on 2026-12-26, with 30 seconds for each of about 42 tests. The
-# ten runs are 420 tests, so 60 parts have seven of them each.
-SHARED_DEVICE_TESTS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 60}
+# run (RepeatRunner.kt). The screens of the app are 43 tests. One share of their ten runs was measured on 2026-12-26 on 1440x3120@560, the largest screen of the
+# nightly run, with Android 14 and 16, where one run of all of them takes up to 1,860 seconds. The longest of 57 parts has 440 seconds of tests then, and the rest
+# of a job takes about 110. The longest of 60 parts would have 480, because more of the slow screens meet in it. A change that lists every device test needs 140
+# parts beside these (see MAX_PARTS).
+SHARED_DEVICE_TESTS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 57}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
+# The picture tests, which are not repeated here. They need the job of their own, which draws every screen at each size.
+PICTURE_TESTS = "io.github.yyan115.opentune.pictures."
 # The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
 # far above the runners of the account. GitHub starts at most 256 jobs for one job of a workflow.
 MAX_PARTS = 200
@@ -87,6 +92,9 @@ VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
 SDK_LIMIT = re.compile(r"@SdkSuppress\(([^)]*)\)")
 ANY_VERSION = (0, 999)  # the first and the last version of a test without the annotation
 VERSION_NAMES = {"Q": 29, "R": 30, "S": 31, "S_V2": 32, "TIRAMISU": 33, "UPSIDE_DOWN_CAKE": 34, "VANILLA_ICE_CREAM": 35, "BAKLAVA": 36}
+# The screens of the nightly run, with their size and density. Their number and that of the versions have no common divisor, so 45 pull requests in a row
+# use every row of the night once.
+SCREENS = ["720x1280@320", "1080x2400@420", "1440x3120@560", "1840x2208@420", "1600x2560@320"]
 SAFE_NAME = re.compile(r"[A-Za-z_][\w.]*#\w+")
 
 
@@ -403,6 +411,7 @@ class Found:
     heavy: set[str] = dataclasses.field(default_factory=set)  # the tests that use Robolectric
     threads: list[str] = dataclasses.field(default_factory=list)  # the checks of the threads
     versions: dict[str, tuple[int, int]] = dataclasses.field(default_factory=dict)  # test -> the first and the last Android version that run it
+    pictures: list[str] = dataclasses.field(default_factory=list)  # the picture tests
 
 
 def find(base: str, head: str) -> Found:
@@ -440,10 +449,17 @@ def find(base: str, head: str) -> Found:
             for tests in listed.values():
                 tests.pop(name, None)
     deleted = sorted(name for names in remaining.values() for name in names)
-    threads = sorted(name for name in listed["app"] if name.startswith(THREAD_CHECKS))
-    for name in threads:
-        del listed["app"][name]
-    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads, versions)
+    threads, pictures = take_out(listed, THREAD_CHECKS), take_out(listed, PICTURE_TESTS)
+    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads, versions, pictures)
+
+
+def take_out(listed: dict[str, dict[str, str]], prefix: str) -> list[str]:
+    """Takes the tests whose names begin with the prefix out of every group, and gives their names."""
+    names = sorted({name for tests in listed.values() for name in tests if name.startswith(prefix)})
+    for tests in listed.values():
+        for name in names:
+            tests.pop(name, None)
+    return names
 
 
 def runs_on(version: str, versions: tuple[int, int]) -> bool:
@@ -459,6 +475,10 @@ def version_for(number: int, limits: Collection[tuple[int, int]] = ()) -> str:
     return fitting[0]
 
 
+def screen_for(number: int) -> str:
+    return SCREENS[number % len(SCREENS)]
+
+
 def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list[list[str]]:
     """The entries in parts of nearly the same time, each with entries next to each other, so that a class stays in one part. A part has the budget of
     seconds when it can, and a single entry that takes more is a part of its own."""
@@ -472,7 +492,7 @@ def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list
     return [part for part in result if part]
 
 
-def plan(found: Found, number: int, api: str | None = None) -> dict:
+def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
     shared = []
@@ -502,12 +522,13 @@ def plan(found: Found, number: int, api: str | None = None) -> dict:
     if refused:
         raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")
     result["device"]["api"] = api or version_for(number, limits.values())
+    result["device"]["screen"] = screen or screen_for(number)
     return result
 
 
 def outputs(plan_: dict) -> dict[str, str]:
     """The lines for GITHUB_OUTPUT. Each part is the names of its tests with a space between them."""
-    lines = {"api": plan_["device"]["api"]}
+    lines = {name: plan_["device"][name] for name in ("api", "screen")}
     for kind in ("unit", "device"):
         parts = plan_[kind]["parts"]
         lines[f"{kind}_count"] = str(plan_[kind]["count"])
@@ -521,14 +542,16 @@ def report(found: Found, plan_: dict) -> str:
     rows = [(module, name, reason) for module, tests in found.listed.items() for name, reason in sorted(tests.items())]
     text = []
     if not rows:
-        text.append(f"No {'other ' if found.threads else ''}test was added or changed, so no test runs again.")
+        text.append(f"No {'other ' if found.threads or found.pictures else ''}test was added or changed, so no test runs again.")
     else:
         unit, device = plan_["unit"], plan_["device"]
         text.append(f"{unit['count']} unit tests run {unit['runs']} times, in {len(unit['parts'])} parts. "
-                    f"{device['count']} device tests run {device['runs']} times on Android {device['api']}, in {len(device['parts'])} parts.\n")
+                    f"{device['count']} device tests run {device['runs']} times on Android {device['api']} with the screen {device['screen']}, "
+                    f"in {len(device['parts'])} parts.\n")
         text += ["| Group | Test | Reason |", "| --- | --- | --- |"]
         text += [f"| {module} | {name.removeprefix('io.github.yyan115.opentune.')} | {reason} |" for module, name, reason in rows]
     for title, items in (("Checks of the threads, which the job Thread checks runs", found.threads),
+                         ("Picture tests, which the job Picture tests runs", found.pictures),
                          ("Renamed with the same text, so not listed", found.renamed), ("Deleted", found.deleted),
                          ("Test data that no test names, so it belongs to the whole run", found.unmapped)):
         if items:
@@ -542,10 +565,11 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("head")
     parser.add_argument("--number", type=int, default=0)
     parser.add_argument("--api", choices=VERSIONS)
+    parser.add_argument("--screen", choices=SCREENS)
     options = parser.parse_args(arguments)
     try:
         found = find(options.base, options.head)
-        plan_ = plan(found, options.number, options.api)
+        plan_ = plan(found, options.number, options.api, options.screen)
     except kotlin_tests.ParseError as error:
         print(f"::error::{error}")
         return 1
