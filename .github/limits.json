@@ -71,6 +71,54 @@
    "bound": ["test_seconds"]
   },
   {
+   "name": "Growth of the Java heap in the long play run in kilobytes a minute",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "java_kb_per_minute", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Growth of the native heap in the long play run in kilobytes a minute",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "native_kb_per_minute", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Growth of the process in the long play run in kilobytes a minute",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "process_kb_per_minute", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Growth of the number of threads in the long play run in a minute",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "threads_per_minute", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Processor time for a minute of playback in the long play run in seconds",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "processor_seconds_per_minute", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Data of a song in the long play run in kilobytes",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "kb_per_song", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Cache after the long play run in percent of the data",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "cache_percent_of_data", "*"],
+   "direction": "down"
+  },
+  {
+   "name": "Other files of the app after the long play run in kilobytes",
+   "file": ".github/time-budgets.json",
+   "path": ["long_play", "files_kb", "*"],
+   "direction": "down"
+  },
+  {
    "name": "Mutation score in percent",
    "file": "core/build.gradle.kts",
    "pattern": "\"--mutationThreshold\" to \"(\\d+)\"",
