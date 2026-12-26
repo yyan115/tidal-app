@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkManager
 import io.github.yyan115.opentune.data.Downloads
 import io.github.yyan115.opentune.data.UnsavedFiles
+import java.util.concurrent.TimeUnit
 import org.junit.rules.ExternalResource
 
 /**
@@ -35,7 +36,9 @@ class EmptyDownloadQueue : ExternalResource() {
     fun clear() {
         app.downloads.cancelAll()
         app.downloads.list.removeFailed()
-        WorkManager.getInstance(app).cancelUniqueWork(Downloads.WORK).result.get()
+        // A rule has no time limit of its own, and one that waits for ever stops the whole run.
+        WorkManager.getInstance(app).cancelUniqueWork(Downloads.WORK).result
+            .get(20, TimeUnit.SECONDS)
         // A job that was stopped in the middle of a song ends on its own thread.
         val end = System.currentTimeMillis() + 10_000
         while (app.downloads.transfer.value != null && System.currentTimeMillis() < end) {
