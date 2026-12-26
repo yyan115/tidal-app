@@ -4,7 +4,8 @@ name: New tests
 # fails one time in ten passes the one run of the other checks nine times in ten, and many runs find it before it reaches main. A test that fails in any run fails the
 # job, and the message names the number of the run. A test that failed is never run again to make it pass.
 # scripts/changed_tests.py lists the tests from the difference between the base and the head of the pull request, and divides them into parts, so that each part fits its
-# time budget. The device tests run on one Android version, which changes with the number of the pull request, so that every version comes in turn. The job
+# time budget. The device tests run on one Android version, which changes with the number of the pull request, so that every version comes in turn. The next version
+# that runs all of them takes its place when @SdkSuppress keeps one of them off that version. The job
 # "New tests, many runs" is the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
 # A run by hand compares the branch of the run with a base that it is given.
 

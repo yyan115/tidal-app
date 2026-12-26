@@ -16,7 +16,8 @@ that no test names, such as robolectric.properties, belongs to the whole run, an
 value, without naming the helper or another changed helper, is not found.
 
 Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION]
-BASE and HEAD are commits. The Android version of the device runs comes from N, by turns (see VERSIONS), and --api sets it. The script prints what it
+BASE and HEAD are commits. The Android version of the device runs comes from N, by turns (see VERSIONS). When @SdkSuppress keeps a listed test off that
+version, the next one that runs all of them takes its place. --api sets the version, and a listed test that it does not run fails the script. The script prints what it
 found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when they are set. A file that it cannot
 read fails it, and so does a list that needs more parts than MAX_PARTS.
 """
@@ -30,6 +31,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from collections.abc import Collection
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import kotlin_tests  # noqa: E402
@@ -55,6 +57,11 @@ MAX_PARTS = 200
 PARTS_AT_A_TIME = 16
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
 VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
+# The runner of Android leaves a test out, without a result, on a version that its @SdkSuppress excludes, and a part with such tests only ends without a
+# single test. The runner reads the annotation of the test, and the one of the class only when the test has none.
+SDK_LIMIT = re.compile(r"@SdkSuppress\(([^)]*)\)")
+ANY_VERSION = (0, 999)  # the first and the last version of a test without the annotation
+VERSION_NAMES = {"Q": 29, "R": 30, "S": 31, "S_V2": 32, "TIRAMISU": 33, "UPSIDE_DOWN_CAKE": 34, "VANILLA_ICE_CREAM": 35, "BAKLAVA": 36}
 SAFE_NAME = re.compile(r"[A-Za-z_][\w.]*#\w+")
 
 
@@ -294,9 +301,27 @@ def test_classes(declarations: list[kotlin_tests.Declaration]) -> dict[str, list
     return found
 
 
+def android_versions(test: kotlin_tests.Member, owner: kotlin_tests.Declaration) -> tuple[int, int]:
+    """The first and the last Android version that run a device test of the class owner. A limit that this cannot read fails the script."""
+    limit = SDK_LIMIT.search(test.signature) or SDK_LIMIT.search(owner.header)
+    if not limit:
+        return ANY_VERSION
+    ends = dict(zip(("minSdkVersion", "maxSdkVersion"), ANY_VERSION))
+    for argument in filter(None, limit.group(1).split(",")):
+        end, _, value = argument.partition("=")
+        name = value.rsplit(".", 1)[-1]
+        version = int(name) if name.isdigit() else VERSION_NAMES.get(name)
+        if end not in ends or version is None:
+            raise SystemExit(f"::error::{owner.path}: @SdkSuppress({argument}) of {owner.name} cannot be read. scripts/changed_tests.py knows minSdkVersion and "
+                             "maxSdkVersion with a number or a name of VERSION_NAMES.")
+        ends[end] = version
+    return ends["minSdkVersion"], ends["maxSdkVersion"]
+
+
 def select(head_all: list[kotlin_tests.Declaration], changes: dict[str, Change], helpers: list[Helper], resources: list[str]):
     """The tests of one group that count as changed, by their name, with the reason, then the changed data that no class of the group names, then
-    the shape of the text of each listed test, then the tests of the classes that use Robolectric."""
+    the shape of the text of each listed test, then the tests of the classes that use Robolectric, then the Android versions of the tests that run
+    on some versions only."""
     by_name: dict[str, list[kotlin_tests.Declaration]] = collections.defaultdict(list)
     for declaration in head_all:
         by_name[declaration.name].append(declaration)
@@ -304,6 +329,7 @@ def select(head_all: list[kotlin_tests.Declaration], changes: dict[str, Change],
     selected: dict[str, str] = {}
     shapes: dict[str, str] = {}
     heavy: set[str] = set()
+    versions: dict[str, tuple[int, int]] = {}
     for declaration in head_all:
         chain = _chain(declaration, by_name)
         tests: dict[str, kotlin_tests.Member] = {}
@@ -337,7 +363,10 @@ def select(head_all: list[kotlin_tests.Declaration], changes: dict[str, Change],
             shapes[f"{declaration.fqn}#{name}"] = member.shape
             if any(word.startswith("Robolectric") for parent in chain for word in parent.words):
                 heavy.add(f"{declaration.fqn}#{name}")
-    return selected, unmapped, shapes, heavy
+            limit = android_versions(member, declaration)
+            if limit != ANY_VERSION:
+                versions[f"{declaration.fqn}#{name}"] = limit
+    return selected, unmapped, shapes, heavy, versions
 
 
 @dataclasses.dataclass
@@ -348,6 +377,7 @@ class Found:
     unmapped: list[str]
     heavy: set[str] = dataclasses.field(default_factory=set)  # the tests that use Robolectric
     threads: list[str] = dataclasses.field(default_factory=list)  # the checks of the threads
+    versions: dict[str, tuple[int, int]] = dataclasses.field(default_factory=dict)  # test -> the first and the last Android version that run it
 
 
 def find(base: str, head: str) -> Found:
@@ -361,16 +391,18 @@ def find(base: str, head: str) -> Found:
     named: set[str] = set()
     shapes: dict[str, str] = {}
     heavy: set[str] = set()
+    versions: dict[str, tuple[int, int]] = {}
     existing: set[str] = set()
     cache: dict[str, list[kotlin_tests.Declaration]] = {}
     for group in GROUPS:
         head_all = declarations_of(head, list_files(head, group.sources), cache)
         resources = sorted(path for path, state in status.items() if state in ("A", "M") and under(path, group.resources))
-        listed[group.module], missing, found_shapes, found_heavy = select(head_all, changes, helpers, resources)
+        listed[group.module], missing, found_shapes, found_heavy, found_versions = select(head_all, changes, helpers, resources)
         candidates.update(resources)
         named.update(set(resources) - set(missing))
         shapes.update(found_shapes)
         heavy.update(found_heavy)
+        versions.update(found_versions)
         for declaration in head_all:
             existing.update(f"{declaration.fqn}#{member.name}" for member in declaration.tests)
     # A new test with the text of a test that went is that test under a new name, and its text ran before.
@@ -386,11 +418,20 @@ def find(base: str, head: str) -> Found:
     threads = sorted(name for name in listed["app"] if name.startswith(THREAD_CHECKS))
     for name in threads:
         del listed["app"][name]
-    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads)
+    return Found(listed, sorted(renamed), deleted, sorted(candidates - named), heavy, threads, versions)
 
 
-def version_for(number: int) -> str:
-    return VERSIONS[number % len(VERSIONS)]
+def runs_on(version: str, versions: tuple[int, int]) -> bool:
+    return versions[0] <= float(version) <= versions[1]
+
+
+def version_for(number: int, limits: Collection[tuple[int, int]] = ()) -> str:
+    """The version whose turn it is, or the next one by turns that runs every test with these limits."""
+    turns = [VERSIONS[(number + step) % len(VERSIONS)] for step in range(len(VERSIONS))]
+    fitting = [version for version in turns if all(runs_on(version, limit) for limit in limits)]
+    if not fitting:
+        raise SystemExit("::error::No Android version runs every device test that is new or changed, because of their @SdkSuppress. The change has to be split.")
+    return fitting[0]
 
 
 def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list[list[str]]:
@@ -425,7 +466,11 @@ def plan(found: Found, number: int, api: str | None = None) -> dict:
             raise SystemExit(f"::error::{len(entries[kind])} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
                              "The change has to be split so that fewer tests are affected.")
         result[kind] = {"count": len(entries[kind]), "runs": runs, "parts": parts}
-    result["device"]["api"] = api or version_for(number)
+    limits = {name: found.versions[name] for name in entries["device"] if name in found.versions}
+    refused = sorted(name for name, limit in limits.items() if api and not runs_on(api, limit))
+    if refused:
+        raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")
+    result["device"]["api"] = api or version_for(number, limits.values())
     return result
 
 
