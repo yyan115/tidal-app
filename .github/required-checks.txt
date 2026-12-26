@@ -12,6 +12,7 @@ Time budgets
 Analyze Kotlin
 Release build
 Unit tests
+Thread checks
 Picture tests
 Full run
 New tests, many runs

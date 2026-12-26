@@ -133,6 +133,13 @@ class RegressionProof(unittest.TestCase):
         self.assertEqual(["ARGS --no-daemon :app:testDebugUnitTest -x :core:fuzzRegression --tests *.NewFixTest.brokenOnMainFails"], self.calls())
         self.assert_head_is_back()
 
+    def test_the_proof_of_a_fix_in_a_check_of_the_threads_runs_the_task_of_these_checks(self):
+        self.new_fix()
+        self.write("app/src/test/kotlin/threads/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "brokenOnMainFails")))
+        self.commit()
+        self.assertEqual(0, self.run_script().returncode)
+        self.assertEqual(["ARGS --no-daemon :app:threadChecks -x :core:fuzzRegression --tests *.NewFixTest.brokenOnMainFails"], self.calls())
+
     def test_a_new_fix_whose_test_passes_on_the_base_fails_the_proof(self):
         self.new_fix()
         self.write("app/src/test/kotlin/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "worksOnMainPasses")))
