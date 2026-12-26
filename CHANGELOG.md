@@ -85,6 +85,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playback speed or player volume changed by another app
 - Bit-perfect USB output skipped when Android does not report the DAC
 - Debug log saying that sound starts while the output is refused
+- Bit-perfect USB output skipped after a switch from Bluetooth
+- Bit-perfect USB output skipped after another app used the DAC
 
 ## [0.8.5] - 2026-12-20
 

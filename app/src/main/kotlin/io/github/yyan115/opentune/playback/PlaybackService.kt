@@ -5,7 +5,6 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.AudioTrack
 import android.media.audiofx.Equalizer
 import android.net.ConnectivityManager
 import android.net.Network
@@ -24,7 +23,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -291,7 +289,8 @@ class PlaybackService : MediaLibraryService() {
             ::outputOpened,
             outputEvents,
             { app.audioOutputs(it) },
-            waits = ::waitsForTheVideo
+            waits = ::waitsForTheVideo,
+            routed = { app.routedDac(it) }
         )
         val renderers = OpenTuneRenderers(
             this,
@@ -371,7 +370,7 @@ class PlaybackService : MediaLibraryService() {
                 val failure = reducedOf(error) ?: bitPerfectFailure ?: bitPerfectOutputFailed(error)
                 if (failure != null) {
                     bitPerfectFailure = null
-                    bitPerfectFailed(failure, error, song)
+                    bitPerfectFailed(failure, error.errorCodeName, song)
                     return
                 }
                 val transient = isTransient(error)
@@ -902,17 +901,14 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * A bit-perfect connection failed: the phone returns the song with fewer bits than it holds,
-     * Android has no format for the song, refused the format, the output did not open in it, or it
-     * opened and then stopped taking the audio. The output opens again once for a song, unless the
-     * phone or Android has no way to carry it whole. When that fails as well, playback pauses and
-     * the app says so. The song never plays through the mixer of Android in place of the
-     * connection.
+     * Android has no format for the song, refused the format, or sends the sound to the device
+     * through its mixer, or the output did not open in the format, or opened and then stopped
+     * taking the audio. The output opens again once for a song, unless the phone or Android has no
+     * way to carry it whole. When that fails as well, playback pauses and the app says so. The song
+     * never plays through the mixer of Android in place of the connection. [cause] names the
+     * failure in the log.
      */
-    private fun bitPerfectFailed(
-        failure: BitPerfectFailure,
-        error: PlaybackException,
-        song: DebugLog.Song?
-    ) {
+    private fun bitPerfectFailed(failure: BitPerfectFailure, cause: String, song: DebugLog.Song?) {
         val label = failure.label
         if (failure.reducedTo != null) {
             app.debugLog.fault(
@@ -937,7 +933,7 @@ class PlaybackService : MediaLibraryService() {
             StallPolicy.Action.RESTART -> {
                 app.debugLog.add(
                     Category.AUDIO,
-                    "bit-perfect output reopens once: ${error.errorCodeName}",
+                    "bit-perfect output reopens once: $cause",
                     song
                 )
                 restartOutput()
@@ -946,11 +942,37 @@ class PlaybackService : MediaLibraryService() {
             StallPolicy.Action.GIVE_UP -> {
                 app.debugLog.fault(
                     Fault.BIT_PERFECT_FAILED,
-                    "$label on ${failure.dac.name}, ${error.errorCodeName}",
+                    "$label on ${failure.dac.name}, $cause",
                     song = song
                 )
                 stopFor(OutputStop.BitPerfect(label))
             }
+        }
+    }
+
+    /**
+     * Android sends the sound of [output] to [dac] through its mixer, for example because the
+     * listener moved it there from a Bluetooth device during the song. The output opens again and
+     * asks for a connection. When none can be asked for, because Android names another device than
+     * the one that the sound goes to, or when the output had a connection and lost it, that counts
+     * as a connection that failed.
+     */
+    private fun playsThroughMixer(dac: Dac, output: OpenedOutput) {
+        // A paused player, and one that a video paused, asks for its connection when it starts.
+        if (output !== lastOutput || !player.playWhenReady || waitsForTheVideo()) return
+        val label = io.github.yyan115.opentune.core.formatLabel(
+            BitPerfectOutputProvider.bitsOf(output.encoding) ?: 16,
+            output.sampleRate
+        )
+        app.debugLog.add(
+            Category.AUDIO,
+            "bit-perfect output missing: ${dac.name} gets $label through the mixer",
+            streamSong()
+        )
+        if (output.bitPerfect == null && bitPerfect?.wanted() == true) {
+            restartOutput()
+        } else {
+            bitPerfectFailed(BitPerfectFailure(dac, label), "sent through the mixer", streamSong())
         }
     }
 
@@ -1024,6 +1046,12 @@ class PlaybackService : MediaLibraryService() {
                 io.github.yyan115.opentune.core.formatLabel(songBits, sampleRate),
                 offered = false
             )
+        }
+
+        override fun playsThroughMixer(dac: Dac, output: OpenedOutput) {
+            Handler(Looper.getMainLooper()).post {
+                this@PlaybackService.playsThroughMixer(dac, output)
+            }
         }
     }
 
@@ -1115,7 +1143,7 @@ class PlaybackService : MediaLibraryService() {
             )
         }
         val item = audioRenderer?.song ?: player.currentMediaItem
-        val routed = opened.output.audioTrack()?.let(OutputReads::device)
+        val routed = OutputReads.track(opened.output)?.let(OutputReads::device)
         Handler(Looper.getMainLooper()).post {
             describeDevice()
             val path = PlaybackPath.state.value ?: return@post
@@ -1150,19 +1178,15 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** The track of Android under an output of the player, when it has one. */
-    private fun AudioOutput.audioTrack(): AudioTrack? = when (this) {
-        is androidx.media3.exoplayer.audio.AudioTrackAudioOutput -> audioTrack
-        is ConvertingOutput -> device.audioTrack()
-        else -> null
-    }
+    /** The track of Android under the output that opened last, when it has one. */
+    private fun openTrack() = lastOutput?.output?.let(OutputReads::track)
 
     /**
      * What Android says about the output that opened last: the frames it played in the last
      * seconds, its dry runs and its device.
      */
     private fun outputReport(): String {
-        val track = lastOutput?.output?.audioTrack() ?: return "no output details"
+        val track = openTrack() ?: return "no output details"
         val frames = synchronized(playedFrames) {
             if (playedFrames.size >= 2) {
                 playedFrames.last() - playedFrames.first()
@@ -1188,7 +1212,7 @@ class PlaybackService : MediaLibraryService() {
         // the output stands still.
         stall.moved(player.currentPosition * 1_000, now)
         if (playing) {
-            lastOutput?.output?.audioTrack()?.let(OutputReads::playedFrames)?.let { frames ->
+            openTrack()?.let(OutputReads::playedFrames)?.let { frames ->
                 synchronized(playedFrames) {
                     playedFrames.addLast(frames)
                     while (playedFrames.size > 6) {
