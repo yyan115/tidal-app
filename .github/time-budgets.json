@@ -41,6 +41,8 @@
    "Build for nightly device tests": 5,
    "Android *, *": 102,
    "Download queue of * songs, Android *": 111,
+   "Unit tests of the night": 11,
+   "Failed and flaky tests": 9,
    "Damaged answers and files": 23,
    "Fuzzing of the readers, *": 51,
    "Pictures drawn three times, * screen": 13,
