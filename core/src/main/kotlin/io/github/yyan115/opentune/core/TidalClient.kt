@@ -42,7 +42,14 @@ class TidalClient(
     private val authBase: String = "https://auth.tidal.com/v1/oauth2/",
     private val apiBaseV2: String = "https://api.tidal.com/v2/",
     /** The language and region for the text that TIDAL writes, such as `en_US`. */
-    private val locale: () -> String = { "en_US" }
+    private val locale: () -> String = { "en_US" },
+    /**
+     * The time that a whole call may take, from its request to the last byte of its answer. The
+     * timeout of a read counts each read alone, so that an answer that arrives a sign at a time
+     * never ends without it. It belongs to the calls of this client, and the other users of [http]
+     * keep theirs.
+     */
+    private val callTimeoutMillis: Long = CALL_TIMEOUT_MILLIS
 ) {
     private val refreshLock = Mutex()
     private val generation = AtomicLong()
@@ -755,7 +762,9 @@ class TidalClient(
      * finds the request among the ones that wait.
      */
     private fun <T> send(request: Request, account: Long, read: (Response) -> T): T {
-        val call = http.newCall(request)
+        val call = http.newCall(request).apply {
+            timeout().timeout(callTimeoutMillis, TimeUnit.MILLISECONDS)
+        }
         waiting += call
         try {
             stayWith(account)
@@ -1075,6 +1084,12 @@ class TidalClient(
     companion object {
         const val PKCE_REDIRECT = SignInCallback.NATIVE
         const val ROOT_FOLDER = "root"
+
+        /**
+         * The time that a call to TIDAL may take in all. The largest answer that was recorded, an
+         * artist page, holds 61 KB, which a connection of 9 kbit/s brings in this time.
+         */
+        const val CALL_TIMEOUT_MILLIS = 60_000L
         private const val MAX_EMPTY_PAGES = 20
 
         /** The errors of the token address that refuse the app and not the grant. */
