@@ -46,13 +46,15 @@ THREE = tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", PASSED, ""), ("Queu
 
 # A stand-in for adb. It writes down each call, answers what the script asks, and prints the prepared output for "am instrument". The file "loss" makes the connection
 # break at the end of that output: with "gone" the device never answers again, and with "back" it answers at once. With the file "still" the tests say nothing more and
-# the device does not answer.
+# the device does not answer. With the file "crashing" every look at the system interface finds another process, and the tests
+# say nothing more. With the file "slow" the run takes a moment longer.
 ADB = """#!/usr/bin/env bash
 folder="$(cd "$(dirname "$0")/.." && pwd)"
 echo "$*" >> "$folder/calls"
 gone() { [ -f "$folder/ended" ] && [ "$(cat "$folder/loss" 2> /dev/null)" = gone ]; }
 case "$*" in
   "shell cat") if [ -f "$folder/loss" ]; then until [ -f "$folder/ended" ]; do sleep 0.02; done; else cat > /dev/null; fi ;;
+  "shell pidof com.android.systemui") if [ -f "$folder/crashing" ]; then date +%s%N; else echo 712; fi ;;
   "shell echo alive") if [ -f "$folder/still" ]; then sleep 30; fi; if gone; then echo "error: device offline"; exit 1; fi; echo alive ;;
   "shell cat /proc/uptime") if gone || [ -f "$folder/still" ]; then echo "error: device offline"; exit 1; fi; echo "215.31 400.02" ;;
   get-state) if gone; then echo "error: device offline"; exit 1; fi; echo device ;;
@@ -64,7 +66,7 @@ case "$*" in
     echo "instrumentation:com.android.other.tests/androidx.test.runner.AndroidJUnitRunner (target=com.android.other)"
     echo "instrumentation:io.github.yyan115.opentune.debug.test/androidx.test.runner.AndroidJUnitRunner (target=io.github.yyan115.opentune.debug)" ;;
   install*) if [ -f "$folder/refused" ]; then cat "$folder/refused" >&2; exit 1; fi; echo Success ;;
-  "shell am instrument"*) cat "$folder/output"; touch "$folder/ended"; [ ! -f "$folder/still" ] || exec sleep 30; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
+  "shell am instrument"*) cat "$folder/output"; touch "$folder/ended"; [ ! -f "$folder/slow" ] || sleep 1.5; [ ! -f "$folder/still" ] && [ ! -f "$folder/crashing" ] || exec sleep 30; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
   "shell ls "*) cat "$folder/pictures" 2> /dev/null ;;
   pull*) echo picture > "${@: -1}/home.png"; echo "1 file pulled" ;;
 esac
@@ -124,6 +126,24 @@ class RunTestsWithAdb(WithAdb):
             self.assertRegex(case.get("time"), r"^\d+\.\d{3}$")
             self.assertEqual([], list(case))
         self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+
+    def test_a_run_ends_when_the_system_interface_crashes_again_and_again_and_names_the_reason(self):
+        (self.root / "crashing").touch()
+        self.env["INTERFACE_SECONDS"] = "0.05"
+        began = time.monotonic()
+        done = self.run_script(tests(("HomeTest#one", PASSED, ""), of=2) + state("HomeTest#two", STARTED, 2, 2))
+        self.assertLess(time.monotonic() - began, 20)
+        self.assertEqual(1, done.returncode)
+        reason = "The system interface of Android crashes again and again, and 6 looks in a row found no process of it that stays."
+        self.assertRegex(done.stdout, f"::error::.*{reason}")
+        self.assertIn(reason, self.cases()["HomeTest#two"].find("failure").text)
+        self.assertEqual([], list(self.cases()["HomeTest#one"]))
+
+    def test_a_system_interface_that_stays_ends_no_run(self):
+        (self.root / "slow").touch()
+        self.env["INTERFACE_SECONDS"] = "0.05"
+        self.assertEqual(0, self.run_script().returncode)
+        self.assertGreater(sum("pidof com.android.systemui" in call for call in self.calls()), 6)
 
     def test_the_scripts_that_judge_the_results_read_them(self):
         self.run_script(tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", FAILED, STACK)) + THE_END)
