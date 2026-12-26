@@ -108,6 +108,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Endless wait for a very slow answer of TIDAL
 - Empty line in the debug log at which TalkBack stopped
 - Download failing for good after the app was stopped while saving the part of a song
+- Song skipped after a short failure of the decoder or sound output
 
 ## [0.8.5] - 2026-12-20
 
