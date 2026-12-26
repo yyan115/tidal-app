@@ -308,11 +308,18 @@ class Plan(unittest.TestCase):
 
     def test_a_test_that_is_slower_than_its_kind_counts_with_its_own_time(self):
         for name, seconds in changed_tests.SLOW_TESTS.items():
-            class_name, method = name.rsplit(".", 1)[-1].split("#")
-            self.assertIn(f"fun {method}(", (ROOT / APP / f"{class_name}.kt").read_text(encoding="utf-8"))
-            self.assertGreater(seconds, changed_tests.UNIT_SECONDS["robolectric"])
-            plan = changed_tests.plan(self.found(app={name: "new test", "io.github.A#t": "new test"}), 0)
-            self.assertEqual(2, len(plan["unit"]["parts"]))
+            class_name, method = name.split("#")
+            module = "core" if class_name.startswith("io.github.yyan115.opentune.core.") else "app"
+            path = ROOT / module / "src/test/kotlin" / f"{class_name.replace('.', '/')}.kt"
+            text = path.read_text(encoding="utf-8")
+            self.assertIn(f"fun {method}(", text)
+            kind = "robolectric" if "Robolectric" in text else "plain"
+            self.assertGreater(seconds, changed_tests.UNIT_SECONDS[kind], name)
+            # Quick tests fill the rest of the part. With one more there is a second part.
+            for quick, parts in ((changed_tests.UNIT_SECONDS_PER_PART - seconds, 1), (changed_tests.UNIT_SECONDS_PER_PART - seconds + 1, 2)):
+                others = {f"io.github.A#t{number}": "new test" for number in range(quick)}
+                plan = changed_tests.plan(self.found(**{module: {name: "new test", **others}}), 0)
+                self.assertEqual(parts, len(plan["unit"]["parts"]), name)
 
     def test_each_test_of_the_long_lists_is_a_part_of_its_own(self):
         names = sorted(changed_tests.SLOW_DEVICE_TESTS)
@@ -385,14 +392,15 @@ class Groups(unittest.TestCase):
         found = set()
         for module in ("core", "app", "lint-rules"):
             for path in (ROOT / module / "src").glob("*/kotlin"):
-                if re.search(r"test|brokenInput|sourceText|repeat", path.parent.name, re.IGNORECASE):
+                # The code of the app is no test, and the fuzz tests read their saved inputs once.
+                if path.parent.name not in ("main", "debug", "preview", "fuzz"):
                     found.add(path.relative_to(ROOT).as_posix())
         self.assertEqual(set(), found - known)
         self.assertEqual(set(), known - found)
 
     def test_the_groups_follow_the_source_sets_of_the_build(self):
         build = {name: (ROOT / name / "build.gradle.kts").read_text(encoding="utf-8") for name in ("core", "app", "lint-rules")}
-        for folder in ("core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "app/src/sharedTest/kotlin"):
+        for folder in ("core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "core/src/networkFaults/kotlin", "app/src/sharedTest/kotlin"):
             self.assertTrue(any(folder.split("/", 1)[1] in text.replace("../core/", "") for text in build.values()), folder)
 
 

@@ -42,8 +42,12 @@ DEVICE_RUNS = 10
 # 29 seconds and a test of the rules of Lint 97 seconds. A part has 150 seconds of tests, so that it fits its time budget with its build.
 UNIT_SECONDS = {"plain": 1, "robolectric": 30, "lint-rules": 100}
 UNIT_SECONDS_PER_PART = 150
-# A test with a row for each state and event of the player starts 66 apps in one run. Fifty runs took 92 seconds alone and 211 beside other tests.
-SLOW_TESTS = {"io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow": 150}
+# The tests that take longer than their kind, with the seconds of fifty runs. A test with a row for each state and event of the player starts 66 apps in one
+# run, and took 92 seconds alone and 211 beside other tests. The tests of the faults of the network wait for time limits, and were measured on 2026-12-23.
+SLOW_TESTS = {
+    "io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow": 150,
+    "io.github.yyan115.opentune.core.faults.TidalClientFaultsTest#everyRowEndsInTheWayTheFaultDemands": 70,
+}
 # The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
 # tests leave room in the budget of ten minutes.
@@ -77,8 +81,8 @@ class Group:
 
 
 GROUPS = (
-    Group("unit", "core", ("core/src/test/kotlin", "core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "core/src/repeat/kotlin",
-                           "core/src/repeatUnit/kotlin"), ("core/src/test/resources",)),
+    Group("unit", "core", ("core/src/test/kotlin", "core/src/brokenInput/kotlin", "core/src/sourceText/kotlin", "core/src/networkFaults/kotlin",
+                           "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ("core/src/test/resources",)),
     Group("unit", "app", ("app/src/test/kotlin", "app/src/sharedTest/kotlin", "core/src/sourceText/kotlin", "core/src/repeat/kotlin",
                           "core/src/repeatUnit/kotlin"), ("app/src/test/resources",)),
     Group("unit", "lint-rules", ("lint-rules/src/test/kotlin", "core/src/repeat/kotlin", "core/src/repeatUnit/kotlin"), ()),
