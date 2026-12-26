@@ -1,9 +1,22 @@
 package io.github.yyan115.opentune.core
 
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.ConnectionPool
 import okhttp3.Interceptor
 import okhttp3.Request
+
+/**
+ * A change was sent and its answer did not arrive, so the server may have made it or not. A change
+ * that was never sent, because no connection could be made, ends with another IOException.
+ */
+class AnswerLostException(cause: IOException) : IOException(cause.message, cause) {
+    companion object {
+        /** Whether [error] is a lost answer or was caused by one, such as a call that timed out. */
+        fun isIn(error: Throwable): Boolean =
+            generateSequence(error) { it.cause }.any { it is AnswerLostException }
+    }
+}
 
 /**
  * Sends a request that changes something to its server once, whatever the connection does.
@@ -40,16 +53,21 @@ internal object ChangesOnce {
     }
 
     /**
+     * Runs on the connection that a request is sent on, so a failure here is a lost answer.
+     *
      * OkHttp sends a request again when it is answered with the status 503 and Retry-After: 0. The
      * status can come from a server in front of the one that makes the change, so it does not say
      * that nothing was changed. Without the header the status reaches the caller.
      */
     val answered = Interceptor { chain ->
         val request = chain.request()
-        val response = chain.proceed(request)
-        if (changes(request) && response.code == 503 &&
-            response.header("Retry-After")?.trim()?.toIntOrNull() == 0
-        ) {
+        if (!changes(request)) return@Interceptor chain.proceed(request)
+        val response = try {
+            chain.proceed(request)
+        } catch (error: IOException) {
+            throw AnswerLostException(error)
+        }
+        if (response.code == 503 && response.header("Retry-After")?.trim()?.toIntOrNull() == 0) {
             response.newBuilder().removeHeader("Retry-After").build()
         } else {
             response

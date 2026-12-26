@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.core
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 
@@ -62,37 +63,70 @@ object TidalSteps {
         "GET v1 playlists/{}/items" to Reply(list(ITEM))
     )
 
-    /** What a row has beyond the request that names it. */
+    /**
+     * What a row has beyond the request that names it. [needsBody] is for a change whose answer the
+     * client reads. The status of any other change says all, also when its body breaks off.
+     */
     private class Variant(
         val request: String? = null,
         val others: Map<String, Reply> = emptyMap(),
         val session: Session? = SESSION,
         val label: String? = null,
         val expect: Map<NetworkFault, Expect> = emptyMap(),
-        val covers: Set<NetworkFault> = NetworkFault.entries.toSet()
+        val covers: Set<NetworkFault> = NetworkFault.entries.toSet(),
+        val needsBody: Boolean = false
     )
+
+    private val CUT_MAKES_NO_DIFFERENCE = mapOf(NetworkFault.CUT_IN_BODY to Expect.Unchanged)
+
+    /** Whether the row changes the library. A sign-in and a renewal change the session alone. */
+    private fun changesLibrary(aim: String) = !aim.startsWith("GET ") && " auth " !in aim
+
+    /** How often the app is told under [fault] that a change may have been made or not. */
+    private fun unconfirmed(fault: NetworkFault?, aim: String, needsBody: Boolean): Int {
+        val open = when (fault) {
+            NetworkFault.CUT_BEFORE_ANSWER, NetworkFault.NO_ANSWER, NetworkFault.SERVER_ERROR,
+            NetworkFault.NOT_JSON -> true
+
+            NetworkFault.CUT_IN_BODY -> needsBody
+
+            else -> false
+        }
+        return if (open && changesLibrary(aim)) 1 else 0
+    }
 
     private fun step(
         key: String,
         body: String,
         variant: Variant = Variant(),
         call: suspend TidalClient.() -> Any?
-    ) = FaultRow(
-        variant.label ?: key,
-        variant.request ?: key,
-        NetworkFaults.reply(body),
-        variant.others,
-        variant.expect,
-        NetworkFaults::jsonApi,
-        variant.covers
-    ) { wire ->
-        val session = variant.session
-        val store = MemorySession(session)
-        val written = CopyOnWriteArrayList<LibraryList>()
-        val client = client(wire.server, store, wire.http)
-        client.onLibraryWritten = { written += it }
-        val outcome = NetworkFaults.attempt { runBlocking { client.call() } }
-        Done(outcome, left(outcome, store, session, written, wire.fault))
+    ): FaultRow {
+        val aim = variant.request ?: key
+        val statusIsEnough = changesLibrary(aim) && !variant.needsBody
+        return FaultRow(
+            variant.label ?: key,
+            aim,
+            NetworkFaults.reply(body),
+            variant.others,
+            if (statusIsEnough) CUT_MAKES_NO_DIFFERENCE else variant.expect,
+            NetworkFaults::jsonApi,
+            variant.covers
+        ) { wire ->
+            val store = MemorySession(variant.session)
+            val written = CopyOnWriteArrayList<LibraryList>()
+            val unsure = AtomicInteger()
+            val client = client(wire.server, store, wire.http)
+            client.onLibraryWritten = { written += it }
+            client.onChangeUnconfirmed = { unsure.incrementAndGet() }
+            val outcome = NetworkFaults.attempt { runBlocking { client.call() } }
+            val told = unsure.get()
+            val due = unconfirmed(wire.fault, aim, variant.needsBody)
+            Done(
+                outcome,
+                left(outcome, store, variant.session, written, wire.fault)
+                    ?: "told $told times of a change left open, wanted $due".takeIf { told != due }
+            )
+        }
     }
 
     /**
@@ -191,7 +225,9 @@ object TidalSteps {
         step("DELETE v1 users/{}/favorites/playlists/{}", WRITTEN) {
             setPlaylistFavorite("p-1", false)
         },
-        step("POST v1 users/{}/playlists", PLAYLIST) { createPlaylist("Mine") },
+        step("POST v1 users/{}/playlists", PLAYLIST, Variant(needsBody = true)) {
+            createPlaylist("Mine")
+        },
         step("POST v1 playlists/{}", WRITTEN) { renamePlaylist("p-1", "Yours") },
         step("DELETE v1 playlists/{}", WRITTEN) { deletePlaylist("p-1") },
         step("POST v1 playlists/{}/items", WRITTEN, Variant(others = versioned)) {
@@ -203,7 +239,11 @@ object TidalSteps {
         step("POST v1 playlists/{}/items/{}", WRITTEN, Variant(others = versioned)) {
             moveInPlaylist("p-1", 0, 1, "42")
         },
-        step("PUT v2 my-collection/playlists/folders/create-folder", FOLDER) {
+        step(
+            "PUT v2 my-collection/playlists/folders/create-folder",
+            FOLDER,
+            Variant(needsBody = true)
+        ) {
             createFolder("Jazz")
         },
         step("PUT v2 my-collection/playlists/folders/rename", WRITTEN) {
