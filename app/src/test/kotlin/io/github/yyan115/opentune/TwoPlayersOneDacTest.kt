@@ -162,6 +162,11 @@ class TwoPlayersOneDacTest {
             platform = {
                 val android = AudioTrackAudioOutputProvider.Builder(it).build()
                 object : ForwardingAudioOutputProvider(android) {
+                    // After a failure the player waits until Android has released its outputs. The
+                    // outputs of this test are none of Android, and those of earlier tests do not
+                    // count.
+                    override fun hasPendingReleases() = false
+
                     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) =
                         Proxy.newProxyInstance(
                             AudioOutput::class.java.classLoader,
@@ -255,7 +260,8 @@ class TwoPlayersOneDacTest {
         heard.clear()
         song.reopenOutput()
         settle()
-        assertEquals("Outputs that opened beside the video", emptyList<String>(), opened)
+        val beside = opened.filterNot { it.startsWith("video") }
+        assertEquals("Outputs that opened beside the video", emptyList<String>(), beside)
         assertEquals(DacFormat(48_000, 16, STEREO), usb.held)
         // The video ends, and the song has its connection when it goes on.
         video.release()

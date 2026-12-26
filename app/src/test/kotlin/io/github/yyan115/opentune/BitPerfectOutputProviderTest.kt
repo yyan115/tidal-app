@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
+import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
@@ -212,6 +213,19 @@ class BitPerfectOutputProviderTest {
         assertEquals(0, opens)
         assertTrue("Nothing was asked of Android: $events", events.isEmpty())
         assertEquals(listOf("16-bit 44100: no format"), failures)
+    }
+
+    @Test fun anOutputThatATestPutsInPlaceGetsTheSamplesAfterTheConversion() {
+        val inPlace = object : ForwardingAudioOutput(output) {}
+        val provider = BitPerfectOutputProvider(
+            base,
+            { BitPerfectControl(Port(listOf(DacFormat(48_000, 24, stereo)))) { true } },
+            { opened += it },
+            made = { inPlace }
+        )
+        val converting = provider.getAudioOutput(config(C.ENCODING_PCM_FLOAT)) as ConvertingOutput
+        assertSame("The conversion writes to it", inPlace, converting.device)
+        assertSame("The app hears of the output of Android", output, opened.single().output)
     }
 
     // Fixes: Songs not sent through Bit-perfect USB output in rare cases

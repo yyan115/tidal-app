@@ -111,6 +111,9 @@ class BitPerfectWaysAroundTest {
             AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
         }.build()
     ) {
+        // After a failure the player waits until Android has released its outputs. The outputs of
+        // this test are none of Android, and those of earlier tests do not count.
+        override fun hasPendingReleases() = false
         override fun getOutputConfig(format: AudioOutputProvider.FormatConfig) =
             super.getOutputConfig(format).also { handed += it }
         override fun getAudioOutput(config: AudioOutputProvider.OutputConfig) = output
