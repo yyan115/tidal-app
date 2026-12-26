@@ -18,6 +18,12 @@ object SongFiles {
             for (byte in 0 until bits / 8) data.put((value shr (8 * byte)).toByte())
         }
 
+    /** A WAV file of the samples in [data], of the format that has the number [type]. */
+    fun wav(type: Int, bits: Int, rate: Int, data: ByteArray): ByteArray =
+        wav(type, bits, rate, data.size / (CHANNELS * bits / 8)) { file, index ->
+            file.put(data, index * bits / 8, bits / 8)
+        }
+
     /** A WAV file of floating point samples of [bits], which is 32 or 64. */
     fun floatWav(bits: Int, rate: Int, frames: Int, sample: (Int) -> Double): ByteArray =
         wav(3, bits, rate, frames) { data, index ->
@@ -52,10 +58,15 @@ object SongFiles {
      * because the decoder of an older Android does not know their name.
      */
     fun flac(bits: Int, rate: Int, frames: Int, sample: (Int) -> Int): ByteArray {
+        val name = checkNotNull(FLAC_BITS[bits]) { "The writer knows no $bits bits" }
+        return flac(bits, rate, frames, name, sample)
+    }
+
+    /** The same file with [bitsCode] as the name of the bits, which is 7 for 32 bits. */
+    fun flac(bits: Int, rate: Int, frames: Int, bitsCode: Int, sample: (Int) -> Int): ByteArray {
         val blocks = (frames + BLOCK - 1) / BLOCK
         require(blocks <= 127) { "$frames frames are more than the writer can count" }
         val rateCode = checkNotNull(FLAC_RATES[rate]) { "FLAC has no short name for $rate Hz" }
-        val bitsCode = checkNotNull(FLAC_BITS[bits]) { "The writer knows no $bits bits" }
         val width = bits / 8
         val last = frames - (blocks - 1) * BLOCK
         fun size(block: Int) = (if (block == BLOCK) 6 else 8) + CHANNELS * (1 + block * width) + 2
