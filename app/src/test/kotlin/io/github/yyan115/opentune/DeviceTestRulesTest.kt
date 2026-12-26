@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.Player
 import io.github.yyan115.opentune.core.SourceText
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -90,6 +91,37 @@ class DeviceTestRulesTest {
             emptyList<String>(),
             leaving
         )
+    }
+
+    /**
+     * The player keeps a setting while its service lives, also without a queue, and the device
+     * tests share one player. What a test sets is taken back by EmptyPlayer, or it would decide how
+     * the player of a later test starts.
+     */
+    @Test fun whatATestSetsOnThePlayerIsTakenBackBeforeTheNextTest() {
+        // A song goes with the queue. The service refuses the others from every controller, see
+        // PlaybackCommands.
+        val notKept = setOf(
+            "mediaItem",
+            "mediaItems",
+            "playbackSpeed",
+            "volume",
+            "trackSelectionParameters"
+        )
+        val settings = Player::class.java.methods
+            .filter { it.name.startsWith("set") && it.parameterCount == 1 }
+            .map { method -> method.name.removePrefix("set").replaceFirstChar(Char::lowercase) }
+            .filter { it !in notKept }
+        val sets = Regex("""\.(${settings.joinToString("|")})\s*=(?!=)""")
+        fun settingsIn(files: List<File>) = files
+            .flatMap { file -> sets.findAll(SourceText.code(file.readText())) }
+            .map { it.groupValues[1] }.toSet()
+        val inTests = settingsIn(tests)
+        val takenBack = settingsIn(tests.filter { it.name == "EmptyPlayer.kt" })
+        assertTrue("$inTests", inTests.containsAll(listOf("repeatMode", "shuffleModeEnabled")))
+        assertEquals("EmptyPlayer leaves these", emptySet<String>(), inTests - takenBack)
+        // A test starts a song with a call as well.
+        assertTrue("EmptyPlayer leaves the wish to play", "playWhenReady" in takenBack)
     }
 
     /**
