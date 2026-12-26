@@ -18,6 +18,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PreviewReadabilityTest {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -67,13 +70,9 @@ class PreviewReadabilityTest {
      * must still show their texts in full.
      */
     @Test fun appearanceOnAPhoneWithThreeButtons() {
-        val before = BottomStrip.useThreeButtons()
-        try {
-            Thread.sleep(1500)
-            check("appearance")
-        } finally {
-            BottomStrip.restore(before)
-        }
+        display.show(DisplaySettings.Edge.BUTTONS)
+        Thread.sleep(1500)
+        check("appearance")
     }
 
     @Test fun player() = check("player")

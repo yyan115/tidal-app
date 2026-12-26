@@ -111,6 +111,50 @@ class DeviceTestRulesTest {
     }
 
     /**
+     * The tests share one phone. A setting that stays decides what the tests after it see: a phone
+     * that was left at night drew their pages dark, and one that was left on a small screen ran
+     * them on that. A rule puts a setting back also when the test or its preparation fails, so the
+     * commands that change the phone are in the rules.
+     */
+    @Test fun aTestChangesThePhoneThroughARuleThatPutsItBack() {
+        val change = Regex(
+            """settings (put|delete) |uimode night |overlay (en|dis)able|wm (size|density) |""" +
+                """allow_listener |svc (wifi|data) |setRotation\("""
+        )
+        for (command in listOf(
+            "shell(\"settings put global heads_up_notifications_enabled 0\")",
+            "BottomStrip.shell(\"cmd uimode night auto\")",
+            "shell(\"wm size 720x1280\")"
+        )) {
+            assertTrue(command, change.containsMatchIn(command))
+        }
+        val rules = listOf(
+            "CompanionApp.kt",
+            "DisplaySettings.kt",
+            // The rule SmallScreen puts back what this class has read.
+            "ScreenOverride.kt",
+            "SoftKeyboard.kt"
+        )
+        // These switch the network or the battery saving off, or ask Android for a screen that it
+        // may refuse, and put it back in a finally block or after the test.
+        val byThemselves = listOf(
+            "DebugLogEventsTest.kt",
+            "LibraryArtworkLiveTest.kt",
+            "LiveServiceTest.kt",
+            "PlaybackSoakLiveTest.kt",
+            "PlayerLayoutTest.kt",
+            "ScreenOverrideTest.kt"
+        )
+        val shared = File("src/sharedTest/kotlin").walkTopDown().filter { it.extension == "kt" }
+        assertEquals(
+            "Only these change the phone, see DisplaySettings",
+            (rules + byThemselves).sorted(),
+            (tests + shared).filter { change.containsMatchIn(SourceText.code(it.readText())) }
+                .map { it.name }.sorted()
+        )
+    }
+
+    /**
      * The player keeps a setting while its service lives, also without a queue, and the device
      * tests share one player. What a test sets is taken back by EmptyPlayer, or it would decide how
      * the player of a later test starts.

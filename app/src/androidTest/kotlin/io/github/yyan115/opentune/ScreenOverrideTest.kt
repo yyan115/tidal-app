@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
@@ -28,8 +29,8 @@ class ScreenOverrideTest {
         }
     }
 
-    private fun insideASmallScreen(body: () -> Unit) {
-        SmallScreen().apply(
+    private fun insideASmallScreen(screen: SmallScreen = SmallScreen(), body: () -> Unit) {
+        screen.apply(
             object : Statement() {
                 override fun evaluate() = body()
             },
@@ -55,6 +56,21 @@ class ScreenOverrideTest {
             assertNull(ScreenOverride.read().size)
             assertNull(ScreenOverride.read().density)
         }
+
+    @Test fun theSmallScreenRuleGivesBackTheScreenWhenItFailsItself() = withTheScreenOfARun(
+        "600x1000",
+        "200"
+    ) {
+        // Android takes no density below 72, so the rule fails after it has set the size.
+        val failure = assertThrows(IllegalStateException::class.java) {
+            insideASmallScreen(SmallScreen("480x854", "10")) {
+                throw AssertionError("The test runs on a screen that was not set")
+            }
+        }
+        assertEquals("Android did not take the density 10", failure.message)
+        assertEquals("600x1000", ScreenOverride.read().size)
+        assertEquals("200", ScreenOverride.read().density)
+    }
 
     @Test fun whatWasReadIsPutBackAfterAnotherSizeWasSet() = withTheScreenOfARun(
         "600x1000",

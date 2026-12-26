@@ -12,8 +12,14 @@ class SmallScreen(private val size: String = "480x854", private val density: Str
     private var before: ScreenOverride? = null
 
     override fun before() {
-        before = ScreenOverride.read()
-        ScreenOverride.set(size, density)
+        val found = ScreenOverride.read()
+        before = found
+        // JUnit does not call after() when before() fails, and the tests after this one would run
+        // on the wrong screen.
+        runCatching { ScreenOverride.set(size, density) }.onFailure { failure ->
+            runCatching(found::restore).onFailure(failure::addSuppressed)
+            throw failure
+        }
     }
 
     override fun after() {

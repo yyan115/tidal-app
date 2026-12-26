@@ -8,7 +8,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -22,20 +21,17 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BottomStripPagesTest {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
     @get:Rule val compose = createEmptyComposeRule()
-    private var before = ""
 
     @Before fun threeButtons() {
-        before = BottomStrip.useThreeButtons()
+        display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
-    }
-
-    @After fun restore() {
-        BottomStrip.shell("cmd uimode night auto")
-        BottomStrip.restore(before)
     }
 
     private fun problemOf(page: String, theme: String): String? {
@@ -77,9 +73,9 @@ class BottomStripPagesTest {
      * A page in every theme, with the phone at night or by day. Each has its own test, so that the
      * parts of the checks share them.
      */
-    private fun everyTheme(page: String, night: String) {
+    private fun everyTheme(page: String, night: Boolean) {
         val failures = mutableListOf<String>()
-        BottomStrip.shell("cmd uimode night $night")
+        display.night(night)
         Thread.sleep(1500)
         for (theme in io.github.yyan115.opentune.ui.appThemes.map { it.id }) {
             problemOf(page, theme)?.let {
@@ -92,15 +88,15 @@ class BottomStripPagesTest {
         )
     }
 
-    @Test fun homeHasNoBandBehindTheButtonsAtNight() = everyTheme("home", "yes")
+    @Test fun homeHasNoBandBehindTheButtonsAtNight() = everyTheme("home", night = true)
 
-    @Test fun homeHasNoBandBehindTheButtonsByDay() = everyTheme("home", "no")
+    @Test fun homeHasNoBandBehindTheButtonsByDay() = everyTheme("home", night = false)
 
-    @Test fun thePlayerHasNoBandBehindTheButtonsAtNight() = everyTheme("player", "yes")
+    @Test fun thePlayerHasNoBandBehindTheButtonsAtNight() = everyTheme("player", night = true)
 
-    @Test fun thePlayerHasNoBandBehindTheButtonsByDay() = everyTheme("player", "no")
+    @Test fun thePlayerHasNoBandBehindTheButtonsByDay() = everyTheme("player", night = false)
 
-    @Test fun theSettingsHaveNoBandBehindTheButtonsAtNight() = everyTheme("settings", "yes")
+    @Test fun theSettingsHaveNoBandBehindTheButtonsAtNight() = everyTheme("settings", night = true)
 
-    @Test fun theSettingsHaveNoBandBehindTheButtonsByDay() = everyTheme("settings", "no")
+    @Test fun theSettingsHaveNoBandBehindTheButtonsByDay() = everyTheme("settings", night = false)
 }

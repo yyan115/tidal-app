@@ -34,18 +34,20 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class BottomStripSheetsTest {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private var before = ""
     private val failures = mutableListOf<String>()
     private lateinit var tracks: List<Track>
 
     @Before fun prepare() {
-        before = BottomStrip.useThreeButtons()
+        display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
         val file = File(app.filesDir, "strip-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
@@ -72,8 +74,7 @@ class BottomStripSheetsTest {
 
     @After fun clean() {
         compose.runOnIdle { model.stopPlayback() }
-        tracks.forEach { app.library.removeLocal(it.id) }
-        BottomStrip.restore(before)
+        if (::tracks.isInitialized) tracks.forEach { app.library.removeLocal(it.id) }
     }
 
     private fun check(name: String) {

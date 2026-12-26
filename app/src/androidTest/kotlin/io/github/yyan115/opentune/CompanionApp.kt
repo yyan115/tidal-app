@@ -11,9 +11,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.companion.CompanionService
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.rules.ExternalResource
 
-/** Gives the stand-in for a watch or a car its access and sends it what to do. */
-class CompanionApp {
+/**
+ * Gives the stand-in for a watch or a car its access and sends it what to do. The access is taken
+ * away when the test ends, also when the test or its preparation failed.
+ */
+class CompanionApp : ExternalResource() {
+    private var allowed = false
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val component
         get() = "${instrumentation.context.packageName}/${CompanionService::class.java.name}"
@@ -31,6 +36,7 @@ class CompanionApp {
      * another app connects.
      */
     fun allow() {
+        allowed = true
         shell("cmd notification allow_listener $component")
         val end = System.currentTimeMillis() + 20_000
         while (component !in shell("settings get secure enabled_notification_listeners")) {
@@ -46,9 +52,13 @@ class CompanionApp {
      * service after a visit, and a service that another app is connected to does not end when it is
      * stopped, so a later test that ends the service would wait for nothing.
      */
-    fun disallow() {
-        check(send("car-leave") == "left") { "The car of the stand-in did not leave" }
-        shell("cmd notification disallow_listener $component")
+    override fun after() {
+        if (!allowed) return
+        try {
+            check(send("car-leave") == "left") { "The car of the stand-in did not leave" }
+        } finally {
+            shell("cmd notification disallow_listener $component")
+        }
     }
 
     /**

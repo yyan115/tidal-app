@@ -5,9 +5,9 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.companion.SlowReceiver
-import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -22,9 +22,8 @@ private const val SLOW_MS = 12_000L
 @RunWith(AndroidJUnit4::class)
 class CompanionAppTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val companion = CompanionApp()
 
-    @After fun disallow() = companion.disallow()
+    @get:Rule val companion = CompanionApp()
 
     @Test fun aCommandGetsItsAnswerWhileAnotherAppIsSlowWithABroadcast() {
         // The first command starts the process of the stand-in, which takes its own time.

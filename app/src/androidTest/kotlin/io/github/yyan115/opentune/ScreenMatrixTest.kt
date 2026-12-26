@@ -23,6 +23,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(org.junit.runners.Parameterized::class)
 class ScreenMatrixTest(private val part: String) {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -72,11 +75,7 @@ class ScreenMatrixTest(private val part: String) {
         // of them. A run by hand runs every row.
         val stride = argument("matrixStride", 1)
         val offset = argument("matrixOffset", 0)
-        // A message of the system that rises over the top of the screen hides a text, and the check
-        // would then report a text that is fine.
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-            "settings put global heads_up_notifications_enabled 0"
-        ).close()
+        display.noPopUps()
         val failures = mutableListOf<String>()
         var renders = 0
         var saved = 0

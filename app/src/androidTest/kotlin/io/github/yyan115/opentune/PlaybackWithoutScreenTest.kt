@@ -52,10 +52,12 @@ class PlaybackWithoutScreenTest {
 
     @get:Rule(order = -1)
     val outputs = AndroidOutputs()
+
+    @get:Rule(order = 0)
+    val car = CompanionApp()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val app get() = context.applicationContext as OpenTuneApp
-    private val car = CompanionApp()
     private lateinit var player: MediaController
     private lateinit var settingsBefore: Settings
     private var started = 0L
@@ -77,7 +79,6 @@ class PlaybackWithoutScreenTest {
         }
         instrumentation.runOnMainSync { player.release() }
         app.settings.update { settingsBefore }
-        car.disallow()
     }
 
     private fun await(what: String, met: () -> Boolean) {

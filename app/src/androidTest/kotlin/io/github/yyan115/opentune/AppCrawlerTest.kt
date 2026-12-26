@@ -42,6 +42,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AppCrawlerTest {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -49,15 +52,12 @@ class AppCrawlerTest {
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private lateinit var tracks: List<Track>
-    private var before = ""
 
     @Before fun startWithSongs() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("crawl") == "true")
-        before = BottomStrip.useThreeButtons()
+        display.show(DisplaySettings.Edge.BUTTONS)
         Thread.sleep(1500)
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
-            "settings put global heads_up_notifications_enabled 0"
-        ).close()
+        display.noPopUps()
         val file = File(app.filesDir, "crawl-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "music-clip.flac"
@@ -83,19 +83,13 @@ class AppCrawlerTest {
 
     @After fun clean() {
         if (!::tracks.isInitialized) return
-        // The navigation mode of the device goes back first and in every case, because the tests
-        // that run after this one depend on it. The crawler can leave the app, and then there is no
-        // screen to stop the playback from.
-        try {
-            val _ = runCatching { compose.runOnIdle { model.stopPlayback() } }
-            val library = (
-                InstrumentationRegistry.getInstrumentation()
-                    .targetContext.applicationContext as OpenTuneApp
-                ).library
-            tracks.forEach { library.removeLocal(it.id) }
-        } finally {
-            BottomStrip.restore(before)
-        }
+        // The crawler can leave the app, and then there is no screen to stop the playback from.
+        val _ = runCatching { compose.runOnIdle { model.stopPlayback() } }
+        val library = (
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext.applicationContext as OpenTuneApp
+            ).library
+        tracks.forEach { library.removeLocal(it.id) }
     }
 
     /**
