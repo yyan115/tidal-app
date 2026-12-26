@@ -73,6 +73,7 @@ class ScreenWindowsTest {
             "APPLICATION_OVERLAY" to true,
             "BASE_APPLICATION" to true,
             "SYSTEM_ERROR" to true,
+            "APPLICATION_STARTING" to true,
             "NAVIGATION_BAR" to false,
             "NAVIGATION_BAR_PANEL" to false,
             "INPUT_METHOD" to false,
@@ -101,6 +102,16 @@ class ScreenWindowsTest {
         val toast = window("Toast", app, "TOAST")
         val notice = window("Application Error: com.example", "android", "SYSTEM_ALERT")
         assertEquals(1, over(list(toast, notice, activity)).size)
+    }
+
+    @Test fun thePictureOfTheStartLiesOverTheScreenOfTheApp() {
+        for (owner in listOf(app, "com.android.systemui")) {
+            val start = window("Splash Screen $app", owner, "APPLICATION_STARTING")
+            assertEquals(
+                listOf("Splash Screen $app"),
+                over(list(statusBar, start, activity)).map { it.title }
+            )
+        }
     }
 
     @Test fun theOpenedShadeOfAndroid10IsTheStatusBarOverTheWholeScreen() {
