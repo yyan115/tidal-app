@@ -41,7 +41,7 @@ on:
         default: '30000'
         type: string
       long_play_minutes:
-        description: The minutes that the long play run plays, at most 70. The memory rule needs at least 10 minutes. A longer run than 45 minutes can go over the time budget of its job.
+        description: The minutes that the long play run plays, at least 45 and at most 70. The numbers of a shorter run are not judged. A longer run than 45 minutes can go over the time budget of its job.
         required: false
         default: '45'
         type: string
@@ -826,8 +826,9 @@ jobs:
           if-no-files-found: error
 
   # Songs back to back with the fake TIDAL for a set time, the debug app and the same fake service as the device tests. The app asks the fake service for the stream of every
-  # song, and a test rule of the run (see LongPlayRules) fails it when a song is skipped or played out of order, when the sound stops between songs for more than one
-  # second, or when the memory of the app grows. The release app has no way to take a fake service, so this run is not on the build of the listeners.
+  # song, and a test rule of the run (see LongPlayRules) fails it when a song is skipped or played out of order, or when the sound stops between songs for more than one
+  # second. A script then holds the run to its budgets, and the memory may not grow faster than in the clean runs of the same Android version. The release app has no way
+  # to take a fake service, so this run is not on the build of the listeners.
   long-play:
     name: Long play, Android ${{ matrix.api }}
     needs: device-build
@@ -878,13 +879,13 @@ jobs:
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
             scripts/limit.sh 6300 "The long play run" python3 scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.LongPlayTest longPlayMinutes=$LONG_PLAY_MINUTES timeout_msec=$(( (LONG_PLAY_MINUTES + 10) * 60000 ))
-      - name: Print the report of the long play run
+      # The test ends the run when a song is skipped or the sound stops. What the whole run cost is judged here: the growth of the memory, the processor time, the data
+      # of each song and the files that the app keeps. The report is missing when the test did not come to its end, and then this step fails too.
+      - name: Hold the run to its budgets
         if: always()
         run: |
-          find app/build/outputs/connected_android_test_additional_output -name long-play.txt -print0 2> /dev/null | while IFS= read -r -d '' report; do
-            cat "$report"
-            { echo "### Long play, Android ${{ matrix.api }}"; echo; echo '~~~'; head -n 40 "$report"; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
-          done
+          report="$(find app/build/outputs/connected_android_test_additional_output -name long-play.json 2> /dev/null | head -n 1)"
+          python3 scripts/long_play_result.py "${report:-long-play.json}" --android ${{ matrix.api }} --junit long-play-results/result.xml
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -901,7 +902,7 @@ jobs:
           ANDROID: ${{ matrix.api }}
           JOB: Long play, Android ${{ matrix.api }}
           SEED: ${{ inputs.seed || github.run_id }}
-        run: python3 scripts/record_tests.py test-record/record.json app/build/outputs/androidTest-results --android "$ANDROID" --job "$JOB"
+        run: python3 scripts/record_tests.py test-record/record.json app/build/outputs/androidTest-results long-play-results --android "$ANDROID" --job "$JOB"
       - name: Keep the record of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
