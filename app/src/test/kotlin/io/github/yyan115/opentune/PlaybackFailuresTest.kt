@@ -1,9 +1,16 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceException
+import androidx.media3.exoplayer.upstream.Loader
 import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.playback.NoPlayableAudioException
 import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackFailures.Kind
+import io.github.yyan115.opentune.playback.SilentDecoderException
+import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.ConnectException
@@ -14,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@UnstableApi
 class PlaybackFailuresTest {
     private val unspecified = PlaybackException.ERROR_CODE_UNSPECIFIED
 
@@ -100,11 +108,13 @@ class PlaybackFailuresTest {
         )
         assertEquals(emptySet<String>(), expected.keys - codes.keys)
         for ((name, code) in codes) {
-            assertEquals(
-                name,
-                expected[name] ?: Kind.SONG,
-                PlaybackFailures.kind(code, emptyList())
-            )
+            for (onDevice in listOf(false, true)) {
+                assertEquals(
+                    "$name, on the device $onDevice",
+                    expected[name] ?: Kind.SONG,
+                    PlaybackFailures.kind(code, emptyList(), onDevice)
+                )
+            }
         }
         // A decoder that does not start can report an error of a file as its reason. The phone
         // failed all the same.
@@ -112,7 +122,8 @@ class PlaybackFailuresTest {
             Kind.PHONE,
             PlaybackFailures.kind(
                 PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-                listOf(IllegalStateException("decoder"), IOException("c2.android.flac.decoder"))
+                listOf(IllegalStateException("decoder"), IOException("c2.android.flac.decoder")),
+                onDevice = true
             )
         )
         assertTrue("The phone gets more tries", Kind.PHONE.tries > Kind.UNCLEAR.tries)
@@ -131,22 +142,70 @@ class PlaybackFailuresTest {
                 kind,
                 PlaybackFailures.kind(
                     PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
-                    listOf(IOException("wrapper"), ServiceException(status, "answer"))
+                    listOf(IOException("wrapper"), ServiceException(status, "answer")),
+                    onDevice = false
                 )
             )
         }
     }
 
-    @Test fun aFileThatIsGoneIsAFailureOfTheSongAndAnotherErrorOfReadingPassesBy() {
-        val code = PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-        assertEquals(
-            Kind.SONG,
-            PlaybackFailures.kind(
-                code,
-                listOf(IOException("wrapper"), FileNotFoundException("gone"))
+    /**
+     * What a failure tells about a song from TIDAL and about a file on the device, and whether the
+     * message for it is that the file cannot be read.
+     */
+    private class Row(
+        val name: String,
+        val stream: Kind,
+        val file: Kind,
+        val unreadable: Boolean,
+        val code: Int,
+        vararg val causes: Throwable
+    )
+
+    private val io = PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+    private val behind = PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+    private val malformed = PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED
+    private val unknown = PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+    private val decoding = PlaybackException.ERROR_CODE_DECODING_FAILED
+    private val format = PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+    private val output = PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+    private val taken = PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+    private val damaged = ParserException.createForMalformedContainer("test", null)
+    private val noReader = ParserException.createForUnsupportedContainerFeature("test")
+    private val stumbled = Loader.UnexpectedLoaderException(IndexOutOfBoundsException())
+
+    private val rows = listOf(
+        Row("damaged", Kind.PASSING, Kind.SONG, true, malformed, damaged),
+        Row("unknown container", Kind.PASSING, Kind.SONG, true, unknown, noReader),
+        Row("cut short", Kind.PASSING, Kind.SONG, true, io, IOException(), EOFException()),
+        Row("behind the end", Kind.PASSING, Kind.SONG, true, behind, DataSourceException(behind)),
+        Row("not allowed", Kind.PASSING, Kind.SONG, true, io, IOException(), SecurityException()),
+        Row("reader stumbles", Kind.PASSING, Kind.SONG, true, io, stumbled),
+        Row("gone", Kind.SONG, Kind.SONG, true, io, IOException(), FileNotFoundException()),
+        Row("no audio", Kind.SONG, Kind.SONG, true, unknown, NoPlayableAudioException("test")),
+        Row("silent decoder", Kind.SONG, Kind.SONG, true, decoding, SilentDecoderException()),
+        Row("no decoder", Kind.SONG, Kind.SONG, true, format, IllegalStateException()),
+        Row("not a failure of reading", Kind.SONG, Kind.SONG, false, io, IllegalStateException()),
+        Row("decoder failed", Kind.UNCLEAR, Kind.UNCLEAR, true, decoding, IllegalStateException()),
+        Row("decoder taken away", Kind.PHONE, Kind.PHONE, false, taken, IllegalStateException()),
+        Row("output closed", Kind.PHONE, Kind.PHONE, false, output, IllegalStateException()),
+        Row("cut off", Kind.PASSING, Kind.PASSING, false, io, IOException())
+    )
+
+    // Fixes the kind (table): Playback stopping at a song file that cannot be read
+    @Test fun aFileThatCannotPlayIsAFaultOfTheSongAndAPhoneThatFailedKeepsItsTries() {
+        for (row in rows) {
+            val causes = row.causes.toList()
+            assertEquals("${row.name}, TIDAL", row.stream, kindOf(row, onDevice = false))
+            assertEquals("${row.name}, file", row.file, kindOf(row, onDevice = true))
+            assertEquals(
+                row.name,
+                row.unreadable,
+                PlaybackFailures.isUnreadableFile(row.code, causes)
             )
-        )
-        assertEquals(Kind.PASSING, PlaybackFailures.kind(code, listOf(IOException("cut off"))))
-        assertEquals(Kind.SONG, PlaybackFailures.kind(code, listOf(IllegalStateException("song"))))
+        }
     }
+
+    private fun kindOf(row: Row, onDevice: Boolean) =
+        PlaybackFailures.kind(row.code, row.causes.toList(), onDevice)
 }
