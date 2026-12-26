@@ -247,6 +247,7 @@ jobs:
       # the tests have 20 minutes. FULL_MATRIX lets every test run in its full form, with every row of the screen matrix, so that a test that the checks enable by the
       # Android version, such as the tour of the screens, is not skipped on this version.
       - name: Run each new or changed device test many times
+        id: runs
         uses: ./.github/actions/run-on-emulator
         timeout-minutes: 40
         env:
@@ -280,6 +281,14 @@ jobs:
             scripts/limit.sh 1200 "The runs of the device tests" scripts/run_device_tests.sh ${{ needs.list.outputs.api }} 1
             sleep 3
             grep -h "RepeatRunner: run" logcat/new-tests-part-${{ matrix.part }}-start-*.txt | tail -n 2 || echo "The log of the emulator holds no line of the runs."
+      # The parts are planned by the time that each test takes. A test that took much longer than it is counted is named here with the row to write. The log of
+      # the runs holds the time of each test that ended, so this names them also when the runs were cut at their limit.
+      - name: Compare the times of the tests with the plan
+        if: always() && steps.runs.outcome != 'skipped'
+        env:
+          REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
+          REPEAT_RUNS: ${{ needs.list.outputs.device_runs }}
+        run: python3 scripts/check_repeat_times.py device "$REPEAT_RUNS" $REPEAT_TESTS
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

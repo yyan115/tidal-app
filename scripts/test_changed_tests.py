@@ -110,8 +110,12 @@ PART_38_SECONDS = {
     "OutsideJsonTest#aTextOfFiveMegabytesIsCheckedFast": 6,
 }
 PART_38_OTHERS = 34
-# The longest time that a job needed around its tests in 99 of 100 unit test parts, in the runs of 2026-12-26.
+# The six device tests of part 90 of the same run, with the seconds of ten runs. Its runs were cut at 1,200 seconds, after 7 or 8 runs of each.
+PART_90 = {"PreviewReadabilityTest#library": 263, "PreviewReadabilityTest#player": 317, "PreviewReadabilityTest#playerWithLyrics": 318,
+           "PreviewReadabilityTest#search": 248, "PreviewReadabilityTest#settings": 255, "PseudoLocaleTest#everyScreenOfASignedInListenerComesFromResources": 194}
+# The longest time that a job needed around its tests, in the runs of 2026-12-26: 99 of 100 unit test parts, and every device part.
 AROUND_UNIT_TESTS = 253
+AROUND_DEVICE_TESTS = 145
 
 
 def source(name: str, body: str, header: str = "", package: str = "io.github.yyan115.opentune.core") -> str:
@@ -440,12 +444,13 @@ class Plan(unittest.TestCase):
         seconds = {"a": 60, "b": 100, "c": 100, "d": 40, "e": 40}
         self.assertEqual([["a"], ["b"], ["c"], ["d", "e"]], changed_tests.chunks(sorted(seconds), seconds, 150))
 
-    def test_each_test_of_the_long_lists_is_a_part_of_its_own(self):
-        names = sorted(changed_tests.SLOW_DEVICE_TESTS)
+    def test_the_long_lists_are_planned_by_their_time(self):
         source = (ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune/LongListsTest.kt").read_text(encoding="utf-8")
-        self.assertEqual(sorted(re.findall(r"@Test fun (\w+)\(", source)), [name.split("#")[1] for name in names])
+        names = sorted(f"io.github.yyan115.opentune.LongListsTest#{method}" for method in re.findall(r"@Test fun (\w+)\(", source))
+        self.assertEqual([], [name for name in names if changed_tests.counted_device_seconds(name) <= changed_tests.DEVICE_SECONDS_PER_PART / 2])
         plan = changed_tests.plan(self.found(device={name: "changed test" for name in names}), 0)
-        self.assertEqual([[name] for name in names], plan["device"]["parts"])
+        for part in plan["device"]["parts"]:
+            self.assertEqual(1, len(part), part)
 
     def test_a_test_whose_runs_are_longer_than_a_part_is_shared_by_parts_of_its_own(self):
         for name, shares in changed_tests.SHARED_DEVICE_TESTS.items():
@@ -466,15 +471,19 @@ class Plan(unittest.TestCase):
         self.assertEqual([["io.A#t"]], plan["device"]["parts"])
 
     def test_the_output_gives_the_parts_as_numbers_and_the_tests_of_each_part(self):
-        plan = changed_tests.plan(self.found(device={f"io.A#t{number:02d}": "new test" for number in range(9)}), 1)
+        fit = changed_tests.DEVICE_SECONDS_PER_PART // changed_tests.DEVICE_SECONDS
+        names = [f"io.A#t{number:02d}" for number in range(fit + 2)]
+        plan = changed_tests.plan(self.found(device={name: "new test" for name in names}), 1)
         output = changed_tests.outputs(plan)
         self.assertEqual("[1, 2]", output["device_parts"])
-        self.assertEqual({"1": "io.A#t00 io.A#t01 io.A#t02 io.A#t03", "2": "io.A#t04 io.A#t05 io.A#t06 io.A#t07 io.A#t08"}, json.loads(output["device_tests"]))
+        half = len(names) // 2
+        self.assertEqual({"1": " ".join(names[:half]), "2": " ".join(names[half:])}, json.loads(output["device_tests"]))
         self.assertEqual(("0", "[]", "{}"), (output["unit_count"], output["unit_parts"], output["unit_tests"]))
         self.assertTrue(all("\n" not in value for value in output.values()))
 
     def test_a_list_that_needs_more_parts_than_a_check_may_start_fails_with_a_message(self):
-        tests = {f"io.A#t{number:03d}": "new test" for number in range(changed_tests.DEVICE_TESTS_PER_PART * changed_tests.MAX_PARTS + 1)}
+        fit = changed_tests.DEVICE_SECONDS_PER_PART // changed_tests.DEVICE_SECONDS
+        tests = {f"io.A#t{number:04d}": "new test" for number in range(fit * changed_tests.MAX_PARTS + 1)}
         with self.assertRaises(SystemExit) as raised:
             changed_tests.plan(self.found(device=tests), 0)
         self.assertIn("The change has to be split", str(raised.exception))
@@ -561,24 +570,38 @@ class Times(unittest.TestCase):
             self.assertLessEqual(seconds + AROUND_UNIT_TESTS, self.budget("New tests, many runs, unit tests part 1 of 9"), part)
         self.assertEqual({f"core:{name}" for name in names}, planned)
 
+    def test_the_tests_of_the_device_part_that_was_cut_are_in_parts_that_stay_below_their_time(self):
+        measured = {f"io.github.yyan115.opentune.{name}": seconds for name, seconds in PART_90.items()}
+        parts = changed_tests.plan(self.found(device={name: "changed test" for name in measured}), 509)["device"]["parts"]
+        for part in parts:
+            seconds = sum(measured[entry] for entry in part)
+            self.assertLessEqual(seconds + AROUND_DEVICE_TESTS, self.budget("New tests, many runs, Android 34 part 1 of 9"), part)
+        self.assertEqual(sorted(measured), sorted(entry for part in parts for entry in part))
+
     def test_a_part_that_is_planned_fully_leaves_room_below_what_it_may_take_and_its_job_has_time_for_that(self):
+        unit = self.budget("New tests, many runs, unit tests part 1 of 9")
         self.assertLess(changed_tests.UNIT_SECONDS_PER_PART, changed_tests.UNIT_SECONDS_LIMIT)
-        self.assertLessEqual(changed_tests.UNIT_SECONDS_PER_PART + AROUND_UNIT_TESTS, self.budget("New tests, many runs, unit tests part 1 of 9"))
+        self.assertLessEqual(changed_tests.UNIT_SECONDS_PER_PART + AROUND_UNIT_TESTS, unit)
+        self.assertLess(changed_tests.DEVICE_SECONDS_PER_PART, changed_tests.DEVICE_SECONDS_LIMIT)
+        self.assertLessEqual(changed_tests.DEVICE_SECONDS_PER_PART + AROUND_DEVICE_TESTS,
+                             self.budget("New tests, many runs, Android 34 part 1 of 9"))
 
     def test_every_row_names_a_test_that_exists_and_no_row_stays_for_one_that_is_gone(self):
-        rows = changed_tests.times_of(changed_tests.UNIT_TEST_TIMES)
         existing: dict[str, set[str]] = {}
         for group in changed_tests.GROUPS:
-            if group.kind != "unit":
-                continue
             listed, heavy = tests_of(group)
             existing[group.module] = set(listed)
-            for name, seconds in rows.items():
+            if group.kind != "unit":
+                continue
+            for name, seconds in changed_tests.times_of(changed_tests.UNIT_TEST_TIMES).items():
                 module, test = name.split(":")
                 if module == group.module and test in listed:
                     kind = module if module in changed_tests.UNIT_SECONDS else "robolectric" if test in heavy else "plain"
                     self.assertGreater(seconds, changed_tests.UNIT_SECONDS[kind], name)
-        self.assertEqual([], [name for name in rows if name.split(":")[1] not in existing[name.split(":")[0]]])
+        self.assertEqual([], [name for name in changed_tests.times_of(changed_tests.UNIT_TEST_TIMES) if name.split(":")[1] not in existing[name.split(":")[0]]])
+        self.assertEqual([], sorted(set(changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES)) - existing["device"]))
+        self.assertEqual(set(), set(changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES)) & set(changed_tests.SHARED_DEVICE_TESTS))
+        self.assertLess(10, min(changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES).values()))
 
     def test_every_test_of_the_repository_at_once_fits_into_the_parts_that_a_run_may_have(self):
         listed, heavy = {}, set()

@@ -15,9 +15,9 @@ A test that only got a new name, with the same text, is not listed: its text ran
 that no test names, such as robolectric.properties, belongs to the whole run, and the script says so. A test that reaches a changed helper through a
 value, without naming the helper or another changed helper, is not found.
 
-The listed unit tests are divided into parts by the seconds that their runs take (scripts/unit_test_seconds.tsv and UNIT_SECONDS), so that each part
-ends within the time of its job. A test whose runs take longer than a part is shared by several parts. The job of a part fails when a unit test takes
-much longer than it is counted (scripts/check_repeat_times.py).
+The listed tests are divided into parts by the seconds that their runs take (scripts/unit_test_seconds.tsv, scripts/device_test_seconds.tsv and the
+seconds of a test that neither names), so that each part ends within the time of its job. A test whose runs take longer than a part is shared by
+several parts. The job of a part compares the times with these (scripts/check_repeat_times.py).
 
 Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
 BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress keeps a
@@ -75,18 +75,21 @@ def times_of(path: pathlib.Path) -> dict[str, int]:
     return read_seconds(path)
 
 
-# The tests of one part of the device tests. A part of the device tests of the checks holds 80 tests and takes 2 to 7 minutes, so a test takes 2 to
-# 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
-# tests leave room in the budget of ten minutes.
-DEVICE_TESTS_PER_PART = 6
-# A test of the long lists runs with each of five sizes, up to 10,000 songs. One run of it takes about 17 seconds, so ten runs fill a part.
-LONG_LISTS = "io.github.yyan115.opentune.LongListsTest#"
-SLOW_DEVICE_TESTS = {LONG_LISTS + method: DEVICE_TESTS_PER_PART for method in ("aPlaylist", "savedTracks", "thePlayQueue")}
-# The tests whose ten runs take longer than a part, with the number of parts that share them. Each share is a part of its own and runs some of the parameters of each
-# run (RepeatRunner.kt). The screens of the app are 43 tests. One share of their ten runs was measured on 2026-12-26 on 1440x3120@560, the largest screen of the
-# nightly run, with Android 14 and 16, where one run of all of them takes up to 1,860 seconds. The longest of 57 parts has 440 seconds of tests then, and the rest
-# of a job takes about 110. The longest of 60 parts would have 480, because more of the slow screens meet in it. A change that lists every device test needs 140
-# parts beside these (see MAX_PARTS).
+# The device tests are divided into parts by the seconds that their ten runs take. A test that DEVICE_TEST_TIMES does not name counts DEVICE_SECONDS. A
+# part has DEVICE_SECONDS_PER_PART of tests. It fails above DEVICE_SECONDS_LIMIT, which stands just below the 1,200 seconds after which its runs are cut,
+# because a few runners are much slower than the others. A job needs up to 150 seconds around its tests for the emulator.
+DEVICE_SECONDS = 30
+DEVICE_SECONDS_PER_PART = 360
+DEVICE_SECONDS_LIMIT = 1100
+# The device tests whose ten runs take more than 10 seconds, on the screen and the Android version where they take longest. The values come from the
+# logs of the runs of 2026-12-26 and of the nightly run of that day. Many tests are left out by an assumption on some screens and take minutes on
+# others, so a value is that of the slow ones. A test with more seconds than a part holds is shared by several parts.
+DEVICE_TEST_TIMES = pathlib.Path(__file__).resolve().parent / "device_test_seconds.tsv"
+# The tests whose share is not worked out from their time, with the number of parts that share them. Each share is a part of its own and runs some of
+# the parameters of each run (RepeatRunner.kt). The screens of the app are 43 tests of very different lengths. One share of their ten runs was measured
+# on 2026-12-26 on 1440x3120@560, the largest screen of the nightly run, with Android 14 and 16, where one run of all of them takes up to 1,860
+# seconds. The longest of 57 parts has 440 seconds of tests then. The longest of 60 parts would have 480, because more of the slow screens meet in
+# it. A change that lists every device test needs 157 parts beside these (see MAX_PARTS).
 SHARED_DEVICE_TESTS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 57}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
@@ -548,6 +551,13 @@ def counted_seconds(entry: str, heavy: bool) -> int:
     return times_of(UNIT_TEST_TIMES).get(entry, UNIT_SECONDS[module if module in UNIT_SECONDS else "robolectric" if heavy else "plain"])
 
 
+def counted_device_seconds(name: str) -> int:
+    """What the plan counts for the ten runs of a device test. A test of SHARED_DEVICE_TESTS counts a whole part for each of its shares."""
+    if name in SHARED_DEVICE_TESTS:
+        return SHARED_DEVICE_TESTS[name] * DEVICE_SECONDS_PER_PART
+    return times_of(DEVICE_TEST_TIMES).get(name, DEVICE_SECONDS)
+
+
 def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
@@ -557,19 +567,18 @@ def plan(found: Found, number: int, api: str | None = None, screen: str | None =
         for name in found.listed[group.module]:
             if not SAFE_NAME.fullmatch(name):
                 raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
-            if group.kind == "device" and name in SHARED_DEVICE_TESTS:
-                shared["device"][name] = SHARED_DEVICE_TESTS[name]
-            elif group.kind == "device":
-                entries["device"][name] = SLOW_DEVICE_TESTS.get(name, 1)
+            if group.kind == "device":
+                entry, seconds = name, counted_device_seconds(name)
+                budget = DEVICE_SECONDS_PER_PART
             else:
                 entry = f"{group.module}:{name}"
-                seconds = counted_seconds(entry, name in found.heavy)
-                if seconds > UNIT_SECONDS_PER_PART:
-                    shared["unit"][entry] = math.ceil(seconds / UNIT_SECONDS_PER_PART)
-                else:
-                    entries["unit"][entry] = seconds
+                seconds, budget = counted_seconds(entry, name in found.heavy), UNIT_SECONDS_PER_PART
+            if seconds > budget:
+                shared[group.kind][entry] = SHARED_DEVICE_TESTS.get(entry) or math.ceil(seconds / budget)
+            else:
+                entries[group.kind][entry] = seconds
     result = {}
-    for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_TESTS_PER_PART, DEVICE_RUNS)):
+    for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_SECONDS_PER_PART, DEVICE_RUNS)):
         parts, count = chunks(sorted(entries[kind]), entries[kind], budget), len(entries[kind])
         parts += [[f"{name}@{share}of{shares}"] for name, shares in sorted(shared[kind].items()) for share in range(1, shares + 1)]
         count += len(shared[kind])

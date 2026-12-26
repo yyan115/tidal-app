@@ -21,7 +21,7 @@ class RepeatUnitTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, folder, True)
         (folder / "scripts").mkdir()
         for name in ("repeat_unit_tests.sh", "gradle_with_retry.sh", "failed_tests.py", "check_repeat_times.py", "changed_tests.py", "kotlin_tests.py",
-                     "unit_test_seconds.tsv"):
+                     "unit_test_seconds.tsv", "device_test_seconds.tsv"):
             shutil.copy(FOLDER / name, folder / "scripts" / name)
         gradle = folder / "gradlew"
         # The stand-in writes the report that the runs of each test leave, with the seconds that the outcome names.
