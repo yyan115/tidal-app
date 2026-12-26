@@ -1,0 +1,40 @@
+name: Change of a base
+
+# The checks judge a pull request from the branch that it goes into: its size, its changelog, its fixes and its pictures. GitHub keeps the results when that branch is
+# changed by hand, and it starts no run for it. So a pull request that was checked on top of another one could go into main with checks that never saw the difference
+# to main. This workflow reports the check Full run as failed for the head commit then. GitHub wants a check and a commit status of one name to pass both, so the
+# results of the runs do not get past it. The status belongs to that commit, and it is gone with the next one, whose checks judge the change from the new base.
+#
+# The checks do not start themselves for this event, because it also comes for each change of the title or the text. Such a run would have to skip every job, and the
+# ruleset counts a job that was skipped as passed.
+#
+# The event pull_request_target gives the permission to write the status, and the workflow file is that of main. Nothing of the pull request is taken or run.
+
+on:
+  pull_request_target:
+    types: [edited]
+
+permissions: {}
+
+jobs:
+  hold:
+    name: Hold after a change of the base
+    if: github.event.changes.base && github.event.pull_request.state == 'open'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Writes the check Full run as a commit status that failed. The workflow Stack results is the only one that reports it as passed.
+      statuses: write
+    steps:
+      - name: Report that the checks judged the change from another base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # GitHub refuses a question now and then, and nothing else would hold the pull request back.
+          for pause in 5 15 0; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=failure -f "context=Full run" \
+              -f "description=The base was changed. Push a new commit, so that the checks judge the change from the new base." && exit 0
+            sleep "$pause"
+          done
+          exit 1
