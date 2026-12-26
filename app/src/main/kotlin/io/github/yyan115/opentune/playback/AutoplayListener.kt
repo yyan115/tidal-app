@@ -6,6 +6,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Autoplay
 import io.github.yyan115.opentune.core.AutoplayRules
 import io.github.yyan115.opentune.core.FreshSongs
+import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Fault
 import kotlinx.coroutines.CancellationException
@@ -19,12 +20,20 @@ import kotlinx.coroutines.withContext
  * Keeps the player going with music that resembles the last track when its queue ends. The player
  * does this itself, so it also happens when the playback started without a screen, such as from a
  * headset, a car or the widget. The rules are in [Autoplay].
+ *
+ * The music goes on only while the player wants to play. The sleep timer at the end of a song
+ * pauses the player in the same moment in which its queue ends, and a pause can come while TIDAL is
+ * asked.
+ *
+ * The player lets the phone sleep at the end of its queue. So [awake] is held while TIDAL is asked
+ * for the music that follows.
  */
 @UnstableApi
 class AutoplayListener(
     private val app: OpenTuneApp,
     private val player: Player,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val awake: AwakeLock
 ) : Player.Listener {
     // The app, its settings and its TIDAL client are read at each use, because a test replaces
     // them while the player lives.
@@ -49,17 +58,33 @@ class AutoplayListener(
     private var running: Job? = null
 
     override fun onPlaybackStateChanged(playbackState: Int) {
-        if (playbackState == Player.STATE_ENDED) continueQueue()
+        if (playbackState == Player.STATE_ENDED) continueQueue() else sleepAgain()
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) end()
+    }
+
+    /** Ends the search for the music that follows, so that its answer starts nothing. */
+    fun end() {
+        running?.cancel()
+        awake.release()
+    }
+
+    /** Gives the lock back, or leaves the phone to the lock of the player when it plays on. */
+    private fun sleepAgain() =
+        if (player.playbackState == Player.STATE_BUFFERING) awake.handOver() else awake.release()
+
     private fun continueQueue() {
+        if (!player.playWhenReady) return
         val items = (0 until player.mediaItemCount).map(player::getMediaItemAt)
         // The id of an item is the id of its track. The last track that can be read is the one
         // that the music resembles.
         val last = items.asReversed().firstNotNullOfOrNull { it.readTrack(app.debugLog) } ?: return
         val queued = items.mapTo(HashSet()) { it.mediaId }
         running?.cancel()
-        running = scope.launch {
+        awake.hold(TidalClient.CALL_TIMEOUT_MILLIS)
+        val asking = scope.launch {
             val similar = try {
                 autoplay.after(last, queued)
             } catch (error: Exception) {
@@ -67,10 +92,10 @@ class AutoplayListener(
                 app.debugLog.fault(Fault.AUTOPLAY_FAILED, null, error)
                 return@launch
             }
-            // The listener can start another queue while TIDAL answers, which the music then must
-            // not join.
-            if (similar.isEmpty() || player.playbackState != Player.STATE_ENDED ||
-                player.mediaItemCount != items.size
+            // The listener can pause or start another queue while TIDAL answers, which the music
+            // then must not join.
+            if (similar.isEmpty() || !player.playWhenReady ||
+                player.playbackState != Player.STATE_ENDED || player.mediaItemCount != items.size
             ) {
                 return@launch
             }
@@ -79,5 +104,8 @@ class AutoplayListener(
             player.seekTo(first, 0)
             player.play()
         }
+        running = asking
+        // A search that a later one has replaced can end after the later one has begun.
+        asking.invokeOnCompletion { if (running === asking) sleepAgain() }
     }
 }

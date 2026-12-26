@@ -223,6 +223,9 @@ class PlaybackService : MediaLibraryService() {
             { app.videoPlays }
         )
     }
+    private val autoplay by lazy {
+        AutoplayListener(app, player, scope, ProcessorLock(this, "autoplay"))
+    }
     private val queueSaver by lazy { QueueSaver(player, scope, SavedQueueFiles(this)) }
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -283,7 +286,7 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addAnalyticsListener(recovery)
-        player.addListener(AutoplayListener(app, player, scope))
+        player.addListener(autoplay)
         resumption = QueueResumption(app, player, scope)
         player.addListener(object : Player.Listener {
             // A queue can come from the app, from a car, from a headset or from the last session.
@@ -1421,6 +1424,7 @@ class PlaybackService : MediaLibraryService() {
         releaseEqualizer()
         bitPerfect?.release()
         recovery.end()
+        autoplay.end()
         scope.cancel()
         session?.player?.release()
         session?.release()

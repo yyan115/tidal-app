@@ -578,6 +578,16 @@ class PlayerHarness(
         settle()
     }
 
+    /** Another app begins to play, so Android takes the audio focus away for good. */
+    fun loseTheFocus() {
+        val focus = shadowOf(context.getSystemService(AudioManager::class.java))
+            .lastAudioFocusRequest
+        clock.createHandler(player.playbackLooper, null).post {
+            focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        }
+        settle()
+    }
+
     /** The clock moves by [ms], and the player does what it has to do in that time. */
     fun tick(ms: Long = STEP_MS) {
         clock.advanceTime(ms)
