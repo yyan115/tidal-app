@@ -99,6 +99,7 @@ class DownloadRenewalOutageTest {
             assertTrue("$error", error is ServiceException)
             assertTrue(answer, DownloadRetry.needsSignIn(error))
             assertFalse(answer, DownloadRetry.passes(error))
+            assertFalse(answer, DownloadRetry.refused(error))
             assertEquals(code, downloadErrorCode(error))
         }
     }

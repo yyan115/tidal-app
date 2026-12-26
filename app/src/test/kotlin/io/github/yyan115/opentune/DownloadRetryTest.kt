@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
+import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.data.DownloadFolderUnavailableException
@@ -40,6 +41,53 @@ class DownloadRetryTest {
         listOf(401, 403, 404, 406).forEach {
             assertFalse("HTTP $it", DownloadRetry.passes(ServiceException(it, "refused")))
         }
+    }
+
+    /** What a failure with a problem says: about the song, about every song, or nothing yet. */
+    private enum class Says { THE_SONG, ANY_SONG, WAIT, SIGN_IN }
+
+    @Test fun everyProblemOfAStreamIsSortedAndANewOneHasToBe() {
+        val sorted = mapOf(
+            Problem.SIGN_IN_REQUIRED to Says.SIGN_IN,
+            Problem.SESSION_EXPIRED to Says.ANY_SONG,
+            Problem.SESSION_NOT_RENEWED to Says.ANY_SONG,
+            Problem.HTTP_FORBIDDEN to Says.ANY_SONG,
+            Problem.LOSSY_AUDIO to Says.ANY_SONG,
+            Problem.PREVIEW_ONLY to Says.ANY_SONG,
+            Problem.HTTP_SERVER to Says.WAIT,
+            Problem.HTTP_RATE_LIMIT to Says.WAIT,
+            Problem.UNREADABLE_RESPONSE to Says.WAIT,
+            Problem.HTTP_NOT_FOUND to Says.THE_SONG,
+            Problem.HTTP_CONFLICT to Says.THE_SONG,
+            Problem.HTTP_OTHER to Says.THE_SONG,
+            Problem.TRACK_UNAVAILABLE to Says.THE_SONG,
+            Problem.TRACK_MISSING to Says.THE_SONG,
+            Problem.STREAM_INVALID to Says.THE_SONG,
+            Problem.STREAM_UNSUPPORTED to Says.THE_SONG,
+            Problem.PROTECTED_STREAM to Says.THE_SONG
+        )
+        val statuses = mapOf(
+            Problem.HTTP_SERVER to 503,
+            Problem.HTTP_RATE_LIMIT to 429,
+            Problem.UNREADABLE_RESPONSE to 502
+        )
+        for ((problem, says) in sorted) {
+            val error = ServiceException(statuses[problem] ?: 400, "test", problem)
+            val found = when {
+                DownloadRetry.needsSignIn(error) -> Says.SIGN_IN
+                DownloadRetry.passes(error) -> Says.WAIT
+                DownloadRetry.refused(error) -> Says.ANY_SONG
+                else -> Says.THE_SONG
+            }
+            assertEquals("$problem", says, found)
+        }
+        // These belong to other requests: a sign-in, a playlist, a scrobbling server, a backup.
+        val elsewhere = Regex("SIGN_IN_.*|SCROBBLE_.*|BACKUP_.*|.*PLAYLIST.*|NOT_AVAILABLE_OFFLINE")
+        assertEquals(
+            "Problems that no row of this test sorts",
+            emptyList<Problem>(),
+            Problem.entries.filter { it !in sorted && !elsewhere.matches(it.name) }
+        )
     }
 
     @Test fun anErrorThatStaysIsNotTriedAgain() {

@@ -121,6 +121,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloads set to Wi-Fi only going on over mobile data
 - Waiting downloads failing one after another while there is no network
 - Every waiting download failing when the TIDAL session has ended
+- Waiting downloads failing one after another during an outage of TIDAL
 
 ## [0.8.5] - 2026-12-20
 

@@ -207,6 +207,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	sdk	if (Build
 app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	cut	take(MAIN_THREAD_LINES)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DebugReport.kt	const	MAIN_THREAD_LINES = 25	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadCancelReceiver.kt	const	REQUEST = 2	1	exempt	code
+app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadDoubts.kt	const	OTHERS_ASKED = 2	1	tested	DownloadDoubtsTest#twoOtherSongsAreAskedBeforeTheQueueStandsStill
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadFiles.kt	sdk	val rows = if (Build.VERSION.SDK_INT >= 30	1	tested	DownloadLeftoversTest#aHiddenFileThatTheAppDidNotNoteIsRemovedAtTheNextStart
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadList.kt	cut	chunked(CHUNK)	1	tested	StoredLibraryTest#theWaitingDownloadsComeBackInOrderForEverySizeAroundAChunk
 app/src/main/kotlin/io/github/yyan115/opentune/data/DownloadList.kt	sql	LIMIT 1	1	tested	StoredLibraryTest#theWaitingDownloadsComeBackInOrderForEverySizeAroundAChunk

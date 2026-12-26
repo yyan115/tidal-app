@@ -18,6 +18,7 @@ import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.StreamManifest
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.downloadErrorCode
@@ -259,30 +260,57 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         if (error is kotlinx.coroutines.CancellationException) throw error
         when {
             DownloadRetry.needsSignIn(error) -> hold(track, error, Result.success())
-            DownloadRetry.passes(error) -> waitOrFail(track, error)
-            else -> fail(track, error)
+            DownloadRetry.passes(error) || DownloadRetry.refused(error) -> doubt(track, error)
+            else -> fail(track, error, lastProgress)
         }
     }
 
     /**
-     * A lost connection is not the end of a download. The song keeps its place and runs again after
-     * a wait, as long as it has a try left.
+     * A failure that can pass, or that can be about every song. A lost connection is not the end of
+     * a download: the song keeps its place and runs again after a wait. A song without a try left
+     * is set aside, and [DownloadDoubts] says how the run goes on. While the queue stands still,
+     * one try is enough to see that it still does.
      */
-    private suspend fun waitOrFail(track: Track, error: Exception) {
-        val wait = DownloadRetry.waitForAnother(track.id, serverWait(error))
-        if (wait == null) {
-            fail(track, error)
-            return
+    private suspend fun doubt(track: Track, error: Exception) {
+        val refused = DownloadRetry.refused(error)
+        val first = run.doubts.songs.isEmpty()
+        if (!refused && first && !run.held) {
+            DownloadRetry.waitForAnother(track.id, serverWait(error))?.let { wait ->
+                note(
+                    track,
+                    "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying from there"
+                )
+                app.downloads.pause(wait)
+                return
+            }
         }
-        note(
-            track,
-            "download interrupted at $lastProgress%: ${error.javaClass.simpleName}, retrying from there"
+        note(track, "download set aside at $lastProgress%: ${downloadErrorCode(error)}")
+        val others = app.downloads.list.waiting() - run.doubts.songs.size - 1
+        val next = run.doubts.add(
+            DownloadDoubts.Doubt(track, error, lastProgress, refused, first && !run.held),
+            others
         )
-        app.downloads.pause(wait)
+        // A server that asked for a wait gets no request for another song before it either.
+        serverWait(error)?.let { asked -> app.downloads.pause(RetryBackoff.wait(0, asked)) }
+        when (next) {
+            DownloadDoubts.Next.ASK_ANOTHER -> Unit
+            DownloadDoubts.Next.ALL_FAILED -> settle()
+            DownloadDoubts.Next.HOLD -> run.doubts.first?.let { hold(it.track, it.error) }
+        }
     }
 
-    /** A song arrived, so nothing holds the queue any more. */
+    /** Marks the songs that were set aside as failed when they had what they could have. */
+    private fun settle() = run.doubts.settle().forEach { doubt ->
+        // A song that was cancelled meanwhile is not in the queue any more.
+        if (app.downloads.list.waits(doubt.track.id)) {
+            fail(doubt.track, doubt.error, doubt.percent)
+        }
+    }
+
+    /** A song arrived, so TIDAL gives songs, and what did not arrive before it failed by itself. */
     private fun gotThrough() {
+        DownloadRetry.forgetAll()
+        settle()
         if (run.held) {
             app.downloads.list.release()
             run.held = false
@@ -290,7 +318,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     }
 
     /** Ends the run with [result]. The songs keep waiting, and the reason shows with [track]. */
-    private fun hold(track: Track, error: Exception, result: Result) {
+    private fun hold(track: Track, error: Exception, result: Result = Result.retry()) {
+        DownloadRetry.forgetAll()
         app.debugLog.add(
             DebugLog.Category.DL,
             "downloads stand still: ${downloadErrorCode(error)}, ${DebugLog.describe(error)}"
@@ -300,11 +329,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     }
 
     /** Marks the song as failed and removes what its tries kept. */
-    private fun fail(track: Track, error: Exception) {
+    private fun fail(track: Track, error: Exception, percent: Int) {
         DownloadRetry.forget(track.id)
         app.debugLog.fault(
             Fault.DOWNLOAD_FAILED,
-            "${downloadErrorCode(error)} at $lastProgress%",
+            "${downloadErrorCode(error)} at $percent%",
             error,
             DebugLog.song(track)
         )

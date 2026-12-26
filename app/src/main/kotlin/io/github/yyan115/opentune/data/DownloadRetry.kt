@@ -3,6 +3,7 @@ package io.github.yyan115.opentune.data
 import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
+import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.causes
@@ -38,6 +39,22 @@ object DownloadRetry {
 
         else -> false
     }
+
+    /**
+     * What TIDAL answers for a song that it does not give, and for every song once the subscription
+     * or the way of the sign-in does not allow them any more.
+     */
+    private val REFUSALS = setOf(
+        Problem.SESSION_EXPIRED,
+        Problem.SESSION_NOT_RENEWED,
+        Problem.HTTP_FORBIDDEN,
+        Problem.LOSSY_AUDIO,
+        Problem.PREVIEW_ONLY
+    )
+
+    /** Whether [error] is a clear answer of TIDAL that can be about the account as well. */
+    fun refused(error: Throwable): Boolean =
+        error is ServiceException && !error.needsSignIn && error.problem in REFUSALS
 
     /** Whether no song can arrive after [error] until the listener signs in. */
     fun needsSignIn(error: Throwable): Boolean = error is ServiceException && error.needsSignIn
@@ -79,4 +96,7 @@ object DownloadRetry {
     fun forget(trackId: String) {
         failures.remove(trackId)
     }
+
+    /** Every song has its full number of tries again, because TIDAL gives songs. */
+    fun forgetAll() = failures.clear()
 }

@@ -13,6 +13,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +46,11 @@ class Downloads(private val app: OpenTuneApp) {
         // that it was queued with.
         override fun next(run: DownloadRun): DownloadTurn? {
             if (offline || run.wifiOnly != wifiOnly) return null
-            val track = list.next()?.track ?: return null
+            val aside = run.doubts.songs
+            // The second song that is asked in a doubt is any one of the queue.
+            val left = if (aside.size > 1) list.waiting() - aside.size else 0
+            val skip = if (left > 1) Random.nextInt(left) else 0
+            val track = list.next(aside, skip)?.track ?: return null
             return DownloadTurn(track) { current.value = DownloadTransfer(track.id, it) }.also {
                 it.progress(PartialDownload.progress(app, track.id))
             }

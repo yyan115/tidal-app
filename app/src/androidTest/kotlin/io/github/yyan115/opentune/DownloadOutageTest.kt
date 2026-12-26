@@ -27,7 +27,8 @@ import org.junit.runner.RunWith
 
 /**
  * A queue whose songs cannot arrive for now keeps all of them. Its page says why, once, and the
- * songs arrive after the sign-in. The downloads run in the real WorkManager against a fake TIDAL.
+ * songs arrive after the sign-in or after the outage. The downloads run in the real WorkManager
+ * against a fake TIDAL.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -49,6 +50,7 @@ class DownloadOutageTest {
 
     @Before fun serveTheStream() {
         app.sessions.clearPkce()
+        app.downloads.waitScale = 0.0
         screen.runOnIdle {
             model.settings {
                 it.copy(
@@ -69,6 +71,7 @@ class DownloadOutageTest {
     }
 
     @After fun removeTheFiles() {
+        tidal.refuse = null
         app.sessions.clearPkce()
         songs.forEach { song ->
             app.library.get(song.id)?.localUri?.let {
@@ -120,6 +123,17 @@ class DownloadOutageTest {
         screen.waitUntil(30_000) { list.held() && jobsEnded() }
         assertStandsStill("Sign in to TIDAL to continue")
         signIn()
+        assertEverySongArrives()
+    }
+
+    // Fixes: Waiting downloads failing one after another during an outage of TIDAL
+    @Test fun theDownloadsWaitForTheEndOfAnOutageAndGoOnByThemselves() {
+        signIn()
+        tidal.refuse = "playbackinfopostpaywall" to 503
+        app.downloads.add(songs)
+        screen.waitUntil(30_000) { list.held() && app.downloads.transfer.value == null }
+        assertStandsStill("TIDAL is temporarily unavailable. Try again shortly.")
+        tidal.refuse = null
         assertEverySongArrives()
     }
 }

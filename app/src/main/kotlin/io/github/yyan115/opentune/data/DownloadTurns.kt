@@ -12,7 +12,10 @@ class DownloadRun internal constructor(
     val wifiOnly: Boolean,
     val job: UUID? = null,
     internal var held: Boolean = false
-)
+) {
+    /** The songs that did not arrive in this run, see [DownloadDoubts]. */
+    internal val doubts = DownloadDoubts()
+}
 
 /**
  * Who works through the queue of downloads: the run of the job and the turn of its song. The

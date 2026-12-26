@@ -9,11 +9,13 @@ import android.database.MatrixCursor
 import android.database.sqlite.SQLiteFullException
 import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.MediaStore
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
@@ -21,6 +23,9 @@ import java.util.concurrent.atomic.AtomicLong
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowEnvironment
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 /**
  * The storage of a device as a download sees it: the music folder of Android and a folder that the
@@ -35,6 +40,9 @@ class FakeStorage : ContentProvider() {
     @Volatile var step: (String) -> Unit = {}
 
     @Volatile var full = false
+
+    /** Whether the storage is away, as a memory card that was taken out. */
+    @Volatile var away = false
 
     /** Whether Android keeps a file hidden although the app says that it is whole. */
     @Volatile var hides = false
@@ -72,6 +80,7 @@ class FakeStorage : ContentProvider() {
 
     fun clear() {
         full = false
+        away = false
         hides = false
         File(context!!.filesDir, "storage").deleteRecursively()
         picked.mkdirs()
@@ -80,8 +89,25 @@ class FakeStorage : ContentProvider() {
 
     override fun onCreate() = true
 
-    private fun <T> answer(name: String, writes: Boolean = true, action: () -> T): T {
+    // The provider of documents wraps the error for its way to the app, and the one of the music
+    // does not find its volume.
+    private fun missing(uri: Uri): RuntimeException = if (uri.authority == documents) {
+        ReflectionHelpers.callConstructor(
+            Class.forName("android.os.ParcelableException"),
+            ClassParameter.from(Throwable::class.java, FileNotFoundException("No root for $ROOT"))
+        ) as RuntimeException
+    } else {
+        IllegalArgumentException("Volume external_primary not found")
+    }
+
+    private fun <T> answer(
+        name: String,
+        writes: Boolean = true,
+        uri: Uri = tree,
+        action: () -> T
+    ): T {
         step("before $name")
+        if (away) throw missing(uri)
         if (full && writes) throw SQLiteFullException("database or disk is full")
         return action().also { step("after $name") }
     }
@@ -93,6 +119,7 @@ class FakeStorage : ContentProvider() {
 
         override fun write(bytes: ByteArray, offset: Int, length: Int) {
             step("before a write")
+            if (away) throw IOException("write failed: EIO (I/O error)")
             if (full) throw IOException("write failed: ENOSPC (No space left on device)")
             output.write(bytes, offset, length)
         }
@@ -104,14 +131,20 @@ class FakeStorage : ContentProvider() {
     }
 
     private fun opens(uri: Uri, file: File) = shadowOf(context!!.contentResolver)
-        .registerOutputStreamSupplier(uri) { answer("the open") { Output(file) } }
+        .registerOutputStreamSupplier(uri) {
+            if (away) throw FileNotFoundException("No root for $uri")
+            answer("the open") { Output(file) }
+        }
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(
-        if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data"),
-        ParcelFileDescriptor.parseMode(mode)
-    )
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (away) throw FileNotFoundException("No root for $uri")
+        return ParcelFileDescriptor.open(
+            if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data"),
+            ParcelFileDescriptor.parseMode(mode)
+        )
+    }
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri = answer("the new row") {
+    override fun insert(uri: Uri, values: ContentValues?): Uri = answer("the new row", uri = uri) {
         val made = Uri.parse("$MUSIC/${numbers.incrementAndGet()}")
         val row = ofMusic(made).apply { mkdirs() }
         File(row, "name").writeText(values!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
@@ -122,12 +155,12 @@ class FakeStorage : ContentProvider() {
     }
 
     override fun update(uri: Uri, values: ContentValues?, where: String?, with: Array<String>?) =
-        answer("the song is visible") {
+        answer("the song is visible", uri = uri) {
             if (!hides && File(ofMusic(uri), "pending").delete()) 1 else 0
         }
 
     override fun delete(uri: Uri, where: String?, with: Array<String>?): Int =
-        answer("a deletion", writes = false) {
+        answer("a deletion", writes = false, uri = uri) {
             val file = if (uri.authority == documents) ofDocument(uri) else ofMusic(uri)
             if (file.deleteRecursively()) 1 else 0
         }
@@ -138,7 +171,23 @@ class FakeStorage : ContentProvider() {
         where: String?,
         with: Array<String>?,
         order: String?
-    ): Cursor = MatrixCursor(columns!!).apply {
+    ): Cursor? {
+        if (!away) return rows(uri, columns!!)
+        // A provider of documents answers with nothing.
+        if (uri.authority == documents) return null
+        throw missing(uri)
+    }
+
+    private fun flagsOf(uri: Uri) = when {
+        DocumentsContract.isDocumentUri(context, uri) &&
+            DocumentsContract.getDocumentId(uri) == ROOT -> Document.FLAG_DIR_SUPPORTS_CREATE
+
+        renames -> Document.FLAG_SUPPORTS_RENAME
+
+        else -> 0
+    }
+
+    private fun rows(uri: Uri, columns: Array<String>): Cursor = MatrixCursor(columns).apply {
         fun row(file: File, name: String) {
             val values = mapOf(
                 MediaStore.MediaColumns._ID to file.name,
@@ -146,7 +195,7 @@ class FakeStorage : ContentProvider() {
                 Document.COLUMN_DISPLAY_NAME to name,
                 Document.COLUMN_SIZE to file.length(),
                 Document.COLUMN_LAST_MODIFIED to file.lastModified(),
-                Document.COLUMN_FLAGS to if (renames) Document.FLAG_SUPPORTS_RENAME else 0
+                Document.COLUMN_FLAGS to flagsOf(uri)
             )
             addRow(columns.map(values::getValue))
         }
@@ -208,6 +257,7 @@ class FakeStorage : ContentProvider() {
             val storage =
                 Robolectric.buildContentProvider(FakeStorage::class.java).create(info).get()
             names.forEach { ShadowContentResolver.registerProviderInternal(it, storage) }
+            ShadowEnvironment.setExternalStorageState(Environment.MEDIA_MOUNTED)
             storage.clear()
             return storage
         }
