@@ -89,10 +89,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private fun note(track: Track, text: String) =
         app.debugLog.add(DebugLog.Category.DL, text, DebugLog.song(track))
 
-    private fun halted(turn: Downloads.Turn) =
+    private fun halted(turn: DownloadTurn) =
         isStopped || turn.cancelled || app.settings.state.value.offline
 
-    private suspend fun download(turn: Downloads.Turn) {
+    private suspend fun download(turn: DownloadTurn) {
         val track = turn.track
         // The song may have arrived another way while it waited.
         if (track.onDevice || app.library.get(track.id)?.onDevice == true) {
@@ -237,7 +237,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * What follows the save of the song. The song is saved and its file stays, so a failure here is
      * a leftover that the next run removes, and never a failed download.
      */
-    private fun afterSave(turn: Downloads.Turn, partial: PartialDownload, started: Long) {
+    private fun afterSave(turn: DownloadTurn, partial: PartialDownload, started: Long) {
         val track = turn.track
         // The file is complete, so what the tries kept is not needed any more.
         runCatching { partial.drop() }.onFailure {
@@ -285,7 +285,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * fetched are not fetched again.
      */
     private fun downloadSegments(
-        turn: Downloads.Turn,
+        turn: DownloadTurn,
         stream: io.github.yyan115.opentune.core.StreamInfo
     ) {
         // The segments arrive first, which is most of the work. Then they become one tagged audio
@@ -316,7 +316,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * A server that answers with the whole file, or a part that does not fit the file, starts over.
      */
     private suspend fun downloadFile(
-        turn: Downloads.Turn,
+        turn: DownloadTurn,
         stream: io.github.yyan115.opentune.core.StreamInfo,
         partial: PartialDownload
     ): DownloadFiles.Stored {
@@ -367,7 +367,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
     }
 
-    private fun progress(turn: Downloads.Turn, value: Int) {
+    private fun progress(turn: DownloadTurn, value: Int) {
         val percent = value.coerceIn(0, 100)
         if (percent > lastProgress) {
             lastProgress = percent
