@@ -715,14 +715,16 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           profile: pixel_6
-          # Without Google Play services, other apps of the image crash, and a crash of any app stops the Monkey. A notice of an app that did not answer while the
-          # emulator started would lie over the app and take the touches, so it is closed.
+          # Without Google Play services, other apps of the image crash, and a crash of any app stops the Monkey. So does the Google search app, which did not answer a
+          # broadcast of its own after 800 of 30,000 events. Both are switched off. A notice of an app that did not answer while the emulator started would lie over the
+          # app and take the touches, so it is closed.
           script: |
             scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
             scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the Google search app" adb shell pm disable-user --user 0 com.google.android.googlequicksearchbox
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             mkdir -p logcat build-log
             adb logcat -v threadtime -b main,system,crash,events '*:I' > logcat/monkey-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
@@ -802,16 +804,16 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           profile: pixel_6
-          # Without Google Play services, other apps of the image crash, and a crash of any app stops the Monkey. A notice of an app that did not answer while the emulator
-          # started would lie over the app and take the touches, so it is closed. The switch to root comes before the log, because it cuts every connection to the emulator.
-          # The firewall of the run needs it. The switch can cut the connection before its own answer has arrived, and adb then calls it a failure although it took place. So
-          # the answer does not count, and the run asks the emulator after the wait whether it is root.
+          # The Google apps are switched off and the notices are closed for the reasons that the job Random touches gives. The switch to root comes before the log, because
+          # it cuts every connection to the emulator. The firewall of the run needs it. The switch can cut the connection before its own answer has arrived, and adb then
+          # calls it a failure although it took place. So the answer does not count, and the run asks the emulator after the wait whether it is root.
           script: |
             scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
             scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the Google search app" adb shell pm disable-user --user 0 com.google.android.googlequicksearchbox
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             scripts/limit.sh -i 30 "The switch to root" adb root
             scripts/limit.sh 60 "The wait after the switch to root" adb wait-for-device

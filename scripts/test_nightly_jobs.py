@@ -132,6 +132,12 @@ class NightlyParts(unittest.TestCase):
         self.assertIn("Monkey", nightly()[True]["workflow_dispatch"]["inputs"]["seed"]["description"])
         self.assertIn("monkey_events", nightly()[True]["workflow_dispatch"]["inputs"])
 
+    def test_the_apps_of_the_image_that_stop_the_monkey_are_off_before_it_starts(self):
+        for name in ("monkey", "monkey-fake-tidal"):
+            script = emulator_step(nightly()["jobs"][name])["with"]["script"]
+            for app in ("com.google.android.gms", "com.google.android.googlequicksearchbox"):
+                self.assertLess(script.index(f"pm disable-user --user 0 {app}\n"), script.index("scripts/monkey_run.sh"), f"{name}: {app}")
+
     def test_every_job_of_the_night_has_a_time_limit(self):
         for name, job in nightly()["jobs"].items():
             self.assertIn("timeout-minutes", job, name)
