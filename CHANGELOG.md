@@ -95,6 +95,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Replaced song file on the device playing its old content
 - Search text jumping back to an earlier one while typing
 - Song file left in the download folder by a stopped download
+- Song file left in the download folder after the app was stopped
+- Song downloaded again after the app was stopped while saving it
 
 ## [0.8.5] - 2026-12-20
 

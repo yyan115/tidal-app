@@ -1,7 +1,11 @@
 package io.github.yyan115.opentune.data
 
+import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -38,6 +42,12 @@ class DownloadFiles(private val app: OpenTuneApp) {
     // The names of the files that are written now, which are not cut files yet.
     private val writing = mutableSetOf<String>()
 
+    // Held while a file of the music folder is made and noted, and while the ones without a note
+    // are removed.
+    private val noting = Any()
+
+    private val music = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
     /**
      * A file that was written. [key] is the key of the same file as a folder scan would find it, so
      * that a scan can leave it out.
@@ -46,11 +56,12 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     /**
      * Creates the file of the song with [trackId], lets [write] fill it and returns where it lies.
-     * The file is noted in [UnsavedFiles] from the moment in which its address is known until its
-     * song is saved. A failure and a stop of the job remove what was written, with its note. From
-     * the last byte on, nothing here gives a stop of the job the chance to end the function: the
-     * caller always gets the address of a file that is whole. A change of the dispatcher here would
-     * be such a chance, so the caller runs it off the main thread.
+     * The file is noted in [UnsavedFiles] while its song is not saved, and the note is there before
+     * the file looks like a song. So a stop of the app at any moment leaves a file that the next
+     * start knows. A failure and a stop of the job remove what was written, with its note. From the
+     * last byte on, nothing here gives a stop of the job the chance to end the function: the caller
+     * always gets the address of a file that is whole. A change of the dispatcher here would be
+     * such a chance, so the caller runs it off the main thread.
      */
     @WorkerThread
     suspend fun create(
@@ -129,9 +140,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
         // whole, so that an app that is stopped meanwhile leaves no file that looks like a song.
         // The name is recorded first, so that the next download finds what was left.
         val entry = CutFileRecord.Entry(tree.toString(), CutFileRecord.temporaryName())
-        cutFiles.add(entry)
         synchronized(writing) { writing.add(entry.name) }
         try {
+            cutFiles.add(entry)
             val temporary = createDocument(parent, TEMPORARY_MIME, entry.name)
             if (temporary == null) {
                 cutFiles.remove(entry)
@@ -141,7 +152,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 // The provider keeps the name that a file is created with. Such a file is written
                 // under the name of the song.
                 deleteCutFile(temporary, entry)
-                return writeUnderFinalName(parent, trackId, name, mime, write)
+                return writeUnderFinalName(parent, entry, trackId, name, mime, write)
             }
             var written = temporary
             try {
@@ -149,6 +160,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
                     resolver.openOutputStream(temporary, "w")
                         ?: throw IOException("The audio file could not be opened.")
                     ).use { write(it) }
+                // The address of the file under the name of the song is known only after the
+                // rename. The record says before it how to find the file.
+                cutFiles.add(entry.copy(whole = whole(temporary, name)))
                 // The provider adds a number to a name that is taken, and its own key is read from
                 // the address that it returns.
                 written = DocumentsContract.renameDocument(resolver, temporary, name)
@@ -204,20 +218,50 @@ class DownloadFiles(private val app: OpenTuneApp) {
     } ?: false
 
     /**
+     * What tells the whole file at [document] from every other file once it has the name [name].
+     * Null when its provider does not say how long the file is and when it was changed.
+     */
+    private fun whole(document: Uri, name: String): CutFileRecord.Whole? =
+        app.contentResolver.query(
+            document,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            ),
+            null,
+            null,
+            null
+        )?.use {
+            if (it.moveToFirst() && !it.isNull(0) && !it.isNull(1)) {
+                CutFileRecord.Whole(name, it.getLong(0), it.getLong(1))
+            } else {
+                null
+            }
+        }
+
+    /**
      * Writes a file of the picked folder under the name of the song at once. A provider that cannot
-     * rename a file leaves no other way.
+     * rename a file leaves no other way. [entry] stays on record until the file is noted, so that
+     * the empty file is found when the app is stopped between the two.
      */
     private suspend fun writeUnderFinalName(
         parent: Uri,
+        entry: CutFileRecord.Entry,
         trackId: String,
         name: String,
         mime: String,
         write: suspend (OutputStream) -> Unit
     ): Stored {
-        val uri = createDocument(parent, mime, name) ?: throw DownloadFolderUnavailableException()
+        cutFiles.add(entry.copy(whole = CutFileRecord.Whole(name, size = 0, modified = 0)))
+        val uri = createDocument(parent, mime, name)
+        if (uri == null) {
+            cutFiles.remove(entry)
+            throw DownloadFolderUnavailableException()
+        }
         val note = UnsavedFiles.Entry(trackId, uri.toString())
         try {
             unsaved.add(note)
+            cutFiles.remove(entry)
             (
                 app.contentResolver.openOutputStream(uri, "w")
                     ?: throw IOException("The audio file could not be opened.")
@@ -244,36 +288,27 @@ class DownloadFiles(private val app: OpenTuneApp) {
     }
 
     /**
-     * Removes the files that an interrupted download left in a picked folder. Only a file whose
-     * name is on record is removed, so a file of the listener is never touched.
+     * Removes the files that a stop of the app left before they were noted in [UnsavedFiles]. It
+     * leaves the files alone that are written now.
+     */
+    fun removeUnfinished() {
+        removeCutFiles()
+        removePendingFiles()
+    }
+
+    /**
+     * Removes the files that an interrupted download left in a picked folder. Only a file that is
+     * on record is removed, so a file of the listener is never touched.
      */
     private fun removeCutFiles() {
+        // The record is read first. A download adds a name to the files that are written before it
+        // puts it on record, so each name on record that a download still writes is seen as busy.
+        val recorded = cutFiles.entries()
         val busy = synchronized(writing) { writing.toSet() }
-        for (entry in cutFiles.entries().filter { it.name !in busy }) {
+        for (entry in recorded.filter { it.name !in busy }) {
             try {
-                val tree = Uri.parse(entry.folder)
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(
-                    tree,
-                    DocumentsContract.getTreeDocumentId(tree)
-                )
-                val found = app.contentResolver.query(
-                    children,
-                    arrayOf(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                    ),
-                    null,
-                    null,
-                    null
-                )?.use { cursor ->
-                    generateSequence { if (cursor.moveToNext()) cursor else null }
-                        .filter { it.getString(1) == entry.name }.map { it.getString(0) }.toList()
-                } ?: throw IOException("The picked folder could not be read.")
-                found.forEach {
-                    DocumentsContract.deleteDocument(
-                        app.contentResolver,
-                        DocumentsContract.buildDocumentUriUsingTree(tree, it)
-                    )
+                leftBehind(entry).forEach {
+                    DocumentsContract.deleteDocument(app.contentResolver, it)
                 }
                 cutFiles.remove(entry)
             } catch (error: Exception) {
@@ -286,6 +321,103 @@ class DownloadFiles(private val app: OpenTuneApp) {
             }
         }
     }
+
+    /**
+     * The files of [entry] in its folder. A file that has the name of its song already is one of
+     * them only while no song holds it and no note names it.
+     */
+    private fun leftBehind(entry: CutFileRecord.Entry): List<Uri> {
+        val tree = Uri.parse(entry.folder)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree)
+        )
+        return app.contentResolver.query(
+            children,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            ),
+            null,
+            null,
+            null
+        )?.use { rows ->
+            buildList {
+                while (rows.moveToNext()) {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(0))
+                    val name = rows.getString(1).orEmpty()
+                    val renamed = !rows.isNull(2) &&
+                        entry.whole?.isFile(name, rows.getLong(2), rows.getLong(3)) == true
+                    if (name == entry.name || (renamed && !known(uri))) add(uri)
+                }
+            }
+        } ?: throw IOException("The picked folder could not be read.")
+    }
+
+    private fun known(document: Uri) = document.toString().let { address ->
+        app.library.isDownloadFile(DocumentKey.of(address)) ||
+            unsaved.entries().any { it.uri == address }
+    }
+
+    /**
+     * Removes the files that the app began in the music folder and that have no note. Android keeps
+     * such a file hidden and removes it by itself only after a week.
+     */
+    private fun removePendingFiles() = synchronized(noting) {
+        val noted = unsaved.entries().mapTo(HashSet()) { it.uri.substringAfterLast('/') }
+        pendingFiles().filter { it.lastPathSegment !in noted }.forEach {
+            app.contentResolver.delete(it, null, null)
+        }
+    }
+
+    private fun pendingFiles(): List<Uri> {
+        val where = "${MediaStore.MediaColumns.IS_PENDING}=1 AND " +
+            "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME}=? AND " +
+            "${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+        val values = arrayOf(app.packageName, "$FOLDER/")
+        val columns = arrayOf(MediaStore.MediaColumns._ID)
+        val rows = if (Build.VERSION.SDK_INT >= 30) {
+            app.contentResolver.query(
+                music,
+                columns,
+                Bundle().apply {
+                    putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_ONLY)
+                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, where)
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, values)
+                },
+                null
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val all = MediaStore.setIncludePending(music)
+            app.contentResolver.query(all, columns, where, values, null)
+        }
+        return rows?.use {
+            buildList {
+                while (it.moveToNext()) add(ContentUris.withAppendedId(music, it.getLong(0)))
+            }
+        }.orEmpty()
+    }
+
+    /**
+     * Makes the row of a file of the music folder and notes the file, in one step for
+     * [removePendingFiles].
+     */
+    private fun createNoted(trackId: String, values: ContentValues): UnsavedFiles.Entry =
+        synchronized(noting) {
+            val uri = app.contentResolver.insert(music, values)
+                ?: throw IOException("The audio file could not be created.")
+            UnsavedFiles.Entry(trackId, uri.toString()).also {
+                try {
+                    unsaved.add(it)
+                } catch (error: IOException) {
+                    unsaved.discard(it)
+                    throw error
+                }
+            }
+        }
 
     private suspend fun createInMediaStore(
         trackId: String,
@@ -300,14 +432,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
             put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
-        val uri = resolver.insert(
-            MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
-            values
-        )
-            ?: throw IOException("The audio file could not be created.")
-        val note = UnsavedFiles.Entry(trackId, uri.toString())
+        val note = createNoted(trackId, values)
+        val uri = Uri.parse(note.uri)
         try {
-            unsaved.add(note)
             (
                 resolver.openOutputStream(uri, "w")
                     ?: throw IOException("The audio file could not be opened.")

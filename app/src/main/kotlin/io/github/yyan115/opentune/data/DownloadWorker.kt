@@ -340,13 +340,13 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
         val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
         val flac = header.contentEquals("fLaC".toByteArray())
-        val stored = app.downloadFiles.create(
+        // The part stays until the song is saved, so that a stop before that costs no second
+        // transfer.
+        return app.downloadFiles.create(
             track.id,
             app.exporter.fileName(track, if (flac) "flac" else "m4a"),
             if (flac) "audio/flac" else "audio/mp4"
         ) { output -> part.inputStream().use { it.copyTo(output) } }
-        partial.dropPart()
-        return stored
     }
 
     /**
