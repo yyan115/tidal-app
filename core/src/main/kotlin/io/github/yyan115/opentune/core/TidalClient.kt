@@ -991,8 +991,10 @@ class TidalClient(
             if (response.code == 429 || response.code >= 500) {
                 throw OAuthException(response.code, null)
             }
+            // A body that breaks off is a lost connection, so its IOException is not caught here.
+            val text = response.body.string()
             val json = try {
-                OutsideJson.jsonObject(response.body.string())
+                OutsideJson.jsonObject(text)
             } catch (error: Exception) {
                 // The message of a JSON failure can quote the answer, which can hold sign-in
                 // values, so the cause names only the kind of the failure.
