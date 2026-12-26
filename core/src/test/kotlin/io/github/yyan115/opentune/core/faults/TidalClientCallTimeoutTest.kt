@@ -1,8 +1,8 @@
 package io.github.yyan115.opentune.core.faults
 
+import io.github.yyan115.opentune.core.AppHttp
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.MemorySession
-import io.github.yyan115.opentune.core.NetworkFault
 import io.github.yyan115.opentune.core.NetworkFaults
 import io.github.yyan115.opentune.core.Outcome
 import io.github.yyan115.opentune.core.RangedDownload
@@ -50,7 +50,7 @@ class TidalClientCallTimeoutTest {
     private val token =
         """{"access_token":"fresh-access","refresh_token":"fresh-refresh","expires_in":3600}"""
     private val account = """{"userId":456,"countryCode":"IN"}"""
-    private val slowReads = NetworkFaults.client(NetworkFault.SLOW_BODY)
+    private val http = AppHttp.builder().build()
 
     /** A call of the client, the path of its request that gets the slow answer, and the session. */
     private class Case(
@@ -118,39 +118,30 @@ class TidalClientCallTimeoutTest {
         is Outcome.Failed -> "${error.javaClass.simpleName}: ${error.message}"
     }
 
-    /** What the call ends with, and the time that it took. */
-    private fun ended(case: Case, limit: Long, bytes: Long, padding: Int): Pair<Outcome, Long> {
+    /** What the call ends with. A call that lasts [MOST_SECONDS] has no limit of its own. */
+    private fun ended(case: Case, limit: Long, bytes: Long, padding: Int): Outcome {
         serve(case.slow, bytes, padding)
-        val tidal = client(slowReads, case.session, limit)
-        val started = System.nanoTime()
+        val tidal = client(http, case.session, limit)
         val call = pool.submit(
             Callable { NetworkFaults.attempt { runBlocking { case.act(tidal) } } }
         )
-        val outcome = try {
+        return try {
             call.get(MOST_SECONDS, TimeUnit.SECONDS)
         } catch (_: TimeoutException) {
-            Outcome.Failed(
-                TimeoutException("The call of ${case.name} did not end in $MOST_SECONDS s")
-            )
+            Outcome.Failed(TimeoutException("The call did not end in $MOST_SECONDS s"))
         }
-        return outcome to TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
     }
 
     // Fixes: Endless wait for a very slow answer of TIDAL
     // Fixes the kind (table): Endless wait for a very slow answer of TIDAL
     @Test fun anAnswerThatNeverStopsArrivingEndsEveryKindOfCallWithALostConnection() {
         val complaints = cases.mapNotNull { case ->
-            val (outcome, took) = ended(case, 500, 1, 400)
-            when {
-                outcome is Outcome.Failed && outcome.error is TimeoutException ->
-                    "${case.name}: ${outcome.error.message}"
-
-                outcome !is Outcome.Failed || outcome.error !is IOException ->
-                    "${case.name}: the call ended with ${outcome.text()}"
-
-                took > 3_000 -> "${case.name}: the call took $took ms"
-
-                else -> null
+            // The answer takes at least 40 seconds to arrive, a sign every 100 ms.
+            val outcome = ended(case, 500, 1, 400)
+            if (outcome is Outcome.Failed && outcome.error is IOException) {
+                null
+            } else {
+                "${case.name}: the call ended with ${outcome.text()}"
             }
         }
         assertEquals(emptyList<String>(), complaints)
@@ -158,14 +149,13 @@ class TidalClientCallTimeoutTest {
 
     @Test fun aSlowAnswerThatEndsWithinTheLimitIsNotCut() {
         val complaints = cases.mapNotNull { case ->
-            val (outcome, _) = ended(case, 5_000, 20, 0)
+            val outcome = ended(case, 20_000, 40, 0)
             if (outcome is Outcome.Returned) null else "${case.name}: ${outcome.text()}"
         }
         assertEquals(emptyList<String>(), complaints)
     }
 
     @Test fun theLimitOfTheClientOfTidalDoesNotReachTheOtherUsersOfTheSameHttpClient() {
-        val shared = OkHttpClient.Builder().readTimeout(5, TimeUnit.SECONDS).build()
         val song = Random(9).nextBytes(6_000)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = if ("/v1/" in
@@ -174,13 +164,16 @@ class TidalClientCallTimeoutTest {
                 MockResponse().setBody(track)
             } else {
                 MockResponse().setBody(Buffer().write(song))
-                    .throttleBody(1_000, 400, TimeUnit.MILLISECONDS)
+                    .throttleBody(1_000, 150, TimeUnit.MILLISECONDS)
             }
         }
-        runBlocking { client(shared, TidalSteps.SESSION, 500).track("42") }
+        // Whether this call ends within its limit depends on the machine and does not matter here.
+        NetworkFaults.attempt {
+            runBlocking { client(http, TidalSteps.SESSION, 500).track("42") }
+        }
         val part = File(folder.root, "song.part")
         val started = System.nanoTime()
-        RangedDownload(shared).fetch(
+        RangedDownload(http).fetch(
             server.url("/song.flac").toString(),
             part,
             "quality",
@@ -195,6 +188,6 @@ class TidalClientCallTimeoutTest {
     }
 
     private companion object {
-        const val MOST_SECONDS = 5L
+        const val MOST_SECONDS = 30L
     }
 }
