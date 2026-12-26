@@ -12,8 +12,10 @@
   "Mutation tests": 8,
   "Fix tests on the code of main": 9,
   "Decision on the device tests": 2,
+  "Place in the stack": 2,
   "Android * device tests, part * of 8": 8,
   "Android * device tests": 1,
+  "Full run*": 1,
   "Time budgets": 2
  },
  "waits_for": {

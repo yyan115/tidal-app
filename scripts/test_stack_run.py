@@ -10,10 +10,13 @@ import tempfile
 import unittest
 from unittest import mock
 
+import yaml
+
 import stack_run
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "stack_run.py"
+WORKFLOWS = ROOT / ".github" / "workflows"
 REPOSITORY = "owner/app"
 MAIN, OLD_MAIN = "a" * 40, "9" * 40
 NOW = datetime.datetime(2026, 12, 26, 12, tzinfo=datetime.timezone.utc)
@@ -445,6 +448,41 @@ print(json.dumps(answers[sys.argv[2]]))
         for arguments in ((), ("place",), ("place", "1", "main"), ("place", "one", sha("1")), ("result", "x"), ("grant", "1"), ("other",)):
             done, output, _, calls = self.start(*arguments)
             self.assertEqual((2, "", []), (done.returncode, output, calls), arguments)
+
+
+class Workflows(unittest.TestCase):
+    """The jobs around the script. scripts/test_required_jobs.py holds which jobs can be left out."""
+
+    def setUp(self):
+        self.jobs = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))["jobs"]
+
+    def test_the_place_is_decided_by_the_script_of_main(self):
+        take, ask = self.jobs[stack_run.PLACE]["steps"]
+        self.assertEqual("main", take["with"]["ref"])
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "NUMBER": "${{ github.event.pull_request.number }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, ask["env"])
+        self.assertIn('python3 scripts/stack_run.py place "$NUMBER" "$HEAD_SHA"', ask["run"])
+        self.assertEqual({key: f"${{{{ steps.{ask['id']}.outputs.{key} }}}}" for key in ("full_run", "base", "branches")}, self.jobs[stack_run.PLACE]["outputs"])
+
+    def test_the_full_run_names_the_commit_from_which_the_pictures_are_compared(self):
+        step = self.jobs["full-run"]["steps"][-1]
+        self.assertTrue(step["name"].startswith(stack_run.STEP))
+        self.assertEqual({"NEEDS": "${{ toJSON(needs) }}"}, step["env"])
+        self.assertEqual("python3 scripts/stack_run.py result", step["run"])
+        base = next(item["env"]["BASE_SHA"] for item in self.jobs["pictures"]["steps"] if "base_pictures.sh" in item.get("run", ""))
+        self.assertEqual("${{ needs.stack.outputs.base || github.event.pull_request.base.sha }}", base)
+        self.assertEqual(stack_run.STEP + base, step["name"])
+
+    def test_the_results_of_the_stacks_are_written_by_the_code_of_main_alone(self):
+        workflow = yaml.safe_load((WORKFLOWS / "stack-results.yml").read_text(encoding="utf-8"))
+        # YAML reads the key "on" as the value true. GitHub runs this event with the workflow file and the code of main.
+        self.assertEqual({"workflow_run": {"workflows": ["Check"], "types": ["completed"]}}, workflow[True])
+        (job,) = workflow["jobs"].values()
+        self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read", "statuses": "write"}, job["permissions"])
+        self.assertEqual("github.event.workflow_run.conclusion == 'success'", job["if"])
+        take, report = job["steps"]
+        self.assertEqual({"persist-credentials": False}, take["with"], "No code of a pull request is taken")
+        self.assertEqual("python3 scripts/stack_run.py grant", report["run"])
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}"}, report["env"], "Nothing of the event reaches the shell")
 
 
 if __name__ == "__main__":

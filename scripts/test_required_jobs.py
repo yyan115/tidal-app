@@ -17,6 +17,10 @@ WORD = re.compile(r"'[^']*'|&&|\|\||==|!=|!|[()]|[\w.-]+(?:\(\))?")
 # The output of a job that the job needs is not known before the run. A condition may ask about it when it is true for every value.
 OUTPUT = re.compile(r"needs\.[\w-]+\.outputs\.[\w-]+")
 OTHER_VALUE = "'a value that the condition does not name'"
+# The condition of a slow job. A run leaves it out when the place in the stack says skip, and a run that is cancelled leaves it out when it has not started.
+SLOW = re.compile(r"\$\{\{ (?:!cancelled\(\)|always\(\)) && (?:(.+) && )?needs\.stack\.outputs\.full_run != 'skip' \}\}")
+# The jobs that every pull request runs, also below the top of a stack: they judge the change itself, or they answer for the jobs that were left out.
+ALWAYS = {"stack", "device-decision", "scripts", "regression", "device-result", "full-run"}
 
 
 def events(workflow: dict) -> list[str]:
@@ -64,9 +68,19 @@ def runs(condition: str | None, workflow: dict) -> bool:
     return True
 
 
+def slow(job: dict, workflow: dict) -> bool:
+    """Whether a job is left out below the top of a stack and in no other pull request."""
+    found = SLOW.fullmatch(str(job.get("if")))
+    return bool(found) and "stack" in job["needs"] and runs(found.group(1), workflow)
+
+
 class RequiredJobs(unittest.TestCase):
     """The ruleset of main knows a check by its name alone. It takes the check from any job that reports the name, and it counts a job that was skipped as
-    passed. So a required name belongs to one job, and that job runs in every pull request and fails when one of its steps fails."""
+    passed. So a required name belongs to one job, and that job runs in every pull request and fails when one of its steps fails. The one exception are the
+    slow jobs, which a pull request below the top of a stack leaves out. The check Full run stands for them."""
+
+    def setUp(self):
+        self.checks = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))
 
     def test_the_conditions_are_read_as_github_reads_them(self):
         workflow = {"name": "Check"}
@@ -91,10 +105,56 @@ class RequiredJobs(unittest.TestCase):
             if not fnmatch.filter(REQUIRED, pattern_of(job)):
                 continue
             where = f"{file}:{job['key']}"
+            if file == "check.yml" and slow(job, workflow):
+                # The check Full run fails unless this job passed.
+                self.assertIn(job["key"], [*self.checks["jobs"]["full-run"]["needs"], "budgets"], where)
+                continue
             self.assertTrue(runs(job.get("if"), workflow), f"{where} can be skipped, and the ruleset counts a skipped job as passed: {job.get('if')}")
             if "needs" in job:
                 # A job is skipped when a job that it needs has failed.
                 self.assertIn("always()", str(job.get("if")), f"{where} is skipped when a job that it needs fails")
+
+    def test_the_condition_of_a_slow_job_is_read_as_github_reads_it(self):
+        for condition, needs in (("${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}", "stack"),
+                                 ("${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}", ["stack", "device"])):
+            self.assertTrue(slow({"if": condition, "needs": needs}, self.checks), condition)
+            self.assertFalse(slow({"if": condition, "needs": ["device"]}, self.checks), "The output of a job that is not needed is empty")
+        for condition in (None, "always()", "needs.stack.outputs.full_run != 'skip'", "${{ !cancelled() && needs.stack.outputs.full_run == 'run' }}",
+                          "${{ !cancelled() && github.actor == 'someone' && needs.stack.outputs.full_run != 'skip' }}",
+                          "${{ !cancelled() && github.event_name == 'push' && needs.stack.outputs.full_run != 'skip' }}"):
+            self.assertFalse(slow({"if": condition, "needs": "stack"}, self.checks), condition)
+
+    def test_every_job_of_the_checks_is_a_slow_one_or_runs_in_every_pull_request(self):
+        # A new job is put into one of the two groups with this test. A slow job without the condition would run once for each pull request of a stack.
+        jobs = {key: {"key": key, **job} for key, job in self.checks["jobs"].items()}
+        left_out = {key for key, job in jobs.items() if slow(job, self.checks) or key == "device"}
+        self.assertIn("needs.stack.outputs.full_run != 'skip'", jobs["device"]["if"])
+        self.assertEqual(set(jobs), left_out | ALWAYS)
+        self.assertEqual(set(), left_out & ALWAYS)
+
+    def test_the_check_of_a_full_run_waits_for_every_job_and_has_its_name_in_a_full_run_alone(self):
+        jobs = self.checks["jobs"]
+        self.assertIn("Full run", REQUIRED)
+        self.assertEqual(set(jobs) - {"full-run", "budgets"}, set(jobs["full-run"]["needs"]))
+        self.assertEqual("always() && github.event_name == 'pull_request'", jobs["full-run"]["if"], "It fails also in a run that was cancelled")
+        prefix, expression = re.fullmatch(r"(.*?)\$\{\{(.*)\}\}", jobs["full-run"]["name"]).groups()
+        for event in ("pull_request", "push", "workflow_dispatch", "schedule"):
+            # The output is empty when the job that finds the place failed, was cancelled or did not run.
+            for place in ("skip", "run", ""):
+                python = expression.replace("github.event_name", repr(event)).replace("needs.stack.outputs.full_run", repr(place)).replace("&&", "and").replace("||", "or")
+                name = prefix + eval(python.strip(), {"__builtins__": {}})  # noqa: S307
+                self.assertEqual(event == "pull_request" and place != "skip", name == "Full run", f"{event} {place!r}: {name}")
+
+    def test_no_other_job_and_one_workflow_alone_can_report_the_check_of_a_full_run(self):
+        writers = []
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
+            for key, job in workflow["jobs"].items():
+                if (path.name, key) != ("check.yml", "full-run"):
+                    self.assertFalse(fnmatch.fnmatchcase("Full run", pattern_of({"key": key, **job})), f"{path.name}:{key}")
+                if {"checks", "statuses"} & {scope for part in (workflow, job) for scope, right in (part.get("permissions") or {}).items() if right == "write"}:
+                    writers.append(f"{path.name}:{key}")
+        self.assertEqual(["stack-results.yml:stack-results"], writers)
 
     def test_a_job_fails_when_a_step_fails(self):
         for file, _, job in jobs_of_a_pull_request():

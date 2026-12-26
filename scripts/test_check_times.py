@@ -392,7 +392,8 @@ esac
         times = [key for key, job in jobs.items() if job.get("name") == "Time budgets"]
         self.assertEqual(1, len(times))
         self.assertEqual(sorted(key for key in jobs if key != times[0]), sorted(jobs[times[0]]["needs"]))
-        self.assertTrue(jobs[times[0]]["if"].startswith("always()"), "The times are checked also when a job failed")
+        # Below the top of a stack there are no slow jobs to measure.
+        self.assertEqual("${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}", jobs[times[0]]["if"], "The times are checked also when a job failed")
 
 
 if __name__ == "__main__":

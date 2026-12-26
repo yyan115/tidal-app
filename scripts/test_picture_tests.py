@@ -79,7 +79,8 @@ class PictureTests(unittest.TestCase):
 
     def test_a_change_of_a_picture_that_the_pull_request_does_not_name_fails_the_job(self):
         step = next(step for step in job()["steps"] if "changed_pictures.sh" in step.get("run", ""))
-        self.assertEqual("${{ github.head_ref }}", step["env"]["BRANCH"])
+        # The full run of a stack compares the pictures of all its pull requests, so the entries of each of their branches count.
+        self.assertEqual("${{ needs.stack.outputs.branches || github.head_ref }}", step["env"]["BRANCH"])
         script = (ROOT / "scripts" / "changed_pictures.sh").read_text(encoding="utf-8")
         self.assertIn('--named .github/picture-changes.json --branch "${branches[@]}"', script)
         for entry in json.loads((ROOT / ".github" / "picture-changes.json").read_text(encoding="utf-8"))["changes"]:
@@ -117,8 +118,8 @@ class PictureTests(unittest.TestCase):
             self.assertTrue((folder / f"{size.capitalize()}ScreenPicturesTest.kt").exists(), size)
         result = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["pictures-result"]
         self.assertEqual("Picture tests", result["name"])
-        self.assertEqual("pictures", result["needs"])
-        self.assertEqual("always()", result["if"])
+        self.assertEqual(["stack", "pictures"], result["needs"])
+        self.assertEqual("${{ always() && needs.stack.outputs.full_run != 'skip' }}", result["if"])
         self.assertIn('test "$RESULT" = success', str(result["steps"]))
 
     def test_no_picture_is_part_of_the_repository(self):

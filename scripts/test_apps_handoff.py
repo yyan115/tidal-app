@@ -257,11 +257,18 @@ class BuildOnce(unittest.TestCase):
             # The checks of a pull request require the name of their job, so that the job of the nightly run has another name.
             self.assertEqual("Build for device tests" if name == "check.yml" else "Build for nightly device tests", job["name"])
             self.assertIn("./.github/actions/build-for-device-tests", str(job["steps"]), name)
-            self.assertNotIn("needs", job, name)
+            # In the checks it waits for the short job that says whether this run leaves the slow jobs to the top of its stack.
+            self.assertEqual("stack" if name == "check.yml" else None, job.get("needs"), name)
             # The job sets up Gradle like every other job that runs it, with the libraries from the cache of the build files.
             self.assertIn("./.github/actions/gradle-cache", str(job["steps"]), name)
-        # The device jobs wait for the decision, and the build job waits for nothing, so these two are the first jobs and get a runner first.
-        self.assertEqual(["device-decision", "device-build"], list(workflow("check.yml")["jobs"])[:2])
+        self.assertEqual(["stack", "device-decision", "device-build"], list(workflow("check.yml")["jobs"])[:3], "Other jobs wait for these three, so they stand first")
+
+    def test_the_build_job_asks_for_its_runner_before_the_device_jobs_do(self):
+        # GitHub creates a job when the last job that it needs has ended, and it does not start the jobs of one moment in the order of the file. The device jobs need the
+        # decision, which begins when the build job is created and not before it, so they are created some seconds after the build job in every run.
+        jobs = workflow("check.yml")["jobs"]
+        self.assertIn("device-decision", jobs["device"]["needs"])
+        self.assertEqual(jobs["device-build"]["needs"], jobs["device-decision"]["needs"])
 
     def test_the_build_job_has_a_time_budget_and_the_time_check_waits_for_it(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text())
@@ -286,9 +293,9 @@ class BuildOnce(unittest.TestCase):
 
     def test_the_check_takes_the_apps_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]
-        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer. The one job that it needs asks
-        # GitHub some questions and takes seconds, while the build goes on.
-        self.assertEqual("device-decision", device["needs"])
+        # A job that needs the build job would start its emulator only after the build, and the check would take that much longer. The two jobs that it needs ask
+        # GitHub some questions and take seconds, while the build goes on.
+        self.assertEqual(["stack", "device-decision"], device["needs"])
         # While the build job has no runner, the job restores the libraries, because it may have to build the apps itself.
         ask = next(step for step in device["steps"] if step.get("id") == "build-job")
         self.assertIn("waits=$(python3 scripts/apps_handoff.py asks)", ask["run"])

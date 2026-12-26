@@ -124,10 +124,19 @@ class DeviceResult(unittest.TestCase):
             done, _ = self.run_script([], DEVICE_TESTS=answer, DEVICE_JOBS="skipped")
             self.assertEqual(1, done.returncode, repr(answer))
 
+    def test_a_pull_request_below_the_top_of_a_stack_leaves_the_parts_to_the_full_run(self):
+        left_out = [job("Android ${{ matrix.api }} device tests, part ${{ matrix.part }} of 3", "skipped")]
+        done, calls = self.run_script(left_out, DEVICE_TESTS="run", DEVICE_JOBS="skipped", FULL_RUN="skip")
+        self.assertEqual((0, []), (done.returncode, calls), done.stdout + done.stderr)
+        self.assertIn("The check 'Full run' waits for that run", done.stdout)
+        for answer in ("", "run", "Skip"):
+            self.assertEqual(1, self.run_script(left_out, DEVICE_TESTS="run", DEVICE_JOBS="skipped", FULL_RUN=answer)[0].returncode, repr(answer))
+
     def test_the_parts_are_counted_when_they_started_although_the_answer_was_to_leave_them_out(self):
         for result in ("success", "failure", "cancelled", ""):
-            done, _ = self.run_script(parts("29", ["success", "failure", "success"]), DEVICE_TESTS="skip", DEVICE_JOBS=result)
-            self.assertEqual(1, done.returncode, repr(result))
+            for answers in ({"DEVICE_TESTS": "skip"}, {"FULL_RUN": "skip"}):
+                done, _ = self.run_script(parts("29", ["success", "failure", "success"]), DEVICE_JOBS=result, **answers)
+                self.assertEqual(1, done.returncode, f"{result!r} {answers}")
         done, _ = self.run_script(parts("29", ["success"] * 3), DEVICE_TESTS="skip", DEVICE_JOBS="success")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
 
