@@ -42,8 +42,11 @@ UNIT_SECONDS_PER_PART = 150
 # 5 seconds in one run, and 20 to 50 seconds in ten. A part of two quick tests took 3.3 to 4.1 minutes with the start of its emulator on 2026-12-21, so six
 # tests leave room in the budget of ten minutes.
 DEVICE_TESTS_PER_PART = 6
-# The number of parts of a kind. A list that needs more is a pull request to split.
-MAX_PARTS = 16
+# The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
+# far above the runners of the account. GitHub starts at most 256 jobs for one job of a workflow.
+MAX_PARTS = 200
+# The parts of a kind that run at the same time, so that a long list leaves runners to the other checks. The workflow names the same number.
+PARTS_AT_A_TIME = 16
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
 VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
 SAFE_NAME = re.compile(r"[A-Za-z_][\w.]*#\w+")
@@ -409,7 +412,7 @@ def plan(found: Found, number: int, api: str | None = None) -> dict:
     for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_TESTS_PER_PART, DEVICE_RUNS)):
         parts = chunks(sorted(entries[kind]), entries[kind], budget)
         if len(parts) > MAX_PARTS:
-            raise SystemExit(f"::error::{len(entries[kind])} {kind} tests changed, which needs {len(parts)} parts, and a check may start {MAX_PARTS}. "
+            raise SystemExit(f"::error::{len(entries[kind])} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
                              "The change has to be split so that fewer tests are affected.")
         result[kind] = {"count": len(entries[kind]), "runs": runs, "parts": parts}
     result["device"]["api"] = api or version_for(number)
