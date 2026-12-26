@@ -759,7 +759,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             "SELECT 1 FROM tracks WHERE payload LIKE ? LIMIT 1",
             arrayOf("%" + file.name + "%")
         ).use { it.moveToFirst() }
-        if (!used) file.delete()
+        if (!used) {
+            // A picture that stays takes room and is shown nowhere.
+            val _ = file.delete()
+        }
     }
 
     @Synchronized fun removeLocal(id: String) {

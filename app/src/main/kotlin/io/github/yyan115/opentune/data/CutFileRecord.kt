@@ -83,7 +83,7 @@ class CutFileRecord(private val file: File) {
                 StandardCopyOption.REPLACE_EXISTING
             )
         } catch (error: IOException) {
-            next.delete()
+            val _ = next.delete()
             throw error
         }
     }

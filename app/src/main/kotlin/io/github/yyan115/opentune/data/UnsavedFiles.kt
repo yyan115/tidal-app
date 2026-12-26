@@ -64,7 +64,7 @@ class UnsavedFiles(private val app: OpenTuneApp) {
                 StandardCopyOption.REPLACE_EXISTING
             )
         } catch (error: IOException) {
-            next.delete()
+            val _ = next.delete()
             throw error
         }
     }

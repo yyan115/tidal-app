@@ -63,15 +63,16 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
                 StandardCopyOption.REPLACE_EXISTING
             )
         } catch (error: IOException) {
-            next.delete()
+            val _ = next.delete()
             throw error
         }
     }
 
     fun dropPart() {
-        part.delete()
-        partInfo.delete()
-        next.delete()
+        // A song that TIDAL sends in segments has none of them.
+        val _ = part.delete()
+        val _ = partInfo.delete()
+        val _ = next.delete()
     }
 
     /**
@@ -83,7 +84,7 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
 
     /** Removes the segments of an earlier try and the description of their stream. */
     fun dropSegments() {
-        app.sources.unfinishedOfflineFile(trackId).delete()
+        val _ = app.sources.unfinishedOfflineFile(trackId).delete()
         if (app.sources.offlineFile(trackId).exists()) app.sources.removeOffline(trackId)
     }
 

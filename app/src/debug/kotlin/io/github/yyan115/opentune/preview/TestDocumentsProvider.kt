@@ -125,7 +125,7 @@ class TestDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
-        fileOf(documentId).deleteRecursively()
+        if (!fileOf(documentId).deleteRecursively()) throw FileNotFoundException(documentId)
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String) =

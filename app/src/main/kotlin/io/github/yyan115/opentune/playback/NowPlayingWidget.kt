@@ -51,7 +51,8 @@ object WidgetState {
     fun saveArtwork(context: Context, bytes: ByteArray?) {
         val target = artwork(context)
         if (bytes == null) {
-            target.delete()
+            // There is no file when the song before had no cover either.
+            val _ = target.delete()
             return
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -65,8 +66,11 @@ object WidgetState {
             BitmapFactory.Options().apply { inSampleSize = sample }
         )
             ?: return
-        target.outputStream().use {
+        val whole = target.outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it)
+        }
+        if (!whole) {
+            val _ = target.delete()
         }
         bitmap.recycle()
     }
