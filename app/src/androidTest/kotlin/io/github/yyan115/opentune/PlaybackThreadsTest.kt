@@ -149,6 +149,7 @@ class PlaybackThreadsTest {
             id = "9001",
             title = "Threads Download"
         ).also(app.library::save)
+        val started = System.currentTimeMillis()
         ActivityScenario.launch(MainActivity::class.java).use {
             instrumentation.runOnMainSync {
                 player.setMediaItem(app.sources.unresolved(download))
@@ -157,9 +158,10 @@ class PlaybackThreadsTest {
             }
             await("the song plays") { player.isPlaying }
             val end = System.currentTimeMillis() + 20_000
-            while (app.debugLog.entries().none { it.text.startsWith("output opened") } &&
-                System.currentTimeMillis() < end
-            ) {
+            fun outputOpened() = app.debugLog.entries().any {
+                it.at >= started && it.text.startsWith("output opened")
+            }
+            while (!outputOpened() && System.currentTimeMillis() < end) {
                 Thread.sleep(100)
             }
             // The reports of StrictMode arrive on their own thread.
