@@ -88,6 +88,12 @@ class BitPerfectOutputProvider(
          * Nothing plays.
          */
         fun bitPerfectUnavailable(dac: Dac, songBits: Int, sampleRate: Int) {}
+
+        /**
+         * Android sends the sound of [output] to [dac] through its mixer while the setting is on.
+         * The sound goes on until the player opens another output or pauses.
+         */
+        fun playsThroughMixer(dac: Dac, output: OpenedOutput) {}
     }
 
     /** Gives the samples that a [WholeNumberSink] renamed their own name back. */

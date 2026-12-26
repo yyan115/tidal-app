@@ -65,12 +65,16 @@ class TwoPlayersOneDacTest {
         @Volatile var plugged = true
 
         @Volatile var held: DacFormat? = null
+
+        /** Android keeps the format for the app that asked for it last, and does not name it. */
+        @Volatile var ofAnotherApp = false
         override fun connected() = if (plugged) listOf(dac) else emptyList()
         override fun playing() = dac.takeIf { plugged }
         override fun offered(dac: Dac) =
             listOf(DacFormat(48_000, 16, STEREO), DacFormat(96_000, 24, STEREO))
         override fun prefer(dac: Dac, format: DacFormat): Boolean {
             held = format
+            ofAnotherApp = false
             return true
         }
         override fun preferred(dac: Dac) = held
@@ -110,7 +114,9 @@ class TwoPlayersOneDacTest {
 
         private fun sound() {
             if (since == null) return
-            val own = usb.held?.takeIf { it.sampleRate == config.sampleRate && it.bits == bits }
+            val own = usb.held?.takeIf {
+                it.sampleRate == config.sampleRate && it.bits == bits && !usb.ofAnotherApp
+            }
             heard += "$player: ${if (usb.plugged) own?.label() ?: "mixer" else "speaker"}"
         }
 
@@ -263,6 +269,21 @@ class TwoPlayersOneDacTest {
         videoPlays = false
         song.playUntilHeard()
         assertEquals(setOf("song: 24-bit 96 kHz"), heard)
+    }
+
+    // Fixes: Bit-perfect USB output skipped after another app used the DAC
+    // Fixes the kind (table): Bit-perfect USB output skipped after another app used the DAC
+    @Test fun aPlayerTakesItsConnectionBackFromAnotherAppWhateverThatOneAskedFor() {
+        val song = song()
+        song.playUntilHeard()
+        val asked = listOf(DacFormat(96_000, 24, STEREO), DacFormat(48_000, 16, STEREO), null)
+        for (format in asked) {
+            song.pauseAll()
+            usb.held = format
+            usb.ofAnotherApp = true
+            song.playUntilHeard()
+            assertEquals("Another app asked for $format", setOf("song: 24-bit 96 kHz"), heard)
+        }
     }
 
     @Test fun aUsbDeviceThatComesDuringAPauseGetsABitPerfectOutput() {
