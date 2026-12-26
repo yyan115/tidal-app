@@ -60,6 +60,8 @@ main_code "$merge"
 try() {
   local task=":app:testDebugUnitTest"
   [[ "$1" == core/* ]] && task=":core:test"
+  # The unit tests leave the checks of the threads out, and a task of their own runs them.
+  [[ "$1" == app/src/test/*/threads/* ]] && task=":app:threadChecks"
   # The saved inputs of the fuzz tests run at the end of :core:test, and one of them can fail on the code of main for the same fix. Only the marked
   # test decides.
   if scripts/gradle_with_retry.sh --no-daemon "$task" -x :core:fuzzRegression --tests "*.$2" >"$log" 2>&1; then
