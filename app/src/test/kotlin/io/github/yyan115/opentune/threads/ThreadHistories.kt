@@ -39,13 +39,13 @@ object ThreadHistories {
 
     /**
      * Random scenarios of [calls], two threads with [length] calls, from a seed that is the same in
-     * every run.
+     * every run, or the seed of LINCHECK_SEED.
      */
     fun <R, S> scenarios(
         calls: List<Call<R, S>>,
         count: Int,
         length: Int = 3,
-        seed: Int = 1
+        seed: Long = System.getenv("LINCHECK_SEED")?.toLongOrNull() ?: 1L
     ): List<Scenario<R, S>> {
         val random = Random(seed)
         return List(count) {

@@ -223,9 +223,13 @@ class PlayerRules(private val h: PlayerHarness) {
         }
     )
 
-    /** Whether the song that played before [before] ended in the time that [after] took. */
+    /**
+     * Whether the song that played before [before] ended in the time that [after] took. A change of
+     * the queue in the last block of a song leaves nothing of it to play, so the song ends then.
+     */
     private fun endsDuring(before: Seen, after: Seen) =
-        before.positionMs + (after.at - before.at) >= Songs.SECONDS_OF_A_SONG * 1_000
+        before.positionMs + (after.at - before.at) >=
+            Songs.SECONDS_OF_A_SONG * 1_000 - Songs.BLOCK_MS
 
     /** The faults after [step], one text for each rule that fails. */
     fun check(before: Seen?, after: Seen, step: Step): List<String> = rules.mapNotNull { rule ->
