@@ -35,12 +35,25 @@ class DeviceTestRulesTest {
             classes.filter { !it.readText().startsWith("package io.github.yyan115.opentune") }
                 .map { it.name }
         )
-        val change = Regex("""ProxySelector\.setDefault\(|setVmPolicy\(""")
+        val change = Regex("""ProxySelector\.setDefault\(|setVmPolicy\(|\.realOnes = """)
         assertEquals(
             "These take away what the checks see",
             listOf("DeviceChecks.kt", "DeviceChecksTest.kt"),
             tests.filter { change.containsMatchIn(it.readText()) }.map { it.name }.sorted()
         )
+    }
+
+    /**
+     * A test with RealServers may reach the servers of other people. Only the tests with an account
+     * are made for them, and those do not run in the checks.
+     */
+    @Test fun onlyTheTestsWithAnAccountReachRealServers() {
+        fun with(text: String) = tests.filter { file ->
+            SourceText.code(file.readText()).lines().any { it.trim().endsWith(text) }
+        }.map { it.name }.sorted()
+        val account = with("LiveAccount.rule()")
+        assertTrue("Only $account are found", account.size >= 7)
+        assertEquals(account, with("@RealServers"))
     }
 
     /**

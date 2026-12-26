@@ -3,12 +3,12 @@ package io.github.yyan115.opentune
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * The servers outside the test that the process reached, each with the code that asked for it. A
- * server of the test itself is left out. [listenerHost] gives the host of the scrobbling server
- * that the listener typed, while there is one.
+ * The servers outside the test that the process asked for, each with the code that asked. A server
+ * of the test itself is left out. [listenerHost] gives the host of the scrobbling server that the
+ * listener typed, while there is one.
  */
 class SeenServers(private val listenerHost: () -> String? = { null }) {
-    /** How the process reached a server. */
+    /** How the process asked for a server. */
     enum class Way(val text: String) {
         CONNECTION("a connection"),
         PAGE("a page in the browser or in another app"),
@@ -27,16 +27,26 @@ class SeenServers(private val listenerHost: () -> String? = { null }) {
 
     private val seen = ConcurrentLinkedQueue<Seen>()
 
+    /**
+     * Whether the test that runs may reach real servers. It may then connect to the ones that
+     * [AllowedServers] names. Every other test connects to none.
+     */
+    @Volatile var realOnes = false
+
     /** What runs now. The text of a failure names it, because work can go on after a test. */
     @Volatile var moment = "before the first test"
 
-    /** Writes down that the code which runs now reaches [host]. */
+    /** Writes down that the code which runs now asks for [host]. */
     fun note(host: String, way: Way) {
         val name = AllowedServers.normalize(host)
         if (AllowedServers.isTestServer(name)) return
         val allowed = when (way) {
-            Way.CONNECTION -> AllowedServers.connects(name, runCatching(listenerHost).getOrNull())
+            Way.CONNECTION ->
+                realOnes &&
+                    AllowedServers.connects(name, runCatching(listenerHost).getOrNull())
+
             Way.PAGE -> AllowedServers.links(name)
+
             Way.SOCKET -> false
         }
         val where = Throwable().stackTrace.map(StackTraceElement::toString)
@@ -45,7 +55,7 @@ class SeenServers(private val listenerHost: () -> String? = { null }) {
     }
 
     /**
-     * The servers since the last call, in the order in which they were reached. Each one is there
+     * The servers since the last call, in the order in which they were asked for. Each one is there
      * once, and once more when it was allowed for a part of the time only.
      */
     fun take(): List<Seen> = generateSequence { seen.poll() }
@@ -76,7 +86,9 @@ class SeenServers(private val listenerHost: () -> String? = { null }) {
         fun problem(servers: List<Seen>): String? =
             servers.filterNot { it.allowed }.takeIf { it.isNotEmpty() }?.joinToString(
                 separator = "",
-                prefix = "Servers that are not on the list of AllowedServers:"
+                prefix =
+                    "Servers that this test may not reach. A test with RealServers may reach " +
+                        "the ones of AllowedServers, and every other test none:"
             ) { seen ->
                 "\n  ${seen.host}: ${seen.way.text}, ${seen.moment}, thread ${seen.thread}, from" +
                     seen.where.ifEmpty { listOf("a thread that runs no code of the app") }
