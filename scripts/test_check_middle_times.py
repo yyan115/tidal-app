@@ -323,7 +323,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual(("python3 scripts/limit_slack.py propose", "always()"), (slack["run"], slack["if"]))
         self.assertNotIn("continue-on-error", str(job))
         # The condition holds in every night, also when a job before it failed. Only a run by hand of the long download queues leaves the job out.
-        self.assertEqual("${{ !cancelled() && !inputs.queues_only }}", job["if"])
+        self.assertEqual("${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}", job["if"])
         # The times of this night are there when every other job has ended.
         self.assertEqual(set(nightly) - {"last-times", "budgets"}, set(job["needs"]))
         self.assertEqual({"contents": "read", "actions": "read"}, job["permissions"])
