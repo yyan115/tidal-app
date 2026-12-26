@@ -12,6 +12,10 @@ object ListenUpload {
      * server cannot take listens at the moment: it cannot be reached, it does not accept the token,
      * or it limits the rate. The listens then wait for the next upload. Each failure goes to
      * [failed] with the number of listens that it removed, which is 0 for listens that wait.
+     *
+     * Listens whose answer was lost wait as well, so the server can get them a second time. It
+     * keeps them once: ListenBrainz tells listens apart by their time and song, and Maloja by their
+     * time.
      */
     fun flush(
         next: () -> List<Pair<Long, String>>,

@@ -8,6 +8,10 @@ object FavoriteSync {
      * good, with the answer of the service. A refused change does not stop the changes after it.
      * Any other failure, such as a lost connection, ends the upload with that failure, and the
      * changes that are left wait for the next upload.
+     *
+     * A change whose answer was lost waits too and is sent again, although the service may have
+     * made it. That is no second change, because a track is saved or it is not. A track that the
+     * service does not find was removed by the earlier try, so its removal counts as made.
      */
     suspend fun upload(
         changes: Map<String, Boolean>,
@@ -23,8 +27,10 @@ object FavoriteSync {
             } catch (error: ServiceException) {
                 //noinspection SilentCatch: a refusal goes to rejected with the answer of the service, and the app writes it to its log
                 if (!error.refused) throw error
-                rejected(id, favorite, error)
-                continue
+                if (favorite || error.status != 404) {
+                    rejected(id, favorite, error)
+                    continue
+                }
             }
             sent(id, favorite)
         }
