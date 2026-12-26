@@ -135,6 +135,8 @@ jobs:
           # Without Google Play services, other apps of the image crash. The notice of such a crash would lie over the app under test, and so would the
           # notice of Android that an app is full screen. An app of the image or the system itself can stop answering while the emulator starts, and that
           # notice came up before the setting, so it is closed after it.
+          # The two checks from outside the app run also when a device test failed, because only this run makes them on every version of Android. Each of the
+          # three fails the job. A lost emulator ends the job at once, and the job starts it again.
           script: |
             scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
             scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
@@ -148,9 +150,12 @@ jobs:
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/android-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
-            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2
-            scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh
-            scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh
+            code=0
+            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2 || code=$?
+            [ -f build-log/emulator-ready ] || exit "$code"
+            scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh || code=1
+            scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh || code=1
+            exit "$code"
       - name: Upload device reports and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

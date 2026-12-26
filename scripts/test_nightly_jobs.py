@@ -1,6 +1,10 @@
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -43,6 +47,52 @@ def jobs_that_run(**inputs) -> list[str]:
 
 def emulator_step(job: dict) -> dict:
     return next(step for step in job["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")
+
+
+class ChecksAfterTheDeviceTests(unittest.TestCase):
+    """The checks from outside the app run after the device tests of the night, also when a test failed. Two nights had a failed test in every job, and nobody knew
+    that neither check had started on any phone."""
+
+    # The commands from the device tests on, and the three that they start.
+    TESTS, EVENTS, PRESS = "run_device_tests.sh", "check_outside_events.sh", "check_first_press.sh"
+
+    def run_commands(self, **codes: int) -> tuple[int, list[str]]:
+        """Runs the commands as scripts/run_on_emulator.sh does, with a stand-in for each script that ends with the code it is given. Three is a lost emulator."""
+        script = emulator_step(nightly()["jobs"]["device"])["with"]["script"].replace("${{ matrix.api }}", "36")
+        lines = script.splitlines()
+        commands = lines[lines.index("scripts/emulator_alive.sh") + 1:]
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            for part in ("scripts", "build-log"):
+                (folder / part).mkdir()
+            (folder / "build-log" / "emulator-ready").touch()
+            shutil.copy(ROOT / "scripts" / "limit.sh", folder / "scripts")
+            for script in (self.TESTS, self.EVENTS, self.PRESS):
+                code = codes.get(script.split("_")[1].removesuffix(".sh"), 0)
+                stand_in = folder / "scripts" / script
+                stand_in.write_text(f"#!/usr/bin/env bash\necho {script} >> started\n[ {code} != 3 ] || rm build-log/emulator-ready\nexit {code}\n", encoding="utf-8")
+                stand_in.chmod(0o755)
+            (folder / "commands.sh").write_text("\n".join(commands) + "\n", encoding="utf-8")
+            # The script of the limits asks adb for its devices when a step ran out of its time.
+            adb = folder / "bin" / "adb"
+            adb.parent.mkdir()
+            adb.write_text("#!/usr/bin/env bash\necho 'List of devices attached'\n", encoding="utf-8")
+            adb.chmod(0o755)
+            environment = {**os.environ, "PATH": f"{adb.parent}{os.pathsep}{os.environ['PATH']}"}
+            done = subprocess.run(["bash", "-exo", "pipefail", "commands.sh"], cwd=folder, capture_output=True, text=True, timeout=60, env=environment)
+            return done.returncode, (folder / "started").read_text(encoding="utf-8").splitlines()
+
+    def test_a_job_where_everything_passes_passes(self):
+        self.assertEqual((0, [self.TESTS, self.EVENTS, self.PRESS]), self.run_commands())
+
+    def test_every_check_runs_after_a_failure_and_each_failure_fails_the_job(self):
+        for failure in ({"device": 1}, {"outside": 1}, {"first": 1}, {"device": 1, "outside": 1}, {"device": 124}):
+            code, started = self.run_commands(**failure)
+            self.assertNotEqual(0, code, failure)
+            self.assertEqual([self.TESTS, self.EVENTS, self.PRESS], started, failure)
+
+    def test_a_lost_emulator_ends_the_job_at_once_with_its_own_code(self):
+        self.assertEqual((3, [self.TESTS]), self.run_commands(device=3))
 
 
 class NightlyParts(unittest.TestCase):
