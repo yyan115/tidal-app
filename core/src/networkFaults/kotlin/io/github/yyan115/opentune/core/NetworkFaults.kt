@@ -3,6 +3,7 @@ package io.github.yyan115.opentune.core
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
@@ -11,9 +12,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ServerSocketFactory
 import kotlin.concurrent.thread
+import okhttp3.Call
+import okhttp3.Connection
+import okhttp3.Dns
+import okhttp3.EventListener
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -151,6 +158,9 @@ class FaultRow(
     private val route = FaultRoute(aim)
     private val before = others.mapKeys { FaultRoute(it.key) }
 
+    /** Whether the request that gets the fault changes something at its server. */
+    val changes = !aim.startsWith("GET ")
+
     fun aims(request: RecordedRequest) = route.matches(request.method, request.path)
 
     fun aims(request: Request) = route.matches(request.method, request.url.encodedPath)
@@ -172,19 +182,50 @@ class FaultRow(
 }
 
 /**
+ * What connects the client and the server of a case: HTTP/2, which TIDAL speaks, or HTTP/1.1, and
+ * the number of the addresses that the server has. TIDAL has four.
+ */
+class Line(val http2: Boolean = false, val addresses: Int = 1) : Dns {
+    val protocols = listOf(if (http2) Protocol.H2_PRIOR_KNOWLEDGE else Protocol.HTTP_1_1)
+
+    /** The name of a server with several addresses. All of them lead to this machine. */
+    val host = SEVERAL.takeIf { addresses > 1 }
+
+    override fun lookup(hostname: String): List<InetAddress> = if (hostname == SEVERAL) {
+        (1..addresses).map { InetAddress.getByAddress(byteArrayOf(127, 0, 0, it.toByte())) }
+    } else {
+        Dns.SYSTEM.lookup(hostname)
+    }
+
+    private companion object {
+        const val SEVERAL = "several-addresses.test"
+    }
+}
+
+/**
  * The client of the app, see [AppHttp], for one case, and a watch on what goes through it. OkHttp
  * sends a request again by itself after some failures, so the times that the code under test asks
  * for the request that gets the fault, [asked], and the times that the client sends it, [sent], are
  * two counts. With [patienceMs] the client waits that long for the next byte of that request, and
  * it waits as long as the app does for every other one.
  */
-class WatchedClient(row: FaultRow, patienceMs: Int? = null) : AutoCloseable {
+class WatchedClient(row: FaultRow, patienceMs: Int? = null, private val line: Line = Line()) :
+    AutoCloseable {
     private val asks = AtomicInteger()
     private val sends = AtomicInteger()
+
+    @Volatile private var connection: Connection? = null
     val asked get() = asks.get()
     val sent get() = sends.get()
     val http: OkHttpClient = AppHttp.builder()
         .socketFactory(FreedPorts)
+        .protocols(line.protocols)
+        .dns(line)
+        .eventListener(object : EventListener() {
+            override fun connectionAcquired(call: Call, connection: Connection) {
+                this@WatchedClient.connection = connection
+            }
+        })
         .addInterceptor { chain ->
             val request = chain.request()
             if (!row.aims(request)) return@addInterceptor chain.proceed(request)
@@ -198,8 +239,43 @@ class WatchedClient(row: FaultRow, patienceMs: Int? = null) : AutoCloseable {
             chain.proceed(chain.request())
         }.build()
 
+    /** Leaves a connection to [server] in the client that was used and waits for a request. */
+    fun openConnection(server: FaultServer) {
+        http.newCall(Request.Builder().url(server.url(FaultServer.OPENING)).build()).execute().use {
+            it.body.string()
+        }
+    }
+
+    /**
+     * Waits until the end that the server put to the waiting connection has arrived. A client of
+     * HTTP/2 reads its connection all the time and sees the end by itself.
+     */
+    fun awaitClosedConnection() {
+        if (!line.http2) check(connection!!.socket().getInputStream().read() == -1)
+    }
+
     /** Closes the connections that wait for a further request. */
     override fun close() = http.connectionPool.evictAll()
+}
+
+/** Makes the socket of a server and keeps the connections that it takes, to close them later. */
+private class KeptConnections : ServerSocketFactory() {
+    val open = CopyOnWriteArrayList<Socket>()
+
+    override fun createServerSocket(): ServerSocket = object : ServerSocket() {
+        override fun accept(): Socket = super.accept().apply {
+            tcpNoDelay = true
+            open += this
+        }
+    }
+
+    override fun createServerSocket(port: Int) = createServerSocket(port, 0, null)
+
+    override fun createServerSocket(port: Int, backlog: Int) =
+        createServerSocket(port, backlog, null)
+
+    override fun createServerSocket(port: Int, backlog: Int, address: InetAddress?) =
+        createServerSocket().apply { bind(InetSocketAddress(address, port), backlog) }
 }
 
 /**
@@ -209,9 +285,14 @@ class WatchedClient(row: FaultRow, patienceMs: Int? = null) : AutoCloseable {
 class FaultServer(
     private val row: FaultRow,
     private val fault: NetworkFault?,
+    private val line: Line = Line(),
     private val shape: (MockResponse) -> MockResponse = { it }
 ) : AutoCloseable {
-    private val server = promptServer()
+    private val connections = KeptConnections()
+    private val server = promptServer().apply {
+        serverSocketFactory = connections
+        protocols = line.protocols
+    }
 
     // Nothing listens at the address of a refused connection. The socket holds the port of the
     // address, so that no other server of the tests gets it.
@@ -236,19 +317,31 @@ class FaultServer(
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 if (row.aims(request)) arrivals.release()
+                if (request.path == OPENING) return MockResponse()
                 val good = row.answer(request) ?: run {
                     strays += "${request.method} ${request.path}"
                     return MockResponse().setResponseCode(404)
                 }
                 if (!row.aims(request)) return good
                 aimedSize = good.getBody()?.size ?: 0L
+                // The test server cuts the connection before an answer in HTTP/1.1 alone.
+                if (line.http2 && fault == NetworkFault.CUT_BEFORE_ANSWER) hangUp()
                 return if (fault == null) good else shape(good)
             }
         }
-        server.start()
-        val address = server.url("/")
-        base = closedPort?.let { address.newBuilder().port(it.localPort).build() } ?: address
+        if (line.addresses > 1) {
+            server.start(InetAddress.getByAddress(ByteArray(4)), 0)
+        } else {
+            server.start()
+        }
+        val address = server.url("/").newBuilder()
+        line.host?.let(address::host)
+        closedPort?.let { address.port(it.localPort) }
+        base = address.build()
     }
+
+    /** Closes every connection that the server has taken. */
+    fun hangUp() = connections.open.forEach(Socket::close)
 
     /** The address of [path] on this server. */
     fun url(path: String): String = base.resolve(path)!!.toString()
@@ -270,8 +363,10 @@ class FaultServer(
         server.shutdown()
     }
 
-    private companion object {
-        const val ARRIVAL_SECONDS = 10L
+    companion object {
+        /** The path of the request that opens a connection. It is no request of a row. */
+        const val OPENING = "/opening"
+        private const val ARRIVAL_SECONDS = 10L
     }
 }
 
@@ -413,7 +508,7 @@ object NetworkFaults {
         } else {
             null
         }
-        return sweep.serve(FaultServer(row, trial.fault, trial.shape)) { server ->
+        return sweep.serve(FaultServer(row, trial.fault, shape = trial.shape)) { server ->
             val (done, client) = act(row, server, trial.fault, trial.patienceMs)
             expected.complaint(done.outcome, unchanged)
                 ?: done.left
@@ -440,6 +535,9 @@ object NetworkFaults {
 
         trial.fault != NetworkFault.REFUSED && server.aimed == 0 ->
             "${trial.row.aim} was never sent"
+
+        trial.row.changes && server.aimed > 1 ->
+            "${trial.row.aim} changes something and arrived ${server.aimed} times"
 
         server.strays.isNotEmpty() -> "requests that the row does not know: ${server.strays}"
 

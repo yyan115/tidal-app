@@ -17,4 +17,6 @@ object AppHttp {
     fun builder(): OkHttpClient.Builder = OkHttpClient.Builder()
         .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .addInterceptor(ChangesOnce.sending)
+        .addNetworkInterceptor(ChangesOnce.answered)
 }
