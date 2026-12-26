@@ -165,7 +165,9 @@ class FolderRemovalSpeedTest {
 
     // Fixes: Slow removal of a folder with thousands of songs
     @Test fun aFolderOfTenThousandSongsIsRemovedQuicklyAndNoReaderWaitsLong() {
+        val writing = System.nanoTime()
         val folder = fill(10_000)
+        val written = (System.nanoTime() - writing) / 1_000_000
         addOtherSongs(2_000, 5_000)
         val reading = CountDownLatch(1)
         val done = AtomicBoolean(false)
@@ -192,8 +194,9 @@ class FolderRemovalSpeedTest {
             2_110,
             count("tracks")
         )
-        assertTrue("The removal took $took ms", took < LIMIT_MS)
-        assertTrue("A reader of the library waited $longest ms", longest < LIMIT_MS)
+        val limit = written * TIMES_THE_WRITING
+        assertTrue("The removal took $took ms, and the writing $written ms", took < limit)
+        assertTrue("A reader waited $longest ms, and the writing took $written ms", longest < limit)
     }
 
     @Test fun theSongsOfOtherFoldersAndTheSongsAddedByHandStay() {
@@ -216,7 +219,10 @@ class FolderRemovalSpeedTest {
     }
 
     private companion object {
-        /** Far above the time that the removal takes, and far below the time that it took. */
-        const val LIMIT_MS = 3_000L
+        /**
+         * The limit follows the machine: the time that it needed to write the same songs. The
+         * removal takes a third to three quarters of that, on fast and on slow machines.
+         */
+        const val TIMES_THE_WRITING = 2
     }
 }

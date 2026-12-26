@@ -34,11 +34,9 @@ class BitPerfectOutputProviderTest {
     private val dac = Dac(3, "DAC")
     private val events = mutableListOf<String>()
 
-    /**
-     * Until this moment of [System.nanoTime] an output of an earlier song is still being released.
-     */
-    @Volatile private var releasingUntil = 0L
-    private fun releasing() = System.nanoTime() < releasingUntil
+    /** For so many questions an output of an earlier song is still being released. */
+    private var releasingFor = 0
+    private fun releasing() = releasingFor > 0
     private var opens = 0
     private var refuseToOpen = false
 
@@ -80,7 +78,7 @@ class BitPerfectOutputProviderTest {
         arrayOf(AudioOutputProvider::class.java)
     ) { _, method, _ ->
         when (method.name) {
-            "hasPendingReleases" -> releasing()
+            "hasPendingReleases" -> releasing().also { releasingFor-- }
 
             "getAudioOutput" -> {
                 opens++
@@ -127,8 +125,10 @@ class BitPerfectOutputProviderTest {
         ).setSampleRate(rate).setChannelMask(stereo).setBufferSize(19_200).build()
 
     @Test fun theFormatIsAskedForOnlyAfterTheOutputOfTheEarlierSongIsReleased() {
-        releasingUntil = System.nanoTime() + 150_000_000
-        provider(Port(listOf(DacFormat(48_000, 16, stereo)))).getAudioOutput(config())
+        // The provider asks again every five milliseconds.
+        releasingFor = 21
+        provider(Port(listOf(DacFormat(48_000, 16, stereo))), limitMs = 60_000)
+            .getAudioOutput(config())
         assertEquals(listOf("asked", "opened"), events)
         assertEquals(1, waits.size)
         assertTrue(
@@ -139,7 +139,7 @@ class BitPerfectOutputProviderTest {
     }
 
     @Test fun aReleaseThatNeverEndsHoldsTheOutputOnlyUpToTheLimitAndIsWrittenDown() {
-        releasingUntil = Long.MAX_VALUE
+        releasingFor = Int.MAX_VALUE
         provider(Port(listOf(DacFormat(48_000, 16, stereo))), limitMs = 60).getAudioOutput(config())
         assertEquals(false, waits.single().second)
         assertEquals(1, opens)

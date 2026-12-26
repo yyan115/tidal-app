@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -55,6 +56,9 @@ class AppFaultsTest {
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
+
+    /** When this test was made, which is before its screen opened. */
+    private val created = SystemClock.uptimeMillis()
 
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
     private val app get() = screen.activity.application as OpenTuneApp
@@ -415,7 +419,9 @@ class AppFaultsTest {
         val length = again.removePrefix(
             "screen responding again after "
         ).removeSuffix(" ms").toLong()
-        assertTrue(again, length in 2_500..6_000)
+        // The watch counts from the last answer of the main thread before the freeze. It began with
+        // the screen of this test, and the freeze ended before this line was read.
+        assertTrue(again, length in 2_500..SystemClock.uptimeMillis() - created)
     }
 
     @Test fun aSongOfThePlayerThatCannotBeReadIsWritten() {

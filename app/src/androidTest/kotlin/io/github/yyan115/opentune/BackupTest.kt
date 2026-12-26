@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.BackupManager
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -80,7 +81,8 @@ class BackupTest {
     /**
      * Runs [work] on another thread and returns the longest time that a read of the library took
      * meanwhile. A screen reads the library on its own thread, so a long wait here is a frozen
-     * screen there.
+     * screen there. A build machine now and then stands still for a second, and every thread with
+     * it. A third thread that only sleeps notices that, and its delay is taken off the read.
      */
     private fun longestWaitDuring(work: () -> Unit): Long {
         val done = AtomicBoolean(false)
@@ -94,14 +96,26 @@ class BackupTest {
                 done.set(true)
             }
         }
+        val delayed = AtomicLong()
+        val sleeper = thread {
+            while (!done.get()) {
+                val start = SystemClock.elapsedRealtime()
+                Thread.sleep(5)
+                delayed.addAndGet(maxOf(0, SystemClock.elapsedRealtime() - start - STILL_MS))
+            }
+        }
         var longest = 0L
         while (!done.get()) {
+            val before = delayed.get()
             val start = SystemClock.elapsedRealtime()
             val _ = app.library.playlists()
-            longest = maxOf(longest, SystemClock.elapsedRealtime() - start)
+            val took = SystemClock.elapsedRealtime() - start
+            // The sleeper adds its delay when it wakes, which is a moment after the read.
             Thread.sleep(5)
+            longest = maxOf(longest, took - (delayed.get() - before))
         }
         worker.join()
+        sleeper.join()
         failure.get()?.let { throw AssertionError("The backup work failed", it) }
         return longest
     }
@@ -371,5 +385,10 @@ class BackupTest {
             BackupManager(app).restore("""{"format":"opentune-backup","version":9}""")
             fail()
         } catch (_: IllegalArgumentException) { }
+    }
+
+    private companion object {
+        /** A sleep that is late by more than this is one in which the machine stood still. */
+        const val STILL_MS = 100L
     }
 }

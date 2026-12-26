@@ -48,7 +48,9 @@ class SongEndTest : PlayerBase() {
                 h.player.setMediaSources(listOf(source(song), follows))
                 h.player.prepare()
                 // The song loads on a thread of its own. One that is late loads for ever.
+                val late = System.nanoTime() + 60_000_000_000
                 while (h.player.bufferedPosition < SONG_MS) {
+                    check(System.nanoTime() < late) { "The song does not load: ${h.errors}" }
                     h.tick(1)
                     Thread.sleep(1)
                 }

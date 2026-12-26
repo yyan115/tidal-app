@@ -15,12 +15,15 @@ import java.util.concurrent.TimeUnit
  *
  * [post] runs a task on the main thread. The wait is counted in [ticks] short waits of [tickMs], so
  * that a time in which the whole phone stood still counts as one of them and not as a wait for the
- * app.
+ * app. [await] waits that long for the answer and says whether it came.
  */
 class AnswerWatch(
     private val post: (Runnable) -> Unit,
     private val ticks: Int = 20,
-    private val tickMs: Long = 250
+    private val tickMs: Long = 250,
+    private val await: (CountDownLatch, Long) -> Boolean = { answer, ms ->
+        answer.await(ms, TimeUnit.MILLISECONDS)
+    }
 ) {
     val limitMs get() = ticks * tickMs
 
@@ -39,7 +42,7 @@ class AnswerWatch(
             }
         )
         repeat(ticks) { waited ->
-            if (answered.await(tickMs, TimeUnit.MILLISECONDS)) {
+            if (await(answered, tickMs)) {
                 slowestMs = maxOf(slowestMs, waited * tickMs)
                 return answer
             }
