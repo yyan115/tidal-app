@@ -37,6 +37,11 @@ class ScreenOverride private constructor(val size: String?, val density: String?
         fun set(size: String, density: String) = SystemBarWindows.settleAfter {
             shell("wm size $size")
             shell("wm density $density")
+            // A size can be less than was asked for, because Android limits it to twice the size
+            // that the display was built with.
+            check(now().density.toString() == density) {
+                "Android did not take the density $density"
+            }
         }
 
         /** What the display runs with now. Android prints the value in force as the last line. */

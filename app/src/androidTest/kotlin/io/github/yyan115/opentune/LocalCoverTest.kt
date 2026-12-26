@@ -31,6 +31,7 @@ class LocalCoverTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
     private val directory get() = File(app.filesDir, "artwork")
+    private val aside get() = File(app.filesDir, "artwork-aside")
     private val files = mutableListOf<File>()
     private val tracks = mutableListOf<Track>()
 
@@ -48,13 +49,24 @@ class LocalCoverTest {
     }.also { tracks += it }
     private fun coverFile(track: Track) = File(Uri.parse(track.artwork).path!!)
 
-    @Before fun startClean() {
-        directory.listFiles()?.filter { it.name.startsWith("embedded_") }?.forEach(File::delete)
+    /** The pictures that songs of the app have already. The tests count the pictures. */
+    private fun covers(folder: File) =
+        folder.listFiles().orEmpty().filter { it.name.startsWith("embedded_") }
+
+    private fun move(from: File, to: File) = covers(from).forEach {
+        assertTrue("${it.name} does not move to $to", it.renameTo(File(to, it.name)))
+    }
+
+    @Before fun putTheCoversAside() {
+        aside.mkdirs()
+        move(directory, aside)
     }
 
     @After fun clean() {
         tracks.forEach { app.library.removeLocal(it.id) }
         files.forEach(File::delete)
+        move(aside, directory)
+        aside.delete()
     }
 
     @Test fun tracksWithTheSamePictureShareOneFile() {

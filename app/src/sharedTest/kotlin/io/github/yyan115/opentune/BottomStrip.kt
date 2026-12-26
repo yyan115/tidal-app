@@ -10,24 +10,6 @@ import androidx.test.platform.app.InstrumentationRegistry
  * draws a veil over the strip, or where a window does not reach the bottom edge.
  */
 object BottomStrip {
-    /**
-     * Switches the phone to the three-button navigation, which draws a bar of its own, and returns
-     * what was set before.
-     */
-    fun useThreeButtons(): String {
-        val before = shell("cmd overlay list android").lines().firstOrNull {
-            it.startsWith("[x]") && it.contains("navbar")
-        }?.substringAfter("[x] ")?.trim().orEmpty()
-        shell(
-            "cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton"
-        )
-        return before
-    }
-
-    fun restore(before: String) {
-        if (before.isNotEmpty()) shell("cmd overlay enable-exclusive --category $before")
-    }
-
     @IgnorableReturnValue
     fun shell(command: String): String {
         val descriptor = InstrumentationRegistry.getInstrumentation().uiAutomation

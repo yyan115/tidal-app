@@ -29,10 +29,12 @@ class WatchControlTest {
     val cleanup = LibraryCleanup()
 
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule(order = 0)
+    val companion = CompanionApp()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-    private val companion = CompanionApp()
 
     @IgnorableReturnValue
     private fun shell(command: String) = companion.shell(command)
@@ -74,7 +76,6 @@ class WatchControlTest {
             model.stopPlayback()
             model.settings { it.copy(offline = false) }
         }
-        companion.disallow()
     }
 
     private lateinit var player: MainViewModel

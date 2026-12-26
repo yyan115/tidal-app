@@ -6,11 +6,18 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.ExternalResource
 
 /**
- * The settings of the display that a test changes: the way the screen is turned, the size of the
- * text and what lies at the edges of the screen. All of them are put back when the test ends, also
+ * The settings of the phone that a test changes and that decide what is on the screen: the way the
+ * screen is turned, the size of the text, what lies at the edges of the screen, day or night, and
+ * the messages of other apps that rise over it. All of them are put back when the test ends, also
  * when it fails, and a setting that does not come back is a failure of its own.
+ *
+ * [command] runs a command on the phone and gives its output. A change that the phone has not taken
+ * after [waitMs] fails.
  */
-class DisplaySettings : ExternalResource() {
+class DisplaySettings(
+    private val command: (String) -> String = ScreenOverride::shell,
+    private val waitMs: Long = WAIT_MS
+) : ExternalResource() {
     /** What lies at an edge of the screen, with the overlay of Android that puts it there. */
     enum class Edge(val overlay: String) {
         BUTTONS("com.android.internal.systemui.navbar.threebutton"),
@@ -26,23 +33,36 @@ class DisplaySettings : ExternalResource() {
     private companion object {
         const val WAIT_MS = 15_000L
 
+        /** A turn, an edge and the night can change once more a moment after they are back. */
+        const val STAYS = 5
+
         /** The settings, each with the value that Android takes when it is not set. */
         val names = mapOf(
             "system accelerometer_rotation" to "0",
             "system user_rotation" to "0",
-            "system font_scale" to "1.0"
+            "system font_scale" to "1.0",
+            POP_UPS to "1"
         )
         val kinds = Edge.entries.map { it.overlay.substringBeforeLast('.') }.distinct()
+
+        const val POP_UPS = "global heads_up_notifications_enabled"
+
+        /** The value of the setting navigation_mode while the phone is used with gestures. */
+        const val GESTURE_MODE = "2"
     }
 
     private var settings = emptyMap<String, String>()
     private var overlays = emptySet<String>()
     private var mode = ""
+    private var night = ""
     private var turned = 0
+
+    /** How often in a row the settings have to be back. One that comes back at once needs one. */
+    private var looks = 1
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @IgnorableReturnValue
-    private fun shell(command: String) = ScreenOverride.shell(command).trim()
+    private fun shell(text: String) = command(text).trim()
 
     /** The value of a setting, or "null" when it is not set. */
     private fun get(name: String) = shell("settings get $name")
@@ -53,6 +73,9 @@ class DisplaySettings : ExternalResource() {
 
     /** The mode of the navigation, which Android changes a moment after the overlay. */
     private fun mode() = get("secure navigation_mode")
+
+    /** Day or night, in the word that the same command takes, as in "Night mode: no". */
+    private fun night() = shell("cmd uimode night").substringAfter(':').trim()
 
     /** The quarters by which the screen is turned. */
     private fun quarters() = instrumentation.targetContext
@@ -67,34 +90,47 @@ class DisplaySettings : ExternalResource() {
         settings = names.keys.associateWith(::get)
         overlays = shown()
         mode = mode()
+        night = night()
         turned = quarters()
     }
 
     override fun after() {
-        overlays.forEach { shell("cmd overlay enable-exclusive --category $it") }
-        (shown() - overlays).forEach { shell("cmd overlay disable $it") }
         // The bar of Android locks the screen again when it turns back, a moment after the turn. So
         // what changed is put back until it stays.
-        val end = System.currentTimeMillis() + WAIT_MS
+        val end = System.currentTimeMillis() + waitMs
         var same = 0
-        while (same < 5) {
+        while (same < looks) {
             val left = changed()
-            check(System.currentTimeMillis() < end) { "The test left the display changed: $left" }
             if (left.isEmpty()) {
                 same++
             } else {
                 same = 0
                 putBack()
+                // On a slow phone the look alone can take the whole time, so the limit counts only
+                // after everything was put back once.
+                check(System.currentTimeMillis() < end) {
+                    "The test left the display changed: $left"
+                }
             }
-            Thread.sleep(100)
+            if (same < looks) Thread.sleep(100)
         }
     }
 
+    /**
+     * The edges come last. When the system interface does not take one of them, this ends with a
+     * failure, and the tests after it would keep the size of the text or the night of the test.
+     */
     private fun putBack() {
         if (quarters() != turned) turn(turned)
         settings.forEach { (name, value) ->
             if (value == "null") shell("settings delete $name") else put(name, value)
         }
+        if (night() != night) shell("cmd uimode night $night")
+        // The camera comes last, because nothing tells when the system interface has taken it.
+        (overlays - shown()).sortedBy { it == Edge.CAMERA.overlay }
+            .forEach { change("enable-exclusive --category $it") }
+        (shown() - overlays).sortedBy { it == Edge.CAMERA.overlay }
+            .forEach { change("disable $it") }
     }
 
     /** What is not as the test found it. */
@@ -107,18 +143,40 @@ class DisplaySettings : ExternalResource() {
         quarters().let { if (it != turned) add("the screen is turned by $it and was by $turned") }
         shown().let { if (it != overlays) add("the overlays are $it and were $overlays") }
         mode().let { if (it != mode) add("the navigation is in mode $it and was in $mode") }
+        night().let { if (it != night) add("the night mode is $it and was $night") }
+    }
+
+    /**
+     * Changes one overlay of the edges and waits until the system interface has taken it.
+     *
+     * The system interface of Android 11 looks at the edges each time that an overlay changed. When
+     * it finds the gestures on the screen and their overlay off, it switches the overlay on again.
+     * It finds that when the overlay goes while it has yet to look at the change before, so the
+     * changes come one at a time.
+     */
+    private fun change(command: String) {
+        shell("cmd overlay $command")
+        val end = System.currentTimeMillis() + waitMs
+        while ((Edge.GESTURES.overlay in shown()) != (mode() == GESTURE_MODE)) {
+            check(System.currentTimeMillis() < end) {
+                "The system interface did not take the change: $command"
+            }
+            Thread.sleep(50)
+        }
     }
 
     /** Puts the [edge] on the screen, in the place of the others of its kind. */
     fun show(edge: Edge) {
+        looks = STAYS
         if (edge == Edge.CAMERA) show(Edge.GESTURES)
         if (edge.overlay in shown()) return
-        shell("cmd overlay enable-exclusive --category ${edge.overlay}")
+        change("enable-exclusive --category ${edge.overlay}")
         check(edge.overlay in shown()) { "Android has no overlay ${edge.overlay}" }
     }
 
     /** Turns the screen by a number of quarters and keeps it there. */
     fun turn(rotation: Int) {
+        looks = STAYS
         val taken = instrumentation.uiAutomation.setRotation(rotation)
         check(taken) { "Android did not take the turn to $rotation" }
     }
@@ -132,4 +190,16 @@ class DisplaySettings : ExternalResource() {
 
     /** Sets the size of the text, such as "1.3". */
     fun scale(scale: String) = put("system font_scale", scale)
+
+    /** Makes it night on the phone, or day. A theme that follows the phone changes with it. */
+    fun night(on: Boolean) {
+        looks = STAYS
+        shell("cmd uimode night ${if (on) "yes" else "no"}")
+    }
+
+    /**
+     * Keeps the messages of other apps and of the system from rising over the top of the screen,
+     * where they hide a text that the test looks at.
+     */
+    fun noPopUps() = put(POP_UPS, "0")
 }

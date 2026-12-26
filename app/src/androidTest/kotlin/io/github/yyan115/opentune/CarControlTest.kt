@@ -28,10 +28,12 @@ import org.junit.runner.RunWith
 class CarControlTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
+
+    @get:Rule(order = 0)
+    val car = CompanionApp()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val app get() = context.applicationContext as OpenTuneApp
-    private val car = CompanionApp()
     private lateinit var player: MediaController
 
     @Before fun connect() {
@@ -67,7 +69,6 @@ class CarControlTest {
             player.clearMediaItems()
             player.release()
         }
-        car.disallow()
     }
 
     private fun await(what: String, met: () -> Boolean) {
