@@ -289,9 +289,12 @@ class RegressionProof(unittest.TestCase):
         self.assertEqual({"steps.marked.outputs.tests != '0'"}, {step["if"] for step in build})
         # The proof runs in any case. It says itself that nothing is to be proved, and it would fail without the build that the count left out.
         self.assertEqual(("marked", None, None), (count["id"], count.get("if"), prove.get("if")))
-        self.assertEqual("origin/${{ github.base_ref }}", count["env"]["BASE"])
+        # The commit and not the name of the base. A pull request in the middle of a stack once had main as that name, and the job ran the fixes of the whole stack.
+        self.assertEqual("${{ github.event.pull_request.base.sha }}", count["env"]["BASE"])
         self.assertEqual(count["env"], prove["env"])
         output = self.outside / "output"
+        # The commit can be gone from every branch when the pull request below has moved, so the job fetches it.
+        self.git("remote", "add", "origin", str(self.folder))
 
         def counted() -> str:
             output.write_text("")

@@ -557,8 +557,11 @@ jobs:
       - name: Look for marked tests
         id: marked
         env:
-          BASE: origin/${{ github.base_ref }}
+          # The name of the base in the event is not always the one of the pull request. After both branches of #465 had moved, it was main for one in the middle of a
+          # stack, and the job proved the fixes of the whole stack until its time was over. The commit was the right one.
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          git fetch --no-tags --filter=blob:none origin "$BASE"
           chosen="$(python3 scripts/regression_tests.py "$(git merge-base "$BASE" HEAD)" HEAD)"
           echo "tests=$(sed -n '/^prove/p' <<< "$chosen" | wc -l)" >> "$GITHUB_OUTPUT"
       - if: steps.marked.outputs.tests != '0'
@@ -576,7 +579,7 @@ jobs:
         uses: ./.github/actions/maven-mirror
       - name: Run the marked tests on the code of main
         env:
-          BASE: origin/${{ github.base_ref }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: scripts/regression_proof.sh "$BASE"
 
   device:
