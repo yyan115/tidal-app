@@ -17,8 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
+/** The app. The unit tests build on it, so it is open. */
 @androidx.media3.common.util.UnstableApi
-class OpenTuneApp : Application() {
+open class OpenTuneApp : Application() {
     val sessions by lazy { SecureSessionStore(this) }
     val settings by lazy {
         AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } }
