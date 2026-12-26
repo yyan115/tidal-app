@@ -56,7 +56,8 @@ class GradleCache(unittest.TestCase):
         # Every job that builds only the two apps restores the small entry.
         users = [f"{path.name}:{key}" for path in sorted(WORKFLOWS.glob("*.yml")) for key, job in jobs(path.name).items()
                  for step in job.get("steps") or [] if step.get("uses") == CACHE and (step.get("with") or {}).get("part") == "device"]
-        self.assertEqual(["check.yml:device-build", "check.yml:device", "device-libraries.yml:libraries", "nightly.yml:device-build"], users)
+        self.assertEqual(["check.yml:device-build", "check.yml:device", "device-libraries.yml:libraries", "new-tests.yml:build", "new-tests.yml:device",
+                          "nightly.yml:device-build"], users)
         apps = yaml.safe_load((ACTIONS / "apps-for-device-tests" / "action.yml").read_text(encoding="utf-8"))["runs"]["steps"]
         self.assertEqual({"part": "device"}, next(step for step in apps if step.get("uses") == CACHE)["with"])
 
