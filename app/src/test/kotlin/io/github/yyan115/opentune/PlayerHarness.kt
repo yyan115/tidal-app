@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
@@ -309,10 +310,11 @@ class RecordingSink(val name: String, private val clock: Clock, private val orde
     }
 }
 
-/** Finds the file of a song by its id, as the app finds its stream, and plays it. */
+/** Finds the file of a song by its id, as the app finds its stream, and loads it with [loads]. */
 @UnstableApi
-private class FileSources(context: Context, private val songs: Songs) : MediaSource.Factory {
-    private val files = DefaultMediaSourceFactory(context)
+private class FileSources(context: Context, private val songs: Songs, loads: PlayerLoads) :
+    MediaSource.Factory {
+    private val files = DefaultMediaSourceFactory(context).setDownloadExecutor { loads }
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
         apply { files.setDrmSessionManagerProvider(provider) }
@@ -322,18 +324,25 @@ private class FileSources(context: Context, private val songs: Songs) : MediaSou
 
     override fun getSupportedTypes() = files.supportedTypes
 
-    override fun createMediaSource(mediaItem: MediaItem): MediaSource = files.createMediaSource(
-        mediaItem.buildUpon().setUri(Uri.fromFile(songs.file(mediaItem.mediaId))).build()
-    )
+    override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+        val file = songs.file(mediaItem.mediaId)
+        // The load of a longer file stops there until the player lets it go on, and the player
+        // waits for the load, which runs on its thread.
+        check(file.length() < ProgressiveMediaSource.DEFAULT_LOADING_CHECK_INTERVAL_BYTES) {
+            "${file.name} is too long to load in one piece"
+        }
+        return files.createMediaSource(mediaItem.buildUpon().setUri(Uri.fromFile(file)).build())
+    }
 }
 
 /**
  * The player of the app, built by the code that the service uses, with the fake clock of the Media3
  * test tools and outputs that record what they are given. A song is a file of [songs].
  *
- * The clock moves only when the harness moves it, in steps of [STEP_MS], so that a run is the same
- * every time. The harness saves the queue as the service does and restores it as the screen does,
- * so that a test can stop the player and build it again.
+ * The clock moves only when the harness moves it, in steps of [STEP_MS], and the songs load on the
+ * thread of the player (see [PlayerLoads]). Nothing depends on the time that the machine takes, so
+ * a run is the same every time. The harness saves the queue as the service does and restores it as
+ * the screen does, so that a test can stop the player and build it again.
  */
 @UnstableApi
 class PlayerHarness(
@@ -343,6 +352,7 @@ class PlayerHarness(
 ) {
     // The clock moves only when the harness moves it.
     val clock = FakeClock(false)
+    val loads = PlayerLoads()
     val preferences: SharedPreferences =
         context.getSharedPreferences("player-test", Context.MODE_PRIVATE)
     lateinit var player: ExoPlayer
@@ -368,7 +378,12 @@ class PlayerHarness(
             // time.
             adapters = { DefaultMediaCodecAdapterFactory(it).forceDisableAsynchronous() }
         )
-        player = buildOpenTunePlayer(context, renderers, FileSources(context, songs), clock)
+        player = buildOpenTunePlayer(
+            context,
+            renderers,
+            FileSources(context, songs, loads),
+            clock
+        )
         // The queue is shuffled as in the service. No song counts as played lately.
         player.addListener(
             ShuffledQueue(
@@ -408,17 +423,28 @@ class PlayerHarness(
     private fun handled() =
         TestPlayerRunHelper.advance(player).untilPendingCommandsAreFullyHandled()
 
+    /** Runs the load that waits the longest while the loads are held. */
+    fun loadNext() {
+        // The player asks for a song when it has handled the commands before.
+        handled()
+        check(loads.waiting > 0) { "The player asked for no song" }
+        clock.createHandler(player.playbackLooper, null).post(loads::runNext)
+        handled()
+    }
+
+    /** Runs every load that waits, and holds none from now on. */
+    fun loadRest() {
+        loads.held = false
+        while (loads.waiting > 0) loadNext()
+    }
+
     /** The clock moves by [ms], and the player does what it has to do in that time. */
     fun tick(ms: Long = STEP_MS) {
         clock.advanceTime(ms)
         handled()
     }
 
-    /**
-     * Runs the player until it has handled every command and has loaded what it loads. Songs
-     * load on threads of their own, so this waits for them, without moving the clock while the
-     * player plays.
-     */
+    /** Runs the player until it has handled every command and has loaded what it loads. */
     fun settle() {
         loaded()
         // The player does its work every 10 ms. It starts the outputs when it became ready, so
@@ -439,17 +465,23 @@ class PlayerHarness(
         }
     }
 
+    /**
+     * Moves the clock until the player is ready and loads nothing. The player looks at its songs
+     * in the work that it does every 10 ms, or every second while it is paused. A change of the
+     * repeat mode that drops the song that loads leaves the player saying that it loads until that
+     * work, so a wait for the end of the load without the clock would never end.
+     */
     private fun loaded() {
-        val end = System.nanoTime() + SETTLE_NS
         handled()
-        while (System.nanoTime() < end) {
-            val preparing = player.playbackState == Player.STATE_BUFFERING
-            if (!preparing && !player.isLoading) break
-            if (preparing) clock.advanceTime(1)
+        var waited = 0L
+        while (player.playbackState == Player.STATE_BUFFERING || player.isLoading) {
+            check(waited++ < SETTLE_MS) {
+                "The player did not settle in $SETTLE_MS ms of its clock: state " +
+                    "${player.playbackState}, loading ${player.isLoading}"
+            }
+            clock.advanceTime(1)
             handled()
-            Thread.sleep(1)
         }
-        check(System.nanoTime() < end) { "The player did not settle: ${player.playbackState}" }
     }
 
     /** Lets the player play for [ms] of its clock, or until the queue ends or it is paused. */
@@ -518,6 +550,6 @@ class PlayerHarness(
         const val STEP_MS = 100L
         private const val WORK_MS = 10L
         private const val OUTPUT_PASSES = 5
-        private const val SETTLE_NS = 10_000_000_000L
+        private const val SETTLE_MS = 2_000L
     }
 }
