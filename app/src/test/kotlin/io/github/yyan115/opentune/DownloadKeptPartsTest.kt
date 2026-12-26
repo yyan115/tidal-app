@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.PartInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
@@ -10,6 +11,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +29,10 @@ class DownloadKeptPartsTest {
     private val wifiOnly get() = app.settings.state.value.downloadOnWifi
 
     private fun queued(track: Track) = app.downloads.list.add(listOf(Download(track)))
+
+    // The app looks for waiting downloads on a thread of its own when it starts, and it can see the
+    // ones of the test. The jobs of this WorkManager wait for a network that never comes.
+    @Before fun startTheWorkManager() = WorkManagerTestInitHelper.initializeTestWorkManager(app)
 
     private fun keep(track: Track): PartialDownload {
         val kept = PartialDownload(app, track.id)
