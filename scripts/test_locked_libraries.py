@@ -36,14 +36,12 @@ def components() -> list:
     return list(ET.parse(ROOT / "gradle" / "verification-metadata.xml").getroot().iter(NAMESPACE + "component"))
 
 
-def catalog() -> dict:
-    """The libraries of the catalog that name a version, as module and version."""
+def catalog() -> list:
+    """The libraries of the catalog that name a version, as module and version. Guava has a version for Android and one for the tools of the build."""
     text = (ROOT / "gradle" / "libs.versions.toml").read_text(encoding="utf-8")
     versions = dict(re.findall(r'^([\w-]+) = "([^"]+)"$', text, re.MULTILINE))
-    libraries = {}
-    for module, how, version in re.findall(r'module = "([^"]+)", (version\.ref|version) = "([^"]+)"', text):
-        libraries[module] = versions[version] if how == "version.ref" else version
-    return libraries
+    libraries = re.findall(r'module = "([^"]+)", (version\.ref|version) = "([^"]+)"', text)
+    return [(module, versions[version] if how == "version.ref" else version) for module, how, version in libraries]
 
 
 class LockedLibraries(unittest.TestCase):
@@ -56,7 +54,7 @@ class LockedLibraries(unittest.TestCase):
 
     def test_every_library_of_the_catalog_is_locked_at_its_version(self):
         found = locked()
-        missing = [f"{module}:{version}" for module, version in catalog().items() if module not in NOT_LOCKED and f"{module}:{version}" not in found]
+        missing = [f"{module}:{version}" for module, version in catalog() if module not in NOT_LOCKED and f"{module}:{version}" not in found]
         self.assertEqual([], missing, f"These libraries are not in a lock file. {UPDATE}")
         for module in NOT_LOCKED:
             self.assertEqual([], [entry for entry in found if entry.startswith(module + ":")], f"{module} is locked now, so take it off the list")

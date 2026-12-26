@@ -20,7 +20,8 @@ name: Release
 #      run of that commit counts. "python3 scripts/release.py nightly COMMIT" says whether it is green. The newest run of the commit
 #      that has finished decides, and every one of its jobs must have passed.
 #   3. A run of this workflow on main with the same version. "dry_run" builds and tests without creating a release.
-#      The workflow stops at once when part 2 is missing or red, and a dry run says so and goes on. It runs the checks, verifies
+#      The workflow stops at once when part 2 is missing or red, or when a library of the app has a known weakness without a
+#      reason in scripts/known-weaknesses.txt, and a dry run says so and goes on. It runs the checks, verifies
 #      VERSION and the changelog entry, builds and signs the APK, checks its certificate, attests its provenance, installs the
 #      previous release on Android 10, 16 and 17 emulators, installs the new APK over it, starts both and fails when the app
 #      stops or logs a crash, and then creates a draft release. The draft has four files:
@@ -112,6 +113,18 @@ jobs:
             echo "::warning title=Nightly run::A release would stop here. $message"
           else
             echo "::error title=Nightly run::$message"
+            exit 1
+          fi
+      - name: Ask OSV about the libraries
+        # A weakness of a library of the app can become known after the nightly run. A dry run goes on here as well.
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if python3 scripts/known_weaknesses.py; then
+            echo "No library of the app stops a release."
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::warning title=Weak library in the app::A release would stop here."
+          else
             exit 1
           fi
 

@@ -25,6 +25,7 @@ fastlane/ | The stores show the texts and the pictures.
 .github/workflows/codeql.yml | A workflow of its own.
 .github/workflows/device-libraries.yml | A workflow of its own. It saves libraries, and a build takes them only when they are the ones that it asks for.
 .github/workflows/device-tests-decision.yml | A workflow of its own, which starts no test.
+.github/workflows/library-list.yml | A workflow of its own, which hands the list of the libraries to GitHub.
 .github/workflows/locked-libraries.yml | A workflow of its own, which writes the lists of the libraries for a pull request of Dependabot.
 .github/workflows/nightly.yml | A workflow of its own. It runs every device test on main and never reads this list.
 .github/workflows/release.yml | A workflow of its own, which calls the checks with all of their jobs.
@@ -40,6 +41,8 @@ scripts/check_line_length.py | The job Release scripts runs it.
 scripts/check_release_file.py | The release runs it.
 scripts/check_strings.py | The job Release scripts runs it.
 scripts/compare_pictures.py | The picture jobs run it.
+scripts/known-weaknesses.txt | The nightly run and the release read it.
+scripts/known_weaknesses.py | The nightly run and the release run it.
 scripts/list_limits.py | A test of the scripts runs it.
 scripts/long_play_result.py | The nightly run holds the long play to its budgets with it.
 scripts/monkey_holder.py | The nightly run judges the random touches with it.

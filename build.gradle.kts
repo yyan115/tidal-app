@@ -28,6 +28,10 @@ buildscript {
             lockMode = LockMode.STRICT
         }
     }
+    // The plugins bring some libraries in versions with a known weakness (see the version catalog).
+    dependencies {
+        constraints { libs.bundles.raised.plugins.get().forEach { classpath(it) } }
+    }
 }
 
 plugins {
@@ -61,6 +65,12 @@ allprojects {
         dependencyLocking {
             lockAllConfigurations()
             lockMode = LockMode.STRICT
+        }
+    }
+    // The configuration of the Android Gradle plugin that holds Lint brings some as well.
+    configurations.matching { it.name == "androidLintTool" }.configureEach {
+        libs.bundles.raised.lint.get().forEach {
+            dependencyConstraints.add(project.dependencies.constraints.create(it))
         }
     }
     // Resolves every configuration of the project that can be resolved on its own, which writes its

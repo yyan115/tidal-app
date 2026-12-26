@@ -1,0 +1,82 @@
+name: Library list
+
+# GitHub warns about a known weakness of a library when it knows the libraries of a project, and it reads none from a Gradle build by itself. This workflow hands
+# it the list after every change of the libraries on main. The warnings are under Security, Dependabot. The nightly run asks another database in its own way
+# (scripts/known_weaknesses.py), so that a weakness that one of the two does not know yet is still found.
+#
+# The list holds the name and the version of every library and plugin that the build resolves, which library brings which, whether it is part of the release app
+# or only builds and tests it, and the version of Gradle. It also names the commit, the branch and the run. The same names and versions are in the lock files of
+# this repository. The list goes to GitHub and to nobody else.
+#
+# The action is the one of the maker of Gradle, from the same repository and the same commit as the Gradle action of the other workflows. It reads the libraries
+# in a job that cannot write and that saves nothing for another run, because the plugins of the build run there and the action starts Gradle with a plugin of its
+# own and without the checksums of the libraries. The second job runs no code of the build. It has the permission to write, the only one that GitHub accepts for
+# a list.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      # Every library and plugin of the build is in a lock file, so no library changes without one of them.
+      - '**gradle.lockfile'
+      - gradle/wrapper/gradle-wrapper.properties
+      - .github/workflows/library-list.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-list
+  cancel-in-progress: true
+
+jobs:
+  list:
+    name: List of the libraries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The other jobs take the libraries of Maven Central from the copy of Google. The list names the address that a library came from when it is not the one of
+      # Maven Central, and a warning of GitHub is for the library of Maven Central, so this job takes them from there.
+      - uses: ./.github/actions/gradle-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Read the libraries of the build
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        env:
+          # What is part of the release app. GitHub shows every other library as one for development.
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_PROJECTS: ':app'
+          DEPENDENCY_GRAPH_RUNTIME_INCLUDE_CONFIGURATIONS: releaseRuntimeClasspath
+        with:
+          cache-disabled: true
+          dependency-graph: generate-and-upload
+          artifact-retention-days: 7
+      # The action passes without a word when it finds no list.
+      - name: Check that the list holds the libraries of the app and of the build
+        run: |
+          for scope in runtime development; do
+            count="$(jq -s --arg scope "$scope" '[.[].manifests[].resolved[] | select(.scope == $scope)] | length' dependency-graph-reports/*.json)"
+            echo "$count libraries with the scope $scope"
+            test "$count" -gt 100
+          done
+
+  submit:
+    name: List handed to GitHub
+    needs: list
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Hand the list to GitHub
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+          dependency-graph: download-and-submit
