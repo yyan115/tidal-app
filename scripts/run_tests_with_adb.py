@@ -5,7 +5,7 @@ The checks build both apps once, in a job of their own, and many jobs run the te
 gigabytes, and started Gradle twice, only to install two files and to start one command. This script does on the device what the task connectedDebugAndroidTest does:
 
   1. It removes what an earlier run left, turns the check of installed files off, and marks the app as the one that is debugged from Android 15 on.
-  2. It installs the app, and the test app with its permissions granted.
+  2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start.
   3. It starts "am instrument" and reads the state of each test from its output. The time of a test is the time between its start and its end in that output.
   4. It fetches the files that the tests wrote into the folder additionalTestOutputDir, such as pictures.
   5. It uninstalls both apps, so that the next run starts without data.
@@ -20,6 +20,7 @@ Usage: scripts/run_tests_with_adb.py [NAME=VALUE...]
 Each NAME=VALUE is an argument of the test runner, such as class=io.github.yyan115.opentune.HomeTopTest, and takes the place of the one in app/device-tests.properties.
 The app and the test app are built before, with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest. The data of the debug app on the device are lost.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
+STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
 """
 import datetime
 import os
@@ -47,6 +48,11 @@ STARTED = 1
 OUTCOMES = {0: "passed", -1: "failed", -2: "failed", -3: "skipped", -4: "skipped"}
 # The code of an instrumentation that ran to its end, Activity.RESULT_OK.
 ENDED = -1
+
+# Android reads the storage once after each start, in its own time, and puts its list of the media files in order. A file that an app adds in that moment loses its entry,
+# and the app cannot open it any more. On the emulators this ended up to 40 seconds after the first test had started. The media provider writes the end into the log:
+# Android 10 and 11 the end of the message that asked for it, the later versions what was found.
+STORAGE_READ = re.compile(r"MediaProvider: (?:Scanned external_primary due to REASON_MOUNTED|End Intent \{ act=android\.intent\.action\.MEDIA_MOUNTED)")
 
 
 def say(text: str) -> None:
@@ -204,6 +210,32 @@ def log_of(case: Case, folder: pathlib.Path) -> str:
     return ""
 
 
+def wait_for_storage(folder: pathlib.Path, limit: float) -> None:
+    """Waits until the log of the device says that Android has read its storage. The newest file is the log of the emulator that runs now. A run without such a file, as
+    by hand on a device that started long ago, does not wait."""
+    began = time.monotonic()
+    logs = sorted(folder.glob("*.txt"), key=lambda path: path.stat().st_mtime)
+    if not logs:
+        return
+    with logs[-1].open(encoding="utf-8", errors="replace") as log:
+        line = ""
+        while True:
+            # The end of a line can still be missing, because the log is being written.
+            line += log.readline()
+            if STORAGE_READ.search(line):
+                break
+            if line.endswith("\n"):
+                line = ""
+                continue
+            if time.monotonic() - began >= limit:
+                say(f"::warning::The log of the device does not say within {limit:.0f} seconds that Android has read its storage. A test that adds a file can fail for it.")
+                return
+            time.sleep(0.2)
+    waited = time.monotonic() - began
+    if waited >= 1:
+        say(f"Waited {waited:.0f} seconds until Android had read its storage.")
+
+
 class Device:
     """The emulator with the app and the test app, through adb."""
 
@@ -276,8 +308,10 @@ def main(arguments: list[str]) -> int:
         shutil.rmtree(folder, ignore_errors=True)
     RESULTS.mkdir(parents=True)
 
+    log_folder = pathlib.Path(os.environ.get("DEVICE_LOG_FOLDER", "logcat"))
     device = Device()
     device.install()
+    wait_for_storage(log_folder, float(os.environ.get("STORAGE_SECONDS", "90")))
     run = Run(ended=lambda case: say(f"{case.outcome:7} {case.seconds:6.1f} s  {case.name.removeprefix(PACKAGE)}#{case.method}"))
 
     def finish(reason: str) -> list[Case]:
@@ -287,7 +321,7 @@ def main(arguments: list[str]) -> int:
         if run.cases:
             (RESULTS / f"TEST-{device.serial}.xml").write_bytes(as_xml(run.cases, device.serial))
         for case in failed:
-            log = log_of(case, pathlib.Path(os.environ.get("DEVICE_LOG_FOLDER", "logcat")))
+            log = log_of(case, log_folder)
             if log:
                 name = re.sub(r"[^\w.\[\]-]", "_", f"logcat-{case.name}-{case.method}")[:200]
                 (RESULTS / f"{name}.txt").write_text(log, encoding="utf-8")
