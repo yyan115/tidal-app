@@ -9,9 +9,11 @@ Four things fail the run:
   3. a process did not answer within the time of Android (an ANR) or the system watchdog fired,
   4. fewer events were sent than were asked for, or another app held the screen in a sample of the foreground.
 The log of the emulator (--logcat) is read as well, so that a crash that the Monkey did not report still fails the run.
+With --holder, the output of the test that holds the app on the fake TIDAL, the run is held to the pages that it reached and to the servers that the app asked as
+well (see scripts/monkey_holder.py). The checks then have a class name of their own, so that the record of the night keeps the two kinds of run apart.
 
 Usage: scripts/monkey_result.py --log FILE --events N --seed S --package P [--exit-code C] [--focus FILE] [--logcat FILE] [--anr-traces FILE]
-                                [--mapping FILE] [--junit FILE] [--summary FILE] [--seconds N]
+                                [--mapping FILE] [--junit FILE] [--summary FILE] [--seconds N] [--holder FILE --network FILE --crash-log FILE --pages N]
 The result file is written as the files of the device tests are, so that scripts/record_tests.py puts it into the record of the night. The script ends with
 1 when a check failed, and with 2 when its arguments or its input are wrong.
 """
@@ -26,6 +28,8 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+import monkey_holder
+
 CLASS = "io.github.yyan115.opentune.Monkey"
 # What a touch can reach without starting an app: the windows of the system, such as the status bar and the notification shade, and the home screen, which the
 # button Home of a three-button bar brings to the front. The Monkey refuses every start of another app, so it can open nothing from these.
@@ -35,6 +39,7 @@ SEED = re.compile(r"^:Monkey: seed=(\d+) count=(\d+)")
 CRASH = re.compile(r"^// CRASH: (\S+) \(pid (\d+)\)")
 NOT_RESPONDING = re.compile(r"^// NOT RESPONDING: (\S+) \(pid (\d+)\)")
 INJECTED = re.compile(r"^Events injected: (\d+)")
+SENDING = re.compile(r"^\s*// Sending event #(\d+)")
 START = re.compile(r"^\s*// (Allowing|Rejecting) start of Intent .* in package (\S+)")
 FOCUS = re.compile(r"u0 ([A-Za-z0-9_.]+)[/}]")
 FATAL = re.compile(r"E AndroidRuntime: Process: (\S+), PID: (\d+)")
@@ -55,6 +60,7 @@ class Findings:
     seed: str = ""
     count: int | None = None
     injected: int | None = None
+    begun: int = 0
     aborted: bool = False
     crashes: list[Failure] = dataclasses.field(default_factory=list)
     unanswered: list[Failure] = dataclasses.field(default_factory=list)
@@ -89,6 +95,8 @@ def read_log(text: str) -> Findings:
             found.unanswered.append(Failure("system", "", comment(line), []))
         elif match := INJECTED.match(line):
             found.injected = int(match.group(1))
+        elif match := SENDING.match(line):
+            found.begun = int(match.group(1))
         elif line.startswith("** Monkey aborted due to error"):
             found.aborted = True
         elif line.startswith("** System appears to have crashed"):
@@ -173,16 +181,19 @@ def retrace(stack: list[str], mapping: pathlib.Path | None) -> list[str]:
 
 
 def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], samples: list[tuple[str, str]],
-          threads: list[str]) -> dict[str, tuple[str, list[str]] | None]:
+          threads: list[str], holder: monkey_holder.Holder | None = None) -> dict[str, tuple[str, list[str]] | None]:
     """Each check by name, with None when it passed, or the one-line reason and the lines of detail. [threads] are the frames of the main thread of the app
-    at the time of an ANR, when they are known."""
+    at the time of an ANR, when they are known. [holder] is what the test reported that held the app on the fake TIDAL, when the run had one."""
     def mine(failure: Failure) -> bool:
         return failure.process.split(":")[0] == options.package
 
     app_crashes = [failure for failure in found.crashes if mine(failure)] or [failure for failure in logcat if failure.summary != "did not answer"]
     other_crashes = [failure for failure in found.crashes if not mine(failure)]
     unanswered = found.unanswered + [failure for failure in logcat if failure.summary == "did not answer" and not found.unanswered]
-    sent = found.injected if found.injected is not None else 0
+    if holder and holder.frozen:
+        unanswered.append(Failure(options.package, "", "did not answer", holder.frozen))
+    # A Monkey that was stopped from outside prints no count of its events, and the last number that it printed on the way is a multiple of 100.
+    sent = found.injected if found.injected is not None else found.begun
     checks: dict[str, tuple[str, list[str]] | None] = {}
     # A Monkey that sent events has started. One that printed a line with two stars and sent none gives that line as its reason.
     problem = "" if found.injected is not None else found.errors[0] if found.errors else "no report of the Monkey" if found.count is None else ""
@@ -214,20 +225,26 @@ def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], s
     return checks
 
 
+def class_name(options: argparse.Namespace) -> str:
+    return CLASS + ("WithFakeTidal" if options.holder else "")
+
+
 def junit(checks: dict, options: argparse.Namespace) -> ET.ElementTree:
     suite = ET.Element("testsuite", name="Monkey", tests=str(len(checks)), failures=str(sum(1 for value in checks.values() if value)))
     for name, failed in checks.items():
-        case = ET.SubElement(suite, "testcase", classname=CLASS, name=name, time=str(options.seconds if name == "everyEventIsSent" else 0))
+        case = ET.SubElement(suite, "testcase", classname=class_name(options), name=name, time=str(options.seconds if name == "everyEventIsSent" else 0))
         if failed:
             ET.SubElement(case, "failure", message=failed[0]).text = "\n".join(failed[1])
     return ET.ElementTree(suite)
 
 
-def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: list[str], samples: list[tuple[str, str]]) -> str:
+def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: list[str], samples: list[tuple[str, str]],
+            holder: monkey_holder.Holder | None = None) -> str:
     rows = [f"| {name} | {'passed' if not failed else 'failed: ' + failed[0].splitlines()[0]} |" for name, failed in checks.items()]
-    text = [f"### Random touches, {options.package}", "",
-            f"Seed {options.seed}, {found.injected if found.injected is not None else 0} of {options.events} events, {options.seconds} seconds. "
-            f"To repeat the touches, start the nightly run with this seed and only the Monkey.", "",
+    kind = " with the fake TIDAL" if holder else ""
+    text = [f"### Random touches{kind}, {options.package}", "",
+            f"Seed {options.seed}, {found.injected if found.injected is not None else found.begun} of {options.events} events, {options.seconds} seconds. "
+            f"To repeat the touches, start the nightly run with this seed and only the Monkey{kind}.", "",
             "| Check | Result |", "| --- | --- |", *rows, ""]
     inside, outside = sum(found.started.values()), sum(found.refused.values())
     text += [f"The Monkey started activities {inside} times in the app and refused {outside} starts of other apps"
@@ -236,9 +253,15 @@ def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: l
         elsewhere = collections.Counter(package for _, package in samples if package != options.package)
         text += [f"The app was in front at {len(samples) - sum(elsewhere.values())} of {len(samples)} samples of the screen"
                  + (f", and the system showed {', '.join(f'{package} {count}' for package, count in elsewhere.most_common())}" if elsewhere else "") + ".", ""]
+    if holder:
+        text += monkey_holder.summary(holder, options.pages)
     if stack:
         text += ["Stack, in the names of the source when the mapping was given:", "", "~~~", *stack[:60], "~~~", ""]
     return "\n".join(text)
+
+
+def read_if_there(name: str | None) -> str:
+    return pathlib.Path(name).read_text(encoding="utf-8", errors="replace") if name and pathlib.Path(name).is_file() else ""
 
 
 def main(arguments: list[str]) -> int:
@@ -255,20 +278,29 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--junit")
     parser.add_argument("--summary")
     parser.add_argument("--seconds", type=int, default=0)
+    parser.add_argument("--holder")
+    parser.add_argument("--network")
+    parser.add_argument("--crash-log")
+    parser.add_argument("--pages", type=int, default=1)
     options = parser.parse_args(arguments)
     log = pathlib.Path(options.log)
     if not log.is_file():
         print(f"::error::The output of the Monkey, {log}, is missing.")
         return 2
     found = read_log(log.read_text(encoding="utf-8", errors="replace"))
-    logcat = read_logcat(pathlib.Path(options.logcat).read_text(encoding="utf-8", errors="replace"), options.package) if options.logcat and pathlib.Path(options.logcat).is_file() else []
+    # The crashes that Android kept are read after the log, because the log ends early when the connection to the emulator breaks.
+    logcat = read_logcat(read_if_there(options.logcat) + "\n" + read_if_there(options.crash_log), options.package)
     samples = foreground(pathlib.Path(options.focus).read_text(encoding="utf-8", errors="replace")) if options.focus and pathlib.Path(options.focus).is_file() else []
     traces = pathlib.Path(options.anr_traces) if options.anr_traces else None
     threads = main_thread(traces.read_text(encoding="utf-8", errors="replace"), options.package) if traces and traces.is_file() else []
+    holder = monkey_holder.read_holder(read_if_there(options.holder)) if options.holder else None
     # After a crash or an ANR the app is gone and the launcher is in front, so the last sample says nothing then.
     if found.aborted or found.crashes or found.unanswered or logcat:
         samples = samples[:-1]
-    checks = judge(found, options, logcat, samples, threads)
+    checks = judge(found, options, logcat, samples, threads, holder)
+    if holder:
+        cut_short = bool(checks["theAppDoesNotCrash"] or checks["theAppAnswersEveryTouch"])
+        checks |= monkey_holder.checks(holder, monkey_holder.read_network(read_if_there(options.network)), options.pages, cut_short)
     failed = [(name, value) for name, value in checks.items() if value]
     stack = retrace(next((value[1] for _, value in failed if value[1]), []), pathlib.Path(options.mapping) if options.mapping else None)
     for name, value in failed:
@@ -276,7 +308,7 @@ def main(arguments: list[str]) -> int:
     if stack:
         print("Stack:")
         print("\n".join("  " + line for line in stack[:60]))
-    text = summary(checks, found, options, stack, samples)
+    text = summary(checks, found, options, stack, samples, holder)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as target:

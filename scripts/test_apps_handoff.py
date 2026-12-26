@@ -222,7 +222,7 @@ def action(name: str) -> dict:
 
 def device_test_jobs(name: str) -> dict:
     """The jobs that run the device tests, which need the app and the test app."""
-    return {key: job for key, job in workflow(name)["jobs"].items() if re.search(r"run_device_tests\.sh|run_tests_with_adb\.py|connected\w*AndroidTest", str(job.get("steps")))}
+    return {key: job for key, job in workflow(name)["jobs"].items() if re.search(r"run_device_tests\.sh|run_tests_with_adb\.py|MONKEY_TEST_APK|connected\w*AndroidTest", str(job.get("steps")))}
 
 
 class BuildOnce(unittest.TestCase):
@@ -286,7 +286,7 @@ class BuildOnce(unittest.TestCase):
                 usual = str([step for step in job["steps"] if step.get("if") != "steps.build-job.outputs.waits != 'false'"])
                 for gradle in ("./.github/actions/gradle-cache", "setup-gradle", "gradle_with_retry.sh", "gradlew", "connectedDebugAndroidTest"):
                     self.assertNotIn(gradle, usual, where)
-        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play"], sorted(found))
+        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey-fake-tidal"], sorted(found))
 
     def test_the_check_takes_the_apps_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]
@@ -306,7 +306,7 @@ class BuildOnce(unittest.TestCase):
 
     def test_the_nightly_jobs_run_after_the_build_job_even_when_it_failed(self):
         jobs = workflow("nightly.yml")["jobs"]
-        for key in ("device", "large-queues", "long-play"):
+        for key in ("device", "large-queues", "long-play", "monkey-fake-tidal"):
             self.assertEqual("device-build", jobs[key]["needs"], key)
             # Without this, a failed build job would skip the jobs, and the tests of the night would not run.
             self.assertIn("!cancelled()", jobs[key]["if"], key)
