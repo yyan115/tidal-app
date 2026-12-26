@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class LibraryArtworkLiveTest {
     @get:Rule(order = -1)
     val cleanup = LibraryCleanup()

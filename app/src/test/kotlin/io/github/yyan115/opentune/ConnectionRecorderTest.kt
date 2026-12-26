@@ -29,10 +29,18 @@ class ConnectionRecorderTest {
         ProxySelector.setDefault(before)
     }
 
-    /** What a client without a network asks for, one request for each of [urls]. */
-    private fun requested(vararg urls: String, listener: String? = null): List<SeenServers.Seen> {
+    /**
+     * What a client without a network asks for, one request for each of [urls]. The test that asks
+     * may reach real servers when [realOnes] is true.
+     */
+    private fun requested(
+        vararg urls: String,
+        listener: String? = null,
+        realOnes: Boolean = true
+    ): List<SeenServers.Seen> {
         val servers = SeenServers { listener }
         servers.moment = "during a test"
+        servers.realOnes = realOnes
         ProxySelector.setDefault(ConnectionRecorder(before, servers))
         val client = OkHttpClient.Builder().dns { throw UnknownHostException(it) }.build()
         urls.forEach {
@@ -65,9 +73,20 @@ class ConnectionRecorderTest {
         assertNull(SeenServers.problem(servers))
     }
 
+    @Test fun aTestThatMayNotReachRealServersReachesNoneOfTheList() {
+        val servers = requested(
+            "https://api.tidal.com/v1/x",
+            "https://scrobble.example/1/submit-listens",
+            listener = "scrobble.example",
+            realOnes = false
+        )
+        assertEquals(listOf("api.tidal.com", "scrobble.example"), refused(servers))
+    }
+
     @Test fun theServerOfTheListenerIsAProblemOnceItIsNotSetAnyMore() {
         var listener: String? = "scrobble.example"
         val servers = SeenServers { listener }
+        servers.realOnes = true
         servers.note("scrobble.example", Way.CONNECTION)
         servers.note("scrobble.example", Way.CONNECTION)
         listener = null
@@ -91,6 +110,7 @@ class ConnectionRecorderTest {
             override fun connectFailed(uri: URI?, address: SocketAddress?, e: IOException?) = Unit
         }
         val servers = SeenServers()
+        servers.realOnes = true
         ProxySelector.setDefault(ConnectionRecorder(previous, servers))
         val address = URI("http://planted.invalid/")
         val _ = runCatching { address.toURL().openConnection().connect() }

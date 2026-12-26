@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 /** Opt-in checks of playlists and shuffle against a real account. They leave no playlist behind. */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class PlaylistsLiveTest {
     @get:Rule(order = -1)
     val cleanup = LibraryCleanup()

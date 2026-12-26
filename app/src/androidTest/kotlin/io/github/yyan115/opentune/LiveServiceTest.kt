@@ -34,6 +34,7 @@ import org.junit.runners.model.Statement
 /** Optional, explicit live-account checks. Credentials are never part of a build or CI. */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class LiveServiceTest {
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()

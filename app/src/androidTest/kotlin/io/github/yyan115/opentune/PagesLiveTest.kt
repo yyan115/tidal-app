@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 /** Opt-in checks of the TIDAL pages, lyrics and credits against a real account. */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class PagesLiveTest {
     private val app
         get() = InstrumentationRegistry.getInstrumentation()

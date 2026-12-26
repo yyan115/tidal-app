@@ -19,6 +19,9 @@ object LiveAccount {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
+    /** Whether the run was started for the real servers, with `-e liveAccount true`. */
+    fun asked() = InstrumentationRegistry.getArguments().getString("liveAccount") == "true"
+
     /**
      * Signs the app in with the session pushed to `files/live-test-session.json`, and restores the
      * previous state afterwards.
@@ -26,10 +29,7 @@ object LiveAccount {
     fun rule() = TestRule { base: Statement, _: Description ->
         object : Statement() {
             override fun evaluate() {
-                assumeTrue(
-                    "Live account tests require explicit opt-in",
-                    InstrumentationRegistry.getArguments().getString("liveAccount") == "true"
-                )
+                assumeTrue("Live account tests require explicit opt-in", asked())
                 if (supplied == null) {
                     val file = File(app.filesDir, "live-test-session.json")
                     if (file.isFile) {

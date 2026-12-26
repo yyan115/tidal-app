@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@RealServers
 class LiveContractTest {
     private val app
         get() = InstrumentationRegistry.getInstrumentation()

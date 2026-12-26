@@ -7,21 +7,35 @@ import java.net.SocketAddress
 import java.net.URI
 
 /**
- * Writes the host of every connection that a client of the process plans into [servers]. A client
- * asks the default proxy selector for the route of each new connection: OkHttp, which carries the
- * requests of the app, the player and the image loader, and HttpURLConnection, which the player of
- * the music videos uses. The recorder stands in the place of the default selector and passes every
- * question on to [previous], the selector that was there, so no route changes.
+ * Decides where every connection goes that a client of the process plans. A client asks the default
+ * proxy selector for the route of each new connection: OkHttp, which carries the requests of the
+ * app, the player and the image loader, and HttpURLConnection, which the player of the music videos
+ * uses. The recorder stands in the place of the default selector.
+ * - A connection to a server of the test goes there.
+ * - A connection to a host of [standIns] goes to them.
+ * - A connection to any other host is written into [servers]. A test that may reach real servers
+ *   gets the route of [previous], the selector that was there. In every other test the way ends on
+ *   the device, so that nothing leaves it.
  *
  * It has to be in place before the app creates its clients, because a client keeps the selector
  * that was the default when it was built.
  */
-class ConnectionRecorder(private val previous: ProxySelector?, private val servers: SeenServers) :
-    ProxySelector() {
+class ConnectionRecorder(
+    private val previous: ProxySelector?,
+    private val servers: SeenServers,
+    private val standIns: StandInServers? = null
+) : ProxySelector() {
     override fun select(uri: URI?): List<Proxy> {
-        uri?.let(::host)?.let { servers.note(it, SeenServers.Way.CONNECTION) }
-        return previous?.select(uri) ?: listOf(Proxy.NO_PROXY)
+        val host = uri?.let(::host)?.let(AllowedServers::normalize)
+        if (host == null || AllowedServers.isTestServer(host)) return usual(uri)
+        if (!servers.realOnes && standIns != null && host in standIns.hosts) {
+            return listOf(standIns.proxy)
+        }
+        servers.note(host, SeenServers.Way.CONNECTION)
+        return if (servers.realOnes) usual(uri) else listOf(StandInServers.CLOSED)
     }
+
+    private fun usual(uri: URI?) = previous?.select(uri) ?: listOf(Proxy.NO_PROXY)
 
     // An address with a name that is no name of a host, such as my_server, has no host in Java.
     private fun host(uri: URI): String? =
