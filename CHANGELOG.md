@@ -84,6 +84,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Visualizer standing still for 8-bit and 64-bit files
 - Playback speed or player volume changed by another app
 - Bit-perfect USB output skipped when Android does not report the DAC
+- Bit-perfect USB output skipped after a switch from Bluetooth
+- Bit-perfect USB output skipped after another app used the DAC
 
 ## [0.8.5] - 2026-12-20
 

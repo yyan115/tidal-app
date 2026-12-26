@@ -10,16 +10,23 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.playback.AndroidMixerPort
+import io.github.yyan115.opentune.playback.Dac
+import io.github.yyan115.opentune.playback.MixerPort
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,6 +54,17 @@ private object MixerProbe {
         audio.getPreferredMixerAttributes(media, device)?.takeIf {
             it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
         }?.format?.sampleRate
+
+    /**
+     * Android as it is, which names another device than the DAC as the one that plays while
+     * [elsewhere] says so.
+     */
+    fun port(audio: AudioManager, media: AudioAttributes, elsewhere: () -> Boolean): MixerPort {
+        val android = AndroidMixerPort(audio) { media }
+        return object : MixerPort by android {
+            override fun playing(): Dac? = if (elsewhere()) null else android.playing()
+        }
+    }
 }
 
 /**
@@ -171,6 +189,7 @@ class UsbDacPlaybackTest {
             app.outputStopped.value = null
             model.settings { it.copy(bitPerfect = false) }
         }
+        app.mixerPort = null
     }
 
     /**
@@ -214,6 +233,55 @@ class UsbDacPlaybackTest {
             hasText("Android offers no bit-perfect format for 16-bit 44.1 kHz on this USB DAC."),
             useUnmergedTree = true
         ).assertExists()
+    }
+
+    // Fixes: Bit-perfect USB output skipped after a switch from Bluetooth
+    @Test fun aSongThatAndroidSendsToTheDacWhileItNamesAnotherDeviceStopsWithTheMessage() {
+        app.mixerPort = MixerProbe.port(audio, media) { true }
+        compose.runOnIdle { model.play(listOf(bitPerfectSong), 0, "", shuffle = false) }
+        compose.waitUntil(30_000) {
+            app.outputStopped.value != null || outputs.playedMs() > 3_000
+        }
+        val log = lines().joinToString("\n")
+        assertEquals(
+            "Why the song stopped, with ${outputs.playedMs()} ms played:\n$log",
+            OutputStop.BitPerfect("16-bit 48 kHz"),
+            app.outputStopped.value
+        )
+        assertEquals("One more output was tried:\n$log", 2, outputs.opened)
+        assertFalse("The song is paused", model.state.value.playback.playing)
+    }
+
+    // Fixes: Bit-perfect USB output skipped after a switch from Bluetooth
+    @Test fun aSongThatMovesFromTheSpeakerToTheDacDoesNotPlayOnThroughTheMixer() {
+        val speaker = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .first { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val moved = AtomicBoolean()
+        app.mixerPort = MixerProbe.port(audio, media) { !moved.get() }
+        val recorded = app.audioOutputs
+        val first = AtomicReference<AudioOutput>()
+        app.audioOutputs = { output ->
+            recorded(output).also {
+                if (first.compareAndSet(null, it)) it.setPreferredDevice(speaker)
+            }
+        }
+        compose.runOnIdle { model.play(listOf(bitPerfectSong), 0, "", shuffle = false) }
+        playsFor(1_000)
+        assertEquals("The song plays on the speaker", 1, outputs.opened)
+        // Android moves the sound of the open output to the DAC.
+        moved.set(true)
+        first.get().setPreferredDevice(dac())
+        compose.waitUntil(30_000) {
+            app.outputStopped.value != null || outputs.playedMs() > 5_000
+        }
+        val log = lines().joinToString("\n")
+        assertEquals(
+            "Why the song stopped, with ${outputs.playedMs()} ms played:\n$log",
+            OutputStop.BitPerfect("16-bit 48 kHz"),
+            app.outputStopped.value
+        )
+        assertTrue(log, logged("bit-perfect output missing: ") == 1)
+        assertTrue(log, logged("bit-perfect requested: ") >= 1)
     }
 
     @Test fun theSameSongPlaysOnTheDacThroughTheMixerWhileBitPerfectOutputIsOff() {

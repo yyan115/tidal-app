@@ -1,13 +1,17 @@
 package io.github.yyan115.opentune.playback
 
 import android.content.Context
+import android.media.AudioRouting
+import android.media.AudioTrack
 import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -117,6 +121,12 @@ class OpenTuneRenderers(
  * about an output that lost its connection during a pause, so the player of these outputs asks
  * both.
  *
+ * The decision rests on what Android says when an output opens. That can be late or wrong, and a
+ * listener can move the sound to the USB DAC in the output menu of Android while a song plays. So
+ * the track of the open output is asked where its sound goes, each time that Android changes it
+ * and once a second, because Android can fail to answer. [events] hears of sound that goes to a USB
+ * device through the mixer. [routed] gives the USB device that a track plays to.
+ *
  * The app has a player for the songs and one for a music video. Android keeps one format of a USB
  * DAC for the whole app, so the two take the connection from each other. A player opens its output
  * also while it is paused. So a paused player opens none while [waits] says that the other one
@@ -132,12 +142,22 @@ class PlatformOutputs(
     private val events: BitPerfectOutputProvider.Events,
     private val made: (AudioOutput) -> AudioOutput = { it },
     private val waits: () -> Boolean = { false },
+    private val routed: (AudioTrack) -> Dac? = OutputReads::usbDac,
     private val platform: (Context) -> AudioOutputProvider = {
         AudioTrackAudioOutputProvider.Builder(it).build()
     }
 ) {
     /** The output that the player writes to, or null while none is open. */
     @Volatile private var open: OpenedOutput? = null
+
+    // The rest is used on the thread of the player only.
+    private var playing = false
+
+    /** The output whose sound was reported as one that goes through the mixer. */
+    private var reported: OpenedOutput? = null
+
+    /** When the open output was asked for its device, by [SystemClock.elapsedRealtime]. */
+    private var asked = 0L
 
     fun build(
         context: Context,
@@ -151,6 +171,7 @@ class PlatformOutputs(
             {
                 waiting.opened(it.bitPerfect != null)
                 open = it
+                watch(it)
                 opened(it)
             },
             events,
@@ -172,17 +193,43 @@ class PlatformOutputs(
         return TurnSink(LeadInSink(whole, waiting))
     }
 
+    /**
+     * Asks for the device of [output] when its track starts and each time that Android sends the
+     * sound to another device.
+     */
+    private fun watch(output: OpenedOutput) {
+        asked = SystemClock.elapsedRealtime()
+        OutputReads.track(output.output)?.addOnRoutingChangedListener(
+            AudioRouting.OnRoutingChangedListener { checkDevice(output) },
+            Util.createHandlerForCurrentOrMainLooper()
+        )
+    }
+
+    /**
+     * Reports sound that goes to a USB device and has no bit-perfect connection to it. A paused
+     * player has no sound, and it asks again when it starts.
+     */
+    private fun checkDevice(output: OpenedOutput) {
+        if (output !== open || output === reported || !playing) return
+        asked = SystemClock.elapsedRealtime()
+        val control = control()?.takeIf { it.on() } ?: return
+        val dac = OutputReads.track(output.output)?.let(routed) ?: return
+        if (control.holds(dac, output.bitPerfect)) return
+        reported = output
+        events.playsThroughMixer(dac, output)
+    }
+
     /** Knows when an output closes, and opens none for a paused player that has to wait. */
     private inner class TurnSink(sink: AudioSink) : ForwardingAudioSink(sink) {
-        private var playing = false
-
         override fun play() {
             playing = true
             super.play()
+            open?.let(::checkDevice)
         }
 
         override fun pause() {
             playing = false
+            reported = null
             super.pause()
         }
 
@@ -190,8 +237,11 @@ class PlatformOutputs(
             buffer: ByteBuffer,
             presentationTimeUs: Long,
             encodedAccessUnitCount: Int
-        ): Boolean = (open != null || playing || !waits()) &&
-            super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        ): Boolean {
+            if (SystemClock.elapsedRealtime() - asked >= ASK_MS) open?.let(::checkDevice)
+            return (open != null || playing || !waits()) &&
+                super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+        }
 
         override fun flush() {
             open = null
@@ -231,6 +281,11 @@ class PlatformOutputs(
             formatLabel(sourceBits, format.sampleRate),
             BitPerfectOutputProvider.bitsOf(format.pcmEncoding) ?: 0
         )
+    }
+
+    private companion object {
+        /** How long the answer about the device of the open output counts. */
+        const val ASK_MS = 1_000L
     }
 }
 

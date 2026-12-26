@@ -2,6 +2,8 @@ package io.github.yyan115.opentune.playback
 
 import android.media.AudioTrack
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import io.github.yyan115.opentune.data.DebugReport
 
 /**
@@ -11,6 +13,25 @@ import io.github.yyan115.opentune.data.DebugReport
  */
 @UnstableApi
 object OutputReads {
+    /** The track of Android under [output], when it has one. */
+    fun track(output: AudioOutput): AudioTrack? = when (output) {
+        is AudioTrackAudioOutput -> output.audioTrack
+        is ConvertingOutput -> track(output.device)
+        else -> null
+    }
+
+    /**
+     * The USB device that [track] plays to, or null when it plays to another device, has not
+     * started yet or was released.
+     */
+    fun usbDac(track: AudioTrack): Dac? = try {
+        track.routedDevice?.takeIf { PlaybackPath.kind(it.type) == OutputDevice.USB }
+            ?.let { Dac(it.id, it.productName.toString()) }
+    } catch (released: IllegalStateException) {
+        //noinspection SilentCatch: a released track plays to no device, and the next output is asked when it starts
+        null
+    }
+
     /**
      * The frames that [track] has played, as Android counts them in 32 bits, or null for a track
      * that was released.
