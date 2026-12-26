@@ -7,8 +7,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.ViewModelProvider
@@ -104,6 +106,9 @@ class PlaylistNotLoadedTest {
         tidal.refuse = null
         compose.onNodeWithText(text(R.string.action_retry)).performClick()
         settled()
+        // The buttons of Android leave the page less room, and then it stands below the edge.
+        compose.onNodeWithTag("detail-list")
+            .performScrollToNode(hasText(text(R.string.detail_no_tracks)))
         compose.onNodeWithText(text(R.string.detail_no_tracks)).assertIsDisplayed()
         assertEquals(0, count(R.string.action_retry))
     }
