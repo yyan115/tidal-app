@@ -16,7 +16,8 @@
 # (see scripts/shuffled_classes.py). The same seed gives the same order and the same generated cases, so a run by hand repeats a night with the seed of that night.
 # The order inside a class stays.
 # With REPEAT_TESTS, tests that a pull request adds or changes (see scripts/changed_tests.py) run REPEAT_RUNS times, 10 when the number is left out,
-# in the one run of the one shard. They are written as package.Class#method with a space between them. The first run that has a failure ends the
+# in the one run of the one shard. They are written as package.Class#method with a space between them, and a share of a parameterized test as
+# package.Class#method@2of60 (see RepeatRunner.kt). The first run that has a failure ends the
 # runs, and the message of the failure names the number of the run.
 set -u
 api="$1"; shards="${2:-2}"; part="${3:-}"

@@ -64,6 +64,10 @@ DEVICE_TESTS_PER_PART = 6
 # A test of the long lists runs with each of five sizes, up to 10,000 songs. One run of it takes about 17 seconds, so ten runs fill a part.
 LONG_LISTS = "io.github.yyan115.opentune.LongListsTest#"
 SLOW_DEVICE_TESTS = {LONG_LISTS + method: DEVICE_TESTS_PER_PART for method in ("aPlaylist", "savedTracks", "thePlayQueue")}
+# The tests whose ten runs take longer than a part, with the number of parts that share them. Each share is a part of its own and runs some of the parameters of each
+# run (RepeatRunner.kt). One run of all screens in all of their states took more than 1,200 seconds on 2026-12-26, with 30 seconds for each of about 42 tests. The
+# ten runs are 420 tests, so 60 parts have seven of them each.
+SHARED_DEVICE_TESTS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 60}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
 # The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
@@ -466,23 +470,29 @@ def chunks(entries: list[str], seconds: dict[str, float], budget: float) -> list
 def plan(found: Found, number: int, api: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
+    shared = []
     for group in GROUPS:
         for name in found.listed[group.module]:
             if not SAFE_NAME.fullmatch(name):
                 raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
-            if group.kind == "device":
+            if group.kind == "device" and name in SHARED_DEVICE_TESTS:
+                shared.append(name)
+            elif group.kind == "device":
                 entries["device"][name] = SLOW_DEVICE_TESTS.get(name, 1)
             else:
                 kind = group.module if group.module in UNIT_SECONDS else "robolectric" if name in found.heavy else "plain"
                 entries["unit"][f"{group.module}:{name}"] = SLOW_TESTS.get(name, UNIT_SECONDS[kind])
     result = {}
     for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_TESTS_PER_PART, DEVICE_RUNS)):
-        parts = chunks(sorted(entries[kind]), entries[kind], budget)
+        parts, count = chunks(sorted(entries[kind]), entries[kind], budget), len(entries[kind])
+        if kind == "device":
+            parts += [[f"{name}@{share}of{SHARED_DEVICE_TESTS[name]}"] for name in sorted(shared) for share in range(1, SHARED_DEVICE_TESTS[name] + 1)]
+            count += len(shared)
         if len(parts) > MAX_PARTS:
-            raise SystemExit(f"::error::{len(entries[kind])} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
+            raise SystemExit(f"::error::{count} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
                              "The change has to be split so that fewer tests are affected.")
-        result[kind] = {"count": len(entries[kind]), "runs": runs, "parts": parts}
-    limits = {name: found.versions[name] for name in entries["device"] if name in found.versions}
+        result[kind] = {"count": count, "runs": runs, "parts": parts}
+    limits = {name: found.versions[name] for name in (*entries["device"], *shared) if name in found.versions}
     refused = sorted(name for name, limit in limits.items() if api and not runs_on(api, limit))
     if refused:
         raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")

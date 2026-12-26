@@ -328,6 +328,18 @@ class Plan(unittest.TestCase):
         plan = changed_tests.plan(self.found(device={name: "changed test" for name in names}), 0)
         self.assertEqual([[name] for name in names], plan["device"]["parts"])
 
+    def test_a_test_whose_runs_are_longer_than_a_part_is_shared_by_parts_of_its_own(self):
+        for name, shares in changed_tests.SHARED_DEVICE_TESTS.items():
+            class_name, method = name.split("#")
+            source = (ROOT / "app/src/androidTest/kotlin" / f"{class_name.replace('.', '/')}.kt").read_text(encoding="utf-8")
+            self.assertIn(f"fun {method}(", source)
+            self.assertIn("Parameterized::class", source, "Only the parameters of a test can be shared")
+            plan = changed_tests.plan(self.found(device={"io.A#a": "new test", name: "changed test", "io.z.Z#z": "new test"}), 0)
+            self.assertEqual([["io.A#a", "io.z.Z#z"], *([f"{name}@{share}of{shares}"] for share in range(1, shares + 1))], plan["device"]["parts"])
+            self.assertEqual(3, plan["device"]["count"])
+            limited = changed_tests.Found({"core": {}, "app": {}, "lint-rules": {}, "device": {name: "new test"}}, [], [], [], versions={name: (34, 999)})
+            self.assertEqual("34", changed_tests.plan(limited, 0)["device"]["api"])
+
     def test_a_test_that_two_groups_list_counts_once_in_each_kind(self):
         plan = changed_tests.plan(self.found(core={"io.A#t": "new test"}, device={"io.A#t": "new test"}), 0)
         self.assertEqual((1, 1), (plan["unit"]["count"], plan["device"]["count"]))
