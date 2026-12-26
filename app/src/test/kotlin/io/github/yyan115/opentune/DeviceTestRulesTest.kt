@@ -22,6 +22,10 @@ class DeviceTestRulesTest {
         val runner = "io.github.yyan115.opentune.DeviceTestRunner"
         val build = SourceText.code(File("build.gradle.kts").readText())
         assertTrue(SourceText.holds(build, "testInstrumentationRunner = \"$runner\""))
+        val start = SourceText.squeeze(
+            SourceText.code(tests.single { it.name == "DeviceTestRunner.kt" }.readText())
+        ).substringAfter("overridefunonStart(){").substringBefore("super.onStart()")
+        assertTrue("The tests start before the app has a network", "AppNetwork().await()" in start)
         val lines = File("../scripts").walkTopDown().filter { it.extension == "sh" }
             .flatMap { it.readLines() }.toList()
         val calls = lines.filter { "Runner\"" in it || it.endsWith("Runner") }
