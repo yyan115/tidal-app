@@ -41,6 +41,15 @@ class FavoriteSyncTest {
         assertEquals(listOf("b"), outcome.rejected)
     }
 
+    @Test fun aTrackThatTheServiceDoesNotFindCountsAsRemoved() = runBlocking {
+        val outcome = Outcome()
+        upload(outcome) { id, _ ->
+            if (id == "c") throw ServiceException(404, "The track is not saved.")
+        }
+        assertEquals(listOf("a", "b", "c"), outcome.sent)
+        assertTrue(outcome.rejected.isEmpty())
+    }
+
     @Test fun aServerFaultEndsTheUploadAndKeepsTheRestWaiting() = runBlocking {
         val outcome = Outcome()
         val failure = runCatching {
