@@ -66,6 +66,17 @@ class EnsureNetwork(unittest.TestCase):
         for kind in ("wifi", "data"):
             self.assertLess(calls.index(f"shell svc {kind} disable"), calls.index(f"shell svc {kind} enable"))
 
+    def test_mobile_data_connects_after_wifi_so_that_android_never_changes_from_one_to_the_other(self):
+        # Android gives a network that it used before up after 30 seconds, and WorkManager on Android 10 then stops the download of a test.
+        _, calls, _ = self.run_script()
+        wifi, data = calls.index("shell svc wifi enable"), calls.index("shell svc data enable")
+        self.assertIn("shell dumpsys connectivity", calls[wifi:data], "Wi-Fi was not looked at before mobile data was switched on")
+
+    def test_wifi_alone_is_enough(self):
+        code, _, output = self.run_script(data="no")
+        self.assertEqual(0, code)
+        self.assertIn("Transports: WIFI", output); self.assertNotIn("Transports: CELLULAR", output)
+
     def test_a_wifi_that_does_not_come_back_by_itself_is_joined_by_its_name(self):
         code, calls, output = self.run_script(wifi="name")
         self.assertEqual(0, code)
