@@ -87,6 +87,11 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                     label = { Text(stringResource(R.string.scrobble_token)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
+                    // The keyboard neither learns nor suggests the text of a password.
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password
+                    ),
                     supportingText = { Text(stringResource(R.string.scrobble_token_hint)) }
                 )
                 TextButton(
