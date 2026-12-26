@@ -86,7 +86,7 @@ class CutControlsTest {
         val top = compose.onRoot().fetchSemanticsNode().positionOnScreen.y
         assertTrue(
             "It is the first item, which starts at the top of the list, at $top: $found",
-            found.single { it.check == "SpeakableTextPresentCheck" }.screenBounds.let {
+            found.single { it.check == "SpeakableTextPresentCheck" }.places.single().bounds.let {
                 abs(it.top - top) <= 1 && it.height() > 0
             }
         )

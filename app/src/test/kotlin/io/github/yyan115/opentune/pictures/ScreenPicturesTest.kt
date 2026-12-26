@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import io.github.yyan115.opentune.AccessibilityChecks
+import io.github.yyan115.opentune.ChecksOnTheBuildMachine
 import io.github.yyan115.opentune.LayoutRules
 import io.github.yyan115.opentune.NothingThere
 import io.github.yyan115.opentune.Readability
@@ -38,9 +39,10 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Every screen of the catalog in every state, on the rows of the matrix that have one size of
- * screen, held to the layout rules and the contrast rule of the device tests, with a picture of
- * each render. The window has the size of the screen, so a sheet or a dialog is as large as it is
- * on that phone. The subclasses set the size and take a part of the screens each.
+ * screen, held to the layout rules, the accessibility checks and the contrast rule of the device
+ * tests, with a picture of each render. The window has the size of the screen, so a sheet or a
+ * dialog is as large as it is on that phone. The subclasses set the size and take a part of the
+ * screens each.
  *
  * A picture is the same in every run. The screens get their data from the catalog, the time zone
  * and the language are fixed, and the work of the app in the background waits while a picture is
@@ -52,6 +54,9 @@ import org.robolectric.Shadows.shadowOf
 @OptIn(ExperimentalRoborazziApi::class)
 @UnstableApi
 abstract class ScreenPicturesTest(private val screen: String, private val size: String) {
+    @get:Rule(order = -1)
+    val checks = ChecksOnTheBuildMachine()
+
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val zone = TimeZone.getDefault()
@@ -161,20 +166,14 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
     }
 
     /**
-     * Draws the screen and breaks the rules down into the problems of this render. A run whose
-     * pictures are only compared, such as the one of the base, is not held to the rules.
+     * Breaks the rules down into the problems of this render. A run whose pictures are only
+     * compared, such as the one of the base, is not held to the rules. So the pictures are drawn
+     * before this: the accessibility checks have the screen laid out again, and what is below the
+     * title of the player is a pixel higher then.
      */
-    private fun problemsOf(case: ScreenCase, file: File): List<String> {
-        val layout = if (judged) {
-            LayoutRules.problems(compose, case.screen) + blank() +
-                NothingThere.problems(compose, case)
-        } else {
-            emptyList()
-        }
-        file.parentFile!!.mkdirs()
-        captureScreenRoboImage(file)
-        return if (judged) layout + Readability.problemsPerWindow(compose) else layout
-    }
+    private fun problemsOf(case: ScreenCase): List<String> =
+        LayoutRules.problems(compose, case.screen) + blank() +
+            NothingThere.problems(compose, case) + Readability.problemsPerWindow(compose)
 
     @Test fun everyScreenInEveryStateKeepsTheRulesAndIsDrawn() {
         withoutPlaybackService()
@@ -197,11 +196,13 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
                 val where = ScreenMatrix.where(case, row)
                 try {
                     val file = fileOf(case, row)
-                    problemsOf(case, file).forEach { failures += "$where: $it" }
+                    file.parentFile!!.mkdirs()
+                    captureScreenRoboImage(file)
                     if (judged && row === fullest) {
                         background.change(file)?.let { failures += "$where: $it" }
                         background.hold()
                     }
+                    if (judged) problemsOf(case).forEach { failures += "$where: $it" }
                 } catch (error: Throwable) {
                     failures += "$where: the rules could not run: " +
                         "${error.javaClass.simpleName} ${error.message?.take(120)} at " +

@@ -89,6 +89,12 @@ class PictureTestsRulesTest {
         ).forEach {
             assertTrue("ScreenPicturesTest has to call $it", SourceText.squeeze(it) in text)
         }
+        // The run of the base draws without the checks, so they must not come before a picture.
+        val drawn = text.substringAfter("show(shown,Shown(case,row,")
+        assertTrue(
+            "The checks read the screen before its picture is drawn",
+            drawn.indexOf("captureScreenRoboImage(file)") in 0..<drawn.indexOf("problemsOf(case)")
+        )
         assertTrue(
             "A picture that depends on the phone belongs to the device tests",
             "deviceCases" !in text
