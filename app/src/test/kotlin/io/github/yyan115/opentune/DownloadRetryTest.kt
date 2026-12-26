@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import io.github.yyan115.opentune.core.ProtectedStreamException
@@ -58,7 +59,8 @@ class DownloadRetryTest {
     @Test fun onlyAStorageWithoutRoomIsFull() {
         listOf(
             IOException("write failed: ENOSPC (No space left on device)"),
-            IOException("The write failed.", IOException("EDQUOT (Disk quota exceeded)"))
+            IOException("The write failed.", IOException("EDQUOT (Disk quota exceeded)")),
+            SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)")
         )
             .forEach { assertTrue("$it", DownloadRetry.storageFull(it)) }
         listOf(
