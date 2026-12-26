@@ -45,6 +45,12 @@
    "direction": "down"
   },
   {
+   "name": "Requests of the app without a recorded real answer",
+   "file": "core/src/test/resources/fixtures/recorded/index.json",
+   "path": ["without_answer"],
+   "direction": "down"
+  },
+  {
    "name": "Time of a device test with a budget of its own in seconds",
    "file": ".github/time-budgets.json",
    "path": ["tests", "*", "seconds"],
