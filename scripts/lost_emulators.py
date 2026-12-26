@@ -1,14 +1,30 @@
-"""The record of the emulators that a job lost during its device tests.
+#!/usr/bin/env python3
+"""Keeps the record of the emulators that the jobs lost during their device tests, and counts over many runs which test ran when that happened.
 
 An emulator can stop answering in the middle of the tests, or the connection between adb and the device can break. No test has failed then, so the job starts the emulator
 again once and runs the tests that have no result yet (scripts/run_tests_with_adb.py). Each loss is an entry of build-log/lost-emulators.json: the test that ran, the
 results from before the loss, what adb said, and whether the device came back. A job with a loss keeps this file as an artifact of its own, whose name starts with
-"lost-emulator-" (.github/actions/run-on-emulator).
+"lost-emulator-" (.github/actions/run-on-emulator). A test that is often the one that ran may be the reason, and the table of this script shows it.
+
+Usage: scripts/lost_emulators.py [FOLDER]
+Without a FOLDER the script reads every record that GitHub still has, which is 90 days of runs, with the gh tool. With a FOLDER it reads the record files under it and asks
+GitHub for nothing. The table goes to the output and to GITHUB_STEP_SUMMARY when it is set.
 """
+import collections
+import concurrent.futures
+import io
 import json
+import os
 import pathlib
+import subprocess
+import sys
+import zipfile
 
 LOG = pathlib.Path("build-log/lost-emulators.json")
+# The jobs with an emulator, by their keys in the workflows, and the largest number of jobs that each one starts. GitHub finds an artifact in all runs by its whole name,
+# which ends with the key and the number of the job. That takes one question for each name, and not one for each of a thousand runs.
+JOBS = {"device": 45, "large-queues": 4}
+PACKAGE = "io.github.yyan115.opentune."
 
 
 def read(path: pathlib.Path = LOG) -> list[dict]:
@@ -19,3 +35,57 @@ def read(path: pathlib.Path = LOG) -> list[dict]:
 def add(entry: dict, path: pathlib.Path = LOG) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([*read(path), entry], indent=1), encoding="utf-8")
+
+
+def gh(path: str) -> bytes:
+    done = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"], capture_output=True)
+    if done.returncode:
+        raise SystemExit(f"::error::gh api {path} failed: {(done.stderr or done.stdout).decode(errors='replace').strip()}")
+    return done.stdout
+
+
+def download() -> list[dict]:
+    """The losses of all records that GitHub has."""
+    def fetch(name: str) -> list[dict]:
+        found = [artifact for artifact in json.loads(gh(f"artifacts?per_page=100&name={name}"))["artifacts"] if not artifact["expired"]]
+        files = [zipfile.ZipFile(io.BytesIO(gh(f"artifacts/{artifact['id']}/zip"))) for artifact in found]
+        return [loss for file in files for loss in json.loads(file.read(LOG.name))]
+
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        return [loss for losses in pool.map(fetch, (f"lost-emulator-{job}-{number}" for job, count in JOBS.items() for number in range(count))) for loss in losses]
+
+
+def render(losses: list[dict]) -> str:
+    """The table of the tests that ran when an emulator was lost, the most frequent one first."""
+    head = f"{len(losses)} lost {'emulator' if len(losses) == 1 else 'emulators'} in the runs whose records are kept."
+    if not losses:
+        return head + "\n"
+    by_test: dict[str, list[dict]] = collections.defaultdict(list)
+    for loss in losses:
+        by_test[loss["test"] or ""].append(loss)
+    lines = [head, "", "| Test that ran | Lost emulators | Android | Came back | Runs |", "| --- | ---: | --- | ---: | --- |"]
+    for test, found in sorted(by_test.items(), key=lambda item: (-len(item[1]), item[0])):
+        versions = ", ".join(sorted({str(loss["android"]) for loss in found}))
+        back = sum(1 for loss in found if loss["back_after"] is not None)
+        lines.append(f"| {test.removeprefix(PACKAGE) or 'none, before or between the tests'} | {len(found)} | {versions} | {back} | {', '.join(sorted({str(loss['run']) for loss in found}))} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(arguments: list[str]) -> int:
+    if len(arguments) > 1 or arguments and arguments[0].startswith("-"):
+        print("Usage: scripts/lost_emulators.py [FOLDER]", file=sys.stderr)
+        return 2
+    losses = [loss for path in sorted(pathlib.Path(arguments[0]).rglob(LOG.name)) for loss in read(path)] if arguments else download()
+    text = render(losses)
+    print(text)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write(f"### Lost emulators\n\n{text}\n")
+    for test, count in collections.Counter(loss["test"] for loss in losses if loss["test"]).items():
+        if count > 1:
+            print(f"::warning title=Lost emulators::{test.removeprefix(PACKAGE)} ran when {count} emulators were lost. Find out what it does to the emulator.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
