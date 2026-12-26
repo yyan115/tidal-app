@@ -121,6 +121,7 @@ class PlaybackRecoveryTest : PlayerBase() {
         assertTrue(h.player.isPlaying)
         assertEquals(0, h.player.currentMediaItemIndex)
         // The song that waits for its connection does not play over the video when it is back.
+        h.onDevice = false
         h.setQueue(listOf(h.songs.damaged))
         h.settle()
         h.videoPlays = true
@@ -179,7 +180,8 @@ class PlaybackRecoveryTest : PlayerBase() {
                 kind,
                 PlaybackFailures.kind(
                     PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
-                    listOf(answer)
+                    listOf(answer),
+                    onDevice = false
                 )
             )
         }

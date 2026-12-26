@@ -18,7 +18,7 @@
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
 # rows	timeout	7
-# rows	service	58
+# rows	service	57
 # rows	screen	103
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
@@ -307,8 +307,10 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	se
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	2	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	time	delay(1_000)	1	tested	LongQueueTest#aBurstOfChangesIsOneSaveASecondAfterTheLast
-app/src/main/kotlin/io/github/yyan115/opentune/playback/ResolvingSource.kt	const	LOAD_RETRIES = 8	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ShuffledQueue.kt	compare	if (count - first < 2	1	exempt	service
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	PATIENCE_US = 10_000_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	REST_US = 500_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SongLoadPolicy.kt	const	LOAD_RETRIES = 8	1	tested	SongLoadPolicyTest#onlyAFailureThatCanPassLoadsAgainAndEightTimesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	(bits(mimeType, pcmEncoding, initializationData) ?: 0) > 16	1	tested	LimitsPlaybackTest#aSongOfMoreThanSixteenBitsIsHighResolution
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size >= 42	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SourceDepth.kt	compare	data.size == 34	1	tested	LimitsPlaybackTest#aFlacBlockOfThirtyFourBytesOrAMarkerAndAHeaderBeforeItIsRead

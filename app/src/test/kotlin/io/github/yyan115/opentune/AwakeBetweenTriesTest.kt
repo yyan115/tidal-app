@@ -46,7 +46,7 @@ class AwakeBetweenTriesTest : PlayerBase() {
 
     /** The file of song [number] cannot be read, as when its server is busy. */
     private fun damage(number: Int) =
-        kept(number).writeBytes(ByteArray(4_096) { (it * 31).toByte() })
+        kept(number).also { h.onDevice = false }.writeBytes(ByteArray(4_096) { (it * 31).toByte() })
 
     /** The file of song [number] is gone, so no other try helps. */
     private fun remove(number: Int) {
@@ -436,7 +436,7 @@ class AwakeBetweenTriesTest : PlayerBase() {
         val lines = mutableListOf<String>()
         val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
         val lock = LockOnAClock(h.clock)
-        val service = PlaybackRecovery(h.player, scope, lock, { lines += it }, { false })
+        val service = PlaybackRecovery(h.player, scope, lock, { lines += it }, { false }, { false })
         val lost = PlaybackException(
             "lost",
             null,

@@ -306,9 +306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     override fun onPlayerError(error: PlaybackException) {
                         val cause = generateSequence<Throwable>(error) { it.cause }.last()
                         val unreadable = ui.value.playback.track?.isFile == true &&
-                            generateSequence<Throwable>(error) { it.cause }.any {
-                                it is java.io.FileNotFoundException || it is SecurityException
-                            }
+                            PlaybackFailures.isUnreadableFile(error)
                         val noConnection = !unreadable && PlaybackFailures.isNoConnection(error)
                         ui.update {
                             it.copy(

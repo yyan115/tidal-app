@@ -299,21 +299,24 @@ fun buildOpenTunePlayer(
     renderers: RenderersFactory,
     sources: MediaSource.Factory,
     clock: Clock = Clock.DEFAULT
-): ExoPlayer = ExoPlayer.Builder(context, renderers)
-    .setClock(clock)
-    .setLoadControl(streamingLoadControl())
-    .setMediaSourceFactory(sources)
-    .setAudioAttributes(
-        AudioAttributes.Builder().setUsage(
-            C.USAGE_MEDIA
-        ).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
-        true
-    )
-    .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().also {
-        // Shuffle reorders the queue itself (see [ShuffledQueue]). The player's own shuffle order
-        // stays the natural order.
-        it.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
-    }
+): ExoPlayer {
+    val asked = AskedRenderers(renderers)
+    return ExoPlayer.Builder(context, asked)
+        .setClock(clock)
+        .setLoadControl(streamingLoadControl())
+        .setMediaSourceFactory(AudibleSources(sources, asked::play))
+        .setAudioAttributes(
+            AudioAttributes.Builder().setUsage(
+                C.USAGE_MEDIA
+            ).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
+            true
+        )
+        .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build().also {
+            // Shuffle reorders the queue itself (see [ShuffledQueue]). The player's own shuffle
+            // order stays the natural order.
+            it.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
+        }
+}
 
 /** The player of a music video. Its sound goes through [renderers], as the sound of a song does. */
 @UnstableApi

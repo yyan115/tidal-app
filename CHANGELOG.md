@@ -114,6 +114,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Autoplay starting late while the screen is off
 - Autoplay starting the music again after a pause at the end of the queue
 - Sleep timer not stopping the music at the end of the last song
+- Song file ending at once without a message when it cannot be played
+- Playback stopping at a song file that cannot be read
 
 ## [0.8.5] - 2026-12-20
 
