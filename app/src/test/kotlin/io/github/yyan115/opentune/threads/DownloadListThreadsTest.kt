@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 /**
  * The queue of downloads is changed by the screens, by the service and by the worker. A song that
- * waits keeps its place, a song that failed waits again at the end, and a failed song stays until
+ * waits keeps its place, a song that failed waits again at its place, and a failed song stays until
  * it is cleared. The queue is a stored table, and SQLite orders the calls itself, so only stress
  * testing runs it, with the database of the test.
  */
@@ -31,7 +31,7 @@ class DownloadListThreadsTest {
         fun add(n: Int): Int {
             if (rows[n] == false) return 0
             if (reason == n) reason = null
-            rows.remove(n)
+            // The map keeps the place of a song that it holds.
             rows[n] = false
             return 1
         }

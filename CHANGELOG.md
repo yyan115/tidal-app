@@ -15,6 +15,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Shorter messages when TIDAL refuses a song
 - Picture in picture icon on the video button
 - Next try of a song or download at the time that a busy TIDAL names
+- Failed download keeping its place in the queue when it is tried again
 
 ### Fixed
 
@@ -126,6 +127,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Waiting downloads standing still after the storage was full
 - App closing at every start after one entry of the download queue was damaged
 - Song that can never be downloaded after the phone lost its power at the start of its download
+- Download failing too early when it was cancelled after some tries and queued again
 
 ## [0.8.5] - 2026-12-20
 

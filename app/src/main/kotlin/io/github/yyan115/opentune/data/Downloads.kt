@@ -232,7 +232,9 @@ class Downloads(private val app: OpenTuneApp) {
         unsaved.saved(UnsavedFiles.Entry(saved.id, file.uri.toString()))
     }
 
+    /** Removes what the tries of a song that left the queue kept, and forgets how many it had. */
     private fun drop(trackId: String) {
+        DownloadRetry.forget(trackId)
         try {
             PartialDownload(app, trackId).drop()
         } catch (error: Exception) {

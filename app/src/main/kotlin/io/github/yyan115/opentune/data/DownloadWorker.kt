@@ -240,10 +240,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     @WritesLog
     private suspend fun brokeOff(turn: DownloadTurn, error: Exception) {
         val track = turn.track
-        if (turn.cancelled) {
-            DownloadRetry.forget(track.id)
-            return
-        }
+        if (turn.cancelled) return
         if (isStopped || !currentCoroutineContext().isActive) {
             val reason = if (android.os.Build.VERSION.SDK_INT >= 31) {
                 ": stop reason $stopReason"

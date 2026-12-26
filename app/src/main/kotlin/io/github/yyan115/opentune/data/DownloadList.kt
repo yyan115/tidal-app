@@ -37,7 +37,7 @@ class DownloadList(private val library: LibraryStore) {
 
     /**
      * Puts [downloads] at the end of the queue and returns how many it took. A song that waits
-     * already keeps its place, and a song whose download failed waits again at the end.
+     * already is left alone, and a song whose download failed waits again at the place it has.
      */
     fun add(downloads: List<Download>): Int = downloads.chunked(CHUNK).sumOf { chunk ->
         // A long list goes in by parts, so that the rest of the app can write in between.
@@ -47,16 +47,16 @@ class DownloadList(private val library: LibraryStore) {
             }
             chunk.count { download ->
                 val id = download.track.id
-                if (waits(this, id)) return@count false
-                insertWithOnConflict(
-                    "download_queue",
-                    null,
-                    valuesOf(download).apply {
-                        put("track_id", id)
-                        put("position", ++position)
-                    },
-                    SQLiteDatabase.CONFLICT_REPLACE
-                )
+                val hasFailed = hasFailed(this, id)
+                if (hasFailed == false) return@count false
+                val values = valuesOf(download)
+                if (hasFailed == true) {
+                    update("download_queue", values, "track_id=?", arrayOf(id))
+                } else {
+                    values.put("track_id", id)
+                    values.put("position", ++position)
+                    insertOrThrow("download_queue", null, values)
+                }
                 true
             }
         }
@@ -120,12 +120,13 @@ class DownloadList(private val library: LibraryStore) {
         .use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
 
     /** Whether the song with [trackId] waits for its download or is downloaded now. */
-    fun waits(trackId: String): Boolean = waits(library.readableDatabase, trackId)
+    fun waits(trackId: String): Boolean = hasFailed(library.readableDatabase, trackId) == false
 
-    private fun waits(db: SQLiteDatabase, trackId: String) = db.rawQuery(
-        "SELECT 1 FROM download_queue WHERE track_id=? AND failed=0",
+    /** Whether the download of the song has failed, or null when the queue does not hold it. */
+    private fun hasFailed(db: SQLiteDatabase, trackId: String): Boolean? = db.rawQuery(
+        "SELECT failed FROM download_queue WHERE track_id=?",
         arrayOf(trackId)
-    ).use { it.moveToFirst() }
+    ).use { if (it.moveToFirst()) it.getInt(0) == 1 else null }
 
     /** How many downloads wait, with the one that runs, and how many failed. */
     fun waiting(): Int = count(failed = 0)
