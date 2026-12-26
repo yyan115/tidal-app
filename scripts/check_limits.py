@@ -55,9 +55,10 @@ WORKFLOWS = ".github/workflows"
 TESTS = "app/src/androidTest"
 # The files that decide what the checks allow and how they measure it.
 GATES = (".github/actions/*", ".github/workflows/*", ".github/*.json", ".github/required-checks.txt", "config/detekt/*", "scripts/check_*", "scripts/limits.tsv",
-         "scripts/large_composables.*", "scripts/device_result.sh", "scripts/regression_*", "scripts/test_check_*", "scripts/test_detekt_limits.py", "scripts/stack_run.py",
-         "scripts/test_stack_run.py", "scripts/nightly_state.py", "scripts/test_nightly_state.py", "scripts/test_large_composables.py", "scripts/test_limits_table.py",
-         "scripts/test_mutation_floor.py", "scripts/test_pull_request_checks.py", "scripts/test_required_*")
+         "scripts/large_composables.*", "scripts/changed_tests.py", "scripts/new_tests_result.py", "scripts/device_result.sh", "scripts/regression_*",
+         "scripts/test_check_*", "scripts/test_detekt_limits.py", "scripts/stack_run.py", "scripts/test_stack_run.py", "scripts/nightly_state.py",
+         "scripts/test_nightly_state.py", "scripts/test_large_composables.py", "scripts/test_limits_table.py", "scripts/test_mutation_floor.py",
+         "scripts/test_pull_request_checks.py", "scripts/test_required_*")
 DIRECTIONS = ("down", "up")
 SUBJECTS = (None, "job", "test")
 

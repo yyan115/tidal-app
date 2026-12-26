@@ -351,6 +351,25 @@ esac
         self.assertIn("::warning title=Job times::GitHub did not give the jobs of this run, so their times are not shown", done.stdout)
         self.assertEqual("", summary)
 
+    def test_another_workflow_names_its_own_job_and_has_the_budget_of_its_own_run(self):
+        budgets = {**BUDGETS, "job_minutes": {**BUDGETS["job_minutes"], "New tests, many runs": 2, "New tests, list": 2},
+                   "workflows": {"New tests": {"check_minutes": 3}}}
+        self.budgets.write_text(json.dumps(budgets))
+        jobs = [job("New tests, list", "00:00", "01:00"), job("New tests, many runs", "01:00", None)]
+        # The job that runs the script has not ended, and it is left out by its name.
+        self.assertEqual(0, self.check_jobs(jobs, {"TIMES_JOB": "New tests, many runs", "GITHUB_WORKFLOW": "New tests"}).returncode)
+        self.assertIn("has not ended", self.check_jobs(jobs).stdout)
+        within = [job("New tests, list", "00:00", "01:30"), job("New tests, many runs", "01:30", "02:30", created="01:30")]
+        done = self.check_jobs(within, {"GITHUB_WORKFLOW": "New tests"})
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("Its budget is 3 min", done.stdout)
+        over = [job("New tests, list", "00:00", "01:30"), job("New tests, many runs", "01:30", "03:30", created="01:30")]
+        done = self.check_jobs(over, {"GITHUB_WORKFLOW": "New tests"})
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("over its budget of 3 min", done.stdout)
+        # The checks keep their budget of ten minutes when the workflow has none of its own.
+        self.assertNotIn("over its budget", self.check_jobs(over, {"GITHUB_WORKFLOW": "Check"}).stdout)
+
     def test_a_job_without_a_budget_fails(self):
         done = self.check_jobs([job("New job", "00:00", "01:00")])
         self.assertEqual(done.returncode, 1)
