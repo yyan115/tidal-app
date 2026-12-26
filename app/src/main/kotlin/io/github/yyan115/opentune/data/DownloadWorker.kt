@@ -149,16 +149,17 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 val stream = app.sources.readOffline(track.id)
                 val spec = app.exporter.spec(track, stream)
                 val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
-                stored = app.downloadFiles.create(spec.fileName, spec.mimeType) { output ->
+                stored = app.downloadFiles.create(
+                    track.id,
+                    spec.fileName,
+                    spec.mimeType
+                ) { output ->
                     app.exporter.writeDash(track, output, cover) { percent ->
                         progress(turn, SEGMENT_SHARE + percent * (100 - SEGMENT_SHARE) / 100)
                     }
                 }
             }
             val file = checkNotNull(stored)
-            // A stop from here on leaves the file known, so that the next start removes it when
-            // its song was not saved.
-            app.downloads.unsaved.add(UnsavedFiles.Entry(track.id, file.uri.toString()))
             if (!turn.commit()) throw InterruptedIOException("Download cancelled")
             val quality = if (app.sources.offlineFile(track.id).exists()) {
                 app.sources.readOffline(track.id).qualityLabel
@@ -340,6 +341,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         val header = ByteArray(4).also { bytes -> part.inputStream().use { it.read(bytes) } }
         val flac = header.contentEquals("fLaC".toByteArray())
         val stored = app.downloadFiles.create(
+            track.id,
             app.exporter.fileName(track, if (flac) "flac" else "m4a"),
             if (flac) "audio/flac" else "audio/mp4"
         ) { output -> part.inputStream().use { it.copyTo(output) } }
