@@ -40,12 +40,13 @@ exit 0
     def test_an_emulator_with_a_limit_is_not_restarted(self):
         code, calls = self.run_script("192m")
         self.assertEqual(0, code)
-        self.assertEqual(["shell getprop dalvik.vm.heapgrowthlimit"], calls)
+        self.assertEqual(["logcat -G 16M", "shell getprop dalvik.vm.heapgrowthlimit"], calls)
 
     def test_an_emulator_without_a_limit_is_restarted_in_order(self):
         code, calls = self.run_script("")
         self.assertEqual(0, code)
-        order = [calls.index(call) for call in ("root", "shell stop", "shell start")]
+        # The log of the first start goes while the system stands still, so what is in the log later belongs to the second one.
+        order = [calls.index(call) for call in ("root", "shell stop", "logcat -b all -c", "shell start")]
         self.assertEqual(sorted(order), order)
         self.assertLess(calls.index("shell start"), calls.index("shell pm path android"))
 

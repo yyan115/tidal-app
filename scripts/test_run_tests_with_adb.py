@@ -83,6 +83,13 @@ class RunTestsWithAdb(unittest.TestCase):
         (self.root / "output").write_text(output, encoding="utf-8")
         return subprocess.run([sys.executable, "scripts/run_tests_with_adb.py", *arguments], cwd=self.root, capture_output=True, text=True, env=self.env, timeout=60)
 
+    def until(self, there):
+        for _ in range(600):
+            if there():
+                return
+            time.sleep(0.05)
+        self.fail("What the test waits for did not come in 30 seconds.")
+
     def calls(self) -> list[str]:
         return (self.root / "calls").read_text(encoding="utf-8").splitlines() if (self.root / "calls").exists() else []
 
@@ -209,10 +216,47 @@ class RunTestsWithAdb(unittest.TestCase):
         self.run_script()
         self.assertTrue((self.root / "app/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554/home.png").exists())
 
+    def test_the_tests_wait_until_android_has_read_its_storage(self):
+        # What the media provider of each version writes, from the logs of the emulators.
+        moment = "12-26 04:21:46.590  1820  2476 I MediaProvider: "
+        for version, line in (("29", "End Intent { act=android.intent.action.MEDIA_MOUNTED dat=file:///storage/emulated/0 flg=0x5000010 cmp=com.android.providers.media/.MediaService }"),
+                              ("34", "Scanned external_primary due to REASON_MOUNTED, found 19 items in 116ms, 5 inserts 0 updates 1 deletes"),
+                              ("37.0", "Scanned external_primary due to REASON_MOUNTED, found 16 items in 66ms, 2 inserts 0 updates 0 deletes")):
+            with self.subTest(version):
+                (self.root / "calls").unlink(missing_ok=True)
+                (self.root / "output").write_text(THREE + THE_END, encoding="utf-8")
+                # The emulator before this one had read its storage. The job started another one, whose log is the newest.
+                earlier, log = self.root / "logcat" / f"android-{version}-start-1.txt", self.root / "logcat" / f"android-{version}-start-2.txt"
+                earlier.write_text(f"{moment}{line}\n")
+                os.utime(earlier, (1, 1))
+                log.write_text(f"{moment}Begin Intent {{ act=android.intent.action.MEDIA_MOUNTED }}\n{moment}Scanned internal due to REASON_MOUNTED, found 0 items in 4ms\n")
+                started = subprocess.Popen([sys.executable, "scripts/run_tests_with_adb.py"], cwd=self.root, stdout=subprocess.PIPE, text=True, env=self.env)
+                self.addCleanup(started.kill)
+                self.until(lambda: any("pm list instrumentation" in call for call in self.calls()))
+                time.sleep(1)
+                self.assertFalse([call for call in self.calls() if "am instrument" in call])
+                # The log grows while it is read, also in the middle of a line.
+                with log.open("a") as more:
+                    more.write(f"{moment}{line[:30]}")
+                    more.flush()
+                    time.sleep(0.5)
+                    more.write(f"{line[30:]}\n")
+                said = started.communicate(timeout=60)[0]
+                self.assertEqual(0, started.returncode, said)
+                self.assertIn("until Android had read its storage", said)
+                self.assertTrue([call for call in self.calls() if "am instrument" in call])
+
+    def test_the_wait_for_the_storage_has_a_limit_and_says_so(self):
+        (self.root / "logcat" / "android-36-start-1.txt").write_text("12-26 04:21:46.590  1820  2476 I MediaProvider: Attached volume\n")
+        self.env["STORAGE_SECONDS"] = "1"
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("::warning::The log of the device does not say within 1 seconds that Android has read its storage.", done.stdout)
+
     def test_a_failed_test_gets_its_part_of_the_log_of_the_device(self):
         line = "12-22 19:08:43.542  3968  3983 I TestRunner: {}: {}(io.github.yyan115.opentune.HomeTest)\n"
         (self.root / "logcat" / "android-36-start-1.txt").write_text(
-            line.format("started", "one") + "of one\n" + line.format("finished", "one") + line.format("started", "two") + "of two\n" + line.format("finished", "two") + "after\n")
+            "12-22 19:08:40.542  1820  2476 I MediaProvider: Scanned external_primary due to REASON_MOUNTED, found 17 items\n" + line.format("started", "one") + "of one\n" + line.format("finished", "one") + line.format("started", "two") + "of two\n" + line.format("finished", "two") + "after\n")
         self.run_script(tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", FAILED, STACK)) + THE_END)
         logs = list(self.results.rglob("logcat-*.txt"))
         self.assertEqual(["logcat-io.github.yyan115.opentune.HomeTest-two.txt"], [path.name for path in logs])

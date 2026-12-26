@@ -10,11 +10,16 @@
 # job of the checks waited for an hour. Each wait has a limit now, and the run fails with a message that names the step. The normal restart takes
 # about ten seconds.
 # WAIT_FOR_DEVICE_SECONDS limits the wait for the emulator after the switch to root, 60 when it is not set.
+#
+# The log of the emulator gets room for everything since its start, because scripts/run_tests_with_adb.py reads there when Android has read its storage. A restart of the
+# system reads the storage once more, so the lines of the first start are removed.
 set -u
 
 wait_seconds="${WAIT_SECONDS:-2}"
 attempts="${WAIT_ATTEMPTS:-30}"
 device_seconds="${WAIT_FOR_DEVICE_SECONDS:-60}"
+
+timeout 30 adb logcat -G 16M || echo "The log of the emulator keeps its size."
 
 limit="$(timeout 30 adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r')"
 if [ -n "$limit" ]; then
@@ -30,6 +35,7 @@ if ! timeout "$device_seconds" adb wait-for-device; then
 fi
 timeout 30 adb shell setprop sys.boot_completed 0
 timeout 30 adb shell stop
+timeout 30 adb logcat -b all -c || echo "The log of the first start stays."
 timeout 30 adb shell start
 
 started=false
