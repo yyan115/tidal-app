@@ -1,10 +1,11 @@
 package io.github.yyan115.opentune.data
 
+import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** One run of the job, under the rule for the network that the job was queued with. */
-class DownloadRun internal constructor(val wifiOnly: Boolean)
+/** One run of [job], under the rule for the network that the job was queued with. */
+class DownloadRun internal constructor(val wifiOnly: Boolean, val job: UUID? = null)
 
 /**
  * Who works through the queue of downloads: the run of the job and the turn of its song. The
@@ -26,12 +27,21 @@ internal class DownloadTurns(private val queue: Queue) {
         /** No song has its turn any more. */
         fun idle()
 
-        /** Queues a job that works through the queue, when a song waits. */
-        fun startJob()
+        /**
+         * Queues a job that works through the queue, when a song waits, and gives its id. The job
+         * takes the place of the one before it, which Android stops a moment later.
+         */
+        fun startJob(): UUID?
     }
 
     private var run: DownloadRun? = null
     private var turn: DownloadTurn? = null
+
+    /** The job that was queued last. */
+    private var latest: UUID? = null
+
+    /** The jobs that another one took the place of. */
+    private val replaced = mutableSetOf<UUID>()
     private val nudge = Channel<Unit>(Channel.CONFLATED)
 
     /** The song that has its turn. */
@@ -44,7 +54,10 @@ internal class DownloadTurns(private val queue: Queue) {
      */
     @Synchronized
     fun wake() {
-        if (run == null) queue.startJob()
+        if (run != null) return
+        val job = queue.startJob() ?: return
+        latest?.let(replaced::add)
+        latest = job
     }
 
     /** Ends a wait between two tries, see [pause]. */
@@ -52,10 +65,26 @@ internal class DownloadTurns(private val queue: Queue) {
         nudge.trySend(Unit)
     }
 
+    /**
+     * Begins [run], unless another job took the place of its job. Android can start a job in the
+     * moment in which it is replaced and stops it right after that, and the song of such a run
+     * would stop as well. A run that did not begin gets no turn. It says whether the run began.
+     *
+     * A job is refused once. Android starts it a second time only when it did not take the job that
+     * was to replace it, as with a full storage, and no other job comes to the songs then.
+     */
     @Synchronized
-    fun begin(run: DownloadRun) {
+    fun begin(run: DownloadRun): Boolean {
+        if (replaced.remove(run.job)) return false
+        // Android has stopped the jobs before the last one when that one begins.
+        if (run.job == latest) replaced.clear()
         this.run = run
+        return true
     }
+
+    /** Whether [of] is the run that works through the queue. */
+    @Synchronized
+    fun works(of: DownloadRun): Boolean = run === of
 
     /**
      * Cancels a song that waits or has its turn. It says true when the song had no turn, and what
@@ -86,9 +115,10 @@ internal class DownloadTurns(private val queue: Queue) {
         return turn?.track?.id
     }
 
-    /** The turn of the next song, or null when [of] is over. */
+    /** The turn of the next song, or null when [of] is over or did not begin. */
     @Synchronized
     fun next(of: DownloadRun): DownloadTurn? {
+        if (run !== of) return null
         finishTurn()
         // What was cancelled or switched before this turn is seen here, so it does not end a wait
         // of this turn.
@@ -96,10 +126,8 @@ internal class DownloadTurns(private val queue: Queue) {
         turn = queue.next(of)
         if (turn == null) {
             queue.idle()
-            if (run === of) {
-                run = null
-                wake()
-            }
+            run = null
+            wake()
         }
         return turn
     }

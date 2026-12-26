@@ -74,8 +74,12 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         }
         runs.withLock {
             val run = app.downloads.begin(
-                inputData.getBoolean(Downloads.WIFI_ONLY, app.settings.state.value.downloadOnWifi)
+                inputData.getBoolean(Downloads.WIFI_ONLY, app.settings.state.value.downloadOnWifi),
+                id
             )
+            // Android drops this answer of a job that it replaced, and starts a job again that it
+            // kept.
+            if (!app.downloads.works(run)) return@withContext Result.retry()
             try {
                 while (!isStopped && !storageFull) download(app.downloads.nextTurn(run) ?: break)
             } finally {
