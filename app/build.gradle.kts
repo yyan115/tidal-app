@@ -116,7 +116,7 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2]
         versionName = releaseVersion
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "io.github.yyan115.opentune.DeviceTestRunner"
         // The arguments of every run of the device tests. The checks start the tests without Gradle
         // and read the same file.
         Properties().apply { file("device-tests.properties").reader().use(::load) }

@@ -16,11 +16,15 @@ import org.junit.runner.notification.RunNotifier
  *
  * Each run sets the property [RUN] to its number, from 1, so that a test can tell the run that it
  * is in. A test that fails in a chosen run proves that a failure is found and named.
+ *
+ * [checked] puts the checks around a runner that every test of the module passes, so that a check
+ * that fails ends the runs as well.
  */
 open class RepeatRunner(
     testClass: Class<*>,
     private val tests: List<String>,
-    private val runs: Int
+    private val runs: Int,
+    private val checked: (Runner) -> Runner = { it }
 ) : Runner() {
     // Without tests to repeat the class holds this one test, which passes, so that it adds no test
     // without a name to the other runs.
@@ -71,7 +75,7 @@ open class RepeatRunner(
         val (name, method) = test.split("#", limit = 2).also {
             require(it.size == 2) { "$test is not a test of the form package.Class#method" }
         }
-        Request.aClass(Class.forName(name)).filterWith(OneMethod(method)).runner
+        checked(Request.aClass(Class.forName(name)).filterWith(OneMethod(method)).runner)
     }
 
     /** Passes what the runners report on, and names the run in each failure. */
