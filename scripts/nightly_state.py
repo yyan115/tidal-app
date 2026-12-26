@@ -18,7 +18,9 @@ on main, refresh starts that job again in the newest run of the workflow Check o
 newest runs of the workflow Check on the commit of that run and on the heads of the pull requests below it in a stack. The job is started with POST
 /actions/jobs/ID/rerun, which needs the permission actions: write. The jobs that need it, such as Full run, start again with it. The token also reads the open
 pull requests and the contents of the repository, and it has no other permission.
-The job is started again in a run that has ended, so a run that is still going is waited for.
+The job is started again in a run that has ended, so a run that is still going is waited for. GitHub starts no job again in a run that was created AGAIN_DAYS
+days ago or that was started again AGAIN_TIMES times. Such a run is named and left alone, because the pull request needs a push for a new answer, and the
+refusal says nothing about the nightly run.
 
 Usage: scripts/nightly_state.py check | refresh
 GITHUB_REPOSITORY and GH_TOKEN say which repository to read. check reads HEAD_SHA. refresh reads NIGHTLY_BRANCH and NIGHTLY_COMMIT, which are those of
@@ -26,6 +28,7 @@ the nightly run. NIGHTLY_STATE_ATTEMPTS, 3 when it is not set, is the number of 
 5 when it is not set, is the time before the second try and twice that before the third. REFRESH_WAIT_SECONDS, 1500 when it is not set, is the
 longest wait for a run that is still going, and REFRESH_POLL_SECONDS, 30 when it is not set, is the time between two looks at it.
 """
+import datetime
 import json
 import os
 import re
@@ -46,6 +49,9 @@ RED = ("failure", "timed_out")
 # The jobs of the device tests in nightly.yml, such as "Android 29, small phone". A run of only the download queues skips them.
 DEVICE_JOB = re.compile(r"^Android [\d.]+, ")
 LISTED = 25
+# https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
+AGAIN_DAYS = 30
+AGAIN_TIMES = 50
 
 
 class GitHubError(Exception):
@@ -240,9 +246,21 @@ def targets(github: GitHub, ref: str, sha: str) -> list[dict]:
     return list(runs.values())
 
 
+def closed(run: dict) -> str | None:
+    """Why GitHub starts no job of a run again, or None when it does."""
+    age = stack_run.now() - datetime.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+    if age >= datetime.timedelta(days=AGAIN_DAYS):
+        return f"was created {age.days} days ago"
+    return f"was started again {AGAIN_TIMES} times" if run["run_attempt"] > AGAIN_TIMES else None
+
+
 def start_again(github: GitHub, run: dict) -> None:
     """Starts the job Nightly state again in a run that has ended."""
     name = f"run {run['run_number']} of {run['head_branch']} ({run['event']}), commit {run['head_sha'][:7]}"
+    reason = closed(run)
+    if reason:
+        print(f"{name} {reason}, and GitHub starts no job of it again. A push to the branch gives a new answer.")
+        return
     job = next((job for job in github.jobs(run["id"], fresh=True) if job["name"] == JOB), None)
     if job is None:
         print(f"{name} has no job {JOB}. It ran before the job existed, so there is nothing to start again.")

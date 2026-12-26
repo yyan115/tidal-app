@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import pathlib
@@ -45,9 +46,11 @@ sys.exit(step.get("exit", 0))
 """
 
 
-def run(number: int, conclusion: str | None = "success", event: str = "schedule", sha: str | None = None, status: str = "completed", branch: str = "main") -> dict:
+def run(number: int, conclusion: str | None = "success", event: str = "schedule", sha: str | None = None, status: str = "completed", branch: str = "main",
+        age: datetime.timedelta = datetime.timedelta(hours=1), attempt: int = 1) -> dict:
+    created = (datetime.datetime.now(datetime.timezone.utc) - age).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {"id": 1000 + number, "run_number": number, "event": event, "status": status, "conclusion": conclusion, "head_sha": sha or f"{number:040x}",
-            "head_branch": branch, "updated_at": f"2026-12-{number:02d}T01:00:00Z", "html_url": f"https://github.com/{REPO}/actions/runs/{1000 + number}"}
+            "created_at": created, "run_attempt": attempt, "head_branch": branch, "updated_at": f"2026-12-{number:02d}T01:00:00Z", "html_url": f"https://github.com/{REPO}/actions/runs/{1000 + number}"}
 
 
 def pull(number: int, head: str, below: int | None = None) -> dict:
@@ -516,6 +519,30 @@ class Refresh(Script):
         self.assertEqual(1, done.returncode)
         self.assertIn("::error::Run 30 of the workflow Check: POST actions/jobs/120/rerun: Resource not accessible by integration", done.stdout)
         self.assertIn("Started the job Nightly state again in run 31", done.stdout)
+
+    def test_a_run_that_github_does_not_start_again_is_named_and_fails_nothing(self):
+        days = lambda count: datetime.timedelta(days=count)  # noqa: E731
+        # The first two runs are closed. GitHub would refuse them, and the plan has no answer for such a question.
+        old, often = run(30, "failure", event="pull_request", branch="b-1", age=days(45)), run(31, event="pull_request", branch="b-2", attempt=51)
+        young, last = run(32, event="pull_request", branch="b-3", age=days(29.9)), run(33, event="pull_request", branch="b-4", attempt=50)
+        runs = {"a" * 40: old, "b" * 40: often, "c" * 40: young, "d" * 40: last}
+        self.plan[PULLS] = [ok([pull(number, head) for number, head in enumerate(runs, 1)])]
+        for head, listed in runs.items():
+            self.check_runs(head, "pull_request", listed)
+            self.check_runs(head, "workflow_dispatch")
+            self.current(listed["id"], listed)
+            self.check_jobs(listed["id"], job("Nightly state", "failure", listed["run_number"]))
+        for number in (32, 33):
+            self.plan[f"POST repos/{REPO}/actions/jobs/{number}/rerun"] = [{"stdout": ""}]
+        done = self.start("refresh")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([f"POST repos/{REPO}/actions/jobs/{number}/rerun" for number in (32, 33)], self.started())
+        self.assertIn("run 30 of b-1 (pull_request), commit 0000000 was created 45 days ago, and GitHub starts no job of it again. A push to the branch", done.stdout)
+        self.assertIn("run 31 of b-2 (pull_request), commit 0000000 was started again 50 times, and GitHub starts no job of it again.", done.stdout)
+        self.assertNotIn("::error", done.stdout)
+        # The limit of the age counts from the thirtieth day on.
+        self.assertIsNone(nightly_state.closed(run(1, age=days(29.99))))
+        self.assertEqual("was created 30 days ago", nightly_state.closed(run(1, age=days(30.01))))
 
     def test_an_answer_of_another_form_fails_the_job_and_the_other_runs_are_still_started(self):
         self.plan[PULLS] = [ok([pull(1, "a" * 40), pull(2, "b" * 40)])]
