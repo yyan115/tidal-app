@@ -312,15 +312,24 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
      * The listener signs out, and the run stands still until the app has forgotten the account. A
      * place inside a step of the library or of the turns holds the lock that the sign-out needs,
      * so the run goes on there, and the sign-out follows after that step.
+     *
+     * The sign-out interrupts the thread of the download, and that is this one. The interruption is
+     * for the call of the download that comes next, so it is kept for it.
      */
     fun signOut() {
         val leaving = app.account.signOut(emptyList()).also { signOut = it }
         val turns = ReflectionHelpers.getField<Any>(app.downloads, "turns")
+        var interrupted = false
         while (!leaving.isCompleted && !Thread.holdsLock(app.library) && !Thread.holdsLock(turns) &&
             !app.library.writableDatabase.inTransaction()
         ) {
-            Thread.sleep(1)
+            try {
+                Thread.sleep(1)
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
         }
+        if (interrupted) Thread.currentThread().interrupt()
     }
 
     /** Every write to the storage, to the notes of the app and to the library fails from now on. */
