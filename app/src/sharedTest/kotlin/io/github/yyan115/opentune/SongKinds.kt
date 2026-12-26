@@ -6,8 +6,8 @@ import kotlin.math.sin
 /**
  * A kind of song file: a container and the format of the audio in it. Either [pcm] says how the
  * samples are stored, or [codec] is the type that a decoder of the phone has to have. [bits] is the
- * depth of a sample when the file says it. [readable] is false for a kind that the player does not
- * know.
+ * depth of a sample when the file says it, and [millis] is the length. [readable] is false for a
+ * kind that the player does not know.
  */
 class SongKind(
     val name: String,
@@ -17,10 +17,31 @@ class SongKind(
     val bits: Int? = pcm?.bits,
     val rate: Int = SongKinds.RATE,
     val readable: Boolean = true,
+    val millis: Long = SongKinds.MILLIS.toLong(),
     private val make: (asset: (String) -> ByteArray) -> ByteArray
 ) {
+    /** Whether the library takes the file. Android opens no WAV file with samples of 64 bits. */
+    val taken: Boolean get() = readable && !(extension == "wav" && bits == 64)
+
     /** The bytes of a song of this kind. [asset] reads one of the recordings of the tests. */
     fun file(asset: (String) -> ByteArray): ByteArray = make(asset)
+
+    /** The name, the depth and the rate of the audio as the library shows them. */
+    val label: String
+        get() {
+            val codecs = mapOf(
+                "audio/flac" to "FLAC",
+                "audio/alac" to "ALAC",
+                "audio/mp4a-latm" to "AAC",
+                "audio/mpeg" to "MP3",
+                "audio/mpeg-L2" to "MP2",
+                "audio/opus" to "Opus",
+                "audio/3gpp" to "AMR"
+            )
+            val codec = if (extension == "wav") "WAV" else codec?.let(codecs::getValue) ?: "PCM"
+            val depth = bits?.let { " · $it-bit" }.orEmpty()
+            return "$codec$depth · ${rate / 1_000}.${rate % 1_000 / 100} kHz"
+        }
 
     override fun toString() = name
 }
@@ -42,6 +63,9 @@ object SongKinds {
     /** The rate of the files whose description of the samples has room for more than 65,535 Hz. */
     private const val HIGH_RATE = 96_000
     private const val FRAMES = RATE * MILLIS / 1_000
+
+    /** The length of the recordings. */
+    private const val RECORDED = 1_500L
     private const val FLAC = "audio/flac"
     private const val ALAC = "audio/alac"
     private const val QUICK_TIME = "qt  "
@@ -130,7 +154,7 @@ object SongKinds {
                 SongContainers.mp4(MP4, entry, HIGH_RATE, song)
             }
         )
-    } + SongKind("M4A, AAC", "m4a", codec = "audio/mp4a-latm", rate = 44_100) {
+    } + SongKind("M4A, AAC", "m4a", codec = "audio/mp4a-latm", rate = 44_100, millis = RECORDED) {
         it("table-aac.m4a")
     }
 
@@ -158,10 +182,39 @@ object SongKinds {
             }
         )
 
-    val recorded: List<SongKind> = listOf(
-        SongKind("MP3", "mp3", codec = "audio/mpeg", rate = 44_100) { it("table-mp3.mp3") },
-        SongKind("OGG, Opus", "ogg", codec = "audio/opus") { it("table-opus.ogg") }
+    /** The same bytes for every 20 or 24 ms of a song, which are silence in these formats. */
+    private fun repeated(millis: Int, vararg start: Int, size: Int = start.size): ByteArray {
+        val block = ByteArray(size).also {
+            start.forEachIndexed { at, byte -> it[at] = byte.toByte() }
+        }
+        return (0 until MILLIS / millis).fold(ByteArray(0)) { all, _ -> all + block }
+    }
+
+    val others: List<SongKind> = listOf(
+        SongKind("OGG, FLAC", "oga", codec = FLAC, bits = 16) {
+            val (info, song) = SongContainers.flac(flacFile(16))
+            SongContainers.oggFlac(info, song)
+        },
+        SongKind("OGG, Opus", "ogg", codec = "audio/opus", millis = RECORDED) {
+            it("table-opus.ogg")
+        },
+        SongKind("MP3", "mp3", codec = "audio/mpeg", rate = 44_100, millis = RECORDED) {
+            it("table-mp3.mp3")
+        },
+        SongKind("MP2", "mp2", codec = "audio/mpeg-L2") {
+            repeated(24, 0xFF, 0xFD, 0xA4, 0x00, size = 576)
+        },
+        SongKind("AMR", "amr", codec = "audio/3gpp", rate = 8_000) {
+            "#!AMR\n".toByteArray() + repeated(20, 0x3C, size = 32)
+        },
+        SongKind("MIDI", "mid", readable = false) {
+            val notes =
+                byteArrayOf(0, 0x90.toByte(), 69, 64, 0x83.toByte(), 0x60, 0x80.toByte(), 69)
+            val track = notes + byteArrayOf(64, 0, 0xFF.toByte(), 0x2F, 0)
+            "MThd".toByteArray() + Mp4Boxes.ints(6) + Mp4Boxes.shorts(0, 1, 480) +
+                "MTrk".toByteArray() + Mp4Boxes.ints(track.size) + track
+        }
     )
 
-    val all: List<SongKind> = wav + flac + quickTime + mp4 + matroska + recorded
+    val all: List<SongKind> = wav + flac + quickTime + mp4 + matroska + others
 }

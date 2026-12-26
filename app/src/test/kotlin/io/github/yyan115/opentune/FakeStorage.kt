@@ -17,6 +17,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
@@ -38,6 +39,12 @@ class FakeStorage : ContentProvider() {
 
     /** Whether the picked folder can give a file another name. Some providers cannot. */
     @Volatile var renames = true
+
+    /** What a file answers in place of its content, such as the error of a card that is away. */
+    @Volatile var refusal: Exception? = null
+
+    /** The name of each file that was opened, once for each time. */
+    val opened = CopyOnWriteArrayList<String>()
 
     private val music get() = File(context!!.filesDir, "storage/music")
     private val picked get() = File(context!!.filesDir, "storage/picked")
@@ -65,6 +72,12 @@ class FakeStorage : ContentProvider() {
         )
     } + picked.listFiles().orEmpty().map {
         Stored(document(it.name).toString(), it.name, it.readBytes(), it.name.startsWith("."))
+    }
+
+    /** Puts a file into the picked folder and gives its address. */
+    fun put(name: String, bytes: ByteArray): Uri {
+        File(picked, name).writeBytes(bytes)
+        return document(name)
     }
 
     fun clear() {
@@ -102,10 +115,12 @@ class FakeStorage : ContentProvider() {
     private fun opens(uri: Uri, file: File) = shadowOf(context!!.contentResolver)
         .registerOutputStreamSupplier(uri) { answer("the open") { Output(file) } }
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(
-        if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data"),
-        ParcelFileDescriptor.parseMode(mode)
-    )
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        val file = if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data")
+        opened += file.name
+        refusal?.let { throw it }
+        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
+    }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri = answer("the new row") {
         val made = Uri.parse("$MUSIC/${numbers.incrementAndGet()}")
@@ -138,6 +153,7 @@ class FakeStorage : ContentProvider() {
                 MediaStore.MediaColumns._ID to file.name,
                 Document.COLUMN_DOCUMENT_ID to "$ROOT/$name",
                 Document.COLUMN_DISPLAY_NAME to name,
+                Document.COLUMN_MIME_TYPE to "application/octet-stream",
                 Document.COLUMN_SIZE to file.length(),
                 Document.COLUMN_LAST_MODIFIED to file.lastModified(),
                 Document.COLUMN_FLAGS to if (renames) Document.FLAG_SUPPORTS_RENAME else 0

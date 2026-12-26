@@ -1,0 +1,135 @@
+package io.github.yyan115.opentune
+
+import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.data.LocalFolder
+import io.github.yyan115.opentune.data.LocalImporter
+import io.github.yyan115.opentune.data.ScanState
+import java.io.FileNotFoundException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * What the library keeps about the files of a music folder and about the files that the listener
+ * added by hand, when the library cannot be written and when a file cannot be read.
+ */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+class LocalFoldersTest {
+    private val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
+    private val storage = FakeStorage.install(app)
+    private val song = SongFiles.wav(16, 48_000, 4_800) { it }
+    private val noSong = ByteArray(4_000) { (it * 31).toByte() }
+    private lateinit var folder: LocalFolder
+
+    @Before fun addTheFolder() {
+        folder = app.library.addFolder(storage.tree.toString(), "Music")
+    }
+
+    /** Scans the folder and gives the state that the scan leaves, which is none when it worked. */
+    private fun scan(): ScanState? = runBlocking {
+        storage.opened.clear()
+        app.folders.rescan(folder)
+        withTimeout(30_000) {
+            app.folders.scans.first { it[folder.id]?.running != true }
+        }[folder.id]
+    }
+
+    private fun songs() = app.library.folderTrackIds(folder.id)
+        .mapNotNull { app.library.get(it)?.title }.sorted()
+
+    private fun source(file: Uri) = app.library.sourceFor(DocumentKey.of(file.toString()))
+
+    /** The record of [file] as an older version of the app left it. */
+    private fun makeOld(file: Uri) = source(file)!!.copy(version = LocalImporter.VERSION - 1)
+        .also(app.library::recordSource)
+
+    /** Every write of a song and of its record fails during [action], as with a full storage. */
+    private fun whileFull(action: () -> Unit) {
+        val database = app.library.writableDatabase
+        val tables = listOf("tracks", "local_sources")
+        tables.forEach {
+            database.execSQL(
+                "CREATE TRIGGER full_$it BEFORE INSERT ON $it " +
+                    "BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
+            )
+        }
+        action()
+        tables.forEach { database.execSQL("DROP TRIGGER full_$it") }
+    }
+
+    @Test fun aFileThatWasAddedByHandIsReadAgainOnceTheLibraryCanBeWritten() {
+        val file = storage.put("By hand.wav", song)
+        val _ = runBlocking { app.importer.import(file, direct = true) }
+        val old = makeOld(file)
+        // An error here has no handler in the app and would end it.
+        whileFull { runBlocking { app.folders.refreshFiles() } }
+        assertEquals("The record stays as it was", old, source(file))
+        runBlocking { app.folders.refreshFiles() }
+        assertEquals(LocalImporter.VERSION, source(file)?.version)
+    }
+
+    @Test fun aScanGoesOnWhenTheLibraryCannotBeWrittenAndTheNextOneReadsTheFilesAgain() {
+        val file = storage.put("Old.wav", song)
+        assertNull(scan())
+        val old = makeOld(file)
+        val new = storage.put("New.wav", song)
+        whileFull { assertNull("The folder can be read", scan()) }
+        assertEquals("The song that was there stays", listOf("Old"), songs())
+        assertEquals(old, source(file))
+        assertNull("The new file is not on record without its song", source(new))
+        assertNull(scan())
+        assertEquals(listOf("New", "Old"), songs())
+        assertEquals(LocalImporter.VERSION, source(file)?.version)
+    }
+
+    @Test fun aFileThatThePlayerCannotReadIsOpenedAgainOnlyAfterItChanged() {
+        val _ = storage.put("Song.wav", song)
+        val broken = storage.put("Broken.mka", noSong)
+        assertNull(scan())
+        assertEquals(setOf("Broken.mka", "Song.wav"), storage.opened.toSet())
+        assertNull(scan())
+        assertEquals("Files that a second scan opens", emptyList<String>(), storage.opened)
+        val _ = storage.put("Broken.mka", noSong.copyOf(3_000))
+        assertNull(scan())
+        assertEquals(setOf("Broken.mka"), storage.opened.toSet())
+        assertEquals(listOf("Song"), songs())
+        val _ = storage.put("Broken.mka", song)
+        assertNull(scan())
+        assertEquals("The file holds a song now", listOf("Broken", "Song"), songs())
+        assertEquals(LocalImporter.idFor(DocumentKey.of("$broken")), source(broken)?.trackId)
+    }
+
+    @Test fun aFileThatCouldNotBeOpenedIsReadAtTheNextScan() {
+        val file = storage.put("Song.wav", song)
+        val faults = listOf(
+            FileNotFoundException("The card is away"),
+            SecurityException("The access was withdrawn")
+        )
+        for (fault in faults) {
+            storage.refusal = fault
+            assertNull(scan())
+            assertNull("The fault can pass, so nothing is on record: $fault", source(file))
+        }
+        storage.refusal = null
+        assertNull(scan())
+        assertEquals(listOf("Song"), songs())
+    }
+
+    @Test fun aRemovedFolderTakesTheRecordsOfItsUnreadableFilesWithIt() {
+        val broken = storage.put("Broken.mka", noSong)
+        assertNull(scan())
+        assertEquals(LocalImporter.VERSION, source(broken)?.version)
+        app.folders.remove(folder.id)
+        assertNull(source(broken))
+    }
+}
