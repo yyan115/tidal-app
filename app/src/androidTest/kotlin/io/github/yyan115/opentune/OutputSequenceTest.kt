@@ -204,7 +204,7 @@ class OutputSequenceTest {
             assertTrue("The queue never ends", System.currentTimeMillis() - begin < 60_000)
             Thread.sleep(250)
         }
-        val played = checkNotNull(at("queue ended")) - checkNotNull(at("sound starts"))
+        val played = checkNotNull(at("queue ended")) - checkNotNull(at("ready: "))
         val length = songs.size * 1_500L
         // Every song has an output of its own here, which plays until its clock says that the last
         // sound was heard, and then the next one opens within half a second.

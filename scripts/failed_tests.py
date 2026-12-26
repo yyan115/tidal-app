@@ -8,10 +8,30 @@ FOLDER holds the result files of a run, such as app/build/outputs/androidTest-re
 device test" when it is left out. The script never fails a run: the run itself did.
 """
 import pathlib
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 LINES = 6
+WIDTH = 300
+END = 3
+
+
+def with_the_end(text: str) -> str:
+    """The text of a failure whose message fits, or the start of a long message, its end and the lines of the app under it.
+
+    A test that puts the log of the app into its message has the cause at the end, and the log of the job shows only the first lines of a failure,
+    each up to its width."""
+    lines = text.splitlines()
+    calls = next((number for number, line in enumerate(lines) if re.match(r"\s*at \S+\(", line)), len(lines))
+    message = " ".join(line.strip() for line in lines[:calls])
+    if len(message) <= WIDTH or calls <= LINES and all(len(line) <= WIDTH for line in lines[:calls]):
+        return text
+    end = message[WIDTH:][-END * WIDTH:]
+    left = len(message) - WIDTH - len(end)
+    parts = [end[start:start + WIDTH] for start in range(0, len(end), WIDTH)]
+    app = [line for line in lines[calls:] if "io.github.yyan115.opentune" in line]
+    return "\n".join([message[:WIDTH], *([f"... {left} characters left out ..."] if left else []), *parts, *(app or lines[calls:])])
 
 
 def failures(folder: pathlib.Path) -> dict[str, str]:
@@ -26,7 +46,7 @@ def failures(folder: pathlib.Path) -> dict[str, str]:
             for failure in [*case.findall("failure"), *case.findall("error")]:
                 # A process that crashed leaves a failure without a text.
                 text = (failure.text or failure.get("message") or "").strip() or "no failure text, the app may have crashed"
-                found.setdefault(f"{case.get('classname')}#{case.get('name')}", text)
+                found.setdefault(f"{case.get('classname')}#{case.get('name')}", with_the_end(text))
     return found
 
 
