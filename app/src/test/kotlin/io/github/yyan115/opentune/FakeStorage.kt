@@ -1,0 +1,203 @@
+package io.github.yyan115.opentune
+
+import android.content.ContentProvider
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.database.sqlite.SQLiteFullException
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.provider.MediaStore
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicLong
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowContentResolver
+
+/**
+ * The storage of a device as a download sees it: the music folder of Android and a folder that the
+ * listener picked. Its files lie in the folder of the app, so that a copy of that folder holds them
+ * too. It names each call to [step] before it answers and after it, and it refuses every write
+ * while it is [full].
+ */
+class FakeStorage : ContentProvider() {
+    /** A file with its address. A [hidden] one is not whole, and no other app sees it as a song. */
+    class Stored(val uri: String, val name: String, val bytes: ByteArray, val hidden: Boolean)
+
+    @Volatile var step: (String) -> Unit = {}
+
+    @Volatile var full = false
+
+    /** Whether the picked folder can give a file another name. Some providers cannot. */
+    @Volatile var renames = true
+
+    private val music get() = File(context!!.filesDir, "storage/music")
+    private val picked get() = File(context!!.filesDir, "storage/picked")
+    private val documents get() = "${context!!.packageName}.testdocuments"
+    private val numbers = AtomicLong()
+
+    /** The address of the picked folder, as the setting holds it. */
+    val tree: Uri get() = DocumentsContract.buildTreeDocumentUri(documents, ROOT)
+
+    private fun document(name: String) =
+        DocumentsContract.buildDocumentUriUsingTree(tree, "$ROOT/$name")
+
+    private fun ofDocument(uri: Uri) =
+        File(picked, DocumentsContract.getDocumentId(uri).removePrefix("$ROOT/"))
+
+    private fun ofMusic(uri: Uri) = File(music, "${ContentUris.parseId(uri)}")
+
+    /** Every file of both folders. */
+    fun files(): List<Stored> = music.listFiles().orEmpty().map { row ->
+        Stored(
+            "$MUSIC/${row.name}",
+            File(row, "name").readText(),
+            File(row, "data").readBytes(),
+            File(row, "pending").exists()
+        )
+    } + picked.listFiles().orEmpty().map {
+        Stored(document(it.name).toString(), it.name, it.readBytes(), it.name.startsWith("."))
+    }
+
+    fun clear() {
+        full = false
+        File(context!!.filesDir, "storage").deleteRecursively()
+        picked.mkdirs()
+        music.mkdirs()
+    }
+
+    override fun onCreate() = true
+
+    private fun <T> answer(name: String, writes: Boolean = true, action: () -> T): T {
+        step("before $name")
+        if (full && writes) throw SQLiteFullException("database or disk is full")
+        return action().also { step("after $name") }
+    }
+
+    private inner class Output(file: File) : OutputStream() {
+        private val output = FileOutputStream(file)
+
+        override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            step("before a write")
+            if (full) throw IOException("write failed: ENOSPC (No space left on device)")
+            output.write(bytes, offset, length)
+        }
+
+        override fun close() {
+            output.close()
+            step("after the last write")
+        }
+    }
+
+    private fun opens(uri: Uri, file: File) = shadowOf(context!!.contentResolver)
+        .registerOutputStreamSupplier(uri) { answer("the open") { Output(file) } }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri = answer("the new row") {
+        val made = Uri.parse("$MUSIC/${numbers.incrementAndGet()}")
+        val row = ofMusic(made).apply { mkdirs() }
+        File(row, "name").writeText(values!!.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+        File(row, "data").createNewFile()
+        File(row, "pending").createNewFile()
+        opens(made, File(row, "data"))
+        made
+    }
+
+    override fun update(uri: Uri, values: ContentValues?, where: String?, with: Array<String>?) =
+        answer("the song is visible") { if (File(ofMusic(uri), "pending").delete()) 1 else 0 }
+
+    override fun delete(uri: Uri, where: String?, with: Array<String>?): Int =
+        answer("a deletion", writes = false) {
+            val file = if (uri.authority == documents) ofDocument(uri) else ofMusic(uri)
+            if (file.deleteRecursively()) 1 else 0
+        }
+
+    override fun query(
+        uri: Uri,
+        columns: Array<String>?,
+        where: String?,
+        with: Array<String>?,
+        order: String?
+    ): Cursor = MatrixCursor(columns!!).apply {
+        fun row(file: File, name: String) {
+            val values = mapOf(
+                MediaStore.MediaColumns._ID to file.name,
+                Document.COLUMN_DOCUMENT_ID to "$ROOT/$name",
+                Document.COLUMN_DISPLAY_NAME to name,
+                Document.COLUMN_SIZE to file.length(),
+                Document.COLUMN_LAST_MODIFIED to file.lastModified(),
+                Document.COLUMN_FLAGS to if (renames) Document.FLAG_SUPPORTS_RENAME else 0
+            )
+            addRow(columns.map(values::getValue))
+        }
+        when {
+            uri.authority == documents && uri.lastPathSegment == "children" ->
+                picked.listFiles().orEmpty().forEach { row(it, it.name) }
+
+            uri.authority == documents -> ofDocument(uri).let { row(it, it.name) }
+
+            uri.lastPathSegment == "media" -> music.listFiles().orEmpty().filter {
+                File(it, "pending").exists()
+            }.forEach { row(it, File(it, "name").readText()) }
+
+            else -> ofMusic(uri).let { row(it, File(it, "name").readText()) }
+        }
+    }
+
+    /** What Android asks a provider of documents to do. */
+    override fun call(method: String, argument: String?, extras: Bundle?): Bundle {
+        @Suppress("DEPRECATION")
+        val uri = extras!!.getParcelable<Uri>("uri")!!
+        val name = extras.getString(Document.COLUMN_DISPLAY_NAME).orEmpty()
+        val made = when (method) {
+            "android:createDocument" -> answer("the new document") {
+                free(name).also {
+                    it.createNewFile()
+                    opens(document(it.name), it)
+                }
+            }
+
+            "android:renameDocument" -> answer("the name of the song") {
+                free(name).also { check(ofDocument(uri).renameTo(it)) }
+            }
+
+            else -> {
+                delete(uri, null, null)
+                return Bundle()
+            }
+        }
+        return Bundle().apply { putParcelable("uri", document(made.name)) }
+    }
+
+    /** A name that is taken gets a number, as on a device. */
+    private fun free(name: String): File = generateSequence(0) { it + 1 }.map { number ->
+        val mark = if (number == 0) "" else " ($number)"
+        File(picked, "${name.substringBeforeLast('.')}$mark.${name.substringAfterLast('.')}")
+    }.first { !it.exists() }
+
+    override fun getType(uri: Uri): String? = null
+
+    companion object {
+        private const val ROOT = "root"
+        private const val MUSIC = "content://media/external_primary/audio/media"
+
+        /** The storage in the place of the providers of the device. */
+        fun install(app: OpenTuneApp): FakeStorage {
+            val names = listOf("media", "${app.packageName}.testdocuments")
+            val info = ProviderInfo().apply { authority = names.joinToString(";") }
+            val storage =
+                Robolectric.buildContentProvider(FakeStorage::class.java).create(info).get()
+            names.forEach { ShadowContentResolver.registerProviderInternal(it, storage) }
+            storage.clear()
+            return storage
+        }
+    }
+}

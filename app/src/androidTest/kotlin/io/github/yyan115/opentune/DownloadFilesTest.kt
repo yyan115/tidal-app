@@ -39,7 +39,11 @@ class DownloadFilesTest {
 
     @Test fun aFileIsWrittenToTheDownloadFolderReadBackAndRemoved() = runBlocking {
         val bytes = audio
-        val stored = app.downloadFiles.create("OpenTune test - Night Walk.flac", "audio/flac") {
+        val stored = app.downloadFiles.create(
+            "2600190",
+            "OpenTune test - Night Walk.flac",
+            "audio/flac"
+        ) {
             it.write(bytes)
         }
         try {
@@ -64,7 +68,7 @@ class DownloadFilesTest {
     @Test fun aFailedWriteLeavesNoFile() = runBlocking {
         val name = "OpenTune test - Failed.flac"
         try {
-            app.downloadFiles.create(name, "audio/flac") {
+            app.downloadFiles.create("2600190", name, "audio/flac") {
                 it.write(1)
                 throw IOException("The write failed")
             }
@@ -80,10 +84,14 @@ class DownloadFilesTest {
     }
 
     @Test fun twoFilesWithTheSameNameBothStay() = runBlocking {
-        val first = app.downloadFiles.create("OpenTune test - Twin.flac", "audio/flac") {
+        val first = app.downloadFiles.create("2600190", "OpenTune test - Twin.flac", "audio/flac") {
             it.write(1)
         }
-        val second = app.downloadFiles.create("OpenTune test - Twin.flac", "audio/flac") {
+        val second = app.downloadFiles.create(
+            "2600190",
+            "OpenTune test - Twin.flac",
+            "audio/flac"
+        ) {
             it.write(2)
         }
         try {
