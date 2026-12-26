@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.data
 
+import android.database.sqlite.SQLiteFullException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.Cache
 import io.github.yyan115.opentune.core.ServiceException
@@ -50,11 +51,12 @@ object DownloadRetry {
     private val STORAGE_ERRORS = FULL_ERRORS + "EROFS"
 
     /**
-     * Whether the device has no room left. Every song behind the one that met it would meet it
-     * too.
+     * Whether the device has no room left, for a file or for the library. Every song behind the one
+     * that met it would meet it too.
      */
-    fun storageFull(error: Throwable): Boolean = generateSequence(error) { it.cause }
-        .any { FULL_ERRORS.any { code -> it.message?.contains(code) == true } }
+    fun storageFull(error: Throwable): Boolean = generateSequence(error) { it.cause }.any {
+        it is SQLiteFullException || FULL_ERRORS.any { code -> it.message?.contains(code) == true }
+    }
 
     /**
      * Counts a failed try of the song [trackId]. Returns the wait in milliseconds before its next
