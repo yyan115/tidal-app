@@ -57,9 +57,10 @@ class MiddleTimes(unittest.TestCase):
         self.read: list[int] = []
 
     def judge(self, pulls: list[list[dict]], main: list[list[dict]] | None = None, nights: list[list[dict]] | None = None, branch: str = "main",
-              tonight: list[dict] | None = None, refused: dict[str, int] | None = None) -> tuple[int, str, str]:
+              tonight: list[dict] | None = None, refused: dict[str, int] | None = None, sources: list[str] | None = None) -> tuple[int, str, str]:
         """Runs the check on runs that are given with the newest one first. The runs on main are older than those of the pull requests. tonight holds the jobs of the
-        nightly run that the check is a part of. refused says how often GitHub gives no answer to a question before it does."""
+        nightly run that the check is a part of. refused says how often GitHub gives no answer to a question before it does. sources holds the branch of each run of a
+        pull request, and without it each run has a branch of its own. A branch of a fork has the name of the fork and a colon in front."""
         answers = {"event=pull_request": pulls, "branch=main&event=push": main or [], "branch=main&event=workflow_dispatch": [], "branch=main": nights or [night(10)] * 5}
         jobs: dict[int | str, list[dict]] = {str(TONIGHT): [*(night(10)[:-1] if tonight is None else tonight), GOES_ON]}
         refused, self.slept = dict(refused or {}), []
@@ -75,7 +76,10 @@ class MiddleTimes(unittest.TestCase):
             for index, listed in enumerate(answers[which][:count]):
                 number = 1000 * (1 + list(answers).index(which)) + index
                 jobs[number] = listed
-                runs.append({"id": number, "created_at": f"{'2026-12-20' if which == 'event=pull_request' else '2026-12-10'}T{23 - index // 60:02d}:{59 - index % 60:02d}:00Z"})
+                pull = which == "event=pull_request"
+                owner, _, head = (sources[index] if pull and sources else f"o:branch-{index}" if pull else "o:main").rpartition(":")
+                runs.append({"id": number, "event": "pull_request" if pull else "push", "head_branch": head,
+                             "head_repository": None if owner == "deleted" else {"full_name": f"{owner or 'o'}/r"}, "created_at": f"{'2026-12-20' if which == 'event=pull_request' else '2026-12-10'}T{23 - index // 60:02d}:{59 - index % 60:02d}:00Z"})
             return runs
 
         def jobs_of(repository: str, run: int | str) -> list[dict]:
@@ -131,6 +135,28 @@ class MiddleTimes(unittest.TestCase):
     def test_the_runs_of_main_and_of_pull_requests_count_together(self):
         self.assertEqual(1, self.judge([check(9)] * 5, main=[[job("Unit tests", 9)]] * 6 + [[job("Unit tests", 5)]] * 10)[0])
         self.assertEqual(0, self.judge([check(9)] * 5, main=[[job("Unit tests", 9)]] * 5 + [[job("Unit tests", 5)]] * 10)[0])
+
+    def test_a_branch_that_was_pushed_many_times_counts_once(self):
+        # Main is fast, and one branch that nobody merged is slow. Its newest time is one of twenty.
+        code, output, _ = self.judge([check(9)] * 11, main=[[job("Unit tests", 5)]] * 20, sources=["slow"] * 11)
+        self.assertEqual((0, ["20", "5.0 min", "5.0 min", "9.0 min", "7 min"]), (code, self.row(output, "Unit tests")), output)
+        # Eleven branches that are slow show work that got slower.
+        self.assertEqual(1, self.judge([check(9)] * 11, main=[[job("Unit tests", 5)]] * 9)[0])
+        # Every run on main counts.
+        self.assertEqual(1, self.judge([], main=[[job("Unit tests", 9)]] * 11 + [[job("Unit tests", 5)]] * 9)[0])
+
+    def test_the_newest_time_of_a_branch_counts_for_each_job(self):
+        # The newest run stood below the top of a stack and had no slow job, and the unit tests failed in the one before.
+        below, failed = [job("Release scripts", 1), job("Unit tests", 0, "skipped")], [job("Unit tests", 1, "failure"), job("Time budgets", 0.4)]
+        code, output, _ = self.judge([below, failed, check(6), check(9)], sources=["mine"] * 4)
+        self.assertEqual((0, "1", "6.0 min"), (code, *self.row(output, "Unit tests")[:2]))
+        self.assertEqual(["1", "0.4 min"], self.row(output, "Time budgets")[:2])
+        self.assertEqual(["1", "6.0 min"], self.row(output.split("#### Nightly run")[0], "Whole run, without the waits for runners")[:2])
+
+    def test_the_same_name_of_a_branch_in_two_repositories_is_two_branches(self):
+        for sources, count in ((["fix", "fork:fix"], "2"), (["fork:main", "fork:main"], "1"), (["deleted:fix", "fix", "deleted:fix"], "2")):
+            _, output, _ = self.judge([check(5)] * len(sources), sources=sources)
+            self.assertEqual(count, self.row(output, "Unit tests")[0], sources)
 
     def test_a_run_below_the_top_of_a_stack_and_a_job_that_failed_say_nothing(self):
         below = [job("Unit tests", 0, "skipped"), job("Release scripts", 1), job("Time budgets", 0, "skipped")]
@@ -229,6 +255,13 @@ class MiddleTimes(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("::error title=Time budget::No time of Checks could be read from GitHub", output)
 
+    def test_runs_are_read_until_there_are_enough_times(self):
+        # The newest runs give one time together: they are of one branch, or they stood below the top of a stack.
+        for newest, source in ((check(9), "mine"), ([job("Release scripts", 1)], None)):
+            sources = [source or f"below-{index}" for index in range(middle.BATCH + 5)] + [f"branch-{index}" for index in range(middle.RUNS)]
+            code, output, _ = self.judge([newest] * (middle.BATCH + 5) + [check(9)] * middle.RUNS, sources=sources)
+            self.assertEqual((1, "20"), (code, self.row(output, "Unit tests")[0]))
+
     def test_no_more_runs_are_read_than_the_check_needs(self):
         self.judge([check(5)] * 100)
         self.assertEqual(middle.BATCH + 5 + 1, len(self.read), "One batch of the checks, the nights and this night")
@@ -246,6 +279,7 @@ class Workflows(unittest.TestCase):
         self.assertEqual("${{ !cancelled() && !inputs.queues_only }}", job["if"])
         # The times of this night are there when every other job has ended.
         self.assertEqual(set(nightly) - {"last-times", "budgets"}, set(job["needs"]))
+        self.assertEqual({"contents": "read", "actions": "read"}, job["permissions"])
         # The device tests tell a whole night from a run by hand of the download queues.
         self.assertIn(middle.DEVICES, budgets["nightly"]["job_minutes"])
         names = {key: re.sub(r"\$\{\{.*?\}\}", "1", other["name"]) for key, other in nightly.items()}
