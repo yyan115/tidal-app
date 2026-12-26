@@ -39,6 +39,19 @@ class NewTestsWorkflow(unittest.TestCase):
             self.assertEqual({"part": f"${{{{ fromJSON(needs.list.outputs.{kind}_parts) }}}}"}, jobs[key]["strategy"]["matrix"])
         self.assertEqual("needs.list.outputs.device_count != '0'", jobs["build"]["if"])
 
+    def test_a_long_list_runs_some_parts_at_a_time(self):
+        """A change of a helper that every test uses lists every test. Its parts are more than the account has runners, so they take turns, and the
+        first one that fails ends the others."""
+        jobs = workflow()["jobs"]
+        for key in ("unit", "device"):
+            self.assertEqual(changed_tests.PARTS_AT_A_TIME, jobs[key]["strategy"]["max-parallel"])
+            self.assertIs(True, jobs[key]["strategy"]["fail-fast"])
+        # The account runs 40 jobs at a time, and the checks of the same pull request need runners too.
+        self.assertLessEqual(2 * changed_tests.PARTS_AT_A_TIME, 32)
+        # GitHub starts at most 256 jobs for one job of a workflow.
+        self.assertLessEqual(changed_tests.PARTS_AT_A_TIME, changed_tests.MAX_PARTS)
+        self.assertLessEqual(changed_tests.MAX_PARTS, 256)
+
     def test_the_job_that_the_ruleset_waits_for_runs_always_and_waits_for_every_other_job(self):
         jobs = workflow()["jobs"]
         self.assertEqual("New tests, many runs", jobs["result"]["name"])
