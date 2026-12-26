@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.PlaybackRecovery
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -77,6 +78,16 @@ class SongFilesTest {
     private fun logged(since: Long, text: String) =
         app.debugLog.entries().any { it.at >= since && it.text.startsWith(text) }
 
+    /**
+     * Whether the app tries the song once more after the last failure. Android 13 keeps the memory
+     * of an output for up to two seconds after the app gave it back. When eight songs of 96 kHz
+     * follow each other faster than that, it refuses the output of the last one. The app says so
+     * and plays the song a second later, so that message is not what became of the song.
+     */
+    private fun triesAgain(since: Long) = app.debugLog.entries()
+        .lastOrNull { it.at >= since && it.text.startsWith(Fault.PLAYBACK_ERROR.text) }
+        ?.text.orEmpty().contains(", retrying")
+
     /** What became of a song of this kind: heard, the message of the app, or nothing of both. */
     private fun played(kind: SongKind): String {
         if (model.state.value.playback.error != null) {
@@ -92,7 +103,7 @@ class SongFilesTest {
         compose.waitUntil(15_000) {
             val error = model.state.value.playback.error
             result = when {
-                error != null -> error
+                error != null && !triesAgain(begin) -> error
                 logged(begin, "sound starts") -> HEARD
                 logged(begin, "queue ended") -> "over"
                 else -> ""
