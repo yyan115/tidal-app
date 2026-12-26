@@ -1,5 +1,9 @@
 package io.github.yyan115.opentune
 
+import io.github.yyan115.opentune.Mp4Boxes.HEADER
+import io.github.yyan115.opentune.Mp4Boxes.box
+import io.github.yyan115.opentune.Mp4Boxes.full
+import io.github.yyan115.opentune.Mp4Boxes.ints
 import java.nio.ByteBuffer
 
 /**
@@ -80,56 +84,23 @@ class FlacStream(flac: ByteArray, segmentCount: Int = 2) {
         }
 
     private fun initialization(info: ByteArray): ByteArray {
-        val rate = if (sampleRate <= 0xFFFF) sampleRate shl 16 else 0
-        val config = box(
+        val config = full(
             "dfLa",
-            ints(0) + byteArrayOf(LAST_BLOCK.toByte(), 0, 0, STREAM_INFO.toByte()) + info
+            0,
+            byteArrayOf(LAST_BLOCK.toByte(), 0, 0, STREAM_INFO.toByte()) + info
         )
-        val entry = box(
-            "fLaC",
-            ByteArray(6) + shorts(1) + ByteArray(8) +
-                shorts(channels, bitsPerSample, 0, 0) + ints(rate) + config
-        )
-        val sampleTable = box(
-            "stbl",
-            full("stsd", 0, ints(1) + entry),
+        // The samples come in the segments, so the tables of this file are empty.
+        val table = listOf(
             full("stts", 0, ints(0)),
             full("stsc", 0, ints(0)),
             full("stsz", 0, ints(0, 0)),
             full("stco", 0, ints(0))
         )
-        val reference = full("url ", 1, ByteArray(0))
-        val media = box(
-            "mdia",
-            full("mdhd", 0, ints(0, 0, sampleRate, 0) + shorts(LANGUAGE, 0)),
-            full(
-                "hdlr",
-                0,
-                ints(0) + "soun".toByteArray() + ByteArray(12) + "Sound".toByteArray() +
-                    byteArrayOf(0)
-            ),
-            box(
-                "minf",
-                full("smhd", 0, shorts(0, 0)),
-                box("dinf", full("dref", 0, ints(1) + reference)),
-                sampleTable
-            )
-        )
-        val track = box(
-            "trak",
-            full(
-                "tkhd",
-                TRACK_ENABLED_IN_MOVIE,
-                ints(0, 0, 1, 0, 0) + ByteArray(8) + shorts(0, 0, VOLUME, 0) + MATRIX + ints(0, 0)
-            ),
-            media
-        )
-        val header = ints(0, 0, MOVIE_TIMESCALE, 0, RATE) + shorts(VOLUME, 0) + ByteArray(8) +
-            MATRIX + ByteArray(24) + ints(2)
-        val movie = box(
-            "moov",
-            full("mvhd", 0, header),
-            track,
+        val movie = Mp4Boxes.movie(
+            Mp4Boxes.soundEntry("fLaC", channels, bitsPerSample, sampleRate, config),
+            sampleRate,
+            0,
+            table,
             box("mvex", full("trex", 0, ints(1, 1, 0, 0, 0)))
         )
         val brands = "iso6".toByteArray() + ints(0) + "iso6".toByteArray() + "msdh".toByteArray()
@@ -161,31 +132,8 @@ class FlacStream(flac: ByteArray, segmentCount: Int = 2) {
     private companion object {
         const val STREAM_INFO = 34
         const val LAST_BLOCK = 0x80
-        const val HEADER = 8
-        const val MOVIE_TIMESCALE = 1000
-        const val RATE = 0x00010000
-        const val VOLUME = 0x0100
-        const val LANGUAGE = 0x55C4
-        const val TRACK_ENABLED_IN_MOVIE = 3
         const val DEFAULT_BASE_IS_MOOF = 0x020000
         const val DURATION_AND_SIZE_AND_OFFSET = 0x000301
-        val MATRIX = ints(0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000)
-
-        fun ints(vararg values: Int): ByteArray =
-            ByteBuffer.allocate(values.size * 4).apply { values.forEach(::putInt) }.array()
-
-        fun shorts(vararg values: Int): ByteArray = ByteBuffer.allocate(values.size * 2).apply {
-            values.forEach { putShort(it.toShort()) }
-        }.array()
-
-        fun box(type: String, vararg parts: ByteArray): ByteArray {
-            val body = parts.fold(ByteArray(0)) { all, part -> all + part }
-            return ByteBuffer.allocate(HEADER + body.size).putInt(HEADER + body.size)
-                .put(type.toByteArray(Charsets.US_ASCII)).put(body).array()
-        }
-
-        fun full(type: String, flags: Int, body: ByteArray, version: Int = 0): ByteArray =
-            box(type, ints((version shl 24) or flags), body)
 
         /**
          * The frames of a FLAC file whose audio starts at [start], found by their headers. A frame
