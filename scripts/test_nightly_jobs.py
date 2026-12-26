@@ -1,0 +1,196 @@
+import json
+import pathlib
+import re
+import unittest
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
+PACKAGE = "io.github.yyan115.opentune"
+
+
+def nightly() -> dict:
+    return yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))
+
+
+def runs(condition: str | None, **inputs) -> bool:
+    """Whether a job with this condition runs. The inputs that a run leaves out are empty, as in a run that the schedule starts. The expressions of the
+    nightly workflow use the inputs, !cancelled(), always(), the operators and contains(fromJSON('[...]'), value), which are read here as Python."""
+    if condition is None:
+        return True
+    text = str(condition).strip().removeprefix("${{").removesuffix("}}").strip()
+    text = text.replace("!cancelled()", "True").replace("always()", "True").replace("&&", " and ").replace("||", " or ")
+    text = re.sub(r"fromJSON\('(\[[^']*\])'\)", lambda found: json.dumps(json.loads(found.group(1))), text)
+    text = re.sub(r"inputs\.(\w+)", lambda found: f"inputs.get('{found.group(1)}', '')", text)
+    text = re.sub(r"!(?!=)", " not ", text)
+    text = re.sub(r"contains\((\[[^\]]*\]), (.*)\)\s*$", r"((\2) in \1)", text)
+    return bool(eval(text, {"__builtins__": {}}, {"inputs": inputs}))  # noqa: S307 the text is the workflow of this repository
+
+
+def jobs_that_run(**inputs) -> list[str]:
+    """The jobs that start. A job without a status function in its condition is skipped when a job that it needs did not run, and one with always() or !cancelled() is not."""
+    jobs, ran = nightly()["jobs"], set()
+    for _ in jobs:
+        for name, job in jobs.items():
+            condition = str(job.get("if", ""))
+            needs = job.get("needs") or []
+            needs = [needs] if isinstance(needs, str) else needs
+            if runs(job.get("if"), **inputs) and ("always()" in condition or "!cancelled()" in condition or all(need in ran for need in needs)):
+                ran.add(name)
+    return sorted(ran)
+
+
+def emulator_step(job: dict) -> dict:
+    return next(step for step in job["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")
+
+
+class NightlyParts(unittest.TestCase):
+    """The nightly run can start one part alone, so that a proof does not need the whole night."""
+
+    def test_a_run_of_the_schedule_and_a_run_that_leaves_the_inputs_out_start_every_job(self):
+        everything = sorted(nightly()["jobs"])
+        self.assertEqual(everything, sorted(jobs_that_run()))
+        self.assertEqual(everything, sorted(jobs_that_run(only="everything")))
+
+    def test_a_run_of_the_monkey_alone_starts_the_build_of_the_release_app_and_the_monkey_and_nothing_else_that_builds_or_tests(self):
+        self.assertEqual(["budgets", "flaky-tests", "monkey", "monkey-build"], sorted(jobs_that_run(only="monkey")))
+
+    def test_a_run_of_the_long_play_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "long-play"], sorted(jobs_that_run(only="long play")))
+
+    def test_a_run_of_the_download_queues_alone_starts_no_monkey_and_no_long_play(self):
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "large-queues"], sorted(jobs_that_run(queues_only=True)))
+
+    def test_the_input_for_one_part_names_the_parts_and_starts_with_everything(self):
+        inputs = nightly()[True]["workflow_dispatch"]["inputs"]
+        self.assertEqual("choice", inputs["only"]["type"])
+        self.assertEqual("everything", inputs["only"]["default"])
+        self.assertEqual("everything", inputs["only"]["options"][0])
+        self.assertEqual(["everything", "monkey", "long play"], inputs["only"]["options"])
+        self.assertEqual("45", inputs["long_play_minutes"]["default"])
+
+    def test_the_seed_of_the_run_is_the_seed_of_the_touches_unless_the_run_is_given_one(self):
+        step = emulator_step(nightly()["jobs"]["monkey"])
+        self.assertEqual("${{ inputs.seed || github.run_id }}", step["env"]["SEED"])
+        self.assertIn('"$SEED" "$EVENTS"', step["with"]["script"])
+        self.assertIn("Monkey", nightly()[True]["workflow_dispatch"]["inputs"]["seed"]["description"])
+        self.assertIn("monkey_events", nightly()[True]["workflow_dispatch"]["inputs"])
+
+    def test_every_job_of_the_night_has_a_time_limit(self):
+        for name, job in nightly()["jobs"].items():
+            self.assertIn("timeout-minutes", job, name)
+
+
+class MonkeyJobs(unittest.TestCase):
+    """The Monkey runs on the release app of the build, with the limits of the other device jobs, and its result goes into the record of the night."""
+
+    def jobs(self):
+        return nightly()["jobs"]["monkey-build"], nightly()["jobs"]["monkey"]
+
+    def test_the_app_of_the_monkey_is_the_release_app_signed_with_a_key_of_the_checks(self):
+        build, monkey = self.jobs()
+        text = str(build["steps"])
+        self.assertIn(":app:assembleRelease", text)
+        self.assertNotIn("assembleDebug", text)
+        self.assertNotIn("assemblePreview", text)
+        self.assertIn("scripts/sign_for_emulator.sh", text)
+        self.assertIn("PREVIEW_KEYSTORE_BASE64", text)
+        self.assertIn("mapping.txt", text)
+        self.assertEqual("monkey-build", monkey["needs"])
+        # The Monkey jobs do not build anything.
+        self.assertNotIn("gradle", str(monkey["steps"]).lower())
+
+    def test_the_package_of_the_monkey_is_the_application_id_of_the_release_build_without_a_suffix(self):
+        gradle = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertEqual(PACKAGE, re.search(r'defaultConfig \{\s+applicationId = "([^"]+)"', gradle).group(1))
+        release = re.search(r"release \{(.*?)\n        \}", gradle, re.S).group(1)
+        self.assertNotIn("applicationIdSuffix", release)
+        self.assertIn(f"monkey-app/app-release.apk {PACKAGE} ", emulator_step(self.jobs()[1])["with"]["script"])
+
+    def test_the_monkey_runs_on_the_oldest_and_the_newest_version_that_the_downloads_use(self):
+        matrix = self.jobs()[1]["strategy"]["matrix"]
+        self.assertEqual([29, 36], matrix["api"])
+        self.assertFalse(self.jobs()[1]["strategy"]["fail-fast"])
+
+    def test_the_monkey_has_a_limit_of_its_own_below_the_limit_of_its_step_and_of_its_job(self):
+        _, monkey = self.jobs()
+        step = emulator_step(monkey)
+        limit = int(re.search(r'scripts/limit\.sh (\d+) "The random touches"', step["with"]["script"]).group(1))
+        self.assertLess(limit, step["timeout-minutes"] * 60)
+        self.assertLess(step["timeout-minutes"], monkey["timeout-minutes"])
+
+    def test_no_action_is_new_and_every_action_is_pinned_by_its_commit(self):
+        known = {step["uses"].split("@")[0] for job in nightly()["jobs"].values() for step in job.get("steps", []) if "uses" in step and not step["uses"].startswith("./")}
+        self.assertEqual({"actions/checkout", "actions/setup-java", "gradle/actions/setup-gradle", "actions/upload-artifact"}, known)
+        for line in NIGHTLY.read_text(encoding="utf-8").splitlines():
+            if re.match(r"\s+- uses: ", line) and "uses: ./" not in line:
+                self.assertRegex(line, r"uses: [\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$", line)
+
+    def test_the_result_goes_into_the_record_of_the_night_and_the_last_job_waits_for_it(self):
+        _, monkey = self.jobs()
+        record = next(step for step in monkey["steps"] if "record_tests.py" in step.get("run", ""))
+        self.assertEqual("always()", record["if"])
+        self.assertIn("monkey-results", record["run"])
+        self.assertIn("--android", record["run"])
+        keep = next(step for step in monkey["steps"] if step.get("with", {}).get("name", "").startswith("test-record-"))
+        self.assertTrue(keep["with"]["name"].startswith("test-record-monkey-"))
+        self.assertEqual(90, keep["with"]["retention-days"])
+        self.assertLessEqual({"monkey", "long-play"}, set(nightly()["jobs"]["flaky-tests"]["needs"]))
+
+    def test_the_logs_and_the_pictures_are_kept_also_when_the_monkey_fails(self):
+        _, monkey = self.jobs()
+        upload = next(step for step in monkey["steps"] if step.get("with", {}).get("name") == "monkey-${{ matrix.api }}-results")
+        self.assertEqual("always()", upload["if"])
+        self.assertIn("monkey-results/", upload["with"]["path"])
+        self.assertIn("logcat/", upload["with"]["path"])
+
+    def test_the_release_app_is_taken_with_the_permission_to_read_the_artifacts_of_the_run(self):
+        _, monkey = self.jobs()
+        self.assertEqual("read", monkey["permissions"]["actions"])
+        self.assertIn("--name monkey-app", str(monkey["steps"]))
+
+
+class LongPlayJob(unittest.TestCase):
+    """The long play run starts the device test of the same name for the minutes of the input, and it has the limits of the other device jobs."""
+
+    def job(self):
+        return nightly()["jobs"]["long-play"]
+
+    def test_the_run_starts_the_test_class_with_the_minutes_of_the_input(self):
+        script = emulator_step(self.job())["with"]["script"]
+        self.assertIn("scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.LongPlayTest longPlayMinutes=$LONG_PLAY_MINUTES ", script)
+        self.assertEqual("${{ inputs.long_play_minutes || '45' }}", emulator_step(self.job())["env"]["LONG_PLAY_MINUTES"])
+        source = (ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune/LongPlayTest.kt").read_text(encoding="utf-8")
+        self.assertIn("class LongPlayTest", source)
+        # Without the argument the test is skipped, so the checks of a pull request leave it out.
+        self.assertIn('getString("longPlayMinutes")', source)
+        self.assertIn("assumeTrue", source)
+
+    def test_the_test_has_ten_minutes_more_than_the_run_and_the_step_has_more_than_the_longest_run(self):
+        step = emulator_step(self.job())
+        self.assertIn("timeout_msec=$(( (LONG_PLAY_MINUTES + 10) * 60000 ))", step["with"]["script"])
+        longest = int(re.search(r"at most (\d+)", nightly()[True]["workflow_dispatch"]["inputs"]["long_play_minutes"]["description"]).group(1))
+        limit = int(re.search(r'scripts/limit\.sh (\d+) "The long play run"', step["with"]["script"]).group(1))
+        self.assertGreaterEqual(limit, (longest + 20) * 60)
+        self.assertLess(limit, step["timeout-minutes"] * 60)
+        self.assertLess(step["timeout-minutes"], self.job()["timeout-minutes"])
+
+    def test_the_run_uses_the_build_of_the_night_and_the_android_versions_of_the_download_queues(self):
+        self.assertEqual("device-build", self.job()["needs"])
+        self.assertEqual(nightly()["jobs"]["large-queues"]["strategy"]["matrix"]["api"], self.job()["strategy"]["matrix"]["api"])
+        self.assertIn("./.github/actions/apps-for-device-tests", str(self.job()["steps"]))
+
+    def test_the_result_goes_into_the_record_and_the_report_is_kept(self):
+        steps = self.job()["steps"]
+        record = next(step for step in steps if "record_tests.py" in step.get("run", ""))
+        self.assertEqual("always()", record["if"])
+        self.assertIn("app/build/outputs/androidTest-results", record["run"])
+        upload = next(step for step in steps if step.get("with", {}).get("name") == "long-play-${{ matrix.api }}-results")
+        self.assertIn("app/build/outputs/connected_android_test_additional_output/", upload["with"]["path"])
+        keep = next(step for step in steps if step.get("with", {}).get("name") == "test-record-long-play-${{ matrix.api }}")
+        self.assertEqual(90, keep["with"]["retention-days"])
+
+
+if __name__ == "__main__":
+    unittest.main()
