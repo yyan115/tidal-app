@@ -40,14 +40,28 @@ class ScreenChangeTest {
         return heights
     }
 
+    /**
+     * The heights after a change to the screen of [size] and [density]. The launcher of Android 13
+     * can crash seconds after a change, while it moves its icons to another grid. Its taskbar goes
+     * with it, which says nothing about the wait for the change, so the app is started again.
+     */
+    private fun heightsAfterTheChangeTo(size: String, density: String): List<Int> {
+        repeat(5) {
+            ScreenOverride.set(size, density)
+            val makers = SystemBarWindows.processes()
+            val heights = heightsOfTheBar()
+            if (SystemBarWindows.processes() == makers) return heights
+        }
+        throw AssertionError("A process that makes the bars ended five times on $size")
+    }
+
     @Test fun theBarAtTheBottomKeepsItsHeightAfterAChangeOfTheScreen() {
         val before = ScreenOverride.read()
         try {
             // 640 dp are a large screen, which has a taskbar on Android 12L and later, and 320 dp
             // are a phone.
             for ((size, density) in listOf("640x1280" to "160", "480x854" to "240")) {
-                ScreenOverride.set(size, density)
-                val heights = heightsOfTheBar()
+                val heights = heightsAfterTheChangeTo(size, density)
                 assertEquals("Heights of the bar on $size: $heights", 1, heights.size)
             }
         } finally {
