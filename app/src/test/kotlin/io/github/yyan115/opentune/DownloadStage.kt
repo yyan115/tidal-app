@@ -75,6 +75,12 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
     private val parts = List(3) { Random(it).nextBytes(4_000) }
     private val whole = parts.reduce(ByteArray::plus)
 
+    val size get() = whole.size
+
+    /** The bytes of the song that TIDAL has sent. */
+    @Volatile var sent = 0
+        private set
+
     /** The places that the run has passed. */
     val places = mutableListOf<String>()
 
@@ -190,6 +196,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
 
             else -> {
                 val rest = audio.copyOfRange(from ?: 0, audio.size)
+                sent += rest.size
                 response.code(if (from == null) 200 else 206)
                     .header("Content-Range", "bytes ${from ?: 0}-${audio.size - 1}/${audio.size}")
                     .body(rest.toResponseBody())
@@ -317,6 +324,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         DownloadRetry.forget(song.id)
         notes.forEach { File(app.filesDir, it).delete() }
         storage.clear()
+        sent = 0
         connect()
     }
 
@@ -359,10 +367,52 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         }
     }
 
+    // What a stop of the whole app leaves is what is on the storage of the device at that moment.
+    private val kept get() = listOf("files", "databases", "shared_prefs").map {
+        File(app.dataDir, it)
+    }
+
     private fun flushSettings() = ReflectionHelpers.callStaticMethod<Any?>(
         Class.forName("android.app.QueuedWork"),
         "waitToFinish"
     )
+
+    // The log of the app has a thread of its own that can write at any time, so it is left out.
+    private fun parts(folder: File) = folder.listFiles().orEmpty().filter { it.name != "debug" }
+
+    // Each copy has the time of its original, by which the app knows some files.
+    private fun copy(from: File, to: File) {
+        parts(to).forEach { it.deleteRecursively() }
+        parts(from).flatMap { it.walk() }.forEach {
+            val target = File(to, it.relativeTo(from).path)
+            if (it.isDirectory) target.mkdirs() else it.copyTo(target)
+            target.setLastModified(it.lastModified())
+        }
+    }
+
+    /** Copies what the device would hold if the app were stopped now, and gives the folder. */
+    fun photograph(name: String): File {
+        flushSettings()
+        val photo = File(app.cacheDir, "stops/$name")
+        kept.forEach { copy(it, File(photo, it.name)) }
+        return photo
+    }
+
+    /** Starts the app again on the device as [photograph] found it. */
+    fun startFrom(photo: File) {
+        close()
+        kept.forEach { copy(File(photo, it.name), it) }
+        // Android keeps the settings of a process in memory, and the new process reads the files.
+        ReflectionHelpers.setStaticField(
+            Class.forName("android.app.ContextImpl"),
+            "sSharedPrefsCache",
+            null
+        )
+        app = newApp()
+        DownloadRetry.forget(song.id)
+        sent = 0
+        connect()
+    }
 
     /** The clean-up that each start of the app and each run of the job begin with. */
     fun cleanUp() = app.downloads.cleanUp()
