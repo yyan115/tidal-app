@@ -5,14 +5,13 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import androidx.annotation.WorkerThread
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.DocumentKey
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * The folder that the listener picked for downloads cannot be written to. It may have been removed,
@@ -46,19 +45,30 @@ class DownloadFiles(private val app: OpenTuneApp) {
     data class Stored(val uri: Uri, val key: String)
 
     /**
-     * Creates the file, lets [write] fill it and returns where it lies. A failure removes the part
-     * that was written.
+     * Creates the file of the song with [trackId], lets [write] fill it and returns where it lies.
+     * The file is noted in [UnsavedFiles] from the moment in which its address is known until its
+     * song is saved. A failure and a stop of the job remove what was written, with its note. From
+     * the last byte on, nothing here gives a stop of the job the chance to end the function: the
+     * caller always gets the address of a file that is whole. A change of the dispatcher here would
+     * be such a chance, so the caller runs it off the main thread.
      */
-    suspend fun create(name: String, mime: String, write: suspend (OutputStream) -> Unit): Stored =
-        withContext(Dispatchers.IO) {
-            val folder = app.settings.state.value.downloadFolder
-            val output = writing(write)
-            if (DownloadFolder.isDefault(folder)) {
-                createInMediaStore(name, mime, output)
-            } else {
-                createInPickedFolder(Uri.parse(folder), name, mime, output)
-            }
+    @WorkerThread
+    suspend fun create(
+        trackId: String,
+        name: String,
+        mime: String,
+        write: suspend (OutputStream) -> Unit
+    ): Stored {
+        val folder = app.settings.state.value.downloadFolder
+        val output = writing(write)
+        return if (DownloadFolder.isDefault(folder)) {
+            createInMediaStore(trackId, name, mime, output)
+        } else {
+            createInPickedFolder(Uri.parse(folder), trackId, name, mime, output)
         }
+    }
+
+    private val unsaved get() = app.downloads.unsaved
 
     /**
      * What every write to a download file ends with, instead of the write. Tests put the error of a
@@ -100,6 +110,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
 
     private suspend fun createInPickedFolder(
         tree: Uri,
+        trackId: String,
         name: String,
         mime: String,
         write: suspend (OutputStream) -> Unit
@@ -130,7 +141,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 // The provider keeps the name that a file is created with. Such a file is written
                 // under the name of the song.
                 deleteCutFile(temporary, entry)
-                return writeUnderFinalName(parent, name, mime, write)
+                return writeUnderFinalName(parent, trackId, name, mime, write)
             }
             var written = temporary
             try {
@@ -142,6 +153,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 // the address that it returns.
                 written = DocumentsContract.renameDocument(resolver, temporary, name)
                     ?: throw IOException("The audio file could not be named.")
+                unsaved.add(UnsavedFiles.Entry(trackId, written.toString()))
                 // A name that stays on record finds no file at the next download, so the song is
                 // kept.
                 try {
@@ -197,26 +209,22 @@ class DownloadFiles(private val app: OpenTuneApp) {
      */
     private suspend fun writeUnderFinalName(
         parent: Uri,
+        trackId: String,
         name: String,
         mime: String,
         write: suspend (OutputStream) -> Unit
     ): Stored {
-        val resolver = app.contentResolver
         val uri = createDocument(parent, mime, name) ?: throw DownloadFolderUnavailableException()
+        val note = UnsavedFiles.Entry(trackId, uri.toString())
         try {
+            unsaved.add(note)
             (
-                resolver.openOutputStream(uri, "w")
+                app.contentResolver.openOutputStream(uri, "w")
                     ?: throw IOException("The audio file could not be opened.")
                 ).use { write(it) }
             return Stored(uri, DocumentKey.of(uri.toString()))
         } catch (error: Exception) {
-            runCatching { DocumentsContract.deleteDocument(resolver, uri) }.onFailure {
-                app.debugLog.fault(
-                    Fault.FILE_DELETE_FAILED,
-                    "unfinished file in the picked folder",
-                    it
-                )
-            }
+            unsaved.discard(note)
             throw error
         }
     }
@@ -280,6 +288,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
     }
 
     private suspend fun createInMediaStore(
+        trackId: String,
         name: String,
         mime: String,
         write: suspend (OutputStream) -> Unit
@@ -296,7 +305,9 @@ class DownloadFiles(private val app: OpenTuneApp) {
             values
         )
             ?: throw IOException("The audio file could not be created.")
+        val note = UnsavedFiles.Entry(trackId, uri.toString())
         try {
+            unsaved.add(note)
             (
                 resolver.openOutputStream(uri, "w")
                     ?: throw IOException("The audio file could not be opened.")
@@ -319,13 +330,7 @@ class DownloadFiles(private val app: OpenTuneApp) {
                 ?: name
             return Stored(uri, keyOf(kept))
         } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }.onFailure {
-                app.debugLog.fault(
-                    Fault.FILE_DELETE_FAILED,
-                    "unfinished file in Music/OpenTune",
-                    it
-                )
-            }
+            unsaved.discard(note)
             throw error
         }
     }

@@ -5,11 +5,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.PartialDownload
+import io.github.yyan115.opentune.data.UnsavedFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
@@ -31,8 +33,8 @@ class LibraryCleanupTest {
     private val played = Track("2600001", "Played before", "Cleanup test")
     private val new = Track("2600002", "New", "Cleanup test")
 
-    /** Runs [test] as a test that has the rule. */
-    private fun asATest(test: () -> Unit) = LibraryCleanup().apply(
+    /** Runs [test] as a test that has the [rule]. */
+    private fun asATest(rule: TestRule = LibraryCleanup(), test: () -> Unit) = rule.apply(
         object : Statement() {
             override fun evaluate() = test()
         },
@@ -69,6 +71,17 @@ class LibraryCleanupTest {
         }
         assertEquals(before, tables.associateWith(::rows))
         assertEquals(settings, app.settings.state.value)
+    }
+
+    @Test fun theNoteOfAFileWithoutASongGoesAndTheOneFromBeforeStays() {
+        val unsaved = app.downloads.unsaved
+        unsaved.add(UnsavedFiles.Entry(played.id, "content://cleanup/before"))
+        val notes = unsaved.entries()
+        asATest(EmptyDownloadQueue()) {
+            unsaved.add(UnsavedFiles.Entry(new.id, "content://cleanup/new"))
+        }
+        assertEquals(notes, unsaved.entries())
+        unsaved.saved(notes.last())
     }
 
     @Test fun aTestThatLeavesADownloadFailsAndNamesIt() {

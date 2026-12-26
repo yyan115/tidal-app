@@ -25,6 +25,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadDetailsTest {
+    @get:Rule(order = -3)
+    val queue = EmptyDownloadQueue()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -44,7 +47,11 @@ class DownloadDetailsTest {
         val bytes = audio
         app.settings.update { it.copy(downloadFolder = "") }
         val stored = runBlocking {
-            app.downloadFiles.create("OpenTune details test - Night Walk.flac", "audio/flac") {
+            app.downloadFiles.create(
+                "2300001",
+                "OpenTune details test - Night Walk.flac",
+                "audio/flac"
+            ) {
                 it.write(bytes)
             }
         }
