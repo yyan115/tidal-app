@@ -11,7 +11,6 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.platform.app.InstrumentationRegistry
-import kotlin.math.pow
 
 /**
  * Finds text that is hard to read, whatever the reason: a colour that does not follow the theme, a
@@ -21,19 +20,9 @@ import kotlin.math.pow
  * the pixel that differs most.
  */
 object Readability {
-    private fun luminance(color: Int): Double {
-        fun channel(value: Int): Double {
-            val c = value / 255.0
-            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * channel(
-            (color shr 16) and 0xFF
-        ) + 0.7152 * channel((color shr 8) and 0xFF) + 0.0722 * channel(color and 0xFF)
-    }
-
     fun contrast(first: Int, second: Int): Double {
-        val a = luminance(first)
-        val b = luminance(second)
+        val a = PixelColours.light(first)
+        val b = PixelColours.light(second)
         return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
     }
 
@@ -308,13 +297,8 @@ object Readability {
         val pixels = IntArray(width * height).also {
             bitmap.getPixels(it, 0, width, left, top, width, height)
         }
-        val counts = HashMap<Int, Int>()
-        pixels.forEach { counts.merge(it and 0xF0F0F0, 1, Int::plus) }
-        val dominant = counts.maxByOrNull { entry -> entry.value }!!.key
-        val background = pixels.first { (it and 0xF0F0F0) == dominant }
-        val foreground =
-            pixels.maxByOrNull { kotlin.math.abs(luminance(it) - luminance(background)) }
-                ?: background
+        val background = PixelColours.mostCommon(pixels)
+        val foreground = PixelColours.farthestFrom(background, pixels)
         // A bar of the system cut the box, and what is left of it shows one colour: the letters lie
         // in the part under the bar, so the text cannot be judged here.
         val cut = statusBar > bounds.top || lastRow < bounds.bottom
