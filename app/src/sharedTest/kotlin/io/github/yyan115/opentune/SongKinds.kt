@@ -50,6 +50,9 @@ object SongKinds {
     fun sample(index: Int): Double = sin(index / 2 * 2 * PI * 440 / RATE) * .4
 
     private val byte = Pcm(8)
+
+    /** Samples of 8 bits with a sign, which the player library takes for ones without. */
+    private val signedByte = Pcm(8, signed = true)
     private val whole = listOf(16, 24, 32).flatMap { listOf(Pcm(it), Pcm(it, big = true)) }
     private val floating = listOf(32, 64).flatMap {
         listOf(Pcm(it, floating = true), Pcm(it, floating = true, big = true))
@@ -89,15 +92,18 @@ object SongKinds {
         "fl32" to floating[1],
         "fl64" to floating[2],
         "fl64" to floating[3],
-        "raw " to byte
+        "raw " to byte,
+        "sowt" to signedByte,
+        "twos" to signedByte
     ).map { (type, pcm) ->
         val name = "M4A of QuickTime, $type, $pcm"
-        SongKind(name, "m4a", pcm, readable = pcm.bits == 16) {
+        SongKind(name, "m4a", pcm, readable = pcm.bits > 8) {
             val entry = SongContainers.quickTimeEntry(type, pcm, RATE)
             SongContainers.mp4(QUICK_TIME, entry, RATE, pcm.packets(), pcm.bits / 4)
         }
-    } + (listOf(byte) + whole + floating).map { pcm ->
-        SongKind("M4A of QuickTime, lpcm, $pcm", "m4a", pcm, rate = HIGH_RATE) {
+    } + (listOf(byte, signedByte) + whole + floating).map { pcm ->
+        val name = "M4A of QuickTime, lpcm, $pcm"
+        SongKind(name, "m4a", pcm, rate = HIGH_RATE, readable = pcm !== signedByte) {
             val entry = SongContainers.quickTimeLongEntry(pcm, HIGH_RATE)
             SongContainers.mp4(QUICK_TIME, entry, HIGH_RATE, pcm.packets(HIGH_RATE), pcm.bits / 4)
         }

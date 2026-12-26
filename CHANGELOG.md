@@ -116,6 +116,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Sleep timer not stopping the music at the end of the last song
 - Song file ending at once without a message when it cannot be played
 - Playback stopping at a song file that cannot be read
+- Some M4A files with uncompressed audio of more than 16 bits not playing
+- Noise when playing some M4A files with uncompressed 8-bit audio
 
 ## [0.8.5] - 2026-12-20
 
