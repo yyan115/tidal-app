@@ -1,0 +1,65 @@
+{
+ "request": "GET v1 users/{}/playlistsAndFavoritePlaylists",
+ "path": "v1/users/{user}/playlistsAndFavoritePlaylists?countryCode={country}&limit=50&offset=0",
+ "status": 200,
+ "etag": "\"1578009600000\"",
+ "body": {
+  "limit": 50,
+  "offset": 0,
+  "totalNumberOfItems": 24,
+  "items": [
+   {
+    "type": "USER_CREATED",
+    "created": "2020-01-01T00:00:00.000+0000",
+    "playlist": {
+     "uuid": "00000000-0000-4000-9000-000000000002",
+     "title": "Example title 0",
+     "numberOfTracks": 10,
+     "numberOfVideos": 0,
+     "creator": {
+      "id": 1000000001
+     },
+     "description": "Example text 0",
+     "duration": 180,
+     "lastUpdated": "2020-01-01T00:00:00.000+0000",
+     "created": "2020-01-01T00:00:00.000+0000",
+     "type": "USER",
+     "publicPlaylist": false,
+     "url": "https://example.invalid/0",
+     "image": "00000000-0000-4000-8000-000000000000",
+     "popularity": 50,
+     "squareImage": "00000000-0000-4000-8000-000000000000",
+     "customImageUrl": null,
+     "promotedArtists": [],
+     "lastItemAddedAt": "2020-01-01T00:00:00.000+0000"
+    }
+   },
+   {
+    "type": "USER_CREATED",
+    "created": "2020-01-02T00:00:00.000+0000",
+    "playlist": {
+     "uuid": "00000000-0000-4000-9000-000000000003",
+     "title": "Example title 0",
+     "numberOfTracks": 10,
+     "numberOfVideos": 0,
+     "creator": {
+      "id": 1000000001
+     },
+     "description": "Example text 0",
+     "duration": 180,
+     "lastUpdated": "2020-01-01T00:00:00.000+0000",
+     "created": "2020-01-01T00:00:00.000+0000",
+     "type": "USER",
+     "publicPlaylist": false,
+     "url": "https://example.invalid/0",
+     "image": "00000000-0000-4000-8000-000000000000",
+     "popularity": 50,
+     "squareImage": "00000000-0000-4000-8000-000000000000",
+     "customImageUrl": null,
+     "promotedArtists": [],
+     "lastItemAddedAt": "2020-01-01T00:00:00.000+0000"
+    }
+   }
+  ]
+ }
+}

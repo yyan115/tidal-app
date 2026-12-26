@@ -1,0 +1,6 @@
+{
+ "request": "DELETE v1 users/{}/favorites/albums/{}",
+ "path": "v1/users/{user}/favorites/albums/112706876?countryCode={country}",
+ "status": 200,
+ "etag": "\"1577836800000\""
+}

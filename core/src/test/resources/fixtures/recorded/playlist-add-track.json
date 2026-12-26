@@ -1,0 +1,13 @@
+{
+ "request": "POST v1 playlists/{}/items",
+ "path": "v1/playlists/{playlist}/items?countryCode={country}",
+ "form": "trackIds=112706878&toIndex=0&onDupes=SKIP&onArtifactNotFound=FAIL",
+ "status": 200,
+ "etag": "\"1577836800000\"",
+ "body": {
+  "lastUpdated": 1577836800000,
+  "addedItemIds": [
+   112706878
+  ]
+ }
+}

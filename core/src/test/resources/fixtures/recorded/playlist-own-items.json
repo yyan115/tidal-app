@@ -1,0 +1,165 @@
+{
+ "request": "GET v1 playlists/{}/items",
+ "path": "v1/playlists/{playlist}/items?countryCode={country}&limit=100&offset=0",
+ "status": 200,
+ "etag": "\"1577923200000\"",
+ "body": {
+  "limit": 100,
+  "offset": 0,
+  "totalNumberOfItems": 2,
+  "items": [
+   {
+    "item": {
+     "id": 112706878,
+     "title": "Example title 2",
+     "duration": 146,
+     "replayGain": -10.05,
+     "peak": 0.952167,
+     "allowStreaming": true,
+     "streamReady": true,
+     "payToStream": false,
+     "adSupportedStreamReady": true,
+     "djReady": true,
+     "stemReady": false,
+     "streamStartDate": "2019-07-12T00:00:00.000+0000",
+     "premiumStreamingOnly": false,
+     "trackNumber": 2,
+     "volumeNumber": 1,
+     "version": null,
+     "popularity": 64,
+     "copyright": "Example copyright 1",
+     "bpm": 128,
+     "key": "C",
+     "keyScale": "MAJOR",
+     "description": null,
+     "url": "https://example.invalid/2",
+     "isrc": "EX0000000001",
+     "editable": false,
+     "explicit": false,
+     "audioQuality": "LOSSLESS",
+     "audioModes": [
+      "STEREO"
+     ],
+     "mediaMetadata": {
+      "tags": [
+       "LOSSLESS",
+       "HIRES_LOSSLESS"
+      ]
+     },
+     "upload": false,
+     "accessType": "PUBLIC",
+     "spotlighted": false,
+     "ai": false,
+     "artist": {
+      "id": 10249,
+      "name": "Example name 1",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000003"
+     },
+     "artists": [
+      {
+       "id": 10249,
+       "name": "Example name 1",
+       "handle": null,
+       "type": "MAIN",
+       "picture": "00000000-0000-4000-8000-000000000003"
+      }
+     ],
+     "album": {
+      "id": 112706876,
+      "title": "Example title 3",
+      "cover": "00000000-0000-4000-8000-000000000004",
+      "vibrantColor": "#808080",
+      "videoCover": null,
+      "releaseDate": "2002-02-26"
+     },
+     "mixes": {
+      "TRACK_MIX": "0015ff80ee98974f2667edbb5c5e67"
+     },
+     "dateAdded": "2020-01-01T00:00:00.000+0000",
+     "index": 100000,
+     "itemUuid": "00000000-0000-4000-a000-000000000003"
+    },
+    "type": "track",
+    "cut": null
+   },
+   {
+    "item": {
+     "id": 112706881,
+     "title": "Example title 3",
+     "duration": 198,
+     "replayGain": -10.05,
+     "peak": 0.936117,
+     "allowStreaming": true,
+     "streamReady": true,
+     "payToStream": false,
+     "adSupportedStreamReady": true,
+     "djReady": true,
+     "stemReady": false,
+     "streamStartDate": "2019-07-12T00:00:00.000+0000",
+     "premiumStreamingOnly": false,
+     "trackNumber": 5,
+     "volumeNumber": 1,
+     "version": null,
+     "popularity": 81,
+     "copyright": "Example copyright 1",
+     "bpm": 81,
+     "key": "C",
+     "keyScale": "MAJOR",
+     "description": null,
+     "url": "https://example.invalid/3",
+     "isrc": "EX0000000002",
+     "editable": false,
+     "explicit": false,
+     "audioQuality": "LOSSLESS",
+     "audioModes": [
+      "STEREO"
+     ],
+     "mediaMetadata": {
+      "tags": [
+       "LOSSLESS",
+       "HIRES_LOSSLESS"
+      ]
+     },
+     "upload": false,
+     "accessType": "PUBLIC",
+     "spotlighted": false,
+     "ai": false,
+     "artist": {
+      "id": 10249,
+      "name": "Example name 1",
+      "handle": null,
+      "type": "MAIN",
+      "picture": "00000000-0000-4000-8000-000000000003"
+     },
+     "artists": [
+      {
+       "id": 10249,
+       "name": "Example name 1",
+       "handle": null,
+       "type": "MAIN",
+       "picture": "00000000-0000-4000-8000-000000000003"
+      }
+     ],
+     "album": {
+      "id": 112706876,
+      "title": "Example title 3",
+      "cover": "00000000-0000-4000-8000-000000000004",
+      "vibrantColor": "#808080",
+      "videoCover": null,
+      "releaseDate": "2002-02-26"
+     },
+     "mixes": {
+      "TRACK_MIX": "001f975fb2dc3ba2070bc924b0384d"
+     },
+     "dateAdded": "2020-01-02T00:00:00.000+0000",
+     "index": 200000,
+     "itemUuid": "00000000-0000-4000-a000-000000000004"
+    },
+    "type": "track",
+    "cut": null
+   }
+  ]
+ }
+}
