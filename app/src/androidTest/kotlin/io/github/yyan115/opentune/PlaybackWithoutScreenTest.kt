@@ -68,15 +68,6 @@ class PlaybackWithoutScreenTest {
             context,
             SessionToken(context, ComponentName(context, PlaybackService::class.java))
         ).buildAsync().get(20, TimeUnit.SECONDS)
-        resetModes()
-    }
-
-    // The player of the service outlives a test, and shuffle, repeat and the wish to play of one
-    // test would otherwise carry into the next one.
-    private fun resetModes() = instrumentation.runOnMainSync {
-        player.playWhenReady = false
-        player.repeatMode = Player.REPEAT_MODE_OFF
-        player.shuffleModeEnabled = false
     }
 
     @After fun disconnect() {
@@ -84,7 +75,6 @@ class PlaybackWithoutScreenTest {
             player.stop()
             player.clearMediaItems()
         }
-        resetModes()
         instrumentation.runOnMainSync { player.release() }
         app.settings.update { settingsBefore }
         car.disallow()
