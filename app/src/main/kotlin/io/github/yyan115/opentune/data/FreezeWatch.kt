@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * [post] runs a task on the main thread, [mainStack] reads the stack of the main thread, [fault]
  * writes the freeze and [line] its end. [clock] counts milliseconds while the device is awake, so
- * the sleep of the device is no freeze.
+ * the sleep of the device is no freeze. [pause] waits between two looks.
  */
 class FreezeWatch(
     private val post: (Runnable) -> Unit,
@@ -18,7 +18,8 @@ class FreezeWatch(
     private val fault: (String) -> Unit,
     private val line: (String) -> Unit,
     private val limitMs: Long = LIMIT_MS,
-    private val clock: () -> Long = android.os.SystemClock::uptimeMillis
+    private val clock: () -> Long = android.os.SystemClock::uptimeMillis,
+    private val pause: (Long) -> Unit = Thread::sleep
 ) {
     private var thread: Thread? = null
     private val pollMs = (limitMs / 8).coerceIn(10, 250)
@@ -64,7 +65,7 @@ class FreezeWatch(
                     frozenSince = null
                     line("screen responding again after ${last - since} ms")
                 }
-                Thread.sleep(pollMs)
+                pause(pollMs)
             }
         } catch (stopped: InterruptedException) {
             //noinspection SilentCatch: stop() ends the watch when the last screen of the app closes, which is no failure

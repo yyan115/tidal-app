@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -91,13 +92,22 @@ class QueueSavingTest {
         )
     }
 
+    /**
+     * The service may stop a moment after the queue was emptied, so it saves the empty queue at
+     * once and not after the pause that follows other changes. The player tells the service of the
+     * change in its next task on the main thread, and the test reads the saved queue in the task
+     * after that one. So no time of the machine is in this test.
+     */
     @Test fun aQueueThatWasEmptiedIsNotSavedAnyMore() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
         compose.runOnIdle { model.play(tracks(2, uri())) }
         compose.waitUntil(15_000) { savedTitles().size == 2 }
-        compose.runOnIdle { model.stopPlayback() }
-        // The empty queue is written at once and not after the pause that follows other changes,
-        // because the service may stop a moment after it.
-        compose.waitUntil(900) { savedTitles().isEmpty() }
+        instrumentation.runOnMainSync {
+            checkNotNull(PlaybackService.openSession).player.clearMediaItems()
+        }
+        var left = listOf("not read")
+        instrumentation.runOnMainSync { left = savedTitles() }
+        assertEquals("The saved queue right after the queue was emptied", emptyList<String>(), left)
     }
 
     @Test fun aQueueOfThousandsOfTracksIsSavedWhole() {

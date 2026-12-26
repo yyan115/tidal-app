@@ -1,65 +1,89 @@
 package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.data.FreezeWatch
-import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * The watch runs on its own thread, with a clock and a wait that the test moves. A busy machine can
+ * hold a thread for longer than a short freeze, and the real clock would count that as one.
+ */
 class FreezeWatchTest {
-    private val main = Executors.newSingleThreadExecutor { Thread(it, "fake-main") }
-    private val faults = Collections.synchronizedList(mutableListOf<String>())
-    private val lines = Collections.synchronizedList(mutableListOf<String>())
-    private var mainThread: Thread? = null
+    private val faults = mutableListOf<String>()
+    private val lines = mutableListOf<String>()
 
-    private fun watch() = FreezeWatch(
-        post = { task ->
-            main.execute {
-                mainThread = Thread.currentThread()
-                task.run()
-            }
-        },
-        mainStack = { mainThread?.stackTrace ?: emptyArray() },
+    /** The tasks that wait for the main thread while it is blocked. */
+    private val waiting = mutableListOf<Runnable>()
+    private var blocked = false
+    private var time = 0L
+
+    // The watch and the test take turns, so one of the two runs at a time.
+    private val looked = Semaphore(0)
+    private val goOn = Semaphore(0)
+
+    private val watch = FreezeWatch(
+        post = { if (blocked) waiting += it else it.run() },
+        mainStack = { arrayOf(StackTraceElement("java.lang.Thread", "sleep", "Thread.java", 7)) },
         fault = { faults += it },
         line = { lines += it },
         limitMs = 100,
-        clock = { System.nanoTime() / 1_000_000 }
+        clock = { time },
+        pause = { ms ->
+            looked.release()
+            goOn.acquire()
+            time += ms
+        }
     )
 
+    /** Lets the watch look [times] times. */
+    private fun look(times: Int) = repeat(times) {
+        goOn.release()
+        awaitLook()
+    }
+
+    private fun start() {
+        watch.start()
+        awaitLook()
+    }
+
+    /** A watch whose thread has ended looks no more, and the test would wait for it for ever. */
+    private fun awaitLook() = assertTrue(
+        "The watch has not looked at the main thread for 10 seconds",
+        looked.tryAcquire(10, TimeUnit.SECONDS)
+    )
+
+    @After fun stop() = watch.stop()
+
     @Test fun aMainThreadThatAnswersIsNoFreeze() {
-        val watch = watch().apply { start() }
-        Thread.sleep(600)
-        watch.stop()
-        assertTrue("No freeze is written: $faults", faults.isEmpty())
+        start()
+        look(50)
+        assertEquals("No freeze is written", emptyList<String>(), faults)
     }
 
     @Test fun aBlockedMainThreadIsWrittenOnceWithItsPlaceAndItsEnd() {
-        val watch = watch().apply { start() }
-        Thread.sleep(150)
-        val ended = CountDownLatch(1)
-        main.execute {
-            Thread.sleep(700)
-            ended.countDown()
-        }
-        assertTrue(ended.await(5, TimeUnit.SECONDS))
-        Thread.sleep(400)
-        watch.stop()
-        assertEquals("One freeze is written: $faults", 1, faults.size)
-        assertTrue(
-            "The freeze names where the main thread stands: ${faults[0]}",
-            faults[0].startsWith("main thread blocked for over 100 ms at ") && "sleep" in faults[0]
+        start()
+        look(3)
+        blocked = true
+        val answered = time
+        look(50)
+        assertEquals(
+            listOf("main thread blocked for over 100 ms at Thread.sleep:7"),
+            faults
         )
-        val end = lines.single()
-        val length = Regex(
-            """screen responding again after (\d+) ms"""
-        ).find(end)?.groupValues?.get(1)?.toLong()
-        assertTrue(
-            "The end names the length of the freeze: $end",
-            length != null && length in 500..1500
-        )
+        assertEquals("The freeze goes on", emptyList<String>(), lines)
+        blocked = false
+        waiting.toList().forEach(Runnable::run)
+        // The next look asks again and takes the end from that answer.
+        look(1)
+        val length = time - answered
+        assertTrue("The freeze took $length ms", length > 500)
+        look(5)
+        assertEquals(listOf("screen responding again after $length ms"), lines)
+        assertEquals("One freeze is written", 1, faults.size)
     }
 
     @Test fun thePlaceIsTheTopOfTheStack() {
