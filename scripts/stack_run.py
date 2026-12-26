@@ -36,6 +36,8 @@ What reaches main:
 - A part of a stack: the files of that commit had no full run of their own. The run of the checks on main leaves no slow job out, and the device tests run
   there as well, because the checks of that pull request left them out (scripts/device_tests_of_main.py).
 When the top is closed without a merge, start all jobs of the checks of the next pull request again. It is the top then and gets a full run.
+A pull request whose base is changed by hand keeps the results of its runs, and they judged the change from the old base. The workflow Change of a base reports the
+check as failed for its head commit then, and grant leaves such a commit alone. The next commit gets checks of its own.
 
 Usage: scripts/stack_run.py place NUMBER HEAD | result | grant
 GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run), base, the commit below the part, and part, its pull requests, to
@@ -225,9 +227,10 @@ def holds(github, end: str, commit: str) -> bool:
     return github.get(f"compare/{commit}...{end}?per_page=1")["merge_base_commit"]["sha"] == commit
 
 
-def has_check(github, commit: str) -> bool:
+def state_of(github, commit: str) -> str:
+    """The state of the check that was reported to a commit as a commit status, which is empty without one. GitHub gives the newest status of each name."""
     statuses = github.get(f"commits/{commit}/status?per_page=100")["statuses"]
-    return any(status["context"] == CHECK and status["state"] == "success" for status in statuses)
+    return next((status["state"] for status in statuses if status["context"] == CHECK), "")
 
 
 def grant_stack(github, stack: list[Pull]) -> list[str]:
@@ -251,8 +254,10 @@ def grant_stack(github, stack: list[Pull]) -> list[str]:
             apart = [end for end in dict.fromkeys((part[-1], top)) if end != pull and not holds(github, end.head, pull.head)]
             if apart:
                 lines.append(f"#{pull.number}: the head of #{apart[0].number} does not hold {pull.head}, so it waits for another run there.")
-            elif has_check(github, pull.head):
+            elif (state := state_of(github, pull.head)) == "success":
                 lines.append(f"#{pull.number}: has the check on {pull.head}.")
+            elif state == "failure":
+                lines.append(f"#{pull.number}: its base was changed after its checks, so it needs a new commit.")
             else:
                 github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={CHECK}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
                            "-f", f"description=The full run of #{top.number} passed on {top.head[:9]}, which holds this commit.")

@@ -486,6 +486,17 @@ class Grant(World):
         self.github.statuses[sha("2")] = [{"context": "Full run", "state": "pending"}, {"context": "Other", "state": "success"}]
         self.assertIn(f"#1: has the check on {sha('1')}", self.granted(2))
 
+    def test_a_pull_request_whose_base_was_changed_gets_no_check_until_it_has_a_new_commit(self):
+        # The lowest one was closed, and the next one was pointed at main. The run on it judged its size and its fixes from the closed one.
+        self.github.close(1)
+        self.github.pulls = [{**item, "base": pull(9)["base"]} if item["number"] == 2 else item for item in self.github.pulls]
+        self.github.statuses[sha("2")] = [{"context": "Other", "state": "success"}, {"context": "Full run", "state": "failure"}]
+        self.assertIn("#2: its base was changed after its checks, so it needs a new commit.", self.granted())
+        head = self.github.push(2, head=sha("2-new"))
+        self.github.history[sha("3")].add(head)
+        _, text = stack_run.grant(self.github)
+        self.assertEqual([head], [written[0] for written in self.github.written], text)
+
     def test_an_error_in_one_stack_fails_the_job_and_the_other_stack_gets_its_checks(self):
         self.github.pulls += [pull(5, 4), pull(4)]
         self.github.push(5, 4)
@@ -597,6 +608,41 @@ class Workflows(unittest.TestCase):
         self.assertEqual({"persist-credentials": False}, take["with"], "No code of a pull request is taken")
         self.assertEqual("python3 scripts/stack_run.py grant", report["run"])
         self.assertEqual({"GH_TOKEN": "${{ github.token }}"}, report["env"], "Nothing of the event reaches the shell")
+
+    def test_a_change_of_the_base_reports_the_check_as_failed(self):
+        workflow = yaml.safe_load((WORKFLOWS / "base-change.yml").read_text(encoding="utf-8"))
+        self.assertEqual({"pull_request_target": {"types": ["edited"]}}, workflow[True])
+        (job,) = workflow["jobs"].values()
+        # A change of the title or of the text has no changes.base, and a stack that is merged has no open pull request.
+        self.assertEqual("github.event.changes.base && github.event.pull_request.state == 'open'", job["if"])
+        self.assertEqual(({}, {"statuses": "write"}), (workflow["permissions"], job["permissions"]))
+        # No action and no code of the pull request, and nothing of the event in the shell line.
+        (step,) = job["steps"]
+        self.assertEqual({"name", "env", "run"}, set(step))
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, step["env"])
+        self.assertNotIn("${{", step["run"])
+        for refused, code in ((0, 0), (2, 0), (3, 1)):
+            with tempfile.TemporaryDirectory() as name:
+                for tool, text in (("gh", f"""#!{sys.executable} -I
+import json, pathlib, sys
+with open({name!r} + "/calls", "a") as calls: calls.write(json.dumps(sys.argv[1:]) + "\\n")
+sys.exit(len(pathlib.Path({name!r} + "/calls").read_text().splitlines()) <= {refused})
+"""), ("sleep", "#!/bin/sh\n")):
+                    (pathlib.Path(name) / tool).write_text(text, encoding="utf-8")
+                    (pathlib.Path(name) / tool).chmod(stat.S_IRWXU)
+                env = {"PATH": f"{name}:{os.environ['PATH']}", "GITHUB_REPOSITORY": REPOSITORY, "HEAD_SHA": sha("2")}
+                done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=60)
+                calls = [json.loads(line) for line in (pathlib.Path(name) / "calls").read_text().splitlines()]
+            self.assertEqual((code, min(refused + 1, 3)), (done.returncode, len(calls)), done.stderr)
+        address, state, context, description = (calls[-1][index] for index in (3, 5, 7, 9))
+        self.assertEqual((f"repos/{REPOSITORY}/statuses/{sha('2')}", "state=failure", f"context={stack_run.CHECK}"), (address, state, context))
+        # GitHub takes 140 characters.
+        self.assertLessEqual(len(description.removeprefix("description=")), 140)
+
+    def test_the_checks_do_not_start_for_a_change_of_the_title(self):
+        # Such a run would skip its jobs, and the ruleset counts a job that was skipped as passed.
+        events = yaml.safe_load((WORKFLOWS / "check.yml").read_text(encoding="utf-8"))[True]
+        self.assertIsNone(events["pull_request"], "GitHub starts the checks when a pull request is opened or gets a commit, and for nothing else")
 
 
 if __name__ == "__main__":

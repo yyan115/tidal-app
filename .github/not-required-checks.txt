@@ -11,3 +11,4 @@ New tests, build for device tests | counted by New tests, many runs
 New tests, many runs, Android ${{ needs.list.outputs.api }} part ${{ matrix.part }} of ${{ strategy.job-total }} | counted by New tests, many runs
 Place in the stack | counted by Full run
 Decision on the device tests | counted by Full run
+Hold after a change of the base | it only reports the check Full run as failed

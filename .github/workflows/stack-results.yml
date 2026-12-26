@@ -24,7 +24,7 @@ jobs:
       actions: read
       # Reads the open pull requests.
       pull-requests: read
-      # Writes the check Full run as a commit status. No other workflow has this permission.
+      # Writes the check Full run as a commit status. The workflow Change of a base is the only other one with this permission, and it reports the check as failed.
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
