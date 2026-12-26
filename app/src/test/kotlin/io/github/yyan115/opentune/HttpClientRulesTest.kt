@@ -36,7 +36,9 @@ class HttpClientRulesTest {
 
     @Test fun theClientOfTheAppHasTheSettingsThatTheTablesOfFaultsTry() {
         val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
-        assertEquals(settings(AppHttp.builder().build()), settings(app.http))
+        val tried = AppHttp.builder().build()
+        assertEquals(settings(tried), settings(app.http))
+        assertEquals(tried.interceptors, app.http.interceptors.take(tried.interceptors.size))
     }
 
     @Test fun onlyAppHttpMakesAClientFromNothing() {

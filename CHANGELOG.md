@@ -119,6 +119,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Some M4A files with uncompressed audio of more than 16 bits not playing
 - Noise when playing some M4A files with uncompressed 8-bit audio
 - Wrong format or length shown for some song files
+- Playlist or folder created more than once when the connection broke
 
 ## [0.8.5] - 2026-12-20
 
