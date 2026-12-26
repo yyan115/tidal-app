@@ -14,14 +14,12 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The downloads of the app. The queue is one stored [list], and one job of Android works through
@@ -40,55 +38,31 @@ class Downloads(private val app: OpenTuneApp) {
     /** The song that is downloaded now. */
     val transfer = current.asStateFlow()
 
-    /**
-     * The turn of one song. [cancelled] is true once the listener cancelled it, and the transfer
-     * then stops.
-     */
-    inner class Turn(val track: Track) {
-        @Volatile var cancelled = false
-            private set
-        private var committed = false
-
-        /** Stops a transfer that waits for data. It is set while one runs. */
-        @Volatile var interrupt: (() -> Unit)? = null
-
-        /**
-         * Cancels the turn. A song whose file is complete is saved at once and cannot be cancelled
-         * any more, which this says with false.
-         */
-        @Synchronized
-        internal fun cancel(): Boolean {
-            if (committed) return false
-            cancelled = true
-            interrupt?.invoke()
-            return true
+    private val turns = DownloadTurns(object : DownloadTurns.Queue {
+        // A changed rule for the network needs a new job, because Android holds a job to the rule
+        // that it was queued with.
+        override fun next(run: DownloadRun): DownloadTurn? {
+            if (offline || run.wifiOnly != wifiOnly) return null
+            val track = list.next()?.track ?: return null
+            return DownloadTurn(track) { current.value = DownloadTransfer(track.id, it) }.also {
+                it.progress(PartialDownload.progress(app, track.id))
+            }
         }
 
-        /**
-         * The step before the song is saved. It says false when the listener cancelled before, and
-         * from then on a cancel is refused.
-         */
-        @Synchronized
-        fun commit(): Boolean {
-            if (cancelled) return false
-            committed = true
-            return true
+        override fun remove(trackId: String) {
+            list.remove(trackId)
         }
 
-        fun progress(percent: Int) {
-            current.value = DownloadTransfer(track.id, percent)
+        override fun removeWaiting() = list.removeWaiting()
+
+        override fun drop(trackId: String) = this@Downloads.drop(trackId)
+
+        override fun idle() {
+            current.value = null
         }
-    }
 
-    /** One run of the job, under the rule for the network that the job was queued with. */
-    class Run internal constructor(val wifiOnly: Boolean)
-
-    // The lock covers who works through the list. A run ends under it when nothing is left, so a
-    // song that is added at that moment either is seen by the run or starts a new one.
-    private val lock = Any()
-    private var run: Run? = null
-    private var turn: Turn? = null
-    private val nudge = Channel<Unit>(Channel.CONFLATED)
+        override fun startJob() = queueJob(ExistingWorkPolicy.REPLACE)
+    })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var earlierTaken = false
@@ -121,8 +95,8 @@ class Downloads(private val app: OpenTuneApp) {
             app.settings.state.map {
                 it.offline to it.downloadOnWifi
             }.distinctUntilChanged().drop(1).collect {
-                wake()
-                nudge.trySend(Unit)
+                turns.wake()
+                turns.nudge()
             }
         }
     }
@@ -148,29 +122,17 @@ class Downloads(private val app: OpenTuneApp) {
         } else {
             app.debugLog.add(DebugLog.Category.DL, "$count downloads queued: $rule")
         }
-        wake()
+        turns.wake()
     }
 
     /** Takes over a download that an earlier version queued as a job of its own. */
     internal fun takeOver(track: Track) {
-        if (list.add(listOf(Download(track))) > 0) wake()
+        if (list.add(listOf(Download(track))) > 0) turns.wake()
     }
 
     /** Cancels the download of a song that waits or runs. Nothing of it stays behind. */
     fun cancel(trackId: String) {
-        synchronized(lock) {
-            val running = turn?.takeIf { it.track.id == trackId }
-            // The song leaves the queue only when the cancel is accepted, so a song that left it is
-            // never saved.
-            if (running?.cancel() == false) return
-            list.remove(trackId)
-            // A transfer that runs ends by itself and then removes what it fetched.
-            if (running != null) {
-                nudge.trySend(Unit)
-                return
-            }
-        }
-        drop(trackId)
+        if (turns.cancel(trackId)) drop(trackId)
     }
 
     /**
@@ -184,17 +146,7 @@ class Downloads(private val app: OpenTuneApp) {
      * stop, also when the list of the waiting downloads cannot be written. It gives the song that
      * ran, if one did, and [dropKept] removes what the tries of the other songs kept.
      */
-    fun stopAll(): String? = synchronized(lock) {
-        try {
-            list.removeWaiting()
-        } finally {
-            turn?.also {
-                it.cancel()
-                nudge.trySend(Unit)
-            }
-        }
-        turn?.track?.id
-    }
+    fun stopAll(): String? = turns.stopAll()
 
     /** Removes what the tries of the songs that left the queue kept, except for [running]. */
     fun dropKept(running: String?) {
@@ -209,7 +161,7 @@ class Downloads(private val app: OpenTuneApp) {
      */
     fun cleanUp() {
         try {
-            dropKept(synchronized(lock) { turn?.track?.id })
+            dropKept(turns.current())
             unsaved.removeUnsaved()
         } catch (error: Exception) {
             app.debugLog.fault(Fault.FILE_DELETE_FAILED, "leftovers of downloads", error)
@@ -243,16 +195,6 @@ class Downloads(private val app: OpenTuneApp) {
         }
     }
 
-    /**
-     * Makes sure that a job works through the list. A job that waits for its network is replaced,
-     * so that it follows the rule of now.
-     */
-    private fun wake() = synchronized(lock) {
-        if (run == null) {
-            queueJob(ExistingWorkPolicy.REPLACE)
-        }
-    }
-
     private fun queueJob(policy: ExistingWorkPolicy) {
         if (offline || list.next() == null) return
         val wifi = wifiOnly
@@ -273,54 +215,19 @@ class Downloads(private val app: OpenTuneApp) {
         )
     }
 
-    internal fun begin(wifiOnly: Boolean): Run = Run(wifiOnly).also {
-        synchronized(lock) { run = it }
+    internal fun begin(wifiOnly: Boolean) = DownloadRun(wifiOnly).also {
+        turns.begin(it)
         cleanUp()
     }
 
     /**
      * The turn of the next song, or null when [of] is over: nothing waits, offline mode is on, or
-     * the rule for the network changed. A changed rule needs a new job, because Android holds a job
-     * to the rule that it was queued with.
+     * the rule for the network changed.
      */
-    internal fun nextTurn(of: Run): Turn? = synchronized(lock) {
-        finishTurn()
-        // What was cancelled or switched before this turn is seen here, so it does not end a wait
-        // of this turn.
-        nudge.tryReceive()
-        val next = if (offline || of.wifiOnly != wifiOnly) null else list.next()
-        if (next != null) {
-            return Turn(next.track).also {
-                turn = it
-                it.progress(PartialDownload.progress(app, next.track.id))
-            }
-        }
-        current.value = null
-        if (run === of) {
-            run = null
-            wake()
-        }
-        null
-    }
+    internal fun nextTurn(of: DownloadRun): DownloadTurn? = turns.next(of)
 
-    /** A song that was cancelled while it ran leaves nothing behind. */
-    private fun finishTurn() {
-        turn?.takeIf { it.cancelled }?.let { drop(it.track.id) }
-        turn = null
-    }
-
-    /**
-     * The end of [of], also when Android stopped it. Android then starts the job again by itself,
-     * under the rule that it was queued with.
-     */
-    internal fun end(of: Run) = synchronized(lock) {
-        finishTurn()
-        current.value = null
-        if (run === of) {
-            run = null
-            if (of.wifiOnly != wifiOnly) wake()
-        }
-    }
+    /** The end of [of], also when Android stopped it. */
+    internal fun end(of: DownloadRun) = turns.end(of) { wifiOnly }
 
     /**
      * Waits before the next try of a song. The wait ends early when the song was cancelled or a
@@ -328,7 +235,7 @@ class Downloads(private val app: OpenTuneApp) {
      */
     internal suspend fun pause(millis: Long) {
         current.value = null
-        withTimeoutOrNull((millis * waitScale).toLong()) { nudge.receive() }
+        turns.pause((millis * waitScale).toLong())
     }
 
     /** Shortens the waits between the tries in tests. */
