@@ -49,6 +49,8 @@ What reaches main:
   times there (merged).
 When the top is closed without a merge, start all jobs of the workflows Check and New tests of the next pull request again. It is the top then and runs everything
 itself. The same helps a pull request whose own run failed before another one stood on top of it: GitHub wants its failed check to pass as well as the reported one.
+A pull request whose base is changed by hand keeps the results of its runs, and they judged the change from the old base. The workflow Change of a base reports the
+check as failed for its head commit then, and grant leaves such a commit alone. The next commit gets checks of its own.
 
 Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant
 GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run), base, the commit below the part, and part, its pull requests, to
@@ -297,11 +299,19 @@ def holds(github, end: str, commit: str) -> bool:
     return github.get(f"compare/{commit}...{end}?per_page=1")["merge_base_commit"]["sha"] == commit
 
 
+def state_of(github, commit: str, name: str) -> str:
+    """The state of a check that was reported to a commit as a commit status, which is empty without one. GitHub gives the newest status of each name."""
+    statuses = github.get(f"commits/{commit}/status?per_page=100")["statuses"]
+    return next((status["state"] for status in statuses if status["context"] == name), "")
+
+
 def report(github, pull: Pull, name: str, top: Pull, run: dict, words: str) -> str:
     """Gives a pull request the check that the run of the top has proved. The line says what was done."""
-    statuses = github.get(f"commits/{pull.head}/status?per_page=100")["statuses"]
-    if any(status["context"] == name and status["state"] == "success" for status in statuses):
+    state = state_of(github, pull.head, name)
+    if state == "success":
         return f"#{pull.number}: has the check '{name}' on {pull.head}."
+    if state == "failure":
+        return f"#{pull.number}: its base was changed after its checks, so it needs a new commit."
     github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={name}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
                "-f", f"description={words} of #{top.number} passed on {top.head[:9]}, which holds this commit.")
     return f"#{pull.number}: got the check '{name}' on {pull.head} from run {run['id']} of #{top.number}."

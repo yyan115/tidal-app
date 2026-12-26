@@ -148,7 +148,7 @@ class RequiredJobs(unittest.TestCase):
                 name = prefix + eval(python.strip(), {"__builtins__": {}})  # noqa: S307
                 self.assertEqual(event == "pull_request" and place != "skip", name == "Full run", f"{event} {place!r}: {name}")
 
-    def test_no_other_job_and_one_workflow_alone_can_report_the_check_of_a_full_run(self):
+    def test_no_other_job_and_two_workflows_alone_can_report_the_check_of_a_full_run(self):
         writers = []
         for path in sorted(WORKFLOWS.glob("*.yml")):
             workflow = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -157,7 +157,8 @@ class RequiredJobs(unittest.TestCase):
                     self.assertFalse(fnmatch.fnmatchcase("Full run", pattern_of({"key": key, **job})), f"{path.name}:{key}")
                 if {"checks", "statuses"} & {scope for part in (workflow, job) for scope, right in (part.get("permissions") or {}).items() if right == "write"}:
                     writers.append(f"{path.name}:{key}")
-        self.assertEqual(["stack-results.yml:stack-results"], writers)
+        # The first one reports it as failed and never as passed (scripts/test_stack_run.py).
+        self.assertEqual(["base-change.yml:hold", "stack-results.yml:stack-results"], writers)
 
     def test_a_job_fails_when_a_step_fails(self):
         for file, _, job in jobs_of_a_pull_request():
