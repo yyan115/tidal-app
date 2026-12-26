@@ -24,7 +24,7 @@ class Call<R, S>(val name: String, val real: (R) -> Any?, val spec: (S) -> Any?)
  * Robolectric, which loads the classes of the app in a class loader of its own.
  */
 object ThreadHistories {
-    private fun number(name: String, default: Int) = System.getenv(name)?.toIntOrNull() ?: default
+    fun number(name: String, default: Int) = System.getenv(name)?.toIntOrNull() ?: default
 
     /** One scenario: calls before, the calls of each thread, and calls after. */
     class Scenario<R, S>(
