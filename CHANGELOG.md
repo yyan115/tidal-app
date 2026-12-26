@@ -103,6 +103,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Download stopped and started again when another song was added at its start
 - Wrong message when the connection broke during sign-in or renewal of the session
 - Message to sign in again and failed downloads during a short outage of TIDAL
+- Message about an unreadable account when the connection broke at the end of sign-in
 
 ## [0.8.5] - 2026-12-20
 
