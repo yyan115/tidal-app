@@ -148,6 +148,17 @@ class LimitsClientTest {
         scrobbler.listenJson(Listen(1_700_000_000, "Artist", "Title", "Album", 1_000, 1))
     }
 
+    // Fixes: Endless wait for a very slow answer of the scrobbling server
+    @Test fun aCallToTheScrobblingServerMayTakeAMinuteInAll() {
+        val client =
+            ListenBrainzClient(watched(), { server.url("/").toString() }, { "token" }, "1.0")
+        server.enqueue(MockResponse().setBody("""{"valid":true,"user_name":"someone"}"""))
+        server.enqueue(MockResponse().setBody("{}"))
+        client.validate()
+        client.submit(listOf(listen))
+        assertEquals(List(2) { 60_000L }, callLimits)
+    }
+
     @Test fun noListenIsSentForNoneOneIsSingleAndMoreAreAnImport() {
         scrobbler.submit(emptyList())
         assertEquals(0, server.requestCount)

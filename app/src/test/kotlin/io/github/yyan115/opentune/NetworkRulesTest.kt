@@ -56,6 +56,7 @@ class NetworkRulesTest {
 
     private val places = listOf(
         Place("AppHttp.kt", Kind.CLIENT, 1, "The client of the app, parent of the others"),
+        Place("AppHttp.kt", Kind.REQUEST, 1, "A call with a limit for its whole answer, no host"),
         Place("AudioSources.kt", Kind.CLIENT, 1, "The same client with the waits of a stream"),
         Place("OfflineExporter.kt", Kind.CLIENT, 1, "The same client with a limit for a cover"),
         Place("UpdateChecker.kt", Kind.CLIENT, 1, "The same client with a limit for the check"),

@@ -22,13 +22,16 @@ data class Listen(
 
 /**
  * Submits listening history to a ListenBrainz server. The server address is configurable so that
- * a self-hosted server can be used. Nothing is sent unless the listener turns scrobbling on.
+ * a self-hosted server can be used. Nothing is sent unless the listener turns scrobbling on. A call
+ * ends when it takes longer than [callTimeoutMillis] in all, as a call to TIDAL does. The largest
+ * one sends 50 listens, about 23 KB, which is less than the largest answer of TIDAL.
  */
 class ListenBrainzClient(
     private val http: OkHttpClient,
     private val server: () -> String,
     private val token: () -> String?,
-    private val version: String = ""
+    private val version: String = "",
+    private val callTimeoutMillis: Long = TidalClient.CALL_TIMEOUT_MILLIS
 ) {
     private val json = "application/json".toMediaType()
 
@@ -107,7 +110,7 @@ class ListenBrainzClient(
         val request = Request.Builder().url(
             url("1/validate-token")
         ).header("Authorization", "Token ${requireToken()}").build()
-        return http.newCall(request).execute().use { response ->
+        return http.newCall(request, callTimeoutMillis).execute().use { response ->
             if (!response.isSuccessful) {
                 throw ServiceException(
                     response.code,
@@ -136,7 +139,7 @@ class ListenBrainzClient(
             url("1/submit-listens")
         ).header("Authorization", "Token ${requireToken()}")
             .post(body.toString().toRequestBody(json)).build()
-        http.newCall(request).execute().use { response ->
+        http.newCall(request, callTimeoutMillis).execute().use { response ->
             when {
                 response.isSuccessful -> Unit
 
