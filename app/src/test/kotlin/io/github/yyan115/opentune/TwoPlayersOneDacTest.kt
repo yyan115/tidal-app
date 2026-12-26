@@ -189,18 +189,24 @@ class TwoPlayersOneDacTest {
         )
     }
 
-    /** Plays a file of one second over and over. */
-    private fun ExoPlayer.load(bits: Int, rate: Int, own: MediaSource.Factory? = null) = apply {
+    /** Plays a file of [seconds] over and over. */
+    private fun ExoPlayer.load(
+        bits: Int,
+        rate: Int,
+        own: MediaSource.Factory? = null,
+        seconds: Int = 1
+    ) = apply {
         players += this
         repeatMode = Player.REPEAT_MODE_ONE
-        val file = folder.newFile().apply { writeBytes(SongFiles.wav(bits, rate, rate) { it }) }
-        testClock.load(this, file, own)
+        val audio = SongFiles.wav(bits, rate, rate * seconds) { it }
+        testClock.load(this, folder.newFile().apply { writeBytes(audio) }, own)
     }
 
-    private fun song(): ExoPlayer {
+    private fun song(bits: Int = 24, rate: Int = 96_000, seconds: Int = 1): ExoPlayer {
         val sources = testClock.sources(context)
         val renderers = renderers("song") { videoPlays }
-        return buildOpenTunePlayer(context, renderers, sources, testClock.fake).load(24, 96_000)
+        return buildOpenTunePlayer(context, renderers, sources, testClock.fake)
+            .load(bits, rate, seconds = seconds)
     }
 
     private fun video(): ExoPlayer =
@@ -244,11 +250,16 @@ class TwoPlayersOneDacTest {
     }
 
     @Test fun aPlayerThatGoesOnWithItsOwnConnectionOpensNoOtherOutput() {
-        val song = song()
+        // The song is longer than the test plays it, because the player can open an output for a
+        // second round that is not loaded in time. The clock of the test loads a megabyte in one
+        // piece, which is five seconds of 16 bits.
+        val song = song(16, 48_000, seconds = 5)
         song.playUntilHeard()
         song.pauseAll()
+        settle()
         song.playUntilHeard()
-        assertEquals(listOf("song: 24-bit 96 kHz"), opened)
+        assertEquals(setOf("song: 16-bit 48 kHz"), heard)
+        assertEquals("Outputs that opened", listOf("song: 16-bit 48 kHz"), opened)
     }
 
     @Test fun aPausedSongThatIsPreparedAgainLeavesTheConnectionToTheVideo() {
