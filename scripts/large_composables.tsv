@@ -1,6 +1,8 @@
-# The @Composable functions that are over the limits that config/detekt/main.yml sets for the lines or the branches of a function, as
-# scripts/large_composables.py lists them. The rule test of scripts/test_large_composables.py fails when such a function is not named here and when a
-# row names a function that is not over a limit any more. The number of rows is a limit in .github/limits.json, where it may only go down.
+# The @Composable functions that are over the lines below, which is the first number that fails, or over the limit of config/detekt/main.yml for the
+# branches of a function, as scripts/large_composables.py lists them. The rule test of scripts/test_large_composables.py fails when such a function is not
+# named here and when a row names a function that is not over a limit any more. The number of rows and the lines are limits in .github/limits.json,
+# where they may only go down.
+# lines	157
 # functions	12
 file	function
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	ListenContent

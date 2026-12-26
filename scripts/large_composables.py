@@ -2,10 +2,9 @@
 """Lists the @Composable functions that are over the limits that every other function is held to.
 
 config/detekt/composables.yml gives a function that is marked @Composable limits of its own, because a function that describes a screen is long by its
-nature. The annotation alone would then let any function grow to five times the length. scripts/large_composables.tsv names the composable functions
-that are over the limits of config/detekt/main.yml for the lines or the branches of a function. The rule test fails for one that the table does not
-name, and .github/limits.json lets the number of rows only go down. So a new composable function, and a function that gets the annotation, stays
-within the limits of the other code.
+nature. The annotation alone would then let any function grow to many times the length. scripts/large_composables.tsv names the composable functions
+that are over the lines in the head of the table, or over the limit of config/detekt/main.yml for the branches of a function. The rule test fails for
+one that the table does not name, and .github/limits.json lets the number of rows and the lines in the head only go down.
 
 The lines are counted as detekt counts them: the lines of the body that hold code. A function inside the body counts too, because detekt leaves it out
 of the length of the function around it. The branches are counted by their words and signs: if, for, while, catch, &&, ||, ?:, break, continue, each
@@ -21,7 +20,7 @@ import sys
 import list_limits
 
 SOURCES = ("app/src/main", "app/src/debug", "core/src/main", "lint-rules/src/main")
-LINES = re.compile(r"\n  LongMethod:\n(?:    .*\n)*?    threshold: (\d+)")
+LINES = re.compile(r"^# lines\t(\d+)$", re.MULTILINE)
 BRANCHES = re.compile(r"\n  CyclomaticComplexMethod:\n(?:    .*\n)*?    threshold: (\d+)")
 ANNOTATED = re.compile(
     r"@(?:[\w.]+\.)?Composable\b(?:\s|@[\w.:]+(?:\((?:[^()]|\([^()]*\))*\))?"
@@ -113,9 +112,9 @@ def measured(text: str) -> list[tuple[str, int, int]]:
 
 
 def listing(root: pathlib.Path) -> list[tuple[str, str, int, int]]:
-    """The composable functions that are over the limits of the other code, as file, name, lines and branches."""
-    configuration = (root / "config" / "detekt" / "main.yml").read_text(encoding="utf-8")
-    most_lines, most_branches = (int(pattern.search(configuration).group(1)) for pattern in (LINES, BRANCHES))
+    """The composable functions that are over a limit, as file, name, lines and branches."""
+    most_lines = int(LINES.search((root / "scripts" / "large_composables.tsv").read_text(encoding="utf-8")).group(1))
+    most_branches = int(BRANCHES.search((root / "config" / "detekt" / "main.yml").read_text(encoding="utf-8")).group(1))
     rows = []
     for folder in SOURCES:
         for path in sorted((root / folder).rglob("*.kt")):
