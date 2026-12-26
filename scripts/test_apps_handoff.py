@@ -159,8 +159,10 @@ class Handoff(unittest.TestCase):
         self.assertIn("this job has to build them", done.stdout)
 
     def test_a_build_job_that_runs_at_the_limit_gets_more_time(self):
-        plan = {"apps-for-device-tests": ["none"] * 12 + ["found"], "build-job": ["in_progress"]}
-        done = self.run_script(plan, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_BUILD_SECONDS="20")
+        # The pauses between the questions alone are longer than the first limit. Each question starts a program, which can take seconds on a busy machine, so the time
+        # of the running build is far longer than all of them.
+        plan = {"apps-for-device-tests": ["none"] * 4 + ["found"], "build-job": ["in_progress"]}
+        done = self.run_script(plan, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_POLL_SECONDS="0.1", HANDOFF_BUILD_SECONDS="3000")
         self.assertEqual(0, done.returncode, done.stdout)
         # The time of a running build has its limit too.
         done = self.run_script({"build-job": ["in_progress"]}, HANDOFF_WAIT_SECONDS="0.3", HANDOFF_BUILD_SECONDS="0.3")
