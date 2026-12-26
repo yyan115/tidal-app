@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.upstream.Loader
 import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.core.causes
 import java.io.EOFException
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -36,7 +37,7 @@ object PlaybackFailures {
     }
 
     fun isNoConnection(error: PlaybackException): Boolean =
-        isNoConnection(error.errorCode, chain(error))
+        isNoConnection(error.errorCode, error.causes)
 
     /** What a failure tells about the song, and how often the same song is tried again for it. */
     enum class Kind(val tries: Int) {
@@ -68,7 +69,7 @@ object PlaybackFailures {
 
     /** The [Kind] of a failure of a song. [onDevice] says whether its audio is on the device. */
     fun kind(error: PlaybackException, onDevice: Boolean): Kind =
-        kind(error.errorCode, chain(error), onDevice)
+        kind(error.errorCode, error.causes, onDevice)
 
     fun kind(errorCode: Int, causes: List<Throwable>, onDevice: Boolean): Kind = when {
         errorCode in ofThePhone -> Kind.PHONE
@@ -113,7 +114,7 @@ object PlaybackFailures {
      * Another try finds the same file. For a stream such a failure can pass by, because its answer
      * can be cut off or come from the login page of a network.
      */
-    fun isOfTheFile(error: Throwable): Boolean = isOfTheFile(chain(error))
+    fun isOfTheFile(error: Throwable): Boolean = isOfTheFile(error.causes)
 
     private fun isOfTheFile(causes: List<Throwable>) = causes.any {
         it is FileNotFoundException || it is SecurityException || it is EOFException ||
@@ -133,10 +134,8 @@ object PlaybackFailures {
      * that Android took away for another app says nothing about the file.
      */
     fun isUnreadableFile(error: PlaybackException): Boolean =
-        isUnreadableFile(error.errorCode, chain(error))
+        isUnreadableFile(error.errorCode, error.causes)
 
     fun isUnreadableFile(errorCode: Int, causes: List<Throwable>): Boolean =
         errorCode in withoutPlayableAudio || isOfTheFile(causes)
-
-    private fun chain(error: Throwable) = generateSequence(error) { it.cause }.toList()
 }

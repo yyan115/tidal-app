@@ -13,8 +13,7 @@ import okhttp3.Request
 class AnswerLostException(cause: IOException) : IOException(cause.message, cause) {
     companion object {
         /** Whether [error] is a lost answer or was caused by one, such as a call that timed out. */
-        fun isIn(error: Throwable): Boolean =
-            generateSequence(error) { it.cause }.any { it is AnswerLostException }
+        fun isIn(error: Throwable): Boolean = error.causes.any { it is AnswerLostException }
     }
 }
 

@@ -1,5 +1,7 @@
 package io.github.yyan115.opentune.ui
 
+import io.github.yyan115.opentune.core.chain
+
 /**
  * The screens of the app as a stack, and the name of each screen. The screen that is shown is the
  * top of the stack. Everything that a screen remembers, such as how far a list is scrolled, the tab
@@ -54,11 +56,7 @@ object ScreenStack {
         addAll(destinations)
         if (settingsOpen) {
             add(SETTINGS)
-            var page = settingsPage
-            while (page != null) {
-                add(settingsPage(page))
-                page = page.parent
-            }
+            chain(settingsPage) { it.parent }.forEach { add(settingsPage(it)) }
         }
         if (downloadsOpen) add(DOWNLOADS)
         detailId?.let { add(detail(it)) }

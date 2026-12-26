@@ -38,6 +38,27 @@ class ListenUploadTest {
         assertEquals(emptyList<Pair<String, Int>>(), failures)
     }
 
+    @Test fun oneUploadSendsFiveHundredBatchesAtMost() {
+        for (listens in listOf(998, 999, 1_000, 1_001, 1_002, 2_000)) {
+            val queue = Queue(listens)
+            flush(queue) { null }
+            assertEquals("$listens listens", minOf((listens + 1) / 2, 500), queue.submitted)
+            assertEquals("$listens listens", maxOf(listens - 1_000, 0), queue.waiting.size)
+        }
+        assertEquals(emptyList<Pair<String, Int>>(), failures)
+    }
+
+    @Test fun anUploadWhoseListensStayInTheQueueEnds() {
+        var submitted = 0
+        ListenUpload.flush(
+            next = { listOf(1L to "{}") },
+            submit = { submitted++ },
+            sent = {},
+            failed = { error, _ -> throw error }
+        )
+        assertEquals(500, submitted)
+    }
+
     @Test fun aRateLimitKeepsEveryListenForLater() {
         val queue = Queue(4)
         flush(queue) { ServiceException(429, "Too many requests.") }

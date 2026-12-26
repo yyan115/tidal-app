@@ -102,7 +102,7 @@ private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
         val size = remember(lines, width, base) {
-            generateSequence(12f) { it - .5f }.takeWhile { it >= 8f }
+            (24 downTo 16).map { it / 2f }
                 .firstOrNull { size ->
                     lines.all {
                         measurer.measure(

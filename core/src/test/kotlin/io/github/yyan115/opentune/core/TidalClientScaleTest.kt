@@ -246,6 +246,35 @@ class TidalClientScaleTest {
         assertEquals("the place of the last page", 499 * 100, offsets.last())
     }
 
+    @Test fun playlistFoldersThatNeverEndAreReadFiveHundredPagesAtMost() {
+        // Every page names a next one, so the marks never repeat and only the limit ends the list.
+        for (pages in listOf(1, 499, 500, 501, 600)) {
+            var asked = 0
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val place = request.requestUrl!!.queryParameter("cursor")?.toInt() ?: 1
+                    asked++
+                    val entry = JSONObject().put("itemType", "PLAYLIST").put("name", "List $place")
+                        .put("trn", "trn:playlist:p$place")
+                        .put(
+                            "data",
+                            JSONObject().put("uuid", "p$place").put("title", "List $place")
+                        )
+                    val body = JSONObject().put("items", JSONArray().put(entry))
+                    if (place < pages) body.put("cursor", "${place + 1}")
+                    return MockResponse().setBody(body.toString())
+                }
+            }
+            val loaded = runBlocking { client.playlistFolder() }
+            assertEquals("requests for $pages pages", minOf(pages, 500), asked)
+            assertEquals(
+                "playlists of $pages pages",
+                (1..minOf(pages, 500)).map { "p$it" },
+                loaded.map { it.id }
+            )
+        }
+    }
+
     @Test fun twentyPagesWithNothingNewEndTheList() {
         // The first page is new, then some pages that the list has shown before, then a new page.
         for (repeats in listOf(0, 1, 19, 20, 21)) {

@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.playback.SongFileReader
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -96,6 +97,37 @@ class SongFileReaderTest {
         assertEquals("PlaceholderDataSource cannot be opened", refused.message)
     }
 
+    /**
+     * An M4A file with [count] empty parts before its description. A part is too long to be read
+     * over, so the reader jumps to the place behind it.
+     */
+    private fun withEmptyParts(song: ByteArray, count: Int): Uri {
+        val description = String(song, Charsets.ISO_8859_1).lastIndexOf("moov") - 4
+        val file = folder.newFile()
+        RandomAccessFile(file, "rw").use { out ->
+            out.write(song, 0, description)
+            repeat(count) {
+                val start = out.filePointer
+                out.writeInt(EMPTY_PART)
+                out.writeBytes("free")
+                out.seek(start + EMPTY_PART)
+            }
+            out.write(song, description, song.size - description)
+        }
+        return Uri.fromFile(file)
+    }
+
+    /** The start of the file is the first of the hundred places that the reader goes to. */
+    @Test fun aFileIsReadFromAHundredPlacesAtMost() {
+        val kind = SongKinds.all.first { it.readable && it.extension == "m4a" }
+        for (places in listOf(1, 99, 100)) {
+            val song = reader.read(withEmptyParts(bytes(kind), places - 1))
+            assertEquals("$places places", kind.rate, song.sampleRate)
+        }
+        val endless = withEmptyParts(bytes(kind), 100)
+        assertThrows(IOException::class.java) { val _ = reader.read(endless) }
+    }
+
     /** A damaged file is read or refused, and a size that it names never ends the app. */
     @Test fun aDamagedFileIsReadOrRefused() {
         val random = Random(3)
@@ -166,5 +198,9 @@ class SongFileReaderTest {
             ),
             (types - containers).mapValues { LocalImporter.codecName(it.value) }.toSortedMap()
         )
+    }
+
+    private companion object {
+        const val EMPTY_PART = 300_000
     }
 }

@@ -11,7 +11,8 @@ object ListenUpload {
      * so that it cannot block the listens after it. The upload ends when nothing waits, or when the
      * server cannot take listens at the moment: it cannot be reached, it does not accept the token,
      * or it limits the rate. The listens then wait for the next upload. Each failure goes to
-     * [failed] with the number of listens that it removed, which is 0 for listens that wait.
+     * [failed] with the number of listens that it removed, which is 0 for listens that wait. One
+     * upload sends [MAX_BATCHES] batches at most, and what is left goes with the next one.
      *
      * Listens whose answer was lost wait as well, so the server can get them a second time. It
      * keeps them once: ListenBrainz tells listens apart by their time and song, and Maloja by their
@@ -23,7 +24,7 @@ object ListenUpload {
         sent: (List<Long>) -> Unit,
         failed: (Exception, Int) -> Unit
     ) {
-        while (true) {
+        repeat(MAX_BATCHES) {
             val pending = next()
             if (pending.isEmpty()) return
             try {
@@ -43,4 +44,7 @@ object ListenUpload {
             sent(pending.map { it.first })
         }
     }
+
+    /** With 50 listens in a batch, these are 25,000 listens. */
+    private const val MAX_BATCHES = 500
 }

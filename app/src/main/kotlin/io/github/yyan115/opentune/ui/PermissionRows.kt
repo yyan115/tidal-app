@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.chain
 import io.github.yyan115.opentune.data.openOrLog
 
 /** Whether this version of Android has a permission that the listener can allow here. */
@@ -168,9 +169,8 @@ fun OptionalPermissions(
     }
 }
 
-private fun Context.activity(): Activity? = generateSequence(this) {
-    (it as? ContextWrapper)?.baseContext
-}.filterIsInstance<Activity>().firstOrNull()
+private fun Context.activity(): Activity? =
+    chain(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
 
 @Composable
 private fun PermissionButton(allowed: Boolean, tag: String, onClick: () -> Unit) {
