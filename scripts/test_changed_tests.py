@@ -233,6 +233,22 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual({f"{PREFIX}BrokenTest#a": "changed test"}, found.listed["device"])
         self.assertEqual({}, found.listed["app"])
 
+    def test_a_device_test_comes_with_the_android_versions_that_run_it(self):
+        usb = source("UsbTest", "    @Test fun a() { one() }\n    @SdkSuppress(maxSdkVersion = 30) @Test fun b() { two() }\n", "@SdkSuppress(minSdkVersion = 34)\n")
+        names = source("NameTest", "    @Test fun c() { one() }\n", "@SdkSuppress(\n    minSdkVersion = Build.VERSION_CODES.TIRAMISU,\n    maxSdkVersion = 35\n)\n")
+        plain = source("PlainTest", "    @Test fun d() { one() }\n")
+        found = self.found({"README.md": "text"}, {DEVICE + "UsbTest.kt": usb, DEVICE + "NameTest.kt": names, DEVICE + "PlainTest.kt": plain})
+        self.assertEqual(4, len(found.listed["device"]))
+        # The runner reads the annotation of the class only for a test that has none.
+        self.assertEqual({"UsbTest#a": (34, 999), "UsbTest#b": (0, 30), "NameTest#c": (33, 35)},
+                         {name.removeprefix(PREFIX): versions for name, versions in found.versions.items()})
+
+    def test_a_limit_of_the_android_versions_that_cannot_be_read_fails_the_script(self):
+        for limit in ("minSdkVersion = FIRST_VERSION", "excludedSdks = [30]", "codeName = \"T\""):
+            with self.subTest(limit), self.assertRaises(SystemExit) as raised:
+                self.found({"README.md": "text"}, {DEVICE + "ATest.kt": source("ATest", "    @Test fun a() { one() }\n", f"@SdkSuppress({limit})\n")})
+            self.assertIn("of ATest cannot be read", str(raised.exception))
+
     def test_a_file_of_test_data_lists_the_classes_that_name_it_and_the_data_that_no_class_names_is_reported(self):
         files = {CORE + "FooTest.kt": source("FooTest", '    @Test fun a() { read("fixtures/album.json") }\n'),
                  CORE + "BarTest.kt": source("BarTest", "    @Test fun b() { one() }\n"),
@@ -326,6 +342,29 @@ class Plan(unittest.TestCase):
         versions = [changed_tests.version_for(number) for number in range(18)]
         self.assertEqual(changed_tests.VERSIONS, versions[:9])
         self.assertEqual(versions[:9], versions[9:])
+
+    def test_the_next_version_that_runs_every_listed_test_takes_the_turn_of_one_that_does_not(self):
+        found = self.found(device={"io.A#plain": "new test", "io.A#usb": "new test"})
+        found.versions = {"io.A#usb": (34, 999), "io.B#other": (0, 29)}
+        versions = [changed_tests.plan(found, number)["device"]["api"] for number in range(9)]
+        self.assertEqual(["34", "34", "34", "34", "34", "34", "35", "36", "37.0"], versions)
+        found.versions["io.A#usb"] = (0, 30)
+        self.assertEqual(["29", "30", "29"], [changed_tests.plan(found, number)["device"]["api"] for number in (0, 1, 2)])
+
+    def test_tests_that_no_version_runs_together_fail_the_script(self):
+        found = self.found(device={"io.A#old": "new test", "io.A#usb": "new test"})
+        found.versions = {"io.A#old": (0, 30), "io.A#usb": (34, 999)}
+        with self.assertRaises(SystemExit) as raised:
+            changed_tests.plan(found, 0)
+        self.assertIn("No Android version runs every device test", str(raised.exception))
+
+    def test_a_version_that_a_run_by_hand_names_has_to_run_every_listed_test(self):
+        found = self.found(device={"io.A#plain": "new test", "io.A#usb": "new test"})
+        found.versions = {"io.A#usb": (34, 999)}
+        self.assertEqual("36", changed_tests.plan(found, 0, "36")["device"]["api"])
+        with self.assertRaises(SystemExit) as raised:
+            changed_tests.plan(found, 0, "33")
+        self.assertIn("Android 33 does not run io.A#usb", str(raised.exception))
 
     def test_the_versions_are_those_of_the_nightly_run(self):
         nightly = yaml.safe_load((ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"))["jobs"]["device"]["strategy"]["matrix"]["api"]
