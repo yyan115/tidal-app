@@ -378,9 +378,10 @@ class AppFaultsTest {
     }
 
     @Test fun aDownloadWhoseFilesCannotBeRemovedIsWritten() {
+        // A folder with something in it has the name of the record, and Android does not delete it.
         val record = app.sources.offlineFile("770002").apply {
-            parentFile?.mkdirs()
-            writeText("no record")
+            mkdirs()
+            resolve("kept").writeText("")
         }
         val track =
             Track("770002", "Stuck Song", "Stuck Artist", localUri = "opentune-offline:770002")
@@ -388,9 +389,9 @@ class AppFaultsTest {
         try {
             screen.runOnIdle { model.removeLocal(track) }
             val line = line(Fault.FILE_DELETE_FAILED)
-            assertTrue(line, line.contains("JSONException"))
+            assertTrue(line, line.contains("The download record could not be removed."))
         } finally {
-            record.delete()
+            record.deleteRecursively()
             app.library.removeLocal(track.id)
         }
     }

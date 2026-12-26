@@ -25,6 +25,8 @@ import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugReport
+import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.writeWhole
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
@@ -166,17 +168,31 @@ class AudioSources(private val app: OpenTuneApp) {
             .setMimeType(stream.mimeType).setTag(stream.qualityLabel).build()
     }
 
+    /**
+     * Removes the segments of a download and the record of their stream. A record that cannot be
+     * read does not name its segments. They go as well when no other record can need them.
+     */
     fun removeOffline(id: String) {
-        val stream = readOffline(id)
-        val item = MediaItem.Builder().setUri(
-            manifestUri(stream)
-        ).setMimeType(MimeTypes.APPLICATION_MPD).build()
-        androidx.media3.exoplayer.dash.offline.DashDownloader.Factory(downloadSource()).setExecutor(
-            java.util.concurrent.Executor { it.run() }
-        ).create(item).remove()
-        check(offlineFile(id).delete()) { "The download record could not be removed." }
+        val record = offlineFile(id)
+        val stream = app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "download record") {
+            readOffline(id)
+        }
+        if (stream != null) {
+            val item = MediaItem.Builder().setUri(
+                manifestUri(stream)
+            ).setMimeType(MimeTypes.APPLICATION_MPD).build()
+            androidx.media3.exoplayer.dash.offline.DashDownloader.Factory(downloadSource())
+                .setExecutor(java.util.concurrent.Executor { it.run() }).create(item).remove()
+        }
+        check(record.delete()) { "The download record could not be removed." }
+        if (stream == null && record.parentFile?.list().orEmpty().none(::isRecord)) {
+            cache.keys.toList().forEach(cache::removeResource)
+        }
         qualities.remove(id)
     }
+
+    /** The description of a part of a file lies beside the records and ends in another way. */
+    private fun isRecord(name: String) = name.endsWith(RECORD) && !name.endsWith(".part$RECORD")
 
     /**
      * A queue item for [track]. [manual] marks a track that the listener added by hand, so that it
@@ -206,7 +222,7 @@ class AudioSources(private val app: OpenTuneApp) {
 
     fun offlineFile(id: String): File = File(app.filesDir, "downloads").apply {
         mkdirs()
-    }.resolve(safeId(id) + ".json")
+    }.resolve(safeId(id) + RECORD)
 
     /** The description of a stream while it is written. A stop of the app can leave it, cut. */
     fun unfinishedOfflineFile(id: String): File = File(offlineFile(id).path + ".tmp")
@@ -216,9 +232,7 @@ class AudioSources(private val app: OpenTuneApp) {
      * listener asked for, so that a later try can go on.
      */
     fun saveOffline(id: String, stream: StreamInfo, requested: String? = null) {
-        val file = offlineFile(id)
-        val temp = unfinishedOfflineFile(id)
-        temp.writeText(
+        offlineFile(id).writeWhole(
             JSONObject().apply {
                 requested?.let { put("requested", it) }
                 put("uri", stream.uri)
@@ -232,21 +246,21 @@ class AudioSources(private val app: OpenTuneApp) {
                 stream.trackPeak?.let { put("trackPeak", it) }
                 stream.albumGain?.let { put("albumGain", it) }
                 stream.albumPeak?.let { put("albumPeak", it) }
-            }.toString()
+            }.toString(),
+            unfinishedOfflineFile(id)
         )
-        check(temp.renameTo(file)) { "The download record could not be saved." }
     }
 
     /**
      * The quality that the listener asked for when the download of [id] began, or null. A download
-     * without a record of its stream has none.
+     * without a record of its stream has none, and neither has one whose record cannot be read.
      */
     fun requestedQuality(id: String): String? =
         offlineFile(id).takeIf { it.exists() }?.let { file ->
-            app.debugLog.readOrNull(
-                io.github.yyan115.opentune.data.Fault.CACHE_UNREADABLE,
-                "download record"
-            ) { JSONObject(file.readText()).optString("requested").ifBlank { null } }
+            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "download record") {
+                val _ = readOffline(id)
+                JSONObject(file.readText()).optString("requested").ifBlank { null }
+            }
         }
 
     fun readOffline(id: String): StreamInfo {
@@ -267,6 +281,9 @@ class AudioSources(private val app: OpenTuneApp) {
     companion object {
         /** The start of an address that holds the manifest of a stream. */
         private const val MANIFEST_ADDRESS = "data:application/dash+xml;base64,"
+
+        /** The end of the name of a record of a stream. */
+        private const val RECORD = ".json"
 
         fun safeId(id: String): String =
             MessageDigest.getInstance("SHA-256").digest(id.toByteArray())

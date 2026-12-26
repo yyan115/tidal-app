@@ -233,19 +233,26 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         }.build()
     }
 
+    // TIDAL gives a stream another address with each answer.
+    private var address = 0
+
     /** What TIDAL says about the stream of a song: segments, or one file. */
     private fun stream(id: String): String {
+        address++
         val manifest = if (segments) {
             """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
             mediaPresentationDuration="PT2S" minBufferTime="PT1S"
             profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet
             mimeType="audio/mp4"><Representation id="1" codecs="mp4a.40.2" bandwidth="320000"
-            audioSamplingRate="44100"><BaseURL>https://audio.example.test/$id/</BaseURL><SegmentTemplate
+            audioSamplingRate="44100"><BaseURL>https://audio.example.test/$id/$address/</BaseURL><SegmentTemplate
             timescale="1" duration="1" startNumber="1" initialization="init.mp4"
             media="seg${'$'}Number${'$'}.m4s"/></Representation></AdaptationSet></Period></MPD>"""
         } else {
             JSONObject().put("mimeType", "audio/mp4").put("codecs", "mp4a.40.2")
-                .put("urls", JSONArray().put("https://audio.example.test/$id/song.m4a")).toString()
+                .put(
+                    "urls",
+                    JSONArray().put("https://audio.example.test/$id/$address/song.m4a")
+                ).toString()
         }
         val type = if (segments) "application/dash+xml" else "application/vnd.tidal.bts"
         return JSONObject().put("audioQuality", "HIGH").put("manifestMimeType", type)

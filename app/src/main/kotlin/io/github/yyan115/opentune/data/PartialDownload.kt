@@ -6,10 +6,6 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.PartInfo
 import io.github.yyan115.opentune.playback.AudioSources
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import org.json.JSONObject
 
 /**
@@ -45,28 +41,10 @@ class PartialDownload(private val app: OpenTuneApp, private val trackId: String)
         }
     }
 
-    // The new description replaces the old one in one step, after it reached the storage, so that
-    // a stop during the write keeps the old one.
-    fun describePart(info: PartInfo) {
-        FileOutputStream(next).use { output ->
-            output.write(
-                JSONObject().put("quality", info.quality).put("length", info.length).toString()
-                    .toByteArray()
-            )
-            output.fd.sync()
-        }
-        try {
-            Files.move(
-                next.toPath(),
-                partInfo.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING
-            )
-        } catch (error: IOException) {
-            val _ = next.delete()
-            throw error
-        }
-    }
+    fun describePart(info: PartInfo) = partInfo.writeWhole(
+        JSONObject().put("quality", info.quality).put("length", info.length).toString(),
+        next
+    )
 
     fun dropPart() {
         // A song that TIDAL sends in segments has none of them.

@@ -124,6 +124,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Waiting downloads failing one after another during an outage of TIDAL
 - Songs fetched from TIDAL and thrown away while the download folder is missing
 - Waiting downloads standing still after the storage was full
+- App closing at every start after one entry of the download queue was damaged
+- Song that can never be downloaded after the phone lost its power at the start of its download
 
 ## [0.8.5] - 2026-12-20
 
