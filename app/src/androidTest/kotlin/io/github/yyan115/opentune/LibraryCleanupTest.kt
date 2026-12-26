@@ -6,6 +6,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.UnsavedFiles
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -71,6 +77,49 @@ class LibraryCleanupTest {
         }
         assertEquals(before, tables.associateWith(::rows))
         assertEquals(settings, app.settings.state.value)
+    }
+
+    /**
+     * The work of a screen goes on after the screen has closed, until it asks whether it may. Here
+     * it writes when the rule has put the rows back. A rule that waits for the work puts them back
+     * after it, so the work goes on without that sign after a second.
+     */
+    @Test fun whatAClosedScreenStillWritesDoesNotStay() {
+        val before = rows("cloud_cache")
+        val begun = CountDownLatch(1)
+        val putBack = CountDownLatch(1)
+        val written = CountDownLatch(1)
+        asATest {
+            val screen = CoroutineScope(Dispatchers.IO)
+            val _ = screen.launch {
+                begun.countDown()
+                val _ = putBack.await(1, TimeUnit.SECONDS)
+                app.library.cache("9", "favorites", "[2]")
+                written.countDown()
+            }
+            assertTrue("The work of the screen begins", begun.await(10, TimeUnit.SECONDS))
+            screen.cancel()
+        }
+        putBack.countDown()
+        assertTrue("The closed screen writes", written.await(10, TimeUnit.SECONDS))
+        assertEquals(before, rows("cloud_cache"))
+    }
+
+    @Test fun aTestWhoseWorkDoesNotEndFailsAndItsRowsArePutBack() {
+        val before = rows("cloud_cache")
+        val end = CountDownLatch(1)
+        val failure = assertThrows(IllegalStateException::class.java) {
+            asATest(LibraryCleanup(threadsMs = 500)) {
+                val _ = CoroutineScope(Dispatchers.IO).launch { end.await() }
+                app.library.cache("9", "favorites", "[3]")
+            }
+        }
+        end.countDown()
+        assertEquals(
+            "The app still works 500 ms after the test",
+            failure.message?.substringBefore(',')
+        )
+        assertEquals(before, rows("cloud_cache"))
     }
 
     @Test fun theNoteOfAFileWithoutASongGoesAndTheOneFromBeforeStays() {

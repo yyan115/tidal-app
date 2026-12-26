@@ -13,6 +13,7 @@ import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.job
 import org.junit.rules.ExternalResource
@@ -25,12 +26,16 @@ import org.junit.rules.ExternalResource
  *
  * Every row of the library and every setting is put back, also the ones that were there before and
  * that the test changed. The player is emptied first, because it writes each song of its queue into
- * the library. A download is ended by the test that starts it, see [EmptyDownloadQueue].
- * A test that leaves a job, a part of a song or a file in the music folder fails here and names
- * them. The songs that a test copies into the folder of the app for itself are not looked at.
+ * the library. A download is ended by the test that starts it, see [EmptyDownloadQueue]. The work
+ * of the screens that have closed ends before the rows are put back. One that read ten thousand
+ * saved tracks wrote them after that, and every later test loaded them with its screen.
+ *
+ * A test whose work has not ended after [threadsMs] fails here. So does one that leaves a job, a
+ * part of a song or a file in the music folder, and the message names them. The songs that a test
+ * copies into the folder of the app for itself are not looked at.
  */
 @UnstableApi
-class LibraryCleanup : ExternalResource() {
+class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalResource() {
     private val app
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
@@ -58,6 +63,7 @@ class LibraryCleanup : ExternalResource() {
         // A player whose service has ended leaves its queue, and the next screen takes that over.
         app.getSharedPreferences("playback", Context.MODE_PRIVATE).edit().remove("queue").commit()
         waitFor { app.background.coroutineContext.job.children.none() }
+        val ended = AppThreads.awaitFree(threadsMs)
         library.atomically {
             val database = library.writableDatabase
             // A row can name a row of a table that is put back later.
@@ -69,6 +75,11 @@ class LibraryCleanup : ExternalResource() {
             }
         }
         settings?.let { found -> app.settings.update { found } }
+        // The rows are back in every case, but the work that goes on can still change them.
+        check(ended) {
+            "The app still works $threadsMs ms after the test, and what it writes now stays for " +
+                "the tests after this one. The log names the threads."
+        }
         failForADownloadThatStays()
     }
 
@@ -98,7 +109,8 @@ class LibraryCleanup : ExternalResource() {
     /** The unfinished jobs of the app, the parts of songs that it keeps and its files of songs. */
     private fun downloads(): Set<String> = buildSet {
         val unfinished = WorkInfo.State.entries.filterNot { it.isFinished }
-        WorkManager.getInstance(app).getWorkInfos(WorkQuery.fromStates(unfinished)).get()
+        WorkManager.getInstance(app).getWorkInfos(WorkQuery.fromStates(unfinished))
+            .get(ANSWER_SECONDS, TimeUnit.SECONDS)
             .forEach { add("the job ${it.id} with the tags ${it.tags}, ${it.state}") }
         PartialDownload.kept(app).forEach { add("the progress of the song $it") }
         File(app.filesDir, "downloads").listFiles().orEmpty().forEach { add("the part ${it.name}") }
@@ -119,6 +131,12 @@ class LibraryCleanup : ExternalResource() {
 
     private companion object {
         const val SETTLE_MILLIS = 5_000L
+
+        /** In four runs of all device tests, no work went on for more than 5 seconds. */
+        const val THREADS_MILLIS = 20_000L
+
+        /** A rule has no time limit of its own, and one that waits for ever stops the whole run. */
+        const val ANSWER_SECONDS = 20L
 
         /** Each rule has copies of its own, so that a test of the rule can run another one. */
         val numbers = AtomicInteger()
