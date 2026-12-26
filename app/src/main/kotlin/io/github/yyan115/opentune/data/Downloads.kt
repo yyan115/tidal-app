@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.data
 
+import android.database.sqlite.SQLiteException
 import androidx.media3.common.util.UnstableApi
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -110,7 +111,14 @@ class Downloads(private val app: OpenTuneApp) {
      */
     fun add(tracks: List<Track>) {
         takeEarlier()
-        val count = list.add(tracks.map { Download(it) })
+        val count = try {
+            list.add(tracks.map { Download(it) })
+        } catch (error: SQLiteException) {
+            // A long list goes in by parts. The parts before the error wait already, and they need
+            // a job as well.
+            turns.wake()
+            throw error
+        }
         if (count == 0) return
         val rule = if (wifiOnly) "Wi-Fi only" else "any network"
         if (count == 1 && tracks.size == 1) {
@@ -150,8 +158,14 @@ class Downloads(private val app: OpenTuneApp) {
 
     /** Removes what the tries of the songs that left the queue kept, except for [running]. */
     fun dropKept(running: String?) {
-        PartialDownload.kept(app).filter { it != running && !list.waits(it) }.forEach(::drop)
+        PartialDownload.kept(app).filter {
+            it != running && !list.waits(it) && !playsFromSegments(it)
+        }.forEach(::drop)
     }
+
+    /** A download of an earlier version is its segments until it moves, see [DownloadMigration]. */
+    private fun playsFromSegments(trackId: String) =
+        app.library.get(trackId)?.localUri?.startsWith("opentune-offline:") == true
 
     /**
      * Removes what a stop of the app left behind: the parts that the tries of songs kept when the
