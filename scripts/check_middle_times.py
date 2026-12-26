@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a job of the checks or of the nightly run takes longer than its time budget in the middle of its last runs.
+"""Fails when a job of the checks, of the new tests or of the nightly run takes longer than its time budget in the middle of its last runs.
 
 A single run does not tell how long the work takes. GitHub gives a job a faster or a slower machine, and the same job on nearly the same code took 5.2, 5.8 and
 7.4 minutes in three runs that ran side by side. So a single run only shows its times (scripts/check_job_times.py), and this check judges the median of the newest
@@ -15,11 +15,16 @@ The runs that count, by the first attempt of each:
   of a stack skips the slow jobs, and a run of main often leaves the device tests out with proof, so neither of them has a time for these jobs. The branch of a
   pull request counts once for each job, with its newest time. Without that a branch that nobody merged could turn the night red with a few pushes, while main
   is fast.
+- For the runs of the new tests, those of pull requests, in the same way. The number of parts follows the tests that a pull request changes, so a part has no time
+  of its own to compare. The longest part of each run counts.
 - For the nightly run, the run that this check is a part of, whose other jobs have ended, and the finished runs on main. A job of the night goes on after a test
   that failed, so there a job that failed counts as well. A job that the nightly run does not have any more is left out.
 The time of the whole run, and in the night the time of all jobs together, comes from the runs that had the device tests. A job that is added to the night
-changes nothing about that. The time from the start of the checks to their end, with every wait for a runner, stands beside it. No budget holds it, because it
+changes nothing about that. The time from the start of a run to its end, with every wait for a runner, stands beside it. No budget holds it, because it
 depends on the other runs.
+
+The checks and the new tests are two workflows, and .github/time-budgets.json holds the budgets of their jobs together. Each workflow is held to the budgets of
+the jobs that its own file has.
 
 On another branch than main the check only shows the times. They are those of main, and a branch that makes a job faster again has to be able to pass.
 
@@ -51,7 +56,9 @@ PULL_REQUESTS = 100
 BATCH = 40
 # The device tests of the nightly run. A run by hand of the long download queues alone has none of them, so it says nothing about a whole night.
 DEVICES = "Android *, *"
-ELAPSED = "Start to end of the checks, with the waits for runners"
+# The workflows whose runs belong to a pull request, by the title of their table. The title is the name under which the budgets hold the time of the whole run.
+WORKFLOWS = {"Checks": "check.yml", "New tests": "new-tests.yml"}
+ELAPSED = "Start to end, with the waits for runners"
 UNJUDGED = ", not judged, too few runs"
 WHOLE = {"check_minutes": "Whole run, without the waits for runners", "machine_minutes": "All jobs together"}
 
@@ -68,6 +75,14 @@ def again(question, enough=bool):
 def ended(jobs: list[dict]) -> bool:
     """Whether GitHub lists every job of this run as ended but the one that asks. It can need a moment for the last one."""
     return bool(jobs) and sum(job["status"] != "completed" for job in jobs) <= 1
+
+
+def part_of(budgets: dict, title: str) -> dict:
+    """The budgets of the jobs that the file of a workflow has, with the budget of its whole run. No run of it has a job of the other workflow."""
+    names = [job["name"] for job in check_job_times.jobs_in(ROOT / ".github" / "workflows" / WORKFLOWS[title]).values()]
+    own = {key: {pattern: value for pattern, value in (budgets.get(key) or {}).items() if any(check_job_times.fnmatch.fnmatchcase(name, pattern) for name in names)}
+           for key in ("job_minutes", "waits_for")}
+    return {**budgets, **own, "check_minutes": (budgets.get("workflows") or {}).get(title, budgets)["check_minutes"]}
 
 
 def complete(jobs: list[dict], budgets: dict) -> bool:
@@ -96,13 +111,14 @@ def read(repository: str, runs: list[dict]):
         yield from zip(map(branch_of, batch), limit_slack.side_by_side(lambda run: limit_slack.jobs_of(repository, run["id"]), batch))
 
 
-def history(repository: str, lists, budgets: dict, count: int) -> dict[str, list[float]]:
+def history(repository: str, lists, budgets: dict, count: int, by_job: bool = True) -> dict[str, list[float]]:
     """The newest COUNT minutes of each job by its name, and those of the whole runs by the key of their budget, from the branch and the jobs of each run, the
-    newest run first."""
+    newest run first. Without by_job the longest job of each budget counts in each run, by the name of the budget."""
     found: dict[str, list[float]] = {}
     counted: set[tuple[tuple[str, str], str]] = set()
     for branch, jobs in lists:
-        each, whole = limit_slack.times(repository, jobs, budgets, by_job=True)
+        each, whole = limit_slack.times(repository, jobs, budgets, by_job)
+        each = each if by_job else {name: [max(minutes)] for name, minutes in each.items()}
         if whole and complete(jobs, budgets):
             each |= {key: [minutes] for key, minutes in whole.items() if key in budgets}
             if "machine_minutes" not in budgets:
@@ -157,21 +173,24 @@ def main(arguments: list[str]) -> int:
               # Most weeks have no run by hand, so no answer is an answer here.
               *limit_slack.finished(repository, "check.yml", "branch=main&event=workflow_dispatch", RUNS)]
     checks.sort(key=lambda run: run["created_at"], reverse=True)
+    repeated = finished("new-tests.yml", "event=pull_request", PULL_REQUESTS)
     nights = finished("nightly.yml", "branch=main", RUNS)
     tonight = again(lambda: limit_slack.jobs_of(repository, os.environ["GITHUB_RUN_ID"]), ended) if on_main else []
     lines, errors = [], []
     if on_main and not tonight:
         errors.append("No time of this nightly run could be read from GitHub")
-    times = {"Checks": history(repository, read(repository, checks), budgets, RUNS),
+    parts = {**{title: part_of(budgets, title) for title in WORKFLOWS}, "Nightly run": budgets["nightly"]}
+    times = {"Checks": history(repository, read(repository, checks), parts["Checks"], RUNS),
+             "New tests": history(repository, read(repository, repeated), parts["New tests"], RUNS, by_job=False),
              "Nightly run": history(repository, itertools.chain([(None, tonight)] if tonight else [], read(repository, nights)), budgets["nightly"], NIGHTS)}
     if tonight:
         times["Nightly run"] = still_there(times["Nightly run"], tonight)
-    for title, part, last in (("Checks", budgets, NEWEST), ("Nightly run", budgets["nightly"], 1)):
+    for title, part in parts.items():
         if not times[title]:
             # The budgets would hold nothing without the times, and nobody would see it.
             errors.append(f"No time of {title} could be read from GitHub")
             continue
-        table, over = judge(title, times[title], part, last)
+        table, over = judge(title, times[title], part, 1 if title == "Nightly run" else NEWEST)
         lines += table
         errors += over
     text = "\n".join(lines)
