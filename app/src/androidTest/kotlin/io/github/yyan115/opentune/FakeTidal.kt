@@ -5,6 +5,7 @@ import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -115,7 +116,14 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
      * that break off.
      */
     val breaks = java.util.concurrent.ConcurrentHashMap<String, Int>()
-    val audioAddress get() = server.url("/audio/").toString()
+
+    /**
+     * The folder of everything that this fake serves for a stream. The app keeps the files of a
+     * stream under their address, also when the test is over, and Android can give a later fake the
+     * same port. With one name for all of them it would play the song of an earlier test.
+     */
+    private val streams = "/${UUID.randomUUID()}"
+    val audioAddress get() = server.url("$streams/audio/").toString()
 
     /**
      * The answers for pages, such as pages/for_you, and for the rows of pages, by path and offset.
@@ -231,7 +239,8 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
         private fun answer(request: RecordedRequest): MockResponse {
             val url = request.requestUrl!!
-            val path = url.encodedPath.removePrefix("/v1/").removePrefix("/v2/")
+            val place = url.encodedPath.removePrefix(streams)
+            val path = place.removePrefix("/v1/").removePrefix("/v2/")
             // The server keeps every request until somebody takes it. A test of thousands of songs
             // would fill the memory of the app with them.
             server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -256,9 +265,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             }
             val base = "users/$userId/"
             if (request.method != "GET") forms += path to request.body.peek().readUtf8()
-            if (url.encodedPath.startsWith("/audio/")) {
-                return audioFile(url.encodedPath.removePrefix("/audio/"))
-            }
+            if (place.startsWith("/audio/")) return audioFile(place.removePrefix("/audio/"))
             if (request.method == "GET" && path.startsWith("pages/")) {
                 pages(path, url.queryParameter("offset")?.toIntOrNull() ?: 0)?.let {
                     return MockResponse().setBody(it)
@@ -497,7 +504,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val answer = dispatcher.dispatch(request)
             val change = rewrite ?: return answer
-            if (request.path.orEmpty().startsWith("/audio/")) return answer
+            if (request.path.orEmpty().startsWith("$streams/audio/")) return answer
             val text = answer.getBody()?.readUtf8() ?: return answer
             return answer.setBody(change(text))
         }
