@@ -11,7 +11,12 @@ because the event of the run is older: a stack is put together after its pull re
 first attempt. A pull request that was opened less than SETTLE seconds ago looks again until then, because the next one of its stack is opened right after
 it. The slow jobs are left out only while the rules of the branch that the stack goes into wait for the check CHECK. Nothing else holds back a pull request that
 left them out, because the ruleset counts a job that was skipped as passed. In every other case, and when GitHub gives no answer that can be read, the run is a
-full one. A full run of the top judges the change from the base of the lowest pull request, so that the pictures of the whole stack are compared.
+full one.
+
+The pictures are compared in parts of the stack. A pull request that names a screen in PICTURES, because it changes its look, is a part of its own and answers for
+its pictures alone. The pull requests between two of them are one part, and none of them may change a picture. The last pull request of a part draws the pictures,
+also when it leaves the other slow jobs out, and compares them with those of the commit below the part. So a picture that a pull request changes by accident is seen
+as well when another one of the stack names the same screen.
 
 result is the last but one job of the checks. It reads the results of all other jobs and fails unless each of them passed. That matters because the ruleset
 of main counts a job that was skipped as passed, and a run that is cancelled early skips its slow jobs. The job has the name CHECK in a full run only, and
@@ -20,9 +25,9 @@ the ruleset requires that name. In a run that left the slow jobs out it has anot
 grant is the workflow Stack results. It runs with the code of main each time a run of the checks has passed. For every stack whose top has passed a full run,
 it reports the check to the pull requests below, as a commit status with the same name. It needs all of this:
 1. The newest run of the checks on the head of the top has ended and passed, and its job CHECK passed, so it was a full run.
-2. That run judged the change from a commit of the branch that the stack goes into. A run that began when the top had no other pull request below it compared
-   the pictures with those of the branch below alone.
-3. The head of the top holds the head of the pull request that gets the check.
+2. The pictures of the part of the stack with the pull request were compared with those of the commit below that part. The run on the last pull request of the part
+   shows it. A run that began when the stack had other parts, or none, did not compare them.
+3. The head of the top, and that of the last pull request of the part, hold the head of the pull request that gets the check.
 A status belongs to one commit, so a push takes it away. The script reads only what GitHub says now, and it only adds a check that is proved, so it can run at any
 time and in any order. GitHub advises against a check run that a workflow creates itself, because a newer run of a workflow on the commit can hide it.
 
@@ -33,9 +38,10 @@ What reaches main:
 When the top is closed without a merge, start all jobs of the checks of the next pull request again. It is the top then and gets a full run.
 
 Usage: scripts/stack_run.py place NUMBER HEAD | result | grant
-GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run (skip or run), base and branches to GITHUB_OUTPUT. result reads NEEDS, the results of
-the jobs as GitHub gives them. DECISION_WAIT_SECONDS is the time between two tries of a question, 5 when it is not set.
+GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run) and base, the commit below the part, to GITHUB_OUTPUT. result
+reads NEEDS, the results of the jobs as GitHub gives them. DECISION_WAIT_SECONDS is the time between two tries of a question, 5 when it is not set.
 """
+import base64
 import datetime
 import itertools
 import json
@@ -49,8 +55,11 @@ from device_tests_of_main import MAIN, GitHub, NotProved, jobs_of, runs_on
 
 # The name of the required check.
 CHECK = "Full run"
-# The name of the step of the job CHECK. The base from which the run judged the change follows it, because GitHub tells it nowhere else.
+# The name of the step of the job CHECK. The commit whose pictures the run compared follows it, because GitHub tells it nowhere else.
 STEP = "Judge the change from "
+# The list of the screens whose look a pull request changes, by its branch, and the job that counts the picture tests of every size.
+PICTURES = ".github/picture-changes.json"
+PICTURE_CHECK = "Picture tests"
 # The key of the job that finds the place of the pull request in its stack.
 PLACE = "stack"
 # The seconds in which the next pull request of a stack is opened. They follow each other after about seven seconds.
@@ -133,6 +142,21 @@ def required(github, branch: str) -> bool:
                for check in rule["parameters"]["required_status_checks"])
 
 
+def parts_of(github, stack: list[Pull]) -> list[list[Pull]]:
+    """The parts of the stack whose pictures are compared together, the lowest one first. The list at the head of the top holds the entries of every pull request
+    below it."""
+    if len(stack) == 1:
+        return [stack]
+    listed = json.loads(base64.b64decode(github.get(f"contents/{PICTURES}?ref={stack[-1].head}")["content"]))["changes"]
+    naming, parts = {entry["branch"] for entry in listed}, [stack[:1]]
+    for lower, pull in itertools.pairwise(stack):
+        if naming & {lower.branch, pull.branch}:
+            parts.append([pull])
+        else:
+            parts[-1].append(pull)
+    return parts
+
+
 def described(stack: list[Pull]) -> str:
     return ", ".join(f"#{pull.number}" for pull in stack)
 
@@ -143,16 +167,21 @@ def decide(github, number: int, head: str) -> tuple[dict[str, str], str]:
         pull, stack = place(github, number, head)
         if stack[-1] != pull and not required(github, stack[0].base_branch):
             raise Unclear(f"No rule of {stack[0].base_branch} waits for the check '{CHECK}', so nothing would hold #{number} back without the slow jobs.")
+        parts = parts_of(github, stack)
+        at = next(index for index, part in enumerate(parts) if pull in part)
     except Exception as error:  # An answer that cannot be read is no proof, whatever is wrong with it.
         reason = str(error) if isinstance(error, NotProved) else f"The question ended with an error: {type(error).__name__}: {error}"
-        return {"full_run": "run", "base": "", "branches": ""}, f"This is a full run. {reason}"
-    outputs = {"full_run": "run", "base": stack[0].base, "branches": " ".join(other.branch for other in stack)}
+        return {"full_run": "run", "pictures": "run", "base": ""}, f"This is a full run. {reason}"
+    part, base = parts[at], parts[at - 1][-1].head if at else stack[0].base
+    outputs = {"full_run": "run", "pictures": "run" if part[-1] == pull else "skip", "base": base}
+    pictures = f"It compares the pictures of {described(part)} with those of {base}." if part[-1] == pull else f"The pictures are compared in the run of #{part[-1].number}."
     if stack[-1] != pull:
         return {**outputs, "full_run": "skip"}, (
-            f"This run leaves the slow jobs to #{stack[-1].number}, the top of the stack {described(stack)}. The check '{CHECK}' comes to this pull request when the full "
-            f"run of #{stack[-1].number} has passed on a commit that holds this one. When the pull requests above are closed without a merge, start all jobs of this run again.")
+            f"This run leaves the slow jobs to #{stack[-1].number}, the top of the stack {described(stack)}. {pictures} The check '{CHECK}' comes to this pull request "
+            f"when the full run of #{stack[-1].number} has passed on a commit that holds this one. When the pull requests above are closed without a merge, start all jobs "
+            f"of this run again.")
     if len(stack) > 1:
-        return outputs, f"This is the full run of the stack {described(stack)}. It judges the change from {stack[0].base}."
+        return outputs, f"This is the full run of the stack {described(stack)}. {pictures}"
     return outputs, "This is a full run. No other pull request stands on top of this one or below it."
 
 
@@ -166,23 +195,28 @@ def result(needs: dict) -> tuple[bool, str]:
     return not failed, f"Jobs that did not pass: {', '.join(failed)}." if failed else f"All {len(needs)} jobs of the full run passed."
 
 
-def full_run(github, stack: list[Pull]) -> dict:
-    """The run of the checks that proves the stack. Fails when the newest run on the head of the top is no full run that passed."""
-    top = stack[-1]
-    runs = [run for run in runs_on(github, top.head) if run["event"] == "pull_request" and run["head_branch"] == top.branch
+def passed_run(github, pull: Pull) -> tuple[dict, list[dict]]:
+    """The newest run of the checks on the head of a pull request with its jobs. Fails when that run has not passed."""
+    runs = [run for run in runs_on(github, pull.head) if run["event"] == "pull_request" and run["head_branch"] == pull.branch
             and (run["head_repository"] or {}).get("full_name") == github.repository]
     if not runs:
-        raise Unclear(f"#{top.number} has no run of the checks on {top.head}.")
+        raise Unclear(f"#{pull.number} has no run of the checks on {pull.head}.")
     run = max(runs, key=lambda run: run["run_number"])
     if (run["status"], run["conclusion"]) != ("completed", "success"):
-        raise Unclear(f"The newest run of #{top.number} has not passed: {run['status']}, {run['conclusion']}.")
-    jobs = [job for job in jobs_of(github, run["id"], run["run_attempt"]) if job["name"] == CHECK]
-    if len(jobs) != 1 or jobs[0]["conclusion"] != "success":
-        raise Unclear(f"The run {run['id']} of #{top.number} was no full run.")
-    judged = [step["name"].removeprefix(STEP) for step in jobs[0]["steps"] if step["name"].startswith(STEP)]
-    if len(judged) != 1 or not holds(github, stack[0].base_branch, judged[0]):
-        raise Unclear(f"The run {run['id']} of #{top.number} judged the change from {', '.join(judged) or 'no base'}, which is no commit of {stack[0].base_branch}.")
-    return run
+        raise Unclear(f"The newest run of #{pull.number} has not passed: {run['status']}, {run['conclusion']}.")
+    return run, jobs_of(github, run["id"], run["run_attempt"])
+
+
+def compared(github, parts: list[list[Pull]], at: int, run: dict, jobs: list[dict]) -> None:
+    """Fails unless the run on the last pull request of a part compared the pictures of the part with those of the commit below it."""
+    pull = parts[at][-1]
+    if [job["conclusion"] for job in jobs if job["name"] == PICTURE_CHECK] != ["success"]:
+        raise Unclear(f"The run {run['id']} of #{pull.number} compared no pictures. Start all its jobs again.")
+    judged = [step["name"].removeprefix(STEP) for job in jobs if job["name"].startswith(CHECK) for step in job["steps"] if step["name"].startswith(STEP)]
+    into = parts[0][0].base_branch
+    if len(judged) != 1 or not (judged[0] == parts[at - 1][-1].head if at else holds(github, into, judged[0])):
+        raise Unclear(f"The run {run['id']} of #{pull.number} judged the change from {', '.join(judged) or 'no base'}, which is no commit of "
+                      f"{f'#{parts[at - 1][-1].number}' if at else into}. Start all its jobs again.")
 
 
 def holds(github, end: str, commit: str) -> bool:
@@ -197,16 +231,31 @@ def has_check(github, commit: str) -> bool:
 
 def grant_stack(github, stack: list[Pull]) -> list[str]:
     """Reports the check to each pull request below the top that the full run of the top proves. The lines say what was done."""
-    top, run, lines = stack[-1], full_run(github, stack), []
-    for pull in stack[:-1]:
-        if not holds(github, top.head, pull.head):
-            lines.append(f"#{pull.number}: the head of #{top.number} does not hold {pull.head}, so it waits for another full run.")
-        elif has_check(github, pull.head):
-            lines.append(f"#{pull.number}: has the check on {pull.head}.")
-        else:
-            github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={CHECK}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
-                       "-f", f"description=The full run of #{top.number} passed on {top.head[:9]}, which holds this commit.")
-            lines.append(f"#{pull.number}: got the check on {pull.head} from run {run['id']} of #{top.number}.")
+    top, lines = stack[-1], []
+    run, jobs = passed_run(github, top)
+    if [job["conclusion"] for job in jobs if job["name"] == CHECK] != ["success"]:
+        raise Unclear(f"The run {run['id']} of #{top.number} was no full run.")
+    parts = parts_of(github, stack)
+    compared(github, parts, len(parts) - 1, run, jobs)
+    for at, part in enumerate(parts):
+        try:
+            if part[-1] != top:
+                compared(github, parts, at, *passed_run(github, part[-1]))
+        except Unclear as missing:
+            lines += [f"#{pull.number}: {missing}" for pull in part]
+            continue
+        for pull in part:
+            if pull == top:
+                continue
+            apart = [end for end in dict.fromkeys((part[-1], top)) if end != pull and not holds(github, end.head, pull.head)]
+            if apart:
+                lines.append(f"#{pull.number}: the head of #{apart[0].number} does not hold {pull.head}, so it waits for another run there.")
+            elif has_check(github, pull.head):
+                lines.append(f"#{pull.number}: has the check on {pull.head}.")
+            else:
+                github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={CHECK}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
+                           "-f", f"description=The full run of #{top.number} passed on {top.head[:9]}, which holds this commit.")
+                lines.append(f"#{pull.number}: got the check on {pull.head} from run {run['id']} of #{top.number}.")
     return lines
 
 

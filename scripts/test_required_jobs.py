@@ -18,7 +18,8 @@ WORD = re.compile(r"'[^']*'|&&|\|\||==|!=|!|[()]|[\w.-]+(?:\(\))?")
 OUTPUT = re.compile(r"needs\.[\w-]+\.outputs\.[\w-]+")
 OTHER_VALUE = "'a value that the condition does not name'"
 # The condition of a slow job. A run leaves it out when the place in the stack says skip, and a run that is cancelled leaves it out when it has not started.
-SLOW = re.compile(r"\$\{\{ (?:!cancelled\(\)|always\(\)) && (?:(.+) && )?needs\.stack\.outputs\.full_run != 'skip' \}\}")
+# The jobs of the pictures ask for the answer about the pictures, which says skip in fewer runs.
+SLOW = re.compile(r"\$\{\{ (?:!cancelled\(\)|always\(\)) && (?:(.+) && )?needs\.stack\.outputs\.(full_run|pictures) != 'skip' \}\}")
 # The jobs that every pull request runs, also below the top of a stack: they judge the change itself, or they answer for the jobs that were left out.
 ALWAYS = {"stack", "device-decision", "scripts", "regression", "device-result", "full-run"}
 
@@ -131,6 +132,8 @@ class RequiredJobs(unittest.TestCase):
         self.assertIn("needs.stack.outputs.full_run != 'skip'", jobs["device"]["if"])
         self.assertEqual(set(jobs), left_out | ALWAYS)
         self.assertEqual(set(), left_out & ALWAYS)
+        asked = {key: found.group(2) for key in left_out if (found := SLOW.fullmatch(str(jobs[key].get("if"))))}
+        self.assertEqual({"pictures", "pictures-result"}, {key for key, output in asked.items() if output == "pictures"})
 
     def test_the_check_of_a_full_run_waits_for_every_job_and_has_its_name_in_a_full_run_alone(self):
         jobs = self.checks["jobs"]

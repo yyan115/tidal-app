@@ -68,15 +68,6 @@ class ComparePictures(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertIn("changes pictures of Search and does not say so", done.stderr)
 
-    def test_the_top_of_a_stack_takes_the_entries_of_every_branch_of_the_stack(self):
-        self.name([{"branch": "queue-look", "screens": ["Queue"], "reason": "Larger covers"}, {"branch": "search-look", "screens": ["Search"], "reason": "A new field"}])
-        draw(self.base, {"Queue/a.png": b"1", "Search/a.png": b"1", "Home/a.png": b"1"})
-        draw(self.head, {"Queue/a.png": b"2", "Search/a.png": b"2", "Home/a.png": b"1"})
-        self.assertEqual(0, self.run_script("search-look", "top", branch="queue-look").returncode)
-        done = self.run_script("top", branch="queue-look")
-        self.assertEqual(1, done.returncode)
-        self.assertIn('{"branch": "top", "screens": ["Search"], "reason": "The reason"}', done.stderr)
-
     def test_an_entry_without_a_branch_a_screen_or_a_reason_fails_the_run(self):
         draw(self.base, {"Queue/a.png": b"1"})
         draw(self.head, {"Queue/a.png": b"1"})

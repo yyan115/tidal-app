@@ -17,7 +17,8 @@ ALWAYS = ("always()", "${{ always() && !(github.event_name == 'push' && needs.de
           "always() && github.event_name == 'pull_request'")
 # Below the top of a stack a job can be left out with its parts. This check is missing there until the full run of the top has passed, so it has to be required.
 FULL_RUN = "Full run"
-IN_A_STACK = "${{ always() && needs.stack.outputs.full_run != 'skip' }}"
+# The one for the pictures is missing where another pull request of the stack compares them, and Full run waits for that comparison as well.
+IN_A_STACK = tuple("${{ always() && needs.stack.outputs.%s != 'skip' }}" % output for output in ("full_run", "pictures"))
 
 
 def lookup(values: dict, path: str):
@@ -117,7 +118,7 @@ def counted(entry: str, reason: str, checks: list[dict], required: list[str]) ->
     if part["id"] not in ([needs] if isinstance(needs, str) else needs):
         return f"'{entry}' is said to be counted by '{counter}', which does not need the job {part['id']}."
     condition = counting[0]["job"].get("if")
-    if condition not in ALWAYS and not (condition == IN_A_STACK and FULL_RUN in required):
+    if condition not in ALWAYS and not (condition in IN_A_STACK and FULL_RUN in required):
         return f"'{entry}' is said to be counted by '{counter}', which does not run always and passes as skipped when a part fails."
     missing = [check["name"] for check in counting if check["name"] not in required]
     return f"'{entry}' is said to be counted by '{counter}', which is not required: {quoted(missing)}." if missing else None

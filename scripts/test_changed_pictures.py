@@ -88,11 +88,6 @@ class ChangedPictures(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertIn("changes pictures of Search and does not say so", done.stderr)
 
-    def test_the_top_of_a_stack_gives_the_branches_of_all_its_pull_requests(self):
-        self.pictures({"Search/a.png": "1"}, {"Search/a.png": "2"}, {"Search/a.png": "1"}, {"Search/a.png": "2"})
-        done = self.run_script(branch="new-search move-the-search")
-        self.assertEqual(0, done.returncode, done.stderr)
-
     def test_a_base_that_does_not_know_the_switches_is_not_drawn_again(self):
         (self.base / "app" / "build.gradle.kts").write_text("picturesFilter")
         self.pictures({"Search/a.png": "1"}, {"Search/a.png": "2"}, {}, {"Search/a.png": "2"})
