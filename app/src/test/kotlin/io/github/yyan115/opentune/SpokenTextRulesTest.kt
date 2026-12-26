@@ -81,6 +81,27 @@ class SpokenTextRulesTest {
         }
     }
 
+    /**
+     * The texts of [source] without a word that a screen reader can reach. It stops at each text on
+     * the screen, unless the text or an element around it clears what a screen reader is told. An
+     * empty text takes no room, so nothing stops there.
+     */
+    private fun wordless(source: String): List<String> {
+        val code = SourceText.code(source)
+        val elements = SourceText.find(code, "[A-Z]\\w*").map { "clearAndSetSemantics" in it.text }
+        val silent = SourceText.find(code, "[A-Z]\\w*", withBlock = true)
+            .filterIndexed { index, _ -> elements[index] }
+        return SourceText.find(code, "Text|BasicText").filter { text ->
+            blank.containsMatchIn(text.text) && silent.none {
+                text.line in it.line..it.line + it.text.count { c -> c == '\n' } &&
+                    text.text in it.text
+            }
+        }.map { "${it.line}: ${it.text}" }
+    }
+
+    /** A text whose first argument starts with a literal that holds only spaces. */
+    private val blank = Regex("""^\w+\([^,"]*"\s+"""")
+
     @Test fun theSourcesAreFound() {
         assertTrue("Found ${files.size} files", files.size > 50)
         val places = files.sumOf { named.findAll(SourceText.code(it.readText())).count() }
@@ -97,6 +118,27 @@ class SpokenTextRulesTest {
                 "value that only a test reads, a key of its own: $bad",
             bad.isEmpty()
         )
+    }
+
+    // Fixes the kind (rule): Empty line in the debug log at which TalkBack stopped
+    @Test fun noTextWithoutAWordIsReadByAScreenReader() {
+        val bad = files.associate { it.name to wordless(it.readText()) }.filterValues {
+            it.isNotEmpty()
+        }
+        assertTrue("Clear the semantics of these texts, which hold no word: $bad", bad.isEmpty())
+    }
+
+    @Test fun aTextWithoutAWordIsFoundUnlessItIsSilent() {
+        val sample = """
+            Text(" ", style = style)
+            Text(line.ifEmpty { " " }, Modifier.padding(2.dp))
+            Column(Modifier.clearAndSetSemantics { }) { Icon(OpenTuneIcons.Add, null) }
+            Column { Text(text = " ") }
+            Text(if (name.isEmpty()) "" else name, Modifier.testTag(" "))
+            Text(" ", Modifier.clearAndSetSemantics { })
+            Box(Modifier.clearAndSetSemantics { }) { Item(text = { Text(" ") }) }
+        """.trimIndent()
+        assertEquals(listOf("1", "2", "4"), wordless(sample).map { it.substringBefore(':') })
     }
 
     // Fixes: Screen reader reading a changing position text over a playing video

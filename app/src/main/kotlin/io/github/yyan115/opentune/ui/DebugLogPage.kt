@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
@@ -110,8 +111,11 @@ fun DebugLogContent(state: DebugLogState) {
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp)
                 ) {
                     items(lines.size) {
+                        val line = lines[it]
                         Text(
-                            lines[it].ifEmpty { " " },
+                            line.ifEmpty { " " },
+                            // A screen reader stops at every text, and this one has nothing to say.
+                            if (line.isEmpty()) Modifier.clearAndSetSemantics { } else Modifier,
                             style = style,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
