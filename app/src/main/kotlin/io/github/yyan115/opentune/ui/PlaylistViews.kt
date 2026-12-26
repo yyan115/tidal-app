@@ -209,7 +209,7 @@ fun AddToPlaylistSheet(
     val playlists = playlistReleases(state, vm).filter { !track.isFile || it.isDevicePlaylist }
     AppSheet(onDismissRequest = onClose) {
         LazyColumn(
-            Modifier.fillMaxWidth().navigationBarsPadding(),
+            Modifier.fillMaxWidth().navigationBarsPadding().testTag("add-to-playlist"),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             item {

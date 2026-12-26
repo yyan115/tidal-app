@@ -10,15 +10,16 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.center
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -400,16 +401,20 @@ class LocalPlaybackTest {
         ).performScrollToNode(hasContentDescription("Options for Night Walk"))
         compose.onNodeWithContentDescription("Options for Night Walk").performClick()
         compose.onNodeWithText("Add to playlist").performScrollTo().performClick()
-        // The playlist section behind the dialog has the same action, and the dialog's own button
-        // comes last.
-        compose.onAllNodesWithText("New playlist").onLast().performClick()
+        // The page behind the sheet has a button with the same words, and its playlist is empty.
+        val new = hasText("New playlist") and hasAnyAncestor(hasTestTag("add-to-playlist"))
+        compose.waitUntil("The sheet is open", 5_000) {
+            compose.onAllNodes(new).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(new).performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
-        compose.waitUntil(5_000) {
-            app.library.playlists().any { it.title == "Evening" && it.trackIds == listOf(track.id) }
+        fun playlists() = app.library.playlists().filter { it.title == "Evening" }
+        compose.waitUntil("The playlist is there", 5_000) { playlists().isNotEmpty() }
+        compose.waitUntil("The playlist holds the song", 5_000) {
+            playlists().single().trackIds == listOf(track.id)
         }
-        val playlist = app.library.playlists().single { it.title == "Evening" }
-        assertEquals(track.id, app.library.playlistTracks(playlist.id).single().id)
+        assertEquals(track.id, app.library.playlistTracks(playlists().single().id).single().id)
     }
 
     @Test fun removingAnImportedTrackClearsItsQueueAndPlaylistButKeepsTheFile() {
