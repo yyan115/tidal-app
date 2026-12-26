@@ -333,15 +333,20 @@ class DebugLogEventsTest {
      * on. The network tests of Android join their network themselves for that reason, and so does
      * this test with the network of the emulator. A network that stays away fails this test, where
      * the tests after it would fail for a reason that is not theirs.
+     *
+     * Mobile data comes back after Wi-Fi. Android would use it until Wi-Fi is there and give it up
+     * 30 seconds later, in the middle of another test, see [SettledNetwork].
      */
     private fun restoreNetwork(kind: String, wifi: String?) {
         shell("svc wifi enable")
-        shell("svc data enable")
-        if (networkIs(kind, 30)) return
-        if (wifi != null) {
+        if (kind != "Wi-Fi") shell("svc data enable")
+        var back = networkIs(kind, 30)
+        if (!back && wifi != null) {
             shell("cmd wifi connect-network $wifi open")
-            if (networkIs(kind, 60)) return
+            back = networkIs(kind, 60)
         }
+        shell("svc data enable")
+        if (back) return
         fail(
             "The network did not come back after it was switched off. It was $kind, and Android now has ${networkKind() ?: "none that reaches the internet"}."
         )
