@@ -15,6 +15,7 @@ import org.junit.Test
  */
 class CutBodiesTest {
     // Fixes the kind (table): Wrong message when the connection broke during sign-in or renewal of the session
+    // Fixes the kind (table): Message about an unreadable account when the connection broke at the end of sign-in
     @Test fun everyRequestOfTidalEndsTheSameWayAtEveryLength() {
         assertEquals(emptyList<String>(), NetworkFaults.cutProblems(TidalSteps.all))
     }
