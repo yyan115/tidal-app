@@ -2,7 +2,8 @@ name: Nightly
 
 # The checks of a pull request run three Android versions and give each of them a third of the screen matrix. This run gives every Android version from 10 to 16
 # every row of the matrix, the tour of the screens and the crawler, on five sizes of display. It runs at night and by hand, and nothing waits for it.
-# It also sends random touches to the release app with the Monkey of Android, and it plays songs back to back with the fake TIDAL for a set time.
+# It also sends random touches to the release app with the Monkey of Android, and to the debug app that is signed in to the fake TIDAL, and it plays songs back to
+# back with the fake TIDAL for a set time.
 
 on:
   schedule:
@@ -25,16 +26,17 @@ on:
         default: ''
         type: string
       only:
-        description: Run one part alone, for a repeat or a proof. The Monkey sends random touches to the release app, and the long play run plays songs back to back with the fake TIDAL. Everything when it is left out.
+        description: Run one part alone, for a repeat or a proof. The Monkey sends random touches to the release app, or to the debug app that is signed in to the fake TIDAL, and the long play run plays songs back to back with the fake TIDAL. Everything when it is left out.
         required: false
         default: everything
         type: choice
         options:
           - everything
           - monkey
+          - monkey with the fake TIDAL
           - long play
       monkey_events:
-        description: The number of events that the Monkey sends to the release app. A run with more events can go over the time budget of its job.
+        description: The number of events that the Monkey sends to the app. A run with more events can go over the time budget of its job.
         required: false
         default: '30000'
         type: string
@@ -395,7 +397,7 @@ jobs:
   # the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, long-play]
+    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, monkey-fake-tidal, long-play]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -731,6 +733,98 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
+  # Random touches on the debug app, signed in to the fake TIDAL of the device tests, so that they reach the pages of TIDAL, the player, the queue and the downloads, which the
+  # release app shows only to an account. A test holds the app and the fake while the Monkey touches the app from outside (see scripts/monkey_holder.sh). The judge is the one of
+  # the run on the release app, and the run fails as well when it did not open the full player, when it reached too few pages, and when the app asked a server outside the phone.
+  # The run sends as many events as the one on the release app, which take 22 to 27 minutes. They are needed: in the first full run the last new page came after 29,000 events on
+  # Android 10 and after 27,000 on Android 16.
+  monkey-fake-tidal:
+    name: Random touches with the fake TIDAL, Android ${{ matrix.api }}
+    needs: device-build
+    if: ${{ !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","monkey with the fake TIDAL"]'), inputs.only || 'everything') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over the apps.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The Monkey runs beside the test, so scripts/monkey_run.sh installs the two apps.
+      - uses: ./.github/actions/apps-for-device-tests
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The limits are those of the run on the release app, with five minutes more for the start of the test that holds the app.
+      - name: Send the random touches
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 85
+        env:
+          SEED: ${{ inputs.seed || github.run_id }}
+          EVENTS: ${{ inputs.monkey_events || '30000' }}
+          MONKEY_TEST_APK: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          # The full runs reached 23 to 28 pages on Android 10 and 27 to 33 on Android 16, and runs of a tenth of the events reached 15 to 18. So 20 lets another seed reach
+          # fewer pages than those runs, and it fails a run that stood on a few pages for most of its time.
+          MONKEY_PAGES: '20'
+        with:
+          api-level: ${{ matrix.api }}
+          profile: pixel_6
+          # Without Google Play services, other apps of the image crash, and a crash of any app stops the Monkey. A notice of an app that did not answer while the emulator
+          # started would lie over the app and take the touches, so it is closed. The switch to root comes before the log, because it cuts every connection to the emulator.
+          # The firewall of the run needs it. The switch can cut the connection before its own answer has arrived, and adb then calls it a failure although it took place. So
+          # the answer does not count, and the run asks the emulator after the wait whether it is root.
+          script: |
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
+            scripts/limit.sh -i 30 "The switch to root" adb root
+            scripts/limit.sh 60 "The wait after the switch to root" adb wait-for-device
+            scripts/limit.sh 30 "The check of the switch to root" adb shell 'test "$(id -u)" = 0'
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash,events '*:I' > logcat/monkey-fake-tidal-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 4500 "The random touches" scripts/monkey_run.sh app/build/outputs/apk/debug/app-debug.apk io.github.yyan115.opentune.debug "$SEED" "$EVENTS" monkey-results logcat/monkey-fake-tidal-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt
+      - name: Upload the pictures and the logs of the Monkey
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: monkey-fake-tidal-${{ matrix.api }}-results
+          retention-days: 7
+          path: |
+            monkey-results/
+            logcat/
+      - name: Record the result of every check
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          JOB: Random touches with the fake TIDAL, Android ${{ matrix.api }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json monkey-results --android "$ANDROID" --job "$JOB"
+      - name: Keep the record of the checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-monkey-fake-tidal-${{ matrix.api }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
   # Songs back to back with the fake TIDAL for a set time, the debug app and the same fake service as the device tests. The app asks the fake service for the stream of every
   # song, and a test rule of the run (see LongPlayRules) fails it when a song is skipped or played out of order, when the sound stops between songs for more than one
   # second, or when the memory of the app grows. The release app has no way to take a fake service, so this run is not on the build of the listeners.
@@ -823,7 +917,7 @@ jobs:
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, long-play]
+    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
     if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -851,7 +945,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, long-play, last-times]
+    needs: [device-build, device, large-queues, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
