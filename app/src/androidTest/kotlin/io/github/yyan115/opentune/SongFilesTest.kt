@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.playback.PlaybackRecovery
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -116,6 +117,7 @@ class SongFilesTest {
 
     private fun check(kinds: List<SongKind>) {
         val refused = app.getString(R.string.error_file_unreadable)
+        val blocked = OutputPolicy.state.blockedReason
         val seen = kinds.associate { it.name to played(it) }
         val expected = kinds.associate { kind ->
             kind.name to when {
@@ -133,8 +135,11 @@ class SongFilesTest {
             }
         }
         assertEquals(expected.entries.joinToString("\n"), seen.entries.joinToString("\n"))
+        val now = OutputPolicy.state.blockedReason
+        assertEquals("A file took the 24-bit output from the phone", blocked, now)
     }
 
+    // Fixes: 24-bit output switched off by a FLAC file that the phone cannot read
     @Test fun everyWavAndFlacFileIsHeardOrTheAppSaysWhyNot() =
         check(SongKinds.wav + SongKinds.flac + SongKinds.others)
 

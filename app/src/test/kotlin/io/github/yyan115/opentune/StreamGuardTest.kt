@@ -121,6 +121,35 @@ class StreamGuardTest {
         assertEquals(Verdict.Ok, guard.add(frames * frameBytes, 5_000_000 + 2 * bufferUs))
     }
 
+    // Fixes: 24-bit output switched off by a FLAC file that the phone cannot read
+    @Test fun blocksThatTheDecoderLeavesOutDoNotBlockThePhone() {
+        val guard = StreamGuard(frameBytes, rate, isFloat = true)
+        assertEquals(Verdict.Pending, honest(guard, 20, bytes = 0))
+        assertEquals("Then the right ones", Verdict.Ok, honest(guard, 3, from = 20))
+        val whole = StreamGuard(frameBytes, rate, isFloat = true)
+        val _ = honest(whole, 20, bytes = 0)
+        assertEquals("Until the end", Verdict.Ok, whole.end())
+    }
+
+    // Only samples of another size than the player believes block a phone. Blocks that the decoder
+    // leaves out, before them and between them, change nothing about that.
+    // Fixes the kind (table): 24-bit output switched off by a FLAC file that the phone cannot read
+    @Test fun aPhoneIsBlockedForSamplesOfAnotherSizeAndForNothingElse() {
+        val cases = (2..4).flatMap { believed ->
+            (1..4).flatMap { real -> (0..3).map { Triple(believed, real, it) } }
+        }
+        for ((believed, real, leftOut) in cases) {
+            val guard = StreamGuard(2 * believed, rate, isFloat = false)
+            var verdict: Verdict = Verdict.Pending
+            for (i in 0 until 24) {
+                val empty = i % 4 < leftOut
+                verdict = guard.add(if (empty) 0 else frames * 2 * real, i * bufferUs)
+            }
+            val case = "$believed bytes believed, $real returned, $leftOut of 4 blocks left out"
+            assertEquals(case, believed != real, verdict is Verdict.Mismatch)
+        }
+    }
+
     @Test fun theVerdictStaysOnceItIsMade() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
         assertTrue(honest(guard, 3, bytes = frames * frameBytes / 2) is Verdict.Mismatch)

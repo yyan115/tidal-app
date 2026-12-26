@@ -391,6 +391,15 @@ class OutputSink(
     }
     override fun isEnded() = waiting == null && held.isEmpty() && current.isEnded
     override fun hasPendingData() = held.isNotEmpty() || current.hasPendingData()
+
+    /**
+     * Lets the audio that passed the check of its decoder sound to its end, when nothing follows
+     * it. Gives whether it has.
+     */
+    fun playOut(): Boolean {
+        if (current.hasPendingData()) current.playToEndOfStream()
+        return !current.hasPendingData()
+    }
     override fun getPlaybackParameters(): PlaybackParameters = current.playbackParameters
     override fun getSkipSilenceEnabled() = current.skipSilenceEnabled
     override fun getAudioAttributes(): AudioAttributes? = current.audioAttributes

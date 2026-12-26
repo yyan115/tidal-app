@@ -58,9 +58,17 @@ class LimitsPlaybackTest {
             448_000 to "Ok",
             448_001 to "Mismatch",
             400_000 to "Ok",
-            0 to "Mismatch",
             800_000 to "Mismatch"
         )
+        for ((size, expected) in rows) {
+            val result = verdict(listOf(size, size, size), 100_000)
+            assertEquals("$size bytes", expected, kind(result))
+        }
+    }
+
+    /** The decoder left such a block out. A block with a single byte in it holds samples. */
+    @Test fun anEmptyBufferDecidesNothing() {
+        val rows = listOf(0 to "Pending", 1 to "Mismatch", 100_000 to "Mismatch")
         for ((size, expected) in rows) {
             val result = verdict(listOf(size, size, size), 100_000)
             assertEquals("$size bytes", expected, kind(result))

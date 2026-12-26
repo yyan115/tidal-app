@@ -9,6 +9,10 @@ import kotlin.math.abs
  * believes, and the sound comes out loud, distorted and fast. Nothing is played before the guard
  * has seen enough, so the fault is never heard.
  *
+ * An empty buffer holds no samples of any size. The decoder of Android 13 and earlier knows FLAC
+ * with 32 bits and gives one for each block that names them. A song that brings nothing else is the
+ * matter of [SilentDecoder].
+ *
  * [frameBytes] is the size of one frame as the player believes it to be, [sampleRate] the frames in
  * a second.
  */
@@ -57,7 +61,14 @@ class StreamGuard(
             if (coveredUs >= MIN_COVERED_US) {
                 val expected = coveredUs * sampleRate.toDouble() * frameBytes / 1_000_000.0
                 lastRatio = lastBytes / expected
-                if (lastRatio in LOW..HIGH) good++ else bad++
+                when {
+                    // A block that the decoder left out says nothing about the size of samples.
+                    lastBytes == 0 -> Unit
+
+                    lastRatio in LOW..HIGH -> good++
+
+                    else -> bad++
+                }
             }
         }
         lastBytes = bytes
