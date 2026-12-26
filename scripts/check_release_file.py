@@ -42,6 +42,8 @@ import xml.etree.ElementTree as ElementTree
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+import app_file_blocks
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = "io.github.yyan115.opentune"
 LOGIN_VARIABLE = "OPENTUNE_TEST_LOGIN"
@@ -50,6 +52,7 @@ DEFAULT_RECORDS = pathlib.Path.home() / ".local" / "state" / "opentune" / "relea
 DEFAULT_DOWNLOADS = "/sdcard/Music/OpenTune"
 # The checks of a run, in order. A record lists the ones that passed. scripts/release.py accepts a record only when it lists all of them.
 CHECK_SIGNED = "the new file is signed with the release certificate"
+CHECK_BLOCKS = "the new file holds no block beside its signatures"
 CHECK_PREVIOUS_SIGN_IN = "the previous version signs in and its library loads"
 CHECK_PREVIOUS_DOWNLOAD = "the previous version downloads a song"
 CHECK_PREVIOUS_PLAYS = "the previous version plays a song"
@@ -60,7 +63,7 @@ CHECK_PLAYS = "a song plays and its position moves forward"
 CHECK_DOWNLOADS = "one more song downloads and its file exists"
 CHECK_NO_CRASH = "the app logged no crash and its process is alive"
 CHECKS = (
-    CHECK_SIGNED, CHECK_PREVIOUS_SIGN_IN, CHECK_PREVIOUS_DOWNLOAD, CHECK_PREVIOUS_PLAYS, CHECK_INSTALL,
+    CHECK_SIGNED, CHECK_BLOCKS, CHECK_PREVIOUS_SIGN_IN, CHECK_PREVIOUS_DOWNLOAD, CHECK_PREVIOUS_PLAYS, CHECK_INSTALL,
     CHECK_STILL_SIGNED_IN, CHECK_DOWNLOAD_KEPT, CHECK_PLAYS, CHECK_DOWNLOADS, CHECK_NO_CRASH,
 )
 DEFAULT_QUERY = "Daft Punk Get Lucky"
@@ -171,6 +174,16 @@ def check_certificate(apk: pathlib.Path, expected: str) -> str:
     if result.returncode != 0:
         raise CheckFailed(f"apksigner does not accept the signature of the file: {(result.stdout + result.stderr).strip()[-300:]}")
     return compare_certificate(result.stdout, expected)
+
+
+def check_blocks(apk: pathlib.Path) -> None:
+    """Checks that [apk] holds its signatures and nothing beside them, such as the encrypted list of its libraries (scripts/app_file_blocks.py)."""
+    try:
+        others = app_file_blocks.other_blocks(apk)
+    except app_file_blocks.Unreadable as error:
+        raise CheckFailed(str(error)) from None
+    if others:
+        raise CheckFailed(f"the file also holds {'; '.join(others)}")
 
 
 # --- The screen ------------------------------------------------------------------------------------------------------------------------------
@@ -787,6 +800,9 @@ def run(args: argparse.Namespace, email: str, password: str) -> pathlib.Path:
     try:
         with step(passed, CHECK_SIGNED):
             say(f"  certificate {check_certificate(new_apk, expected)}")
+
+        with step(passed, CHECK_BLOCKS):
+            check_blocks(new_apk)
 
         info = device.describe()
         say(f"Device: {info['model']}, Android {info['android']} (API {info['sdk']}), {info['serial']}")

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+import test_app_file_blocks
+
 SCRIPT = pathlib.Path(__file__).with_name("check_release_file.py")
 spec = importlib.util.spec_from_file_location("check_release_file", SCRIPT)
 check = importlib.util.module_from_spec(spec)
@@ -321,8 +323,9 @@ echo "Signer #1 certificate SHA-256 digest: __DIGEST__"
 class Command(unittest.TestCase):
     """The whole script with stand-ins for adb and apksigner. Only the first check needs no device screen."""
 
-    def run_main(self, fingerprint: str, login: str = "user@example.org\nsecret-password\n", boot: str = "1", kernel: str = "", flags: tuple = ()):
-        """Runs the script. [boot] and [kernel] are the values of ro.boot.qemu and ro.kernel.qemu. Returns the exit code, the output, the error
+    def run_main(self, fingerprint: str, login: str = "user@example.org\nsecret-password\n", boot: str = "1", kernel: str = "", flags: tuple = (),
+                 content: bytes = test_app_file_blocks.SIGNED):
+        """Runs the script for a new file with [content]. [boot] and [kernel] are the values of ro.boot.qemu and ro.kernel.qemu. Returns the exit code, the output, the error
         output, whether the record folder exists and the calls that reached adb."""
         with tempfile.TemporaryDirectory() as folder:
             root = pathlib.Path(folder)
@@ -330,7 +333,7 @@ class Command(unittest.TestCase):
                 path = root / name
                 path.write_text(body)
                 path.chmod(path.stat().st_mode | stat.S_IEXEC)
-            (root / "new.apk").write_bytes(b"new")
+            (root / "new.apk").write_bytes(content)
             (root / "old.apk").write_bytes(b"old")
             (root / "fingerprint").write_text(fingerprint + "\n")
             environment = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "APKSIGNER": str(root / "apksigner")}
@@ -351,6 +354,15 @@ class Command(unittest.TestCase):
         self.assertIn(OTHER, err)
         self.assertFalse(records)
         self.assertNotIn("secret-password", out + err)
+
+    def test_a_block_beside_the_signatures_fails_before_the_device_is_changed(self):
+        for content, reason in ((test_app_file_blocks.apk([(0x7109871A, b"signature"), (0x504B4453, b"list")]), "encrypted for Google"), (b"new", "the file is no APK")):
+            code, _, err, records, calls = self.run_main(DIGEST, content=content)
+            self.assertEqual(1, code)
+            self.assertIn("FAILED: the new file holds no block beside its signatures", err)
+            self.assertIn(reason, err)
+            self.assertFalse(records)
+            self.assertEqual([], self.changes(calls))
 
     def changes(self, calls):
         return [call for call in calls if call.startswith(("install", "uninstall"))]

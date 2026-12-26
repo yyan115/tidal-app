@@ -209,6 +209,13 @@ android {
         getByName("androidTest").kotlin.directories += "../core/src/brokenInput/kotlin"
         getByName("androidTest").resources.directories += "../core/src/test/resources"
     }
+    // The Android Gradle plugin puts a list of the libraries into the app file and encrypts it for
+    // Google. The app holds nothing that its users cannot read (scripts/app_file_blocks.py), and
+    // the lock files name every library.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     // The list of languages in the system settings follows the values-xx folders.
     androidResources { generateLocaleConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
