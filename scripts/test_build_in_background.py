@@ -28,16 +28,26 @@ class BuildInBackground(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\n" + body)
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
+    def held_gradle(self, body: str):
+        """A build that goes on when the test lets it, so that no test depends on the speed of the machine."""
+        self.gradle(f"while [ ! -e '{self.folder}/go' ]; do sleep 0.05; done\n{body}")
+
     def run_script(self, *arguments: str):
         return subprocess.run([str(self.folder / "build_in_background.sh"), *arguments], capture_output=True, text=True, env=self.env, timeout=60)
 
+    def until(self, there: pathlib.Path):
+        for _ in range(600):
+            if there.exists():
+                return
+            time.sleep(0.05)
+        self.fail(f"{there.name} did not come in 30 seconds")
+
     def test_start_returns_before_the_build_ends_and_wait_gives_its_output(self):
-        self.gradle('sleep 2; echo "built $*"\n')
-        began = time.monotonic()
+        self.held_gradle('echo "built $*"\n')
         started = self.run_script("start", ":app:assembleDebug")
         self.assertEqual(started.returncode, 0, started.stderr)
-        self.assertLess(time.monotonic() - began, 1.5)
         self.assertFalse((self.folder / "log" / "result").exists())
+        (self.folder / "go").touch()
         waited = self.run_script("wait")
         self.assertEqual(waited.returncode, 0, waited.stderr)
         # Nothing else in the job needs Gradle, and a daemon that stays would take memory from the emulator.
@@ -104,15 +114,26 @@ class BuildInBackground(unittest.TestCase):
     def test_wait_tells_when_the_tests_were_ready_and_when_the_build_ended(self):
         sys.path.insert(0, str(SCRIPT.parent))
         import check_job_times
-        self.gradle("sleep 3\n")
+        # The first look for the result shows that the question was asked. The moments are whole seconds, so more than one lies between them.
+        tools = self.folder / "tools"
+        tools.mkdir()
+        (tools / "sleep").write_text(f"#!/usr/bin/env bash\ntouch '{self.folder}/asked'\nexec {shutil.which('sleep')} \"$@\"\n")
+        (tools / "sleep").chmod(0o755)
+        self.held_gradle("exit 0\n")
         self.run_script("start", ":app:assembleDebug")
-        told = check_job_times.moments_in(self.run_script("wait").stdout)
+        waits = subprocess.Popen([str(self.folder / "build_in_background.sh"), "wait"], stdout=subprocess.PIPE, text=True,
+                                 env={**self.env, "PATH": f"{tools}:{self.env['PATH']}"})
+        self.addCleanup(waits.kill)
+        self.until(self.folder / "asked")
+        time.sleep(1.1)
+        (self.folder / "go").touch()
+        told = check_job_times.moments_in(waits.communicate(timeout=60)[0])
         self.assertEqual({"tests_ready", "build_ended"}, set(told))
         self.assertLess(told["tests_ready"], told["build_ended"])
         # A build that ended before the emulator was ready has its own end and not the time of the question.
-        self.gradle("exit 0\n")
         self.run_script("start", ":app:assembleDebug")
-        time.sleep(2.5)
+        self.until(self.folder / "log" / "result")
+        time.sleep(1.1)
         told = check_job_times.moments_in(self.run_script("wait").stdout)
         self.assertLess(told["build_ended"], told["tests_ready"])
 
