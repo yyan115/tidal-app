@@ -90,6 +90,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Slow changes of an open play queue with thousands of songs
 - Slow start of a play queue with thousands of songs
 - Whole play queue written to the storage again every ten seconds during playback
+- Freeze when AI content is switched off with thousands of songs in the play queue
 
 ## [0.8.5] - 2026-12-20
 
