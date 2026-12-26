@@ -36,8 +36,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class OutputSequenceTest {
-    @get:Rule(order = -3)
+    @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
+
+    @get:Rule(order = -3)
+    val outputs = AndroidOutputs()
 
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -122,27 +125,29 @@ class OutputSequenceTest {
     private var lastIndex = -1
 
     /**
-     * Gives the command of a step and waits until the song of [index] plays and its output is open,
-     * and checks the output against the kind of file. The position that the screen shows lags
-     * behind a change of song, so right after the change it can still tell that the old song plays.
-     * The output that is read then is the output of the old song. The player opens an output when
-     * it starts a song, so a change to another song waits for a new output. A song that starts
-     * again, such as a jump to the song that plays, opens none.
+     * Gives the command of a step and waits until the song of [index] is heard, and checks the
+     * output against the kind of file. Right after a change of song the output of the old song can
+     * still be the one that opened last. The player opens an output when it starts a song, so a
+     * change to another song waits for a new output. A song that starts again, such as a jump to
+     * the song that plays, can go on with the output that it has.
      */
     private fun heard(index: Int, step: String, command: () -> Unit) {
-        val opened = OutputFormat.opened
+        val opened = outputs.opened
+        val played = outputs.playedMs()
         compose.runOnIdle(command)
         val (kind, track) = queue[index]
         compose.waitUntil(25_000) {
-            model.state.value.playback.track?.id == track.id &&
-                model.state.value.playback.playing && model.position.value > 300
+            model.state.value.playback.track?.id == track.id && model.state.value.playback.playing
         }
         if (index != lastIndex) {
             try {
-                compose.waitUntil(10_000) { OutputFormat.opened > opened }
+                compose.waitUntil(10_000) { outputs.opened > opened }
             } catch (_: androidx.compose.ui.test.ComposeTimeoutException) {
                 failures += "$step, ${kind.asset}: the player opened no output for the song"
             }
+        }
+        compose.waitUntil(10_000) {
+            outputs.playedMs() > 300 + if (outputs.opened > opened) 0 else played
         }
         lastIndex = index
         val allowed = if (kind.highResolution) {
