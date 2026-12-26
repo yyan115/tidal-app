@@ -262,9 +262,7 @@ class QueueSheetTest {
             listOf("Sheet Song 1", "Sheet Song 11", "Sheet Song 12", "Sheet Song 2"),
             order.take(4)
         )
-        fun top(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().map {
-            it.positionOnScreen.y
-        }.filter { it > sheetTop() }.min()
+        fun top(title: String) = row(title).fetchSemanticsNode().positionOnScreen.y
         assertTrue(
             "The added songs are listed before the rest",
             top("Sheet Song 11") < top("Sheet Song 12") &&
@@ -285,7 +283,7 @@ class QueueSheetTest {
     @Test fun aSwipedSongShowsTheCrossOnTheSideThatItUncovers() {
         play(5)
         openQueue(5)
-        val row = compose.onNode(hasText("Sheet Song 3"))
+        val row = row("Sheet Song 3")
         val rowBounds = row.fetchSemanticsNode().boundsInRoot
         row.performTouchInput {
             down(center)
@@ -315,16 +313,23 @@ class QueueSheetTest {
     @Test fun aSongSwipedAcrossItsRowLeavesTheQueue() {
         play(5)
         openQueue(5)
-        compose.onNode(hasText("Sheet Song 3")).performTouchInput { swipeRight() }
+        row("Sheet Song 3").performTouchInput { swipeRight() }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 4 }
         assertEquals(
             listOf("local:sheet-1", "local:sheet-2", "local:sheet-4", "local:sheet-5"),
             model.state.value.playback.queue.map { it.id }
         )
-        compose.onAllNodesWithText("Sheet Song 3").assertCountEquals(0)
+        compose.onAllNodes(inTheSheet("Sheet Song 3")).assertCountEquals(0)
     }
 
-    private fun row(title: String) = compose.onNode(hasText(title))
+    /**
+     * A song in the sheet. The page behind the sheet lists the newest songs of the library, and
+     * those can be the same ones.
+     */
+    private fun inTheSheet(title: String) =
+        hasText(title) and hasAnyAncestor(hasTestTag("queue-sheet"))
+
+    private fun row(title: String) = compose.onNode(inTheSheet(title))
     private fun leftOf(title: String) = row(title).fetchSemanticsNode().positionInRoot.x
 
     @Test fun aSongMovedBackBeforeItIsLetGoStaysInTheQueue() {
