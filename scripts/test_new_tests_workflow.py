@@ -63,7 +63,7 @@ class NewTestsWorkflow(unittest.TestCase):
         times = [step for step in steps if "check_job_times.py" in step.get("run", "")]
         self.assertEqual(["always()"], [step["if"] for step in times])
         self.assertEqual("New tests, many runs", times[0]["env"]["TIMES_JOB"])
-        self.assertEqual("actions: read, checks: read", ", ".join(f"{key}: {value}" for key, value in jobs["result"]["permissions"].items() if key != "contents"))
+        self.assertEqual("actions: read", ", ".join(f"{key}: {value}" for key, value in jobs["result"]["permissions"].items() if key != "contents"))
 
     def test_every_job_has_a_time_budget_and_the_workflow_has_one_for_its_whole_run(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
@@ -82,7 +82,7 @@ class NewTestsWorkflow(unittest.TestCase):
         asked = dict(loaded.get("permissions") or {})
         for job in loaded["jobs"].values():
             asked.update(job.get("permissions") or {})
-        self.assertEqual({"contents": "read", "actions": "read", "checks": "read"}, asked)
+        self.assertEqual({"contents": "read", "actions": "read"}, asked)
         for used in re.findall(r"uses: (\S+)", text):
             self.assertTrue(used.startswith("./") or re.fullmatch(r".+@[0-9a-f]{40}", used), used)
 

@@ -101,6 +101,21 @@ class BuildInBackground(unittest.TestCase):
         self.assertFalse((self.folder / "log" / "result").exists())
         self.assertEqual(self.run_script("wait").returncode, 0)
 
+    def test_wait_tells_when_the_tests_were_ready_and_when_the_build_ended(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        import check_job_times
+        self.gradle("sleep 3\n")
+        self.run_script("start", ":app:assembleDebug")
+        told = check_job_times.moments_in(self.run_script("wait").stdout)
+        self.assertEqual({"tests_ready", "build_ended"}, set(told))
+        self.assertLess(told["tests_ready"], told["build_ended"])
+        # A build that ended before the emulator was ready has its own end and not the time of the question.
+        self.gradle("exit 0\n")
+        self.run_script("start", ":app:assembleDebug")
+        time.sleep(2.5)
+        told = check_job_times.moments_in(self.run_script("wait").stdout)
+        self.assertLess(told["build_ended"], told["tests_ready"])
+
     def test_start_without_tasks_is_refused(self):
         self.gradle("exit 0\n")
         self.assertEqual(self.run_script("start").returncode, 2)
