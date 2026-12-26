@@ -971,6 +971,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             db.execSQL("DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM removing)")
             db.execSQL("DELETE FROM local_sources WHERE track_id IN (SELECT id FROM removing)")
             db.execSQL("DELETE FROM tracks WHERE id IN (SELECT id FROM removing)")
+            // A file that the player cannot read has a record and no song. The next scan of another
+            // folder makes the ones that it needs again.
+            db.execSQL("DELETE FROM local_sources WHERE track_id NOT IN (SELECT id FROM tracks)")
             // The files of the folder are in no other folder, so removing it takes its rows of
             // folder_tracks with it.
             db.delete("local_folders", "id=?", arrayOf(id))

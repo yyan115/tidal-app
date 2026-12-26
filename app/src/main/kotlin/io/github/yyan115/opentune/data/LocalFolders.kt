@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.yyan115.opentune.OpenTuneApp
@@ -151,11 +152,20 @@ class LocalFolders(private val app: OpenTuneApp) {
             runCatching { app.importer.import(uri, direct = true) }.onFailure {
                 if (it is CancellationException) throw it
                 app.debugLog.fault(Fault.IMPORT_FAILED, "file added by hand", it)
-                app.library.sourceFor(DocumentKey.of(uri.toString()))?.let { source ->
-                    app.library.recordSource(source.copy(version = LocalImporter.VERSION))
-                }
+                app.library.sourceFor(DocumentKey.of(uri.toString()))
+                    ?.let { source -> record(source.copy(version = LocalImporter.VERSION)) }
             }
         }
+    }
+
+    /**
+     * Records how a file was read. A library that cannot be written, as with a full storage, keeps
+     * the old record, and the file is read again next time.
+     */
+    private fun record(source: LocalSource) = try {
+        app.library.recordSource(source)
+    } catch (error: SQLiteException) {
+        app.debugLog.fault(Fault.IMPORT_FAILED, "record of a file", error)
     }
 
     private suspend fun scan(folder: LocalFolder, job: Job) {
@@ -171,11 +181,12 @@ class LocalFolders(private val app: OpenTuneApp) {
             // not add it a second time.
             if (app.library.isDownloadFile(key)) continue
             val known = app.library.sourceFor(key)
-            val current = known != null && app.library.get(known.trackId) != null &&
-                known.version >= LocalImporter.VERSION &&
+            val song = known?.let { app.library.get(it.trackId) }
+            val unchanged = known != null && known.version >= LocalImporter.VERSION &&
                 known.modified == entry.modified && known.size == entry.size
-            val id = if (current) {
-                known.trackId
+            // A file that the player cannot read has a record and no song.
+            val id = if (unchanged) {
+                song?.id
             } else {
                 runCatching {
                     val cover = file.cover?.let {
@@ -185,24 +196,25 @@ class LocalFolders(private val app: OpenTuneApp) {
                 }.getOrElse {
                     if (it is CancellationException) throw it
                     app.debugLog.fault(Fault.IMPORT_FAILED, "file of a music folder", it)
-                    // A file that cannot be read is not tried again until it changes.
-                    known?.let { source ->
-                        app.library.recordSource(
-                            source.copy(
-                                modified = entry.modified,
-                                size = entry.size,
-                                version = LocalImporter.VERSION
+                    // A file that cannot be read is not tried again until it changes. A new file is
+                    // tried again when its provider does not say when it changed, and when the
+                    // fault may pass.
+                    if (song != null || (entry.modified > 0 && app.importer.refuses(uri))) {
+                        record(
+                            LocalSource(
+                                key,
+                                known?.trackId ?: LocalImporter.idFor(key),
+                                entry.modified,
+                                entry.size,
+                                LocalImporter.VERSION,
+                                known?.direct == true
                             )
                         )
                     }
-                    null
+                    song?.id
                 }
             }
-            if (id != null) {
-                seen += id
-            } else if (known != null && app.library.get(known.trackId) != null) {
-                seen += known.trackId
-            }
+            if (id != null) seen += id
             if (seen.size % 10 == 0) progress(folder.id, job, seen.size)
         }
         // A folder that answers with nothing while it held music before is not trusted. The card

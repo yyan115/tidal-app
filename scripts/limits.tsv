@@ -18,7 +18,7 @@
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
 # rows	timeout	7
-# rows	service	57
+# rows	service	55
 # rows	screen	103
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
@@ -238,12 +238,10 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	take(16)
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 1	2	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalFolders.kt	const	maxAgeMs = 24 * 3600_000L	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalFolders.kt	compare	if (seen.size % 10 ==	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	sdk	if (rate == null && Build.VERSION.SDK_INT >= 31	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	sdk	val bits = if (codec in LOSSLESS && Build.VERSION.SDK_INT >= 31	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	2	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	range	1..MAX_COVER_BYTES	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	const	VERSION = 2	1	exempt	service
+app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	const	VERSION = 3	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	const	MAX_COVER_BYTES = 8 * 1024 * 1024	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	3	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	const	MAX_COVER_BYTES = 5L * 1024 * 1024	1	exempt	service

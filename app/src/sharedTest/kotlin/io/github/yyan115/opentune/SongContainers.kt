@@ -198,6 +198,47 @@ object SongContainers {
         )
     }
 
+    /**
+     * An OGG file of FLAC. [info] is the block that describes the stream. A page of OGG holds one
+     * packet here, and counts the samples up to its end.
+     */
+    fun oggFlac(info: ByteArray, song: Packets): ByteArray {
+        // Two packets come before the audio: the block with the number of packets that follow it
+        // before the audio, and the last block, an empty list of names.
+        val block = info.copyOf().also { it[0] = 0 }
+        val first = byteArrayOf(0x7F) + "FLAC".toByteArray() + byteArrayOf(1, 0, 0, 1) +
+            "fLaC".toByteArray() + block
+        val names = byteArrayOf(0x84.toByte(), 0, 0, 8) + ByteArray(8)
+        val packets = listOf(first, names) + song.data
+        return packets.foldIndexed(ByteArray(0)) { index, all, packet ->
+            val samples = if (index < 2) 0 else minOf((index - 1) * song.samples, song.frames)
+            val kind = if (index == 0) {
+                2
+            } else if (index == packets.lastIndex) {
+                4
+            } else {
+                0
+            }
+            all + oggPage(kind, samples, index, packet)
+        }
+    }
+
+    private fun oggPage(kind: Int, samples: Int, number: Int, packet: ByteArray): ByteArray {
+        // The length of the packet as numbers of up to 255, the last of which is smaller.
+        val lengths = ByteArray(packet.size / 255 + 1) { 0xFF.toByte() }
+        lengths[lengths.lastIndex] = (packet.size % 255).toByte()
+        val page = ByteBuffer.allocate(27 + lengths.size + packet.size)
+            .order(ByteOrder.LITTLE_ENDIAN).put("OggS".toByteArray()).put(0).put(kind.toByte())
+            .putLong(samples.toLong()).putInt(1).putInt(number).putInt(0)
+            .put(lengths.size.toByte()).put(lengths).put(packet)
+        var sum = 0
+        for (byte in page.array()) {
+            sum = sum xor (byte.toInt() shl 24)
+            repeat(8) { sum = if (sum < 0) (sum shl 1) xor 0x04C11DB7 else sum shl 1 }
+        }
+        return page.putInt(22, sum).array()
+    }
+
     private fun element(id: Int, value: Int) = element(id, ints(value))
 
     private fun element(id: Int, vararg parts: ByteArray): ByteArray {

@@ -1,19 +1,22 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Context
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
+import androidx.media3.common.ParserException
+import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AudioFormatInfo
 import io.github.yyan115.opentune.core.AudioHeaders
 import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.SongFileReader
+import io.github.yyan115.opentune.playback.SongFormat
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +25,10 @@ import kotlinx.coroutines.withContext
  * Reads audio files from the device into the library. A file is known by its document, so it is
  * never stored twice.
  */
+@UnstableApi
 class LocalImporter(private val context: Context, private val library: LibraryStore) {
+    private val reader = SongFileReader(context)
+
     /**
      * Adds a file, or reads it again when it changed. [modified] and [size] come from the document
      * provider. [cover] is a picture in the folder of the file. It stands in for artwork that the
@@ -63,11 +69,16 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
-            val duration = retriever.extractMetadata(
+            // Android gives no length for a file whose kind of audio it does not know.
+            val told = retriever.extractMetadata(
                 MediaMetadataRetriever.METADATA_KEY_DURATION
-            )?.toLongOrNull()
-                ?: 0
-            val format = readFormat(uri, retriever, size, duration)
+            )?.toLongOrNull()?.takeIf { it > 0 }
+            val (head, song) = read(uri, lengthKnown = told != null)
+            val duration = told ?: song?.durationMs ?: 0
+            val header = AudioHeaders.flac(head) ?: AudioHeaders.wav(head)
+            val format = header
+                ?.copy(bitrateKbps = averageKbps(size, duration))
+                ?: formatOf(checkNotNull(song), retriever, size, duration)
             val art =
                 retriever.embeddedPicture?.let(::storeEmbeddedCover) ?: cover?.let(::copyCover)
             val track = Track(
@@ -118,60 +129,34 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
     }
 
     /**
+     * Whether the player cannot read the file at [uri] for as long as the file stays as it is. A
+     * file that cannot be opened now, such as one on a card that is away, is not refused.
+     */
+    fun refuses(uri: Uri): Boolean = try {
+        reader.read(uri)
+        false
+    } catch (error: IOException) {
+        //noinspection SilentCatch: the import that failed before this question wrote the failure to the log
+        error is ParserException || error is EOFException
+    }
+
+    /**
      * The codec, the bit depth, the sample rate and the bit rate of a file. A value that the file
      * does not tell stays empty.
      */
-    private fun readFormat(
-        uri: Uri,
+    private fun formatOf(
+        song: SongFormat,
         retriever: MediaMetadataRetriever,
         size: Long,
         durationMs: Long
     ): AudioFormatInfo {
-        val head = readHead(uri, 128)
-        AudioHeaders.flac(head)?.let { return it.copy(bitrateKbps = averageKbps(size, durationMs)) }
-        AudioHeaders.wav(head)?.let { return it.copy(bitrateKbps = averageKbps(size, durationMs)) }
-        var mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
-        var rate: Int? = null
-        var bitrate = retriever.extractMetadata(
+        // Android gives the bit rate of the first block of an MP3 file, which can differ from that
+        // of the song, so the reader of the player is asked first.
+        val bitrate = song.bitrateKbps ?: retriever.extractMetadata(
             MediaMetadataRetriever.METADATA_KEY_BITRATE
-        )?.toIntOrNull()?.let { it / 1000 }
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(context, uri, null)
-            if (extractor.trackCount > 0) {
-                val track = extractor.getTrackFormat(0)
-                track.getString(MediaFormat.KEY_MIME)?.let { mime = it }
-                if (track.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
-                    rate = track.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                }
-                if (bitrate == null && track.containsKey(MediaFormat.KEY_BIT_RATE)) {
-                    bitrate = track.getInteger(MediaFormat.KEY_BIT_RATE) / 1000
-                }
-            }
-        } catch (error: Exception) {
-            context.logLine(
-                DebugLog.Category.APP,
-                "file format not read by the extractor, using the retriever: ${DebugLog.describe(
-                    error
-                )}"
-            )
-        } finally {
-            extractor.release()
-        }
-        if (rate == null && Build.VERSION.SDK_INT >= 31) {
-            rate = retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_SAMPLERATE
-            )?.toIntOrNull()
-        }
-        val codec = codecName(mime)
-        val bits = if (codec in LOSSLESS && Build.VERSION.SDK_INT >= 31) {
-            retriever.extractMetadata(
-                MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE
-            )?.toIntOrNull()?.takeIf { it > 0 }
-        } else {
-            null
-        }
-        return AudioFormatInfo(codec, bits, rate, bitrate ?: averageKbps(size, durationMs))
+        )?.toIntOrNull()?.let { it / 1000 } ?: averageKbps(size, durationMs)
+        val codec = codecName(song.format.sampleMimeType.orEmpty())
+        return AudioFormatInfo(codec, song.bits, song.sampleRate, bitrate)
     }
 
     private fun averageKbps(size: Long, durationMs: Long): Int? = if (size > 0 && durationMs > 0) {
@@ -180,26 +165,18 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
         null
     }
 
-    private fun readHead(uri: Uri, count: Int): ByteArray = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val buffer = ByteArray(count)
-            var read = 0
-            while (read < count) {
-                val n = input.read(buffer, read, count - read)
-                if (n < 0) {
-                    break
-                }
-                read += n
-            }
-            buffer.copyOf(read)
+    /**
+     * The first bytes of the file and what the player finds in it. The start of a FLAC file tells
+     * its format, and the player reads every FLAC file, so the player is not asked for one.
+     */
+    private fun read(uri: Uri, lengthKnown: Boolean): Pair<ByteArray, SongFormat?> {
+        var head = ByteArray(0)
+        val song = reader.read(uri, lengthKnown) { start ->
+            head = start
+            AudioHeaders.flac(start) != null
         }
-    }.onFailure {
-        context.logLine(
-            DebugLog.Category.APP,
-            "start of a file unreadable: ${DebugLog.describe(it)}"
-        )
-    }.getOrNull()
-        ?: ByteArray(0)
+        return head to song
+    }
 
     /**
      * Stores a picture that sits inside a file. The name comes from the picture, so the files of
@@ -242,11 +219,11 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
     companion object {
         /**
          * Raise this when the importer reads more from a file, so that the next scan reads every
-         * file again. 2 reads the disc and the album artist.
+         * file again. 2 reads the disc and the album artist. 3 reads the format with the reader of
+         * the player.
          */
-        const val VERSION = 2
+        const val VERSION = 3
         private const val MAX_COVER_BYTES = 8 * 1024 * 1024
-        private val LOSSLESS = setOf("FLAC", "ALAC", "WAV", "AIFF", "APE", "WavPack")
 
         /** The library id of a file. The same document always gives the same id. */
         fun idFor(key: String): String = DEVICE_ID_PREFIX +
@@ -267,6 +244,21 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             "audio/m4a" -> "AAC"
 
             "audio/alac" -> "ALAC"
+
+            // Samples that are stored as they are.
+            "audio/raw" -> "PCM"
+
+            "audio/g711-alaw", "audio/g711-mlaw" -> "G.711"
+
+            "audio/mpeg-l1" -> "MP1"
+
+            "audio/mpeg-l2" -> "MP2"
+
+            "audio/3gpp", "audio/amr" -> "AMR"
+
+            "audio/true-hd" -> "TrueHD"
+
+            "audio/vnd.dts", "audio/vnd.dts.hd", "audio/vnd.dts.uhd" -> "DTS"
 
             "audio/vorbis", "audio/ogg", "audio/x-vorbis" -> "Vorbis"
 
