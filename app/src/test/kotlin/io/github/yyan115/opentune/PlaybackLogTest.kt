@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.Context
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
@@ -125,7 +126,10 @@ class PlaybackLogTest {
     }
 
     /** What the log says about sound while a player with the outputs of [answer] does [steps]. */
-    private fun said(answer: Answer, steps: ExoPlayer.() -> Unit): List<String> {
+    private fun said(answer: Answer, steps: ExoPlayer.() -> Unit) =
+        lines(answer, steps).map { it.text }
+
+    private fun lines(answer: Answer, steps: ExoPlayer.() -> Unit): List<DebugLog.Entry> {
         val log = DebugLog(folder.newFile())
         val outputs = PlatformOutputs(
             { null },
@@ -148,7 +152,7 @@ class PlaybackLogTest {
         } finally {
             player.release()
         }
-        return log.entries().map { it.text }.filter { it.startsWith("sound ") }
+        return log.entries().filter { it.text.startsWith("sound ") }
     }
 
     /** Plays until [ms] more of the song were heard or the player stopped with an error. */
@@ -205,5 +209,26 @@ class PlaybackLogTest {
             listOf("0:00.0", "0:04.0", "0:07.0"),
             said.filter { "starts" in it }.map { it.substringAfter(" at ") }
         )
+    }
+
+    /** At the end of a song the player already reads the next one. */
+    @Test fun theLinesNameTheSongThatPlaysWhileTheNextOneIsRead() {
+        val lines = lines(Answer.PLAYS) {
+            val next = folder.newFile()
+            next.writeBytes(SongFiles.wav(16, RATE, RATE * 9) { 1 })
+            addMediaItem(MediaItem.Builder().setMediaId("next").setUri(next.toURI().path).build())
+            playFor(8_800)
+            pauseAll()
+            playFor(100)
+            pauseAll()
+        }
+        assertEquals(
+            "$lines",
+            listOf("0:00.0", "0:08.8", "0:08.8", "0:08.9"),
+            lines.map {
+                it.text.substringAfter(" at ")
+            }
+        )
+        assertEquals("The song of each line", List(4) { "" }, lines.map { it.song?.id })
     }
 }

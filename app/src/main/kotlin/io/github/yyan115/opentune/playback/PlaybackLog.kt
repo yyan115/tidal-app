@@ -28,10 +28,13 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
     /** Whether the log says that sound starts, and not yet that it stops. */
     private var sounds = false
 
-    private fun song(eventTime: AnalyticsListener.EventTime): DebugLog.Song? {
-        val timeline = eventTime.timeline
-        if (timeline.isEmpty || eventTime.windowIndex >= timeline.windowCount) return null
-        return songOf(timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem)
+    /** The song of [eventTime]. The player reads ahead, so it can be the one after what plays. */
+    private fun song(eventTime: AnalyticsListener.EventTime) =
+        song(eventTime.timeline, eventTime.windowIndex)
+
+    private fun song(timeline: Timeline, index: Int): DebugLog.Song? {
+        if (timeline.isEmpty || index >= timeline.windowCount) return null
+        return songOf(timeline.getWindow(index, Timeline.Window()).mediaItem)
     }
 
     override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
@@ -121,7 +124,7 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
             "sound ${if (starts) "starts" else "stops"} at ${time(
                 eventTime.currentPlaybackPositionMs
             )}",
-            song(eventTime)
+            song(eventTime.currentTimeline, eventTime.currentWindowIndex)
         )
     }
 
