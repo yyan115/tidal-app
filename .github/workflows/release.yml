@@ -117,11 +117,10 @@ jobs:
 
   check:
     needs: nightly
-    # The checks read the results and the notices of their own jobs. A called workflow gets no permission that the calling job does not have.
+    # The checks read the results and the logs of their own jobs. A called workflow gets no permission that the calling job does not have.
     permissions:
       contents: read
       actions: read
-      checks: read
       # The checks ask for it to read the merged pull request on a push to main. A release does not use it.
       pull-requests: read
     uses: ./.github/workflows/check.yml
