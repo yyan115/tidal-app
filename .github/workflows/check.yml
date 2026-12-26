@@ -402,10 +402,11 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build the preview app
-        # A pull request from a fork or from Dependabot has no secrets, so its preview is signed with the debug key.
+        # A pull request from a fork or from Dependabot has no secrets, so its preview is signed with the debug key. A person or a workflow that pushes to the
+        # branch of Dependabot starts a run that has the secrets, and its build runs a version that nobody has reviewed yet, so the key is left out by name.
         env:
-          PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
-          OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          PREVIEW_KEYSTORE_BASE64: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.PREVIEW_KEYSTORE_BASE64 || '' }}
+          OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ github.event.pull_request.user.login != 'dependabot[bot]' && secrets.PREVIEW_KEYSTORE_PASSWORD || '' }}
         run: |
           if [ -n "$PREVIEW_KEYSTORE_BASE64" ]; then
             umask 077

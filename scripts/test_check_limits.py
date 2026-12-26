@@ -617,8 +617,9 @@ class Folder(check_limits.Tree):
         return sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / folder).rglob("*") if path.is_file())
 
 
-# The analysis of GitHub traces a whole build of the app. It is no part of the workflow Check, and the time budgets do not cover it.
-WITHOUT_BUDGETS = {".github/workflows/codeql.yml"}
+# The analysis of GitHub traces a whole build of the app. It is no part of the workflow Check, and the time budgets do not cover it. The lists of the locked
+# libraries are written for a pull request of Dependabot only. That is no check of a change either, and the jobs have their own time limits.
+WITHOUT_BUDGETS = {".github/workflows/codeql.yml", ".github/workflows/locked-libraries.yml"}
 
 
 def workflows_of_a_pull_request() -> list[str]:

@@ -11,3 +11,5 @@ New tests, build for device tests | counted by New tests, many runs
 New tests, many runs, Android ${{ needs.list.outputs.api }} part ${{ matrix.part }} of ${{ strategy.job-total }} | counted by New tests, many runs
 Place in the stack | counted by Full run
 Decision on the device tests | counted by Full run
+Lists of the locked libraries | when it fails, the lists do not hold the new version, and every required check that builds with it fails
+Lists committed to the pull request | when it fails, the lists do not hold the new version, and every required check that builds with it fails
