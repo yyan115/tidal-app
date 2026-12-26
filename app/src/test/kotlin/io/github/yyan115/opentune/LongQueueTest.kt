@@ -17,6 +17,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.playback.QueueSaver
 import io.github.yyan115.opentune.playback.QueueTracks
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.ShuffledQueue
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
@@ -94,13 +95,13 @@ class LongQueueTest {
     private val folder: File = Files.createTempDirectory("long-queue").toFile()
     private val log = DebugLog(File(folder, "events.log"))
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "worker") }
-    private val preferences: SharedPreferences =
-        ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("long-queue-test", Context.MODE_PRIVATE)
+    private val files = SavedQueueFiles(ApplicationProvider.getApplicationContext<Context>())
+    private val preferences: SharedPreferences = files.songs
 
     @After fun stop() {
         worker.shutdownNow()
         preferences.edit().clear().commit()
+        files.place.edit().clear().commit()
         folder.deleteRecursively()
     }
 
@@ -113,8 +114,9 @@ class LongQueueTest {
     private fun saver(player: Player) = QueueSaver(
         player,
         CoroutineScope(Dispatchers.Main.immediate),
+        files,
         worker.asCoroutineDispatcher()
-    ) { preferences }
+    )
 
     private fun shuffled(player: Player): ShuffledQueue {
         val scope = CoroutineScope(Dispatchers.Unconfined)

@@ -1,7 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
@@ -13,6 +15,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -182,6 +185,49 @@ class QueueOfTheAppTest {
         until("the order of the list") {
             heldIds() == listOf(songs[400].id) + (songs.map(Track::id) - songs[400].id)
         }
+    }
+
+    // Fixes: Whole play queue written to the storage again every ten seconds during playback
+    // Fixes the kind (table): Whole play queue written to the storage again every ten seconds during playback
+    @Test fun onlyAChangeOfTheSongsWritesTheSongs() {
+        val songs = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+        val place = app.getSharedPreferences("playback_place", Context.MODE_PRIVATE)
+        fun untilSaved(what: String, saved: () -> Boolean) = until("$what is saved") {
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            saved()
+        }
+        model.play(songs(4), source = "First list")
+        untilBothHold(songs(4).map(Track::id))
+        held.stop()
+        untilSaved("the queue") { "Song 3" in songs.getString("queue", "").orEmpty() }
+        // Android writes a file of preferences whole when one of its values changes.
+        val written = mutableListOf<String?>()
+        val listener =
+            SharedPreferences.OnSharedPreferenceChangeListener { _, name -> written += name }
+        songs.registerOnSharedPreferenceChangeListener(listener)
+        // What the listener does, and the place in the queue that it leads to.
+        val moves = listOf<Triple<String, Pair<Int, Long>, () -> Unit>>(
+            Triple("another place in the song", 0 to 5_000L) { held.seekTo(5_000) },
+            Triple("the next song", 1 to 0L) { model.next() },
+            Triple("a song further down", 3 to 0L) { held.seekTo(3, 0) },
+            Triple("the song before", 2 to 0L) { model.previous() },
+            Triple("a place in another song", 1 to 7_000L) { held.seekTo(1, 7_000) }
+        )
+        for ((move, to, act) in moves) {
+            act()
+            untilSaved(move) {
+                listOf(songs, place).any {
+                    it.getInt("index", -1) to it.getLong("position", -1) == to
+                }
+            }
+            assertEquals("Written with the songs for $move", emptyList<String?>(), written)
+        }
+        model.play(songs(4, "Other"), source = "Other list")
+        untilSaved("the other list") { "queue" in written }
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        songs.unregisterOnSharedPreferenceChangeListener(listener)
+        assertEquals("The songs are written once: $written", 1, written.count { it == "number" })
+        assertTrue("The source is written with the songs", "source" !in written)
     }
 
     @Test fun aSongAddedToAnEmptyQueuePlays() {

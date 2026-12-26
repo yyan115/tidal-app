@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -7,6 +8,8 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.QueueSnapshot
 import io.github.yyan115.opentune.core.SavedQueue
+import io.github.yyan115.opentune.core.wellFormed
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,10 +57,69 @@ class HeldQueue(player: Player) {
 fun SharedPreferences.Editor.putQueue(snapshot: QueueSnapshot): SharedPreferences.Editor =
     putString("queue", snapshot.tracksJson())
         .putString("manual", snapshot.manualMarks())
-        .putInt("index", snapshot.index)
-        .putLong("position", snapshot.positionMs)
+        .putPlace(snapshot)
         .putBoolean("shuffle", snapshot.shuffle)
         .putInt("repeat", snapshot.repeat)
+
+private fun SharedPreferences.Editor.putPlace(snapshot: QueueSnapshot): SharedPreferences.Editor =
+    putInt("index", snapshot.index).putLong("position", snapshot.positionMs)
+
+/**
+ * The saved queue in two files. The first one holds the songs, which are megabytes for a queue of
+ * thousands of them, and Android writes a file of preferences whole at every change of it. The
+ * place in the queue moves all the time while the player plays, so it has a small file of its own.
+ * Both files hold the number of the queue, which is another one for each queue that is written, so
+ * a place is never taken for a queue that it does not belong to. The first file holds the place at
+ * the time of its own writing.
+ */
+class SavedQueueFiles(context: Context) {
+    val songs: SharedPreferences by lazy {
+        context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    }
+    val place: SharedPreferences by lazy {
+        context.getSharedPreferences("playback_place", Context.MODE_PRIVATE)
+    }
+
+    /** The values of the saved queue as [SavedQueue] reads them, with the newest place in it. */
+    fun values(): Map<String, *> {
+        val queue = songs.all
+        val newest = place.all
+        val number = queue[NUMBER]
+        return if (number != null && newest[NUMBER] == number) queue + newest else queue
+    }
+
+    /**
+     * The name of the list that the queue came from, which the screen shows. It is written when a
+     * list starts, so it is not with the songs, as it was in earlier versions.
+     */
+    var source: String
+        get() = (place.getString(SOURCE, null) ?: songs.getString(SOURCE, null)).orEmpty()
+        set(value) = place.edit().putString(SOURCE, value.wellFormed()).apply()
+
+    /** The change that writes [snapshot] as a new queue. */
+    fun newQueue(snapshot: QueueSnapshot): SharedPreferences.Editor =
+        songs.edit().putQueue(snapshot).putLong(NUMBER, Random.nextLong())
+
+    /** The change that writes the place in the queue that is saved already. */
+    fun newPlace(snapshot: QueueSnapshot): SharedPreferences.Editor =
+        place.edit().putPlace(snapshot).putLong(NUMBER, songs.getLong(NUMBER, 0))
+
+    /**
+     * Forgets the name of the list in both files, because an earlier version kept it with the
+     * songs. With [songsToo] the saved songs go as well.
+     */
+    fun forgetSource(songsToo: Boolean) {
+        place.edit().remove(SOURCE).apply()
+        val change = songs.edit().remove(SOURCE)
+        if (songsToo) change.remove("queue")
+        change.apply()
+    }
+
+    private companion object {
+        const val NUMBER = "number"
+        const val SOURCE = "source"
+    }
+}
 
 /** Puts the saved [queue] into the player without playing. [items] holds an item for each track. */
 fun Player.restore(queue: SavedQueue.Restored, items: List<MediaItem>) {
@@ -69,20 +131,20 @@ fun Player.restore(queue: SavedQueue.Restored, items: List<MediaItem>) {
 }
 
 /**
- * Writes the queue of [player] and the place in it to [preferences]. The service writes them and
- * not the screen, so that they are kept when the app is swiped away, and also when the service
- * plays without the app, as in a car. The functions are called on the thread of the player, which
- * is the main thread. A queue of thousands of songs is read and put into its text by [worker], so
- * that a save does no work on the main thread that grows with the queue.
+ * Writes the queue of [player] and the place in it to [files]. The service writes them and not the
+ * screen, so that they are kept when the app is swiped away, and also when the service plays
+ * without the app, as in a car. The functions are called on the thread of the player, which is the
+ * main thread. A queue of thousands of songs is read and put into its text by [worker], so that a
+ * save does no work on the main thread that grows with the queue. While only the place moves, the
+ * songs are not written again.
  */
 @UnstableApi
 class QueueSaver(
     private val player: Player,
     private val scope: CoroutineScope,
-    private val worker: CoroutineDispatcher = Dispatchers.Default,
-    preferences: () -> SharedPreferences
+    private val files: SavedQueueFiles,
+    private val worker: CoroutineDispatcher = Dispatchers.Default
 ) {
-    private val preferences by lazy(preferences)
     private var soon: Job? = null
 
     // Each write of the queue has a number, and a write that a later one has overtaken is dropped,
@@ -90,6 +152,9 @@ class QueueSaver(
     private val writeLock = Any()
     private var taken = 0L
     private var written = 0L
+
+    // The queue that the files hold, without the place in it. It is null when that is not known.
+    private var saved: QueueSnapshot? = null
 
     /** Writes the queue a moment from now, so that a burst of changes is one write. */
     fun saveSoon() {
@@ -108,23 +173,42 @@ class QueueSaver(
             // An empty queue is written at once, because the service may stop a moment after the
             // queue was emptied.
             soon?.cancel()
-            write(held, number) { apply() }
+            write(held, number) {
+                apply()
+                true
+            }
         } else {
-            scope.launch(worker) { write(held, number) { apply() } }
+            // Android lets the main thread wait for a write that was handed over with apply() when
+            // a screen closes, so the worker writes the file itself.
+            scope.launch(worker) { write(held, number) { commit() } }
         }
     }
 
     /** Writes the queue as it is now and returns when it is on the device. */
     fun saveNow() = write(HeldQueue(player), ++taken) { commit() }
 
-    private fun write(held: HeldQueue, number: Long, finish: SharedPreferences.Editor.() -> Unit) {
+    /** [finish] writes a change and says whether that went well. */
+    private fun write(
+        held: HeldQueue,
+        number: Long,
+        finish: SharedPreferences.Editor.() -> Boolean
+    ) {
+        val snapshot = held.snapshot()
+        val queue = snapshot.copy(index = 0, positionMs = 0)
+
+        // An empty queue has no place.
+        fun isSaved() = queue == saved && !held.isEmpty
         // The text of a long queue takes the longest, and nobody waits for the lock meanwhile.
-        val editor = preferences.edit().putQueue(held.snapshot())
+        val text = if (synchronized(writeLock) { isSaved() }) null else files.newQueue(snapshot)
         synchronized(writeLock) {
-            if (number > written) {
-                written = number
-                editor.finish()
+            if (number <= written) return
+            written = number
+            val change = when {
+                isSaved() -> files.newPlace(snapshot)
+                else -> text ?: files.newQueue(snapshot)
             }
+            // After a write that failed, the next save writes the whole queue again.
+            saved = if (change.finish()) queue else null
         }
     }
 }
