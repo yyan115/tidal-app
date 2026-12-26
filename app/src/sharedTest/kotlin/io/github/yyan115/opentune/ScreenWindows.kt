@@ -24,6 +24,13 @@ object ScreenWindows {
         "TOAST"
     )
 
+    /**
+     * The layers of a window that has the package of the app and is no part of its screen: a toast,
+     * and the picture that Android shows while the app starts. That picture fades out over the
+     * first screen of the app, and a black page that was read under it was not black.
+     */
+    private val notItsScreen = setOf("TOAST", "APPLICATION_STARTING")
+
     private val title = Regex("""Window #\d+ Window\{\S+ (?:u\d+ )?(.*?)(?: EXITING)?\}:""")
     private val owner = Regex("""mOwnerUid=\d+ .*?package=(\S+)""")
     private val type = Regex("""mAttrs=\{.*? ty=(\w+)""")
@@ -39,7 +46,7 @@ object ScreenWindows {
     internal fun overTheApp(list: String, app: String): List<ScreenWindow> {
         val shown = shown(list)
         if (shown.isEmpty()) throw AssertionError("Android listed no window: ${list.take(200)}")
-        return shown.takeWhile { it.owner != app || it.type == "TOAST" }
+        return shown.takeWhile { it.owner != app || it.type in notItsScreen }
             .filter { it.type !in allowed || isOpenedShade(it, shown) }
     }
 
