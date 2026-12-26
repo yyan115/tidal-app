@@ -12,7 +12,9 @@ enough is not red for the nights before it. A job with fewer than MINIMUM times 
 
 The runs that count, by the first attempt of each:
 - For the checks, the finished runs on main and those of pull requests, together and the newest first. A job counts when it ran and passed. A run below the top
-  of a stack skips the slow jobs, and a run of main often leaves the device tests out with proof, so neither of them has a time for these jobs.
+  of a stack skips the slow jobs, and a run of main often leaves the device tests out with proof, so neither of them has a time for these jobs. The branch of a
+  pull request counts once for each job, with its newest time. Without that a branch that nobody merged could turn the night red with a few pushes, while main
+  is fast.
 - For the nightly run, the run that this check is a part of, whose other jobs have ended, and the finished runs on main. A job of the night goes on after a test
   that failed, so there a job that failed counts as well. A job that the nightly run does not have any more is left out.
 The time of the whole run, and in the night the time of all jobs together, comes from the runs that had the device tests. A job that is added to the night
@@ -80,22 +82,36 @@ def elapsed(jobs: list[dict]) -> float:
     return check_job_times.seconds(min(job.get("created_at") or job["started_at"] for job in ran), max(job["completed_at"] for job in ran)) / 60
 
 
+def branch_of(run: dict) -> tuple[str, str] | None:
+    """The branch of the pull request that a run belongs to, with its repository, which GitHub does not name after a fork was deleted. None for a run on main."""
+    if run["event"] != "pull_request":
+        return None
+    return (run["head_repository"] or {}).get("full_name", ""), run["head_branch"]
+
+
 def read(repository: str, runs: list[dict]):
-    """The jobs of each run. They are read a batch at a time, and only as many batches as the times need."""
+    """The branch and the jobs of each run. They are read a batch at a time, and only as many batches as the times need."""
     for start in range(0, len(runs), BATCH):
-        yield from limit_slack.side_by_side(lambda run: limit_slack.jobs_of(repository, run["id"]), runs[start:start + BATCH])
+        batch = runs[start:start + BATCH]
+        yield from zip(map(branch_of, batch), limit_slack.side_by_side(lambda run: limit_slack.jobs_of(repository, run["id"]), batch))
 
 
 def history(repository: str, lists, budgets: dict, count: int) -> dict[str, list[float]]:
-    """The newest COUNT minutes of each job by its name, and those of the whole runs by the key of their budget, from the jobs of each run, the newest run first."""
+    """The newest COUNT minutes of each job by its name, and those of the whole runs by the key of their budget, from the branch and the jobs of each run, the
+    newest run first."""
     found: dict[str, list[float]] = {}
-    for jobs in lists:
+    counted: set[tuple[tuple[str, str], str]] = set()
+    for branch, jobs in lists:
         each, whole = limit_slack.times(repository, jobs, budgets, by_job=True)
         if whole and complete(jobs, budgets):
             each |= {key: [minutes] for key, minutes in whole.items() if key in budgets}
             if "machine_minutes" not in budgets:
                 each[ELAPSED] = [elapsed(jobs)]
         for name, minutes in each.items():
+            if branch:
+                if (branch, name) in counted:
+                    continue
+                counted.add((branch, name))
             found.setdefault(name, []).extend(minutes)
         if len(found.get("check_minutes", [])) >= count:
             break
@@ -147,7 +163,7 @@ def main(arguments: list[str]) -> int:
     if on_main and not tonight:
         errors.append("No time of this nightly run could be read from GitHub")
     times = {"Checks": history(repository, read(repository, checks), budgets, RUNS),
-             "Nightly run": history(repository, itertools.chain([tonight] if tonight else [], read(repository, nights)), budgets["nightly"], NIGHTS)}
+             "Nightly run": history(repository, itertools.chain([(None, tonight)] if tonight else [], read(repository, nights)), budgets["nightly"], NIGHTS)}
     if tonight:
         times["Nightly run"] = still_there(times["Nightly run"], tonight)
     for title, part, last in (("Checks", budgets, NEWEST), ("Nightly run", budgets["nightly"], 1)):
