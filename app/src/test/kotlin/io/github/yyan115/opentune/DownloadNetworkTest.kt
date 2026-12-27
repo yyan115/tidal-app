@@ -3,11 +3,14 @@ package io.github.yyan115.opentune
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRetry
+import io.github.yyan115.opentune.data.Downloads
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -150,5 +153,66 @@ class DownloadNetworkTest {
         stage.network = PhoneNetwork.NONE
         stage.run()
         assertEquals(ListenableWorker.Result.success(), stage.result)
+    }
+
+    private val manager
+        get() = WorkManager.getInstance(ApplicationProvider.getApplicationContext())
+
+    private fun job() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get()
+        .singleOrNull { !it.state.isFinished }
+
+    /**
+     * WorkManager lets a job wait ten seconds more after each of its starts. A new job begins
+     * without that count.
+     */
+    @Test fun aLossOfTheNetworkIsFollowedByANewJobAndAJobWithoutANetworkIsNot() = stages { stage ->
+        for (loss in losses) {
+            stage.start(loss)
+            manager.cancelUniqueWork(Downloads.WORK).result.get()
+            for (time in 1..3) {
+                val before = job()?.id
+                stage.network = PhoneNetwork.WIFI
+                stage.run {
+                    if (stage.places[it].startsWith("a request")) stage.network = loss.network
+                }
+                val name = "${loss.name}, loss $time"
+                assertEquals(name, ListenableWorker.Result.retry(), stage.result)
+                val after = checkNotNull(job()) { "No new job: $name" }
+                assertNotEquals(name, before, after.id)
+                assertEquals(name, 0, after.runAttemptCount)
+                assertTrue(name, after.initialDelayMillis in 1..DownloadRetry.WAIT_SECONDS * 1_000)
+                stage.run()
+                assertEquals("The network was not there: $name", after.id, job()?.id)
+            }
+        }
+        manager.cancelUniqueWork(Downloads.WORK).result.get()
+    }
+
+    @Test fun anAppThatMayNotUseTheNetworkMakesNoRequest() = stages { stage ->
+        stage.start(losses[0])
+        stage.run()
+        val places = stage.places.toList()
+        for (number in places.indices.filter { places[it].startsWith("a request") }) {
+            stage.start(losses[0])
+            manager.cancelUniqueWork(Downloads.WORK).result.get()
+            val name = "${places[number]} ($number)"
+            var before = 0
+            var arrived = 0
+            stage.run {
+                if (it == number) {
+                    before = stage.requests()
+                    arrived = stage.sent
+                    tellThatTheNetworkIsBlocked(stage.app)
+                }
+            }
+            assertEquals("Requests of a blocked app: $name", before, stage.requests())
+            assertEquals(name, ListenableWorker.Result.retry(), stage.result)
+            // WorkManager can start a job at once whose network is only blocked, so its count of
+            // the starts goes on until something arrives.
+            assertEquals("A new job: $name", arrived > 0, job() != null)
+            stage.run()
+            assertTrue("$name: ${stage.log()}", stage.saved)
+        }
+        manager.cancelUniqueWork(Downloads.WORK).result.get()
     }
 }

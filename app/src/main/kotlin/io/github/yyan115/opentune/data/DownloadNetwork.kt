@@ -29,10 +29,17 @@ class DownloadNetwork(
     private var told = false
     private var capabilities: NetworkCapabilities? = null
     private var blocked = false
+    private var fitted = false
 
     /** Whether the network went away since [fits] was asked. */
     @Volatile var lost = false
         private set
+
+    /**
+     * Whether the network of the rule was there and went away. A network that Android only blocks
+     * for the app did not go, and a job that waits for it can begin at once.
+     */
+    val went: Boolean @Synchronized get() = fitted && !blocked
 
     /** What the run waits for, for the debug log. */
     val missing get() = if (wifiOnly) "no unmetered network" else "no network"
@@ -57,10 +64,12 @@ class DownloadNetwork(
      */
     fun fits(): Boolean {
         lost = false
-        return toldFits() && DownloadRequests.allows(
+        val fits = toldFits() && DownloadRequests.allows(
             manager.getNetworkCapabilities(manager.activeNetwork),
             wifiOnly
         )
+        if (fits) synchronized(this) { fitted = true }
+        return fits
     }
 
     @Synchronized

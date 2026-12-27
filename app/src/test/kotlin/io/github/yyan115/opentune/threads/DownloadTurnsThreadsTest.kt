@@ -4,6 +4,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadRun
 import io.github.yyan115.opentune.data.DownloadTurn
 import io.github.yyan115.opentune.data.DownloadTurns
+import io.github.yyan115.opentune.data.NextJob
 import java.util.UUID
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.Operation
@@ -66,7 +67,7 @@ class DownloadTurnsThreadsTest {
 
         override fun idle() = Unit
 
-        @Synchronized override fun startJob(): UUID? {
+        @Synchronized override fun startJob(next: NextJob): UUID? {
             if (waiting.isEmpty()) return null
             job = true
             return UUID(0, ++last)
@@ -103,6 +104,14 @@ class DownloadTurnsThreadsTest {
 
         @Operation(nonParallelGroup = "worker")
         fun commit() = turn?.commit()
+
+        /** The network is gone, so a job without the count of this one takes its place. */
+        @Operation(nonParallelGroup = "worker")
+        fun lost() {
+            run?.let { of -> turns.end(of, NextJob()) { of.wifiOnly } }
+            run = null
+            turn = null
+        }
 
         /** Android stops the job and starts it again later. */
         @Operation(nonParallelGroup = "worker")
@@ -157,6 +166,9 @@ class DownloadTurnsThreadsTest {
             return !cancelled
         }
         fun stopped() {
+            turn = null
+        }
+        fun lost() {
             turn = null
         }
         fun replacedJobBegins() = false

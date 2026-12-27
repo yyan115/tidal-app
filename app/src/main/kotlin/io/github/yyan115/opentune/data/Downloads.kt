@@ -63,7 +63,7 @@ class Downloads(private val app: OpenTuneApp) {
             current.value = null
         }
 
-        override fun startJob() = queueJob(ExistingWorkPolicy.REPLACE)
+        override fun startJob(next: NextJob) = queueJob(ExistingWorkPolicy.REPLACE, next)
     })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -217,7 +217,7 @@ class Downloads(private val app: OpenTuneApp) {
     }
 
     /** Queues a job when a song waits, and gives its id. */
-    private fun queueJob(policy: ExistingWorkPolicy): UUID? {
+    private fun queueJob(policy: ExistingWorkPolicy, next: NextJob = NextJob()): UUID? {
         if (offline || list.next() == null) return null
         val wifi = wifiOnly
         val job = OneTimeWorkRequestBuilder<DownloadWorker>()
@@ -227,6 +227,7 @@ class Downloads(private val app: OpenTuneApp) {
                     DownloadRequests.networkTypeFor(wifi)
                 ).build()
             )
+            .setInitialDelay(next.delayMillis, TimeUnit.MILLISECONDS)
             .setBackoffCriteria(
                 BackoffPolicy.LINEAR,
                 DownloadRetry.WAIT_SECONDS,
@@ -252,7 +253,7 @@ class Downloads(private val app: OpenTuneApp) {
     internal fun works(of: DownloadRun): Boolean = turns.works(of)
 
     /** The end of [of], also when Android stopped it. */
-    internal fun end(of: DownloadRun) = turns.end(of) { wifiOnly }
+    internal fun end(of: DownloadRun, next: NextJob? = null) = turns.end(of, next) { wifiOnly }
 
     /**
      * Waits before the next try of a song. The wait ends early when the song was cancelled or a

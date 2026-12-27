@@ -8,6 +8,20 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DownloadRun internal constructor(val wifiOnly: Boolean, val job: UUID? = null)
 
 /**
+ * A job that takes the place of the one before it, although nothing changed for the queue. It
+ * begins after [delayMillis] at the earliest. WorkManager lets a job wait longer after each of its
+ * starts, and a new job begins without that count.
+ */
+class NextJob(val delayMillis: Long = 0) {
+    companion object {
+        /** A job that begins ten seconds after the one before it, which has run for [millis]. */
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+        fun after(millis: Long) =
+            NextJob((DownloadRetry.WAIT_SECONDS * 1_000 - millis).coerceAtLeast(0))
+    }
+}
+
+/**
  * Who works through the queue of downloads: the run of the job and the turn of its song. The
  * screens, the service and the worker call it from their threads, so every step is made under one
  * lock, together with what it does to the [queue]. A run ends under the lock when nothing is left,
@@ -31,7 +45,7 @@ internal class DownloadTurns(private val queue: Queue) {
          * Queues a job that works through the queue, when a song waits, and gives its id. The job
          * takes the place of the one before it, which Android stops a moment later.
          */
-        fun startJob(): UUID?
+        fun startJob(next: NextJob): UUID?
     }
 
     private var run: DownloadRun? = null
@@ -55,7 +69,11 @@ internal class DownloadTurns(private val queue: Queue) {
     @Synchronized
     fun wake() {
         if (run != null) return
-        val job = queue.startJob() ?: return
+        startJob(NextJob())
+    }
+
+    private fun startJob(next: NextJob) {
+        val job = queue.startJob(next) ?: return
         latest?.let(replaced::add)
         latest = job
     }
@@ -136,15 +154,16 @@ internal class DownloadTurns(private val queue: Queue) {
     /**
      * The end of [of], also when Android stopped it. Android then starts the job again by itself,
      * under the rule that it was queued with, so a job of its own is queued only when [wifiOnly]
-     * gives another rule. The rule is read under the lock, so that no switch is missed.
+     * gives another rule, or when the run asks for a [next] one. The rule is read under the lock,
+     * so that no switch is missed.
      */
     @Synchronized
-    fun end(of: DownloadRun, wifiOnly: () -> Boolean) {
+    fun end(of: DownloadRun, next: NextJob? = null, wifiOnly: () -> Boolean) {
         finishTurn()
         queue.idle()
         if (run === of) {
             run = null
-            if (of.wifiOnly != wifiOnly()) wake()
+            if (of.wifiOnly != wifiOnly()) wake() else next?.let(::startJob)
         }
     }
 

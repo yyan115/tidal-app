@@ -1,10 +1,13 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.ListenableWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import com.google.common.util.concurrent.Futures
@@ -116,5 +119,42 @@ class DownloadNetworkRuleTest {
         assertEquals(ListenableWorker.Result.success(), run())
         assertTrue(songs.all { app.library.get(it.id)?.onDevice == true })
         assertEquals(0, list.waiting() + list.failed())
+    }
+
+    private fun job() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Downloads.WORK)
+        .get().singleOrNull { !it.state.isFinished }
+
+    private fun until(what: String, seconds: Int, met: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1_000
+        while (!met()) {
+            assertTrue("After $seconds s: $what, ${job()}", SystemClock.elapsedRealtime() < end)
+            Thread.sleep(20)
+        }
+    }
+
+    // The job runs in the real WorkManager, which counts its starts.
+    @Test fun aSecondLossOfTheWifiCostsNoLongerWaitThanTheFirst() {
+        assertEquals("The emulator uses its Wi-Fi", RealNetwork.WIFI, network.kind)
+        // The server holds the second segment, so the first song runs whenever it can.
+        tidal.hold = "seg2"
+        try {
+            app.downloads.add(listOf(songs[0].copy(id = "2720009")))
+            for (loss in 1..2) {
+                until("the downloads run", 60) { tidal.waiting.get() > 0 }
+                network.switchWifiOff()
+                until("the job waits", 40) { job()?.state == WorkInfo.State.ENQUEUED }
+                val wait = job()!!.nextScheduleTimeMillis - System.currentTimeMillis()
+                assertTrue("The wait after loss $loss: $wait ms", wait <= 10_500)
+                // The request of the run that ended leaves the server.
+                tidal.hold = null
+                until("the server is free", 20) { tidal.waiting.get() == 0 }
+                tidal.hold = "seg2"
+                network.restore()
+            }
+        } finally {
+            tidal.hold = null
+            app.downloads.cancelAll()
+            network.restore()
+        }
     }
 }

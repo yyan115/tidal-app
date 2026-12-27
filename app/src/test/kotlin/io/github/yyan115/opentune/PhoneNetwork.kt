@@ -44,6 +44,19 @@ fun tellThatTheNetworkWent(app: OpenTuneApp) {
     shadowOf(manager).networkCallbacks.toList().forEach { it.onLost(network) }
 }
 
+/**
+ * Tells everyone who watches the network that Android blocks it for the app. The network is there
+ * and says so, as on a phone.
+ */
+fun tellThatTheNetworkIsBlocked(app: OpenTuneApp) {
+    val manager = app.getSystemService(ConnectivityManager::class.java)
+    val network = checkNotNull(manager.activeNetwork)
+    shadowOf(manager).networkCallbacks.toList().forEach {
+        it.onCapabilitiesChanged(network, manager.getNetworkCapabilities(network)!!)
+        it.onBlockedStatusChanged(network, true)
+    }
+}
+
 /** Puts the phone on this network and tells everyone who watches it, as Android does. */
 fun PhoneNetwork.use(app: OpenTuneApp) {
     val manager = app.getSystemService(ConnectivityManager::class.java)

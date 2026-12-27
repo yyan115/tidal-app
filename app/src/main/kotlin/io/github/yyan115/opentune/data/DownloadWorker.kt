@@ -54,6 +54,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
 
     @Volatile private var turn: DownloadTurn? = null
 
+    /** When the run began, whether anything arrived in it, and the job that is to follow it. */
+    private val began = android.os.SystemClock.elapsedRealtime()
+    private var advanced = false
+    private var next: NextJob? = null
+
     companion object {
         /**
          * The share of the progress bar that the arrival of the segments takes. The rest is the
@@ -91,7 +96,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             try {
                 DownloadNetwork(app, wifiOnly, ::interrupt).use { workThrough(run, it) }
             } finally {
-                app.downloads.end(run)
+                app.downloads.end(run, next)
             }
         }
     }
@@ -99,17 +104,26 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     /**
      * Downloads one song after another until nothing waits. A run whose network goes away ends with
      * a retry, and the job then waits for a network that fits, as Android would have it wait.
+     *
+     * WorkManager counts the starts of a job and lets it wait ten seconds more after each retry. A
+     * loss of the network is no failure, so a new job without that count takes the place of this
+     * one. Two jobs begin ten seconds apart at least. The count goes on for a job that found no
+     * network of its rule and for one that Android blocked before anything arrived, because
+     * WorkManager can start such a job again and again.
      */
     private suspend fun workThrough(run: DownloadRun, allowed: DownloadNetwork): Result {
         network = allowed
         while (!isStopped && !storageFull) {
-            val next = app.downloads.nextTurn(run) ?: break
+            val turn = app.downloads.nextTurn(run) ?: break
             if (!allowed.fits()) {
                 app.debugLog.add(DebugLog.Category.DL, "downloads paused: ${allowed.missing}")
+                if (allowed.went || advanced) {
+                    next = NextJob.after(android.os.SystemClock.elapsedRealtime() - began)
+                }
                 return Result.retry()
             }
-            turn = next
-            download(next)
+            this.turn = turn
+            download(turn)
         }
         return Result.success()
     }
@@ -439,6 +453,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private fun progress(turn: DownloadTurn, value: Int) {
         val percent = value.coerceIn(0, 100)
         if (percent > lastProgress) {
+            // The first percent of a song is what an earlier try kept.
+            if (lastProgress >= 0) advanced = true
             lastProgress = percent
             turn.progress(percent)
             // The percentage outlives the try, so that the queue shows it while the download waits
