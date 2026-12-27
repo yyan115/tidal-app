@@ -305,6 +305,9 @@ android {
                 // The long walks of the player and of the outputs take most of the time, so the
                 // classes are shared by two processes.
                 test.maxParallelForks = 2
+                // The default collector of garbage works beside the tests, with threads of its own.
+                // The simple one takes a tenth less of the processors, which the tests need.
+                test.jvmArgs("-XX:+UseSerialGC")
             }
         }
     }

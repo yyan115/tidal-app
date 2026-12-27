@@ -10,6 +10,12 @@
 set -u
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
+# A runner compiles each module once, and the process of the Kotlin compiler ends with the build. The second compiler of Java then takes longer to optimise the code
+# of the Kotlin compiler than that saves: without it, Kotlin takes less than half of the processor time. The process on a PC lives on, and there it pays off.
+# Without the second compiler, Java makes room for 48 MB of compiled code only, which a large program fills, so the room is named as well.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  set -- "-Pkotlin.daemon.jvmargs=-Xmx2g -XX:+UseParallelGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=512m" "$@"
+fi
 for attempt in 1 2 3 4; do
   ./gradlew "$@" 2>&1 | tee "$log"
   code=${PIPESTATUS[0]}

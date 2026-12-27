@@ -51,7 +51,9 @@ seconds=0.001
 }} > "$results/TEST-stand-in.xml"
 """, encoding="utf-8")
         gradle.chmod(gradle.stat().st_mode | stat.S_IEXEC)
+        # On a runner of GitHub the script gives Gradle a setting of its own, and these tests compare the arguments of the call.
         environment = {**os.environ, "TESTS": tests, "RETRY_SECONDS": "0", **({"REPEAT_RUNS": runs} if runs else {})}
+        environment.pop("GITHUB_ACTIONS", None)
         done = subprocess.run(["bash", "scripts/repeat_unit_tests.sh"], cwd=folder, env=environment, capture_output=True, text=True)
         calls = (folder / "calls.log").read_text(encoding="utf-8").splitlines() if (folder / "calls.log").exists() else []
         self.walks = dict(line.split("=", 1) for line in (folder / "walks.log").read_text(encoding="utf-8").splitlines()) if calls else {}
