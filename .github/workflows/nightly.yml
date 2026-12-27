@@ -304,7 +304,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Run the unit tests
         run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test :lint-rules:test :app:testDebugUnitTest
       - name: Record the result of every test
@@ -356,7 +356,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Run the player, the outputs and the threads for longer
         env:
           SEED: ${{ inputs.seed || github.run_id }}
@@ -473,7 +473,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Draw the screens as the checks do
         run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=${MATRIX_SIZE^}ScreenPictures*"
       - name: Draw the screens in another order
@@ -554,7 +554,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Cut answers and files at every length and wait for answers as long as the app does
         env:
           FAULT_SWEEP: full
@@ -643,7 +643,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       # The release app is built as the release workflow builds it, with the analysis of the vital checks of Lint. The app is signed with the key of the preview app, and a
       # run without the secrets, such as one of a fork, signs with the debug key.
       - name: Build the release app and sign it

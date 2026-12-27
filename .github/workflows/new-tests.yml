@@ -146,7 +146,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Run each new or changed unit test many times
         env:
           TESTS: ${{ fromJSON(needs.list.outputs.unit_tests)[format('{0}', matrix.part)] }}

@@ -221,7 +221,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       # The release app is built by the job Release build. lintRelease stays here and runs all checks of Lint on the code of the release app.
       # The unit tests run in the job Unit tests. This job compiles them and fetches their libraries, so that the Gradle cache that it saves and
       # the results of the tasks that the build of main saves hold what that job needs.
@@ -293,7 +293,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       # The runner has four cores. Four workers compile a module while the tests of another one run, and the unit tests of the app run in two processes.
       - name: Run the unit tests and check the floors of the coverage
         run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
@@ -337,7 +337,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Check the threads
         run: scripts/gradle_with_retry.sh --no-daemon :app:threadChecks
       - name: Upload the reports of the checks
@@ -374,7 +374,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Build the release app
         run: scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease -x :app:lintVitalRelease
 
@@ -401,7 +401,7 @@ jobs:
       - uses: ./.github/actions/maven-mirror
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       - name: Build the preview app
         # A pull request from a fork or from Dependabot has no secrets, so its preview is signed with the debug key. A person or a workflow that pushes to the
         # branch of Dependabot starts a run that has the secrets, and its build runs a version that nobody has reviewed yet, so the key is left out by name.
@@ -463,7 +463,7 @@ jobs:
       - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       # The job calls Gradle up to four times: for the head, for the base, and for both again when pictures differ. One daemon of Gradle serves all of
       # them, so that Gradle and the compiler of Kotlin start once and the base is compiled by a compiler that is warm.
       - name: Draw the screens and hold them to the rules

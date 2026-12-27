@@ -109,7 +109,11 @@ tasks.register<Test>("threadChecks") {
 
 android {
     namespace = "io.github.yyan115.opentune"
-    compileSdk = 36
+    // The version of the classes of Android that the code is compiled with, which the libraries ask
+    // for. The behaviour of the app on a phone follows targetSdk, which goes up on its own.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "io.github.yyan115.opentune"
         minSdk = 29
