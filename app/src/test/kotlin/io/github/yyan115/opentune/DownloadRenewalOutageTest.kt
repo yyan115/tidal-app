@@ -24,7 +24,8 @@ import org.junit.Test
 /**
  * A download asks TIDAL for the stream of its song, and that needs a renewal of the session when
  * the session ran out. While TIDAL is down or busy, or the connection breaks, the renewal fails,
- * and the download waits and tries again. Only a session that is gone fails the download for good.
+ * and the download waits and tries again. A session that is gone needs the listener, and no try
+ * before the sign-in helps.
  */
 @UnstableApi
 class DownloadRenewalOutageTest {
@@ -87,11 +88,18 @@ class DownloadRenewalOutageTest {
         assertEquals("interrupted", downloadErrorCode(error))
     }
 
-    @Test fun aDownloadWhoseSessionIsGoneFailsForGood() {
-        val gone = MockResponse().setResponseCode(400).setBody("""{"error":"invalid_grant"}""")
-        val error = asked(gone)
-        assertTrue("$error", error is ServiceException)
-        assertFalse(DownloadRetry.passes(error))
-        assertEquals("problem:SESSION_EXPIRED:401", downloadErrorCode(error))
+    @Test fun aSessionThatIsGoneNeedsASignInAndIsNoFaultOfTheSong() {
+        val refusals = mapOf(
+            "invalid_grant" to "problem:SESSION_EXPIRED:401",
+            "invalid_client" to "problem:SIGN_IN_CONFIG_REJECTED:401"
+        )
+        for ((answer, code) in refusals) {
+            val gone = MockResponse().setResponseCode(400).setBody("""{"error":"$answer"}""")
+            val error = asked(gone)
+            assertTrue("$error", error is ServiceException)
+            assertTrue(answer, DownloadRetry.needsSignIn(error))
+            assertFalse(answer, DownloadRetry.passes(error))
+            assertEquals(code, downloadErrorCode(error))
+        }
     }
 }

@@ -25,8 +25,12 @@ class DownloadListThreadsTest {
     /** What the queue must be: songs in the order of their places, one thread at a time. */
     class Sequential {
         private val rows = LinkedHashMap<Int, Boolean>()
+
+        /** The song that has the reason of a queue that stands still. */
+        private var reason: Int? = null
         fun add(n: Int): Int {
             if (rows[n] == false) return 0
+            if (reason == n) reason = null
             rows.remove(n)
             rows[n] = false
             return 1
@@ -34,6 +38,13 @@ class DownloadListThreadsTest {
         fun remove(n: Int): Boolean = if (rows[n] == false) rows.remove(n) != null else false
         fun fail(n: Int) {
             if (n in rows) rows[n] = true
+        }
+        fun hold(n: Int) {
+            reason = n.takeIf { rows[n] == false }
+        }
+        fun held() = reason?.let { rows[it] == false } == true
+        fun release() {
+            reason = null
         }
         fun next(): String? = rows.entries.firstOrNull { !it.value }?.let { "t${it.key}" }
         fun waits(n: Int) = rows[n] == false
@@ -59,6 +70,9 @@ class DownloadListThreadsTest {
         Call("remove(2)", { it.remove("t2") }) { it.remove(2) },
         Call("fail(1)", { it.fail("t1", "error") }) { it.fail(1) },
         Call("fail(2)", { it.fail("t2", "error") }) { it.fail(2) },
+        Call("hold(1)", { it.hold("t1", "outage") }) { it.hold(1) },
+        Call("held()", { it.held() }) { it.held() },
+        Call("release()", { it.release() }) { it.release() },
         Call("next()", { it.next()?.track?.id }) { it.next() },
         Call("waits(1)", { it.waits("t1") }) { it.waits(1) },
         Call("waiting()", { it.waiting() }) { it.waiting() },

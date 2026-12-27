@@ -19,6 +19,7 @@ import kotlin.random.Random
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -262,6 +263,30 @@ class StoredLibraryTest {
             assertEquals(queued.count { it.failed }, list.failed())
             assertEquals(queued.firstOrNull { !it.failed }, list.next())
         }
+    }
+
+    @Test fun theReasonOfAQueueThatStandsStillIsFoundWhereverItIs() {
+        val list = DownloadList(LibraryStore(app, "downloads-held.db"))
+        val queued = downloads(Random(MadeUp.seed), 1_001)
+        val _ = list.add(queued)
+        val waiting = queued.filter { !it.failed }
+        assertFalse(list.held())
+        for (place in listOf(0, 1, waiting.size / 2, waiting.size - 1)) {
+            val song = waiting[place].track
+            list.hold(song.id, "reason $place")
+            assertTrue("$place", list.held())
+            assertEquals(
+                "One download has the reason",
+                listOf(Download(song, error = "reason $place")),
+                list.rows(0, queued.size).filter { !it.failed && it.error != null }
+            )
+            val before = list.changes.value
+            list.hold(song.id, "reason $place")
+            assertEquals("The same reason changes nothing", before, list.changes.value)
+        }
+        list.release()
+        assertFalse(list.held())
+        assertEquals("The failed ones keep their reasons", queued, list.rows(0, queued.size))
     }
 
     @Test fun aPageOfTheWaitingDownloadsIsTheSliceOfTheQueue() {

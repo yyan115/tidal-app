@@ -141,6 +141,20 @@ class DownloadCardTest {
         ).assertExists()
     }
 
+    @Test fun whileTheQueueStandsStillTheCardSaysWhyAndATransferTakesTheReasonAway() {
+        val reason = "problem:SESSION_EXPIRED:401"
+        val held = listOf(Download(songs[0], error = reason), Download(songs[1]))
+        val shown = mutableStateOf(DownloadQueueState(held))
+        compose.setContent {
+            OpenTuneTheme("dark") { DownloadCard(shown.value, true) { opened++ } }
+        }
+        compose.onNodeWithText("Your TIDAL session expired. Sign in again. · 1 waiting")
+            .assertIsDisplayed()
+        // The song is tried again, and the reason of before says nothing about now.
+        shown.value = DownloadQueueState(held, DownloadTransfer(songs[0].id, 7))
+        compose.onNodeWithText("Downloading · 7% · 1 waiting").assertIsDisplayed()
+    }
+
     @Test fun aDownloadThatWaitsOnAnyNetworkIsQueued() {
         show(stateOf(queue(0, 2, 1), onWifiOnly = false))
         compose.onNodeWithText("Queued · 1 waiting · 1 failed").assertIsDisplayed()

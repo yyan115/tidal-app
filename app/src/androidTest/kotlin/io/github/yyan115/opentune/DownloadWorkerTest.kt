@@ -19,7 +19,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +30,10 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class DownloadWorkerTest {
+    /** A TIDAL that has none of the songs. */
+    @get:Rule(order = -3)
+    val tidal = FakeTidal()
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -42,7 +45,6 @@ class DownloadWorkerTest {
     private val track = Track("2200010", "Background Song", "Worker test")
 
     @Test fun aDownloadGoesOnWhenAndroidRefusesItsNotification() {
-        assumeTrue("This test needs a device without an account", !app.tidal.signedIn)
         app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
         val _ = app.downloads.list.add(listOf(Download(track)))
         // Android 12 and later refuse the foreground service of work that starts while the app is
@@ -56,16 +58,15 @@ class DownloadWorkerTest {
             .build()
         val result = runBlocking { worker.doWork() }
         assertTrue("The job ends when nothing waits", result is ListenableWorker.Result.Success)
-        // Nobody is signed in, so the download ends at the request for the stream, which comes
+        // The song is not there, so the download ends at the request for the stream, which comes
         // after the notification.
         assertEquals(
-            listOf(Download(track, failed = true, error = "problem:SIGN_IN_REQUIRED:401")),
+            listOf(Download(track, failed = true, error = "problem:HTTP_NOT_FOUND:404")),
             app.downloads.list.rows(0, 10)
         )
     }
 
     @Test fun onlyOneSongTransfersAtATimeWhenSeveralJobsRun() {
-        assumeTrue("This test needs a device without an account", !app.tidal.signedIn)
         app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
         val _ = app.downloads.list.add(
             (0 until 8).map {
