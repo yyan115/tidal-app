@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.IOException
@@ -30,7 +31,6 @@ fun interface TreeReader {
 /** Reads a folder tree that the listener granted through the system folder picker. */
 class DocumentTreeReader(private val context: Context, private val tree: Uri) : TreeReader {
     override fun children(parentId: String): List<TreeEntry> {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
         val columns = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -39,14 +39,7 @@ class DocumentTreeReader(private val context: Context, private val tree: Uri) : 
             DocumentsContract.Document.COLUMN_SIZE
         )
         val result = mutableListOf<TreeEntry>()
-        // A provider that is not available, such as a card that was removed, answers with nothing
-        // at all. That differs from an empty folder.
-        val cursor = try {
-            context.contentResolver.query(children, columns, null, null, null)
-        } catch (error: Exception) {
-            throw IOException("The folder could not be read.", error)
-        }
-        cursor?.use {
+        read(parentId, columns).use {
             while (it.moveToNext()) {
                 val mime = it.getString(2)
                 result += TreeEntry(
@@ -58,8 +51,37 @@ class DocumentTreeReader(private val context: Context, private val tree: Uri) : 
                     if (it.isNull(4)) 0 else it.getLong(4)
                 )
             }
-        } ?: throw IOException("The folder is not available.")
+        }
         return result
+    }
+
+    /**
+     * The ids of everything in a folder. A provider that has read only a part of the folder so far
+     * throws, because a file that is missing in the answer can still come.
+     */
+    fun ids(parentId: String): Set<String> =
+        read(parentId, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID)).use {
+            val state = it.extras
+            if (state.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                state.containsKey(DocumentsContract.EXTRA_ERROR)
+            ) {
+                throw IOException("The folder was read in part.")
+            }
+            buildSet { while (it.moveToNext()) add(it.getString(0)) }
+        }
+
+    /**
+     * A provider that is not available, such as a card that was removed, answers with nothing at
+     * all. That differs from an empty folder.
+     */
+    private fun read(parentId: String, columns: Array<String>): Cursor {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        val answer = try {
+            context.contentResolver.query(children, columns, null, null, null)
+        } catch (error: Exception) {
+            throw IOException("The folder could not be read.", error)
+        }
+        return answer ?: throw IOException("The folder is not available.")
     }
 }
 
