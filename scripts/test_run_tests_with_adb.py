@@ -56,6 +56,7 @@ case "$*" in
   "shell cat") if [ -f "$folder/loss" ]; then until [ -f "$folder/ended" ]; do sleep 0.02; done; else cat > /dev/null; fi ;;
   "shell pidof com.android.systemui") if [ -f "$folder/crashing" ]; then date +%s%N; else echo 712; fi ;;
   "shell echo alive") if [ -f "$folder/still" ]; then sleep 30; fi; if gone; then echo "error: device offline"; exit 1; fi; echo alive ;;
+  "shell cat /proc/stat") looks=$(($(cat "$folder/looks" 2> /dev/null || echo 0) + 1)); echo "$looks" > "$folder/looks"; sed -n "${looks}p" "$folder/stat" 2> /dev/null ;;
   "shell cat /proc/uptime") if gone || [ -f "$folder/still" ]; then echo "error: device offline"; exit 1; fi; echo "215.31 400.02" ;;
   get-state) if gone; then echo "error: device offline"; exit 1; fi; echo device ;;
   push*) cp "$2" "$folder/pushed" ;;
@@ -294,6 +295,38 @@ class RunTestsWithAdb(WithAdb):
         done = self.run_script()
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("::warning::The log of the device does not say within 1 seconds that Android has read its storage.", done.stdout)
+
+    def readings(self, *busy: int) -> None:
+        """What /proc/stat says at each look, with the percent of the processors that the device used in the second before it."""
+        used = rest = 1000
+        lines = []
+        for percent in (0, *busy):
+            used, rest = used + 2 * percent, rest + 2 * (100 - percent)
+            lines.append(f"cpu  {used} 0 40 {rest} 0 0 0 0 0 0\n")
+        (self.root / "stat").write_text("".join(lines))
+
+    def test_the_tests_wait_until_the_device_is_at_rest(self):
+        self.readings(95, 20, 20, 60, 30, 10, 25, 90)
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("The device came to rest after 7 seconds.", done.stdout)
+        calls = self.calls()
+        looks = [number for number, call in enumerate(calls) if "/proc/stat" in call]
+        self.assertEqual(8, len(looks))
+        self.assertLess(looks[-1], next(number for number, call in enumerate(calls) if "am instrument" in call))
+
+    def test_the_wait_for_rest_has_a_limit_and_the_tests_run_then(self):
+        self.readings(*[90] * 20)
+        self.env["REST_SECONDS"] = "2"
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("The device did not come to rest within 2 seconds after its start.", done.stdout)
+        self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+
+    def test_a_device_that_gives_no_numbers_does_not_wait(self):
+        done = self.run_script()
+        self.assertNotIn("rest", done.stdout)
+        self.assertEqual(1, len([call for call in self.calls() if "/proc/stat" in call]))
 
     def test_a_failed_test_gets_its_part_of_the_log_of_the_device(self):
         line = "12-22 19:08:43.542  3968  3983 I TestRunner: {}: {}(io.github.yyan115.opentune.HomeTest)\n"

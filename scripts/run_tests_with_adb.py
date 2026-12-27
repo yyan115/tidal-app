@@ -5,7 +5,8 @@ The checks build both apps once, in a job of their own, and many jobs run the te
 gigabytes, and started Gradle twice, only to install two files and to start one command. This script does on the device what the task connectedDebugAndroidTest does:
 
   1. It removes what an earlier run left, turns the check of installed files off, and marks the app as the one that is debugged from Android 15 on.
-  2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start.
+  2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start
+     and the device is at rest.
   3. It starts "am instrument" and reads the state of each test from its output. The time of a test is the time between its start and its end in that output.
   4. It fetches the files that the tests wrote into the folder additionalTestOutputDir, such as pictures.
   5. It uninstalls both apps, so that the next run starts without data.
@@ -27,6 +28,7 @@ Each NAME=VALUE is an argument of the test runner, such as class=io.github.yyan1
 The app and the test app are built before, with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest. The data of the debug app on the device are lost.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
 STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
+REST_SECONDS limits the wait for a device at rest, 45 when it is not set.
 EMULATOR_READY_FILE is the marker of the ready emulator, build-log/emulator-ready when it is not set. EARLIER_FAILURE is 1 when an earlier run of the job had a failed test.
 The system interface, the process of the bars and the notices, can crash as soon as it has started, again and again. Android then takes the screen of the app away for a
 moment each time, and tests without a fault fail. The script ends such a run and names the reason, because no result after it says anything about the app.
@@ -81,6 +83,10 @@ SYSTEM_INTERFACE, NEW_ONES = "com.android.systemui", 6
 # and the app cannot open it any more. On the emulators this ended up to 40 seconds after the first test had started. The media provider writes the end into the log:
 # Android 10 and 11 the end of the message that asked for it, the later versions what was found.
 STORAGE_READ = re.compile(r"MediaProvider: (?:Scanned external_primary due to REASON_MOUNTED|End Intent \{ act=android\.intent\.action\.MEDIA_MOUNTED)")
+
+
+# The first line of /proc/stat holds the time that all processors together spent in each way since the start.
+PROCESSORS = re.compile(r"cpu +(\d+(?: \d+){4,})")
 
 
 def say(text: str) -> None:
@@ -285,6 +291,37 @@ def wait_for_storage(folder: pathlib.Path, limit: float) -> None:
     waited = time.monotonic() - began
     if waited >= 1:
         say(f"Waited {waited:.0f} seconds until Android had read its storage.")
+
+
+def busy_share(before: str, after: str) -> float | None:
+    """The share of the processors that the device used between two readings of /proc/stat, from 0 to 1. None when a reading holds no numbers."""
+    readings = [PROCESSORS.match(text) for text in (before, after)]
+    if None in readings:
+        return None
+    first, last = ([int(number) for number in reading.group(1).split()] for reading in readings)
+    spent = [end - begin for begin, end in zip(first, last)]
+    # The fourth and the fifth number are the time at rest and the time that waits for the storage.
+    return 1 - sum(spent[3:5]) / sum(spent) if sum(spent) > 0 else None
+
+
+def wait_for_rest(device: "Device", limit: float) -> None:
+    """Waits until the device has used less than a third of its processors for three seconds in a row. After a start, Android and the apps of its image go on with work of
+    their own, and the first test then measures that work: the screen of the app stood still for two seconds while the app for messages started. A device that does not
+    come to rest within the limit gets its tests all the same, and the output says so. One that gives no numbers does not wait."""
+    began, quiet = time.monotonic(), 0
+    before = device.shell("cat /proc/stat")
+    while quiet < 3:
+        if not PROCESSORS.match(before):
+            return
+        if time.monotonic() - began >= limit:
+            say(f"The device did not come to rest within {limit:.0f} seconds after its start.")
+            return
+        time.sleep(1)
+        after = device.shell("cat /proc/stat")
+        busy = busy_share(before, after)
+        quiet = quiet + 1 if busy is not None and busy < 1 / 3 else 0
+        before = after
+    say(f"The device came to rest after {time.monotonic() - began:.0f} seconds.")
 
 
 class Device:
@@ -533,6 +570,7 @@ def main(arguments: list[str]) -> int:
     if left != 0:
         signal.signal(signal.SIGTERM, cut)
         wait_for_storage(log_folder, float(os.environ.get("STORAGE_SECONDS", "90")))
+        wait_for_rest(device, float(os.environ.get("REST_SECONDS", "45")))
         connection = Connection(device)
         process = device.start(values)
         threading.Thread(target=connection.watch, args=(process,), daemon=True).start()

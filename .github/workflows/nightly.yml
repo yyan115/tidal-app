@@ -144,6 +144,7 @@ jobs:
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
             scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             mkdir -p logcat build-log
@@ -233,6 +234,7 @@ jobs:
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             mkdir -p logcat build-log
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/queue-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
@@ -724,6 +726,7 @@ jobs:
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
             scripts/limit.sh -i 30 "The switch-off of the Google search app" adb shell pm disable-user --user 0 com.google.android.googlequicksearchbox
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             mkdir -p logcat build-log
@@ -813,6 +816,7 @@ jobs:
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
             scripts/limit.sh -i 30 "The switch-off of the Google search app" adb shell pm disable-user --user 0 com.google.android.googlequicksearchbox
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             scripts/limit.sh -i 30 "The switch to root" adb root
@@ -896,6 +900,7 @@ jobs:
             scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
             scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
             scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
             scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
             mkdir -p logcat build-log
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/long-play-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
