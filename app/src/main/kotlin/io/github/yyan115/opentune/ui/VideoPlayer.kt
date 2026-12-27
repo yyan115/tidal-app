@@ -7,22 +7,8 @@ import android.content.ContextWrapper
 import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,18 +17,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.util.Consumer
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,9 +31,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import io.github.yyan115.opentune.OpenTuneApp
-import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
-import io.github.yyan115.opentune.core.formatDuration
 import io.github.yyan115.opentune.data.logLine
 import kotlinx.coroutines.delay
 
@@ -133,14 +111,10 @@ private fun VideoPlayerOverlay(
     val activity = remember(context) { context.findActivity() }
     val video = remember(release.id) { videos.open(release, offline) }
     val player = video.player
-    val error = video.error?.invoke(context)
     var playing by remember(player) { mutableStateOf(player.isPlaying) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
     var duration by remember(player) { mutableLongStateOf(0) }
-    var controls by remember(player) { mutableStateOf(true) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
-    val pauseLabel = stringResource(R.string.video_pause)
-    val playLabel = stringResource(R.string.video_play)
     DisposableEffect(video) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -157,6 +131,7 @@ private fun VideoPlayerOverlay(
         video.shown()
         onStopOrDispose { video.hidden(rebuilt = activity?.isChangingConfigurations == true) }
     }
+    val error = video.error?.invoke(context)
     // A phone that nobody touches turns its screen off after a while, and that pauses the video. So
     // the screen stays on while the video loads or plays, and not while it is paused, over or
     // failed.
@@ -176,100 +151,33 @@ private fun VideoPlayerOverlay(
             delay(500)
         }
     }
-    LaunchedEffect(controls, playing, inPip) {
-        if (controls && playing && !inPip) {
-            delay(3_500)
-            controls = false
-        }
-    }
+    val controls = rememberVideoControls(player, playing && !inPip)
     BackHandler(onBack = onClose)
 
-    Box(
-        Modifier.fillMaxSize().then(if (screenOn) Modifier.keepScreenOn() else Modifier)
-            .background(Color.Black).testTag("video-player").semantics {
-                videoState = VideoState(position, playing)
-            }.clickable(
-                indication = null,
-                interactionSource = remember {
-                    androidx.compose.foundation.interaction.MutableInteractionSource()
-                }
-            ) { controls = !controls }
-    ) {
-        ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    val look = VideoLook(
+        listOf(release.title, release.artist).filter(String::isNotBlank).joinToString(" · "),
+        playing = playing,
         // A video that waits for the listener at its start does not load.
-        if (video.loading || (screenOn && !playing && position == 0L)) {
-            LoadingArea(color = Color.White)
+        loading = video.loading || (screenOn && !playing && position == 0L),
+        error = error,
+        position = position,
+        duration = duration
+    )
+    val actions = VideoActions(
+        onClose = onClose,
+        onSmallWindow = activity?.let { { it.enterVideoPip() } },
+        onPlayPause = video::playOrPause,
+        onSeek = {
+            player.seekTo(it)
+            position = it
         }
-        error?.let {
-            Text(
-                it,
-                Modifier.align(Alignment.Center).padding(32.dp),
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-        if (controls && !inPip) {
-            Box(Modifier.fillMaxSize().background(Color(0x66000000)).safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onClose) {
-                        Icon(
-                            OpenTuneIcons.Close,
-                            stringResource(R.string.video_close),
-                            tint = Color.White
-                        )
-                    }
-                    Text(
-                        listOf(
-                            release.title,
-                            release.artist
-                        ).filter(String::isNotBlank).joinToString(" · "),
-                        Modifier.weight(1f),
-                        color = Color.White,
-                        fontFamily = AppFonts.body,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    if (activity != null) {
-                        IconButton(onClick = { activity.enterVideoPip() }) {
-                            Icon(
-                                OpenTuneIcons.PictureInPicture,
-                                stringResource(R.string.video_pip),
-                                tint = Color.White
-                            )
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = { if (playing) player.pause() else player.play() },
-                    modifier = Modifier.align(Alignment.Center).size(72.dp)
-                        .semantics { contentDescription = if (playing) pauseLabel else playLabel }
-                ) {
-                    Icon(
-                        if (playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
-                        null,
-                        Modifier.size(44.dp),
-                        tint = Color.White
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth().align(
-                        Alignment.BottomCenter
-                    ).padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    VideoSeekBar(position, duration, {
-                        player.seekTo(it)
-                        position = it
-                    })
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatDuration(position), color = Color.White, fontSize = 11.sp)
-                        Text(formatDuration(duration), color = Color.White, fontSize = 11.sp)
-                    }
-                }
-            }
-        }
-    }
+    )
+    VideoPage(
+        look,
+        actions,
+        controls.shown && !inPip,
+        Modifier.then(if (screenOn) Modifier.keepScreenOn() else Modifier)
+            .testTag("video-player").semantics { videoState = VideoState(position, playing) }
+            .then(controls.tap(look.title))
+    ) { ContentFrame(player, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
 }

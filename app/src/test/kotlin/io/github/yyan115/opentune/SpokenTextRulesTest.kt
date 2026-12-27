@@ -143,8 +143,10 @@ class SpokenTextRulesTest {
 
     // Fixes: Screen reader reading a changing position text over a playing video
     @Test fun theVideoOverlayHasNoStateDescription() {
-        val video = SourceText.code(files.first { it.name == "VideoPlayer.kt" }.readText())
-        assertTrue("The overlay has a state description", "stateDescription" !in video)
+        for (name in listOf("VideoPlayer.kt", "VideoPage.kt")) {
+            val video = SourceText.code(files.first { it.name == name }.readText())
+            assertTrue("$name has a state description", "stateDescription" !in video)
+        }
     }
 
     @Test fun aLiteralInEachKindOfPlaceIsFound() {

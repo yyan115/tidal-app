@@ -117,7 +117,7 @@ class ControlRulesTest {
             "The video button for picture in picture has the picture in picture icon",
             filesWith(
                 "OpenTuneIcons.PictureInPicture, stringResource(R.string.video_pip)"
-            ) == listOf("VideoPlayer.kt")
+            ) == listOf("VideoPage.kt")
         )
     }
 

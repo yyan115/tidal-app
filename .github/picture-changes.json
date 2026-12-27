@@ -34,6 +34,11 @@
    "branch": "empty-texts-checked",
    "screens": ["AddToPlaylistSheet"],
    "reason": "The sheet is drawn without its playlists for the first time."
+  },
+  {
+   "branch": "video-buttons-that-work",
+   "screens": ["VideoPage"],
+   "reason": "The page of a music video is drawn for the first time."
   }
  ]
 }

@@ -19,7 +19,7 @@ object ScreenRegistry {
         "OutputStopDialog", "PageScreen", "PermissionsPage", "QueueSheet", "ScrobbleDialog",
         "SearchScreen", "SettingsScreen", "SetupScreen", "SleepTimerSheet",
         "SourceDetailsSheet", "StatisticsPage", "TurnOffBitPerfectDialog",
-        "TurnOnBitPerfectDialog", "WelcomeScreen"
+        "TurnOnBitPerfectDialog", "VideoPage", "WelcomeScreen"
     )
 
     /**

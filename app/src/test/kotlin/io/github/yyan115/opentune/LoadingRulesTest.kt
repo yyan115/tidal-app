@@ -256,8 +256,7 @@ class LoadingRulesTest {
 
     /** The parts that wait and are no screen of the catalog, each with the test that shows them. */
     private val drawnElsewhere = mapOf(
-        "LyricsPanel" to "LoadingIndicatorTest shows it alone, as a part of the player",
-        "VideoPlayerOverlay" to "VideoLifecycleTest plays a video, which a still screen cannot"
+        "LyricsPanel" to "LoadingIndicatorTest shows it alone, as a part of the player"
     )
 
     @Test fun theCatalogShowsEveryScreenThatWaitsWithoutItsContent() {

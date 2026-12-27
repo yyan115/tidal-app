@@ -66,6 +66,9 @@ import io.github.yyan115.opentune.ui.SleepTimerSheet
 import io.github.yyan115.opentune.ui.SourceDetailsSheet
 import io.github.yyan115.opentune.ui.TurnOffBitPerfectDialog
 import io.github.yyan115.opentune.ui.TurnOnBitPerfectDialog
+import io.github.yyan115.opentune.ui.VideoActions
+import io.github.yyan115.opentune.ui.VideoLook
+import io.github.yyan115.opentune.ui.VideoPage
 import io.github.yyan115.opentune.ui.WelcomeScreen
 import io.github.yyan115.opentune.ui.deviceRelease
 import io.github.yyan115.opentune.ui.licenceAsset
@@ -150,6 +153,23 @@ object ScreenCatalog {
         screen: String
     ) = parts.map { (name, s) ->
         ScreenCase(screen, name, !withoutContent.matches(name)) { vm -> content(vm, s) }
+    }
+
+    /** The page of a music video without its picture, which only a player draws. */
+    private fun videos(): List<ScreenCase> {
+        val title = "A music video with a name that is too long for one line · Artist number 1"
+        val paused = VideoLook(title, position = 61_000, duration = 215_000)
+        val actions = VideoActions(onSmallWindow = {})
+        return listOf(
+            "playing" to paused.copy(playing = true),
+            "paused" to paused,
+            "loading" to VideoLook(title, loading = true),
+            "failed" to paused.copy(error = Fixtures.failure)
+        ).map { (state, look) ->
+            ScreenCase("VideoPage", state, known = look.error == null && !look.loading) {
+                VideoPage(look, actions, controls = true) {}
+            }
+        }
     }
 
     fun cases(): List<ScreenCase> = buildList {
@@ -711,6 +731,7 @@ object ScreenCatalog {
                 LibraryScreen(AppState(signedIn = true, syncing = true), vm, {}, {}, {}, 3, {})
             }
         )
+        addAll(videos())
         val files = LocalPlaylist("local:p1", "A playlist of files", listOf("1", "2", "3"))
         add(
             ScreenCase("DetailScreen", "playlist of the device loading", known = false) { vm ->

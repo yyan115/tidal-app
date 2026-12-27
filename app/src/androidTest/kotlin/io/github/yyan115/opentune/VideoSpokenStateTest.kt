@@ -1,20 +1,25 @@
 package io.github.yyan115.opentune
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -35,6 +40,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class VideoSpokenStateTest {
+    @get:Rule(order = -5)
+    val server = VideoServer()
+
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
 
@@ -100,6 +108,49 @@ class VideoSpokenStateTest {
             useUnmergedTree = true
         ).fetchSemanticsNodes()
         assertEquals("These nodes of the video speak a text of the test", 0, ours.size)
+    }
+
+    /** Whether Android offers the control with this tag to a screen reader. */
+    private fun offered(tag: String): Boolean {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        return compose.runOnIdle {
+            val view = composed(compose.activity.window.decorView).single()
+            view.accessibilityNodeProvider?.createAccessibilityNodeInfo(node.id)
+                ?.isClickable == true
+        }
+    }
+
+    private fun state() = compose.onNodeWithTag("video-player").fetchSemanticsNode()
+        .config[VideoStateKey]
+
+    /**
+     * A screen reader that explores by touch gets the controls of a video for as long as it plays,
+     * and nothing of the page that the video covers.
+     */
+    // Fixes: Controls of a music video disappearing while a screen reader is on
+    @Test fun aScreenReaderKeepsTheControlsAndReadsNothingBelowTheVideo() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val before = automation.serviceInfo.flags
+        fun explore(flags: Int) {
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+        }
+        try {
+            explore(before or AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE)
+            val manager = compose.activity.getSystemService(AccessibilityManager::class.java)
+            compose.waitUntil(20_000) { manager.isTouchExplorationEnabled }
+            compose.runOnIdle { model.settings { it.copy(welcomeDone = true) } }
+            compose.waitUntil(20_000) { offered("nav-library") }
+            tidal.video = server.serve(SongFiles.wav(16, 8_000, 8_000 * 60) { it % 1_000 })
+            val _ = showVideo()
+            compose.waitUntil(20_000) { state().position > 5_000 }
+            for (name in listOf(R.string.video_close, R.string.video_pause)) {
+                val label = compose.activity.getString(name)
+                compose.onNodeWithContentDescription(label).assertIsDisplayed()
+            }
+            assertFalse("The page below is offered", offered("nav-library"))
+        } finally {
+            explore(before)
+        }
     }
 
     @Test fun aTestReadsThePositionAndThePlayingStateOfTheVideo() {

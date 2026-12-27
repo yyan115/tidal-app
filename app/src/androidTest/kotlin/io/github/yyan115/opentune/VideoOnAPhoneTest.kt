@@ -4,9 +4,13 @@ import android.content.Context
 import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -16,6 +20,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.VideoState
 import io.github.yyan115.opentune.ui.VideoStateKey
+import io.github.yyan115.opentune.ui.VideoViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,11 +53,15 @@ class VideoOnAPhoneTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
+    private fun sound(seconds: Int) = SongFiles.wav(16, 8_000, 8_000 * seconds) { it % 1_000 }
+
+    private val video = Release("55", "A video", "Artist", type = ReleaseType.VIDEO)
+
     /** Opens a video of [seconds] seconds. */
     private fun open(seconds: Int) = compose.runOnIdle {
-        tidal.video = server.serve(SongFiles.wav(16, 8_000, 8_000 * seconds) { it % 1_000 })
+        tidal.video = server.serve(sound(seconds))
         model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }
-        model.open(Release("55", "A video", "Artist", type = ReleaseType.VIDEO))
+        model.open(video)
     }
 
     @After fun close() {
@@ -77,11 +86,43 @@ class VideoOnAPhoneTest {
         compose.onNodeWithContentDescription(compose.activity.getString(name)).performClick()
     }
 
+    /** Where the player of the open video stands. */
+    private fun place(): Long = compose.runOnUiThread {
+        val videos = ViewModelProvider(compose.activity)[VideoViewModel::class.java]
+        videos.open(video, offline = false).player.currentPosition
+    }
+
     /** Changes dark mode as the phone does at sunset, and waits for the new screen. */
     private fun change(darkMode: Boolean) {
         val before = compose.activity
         display.night(darkMode)
         compose.waitUntil(20_000) { compose.activity !== before && state() != null }
+    }
+
+    // Fixes: Play button of a music video doing nothing after the video failed
+    // Fixes: Play button of a music video doing nothing after its end
+    @Test fun aVideoThatFailedPlaysAfterPlayAndStartsAgainAfterItsEnd() {
+        tidal.refuse = "videos/55" to 503
+        open(seconds = 4)
+        // Home can show the same reason below the video.
+        val reason = hasText(compose.activity.getString(R.string.error_http_server)) and
+            hasAnyAncestor(hasTestTag("video-player"))
+        fun failed() = compose.onAllNodes(reason, useUnmergedTree = true).fetchSemanticsNodes()
+            .isNotEmpty()
+        compose.waitUntil(40_000) { failed() }
+        tidal.refuse = null
+        // The player asks for the file again when the video starts again.
+        tidal.video = server.serve(sound(seconds = 4))
+        press(R.string.video_play)
+        compose.waitUntil(20_000) { plays() }
+        assertEquals("The reason is gone", false, failed())
+        compose.waitUntil(20_000) { !plays() && (state()?.position ?: 0) > 3_000 }
+        val again = compose.activity.getString(R.string.video_play)
+        if (compose.onAllNodes(hasContentDescription(again)).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("video-player").performClick()
+        }
+        press(R.string.video_play)
+        compose.waitUntil(20_000) { plays() && (state()?.position ?: 9_000) < 3_000 }
     }
 
     // Fixes: Music video starting over after a change to dark mode or of the text size
@@ -95,13 +136,14 @@ class VideoOnAPhoneTest {
         assertTrue("It goes on at $place", place >= 3_000)
         press(R.string.video_pause)
         compose.waitUntil(10_000) { !plays() }
-        val paused = checkNotNull(state()).position
+        // The page reads the place twice a second, so what it shows right after the pause is old.
+        compose.waitUntil(20_000) { state()?.position == place() }
+        val paused = place()
         change(darkMode = false)
         compose.waitForIdle()
         assertEquals("A paused video plays", false, plays())
-        // The page reads the place twice a second, so the last reading can be a little old.
-        val moved = checkNotNull(state()).position - paused
-        assertTrue("It moved by $moved ms", moved in 0..1_000)
+        assertEquals("The place of the paused video", paused, place())
+        compose.waitUntil(20_000) { state()?.position == paused }
         val asked = tidal.log.count { "videos/55/playbackinfopostpaywall" in it }
         assertEquals("Requests for the address", 1, asked)
     }

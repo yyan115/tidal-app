@@ -125,7 +125,7 @@ class ScreenRulesTest {
             "OpenTuneIcons.kt" to 2,
             "PageScreens.kt" to 2,
             "PlayerScreen.kt" to 1,
-            "VideoPlayer.kt" to 10
+            "VideoPage.kt" to 3
         )
         val found = sources.filter {
             it.name !in setOf("Themes.kt", "Theme.kt")

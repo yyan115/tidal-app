@@ -33,12 +33,13 @@ import kotlinx.coroutines.launch
 class OpenVideo(
     private val app: OpenTuneApp,
     val video: Release,
-    offline: Boolean,
-    scope: CoroutineScope
+    private val offline: Boolean,
+    private val scope: CoroutineScope
 ) {
     private val playback =
         VideoPlayback(app, DebugLog.Song(video.id, "\"${video.title}\" by ${video.artist}")) {
             error = { it.getString(R.string.video_error_play) }
+            loading = false
         }
     val player: Player get() = playback.player
 
@@ -46,7 +47,7 @@ class OpenVideo(
     var error by mutableStateOf<((Context) -> String)?>(null)
         private set
 
-    /** Whether the address of the video is still on its way. */
+    /** Whether the video is on its way, from the request for its address until it can play. */
     var loading by mutableStateOf(!offline)
         private set
 
@@ -58,7 +59,7 @@ class OpenVideo(
      */
     private var goesOn = true
 
-    private val work = scope.launch {
+    private var work = scope.launch {
         if (offline) {
             error = { it.getString(R.string.video_error_offline) }
         } else {
@@ -66,9 +67,43 @@ class OpenVideo(
         }
     }
 
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState in setOf(Player.STATE_READY, Player.STATE_ENDED)) loading = false
+            }
+        })
+    }
+
+    /** What the button in the middle does: it pauses a video that plays and starts any other. */
+    fun playOrPause() {
+        when {
+            error != null -> retry()
+
+            // The video plays by itself as soon as its address is here.
+            work.isActive -> Unit
+
+            player.isPlaying -> player.pause()
+
+            else -> {
+                if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
+                player.play()
+            }
+        }
+    }
+
+    /** Asks for the video again after a failure. It goes on at the place where it stopped. */
+    private fun retry() {
+        if (offline) return
+        error = null
+        loading = true
+        work = scope.launch { load() }
+    }
+
     private suspend fun load() {
         try {
-            player.setMediaItem(MediaItem.fromUri(app.tidal.videoUrl(video.id)))
+            val address = app.tidal.videoUrl(video.id)
+            player.setMediaItem(MediaItem.fromUri(address), player.currentPosition)
             player.prepare()
             player.playWhenReady = visible
         } catch (failure: Exception) {
@@ -81,7 +116,6 @@ class OpenVideo(
                     it.getString(R.string.video_error_load)
                 }
             }
-        } finally {
             loading = false
         }
     }
@@ -101,7 +135,7 @@ class OpenVideo(
     fun hidden(rebuilt: Boolean) {
         if (!visible) return
         visible = false
-        goesOn = rebuilt && (loading || player.playWhenReady)
+        goesOn = rebuilt && (work.isActive || player.playWhenReady)
         player.pause()
     }
 
