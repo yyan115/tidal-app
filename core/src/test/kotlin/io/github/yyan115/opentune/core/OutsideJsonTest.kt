@@ -133,17 +133,11 @@ class OutsideJsonTest {
             "\"id\":12345,\"tags\":[\"a\",\"b\"]},"
         val text = "[" + entry.repeat(5_000_000 / entry.length) + "1]"
         assertTrue(text.length >= 4_900_000)
-        // The fastest of several runs tells the time of the check. The others also hold what else
-        // the machine did.
-        fun fastest(work: () -> Unit) = (1..6).minOf {
-            val before = System.nanoTime()
-            work()
-            (System.nanoTime() - before) / 1_000_000
-        }
-        val millis = fastest { OutsideJson.requireShallow(text) }
-        assertTrue("One check of 5 MB took $millis ms", millis < 100)
+        val check = MachineSpeed.timesOfALoop(text) { OutsideJson.requireShallow(text) }
+        // It takes three to five times as long, on a machine at rest and on a busy one.
+        assertTrue("One check of 5 MB took $check times as long as a loop over it", check < 10)
         val open = "[".repeat(5_000_000)
-        val refusal = fastest { refused(open) }
-        assertTrue("A refusal took $refusal ms", refusal < 100)
+        val refusal = MachineSpeed.timesOfALoop(open) { refused(open) }
+        assertTrue("A refusal took $refusal times as long as a loop over the text", refusal < 1)
     }
 }

@@ -63,18 +63,11 @@ class OutsideXmlTest {
         val entry = "<S t=\"1\" d=\"96000\"><!-- <b> --></S>"
         val text = "<MPD><Period><AdaptationSet>" + entry.repeat(5_000_000 / entry.length) +
             "</AdaptationSet></Period></MPD>"
-
-        // The fastest of several runs tells the time of the check. The others also hold what else
-        // the machine did.
-        fun fastest(work: () -> Unit) = (1..6).minOf {
-            val before = System.nanoTime()
-            work()
-            (System.nanoTime() - before) / 1_000_000
-        }
-        val millis = fastest { OutsideXml.requireShallow(text) }
-        assertTrue("One check of 5 MB took $millis ms", millis < 100)
+        val check = MachineSpeed.timesOfALoop(text) { OutsideXml.requireShallow(text) }
+        // It takes three to five times as long, on a machine at rest and on a busy one.
+        assertTrue("One check of 5 MB took $check times as long as a loop over it", check < 10)
         val open = "<a>".repeat(1_600_000)
-        val refusal = fastest { refused(open) }
-        assertTrue("A refusal took $refusal ms", refusal < 100)
+        val refusal = MachineSpeed.timesOfALoop(open) { refused(open) }
+        assertTrue("A refusal took $refusal times as long as a loop over the text", refusal < 1)
     }
 }
