@@ -95,7 +95,7 @@ import xml.etree.ElementTree as ElementTree
 # --- What the app sends
 
 # The HTTP library of the app (OkHttp, version of gradle/libs.versions.toml) sends this User-Agent on every request, because the app sets none of its own.
-APP_USER_AGENT = "okhttp/5.4.0"
+APP_USER_AGENT = "okhttp/5.5.1"
 
 # The client of the app. The app keeps the two values in four pieces of text, and these are the same pieces, so that a test can compare them.
 CLIENT_ID_PIECES = ("TmtKRVUxSmtjRXM=", "NWFIRkZRbFJuVlE9PQ==")

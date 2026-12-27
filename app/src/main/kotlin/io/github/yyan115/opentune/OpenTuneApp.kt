@@ -2,6 +2,9 @@ package io.github.yyan115.opentune
 
 import android.app.Application
 import android.net.ConnectivityManager
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import io.github.yyan115.opentune.core.AppHttp
 import io.github.yyan115.opentune.core.Placeholders
 import io.github.yyan115.opentune.core.TidalClient
@@ -11,6 +14,8 @@ import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.data.OfflineExporter
 import io.github.yyan115.opentune.data.SecureSessionStore
+import io.github.yyan115.opentune.data.coverFiles
+import io.github.yyan115.opentune.data.coverLoader
 import io.github.yyan115.opentune.playback.AudioSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,7 +23,9 @@ import kotlinx.coroutines.SupervisorJob
 
 /** The app. The unit tests build on it, so it is open. */
 @androidx.media3.common.util.UnstableApi
-open class OpenTuneApp : Application() {
+open class OpenTuneApp :
+    Application(),
+    SingletonImageLoader.Factory {
     val sessions by lazy { SecureSessionStore(this) }
     val settings by lazy {
         AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } }
@@ -116,6 +123,13 @@ open class OpenTuneApp : Application() {
      * failed while it was away.
      */
     val networkEpoch = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Every loader of the covers takes the same object, because two on one folder damage it. */
+    private val coverCache by lazy { coverFiles(this) }
+
+    /** Coil asks for the loader of the covers when the first one is shown. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        coverLoader(context) { coverCache }
 
     override fun onCreate() {
         super.onCreate()
