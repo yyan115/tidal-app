@@ -11,10 +11,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 class DownloadRun internal constructor(
     val wifiOnly: Boolean,
     val job: UUID? = null,
-    internal var held: Boolean = false
+    internal var held: Boolean = false,
+    asked: Int = 0
 ) {
-    /** The songs that did not arrive in this run, see [DownloadDoubts]. */
-    internal val doubts = DownloadDoubts()
+    /** The songs that did not arrive in this run, after the ones that were [asked] before it. */
+    internal val doubts = DownloadDoubts(asked)
 }
 
 /**
@@ -155,17 +156,13 @@ internal class DownloadTurns(private val queue: Queue) {
     }
 
     /**
-     * Sets the song that has its turn in [of] aside and gives what follows, or null when the song
-     * was cancelled. [others] counts the songs that were not asked. A cancel comes before this step
-     * or finds the song set aside, so the song can come back as a new one either way.
+     * Sets the song that has its turn aside with [add] and gives what follows, or null when the
+     * song was cancelled. A cancel comes before this step or finds the song set aside, so the song
+     * can come back as a new one either way.
      */
     @Synchronized
-    fun setAside(
-        of: DownloadRun,
-        doubt: DownloadDoubts.Doubt,
-        others: () -> Int
-    ): DownloadDoubts.Next? =
-        if (turn?.cancelled == false) of.doubts.add(doubt, others()) else null
+    fun setAside(add: () -> DownloadDoubts.Next): DownloadDoubts.Next? =
+        if (turn?.cancelled == false) add() else null
 
     /** The turn of the next song, or null when [of] is over or did not begin. */
     @Synchronized

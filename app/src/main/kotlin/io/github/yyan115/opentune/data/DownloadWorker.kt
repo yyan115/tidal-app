@@ -59,9 +59,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
 
     @Volatile private var turn: DownloadTurn? = null
 
-    /** When the run began, whether anything arrived in it, and the job that is to follow it. */
+    /** When the run began, whether a part or the whole of a song arrived, and what follows it. */
     private val began = android.os.SystemClock.elapsedRealtime()
     private var advanced = false
+    private var arrived = false
     private var next: NextJob? = null
 
     companion object {
@@ -338,7 +339,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                 return
             }
         }
-        note(track, "download set aside at $lastProgress%: ${downloadErrorCode(error)}")
+        if (run.doubts.songs.size <= DownloadDoubts.OTHERS_ASKED) {
+            note(track, "download set aside at $lastProgress%: ${downloadErrorCode(error)}")
+        }
         val doubt =
             DownloadDoubts.Doubt(track, error, lastProgress, refused, first && !run.held)
         val next = app.downloads.setAside(run, doubt) ?: return
@@ -361,20 +364,27 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
 
     /** A song arrived, so TIDAL gives songs, and what did not arrive before it failed by itself. */
     private fun gotThrough() {
+        arrived = true
         DownloadRetry.forgetAll()
+        val asked = run.held || run.doubts.first != null
         settle()
-        if (run.held) {
+        if (asked) {
             app.downloads.list.release()
             run.held = false
         }
     }
 
-    /** Ends the run with [result]. The songs keep waiting, and the reason shows with [track]. */
+    /**
+     * Ends the run with [result]. The songs keep waiting, and the reason shows with [track]. The
+     * wait before the next try grows with each try, and it begins anew after a song has arrived.
+     */
     private fun hold(track: Track, error: Exception, result: Result = Result.retry()) {
+        if (arrived && result == Result.retry() && next == null) next = NextJob.after(0)
         DownloadRetry.forgetAll()
         app.debugLog.add(
             DebugLog.Category.DL,
-            "downloads stand still: ${downloadErrorCode(error)}, ${DebugLog.describe(error)}"
+            "downloads stand still: ${downloadErrorCode(error)}, ${DebugLog.describe(error)}, " +
+                "${run.doubts.songs.size} songs asked"
         )
         app.downloads.list.hold(track.id, downloadErrorCode(error))
         ending = result

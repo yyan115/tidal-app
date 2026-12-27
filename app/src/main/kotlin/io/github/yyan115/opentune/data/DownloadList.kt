@@ -66,30 +66,87 @@ class DownloadList(private val library: LibraryStore) {
     }
 
     /**
-     * The download whose turn is next, or null when none waits. The songs of [except] are left out,
-     * and so are the first [skip] ones after that.
+     * The download whose turn is next, or null when none waits. The songs of [except] are left out.
      */
-    fun next(except: Collection<String> = emptyList(), skip: Int = 0): Download? =
+    fun next(except: Collection<String> = emptyList()): Download? =
         library.readableDatabase.rawQuery(
             "SELECT payload, failed, error FROM download_queue WHERE failed=0 " +
                 "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
-                "ORDER BY position LIMIT 1 OFFSET $skip",
+                "ORDER BY position LIMIT 1",
             except.toTypedArray()
         ).use { if (it.moveToFirst()) read(it) else null }
 
+    /**
+     * The first download that TIDAL was not asked for since the queue stands still, or the [last]
+     * one. Null when it was asked for all of them.
+     */
+    fun unasked(last: Boolean): Download? = library.readableDatabase.rawQuery(
+        "SELECT payload, failed, error FROM download_queue WHERE failed=0 AND error IS NULL " +
+            "ORDER BY position ${if (last) "DESC" else "ASC"} LIMIT 1",
+        null
+    ).use { if (it.moveToFirst()) read(it) else null }
+
+    /** The download, without the ones of [except], that TIDAL was asked for longest ago. */
+    fun askedLongestAgo(except: Collection<String>): Download? = library.readableDatabase.rawQuery(
+        "SELECT payload, failed, error FROM download_queue WHERE failed=0 AND $NOTED " +
+            "AND track_id NOT IN (${except.joinToString(",") { "?" }}) ORDER BY error LIMIT 1",
+        except.toTypedArray()
+    ).use { if (it.moveToFirst()) read(it) else null }
+
+    /** How many downloads TIDAL was asked for since the queue stands still. */
+    fun asked(): Int = library.readableDatabase.rawQuery(
+        "SELECT COUNT(*) FROM download_queue WHERE failed=0 AND error IS NOT NULL",
+        null
+    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    /**
+     * Notes that TIDAL was asked for the song and did not give it. The note is stored, so that the
+     * songs behind it have their turn also when Android ends the app between two tries. A song
+     * that shows the reason keeps it.
+     */
+    fun noteAsked(trackId: String) = library.writableDatabase.inTransaction {
+        val _ = update(
+            "download_queue",
+            ContentValues().apply { put("error", nextNote()) },
+            "track_id=? AND failed=0 AND (error IS NULL OR $NOTED)",
+            arrayOf(trackId)
+        )
+    }
+
+    /** The notes are numbered, so that the songs have their turn again in the order of before. */
+    private fun SQLiteDatabase.nextNote(): String {
+        val last = rawQuery(
+            "SELECT MAX(error) FROM download_queue WHERE failed=0 AND $NOTED",
+            null
+        ).use { if (it.moveToFirst()) it.getString(0) else null }
+        val number = last?.removePrefix(ASKED)?.toLongOrNull() ?: 0
+        return ASKED + "${number + 1}".padStart(Long.MAX_VALUE.toString().length, '0')
+    }
+
+    /** The listener asks for these songs again, so they are songs that TIDAL was not asked for. */
+    fun askAgain(trackIds: List<String>) = trackIds.chunked(CHUNK).forEach { ids ->
+        val songs = "AND track_id IN (${ids.joinToString(",") { "?" }})"
+        val _ = library.writableDatabase.clearReasons(songs, *ids.toTypedArray())
+    }
+
     /** Whether the whole queue stands still, for the reason that one of its downloads has. */
     fun held(): Boolean = library.readableDatabase.rawQuery(
-        "SELECT 1 FROM download_queue WHERE failed=0 AND error IS NOT NULL LIMIT 1",
+        "SELECT 1 FROM download_queue WHERE failed=0 AND error IS NOT NULL AND NOT $NOTED LIMIT 1",
         null
     ).use { it.moveToFirst() }
 
     /**
      * Keeps the reason with the code [error] for which the queue stands still. One download has it,
-     * so that the reason shows once.
+     * so that the reason shows once. The one that had it before stays noted as asked.
      */
     fun hold(trackId: String, error: String) {
         val changed = library.writableDatabase.inTransaction {
-            val others = clearReasons("AND track_id<>?", trackId)
+            val others = update(
+                "download_queue",
+                ContentValues().apply { put("error", nextNote()) },
+                "failed=0 AND error IS NOT NULL AND NOT $NOTED AND track_id<>?",
+                arrayOf(trackId)
+            )
             val values = ContentValues().apply { put("error", error) }
             val same = "track_id=? AND failed=0 AND error IS NOT ?"
             others + update("download_queue", values, same, arrayOf(trackId, error))
@@ -180,7 +237,7 @@ class DownloadList(private val library: LibraryStore) {
     private fun read(row: Cursor) = Download(
         JsonCodec.decodeTrack(JSONObject(row.getString(0))),
         row.getInt(1) == 1,
-        row.getString(2)
+        row.getString(2)?.takeUnless { it.startsWith(ASKED) }
     )
 
     private inline fun <T> SQLiteDatabase.inTransaction(block: SQLiteDatabase.() -> T): T {
@@ -193,6 +250,12 @@ class DownloadList(private val library: LibraryStore) {
     }
 
     private companion object {
+        /**
+         * The start of a note in the place of a reason: TIDAL was asked for the song while the
+         * queue stands still. A number follows it.
+         */
+        const val ASKED = "asked:"
+        const val NOTED = "error LIKE '$ASKED%'"
         const val CHUNK = 500
     }
 }

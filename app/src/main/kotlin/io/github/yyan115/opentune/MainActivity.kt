@@ -55,6 +55,12 @@ class MainActivity : ComponentActivity() {
         private const val PLAYER_WAIT_MS = 2_000L
     }
 
+    override fun onStart() {
+        super.onStart()
+        // A turn of the phone builds the screen again and hands it what the one before it held.
+        if (lastNonConfigurationInstance == null) (application as OpenTuneApp).downloads.tryAgain()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // An activity that Android builds again, or that is opened from the list of recent apps,

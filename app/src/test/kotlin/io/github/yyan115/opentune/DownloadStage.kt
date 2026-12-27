@@ -118,6 +118,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
      */
     @Volatile var trouble: (Request) -> Pair<Int, String>? = { null }
 
+    /** How many seconds TIDAL asks to wait for with each trouble that has an answer, if it does. */
+    @Volatile var retryAfter: Int? = null
+
     /**
      * The format that TIDAL names for a song. The audio of the stage is no FLAC, so its segments
      * make no file when TIDAL calls them that.
@@ -217,6 +220,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         if (network == PhoneNetwork.NONE) throw UnknownHostException("No address: $name")
         val made = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
         trouble(request)?.let { (status, body) ->
+            retryAfter?.let { val _ = made.header("Retry-After", "$it") }
             return made.code(status).body(body.toResponseBody()).build()
         }
         ofTheSession[name]?.let { return made.code(200).body(it.toResponseBody()).build() }
@@ -401,6 +405,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         sent = 0
         network = PhoneNetwork.WIFI
         trouble = { null }
+        retryAfter = null
         codec = { "mp4a.40.2" }
         connect()
     }

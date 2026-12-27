@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -136,4 +137,25 @@ class DownloadOutageTest {
         tidal.refuse = null
         assertEverySongArrives()
     }
+
+    @Test fun theListenerWhoOpensTheAppTriesTheQueueAndATurnOfThePhoneDoesNot() {
+        signIn()
+        tidal.refuse = "playbackinfopostpaywall" to 503
+        app.downloads.add(songs)
+        screen.waitUntil(30_000) { list.held() && app.downloads.transfer.value == null }
+        // A job that Android starts again keeps its number, and one that takes its place has
+        // another one.
+        val waiting = job()
+        screen.activityRule.scenario.recreate()
+        assertTrue("The screen is built again", AppThreads.awaitFree())
+        assertEquals("After a turn of the phone", waiting, job())
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        screen.waitUntil(10_000) { job() != waiting }
+        tidal.refuse = null
+        assertEverySongArrives()
+    }
+
+    private fun job() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Downloads.WORK)
+        .get().singleOrNull { !it.state.isFinished }?.id
 }

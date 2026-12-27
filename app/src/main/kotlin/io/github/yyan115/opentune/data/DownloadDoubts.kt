@@ -8,12 +8,18 @@ import io.github.yyan115.opentune.core.Track
  * arrive is set aside, and others are asked. When one of them gets through, the songs that were set
  * aside have failed by themselves. When none does, the run ends, and every song keeps waiting.
  *
- * The first song that is asked is the next one in the queue. The second one is any other song that
- * waits, because the songs of an album stand together and can be missing together.
+ * The first song that is asked is the next one in the queue, and the others are two that were not
+ * asked before, because the songs of an album stand together and can be missing together. A clear
+ * answer comes at once, so while TIDAL refuses every song, each run asks for three songs more than
+ * were [asked] in the runs before it. A song that TIDAL gives is reached in the third run among 12
+ * songs that it refuses, in the fifth one among 50 and in the ninth one among 1,000. When every
+ * song was asked, and while TIDAL does not answer, three songs are asked in each run: the first one
+ * and two that take turns. So a song that TIDAL gives again later is reached after half as many
+ * runs as there are others.
  *
  * The worker sets songs aside while the screens cancel them, so every call is one step.
  */
-class DownloadDoubts {
+class DownloadDoubts(private var asked: Int = 0) {
     /**
      * A song that was set aside at [percent] after [error]. It is [refused] when TIDAL gave a clear
      * answer, and it had [allTries] when it cannot be tried again.
@@ -38,13 +44,19 @@ class DownloadDoubts {
 
     val first: Doubt? @Synchronized get() = doubts.values.firstOrNull()
 
-    /** Sets a song aside and says how the run goes on, with [others] songs that were not asked. */
+    /**
+     * Sets a song aside and says how the run goes on, with [others] songs that were not asked in
+     * this run and [unasked] ones that were asked in no run since the queue stands still.
+     */
     @Synchronized
-    fun add(doubt: Doubt, others: Int): Next {
+    fun add(doubt: Doubt, others: Int, unasked: Int): Next {
         doubts[doubt.track.id] = doubt
         val few = doubts.size <= OTHERS_ASKED
+        val clear = doubts.values.all { it.refused }
         return when {
             few && others > 0 -> Next.ASK_ANOTHER
+
+            clear && unasked > 0 && doubts.size < asked + 1 + OTHERS_ASKED -> Next.ASK_ANOTHER
 
             // A clear answer to one or two songs is about these songs.
             few && doubts.values.all { it.refused || it.track.id in passedOver } -> Next.ALL_FAILED
@@ -62,6 +74,7 @@ class DownloadDoubts {
         val (failed, others) = doubts.values.partition { it.refused || it.allTries }
         others.mapTo(passedOver) { it.track.id }
         doubts.clear()
+        asked = 0
         return failed
     }
 
@@ -79,7 +92,7 @@ class DownloadDoubts {
         passedOver.clear()
     }
 
-    private companion object {
+    companion object {
         /** The songs that are asked after the first one that did not arrive. */
         const val OTHERS_ASKED = 2
     }

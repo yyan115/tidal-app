@@ -20,6 +20,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -289,6 +290,46 @@ class StoredLibraryTest {
         assertEquals("The failed ones keep their reasons", queued, list.rows(0, queued.size))
     }
 
+    @Test fun theDownloadsThatWereNotAskedAreFoundFromBothEndsUntilTheQueueGoesOn() {
+        val list = DownloadList(LibraryStore(app, "downloads-asked.db"))
+        val queued = downloads(Random(MadeUp.seed), 1_301)
+        val _ = list.add(queued)
+        val waiting = queued.filter { !it.failed }.map { it.track.id }.toMutableList()
+        val asked = mutableListOf<String>()
+        while (waiting.isNotEmpty()) {
+            for (last in listOf(false, true)) {
+                val next = if (last) waiting.lastOrNull() else waiting.firstOrNull()
+                assertEquals(next, list.unasked(last)?.track?.id)
+                if (next != null && waiting.remove(next)) asked += next
+                next?.let(list::noteAsked)
+            }
+        }
+        assertEquals(asked.size, list.asked())
+        assertFalse("A note is no reason", list.held())
+        assertEquals("No row shows a note", queued, list.rows(0, queued.size))
+        // The songs have their turn again in the order in which they were asked, round after round.
+        for (number in 0 until 2 * asked.size + 5) {
+            val turn = asked[number % asked.size]
+            val before = setOf(asked[(number + asked.size - 1) % asked.size])
+            assertEquals("Turn $number", turn, list.askedLongestAgo(before)?.track?.id)
+            list.noteAsked(turn)
+        }
+        // The reason moves on, and the song that had it was asked all the same.
+        list.hold(asked[0], "refused")
+        list.hold(asked[1], "refused")
+        assertEquals(asked.size, list.asked())
+        assertEquals("The reason is no note", asked[5], list.askedLongestAgo(emptySet())?.track?.id)
+        assertNull(list.unasked(last = false))
+        // The listener asks for more songs than one step takes, and the rest stays as it is.
+        list.askAgain(asked.take(600) + queued.filter { it.failed }.map { it.track.id })
+        assertEquals(asked.size - 600, list.asked())
+        assertFalse(list.held())
+        assertTrue(list.unasked(last = true)?.track?.id in asked.take(600))
+        list.release()
+        assertEquals(0, list.asked())
+        assertEquals("The failed ones keep their reasons", queued, list.rows(0, queued.size))
+    }
+
     @Test fun theNextDownloadLeavesOutTheOnesThatWereAsked() {
         val list = DownloadList(LibraryStore(app, "downloads-next.db"))
         val queued = downloads(Random(MadeUp.seed), 12)
@@ -296,13 +337,7 @@ class StoredLibraryTest {
         val waiting = queued.filter { !it.failed }
         for (asked in listOf(0, 1, 2, waiting.size)) {
             val except = waiting.take(asked).map { it.track.id }
-            for (skip in 0..waiting.size) {
-                assertEquals(
-                    "$asked asked, $skip skipped",
-                    waiting.drop(asked + skip).firstOrNull(),
-                    list.next(except, skip)
-                )
-            }
+            assertEquals("$asked asked", waiting.drop(asked).firstOrNull(), list.next(except))
         }
     }
 

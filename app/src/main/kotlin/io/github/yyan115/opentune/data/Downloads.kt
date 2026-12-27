@@ -13,7 +13,6 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,11 +45,7 @@ class Downloads(private val app: OpenTuneApp) {
         // that it was queued with.
         override fun next(run: DownloadRun): DownloadTurn? {
             if (offline || run.wifiOnly != wifiOnly) return null
-            val aside = run.doubts.songs
-            // The second song that is asked in a doubt is any one of the queue.
-            val left = if (aside.size > 1) list.waiting() - aside.size else 0
-            val skip = if (left > 1) Random.nextInt(left) else 0
-            val track = list.next(aside, skip)?.track ?: return null
+            val track = another(run.doubts.songs)?.track ?: return null
             return DownloadTurn(track) { current.value = DownloadTransfer(track.id, it) }.also {
                 it.progress(PartialDownload.progress(app, track.id))
             }
@@ -97,13 +92,9 @@ class Downloads(private val app: OpenTuneApp) {
             takeEarlier()
             cleanUp()
             // The job is there already in most cases. It is missing after its record was lost, such
-            // as when the data of the system was cleared. A queue that stands still is tried at
-            // each start.
-            if (list.held()) {
-                turns.wake()
-            } else {
-                val _ = queueJob(ExistingWorkPolicy.KEEP)
-            }
+            // as when the data of the system was cleared. A job that waits keeps its wait, because
+            // Android starts the app for the job as well.
+            val _ = queueJob(ExistingWorkPolicy.KEEP)
             app.settings.state.map {
                 it.offline to it.downloadOnWifi
             }.distinctUntilChanged().drop(1).collect {
@@ -130,9 +121,11 @@ class Downloads(private val app: OpenTuneApp) {
             turns.wake()
             throw error
         }
+        // The listener asks again for songs that wait, so a queue that stands still is tried.
+        val asked = list.asked() > 0
+        if (asked) list.askAgain(tracks.map { it.id })
         if (count == 0) {
-            // The listener asks again for songs that wait, so a queue that stands still is tried.
-            if (list.held()) turns.wake()
+            if (asked) turns.wake()
             return
         }
         val rule = if (wifiOnly) "Wi-Fi only" else "any network"
@@ -151,6 +144,17 @@ class Downloads(private val app: OpenTuneApp) {
     /** Takes over a download that an earlier version queued as a job of its own. */
     internal fun takeOver(track: Track) {
         if (list.add(listOf(Download(track))) > 0) turns.wake()
+    }
+
+    /** Tries a queue that stands still at once, because the listener opens the app. */
+    fun tryAgain() {
+        val _ = scope.launch {
+            try {
+                if (list.held()) turns.wake()
+            } catch (error: SQLiteException) {
+                app.debugLog.fault(Fault.LIBRARY_UNREADABLE, "queue of the downloads", error)
+            }
+        }
     }
 
     /** Goes on with a queue that waited for a sign-in. */
@@ -260,7 +264,7 @@ class Downloads(private val app: OpenTuneApp) {
     }
 
     internal fun begin(wifiOnly: Boolean, job: UUID? = null) =
-        DownloadRun(wifiOnly, job, list.held()).also {
+        list.asked().let { DownloadRun(wifiOnly, job, held = it > 0, asked = it) }.also {
             // A run that did not begin gets no turn.
             val _ = turns.begin(it)
             cleanUp()
@@ -276,8 +280,26 @@ class Downloads(private val app: OpenTuneApp) {
     internal fun works(of: DownloadRun): Boolean = turns.works(of)
 
     /** Sets the song that has its turn aside, or gives null when it was cancelled. */
-    internal fun setAside(of: DownloadRun, doubt: DownloadDoubts.Doubt) =
-        turns.setAside(of, doubt) { list.waiting() - of.doubts.songs.size - 1 }
+    internal fun setAside(of: DownloadRun, doubt: DownloadDoubts.Doubt) = turns.setAside {
+        list.noteAsked(doubt.track.id)
+        val waiting = list.waiting()
+        of.doubts.add(doubt, waiting - of.doubts.songs.size - 1, waiting - list.asked())
+    }
+
+    /**
+     * The song that is asked after the ones that were set [aside]. The first one of a run is the
+     * first one of the queue, so that the queue goes on in its order when a trouble is over. After
+     * it come the songs that were not asked since the queue stands still, from the front and from
+     * the end in turn. So a song behind an album that TIDAL does not give has its turn in the next
+     * run when it was just added, and after a few runs wherever it stands. When every song was
+     * asked, two in each run take turns, and each of them is the one that was asked longest ago.
+     */
+    private fun another(aside: Set<String>): Download? {
+        if (aside.isEmpty()) return list.next()
+        list.unasked(last = aside.size % 2 == 0)?.let { return it }
+        if (aside.size > DownloadDoubts.OTHERS_ASKED) return null
+        return list.askedLongestAgo(aside) ?: list.next(aside)
+    }
 
     /** The end of [of], also when Android stopped it. */
     internal fun end(of: DownloadRun, next: NextJob? = null) = turns.end(of, next) { wifiOnly }

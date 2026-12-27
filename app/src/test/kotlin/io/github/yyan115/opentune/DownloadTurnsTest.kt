@@ -44,9 +44,9 @@ class DownloadTurnsTest {
             assertEquals("1", turns.next(run)?.track?.id)
             if (before) {
                 val _ = turns.cancel("1")
-                assertNull(turns.setAside(run, doubt("1")) { 2 })
+                assertNull(turns.setAside { run.doubts.add(doubt("1"), 2, 2) })
             } else {
-                val next = turns.setAside(run, doubt("1")) { 2 }
+                val next = turns.setAside { run.doubts.add(doubt("1"), 2, 2) }
                 assertEquals(DownloadDoubts.Next.ASK_ANOTHER, next)
                 val _ = turns.cancel("1")
             }

@@ -102,10 +102,15 @@ class DownloadTroubleTest {
             assertEquals(name, emptyList<Download>(), stage.failed())
             assertEquals("The reason shows once: $name", listOf(trouble.code), stage.reasons())
             assertEquals(name, ListenableWorker.Result.retry(), stage.result)
-            // The first run gives a song all of its tries. The runs after it only look whether the
-            // trouble is over.
+            // The first run gives a song all of its tries. While TIDAL refuses the songs, the
+            // second one asks for the three that are left as well. The runs after it only look
+            // whether the trouble is over.
             val asked = stage.places.count { it == "a request for playbackinfopostpaywall" }
-            val most = if (run == 0) 2 * (DownloadRetry.TRIES + 2) else 2 * 3
+            val most = when {
+                run == 0 -> 2 * (DownloadRetry.TRIES + 2)
+                run == 1 && trouble.clear -> 2 * 4
+                else -> 2 * 3
+            }
             assertTrue("$asked requests for a stream: $name", asked <= most)
         }
         stage.trouble = { null }
