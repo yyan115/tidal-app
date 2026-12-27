@@ -33,6 +33,7 @@ fun ClearNavigationBar() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    rememberWindow(onDismissRequest)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = rememberBottomSheetState(

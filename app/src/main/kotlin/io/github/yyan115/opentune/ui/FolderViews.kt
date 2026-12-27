@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,7 +81,7 @@ fun FolderRow(folder: Release, onOpen: () -> Unit, onRename: () -> Unit, onDelet
                     Modifier.size(20.dp)
                 )
             }
-            DropdownMenu(menu, { menu = false }) {
+            AppMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = {
                     Text(stringResource(R.string.action_rename))
                 }, onClick = {

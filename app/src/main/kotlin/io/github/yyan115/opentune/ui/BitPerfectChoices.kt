@@ -38,9 +38,17 @@ fun Settings.changingAudio(): Set<ChangesAudio> = buildSet {
 fun Settings.withBitPerfect() =
     copy(bitPerfect = true, equalizer = false, normalization = Normalization.OFF)
 
-/** Asks before bit-perfect output turns other settings off. It names the ones that are on. */
+/**
+ * Asks before bit-perfect output turns other settings off. It names the ones that are on. It
+ * [stays] when the app asks by itself.
+ */
 @Composable
-fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: () -> Unit) {
+fun TurnOnBitPerfectDialog(
+    settings: Settings,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    stays: Boolean = false
+) {
     val on = settings.changingAudio()
     val text = when {
         on.size > 1 -> R.string.bitperfect_on_both
@@ -48,6 +56,7 @@ fun TurnOnBitPerfectDialog(settings: Settings, onConfirm: () -> Unit, onCancel: 
         else -> R.string.bitperfect_on_normalization
     }
     AppDialog(
+        stays = stays,
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.bitperfect_on_title)) },
         text = { Text(namesInBold(text)) },

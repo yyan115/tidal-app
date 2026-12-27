@@ -40,8 +40,11 @@ fun AppDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     confirmButton: (@Composable () -> Unit)? = null,
-    dismissButton: (@Composable () -> Unit)? = null
+    dismissButton: (@Composable () -> Unit)? = null,
+    stays: Boolean = false
 ) {
+    // A dialog that stays is one that the app opens by itself, and no tap elsewhere answers it.
+    if (!stays) rememberWindow(onDismissRequest)
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
         ClearNavigationBar()
         Surface(

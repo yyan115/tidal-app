@@ -16,6 +16,7 @@ fun OutputStopDialog(stop: OutputStop, onDismiss: () -> Unit, onViewLog: () -> U
     val line = textOf(stop)
     val text: (@Composable () -> Unit)? = if (line == null) null else ({ Text(line) })
     AppDialog(
+        stays = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(titleOf(stop))) },
         text = text,

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -309,7 +308,7 @@ fun OnDeviceScreen(
                                     )
                                 )
                             }
-                            DropdownMenu(sortMenu, { sortMenu = false }) {
+                            AppMenu(sortMenu, { sortMenu = false }) {
                                 DeviceSort.entries.forEach { option ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(option.label)) },

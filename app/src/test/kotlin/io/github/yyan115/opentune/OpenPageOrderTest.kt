@@ -3,12 +3,17 @@ package io.github.yyan115.opentune
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +30,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
+import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.promptServer
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -32,6 +38,7 @@ import io.github.yyan115.opentune.ui.OpenTuneRoot
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
+import io.github.yyan115.opentune.ui.PlaybackState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,7 +60,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * What a listener opens is on the screen at once, whatever is open already, and Back shows what was
- * there before. The whole app is drawn, and every tap is one on the screen.
+ * there before. The whole app is drawn, and every tap is one on the screen, on a link of TIDAL or
+ * on a notification.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -101,7 +109,11 @@ class OpenPageOrderTest {
                 "type":"MIXED_TYPES_LIST",
                 "pagedList":{"totalNumberOfItems":4,"items":[$row]}}]}]}"""
         }
-        val songs = if (path == "playlists/8/items") listOf(1, 2) else emptyList()
+        val songs = when (path) {
+            "playlists/8/items" -> listOf(1, 2)
+            "playlists/12/items" -> (1..12).toList()
+            else -> emptyList()
+        }
         val items = songs.drop(url.queryParameter("offset")?.toInt() ?: 0)
             .take(url.queryParameter("limit")?.toInt() ?: 100)
             .map { """{"type":"track","item":{"id":$it,"title":"Song $it"}}""" }
@@ -113,7 +125,7 @@ class OpenPageOrderTest {
 
     @Volatile private var answers = CountDownLatch(0)
 
-    @Before fun start() {
+    @Before fun open() {
         // The model asks for the playback service, which does not run here.
         listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
             .forEach { shadowOf(app as Application).declareActionUnbindable(it) }
@@ -149,7 +161,20 @@ class OpenPageOrderTest {
         val _ = models[PagesViewModel::class.java]
         compose.setContent {
             val state by model.state.collectAsStateWithLifecycle()
-            OpenTuneTheme("dark") { OpenTuneRoot(model, state) }
+            OpenTuneTheme("dark") {
+                key(start.value) {
+                    OpenTuneRoot(
+                        model,
+                        if (loaded.value) state.copy(playback = playback) else state,
+                        showDownloadQueue = way.value == DOWNLOADS,
+                        onDownloadQueueShown = { way.value = "" },
+                        showPlayer = way.value == PLAYER,
+                        onPlayerShown = { way.value = "" },
+                        link = artist.takeIf { way.value == LINK },
+                        onLinkTaken = { way.value = "" }
+                    )
+                }
+            }
         }
     }
 
@@ -159,6 +184,17 @@ class OpenPageOrderTest {
         app.replaceTidal(null)
         server.shutdown()
     }
+
+    /** The tap outside the screens that the root has to answer, or an empty text. */
+    private val way = mutableStateOf("")
+    private val artist = TidalLink(TidalLink.Type.ARTIST, "7")
+
+    /** Whether the player holds a song. */
+    private val loaded = mutableStateOf(false)
+    private val playback = PlaybackState(listOf(Track("1", "Song 1", "Artist")), known = true)
+
+    /** The number of the start of the app. A new one forgets what the screens remember. */
+    private val start = mutableIntStateOf(0)
 
     /** The title of a page of TIDAL, or the title above the songs of a release. */
     private fun title(text: String) = if (text.startsWith("Page of")) {
@@ -299,7 +335,76 @@ class OpenPageOrderTest {
         assertEquals("The page after Back", null, model.state.value.opened.top)
     }
 
+    /**
+     * The tap asks for one page, whatever the listener left open. A window that stays would lie
+     * over that page. A question with a text field never comes to rest here, so the test on a phone
+     * leaves one open.
+     */
+    // Fixes: Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
+    // Fixes the kind (table): Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
+    @Test fun aTapOutsideTheScreensShowsItsPageInFrontOfEverything() {
+        val mine = Release("8", "Mine", "", type = ReleaseType.PLAYLIST, ownerId = "9")
+        fun press(name: Int, vararg values: String) = compose.onNodeWithContentDescription(
+            compose.activity.getString(name, *values)
+        ).performClick()
+        val covers = mapOf<String, () -> Any>(
+            "nothing" to {},
+            "a music video" to { model.open(Release("55", "V", "", type = ReleaseType.VIDEO)) },
+            "the full player" to { compose.onNodeWithTag("mini-player").performClick() },
+            "Settings" to { press(R.string.nav_settings) },
+            "the credits" to { model.showCredits("tracks", "1", "Song 1") },
+            "the songs to add" to { compose.onNodeWithTag("add-songs").performClick() },
+            "the menu of a song" to {
+                compose.onNodeWithTag("detail-list").performScrollToIndex(1)
+                press(R.string.track_options, "Song 1")
+            },
+            // The page of the playlist and the library draw these two themselves.
+            "the question to download a whole playlist" to {
+                model.open(mine.copy(id = "12", title = "Many"))
+                until("The many songs do not come") { model.state.value.detailTracks.size == 12 }
+                compose.onNodeWithTag("download-all").performClick()
+            },
+            "the order menu of the library" to {
+                compose.onNodeWithText(compose.activity.getString(R.string.nav_library))
+                    .performClick()
+                press(R.string.library_sort_by, compose.activity.getString(R.string.sort_recent))
+            }
+        )
+        val pages = mapOf(
+            LINK to hasText("Page of pages/artist"),
+            DOWNLOADS to hasText(compose.activity.getString(R.string.downloads_queue_title)),
+            PLAYER to hasTestTag("player-title")
+        )
+        loaded.value = true
+        for ((tap, page) in pages) {
+            var alone = 0
+            for ((cover, open) in covers) {
+                val moment = "$tap over $cover"
+                compose.runOnIdle {
+                    start.intValue++
+                    model.closeAll()
+                    model.open(mine)
+                }
+                until("$moment: the songs do not come") { model.state.value.detailTracks.size == 2 }
+                val _ = open()
+                compose.waitForIdle()
+                way.value = tap
+                until("$moment: the page is not there") {
+                    compose.onAllNodes(page).fetchSemanticsNodes().isNotEmpty()
+                }
+                val windows = compose.onAllNodes(isRoot()).fetchSemanticsNodes().size
+                if (cover == "nothing") alone = windows
+                assertEquals("$moment: windows", alone, windows)
+                assertEquals("$moment: the video", null, model.state.value.video)
+                compose.runOnIdle { way.value = "" }
+            }
+        }
+    }
+
     private companion object {
         const val HITS = "Page of pages/hits"
+        const val LINK = "a link of TIDAL"
+        const val DOWNLOADS = "the notification of a download"
+        const val PLAYER = "the notification of the player"
     }
 }

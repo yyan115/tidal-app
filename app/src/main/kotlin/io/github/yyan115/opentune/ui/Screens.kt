@@ -33,7 +33,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -772,7 +771,7 @@ fun LibraryContent(
                                         )
                                     )
                                 }
-                                DropdownMenu(sortMenu, { sortMenu = false }) {
+                                AppMenu(sortMenu, { sortMenu = false }) {
                                     LibrarySort.entries.forEach { option ->
                                         DropdownMenuItem(
                                             text = { Text(stringResource(option.label)) },

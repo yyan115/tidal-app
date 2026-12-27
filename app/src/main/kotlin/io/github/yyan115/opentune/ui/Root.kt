@@ -223,12 +223,33 @@ fun OpenTuneRoot(
         trackMenu = it
         playlistPosition = null
     }
-    // A page opens over everything else, so the player, the settings and the lists behind it make
-    // way.
-    val openRelease: (Release) -> Unit = { release ->
+    // Everything that lies over the pages closes, so that what opens next is in front: Settings,
+    // the full player, a music video, and every sheet and question. A question that stayed would
+    // stand over another playlist than the one that it was about.
+    val windows: Windows = androidx.lifecycle.viewmodel.compose.viewModel()
+    val uncover = {
+        windows.closeAll()
         closeSettings()
         nowPlaying = false
         queue = false
+        cancelAllDownloads = false
+        trackMenu = null
+        addToPlaylist = null
+        newPlaylist = false
+        newPlaylistTrack = null
+        addSongs = false
+        editPlaylist = false
+        deletePlaylist = false
+        removeTrack = null
+        detailsTrack = null
+        confirmStop = false
+        navigationMenu = false
+        statsInfo = false
+        vm.dismissCredits()
+        vm.closeVideo()
+    }
+    val openRelease: (Release) -> Unit = { release ->
+        uncover()
         vm.open(release)
     }
     LaunchedEffect(state.message) {
@@ -241,10 +262,7 @@ fun OpenTuneRoot(
     // to the list of what is on the device.
     LaunchedEffect(showDownloadQueue) {
         if (showDownloadQueue) {
-            nowPlaying = false
-            queue = false
-            trackMenu = null
-            detailsTrack = null
+            uncover()
             select(Destination.Device)
             downloadQueue = true
             onDownloadQueueShown()
@@ -257,11 +275,7 @@ fun OpenTuneRoot(
     LaunchedEffect(showPlayer, state.playback.known) {
         if (!showPlayer || !state.playback.known) return@LaunchedEffect
         if (state.playback.track != null) {
-            queue = false
-            trackMenu = null
-            detailsTrack = null
-            closeSettings()
-            downloadQueue = false
+            uncover()
             // The player is what the tap asked for, so it is there at once and does not slide over
             // the screen that was open before.
             sheet.openAtOnce()
@@ -282,11 +296,7 @@ fun OpenTuneRoot(
     val firstScreens = welcome || state.settings.setupPending
     LaunchedEffect(link, firstScreens) {
         if (link != null && !firstScreens) {
-            nowPlaying = false
-            queue = false
-            trackMenu = null
-            detailsTrack = null
-            closeSettings()
+            uncover()
             vm.openLink(link)
             onLinkTaken()
         }
@@ -1024,13 +1034,10 @@ fun OpenTuneRoot(
     val outputStopped by app.outputStopped.collectAsStateWithLifecycle()
     outputStopped?.let { stop ->
         OutputStopDialog(stop, onDismiss = { app.outputStopped.value = null }, onViewLog = {
-            nowPlaying = false
-            queue = false
+            uncover()
             vm.closeAll()
-            vm.closeVideo()
             settings = true
             settingsPage = SettingsPage.DebugLog.name
-            downloadQueue = false
         })
     }
     // Settings that were restored or kept from before can have bit-perfect output together with
@@ -1038,7 +1045,7 @@ fun OpenTuneRoot(
     if (!welcome && !setup && state.settings.usesBitPerfect() &&
         state.settings.changingAudio().isNotEmpty()
     ) {
-        TurnOnBitPerfectDialog(state.settings, onConfirm = {
+        TurnOnBitPerfectDialog(state.settings, stays = true, onConfirm = {
             vm.settings { it.withBitPerfect() }
         }, onCancel = { vm.settings { it.copy(bitPerfect = false) } })
     }
@@ -1055,6 +1062,7 @@ fun OpenTuneRoot(
     }
     state.update?.let { found ->
         AppDialog(
+            stays = true,
             onDismissRequest = vm::dismissUpdate,
             title = { Text(stringResource(R.string.update_title)) },
             text = { Text(stringResource(R.string.update_text, found.version)) },
