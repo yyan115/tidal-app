@@ -20,7 +20,7 @@ import io.github.yyan115.opentune.playback.OutputFormat
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
-import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -221,26 +221,28 @@ class OutputSequenceTest {
         heard(before, "start") {
             model.play(queue.map { it.second }, before, "", shuffle = false)
         }
-        // The output stays closed for longer than the player library tries to open it, which is a
-        // fifth of a second, and opens before the next song has used its own time up. The library
-        // counts that time only while no earlier output is being released.
+        // The output stays closed until the player library gives up, which is after a fifth of a
+        // second, and for one more try of the song that starts again. The library counts that time
+        // only while no earlier output is being released.
         val releases = AudioTrackAudioOutputProvider.Builder(app).build()
-        val closedSince = AtomicLong()
+        val began = System.currentTimeMillis()
+        fun givenUp() = app.debugLog.entries().any {
+            it.at >= began && Fault.PLAYBACK_ERROR.text in it.text
+        }
+        val closedAgain = AtomicBoolean()
         val recorded = app.audioOutputs
         app.audioOutputs = { output ->
-            closedSince.compareAndSet(0, SystemClock.elapsedRealtime())
-            if (SystemClock.elapsedRealtime() - closedSince.get() < 350) {
+            if (!givenUp() || closedAgain.compareAndSet(false, true)) {
                 output.release()
                 while (releases.hasPendingReleases()) Thread.sleep(1)
                 throw AudioOutputProvider.InitializationException()
             }
             recorded(output)
         }
-        val began = System.currentTimeMillis()
         heard(index, "jump to $index") { model.jumpTo(index) }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
-        val tries = app.debugLog.entries().filter { Fault.PLAYBACK_ERROR.text in it.text }
-        assertTrue("The player hears of the closed output", tries.any { it.at >= began })
+        assertTrue("The player hears of the closed output", givenUp())
+        assertTrue("The output was closed for the next try", closedAgain.get())
     }
 
     // Fixes: End of a song cut off when the next one has a different bit depth
