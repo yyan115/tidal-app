@@ -131,6 +131,7 @@ class DeviceTestRulesTest {
         val rules = listOf(
             "CompanionApp.kt",
             "DisplaySettings.kt",
+            "RealNetwork.kt",
             // The rule SmallScreen puts back what this class has read.
             "ScreenOverride.kt",
             "SoftKeyboard.kt"
