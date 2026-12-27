@@ -27,9 +27,11 @@ import io.github.yyan115.opentune.ui.LocalOfflineMode
 import io.github.yyan115.opentune.ui.LocalPlaybackPosition
 import io.github.yyan115.opentune.ui.LyricsStatus
 import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.OpenPages
 import io.github.yyan115.opentune.ui.OpenTuneRoot
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PlaybackState
+import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.themeFor
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,15 +154,10 @@ class ThemePreviewActivity : ComponentActivity() {
                 duration = tracks[0].durationMs,
                 quality = "FLAC · 24-bit · 192 kHz"
             ),
-            detail = if (page == "album") {
-                albums[0]
+            opened = if (page == "album") {
+                OpenPages(listOf(ReleasePage(albums[0], tracks.take(1))))
             } else {
-                null
-            },
-            detailTracks = if (page == "album") {
-                tracks.take(1)
-            } else {
-                emptyList()
+                OpenPages()
             },
             lyrics = if (lyrics) sampleLyrics else null,
             lyricsStatus = if (lyrics) LyricsStatus.Ready else LyricsStatus.Idle,

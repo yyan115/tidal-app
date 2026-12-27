@@ -46,8 +46,10 @@ class DetailRowsTest {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val state = mutableStateOf(
             AppState(
-                detail = Release("list-1", "Jungle Classics", "TIDAL", null, type = type),
-                detailTracks = songs
+                opened = Fixtures.opened(
+                    Release("list-1", "Jungle Classics", "TIDAL", null, type = type),
+                    songs
+                )
             )
         )
         compose.setContent {

@@ -209,7 +209,7 @@ class LoadingIndicatorTest {
     }
 
     @Test fun anAlbumShowsTheSpinnerInTheMiddleBelowItsButtonsAndNoLine() {
-        show(AppState(detail = album, detailLoading = true)) {
+        show(AppState(opened = Fixtures.opened(album, loading = true))) {
             DetailScreen(it, model, onMenu = { _, _ -> })
         }
         awaitSpinner()

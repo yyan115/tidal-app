@@ -180,7 +180,7 @@ class DownloadAllTest {
             type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
         )
         val state = mutableStateOf(
-            AppState(detail = release, detailTracks = emptyList(), detailLoading = true)
+            AppState(opened = Fixtures.opened(release, loading = true))
         )
         compose.setContent {
             OpenTuneTheme("dark") { DetailScreen(state.value, model, onMenu = { _, _ -> }) }
@@ -192,7 +192,7 @@ class DownloadAllTest {
         val loading = compose.onNodeWithTag("download-all").fetchSemanticsNode().boundsInRoot
         val play = compose.onNodeWithText("Play").fetchSemanticsNode().boundsInRoot
         compose.runOnIdle {
-            state.value = state.value.copy(detailTracks = songs(12), detailLoading = false)
+            state.value = state.value.copy(opened = Fixtures.opened(release, songs(12)))
         }
         compose.waitForIdle()
         compose.onNodeWithTag("download-all").assertIsEnabled()
@@ -212,14 +212,16 @@ class DownloadAllTest {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         val state = mutableStateOf(
             AppState(
-                detail = Release(
-                    "tidal-playlist",
-                    "Pop hits",
-                    "TIDAL",
-                    null,
-                    type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
-                ),
-                detailTracks = songs(3, onDevice = 3)
+                opened = Fixtures.opened(
+                    Release(
+                        "tidal-playlist",
+                        "Pop hits",
+                        "TIDAL",
+                        null,
+                        type = io.github.yyan115.opentune.core.ReleaseType.PLAYLIST
+                    ),
+                    songs(3, onDevice = 3)
+                )
             )
         )
         compose.setContent {

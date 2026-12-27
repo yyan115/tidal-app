@@ -138,7 +138,7 @@ class UnknownListsTest {
     @Test fun noOpenPlaylistCountsItsSongsBeforeTheyWereRead() {
         val pages = listOf("local:p1", "p1").map { id ->
             val playlist = Release(id, "Night drives", "", null, type = ReleaseType.PLAYLIST)
-            val loading = AppState(detail = playlist, detailLoading = true)
+            val loading = AppState(opened = Fixtures.opened(playlist, loading = true))
             Page("playlist $id", listOf(loading), R.string.detail_no_tracks) { state, model ->
                 DetailScreen(state, model, { _, _ -> })
             }

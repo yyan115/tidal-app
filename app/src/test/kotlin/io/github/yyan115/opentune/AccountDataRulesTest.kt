@@ -129,7 +129,6 @@ class AccountDataRulesTest {
             "collectionReady" to "whether the app has started",
             "controller" to "device: its player",
             "coversLoadedFor" to "device: the songs of its player",
-            "detailJob" to "work of the account, which ends with it",
             "foregroundJob" to "looks for changes only with an account",
             "linkJob" to "work of the account, which ends with it",
             "loginJob" to "the sign-in itself",

@@ -55,6 +55,9 @@ class PagesLiveTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val pages get() = ViewModelProvider(compose.activity)[PagesViewModel::class.java]
 
+    /** The address of the page of TIDAL that is shown. */
+    private fun shown() = (model.state.value.opened.top as? PageRoute)?.key
+
     private fun settle(milliseconds: Long = 1500) {
         compose.waitForIdle()
         Thread.sleep(milliseconds)
@@ -109,7 +112,7 @@ class PagesLiveTest {
         assertEquals(
             "The artist page is open",
             artistKey,
-            model.state.value.routes.lastOrNull()?.key
+            shown()
         )
         assertTrue(
             "The player closes behind the page",
@@ -126,7 +129,7 @@ class PagesLiveTest {
         compose.onNodeWithTag("player-title").performClick()
         val albumKey = PageRoute.album(track.albumId).key
         compose.waitUntil(30_000) { pages.state.value[albumKey]?.page != null }
-        assertEquals("The album page is open", albumKey, model.state.value.routes.lastOrNull()?.key)
+        assertEquals("The album page is open", albumKey, shown())
         settle()
         LiveAccount.screenshot("player-album-link")
     }

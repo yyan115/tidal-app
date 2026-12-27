@@ -12,32 +12,30 @@ import io.github.yyan115.opentune.core.chain
 object ScreenStack {
     fun settingsPage(page: SettingsPage) = "settings.${page.name}"
 
-    fun detail(id: String) = "detail:$id"
-
     /**
-     * A page that opened over the others. [depth] is its place on the stack, so the same page twice
-     * on the stack has two places.
+     * A page that opened over the main screens. [depth] is its place on the stack, so the same page
+     * twice on the stack has two places.
      */
-    fun page(depth: Int, key: String) = "page:$depth:$key"
+    fun page(depth: Int, page: OpenPage) = when (page) {
+        is PageRoute -> "page:$depth:${page.key}"
+        is ReleasePage -> "detail:$depth:${page.release.id}"
+    }
 
     /**
      * The screen that is shown. The order is the order of the choices in the root: the download
-     * queue, Settings with its page, the pages that opened over the others, a detail page, and last
-     * the main screen that is chosen with the navigation.
+     * queue, Settings with its page, the page that opened last, and then the main screen that is
+     * chosen with the navigation.
      */
     fun top(
         destination: String,
         settingsOpen: Boolean,
         settingsPage: SettingsPage?,
         downloadsOpen: Boolean,
-        detailId: String?,
-        pageKeys: List<String>
+        opened: OpenPages
     ): String = when {
         downloadsOpen -> DOWNLOADS
         settingsOpen -> settingsPage?.let(::settingsPage) ?: SETTINGS
-        pageKeys.isNotEmpty() -> page(pageKeys.lastIndex, pageKeys.last())
-        detailId != null -> detail(detailId)
-        else -> destination
+        else -> opened.top?.let { page(opened.list.lastIndex, it) } ?: destination
     }
 
     /**
@@ -50,8 +48,7 @@ object ScreenStack {
         settingsOpen: Boolean,
         settingsPage: SettingsPage?,
         downloadsOpen: Boolean,
-        detailId: String?,
-        pageKeys: List<String>
+        opened: OpenPages
     ): Set<String> = buildSet {
         addAll(destinations)
         if (settingsOpen) {
@@ -59,8 +56,7 @@ object ScreenStack {
             chain(settingsPage) { it.parent }.forEach { add(settingsPage(it)) }
         }
         if (downloadsOpen) add(DOWNLOADS)
-        detailId?.let { add(detail(it)) }
-        pageKeys.forEachIndexed { depth, key -> add(page(depth, key)) }
+        opened.list.forEachIndexed { depth, it -> add(page(depth, it)) }
     }
 
     const val SETTINGS = "settings"

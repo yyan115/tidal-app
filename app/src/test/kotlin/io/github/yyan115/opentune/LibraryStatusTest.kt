@@ -160,10 +160,11 @@ class LibraryStatusTest {
     // Fixes: Playlist shown as empty after a failed load or in offline mode
     // Fixes the kind (table): Playlist shown as empty after a failed load or in offline mode
     @Test fun aPlaylistIsEmptyOnlyWhenItsSongsCame() {
-        val open = read.copy(detail = release)
-        val without = open.copy(detailError = why)
+        val open = read.copy(opened = Fixtures.opened(release))
+        val loading = read.copy(opened = Fixtures.opened(release, loading = true))
+        val without = read.copy(opened = Fixtures.opened(release, error = why))
         val cases = listOf(
-            Triple("the songs load", open.copy(detailLoading = true), Loading),
+            Triple("the songs load", loading, Loading),
             Triple("the songs did not come", without, Failed(why)),
             Triple("the library loads again after that", without.whileLibraryLoads(), Failed(why)),
             Triple("the load of the library failed", open.copy(library = failed.library), Known),
@@ -174,12 +175,14 @@ class LibraryStatusTest {
 
     @Test fun theNumberOfSongsOfAPlaylistIsTheOneOfTheLibraryUntilTheSongsCame() {
         val own = LocalPlaylist("local:1", "On the device", listOf("1", "2"))
-        val open = read.copy(detail = deviceRelease(own), detailLoading = true)
+        val release = deviceRelease(own)
+        val open = read.copy(opened = Fixtures.opened(release, loading = true))
         val there = open.copy(localPlaylists = listOf(own))
         assertNull("The library was not read", open.tracksIn(deviceRelease(own)))
         assertEquals(2, there.tracksIn(deviceRelease(own)))
-        assertEquals(2, there.copy(detailError = why).tracksIn(deviceRelease(own)))
-        val loaded = there.copy(detailLoading = false, detailTracks = listOf(song))
+        val failed = there.copy(opened = Fixtures.opened(release, error = why))
+        assertEquals(2, failed.tracksIn(release))
+        val loaded = there.copy(opened = Fixtures.opened(release, listOf(song)))
         assertEquals("The songs that came", 1, loaded.tracksIn(deviceRelease(own)))
     }
 

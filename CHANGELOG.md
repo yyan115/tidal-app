@@ -135,6 +135,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - App closing at every start after one entry of the download queue was damaged
 - Song that can never be downloaded after the phone lost its power at the start of its download
 - Download failing too early when it was cancelled after some tries and queued again
+- Playlist opening behind the page that it was tapped on
+- Playlist opening again after it was left, or the next page closing, when saving a change to it took long
 
 ## [0.8.5] - 2026-12-20
 
