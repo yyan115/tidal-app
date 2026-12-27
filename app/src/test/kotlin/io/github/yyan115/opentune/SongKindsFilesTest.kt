@@ -73,6 +73,16 @@ class SongKindsFilesTest {
         }
     }
 
+    /** A test may change the bytes that it gets, and the next one still gets the whole file. */
+    @Test fun eachCallerGetsACopyOfAFileOfItsOwn() {
+        val kind = SongKinds.all.first { it.pcm != null }
+        val asset = { name: String -> File("src/androidTest/assets/$name").readBytes() }
+        val first = kind.file(asset)
+        val whole = first.copyOf()
+        first.fill(0)
+        assertArrayEquals(whole, kind.file(asset))
+    }
+
     /** A description that the player library would read as another one gives no track. */
     // Fixes: Noise when playing some M4A files with uncompressed 8-bit audio
     // Fixes the kind (table): Noise when playing some M4A files with uncompressed 8-bit audio

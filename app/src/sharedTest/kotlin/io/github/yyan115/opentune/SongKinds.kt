@@ -23,8 +23,15 @@ class SongKind(
     /** Whether the library takes the file. Android opens no WAV file with samples of 64 bits. */
     val taken: Boolean get() = readable && !(extension == "wav" && bits == 64)
 
-    /** The bytes of a song of this kind. [asset] reads one of the recordings of the tests. */
-    fun file(asset: (String) -> ByteArray): ByteArray = make(asset)
+    private var made: ByteArray? = null
+
+    /**
+     * The bytes of a song of this kind. [asset] reads one of the recordings of the tests. They are
+     * made once, because the checksums of a file take longer than reading it, and each caller gets
+     * a copy that it may change.
+     */
+    fun file(asset: (String) -> ByteArray): ByteArray =
+        (made ?: make(asset).also { made = it }).copyOf()
 
     /** The name, the depth and the rate of the audio as the library shows them. */
     val label: String
