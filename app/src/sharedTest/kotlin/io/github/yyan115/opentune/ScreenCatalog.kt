@@ -123,7 +123,9 @@ object Fixtures {
         tracks: List<Track> = emptyList(),
         loading: Boolean = false,
         error: String? = null
-    ) = OpenPages(listOf(ReleasePage(release, tracks, loading, error)))
+    ) = OpenPages().open(release).change(release.id) {
+        ReleasePage(release, tracks, loading, error)
+    }
 
     /** The library once the app has all of it, so a list without rows is empty. */
     val library = LibraryState(read = true, known = LibraryList.entries.toSet())

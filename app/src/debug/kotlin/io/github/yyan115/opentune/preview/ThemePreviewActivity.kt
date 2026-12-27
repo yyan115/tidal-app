@@ -31,7 +31,6 @@ import io.github.yyan115.opentune.ui.OpenPages
 import io.github.yyan115.opentune.ui.OpenTuneRoot
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PlaybackState
-import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.themeFor
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -155,7 +154,7 @@ class ThemePreviewActivity : ComponentActivity() {
                 quality = "FLAC · 24-bit · 192 kHz"
             ),
             opened = if (page == "album") {
-                OpenPages(listOf(ReleasePage(albums[0], tracks.take(1))))
+                opened(albums[0], tracks.take(1))
             } else {
                 OpenPages()
             },
@@ -204,4 +203,8 @@ class ThemePreviewActivity : ComponentActivity() {
             }
         }
     }
+
+    /** The page of [release] is open and shows [songs]. */
+    private fun opened(release: Release, songs: List<Track>) =
+        OpenPages().open(release).change(release.id) { it.copy(tracks = songs) }
 }

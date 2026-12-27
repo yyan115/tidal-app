@@ -60,10 +60,51 @@ class OpenPagesTest {
                     else -> {
                         pages = pages.without(name)
                         expected.removeAll { it == name }
+                        // The same page below and above it is one page now.
+                        for (place in expected.lastIndex downTo 1) {
+                            if (expected[place] == expected[place - 1]) expected.removeAt(place)
+                        }
                         steps += "delete $name"
                     }
                 }
                 assertEquals("Walk $walk: $steps", expected, pages.names())
+            }
+        }
+    }
+
+    /**
+     * What a screen remembers is kept under the number of its page. So a page has its number for as
+     * long as it is open, whatever closes below it, and no other page ever gets the same one.
+     */
+    @Test fun everyPageKeepsANumberOfItsOwn() {
+        val random = Random(20_261_227)
+        repeat(2_000) { walk ->
+            var pages = OpenPages()
+            val names = HashMap<Int, String>()
+            val steps = mutableListOf<String>()
+            repeat(random.nextInt(1, 30)) {
+                val name = "${random.nextInt(4)}"
+                val before = pages.entries.lastOrNull()
+                val step = random.nextInt(10)
+                val (what, after) = when (step) {
+                    0, 1, 2 -> "page $name" to pages.open(PageRoute(name))
+                    3, 4, 5 -> "playlist $name" to pages.open(release(name))
+                    6 -> "back" to pages.back()
+                    7 -> "close all" to pages.none()
+                    else -> "delete $name" to pages.without(name)
+                }
+                pages = after
+                steps += what
+                val way = "Walk $walk: $steps"
+                val numbers = pages.entries.map { it.number }
+                assertEquals(way, numbers.distinct().sorted(), numbers)
+                for ((number, page) in pages.entries) {
+                    assertEquals(way, names.getOrPut(number) { page.key }, page.key)
+                }
+                val deleted = before?.page?.key == release(name).let(::ReleasePage).key
+                if (step >= 8 && !deleted) {
+                    assertEquals("$way: the page on the screen", before, pages.entries.lastOrNull())
+                }
             }
         }
     }
@@ -77,7 +118,7 @@ class OpenPagesTest {
         assertEquals(songs, over.of("a")?.tracks)
         assertEquals("The one that opened last", "b", over.release?.release?.id)
         val back = over.back().back()
-        assertEquals(loaded, back)
+        assertEquals(loaded.entries, back.entries)
         assertEquals("The songs are not copied", true, back.release?.tracks === songs)
     }
 

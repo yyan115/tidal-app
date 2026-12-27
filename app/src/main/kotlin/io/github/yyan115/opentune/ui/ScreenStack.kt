@@ -13,13 +13,10 @@ object ScreenStack {
     fun settingsPage(page: SettingsPage) = "settings.${page.name}"
 
     /**
-     * A page that opened over the main screens. [depth] is its place on the stack, so the same page
-     * twice on the stack has two places.
+     * A page that opened over the main screens. Its number tells it from the same page in another
+     * place, and it stays when a page below it closes.
      */
-    fun page(depth: Int, page: OpenPage) = when (page) {
-        is PageRoute -> "page:$depth:${page.key}"
-        is ReleasePage -> "detail:$depth:${page.release.id}"
-    }
+    fun page(opened: OpenedPage) = "page:${opened.number}:${opened.page.key}"
 
     /**
      * The screen that is shown. The order is the order of the choices in the root: the download
@@ -35,7 +32,7 @@ object ScreenStack {
     ): String = when {
         downloadsOpen -> DOWNLOADS
         settingsOpen -> settingsPage?.let(::settingsPage) ?: SETTINGS
-        else -> opened.top?.let { page(opened.list.lastIndex, it) } ?: destination
+        else -> opened.entries.lastOrNull()?.let(::page) ?: destination
     }
 
     /**
@@ -56,7 +53,7 @@ object ScreenStack {
             chain(settingsPage) { it.parent }.forEach { add(settingsPage(it)) }
         }
         if (downloadsOpen) add(DOWNLOADS)
-        opened.list.forEachIndexed { depth, it -> add(page(depth, it)) }
+        opened.entries.forEach { add(page(it)) }
     }
 
     const val SETTINGS = "settings"

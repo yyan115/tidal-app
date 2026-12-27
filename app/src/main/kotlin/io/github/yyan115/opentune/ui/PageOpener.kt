@@ -4,6 +4,7 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
@@ -27,17 +28,24 @@ internal class PageOpener(
 
     fun open(route: PageRoute) = change { it.open(route) }
 
-    /** Opens [release] and loads its songs. The release that is shown loads again. */
+    /**
+     * Opens [release] and loads its songs. The release that is shown loads again. One that is open
+     * already keeps its songs while they load, in every place.
+     */
     fun open(release: Release) {
+        val kept = ui.value.opened.of(release.id)?.tracks.orEmpty()
         change { it.open(release) }
-        reload(release)
+        reload(release, kept)
     }
 
-    /** Loads the songs of [release] again while its page is open, also when another covers it. */
-    fun reload(release: Release) {
+    /**
+     * Loads the songs of [release] again while its page is open, also when another covers it. The
+     * page shows [kept] until the answer.
+     */
+    fun reload(release: Release, kept: List<Track> = emptyList()) {
         val id = release.id
         if (ui.value.opened.of(id) == null) return
-        change { pages -> pages.change(id) { ReleasePage(release, loading = true) } }
+        change { pages -> pages.change(id) { ReleasePage(release, kept, loading = true) } }
         loads.put(id, load(release))?.cancel()
     }
 
@@ -50,7 +58,7 @@ internal class PageOpener(
     /** Closes the page of a release that is gone. */
     fun close(id: String) = change { it.without(id) }
 
-    fun closeAll() = change { OpenPages() }
+    fun closeAll() = change(OpenPages::none)
 
     private fun change(step: (OpenPages) -> OpenPages) {
         ui.update { it.copy(opened = step(it.opened)) }

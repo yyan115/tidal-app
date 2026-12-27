@@ -9,8 +9,10 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
@@ -87,6 +89,13 @@ class OpenPageOrderTest {
 
     private fun answer(url: HttpUrl): String {
         val path = url.encodedPath.substringAfter("/v1/")
+        if (path == "pages/long") {
+            val rows = (0 until 30).joinToString(",") {
+                """{"modules":[{"id":"m$it","title":"Row $it","type":"MIXED_TYPES_LIST",
+                    "pagedList":{"totalNumberOfItems":4,"items":[$row]}}]}"""
+            }
+            return """{"title":"Page of $path","rows":[$rows]}"""
+        }
         if (path.startsWith("pages/")) {
             return """{"title":"Page of $path","rows":[{"modules":[{"id":"m","title":"Row",
                 "type":"MIXED_TYPES_LIST",
@@ -260,6 +269,34 @@ class OpenPageOrderTest {
                 compose.onAllNodes(hasTestTag("detail-list")).fetchSemanticsNodes().size
             )
         }
+    }
+
+    /**
+     * The listener opens a playlist on a page, deletes it and opens the same page again before
+     * TIDAL has answered. The page stays where the listener has scrolled to, and Back leads on and
+     * not to the page itself.
+     */
+    @Test fun aPageStaysAsItIsWhenThePlaylistBelowItIsDeleted() {
+        val mine = Release("8", "Mine", "", type = ReleaseType.PLAYLIST, ownerId = "9")
+        compose.runOnIdle {
+            model.openPage(PageRoute.path("pages/long"))
+            model.open(mine)
+        }
+        until("The songs do not come") { model.state.value.detailTracks.size == 2 }
+        answers = CountDownLatch(1)
+        val job = compose.runOnIdle { model.deletePlaylist(mine) }
+        until("TIDAL is not asked") { changes.get() > 0 }
+        compose.runOnIdle { model.openPage(PageRoute.path("pages/long")) }
+        assertShown("Page of pages/long", "Over the playlist")
+        compose.onNodeWithTag("page-list").performScrollToIndex(20)
+        compose.onNodeWithText("Row 20").assertIsDisplayed()
+        answers.countDown()
+        until("The answer is not read") { job.isCompleted }
+        compose.waitForIdle()
+        compose.onNodeWithText("Row 20").assertIsDisplayed()
+        back()
+        compose.waitForIdle()
+        assertEquals("The page after Back", null, model.state.value.opened.top)
     }
 
     private companion object {

@@ -4,7 +4,6 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.OpenPages
 import io.github.yyan115.opentune.ui.PageRoute
-import io.github.yyan115.opentune.ui.ReleasePage
 import io.github.yyan115.opentune.ui.ScreenStack
 import io.github.yyan115.opentune.ui.SettingsPage
 import org.junit.Assert.assertEquals
@@ -21,15 +20,13 @@ class ScreenStackTest {
     private val settingsPages = listOf<SettingsPage?>(null) + SettingsPage.entries
 
     /** An address opens a page of TIDAL, and "local:" and a number a playlist of the device. */
-    private fun opened(vararg pages: String) = OpenPages(
-        pages.map { name ->
-            if (name.startsWith("local:")) {
-                ReleasePage(Release(name, name, "", type = ReleaseType.PLAYLIST))
-            } else {
-                PageRoute(name)
-            }
+    private fun opened(vararg pages: String) = pages.fold(OpenPages()) { open, name ->
+        if (name.startsWith("local:")) {
+            open.open(Release(name, name, "", type = ReleaseType.PLAYLIST))
+        } else {
+            open.open(PageRoute(name))
         }
-    )
+    }
     private val openLists = listOf(
         opened(),
         opened("local:1"),
@@ -119,14 +116,17 @@ class ScreenStackTest {
         assertEquals("settings", top(true, null, false, pages))
         assertEquals("settings.Repeats", top(true, SettingsPage.Repeats, false, pages))
         assertEquals("page:1:artist/1", top(false, null, false, pages))
-        assertEquals("detail:1:local:1", top(false, null, false, opened("artist/1", "local:1")))
+        assertEquals(
+            "page:1:release:local:1",
+            top(false, null, false, opened("artist/1", "local:1"))
+        )
         assertEquals("home", top(false, null, false, opened()))
     }
 
     @Test fun aPageStaysOnTheStackWhileSettingsIsOpenOverIt() {
         val pages = opened("artist/123")
         val onStack = ScreenStack.onStack(destinations, true, null, false, pages)
-        assertTrue(ScreenStack.page(0, PageRoute("artist/123")) in onStack)
+        assertTrue(ScreenStack.page(pages.entries.single()) in onStack)
         assertEquals("settings", ScreenStack.top("home", true, null, false, pages))
     }
 
@@ -161,18 +161,25 @@ class ScreenStackTest {
     }
 
     @Test fun aClosedPageLeavesTheStack() {
-        val pages = opened("artist/1", "album/2").back()
+        val pages = opened("artist/1", "album/2")
         assertFalse(
-            ScreenStack.page(1, PageRoute("album/2")) in
-                ScreenStack.onStack(destinations, false, null, false, pages)
+            ScreenStack.page(pages.entries.last()) in
+                ScreenStack.onStack(destinations, false, null, false, pages.back())
         )
+    }
+
+    /** A page is kept under its name, so what the listener left on it is there as before. */
+    @Test fun aPageKeepsItsNameWhenThePlaylistBelowItIsDeleted() {
+        val pages = opened("artist/1", "local:1", "album/2")
+        fun top(pages: OpenPages) = ScreenStack.top("home", false, null, false, pages)
+        assertEquals(top(pages), top(pages.without("local:1")))
     }
 
     @Test fun theDownloadQueueAndADetailPageStayWhileTheyAreOpen() {
         val pages = opened("local:1")
         val onStack = ScreenStack.onStack(destinations, false, null, true, pages)
         assertTrue("downloads" in onStack)
-        assertTrue(ScreenStack.page(0, pages.list.single()) in onStack)
+        assertTrue(ScreenStack.page(pages.entries.single()) in onStack)
         assertFalse(
             "downloads" in ScreenStack.onStack(destinations, false, null, false, pages)
         )
