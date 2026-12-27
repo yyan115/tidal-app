@@ -15,11 +15,6 @@ import org.junit.Test
  * host or a new library fails a test here until it is entered with its reason.
  */
 class NetworkRulesTest {
-    private val sources = listOf("src/main/kotlin", "../core/src/main/kotlin").flatMap { root ->
-        File(root).walkTopDown().filter { it.extension == "kt" }.toList()
-    }
-    private val code = sources.associate { it.name to SourceText.code(it.readText()) }
-
     /** The ways to open a connection, or to hand an address to something that does. */
     private enum class Kind(pattern: String) {
         CLIENT("""OkHttpClient(?:\.Builder)?\(|\bhttp\.newBuilder\("""),
@@ -100,10 +95,12 @@ class NetworkRulesTest {
             }
         }.toMap()
 
-    /** What differs between the entry points that [code] holds and the table. */
-    private fun differences(code: Map<String, String>): List<String> {
+    /** The entry points of the real sources, which are read once for all rules of a test. */
+    private val real by lazy { found(code) }
+
+    /** What differs between the entry points in [actual] and the table. */
+    private fun differences(actual: Map<Pair<String, Kind>, Int>): List<String> {
         val expected = places.associate { (it.file to it.kind) to it.count }
-        val actual = found(code)
         return (expected.keys + actual.keys).sortedBy { "${it.first} ${it.second}" }
             .filter { expected[it] != actual[it] }
             .map {
@@ -119,7 +116,7 @@ class NetworkRulesTest {
     }
 
     @Test fun everyNetworkEntryPointIsOneOfTheKnownPlaces() {
-        val problems = differences(code)
+        val problems = differences(real)
         assertTrue(
             "A way to open a connection is new or gone. Enter it in places of NetworkRulesTest " +
                 "with its reason, and in AllowedServers when it needs a host:\n" +
@@ -129,8 +126,11 @@ class NetworkRulesTest {
     }
 
     /** What [planted] sources add to the differences of the real ones. */
-    private fun differencesOf(vararg planted: Pair<String, String>): List<String> =
-        differences(code + planted) - differences(code).toSet()
+    private fun differencesOf(vararg planted: Pair<String, String>): List<String> {
+        val added = planted.toMap()
+        val others = real.filterKeys { (file, _) -> file !in added }
+        return differences(others + found(added)) - differences(real).toSet()
+    }
 
     @Test fun aNewWayToOpenAConnectionFailsTheRule() {
         listOf(
@@ -351,5 +351,13 @@ class NetworkRulesTest {
             "androidx.media3:media3-datasource-cronet:1.11.1"
         )
         assertEquals(planted, unknown(planted + "androidx.media3:media3-exoplayer:1.11.1"))
+    }
+
+    /** The sources of the app, which are read once for all tests. */
+    private companion object {
+        val sources = listOf("src/main/kotlin", "../core/src/main/kotlin").flatMap { root ->
+            File(root).walkTopDown().filter { it.extension == "kt" }.toList()
+        }
+        val code = sources.associate { it.name to SourceText.code(it.readText()) }
     }
 }
