@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -257,6 +258,19 @@ class LongListsTest(private val size: Int) {
         step("scroll to the last song", act = {
             scrollToTheEnd("detail-list")
         }) { shown("Song $size") }
+        // Below another page the playlist keeps its songs and its place.
+        val asked = tidal.log.count { "playlists/long/items" in it }
+        step("open a page over the playlist", act = {
+            compose.runOnIdle { model.open(Release("7", "Artist", "", type = ReleaseType.ARTIST)) }
+        }) { compose.onAllNodesWithTag("page-list").fetchSemanticsNodes().isNotEmpty() }
+        step("go back to the playlist", act = { compose.runOnIdle { model.closeDetail() } }) {
+            shown("Song $size")
+        }
+        assertEquals(
+            "The songs are asked for once",
+            asked,
+            tidal.log.count { "playlists/long/items" in it }
+        )
         step("play the last song", act = {
             compose.runOnIdle {
                 model.play(model.state.value.detailTracks, size - 1, "Long playlist")
