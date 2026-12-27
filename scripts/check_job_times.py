@@ -85,6 +85,9 @@ SELF = "Time budgets"
 # emulator_install_began and emulator_installed
 MOMENT = re.compile(r"Moment of the job: (\w+) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\s*$")
 WAIT = "Wait for the build"
+# The log of a job can be missing for some seconds after the job ended, and never for ten minutes. A run of the night reads the logs of hundreds of earlier
+# jobs, and the pauses for those without a log took minutes of it.
+LOG_ARRIVES_SECONDS = 600
 # The one step of a service that GitHub does not list, because it is a part of the step that runs the tests.
 INSTALL = "Install of the emulator and its system image"
 
@@ -336,16 +339,26 @@ def listed(repository: str, run: str, attempt: int) -> list[dict]:
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
+def just_ended(job: dict) -> bool:
+    """Whether GitHub can still be on its way with the log of this job."""
+    ended = job.get("completed_at")
+    return not ended or time.time() - moment(ended).timestamp() < LOG_ARRIVES_SECONDS
+
+
 def log_of(repository: str, job: dict) -> str:
     """The log of a job that has ended. A newer gh refuses to print the colours of a log without the option, and an older one does not know the option. The
-    log of a job that has just ended can be missing for some seconds. A log that cannot be read is empty, so that the job keeps all of its time."""
+    log of a job that has just ended can be missing for some seconds, so it is asked again after a pause. The log of a job that ended longer ago does not
+    come any more, such as one that GitHub has deleted. A log that cannot be read is empty, so that the job keeps all of its time."""
     address = f"repos/{repository}/actions/jobs/{job['id']}/logs"
-    for pause in (0, 2, 5):
+    for pause in (0, 2, 5) if just_ended(job) else (0,):
         time.sleep(pause)
         for options in (["--allow-escape-sequences"], []):
             done = subprocess.run(["gh", "api", *options, address], capture_output=True, text=True, errors="replace")
             if done.returncode == 0 and done.stdout:
                 return done.stdout
+            # The log is not there, with the option or without it.
+            if "HTTP 404" in done.stderr:
+                break
     print(f"The log of {job['name']} could not be read, so all of its time is counted: {(done.stderr or done.stdout).strip()[:200]}")
     return ""
 

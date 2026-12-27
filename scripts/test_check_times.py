@@ -1,3 +1,6 @@
+import contextlib
+import datetime
+import io
 import json
 import pathlib
 import re
@@ -6,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -374,6 +378,20 @@ esac; done
             "2026-12-22T05:28:03.4Z Moment of the job: emulator_installed 2026-12-22T05:28:03Z", ""])
         self.assertEqual({"emulator_install_began": "2026-12-22T05:22:18Z", "emulator_installed": "2026-12-22T05:23:03Z"}, check_job_times.moments_in(log))
         self.assertEqual({}, check_job_times.moments_in(""))
+
+    def test_only_the_log_of_a_job_that_has_just_ended_is_asked_for_again(self):
+        sys.path.insert(0, str(FOLDER))
+        import check_job_times
+        now = datetime.datetime.now(datetime.timezone.utc)
+        hour_ago = now - datetime.timedelta(hours=1)
+        # A log that is not there is asked for once in each try. After another refusal, such as that of an older gh, the try asks without the option too.
+        for ended, error, asks in ((now, "HTTP 404: Not Found", 3), (hour_ago, "HTTP 404: Not Found", 1), (hour_ago, "unknown flag: --allow-escape-sequences", 2)):
+            job = {"id": 1, "name": "Build for device tests", "completed_at": ended.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            refused = subprocess.CompletedProcess([], 1, "", error)
+            with mock.patch.object(check_job_times.subprocess, "run", return_value=refused) as asked, \
+                    mock.patch.object(check_job_times.time, "sleep"), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual("", check_job_times.log_of("owner/repository", job))
+            self.assertEqual(asks, asked.call_count, error)
 
     def fake_github(self, jobs: list[dict], logs: dict[int, str]) -> subprocess.CompletedProcess:
         """Runs the script without a file of jobs, with a gh that has these jobs and logs."""
