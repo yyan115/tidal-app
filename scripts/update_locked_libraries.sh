@@ -9,9 +9,10 @@
 #    resolved, and resolveAndLockAll, which resolves the rest. It writes the lock files and the checksums.
 # 2. The second run adds the checksums of the libraries that the lock files do not hold: those of the version of Kotlin that the CodeQL job builds
 #    with, JaCoCo for the coverage report of the device tests, and the tools of the Android build for the other operating systems.
-# The tasks that run tests or need a device read their libraries and do not run (scripts/update_locked_libraries.init.gradle). The tasks run
-# without the build cache, because a task that Gradle takes from the cache resolves nothing. The libraries are asked for again, because Gradle
-# writes the checksum of a file only when it reads the file, and it reads none that its cache holds already.
+# The tasks read their libraries and do not run (scripts/update_locked_libraries.init.gradle). No code is compiled, so the lists are written as well
+# when the code does not compile with the new version yet. The build cache is off, because a task that Gradle takes from the cache resolves
+# nothing. The libraries are asked for again, because Gradle writes the checksum of a file only when it reads the file, and it reads none that its
+# cache holds already.
 #
 # The lists are written from nothing, so that a library that is no longer used leaves them. A version that is in the old and in the new list must
 # have the same checksum. A file that changed under the same version is refused, and the old lists stay.

@@ -3,7 +3,8 @@ name: Locked libraries
 # A pull request of Dependabot changes the version of a library, a plugin or Gradle. Every build of it then fails, because the lists of the locked libraries do
 # not hold the new version (see build.gradle.kts). Dependabot can write the lock files, but not the checksums. This workflow writes both with
 # scripts/update_locked_libraries.sh and commits them to the branch of the pull request. The summary of the run names every library that came and went, for the
-# review before the merge.
+# review before the merge. The script compiles nothing, so a new version that the code does not fit gets its lists as well, and the checks of the pull request
+# show what has to change.
 #
 # The build runs the new version, which nobody has reviewed yet, so no job runs it with a right to write.
 # - The first job runs the build. Its token can only read, it has no secret, and it leaves no cache for another run. It hands the lists over as files.
@@ -39,7 +40,7 @@ jobs:
     name: Lists of the locked libraries
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    # The two builds of the script take 12 to 16 minutes. A refused download is tried again after a wait.
+    # The two calls of Gradle download every library of the project. A refused download is tried again after a wait.
     timeout-minutes: 45
     steps:
       # The lists belong to the commit that Dependabot pushed and not to its merge with main, which can hold other libraries.

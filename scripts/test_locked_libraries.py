@@ -221,6 +221,22 @@ class UpdateScript(unittest.TestCase):
         self.assertEqual("new", self.read("gradle.lockfile"))
         self.assertFalse((self.folder / "app" / "gradle.lockfile").exists(), "A lock file that Gradle does not write any more leaves the lists")
 
+    def test_no_task_of_the_checks_runs_while_the_lists_are_written(self):
+        """A new version that the code does not compile with is the one that needs new lists first, so that the checks show what does not fit."""
+        rules = (ROOT / "scripts" / "update_locked_libraries.init.gradle").read_text(encoding="utf-8")
+        rules = "\n".join(line for line in rules.splitlines() if not line.startswith("//"))
+        chosen = rules[rules.index("graph.allTasks.findAll {"):rules.index("}.each { task ->")]
+        # The exceptions are the tasks of the script itself, the tasks that pack the classes of a module, and the formatter of the code.
+        self.assertEqual(["org.gradle.jvm.tasks.Jar"], re.findall(r"instanceof ([\w.]+)", chosen))
+        self.assertEqual(["com.diffplug.gradle.spotless.SpotlessTask"], re.findall(r"startsWith\('([\w.]+)'\)", chosen))
+        self.run_script(metadata(AAPT2))
+        asked = " ".join(call.split("sha256", 1)[1] for call in self.read("calls.log").splitlines()).split()
+        own = [task for task in asked if not task.startswith("-") and task not in ("detekt", ":core:test", ":app:assembleDebug")]
+        self.assertEqual(["resolveAndLockAll", "fetchToolsOfOtherSystems"], own)
+        self.assertEqual(own, re.findall(r"'(\w+)'[\],]", chosen))
+        # Every other task reads its files and says that it does not run.
+        self.assertRegex(rules, r"task\.onlyIf\([^)]*\) \{\n[^\n]*task\.inputs\.files\.files[^\n]*\n\s*false\n\s*\}")
+
     def test_it_refuses_a_file_that_changed_under_the_same_version_and_keeps_the_old_lists(self):
         for new in (component("kept", "1", "ff"), component("kept", "1", "aa", second="ff"), component("other", "1", "aa", second="ff")):
             (self.folder / "calls.log").unlink(missing_ok=True)
