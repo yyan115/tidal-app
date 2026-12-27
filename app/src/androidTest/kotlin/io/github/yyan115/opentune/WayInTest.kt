@@ -174,6 +174,22 @@ class WayInTest {
         screen.waitUntil(10_000) { shown(message) }
     }
 
+    /** The listener leaves a name half typed, and the answer for a link comes. */
+    // Fixes: Half-typed name lost when a TIDAL link was opened
+    @Test fun aLinkLeavesAHalfTypedNameAndOpensWhenItsQuestionCloses() {
+        val page = "Page of pages/artist"
+        askForAName()
+        screen.onNode(hasSetTextAction()).performTextReplacement("Half a na")
+        leave()
+        val _ = ScreenOverride.shell("am start ${link("artist/77")}")
+        awaitTheApp()
+        screen.waitUntil(20_000) { model.state.value.waitingLink != null }
+        screen.onNode(hasSetTextAction()).assertTextContains("Half a na")
+        assertEquals("The page before the name is done", false, shown(page))
+        screen.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        assertInFront(page)
+    }
+
     // Fixes: Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
     @Test fun aLinkAndANotificationShowTheirPageOverAVideoAndOverAQuestion() {
         val link = link("artist/77")

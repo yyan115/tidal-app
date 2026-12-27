@@ -156,9 +156,14 @@ fun NameDialog(
         onDismissRequest = onClose,
         title = { Text(title) },
         text = {
-            OutlinedTextField(name, {
-                name = it
-            }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true)
+            OutlinedTextField(
+                name,
+                typing {
+                    name = it
+                },
+                label = { Text(stringResource(R.string.field_name)) },
+                singleLine = true
+            )
         },
         confirmButton = {
             DialogConfirm(enabled = name.isNotBlank(), onClick = {

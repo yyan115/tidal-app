@@ -1092,7 +1092,7 @@ fun SearchField(
     val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value,
-        onValueChange,
+        typing(onValueChange),
         modifier,
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(OpenTuneIcons.Search, null) },

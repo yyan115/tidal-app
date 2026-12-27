@@ -174,6 +174,33 @@ class WayInRulesTest {
         )
     }
 
+    private fun untold(code: Map<String, String>) = code.flatMap { (file, text) ->
+        SourceText.find(text, "\\w*TextField")
+            .filterNot { "typing" in it.text || "readOnly = true" in it.text }
+            .map { "$file:${it.line}" }
+    }
+
+    /** A window with a name half typed stays for a link that arrives late. */
+    @Test fun everyTextFieldSaysThatItWasTypedIn() {
+        assertEquals(
+            "Give the field typing { } to call, so that its window knows",
+            emptyList<String>(),
+            untold(sources)
+        )
+    }
+
+    @Test fun aTextFieldThatDoesNotSayItIsFound() {
+        val written = mapOf(
+            "A.kt" to "OutlinedTextField(name, { name = it })",
+            "B.kt" to "OutlinedTextField(name, typing { name = it })",
+            "C.kt" to "TextField(chosen, {}, readOnly = true)",
+            "D.kt" to "OutlinedSecureTextField(token, Modifier.fillMaxWidth())",
+            "E.kt" to "BasicSecureTextField(token, inputTransformation = typingInput())",
+            "F.kt" to "val field = rememberTextFieldState()"
+        )
+        assertEquals(listOf("A.kt:1", "D.kt:1"), untold(written))
+    }
+
     @Test fun aNewWindowOfComposeIsFound() {
         val added = mapOf(
             "A.kt" to "DropdownMenu(open, close) {}",
@@ -193,8 +220,8 @@ class WayInRulesTest {
         val without = ways.filterNot { "uncover()" in block(root, it) }
         assertEquals("These ways in leave something open", emptyList<String>(), without)
         // A link: the model closes what it shows itself, and the root closes what it draws.
-        assertTrue("A link closes what the root draws", "state.linkArrived, closeOwn)" in root)
-        val arrival = block(sources.getValue("LinkPage.kt"), "fun arrive(release: Release?) {")
+        assertTrue("A link closes what the root draws", "state, closeOwn)" in root)
+        val arrival = block(sources.getValue("LinkPage.kt"), "fun openWaiting() {")
         assertTrue("A link closes the video", "video = null" in arrival)
         assertTrue("A link closes the credits", "credits = null" in arrival)
     }

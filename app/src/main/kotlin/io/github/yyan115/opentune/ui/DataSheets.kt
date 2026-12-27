@@ -78,7 +78,7 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                 }
                 OutlinedTextField(
                     server,
-                    {
+                    typing {
                         server = it
                         result = null
                     },
@@ -95,6 +95,7 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                             editableText = AnnotatedString("•".repeat(tokenField.text.length))
                         },
                     label = { Text(stringResource(R.string.scrobble_token)) },
+                    inputTransformation = typingInput(),
                     // The default shows the last letter for a moment on most phones.
                     textObfuscationMode = TextObfuscationMode.Hidden,
                     // The keyboard neither learns nor suggests the text of a password.

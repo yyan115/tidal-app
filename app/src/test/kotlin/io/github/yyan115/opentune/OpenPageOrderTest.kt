@@ -7,11 +7,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -21,8 +23,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -407,6 +412,9 @@ class OpenPageOrderTest {
             model.open(mine.copy(id = "12", title = "Many"))
             until("The many songs do not come") { model.state.value.detailTracks.size == 12 }
             compose.onNodeWithTag("download-all").performClick()
+            until("The question does not come") {
+                compose.onAllNodes(downloadAll).fetchSemanticsNodes().isNotEmpty()
+            }
         },
         "the order menu of the library" to {
             words(R.string.nav_library).performClick()
@@ -482,12 +490,26 @@ class OpenPageOrderTest {
     private fun shows(page: SemanticsMatcher) =
         compose.onAllNodes(page).fetchSemanticsNodes().isNotEmpty()
 
-    /** Lets the answer of a link come while the app is away and draws nothing. */
-    private fun aLinkArrivesWhileTheAppIsAway() {
+    private fun type(field: SemanticsMatcher, words: String) {
+        compose.onNode(field).performSemanticsAction(SemanticsActions.SetText) {
+            val _ = it(AnnotatedString(words))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun text(name: Int) = compose.activity.getString(name)
+
+    /** Taps a link whose answer waits at TIDAL until [answers] opens. */
+    private fun tapALinkThatStillLoads() {
         named.set(0)
         answers = CountDownLatch(1)
         way.value = LINK
         until("TIDAL is not asked") { named.get() > 0 }
+    }
+
+    /** Lets the answer of a link come while the app is away and draws nothing. */
+    private fun aLinkArrivesWhileTheAppIsAway() {
+        tapALinkThatStillLoads()
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         answers.countDown()
         until("The answer is not read") { model.state.value.linkArrived }
@@ -500,7 +522,7 @@ class OpenPageOrderTest {
     @Test fun aNotificationAfterALinkThatArrivedWhileAwayGetsWhatItAsksFor() {
         val pages = mapOf(
             PLAYER to hasTestTag("player-title"),
-            DOWNLOADS to hasText(compose.activity.getString(R.string.downloads_queue_title))
+            DOWNLOADS to hasText(text(R.string.downloads_queue_title))
         )
         for ((tap, page) in pages) {
             cover("nothing")
@@ -518,6 +540,93 @@ class OpenPageOrderTest {
                 until("Back does not close the download queue") { !shows(page) }
             }
         }
+    }
+
+    /**
+     * What the listener is in the middle of when the answer for a link comes: what they do while
+     * the link loads, what of it is on the screen, and how they end it. The test of the model holds
+     * the other orders, and the test on a phone types a name.
+     */
+    private class Work(val meanwhile: () -> Any, val there: SemanticsMatcher, val end: () -> Any)
+
+    private val downloadAll by lazy {
+        hasText(compose.activity.resources.getQuantityString(R.plurals.download_all_title, 12, 12))
+    }
+
+    private val works by lazy {
+        mapOf(
+            "a question of a screen opened after the tap" to Work(
+                meanwhile = covers.getValue(DOWNLOAD_ALL),
+                there = downloadAll,
+                end = { words(R.string.action_cancel).performClick() }
+            ),
+            "a question of the root opened after the tap" to Work(
+                meanwhile = covers.getValue("the question whether the music stops"),
+                there = hasText(text(R.string.player_stop_title)),
+                end = { words(R.string.action_cancel).performClick() }
+            )
+        )
+    }
+
+    /** Taps a link, lets the listener go on while it loads, and lets the answer come. */
+    private fun aLinkArrivesLate(meanwhile: () -> Any) {
+        tapALinkThatStillLoads()
+        val _ = meanwhile()
+        compose.waitForIdle()
+        answers.countDown()
+    }
+
+    // Fixes: Half-typed name lost when a TIDAL link was opened
+    // Fixes the kind (table): Half-typed name lost when a TIDAL link was opened
+    @Test fun aLinkThatArrivesLateWaitsForWhatTheListenerIsDoing() {
+        val page = hasText("Page of pages/artist")
+        for ((name, work) in works) {
+            cover("nothing")
+            aLinkArrivesLate(work.meanwhile)
+            until("$name: the link does not wait") { model.state.value.waitingLink != null }
+            compose.waitForIdle()
+            compose.onNode(work.there).assertIsDisplayed()
+            assertEquals("$name: the page is open already", false, shows(page))
+            val _ = work.end()
+            until("$name: the page is not there") { shows(page) }
+            assertEquals("$name: it waits still", null, model.state.value.waitingLink)
+        }
+    }
+
+    /** The time is saved at each key, so nothing is lost when the page closes for the link. */
+    @Test fun aTimeTypedToAvoidRepeatsHoldsNoLink() {
+        app.settings.update { it.copy(avoidRepeatMinutes = 100) }
+        cover("nothing")
+        press(R.string.nav_settings)
+        compose.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasText(text(R.string.settings_repeats)))
+        words(R.string.settings_repeats).performClick()
+        compose.onNodeWithTag("repeats-list").performScrollToNode(hasTestTag("repeats-days"))
+        type(hasTestTag("repeats-days"), "3")
+        aLinkArrivesLate {}
+        until("The link waits for the page of the settings") {
+            shows(hasText("Page of pages/artist"))
+        }
+        assertEquals(3 * 1440 + 100, app.settings.state.value.avoidRepeatMinutes)
+    }
+
+    /** A menu asks for nothing that the listener would lose, so it closes for the page. */
+    @Test fun aLinkThatArrivesLateClosesAMenuThatWasOpenedAfterTheTap() {
+        cover("nothing")
+        aLinkArrivesLate(covers.getValue("the menu of a song"))
+        until("The page is not there") { shows(hasText("Page of pages/artist")) }
+        assertEquals("The windows", 1, compose.onAllNodes(isRoot()).fetchSemanticsNodes().size)
+    }
+
+    @Test fun aLaterTapOnTheNotificationForgetsTheLinkThatWaits() {
+        cover("nothing")
+        aLinkArrivesLate(covers.getValue(DOWNLOAD_ALL))
+        until("The link does not wait") { model.state.value.waitingLink != null }
+        way.value = PLAYER
+        until("The player is not there") { shows(hasTestTag("player-title")) }
+        compose.waitForIdle()
+        assertEquals(null, model.state.value.waitingLink)
+        assertEquals("The page of the link", false, shows(hasText("Page of pages/artist")))
     }
 
     /**
@@ -546,6 +655,21 @@ class OpenPageOrderTest {
             until("$moment: it does not close") { !shows(player) }
             compose.onNodeWithTag("mini-player").performClick()
             until("$moment: it does not open again") { shows(player) }
+        }
+    }
+
+    /** A later link that TIDAL does not know takes nothing away, so the first one still waits. */
+    @Test fun aLaterLinkThatLeadsNowhereKeepsTheOneThatWaits() {
+        cover("nothing")
+        aLinkArrivesLate(covers.getValue(DOWNLOAD_ALL))
+        until("The link does not wait") { model.state.value.waitingLink != null }
+        way.value = NOWHERE
+        until("The later link does not fail") {
+            model.state.value.message == text(R.string.link_failed)
+        }
+        words(R.string.action_cancel).performClick()
+        until("The page of the first link does not open") {
+            shows(hasText("Page of pages/artist"))
         }
     }
 
@@ -653,9 +777,10 @@ class OpenPageOrderTest {
         const val FULL_PLAYER = "the full player"
         const val NOWHERE = "a link that leads nowhere"
         const val SONG = "a link to a song"
+        const val DOWNLOAD_ALL = "the question to download a whole playlist"
+        const val NAME = "Half a na"
         const val LINK = "a link of TIDAL"
         const val DOWNLOADS = "the notification of a download"
         const val PLAYER = "the notification of the player"
-        const val DOWNLOAD_ALL = "the question to download a whole playlist"
     }
 }

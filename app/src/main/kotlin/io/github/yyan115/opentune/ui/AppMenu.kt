@@ -11,6 +11,8 @@ fun AppMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (expanded) rememberWindow(onDismissRequest)
+    if (expanded) {
+        val _ = rememberWindow(onDismissRequest)
+    }
     DropdownMenu(expanded, onDismissRequest, content = content)
 }

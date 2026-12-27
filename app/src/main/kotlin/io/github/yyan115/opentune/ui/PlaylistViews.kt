@@ -151,7 +151,7 @@ fun NewPlaylistDialog(
         title = { Text(stringResource(R.string.playlist_new)) },
         text = {
             Column {
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = {
+                OutlinedTextField(name, typing { name = it }, Modifier.fillMaxWidth(), label = {
                     Text(stringResource(R.string.field_name))
                 }, singleLine = true)
                 if (accountAvailable) {

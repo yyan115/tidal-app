@@ -156,6 +156,8 @@ data class AppState(
     val signingIn: Boolean = false,
     /** The pages over the main screens. The one that opened last is shown. */
     val opened: OpenPages = OpenPages(),
+    /** What the last link names, while it waits for the listener to finish over the pages. */
+    val waitingLink: LinkArrival? = null,
     /** A link has opened its page, and the root has not closed what lies over it yet. */
     val linkArrived: Boolean = false,
     val downloads: DownloadQueueState = DownloadQueueState(),
@@ -806,9 +808,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Opens the item of a link. A link that is still loading gives way to the next one, so that a
      * slow answer cannot open over a later link.
      */
-    fun openLink(link: TidalLink) {
+    fun openLink(link: TidalLink, windows: Windows) {
         app.debugLog.add(Category.APP, "link opened: ${link.type.name.lowercase()}")
         linkJob?.cancel()
+        linkPage.tapped(windows)
         linkJob = work.launch { load(link) }
     }
 

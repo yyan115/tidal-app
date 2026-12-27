@@ -216,7 +216,7 @@ internal fun CustomWindow(minutes: Int, onChange: (Int) -> Unit, modifier: Modif
     ) {
         OutlinedTextField(
             value,
-            { input ->
+            typing { input ->
                 onValue(input.filter(Char::isDigit).take(5))
                 total()?.let(onChange)
             },

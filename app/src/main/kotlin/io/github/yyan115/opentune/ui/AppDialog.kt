@@ -44,7 +44,8 @@ fun AppDialog(
     stays: Boolean = false
 ) {
     // A dialog that stays is one that the app opens by itself, and no tap elsewhere answers it.
-    if (!stays) rememberWindow(onDismissRequest)
+    val window =
+        if (stays) null else rememberWindow(onDismissRequest, Windows.Kind.Question)
     BasicAlertDialog(onDismissRequest = onDismissRequest) {
         ClearNavigationBar()
         Surface(
@@ -71,7 +72,12 @@ fun AppDialog(
                     Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
                         CompositionLocalProvider(
                             LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
-                        ) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() } }
+                        ) {
+                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                // A text field of the dialog stands here.
+                                InWindow(window, text)
+                            }
+                        }
                     }
                 }
                 // With two actions the second one is drawn with an outline, so that the two read as

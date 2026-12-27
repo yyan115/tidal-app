@@ -251,11 +251,13 @@ fun OpenTuneRoot(
         navigationMenu = false
         statsInfo = false
     }
-    // The credits and the video are what the model shows over the pages.
+    // The credits and the video are what the model shows over the pages. A link that waits is
+    // older than the tap that asks for this.
     val uncover = {
         closeOwn()
         vm.dismissCredits()
         vm.closeVideo()
+        vm.linkPage.drop()
     }
     val openRelease: (Release) -> Unit = { release ->
         uncover()
@@ -297,7 +299,7 @@ fun OpenTuneRoot(
     LaunchedEffect(covered) { if (covered) focus.clearFocus() }
     // A link waits for the first screens of a first launch, so that it opens after a sign-in there.
     val firstScreens = welcome || state.settings.setupPending
-    LinkWay(vm, link.takeUnless { firstScreens }, onLinkTaken, state.linkArrived, closeOwn)
+    LinkWay(vm, windows, link.takeUnless { firstScreens }, onLinkTaken, state, closeOwn)
     BackHandler(
         enabled = openPage != null || settings || downloadQueue
     ) {
@@ -1123,9 +1125,14 @@ fun OpenTuneRoot(
                 title = { Text(stringResource(R.string.playlist_edit)) },
                 text = {
                     Column {
-                        OutlinedTextField(playlistTitle, {
-                            playlistTitle = it
-                        }, label = { Text(stringResource(R.string.field_name)) }, singleLine = true)
+                        OutlinedTextField(
+                            playlistTitle,
+                            typing {
+                                playlistTitle = it
+                            },
+                            label = { Text(stringResource(R.string.field_name)) },
+                            singleLine = true
+                        )
                         TextButton(onClick = {
                             editPlaylist = false
                             deletePlaylist = true
@@ -1248,22 +1255,27 @@ private fun Messages(
 /**
  * A link of TIDAL opens over whatever the app showed. What lies over the pages stays until the link
  * has something to open, so one that leads nowhere takes no video and no half typed name away.
- * When it does, the model opens the page, and [close] then takes away what the root draws over it.
+ * While one of the [windows] is in use, the link waits. The model opens its page, and [close] then
+ * takes away what the root draws over it.
  */
 @UnstableApi
 @Composable
 private fun LinkWay(
     vm: MainViewModel,
+    windows: Windows,
     link: io.github.yyan115.opentune.core.TidalLink?,
     onTaken: () -> Unit,
-    arrived: Boolean,
+    state: AppState,
     close: () -> Unit
 ) {
     LaunchedEffect(link) {
         if (link != null) {
-            vm.openLink(link)
+            vm.openLink(link, windows)
             onTaken()
         }
     }
-    LaunchedEffect(arrived) { if (vm.linkPage.takeArrival()) close() }
+    val waiting = state.waitingLink
+    val busy = waiting != null && windows.inUse(waiting.mark)
+    LaunchedEffect(busy, waiting) { if (!busy) vm.linkPage.openWaiting() }
+    LaunchedEffect(state.linkArrived) { if (vm.linkPage.takeArrival()) close() }
 }
