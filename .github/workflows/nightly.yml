@@ -940,13 +940,33 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
+  # A run that GitHub cannot start has no job, so no check of it fails and no pull request waits for it. This job fails when a workflow of main did not start since
+  # the night before, and it names the workflow and its newest run.
+  startups:
+    name: Workflows that did not start
+    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the runs of the workflows.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every workflow of main started since the night before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_startups.py
+
   # The time budgets of .github/time-budgets.json, held against the last runs of the checks on main and of the pull requests, and against the last nights. A single
   # run can get slow machines, so it only shows its times. The middle of the last 20 times of a job of the checks, and of the last 7 of a job of the night, says
   # how long its work takes, and the night fails when that is over the budget. This job waits for the jobs that work, because the times of this night count
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [device-build, device, large-queues, weak-libraries, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
+    needs: [device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
     if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -974,7 +994,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, weak-libraries, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
+    needs: [device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
