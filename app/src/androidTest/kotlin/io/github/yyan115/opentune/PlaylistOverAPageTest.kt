@@ -78,8 +78,15 @@ class PlaylistOverAPageTest {
         screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun topOf(text: String) =
-        screen.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
+    /**
+     * How far below the top of its list a row is, which is the place that the listener scrolled to.
+     * A place within the window would not do: after Activity.recreate() Android 15 lays the new
+     * screen inside the bars of the system, so the content of the window begins lower while every
+     * row stays where it is on the screen.
+     */
+    private fun placeOf(row: String, list: String) =
+        screen.onNode(hasText(row)).fetchSemanticsNode().positionInRoot.y -
+            screen.onNodeWithTag(list).fetchSemanticsNode().positionInRoot.y
 
     private fun openAllHits() {
         waitFor("home-list")
@@ -117,12 +124,12 @@ class PlaylistOverAPageTest {
     @Test fun aPlaylistOfViewAllOpensAtOnceAndBackLeadsTheSameWay() {
         openAllHits()
         screen.onNodeWithTag("page-list").performScrollToNode(hasText("Hit list 28"))
-        val place = topOf("Hit list 28")
+        val place = placeOf("Hit list 28", "page-list")
         screen.onNodeWithText("Hit list 28").performClick()
         assertPlaylist(28)
         back()
         waitFor("page-list")
-        assertEquals("The page is where it was", place, topOf("Hit list 28"), 1f)
+        assertEquals("The page is where it was", place, placeOf("Hit list 28", "page-list"), 1f)
         back()
         waitFor("home-list")
         assertEquals(null, model.state.value.opened.top)
@@ -137,7 +144,7 @@ class PlaylistOverAPageTest {
         screen.onNodeWithText("Hit list 1").performClick()
         assertPlaylist(1)
         screen.onNodeWithTag("detail-list").performScrollToNode(hasText("Song 135"))
-        val place = topOf("Song 135")
+        val place = placeOf("Song 135", "detail-list")
         screen.runOnIdle { model.open(Release("7", "Artist 7", "", type = ReleaseType.ARTIST)) }
         waitFor("page-list")
         screen.waitUntil(20_000) {
@@ -152,7 +159,12 @@ class PlaylistOverAPageTest {
         waitFor("page-list")
         back()
         waitFor("detail-list")
-        assertEquals("The first playlist is where it was", place, topOf("Song 135"), 1f)
+        assertEquals(
+            "The first playlist is where it was",
+            place,
+            placeOf("Song 135", "detail-list"),
+            1f
+        )
         assertEquals(
             "Its songs are not asked for again",
             asked,
