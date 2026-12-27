@@ -7,6 +7,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
@@ -127,6 +129,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
      */
     @Volatile var codec: (String) -> String = { "mp4a.40.2" }
 
+    /** Whether the job of the next run is one that waited until Android had room. */
+    @Volatile var forRoom = false
+
     /** What the last run of the job told Android. */
     var result: ListenableWorker.Result? = null
         private set
@@ -136,6 +141,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         // stage starts apps of its own, which that must not reach.
         val start = ReflectionHelpers.getField<CoroutineScope>(first.downloads, "scope")
         runBlocking { start.coroutineContext.job.cancelAndJoin() }
+        // A run that ends can queue the next job. The jobs of this WorkManager wait for a network
+        // that never comes, so the stage runs them itself.
+        WorkManagerTestInitHelper.initializeTestWorkManager(first)
         app = newApp()
         app.settings.update {
             it.copy(
@@ -280,7 +288,9 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
      * the moment in which the run reaches it.
      */
     fun run(at: (Int) -> Unit = {}) {
-        val running = TestListenableWorkerBuilder<DownloadWorker>(app).build()
+        val running = TestListenableWorkerBuilder<DownloadWorker>(app)
+            // The name of Downloads.FOR_ROOM, which the code before the fix does not have.
+            .setInputData(workDataOf("for_room" to forRoom)).build()
         worker = running
         pass(at) {
             try {
@@ -406,6 +416,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         network = PhoneNetwork.WIFI
         trouble = { null }
         retryAfter = null
+        forRoom = false
         codec = { "mp4a.40.2" }
         connect()
     }

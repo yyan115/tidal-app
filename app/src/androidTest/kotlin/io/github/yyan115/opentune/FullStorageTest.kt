@@ -1,11 +1,13 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.Downloads
 import java.io.IOException
 import org.junit.After
@@ -17,10 +19,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A storage without room fails the song that met it, once, and stops the run. The songs behind it
- * keep waiting, and no request goes to TIDAL for them. The storage fails every write with "no space
- * left on device". The downloads run in the real
- * WorkManager against a fake TIDAL.
+ * A storage without room takes no song from the queue. The run stops with the song that met it, no
+ * request goes to TIDAL for the songs behind it, and all of them arrive when Android has room
+ * again. The storage fails every write with "no space left on device". The downloads run in the
+ * real WorkManager against a fake TIDAL.
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -33,9 +35,8 @@ class FullStorageTest {
 
     @get:Rule(order = -1)
     val queue = EmptyDownloadQueue()
-    private val app
-        get() = InstrumentationRegistry.getInstrumentation()
-            .targetContext.applicationContext as OpenTuneApp
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val manager get() = WorkManager.getInstance(app)
     private val list get() = app.downloads.list
     private val songs = (1..4).map { Track("240010$it", "Full $it", "Queue Artist") }
@@ -55,6 +56,7 @@ class FullStorageTest {
     }
 
     @After fun removeTheFiles() {
+        shell("cmd devicestoragemonitor reset -f")
         songs.forEach { song ->
             app.library.get(song.id)?.localUri?.let {
                 val _ = app.downloadFiles.delete(Uri.parse(it))
@@ -63,52 +65,68 @@ class FullStorageTest {
         app.downloadFiles.writeFailure = null
     }
 
+    private fun shell(command: String) =
+        instrumentation.uiAutomation.executeShellCommand(command).use {
+            val _ = ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+        }
+
     private fun until(what: String, seconds: Int = 60, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + seconds * 1_000
         while (!condition()) {
             if (System.currentTimeMillis() > end) {
                 throw AssertionError(
-                    "After $seconds s: $what. ${list.waiting()} wait, ${list.failed()} failed, " +
-                        "${app.downloads.transfer.value} runs"
+                    "After $seconds s: $what. ${list.rows(0, 9).map { it.error to it.failed }}, " +
+                        "${app.downloads.transfer.value} runs, jobs ${jobs()}"
                 )
             }
             Thread.sleep(20)
         }
     }
 
-    private fun saved(song: Track) = app.library.get(song.id)?.onDevice == true
+    private fun jobs() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get()
+        .filter { !it.state.isFinished }
 
-    private fun jobsEnded() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get()
-        .all { it.state.isFinished }
+    private fun saved(song: Track) = app.library.get(song.id)?.onDevice == true
 
     /** The requests for the address of a stream. */
     private fun streams() = tidal.log.count { it.contains("playbackinfopostpaywall") }
 
-    // Fixes: Every waiting download failing when the storage is full
-    @Test fun theSongThatMetTheFullStorageFailsOnceAndTheSongsBehindItKeepWaiting() {
+    private fun fillTheStorage() {
         app.downloads.add(songs)
-        until("the first song failed and the job ended") { list.failed() == 1 && jobsEnded() }
-        val failed = list.rows(0, 10).filter { it.failed }
-        assertEquals("One song failed", listOf(songs[0].id), failed.map { it.track.id })
+        until("the queue stands still, and its job waits for room") {
+            list.held() && jobs().singleOrNull()?.constraints?.requiresStorageNotLow() == true
+        }
+    }
+
+    // Fixes: Every waiting download failing when the storage is full
+    // Fixes: Waiting downloads standing still after the storage was full
+    @Test fun everySongWaitsWhileTheStorageIsFullAndArrivesWhenAndroidHasRoomAgain() {
+        // Android calls its storage low, so the job that waits for room does not start.
+        shell("cmd devicestoragemonitor force-low -f")
+        fillTheStorage()
         assertEquals(
-            "The reason is the one that the app shows for a song that cannot be saved",
-            "save",
-            failed.single().error
+            "Every song waits, and the first one says why",
+            songs.map { Download(it, error = if (it == songs[0]) "save" else null) },
+            list.rows(0, 10)
         )
         assertEquals(
             "The audio could not be saved. Check available storage and retry.",
-            app.downloadErrorText(failed.single().error)
+            app.downloadErrorText("save")
         )
-        assertEquals("The other songs keep waiting", songs.size - 1, list.waiting())
         assertEquals("Only the first song asked TIDAL for its address", 1, streams())
         assertTrue("No song is saved", songs.none(::saved))
+        app.downloadFiles.writeFailure = null
+        shell("cmd devicestoragemonitor reset -f")
+        until("every song is saved", seconds = 120) { songs.all(::saved) && list.waiting() == 0 }
+        assertEquals("No song failed", 0, list.failed())
+        assertEquals("Each song asked for its address once", songs.size, streams())
     }
 
-    @Test fun theQueueGoesOnWhenThereIsRoomAgainAndTheSongIsTriedAgain() {
-        app.downloads.add(songs)
-        until("the first song failed and the job ended") { list.failed() == 1 && jobsEnded() }
+    @Test fun theQueueGoesOnAtOnceWhenTheListenerAsksForTheSongsAgain() {
+        shell("cmd devicestoragemonitor force-low -f")
+        fillTheStorage()
         app.downloadFiles.writeFailure = null
-        app.downloads.add(listOf(songs[0]))
+        app.downloads.add(songs)
         until("every song is saved") { songs.all(::saved) && list.waiting() == 0 }
         assertEquals("No song failed", 0, list.failed())
     }

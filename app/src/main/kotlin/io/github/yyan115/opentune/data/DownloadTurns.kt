@@ -20,15 +20,18 @@ class DownloadRun internal constructor(
 
 /**
  * A job that takes the place of the one before it, although nothing changed for the queue. It
- * begins after [delayMillis] at the earliest. WorkManager lets a job wait longer after each of its
- * starts, and a new job begins without that count.
+ * begins after [delayMillis] at the earliest, and one that [needsRoom] when Android has room on its
+ * storage. WorkManager lets a job wait longer after each of its starts, and a new job begins
+ * without that count.
  */
-class NextJob(val delayMillis: Long = 0) {
+class NextJob(val delayMillis: Long = 0, val needsRoom: Boolean = false) {
     companion object {
         /** A job that begins ten seconds after the one before it, which has run for [millis]. */
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-        fun after(millis: Long) =
-            NextJob((DownloadRetry.WAIT_SECONDS * 1_000 - millis).coerceAtLeast(0))
+        fun after(millis: Long, needsRoom: Boolean = false) = NextJob(
+            (DownloadRetry.WAIT_SECONDS * 1_000 - millis).coerceAtLeast(0),
+            needsRoom
+        )
     }
 }
 

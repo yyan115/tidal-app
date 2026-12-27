@@ -135,4 +135,14 @@ class DownloadHeldQueueTest {
         }
         assertEquals("Notes at the next song", setOf(0), left)
     }
+
+    @Test fun anOpenedAppAlsoTriesAQueueThatWaitsForRoom() = stage { stage ->
+        stage.storage.full = true
+        stage.run()
+        assertEquals(true, job()?.constraints?.requiresStorageNotLow())
+        stage.app.downloads.tryAgain()
+        assertTrue(AppThreads.awaitFree(30_000))
+        assertEquals(false, job()?.constraints?.requiresStorageNotLow())
+        assertEquals("The job begins at once", 0L, job()?.initialDelayMillis)
+    }
 }

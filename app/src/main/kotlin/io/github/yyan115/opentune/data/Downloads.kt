@@ -96,9 +96,10 @@ class Downloads(private val app: OpenTuneApp) {
             // Android starts the app for the job as well.
             val _ = queueJob(ExistingWorkPolicy.KEEP)
             app.settings.state.map {
-                it.offline to it.downloadOnWifi
+                Triple(it.offline, it.downloadOnWifi, it.downloadFolder)
             }.distinctUntilChanged().drop(1).collect {
-                turns.wake()
+                // A run of now can just hold the queue for the folder of before.
+                turns.wake(changed = true)
                 turns.nudge()
             }
         }
@@ -242,16 +243,20 @@ class Downloads(private val app: OpenTuneApp) {
         }
     }
 
-    /** Queues a job when a song waits, and gives its id. */
+    /**
+     * Queues a job when a song waits, and gives its id. A job that needs room follows a run that
+     * found the storage full. Android runs it when its storage is not low any more, and never at
+     * once, because a memory card can be full while the storage of the phone is not.
+     */
     private fun queueJob(policy: ExistingWorkPolicy, next: NextJob = NextJob()): UUID? {
         if (offline || list.next() == null) return null
         val wifi = wifiOnly
         val job = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(WIFI_ONLY to wifi))
+            .setInputData(workDataOf(WIFI_ONLY to wifi, FOR_ROOM to next.needsRoom))
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(
                     DownloadRequests.networkTypeFor(wifi)
-                ).build()
+                ).setRequiresStorageNotLow(next.needsRoom).build()
             )
             .setInitialDelay(next.delayMillis, TimeUnit.MILLISECONDS)
             .setBackoffCriteria(
@@ -281,9 +286,16 @@ class Downloads(private val app: OpenTuneApp) {
 
     /** Sets the song that has its turn aside, or gives null when it was cancelled. */
     internal fun setAside(of: DownloadRun, doubt: DownloadDoubts.Doubt) = turns.setAside {
-        list.noteAsked(doubt.track.id)
-        val waiting = list.waiting()
-        of.doubts.add(doubt, waiting - of.doubts.songs.size - 1, waiting - list.asked())
+        try {
+            list.noteAsked(doubt.track.id)
+            val waiting = list.waiting()
+            of.doubts.add(doubt, waiting - of.doubts.songs.size - 1, waiting - list.asked())
+        } catch (error: SQLiteException) {
+            // A storage without room takes no note. The run would ask for the same songs again.
+            app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "asked download", error)
+            val _ = of.doubts.add(doubt, 0, 0)
+            DownloadDoubts.Next.HOLD
+        }
     }
 
     /**
@@ -324,5 +336,6 @@ class Downloads(private val app: OpenTuneApp) {
         /** The name of the one job that works through the list. */
         const val WORK = "download-queue"
         const val WIFI_ONLY = "wifi_only"
+        const val FOR_ROOM = "for_room"
     }
 }
