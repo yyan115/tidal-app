@@ -94,7 +94,12 @@ class Downloads(private val app: OpenTuneApp) {
             // The job is there already in most cases. It is missing after its record was lost, such
             // as when the data of the system was cleared. A job that waits keeps its wait, because
             // Android starts the app for the job as well.
-            val _ = queueJob(ExistingWorkPolicy.KEEP)
+            try {
+                val _ = queueJob(ExistingWorkPolicy.KEEP)
+            } catch (error: SQLiteException) {
+                // Nothing else catches an error here, and the app would close at each start.
+                app.debugLog.fault(Fault.LIBRARY_UNREADABLE, "queue of the downloads", error)
+            }
             app.settings.state.map {
                 Triple(it.offline, it.downloadOnWifi, it.downloadFolder)
             }.distinctUntilChanged().drop(1).collect {

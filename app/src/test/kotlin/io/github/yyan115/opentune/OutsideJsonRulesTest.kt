@@ -45,7 +45,7 @@ class OutsideJsonRulesTest {
         Allowed("BackupManager.kt", "JSONArray(settings.equalizerCustom)", values),
         Allowed("BackupManager.kt", "JSONTokener(reader.nextString())", backup),
         Allowed("BackupManager.kt", "JsonReader(source.bufferedReader(Charsets.UTF_8))", backup),
-        Allowed("DownloadList.kt", "JSONObject(row.getString(0))", own),
+        Allowed("DownloadList.kt", "JSONObject(row.getString(1))", own),
         Allowed("DownloadWorker.kt", "JSONObject(encoded)", own),
         Allowed("LibraryStore.kt", "JSONObject(cursor.getString(1))", own),
         Allowed("LibraryStore.kt", "JSONObject(text)", own),

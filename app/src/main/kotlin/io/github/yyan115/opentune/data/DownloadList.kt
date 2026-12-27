@@ -4,10 +4,12 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.Placeholders
 import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -49,12 +51,9 @@ class DownloadList(private val library: LibraryStore) {
                 insertWithOnConflict(
                     "download_queue",
                     null,
-                    ContentValues().apply {
+                    valuesOf(download).apply {
                         put("track_id", id)
                         put("position", ++position)
-                        put("payload", JsonCodec.storeTrack(download.track))
-                        put("failed", if (download.failed) 1 else 0)
-                        put("error", download.error)
                     },
                     SQLiteDatabase.CONFLICT_REPLACE
                 )
@@ -68,30 +67,39 @@ class DownloadList(private val library: LibraryStore) {
     /**
      * The download whose turn is next, or null when none waits. The songs of [except] are left out.
      */
-    fun next(except: Collection<String> = emptyList()): Download? =
-        library.readableDatabase.rawQuery(
-            "SELECT payload, failed, error FROM download_queue WHERE failed=0 " +
+    tailrec fun next(except: Collection<String> = emptyList()): Download? {
+        val found = library.readableDatabase.rawQuery(
+            "SELECT $COLUMNS FROM download_queue WHERE failed=0 " +
                 "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
                 "ORDER BY position LIMIT 1",
             except.toTypedArray()
         ).use { if (it.moveToFirst()) read(it) else null }
+        // The read marks an entry as failed that nobody can read, and the one behind it is next.
+        return if (found?.failed == true) next(except) else found
+    }
 
     /**
      * The first download that TIDAL was not asked for since the queue stands still, or the [last]
      * one. Null when it was asked for all of them.
      */
-    fun unasked(last: Boolean): Download? = library.readableDatabase.rawQuery(
-        "SELECT payload, failed, error FROM download_queue WHERE failed=0 AND error IS NULL " +
-            "ORDER BY position ${if (last) "DESC" else "ASC"} LIMIT 1",
-        null
-    ).use { if (it.moveToFirst()) read(it) else null }
+    tailrec fun unasked(last: Boolean): Download? {
+        val found = library.readableDatabase.rawQuery(
+            "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND error IS NULL " +
+                "ORDER BY position ${if (last) "DESC" else "ASC"} LIMIT 1",
+            null
+        ).use { if (it.moveToFirst()) read(it) else null }
+        return if (found?.failed == true) unasked(last) else found
+    }
 
     /** The download, without the ones of [except], that TIDAL was asked for longest ago. */
-    fun askedLongestAgo(except: Collection<String>): Download? = library.readableDatabase.rawQuery(
-        "SELECT payload, failed, error FROM download_queue WHERE failed=0 AND $NOTED " +
-            "AND track_id NOT IN (${except.joinToString(",") { "?" }}) ORDER BY error LIMIT 1",
-        except.toTypedArray()
-    ).use { if (it.moveToFirst()) read(it) else null }
+    tailrec fun askedLongestAgo(except: Collection<String>): Download? {
+        val found = library.readableDatabase.rawQuery(
+            "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND $NOTED " +
+                "AND track_id NOT IN (${except.joinToString(",") { "?" }}) ORDER BY error LIMIT 1",
+            except.toTypedArray()
+        ).use { if (it.moveToFirst()) read(it) else null }
+        return if (found?.failed == true) askedLongestAgo(except) else found
+    }
 
     /** How many downloads TIDAL was asked for since the queue stands still. */
     fun asked(): Int = library.readableDatabase.rawQuery(
@@ -169,7 +177,7 @@ class DownloadList(private val library: LibraryStore) {
 
     /** The downloads from place [offset] on, at most [limit] of them, in the order of the queue. */
     fun rows(offset: Int, limit: Int): List<Download> = library.readableDatabase.rawQuery(
-        "SELECT payload, failed, error FROM download_queue ORDER BY position LIMIT ? OFFSET ?",
+        "SELECT $COLUMNS FROM download_queue ORDER BY position LIMIT ? OFFSET ?",
         arrayOf("$limit", "$offset")
     )
         .use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
@@ -234,11 +242,48 @@ class DownloadList(private val library: LibraryStore) {
         changed()
     }
 
-    private fun read(row: Cursor) = Download(
-        JsonCodec.decodeTrack(JSONObject(row.getString(0))),
-        row.getInt(1) == 1,
-        row.getString(2)?.takeUnless { it.startsWith(ASKED) }
-    )
+    private fun read(row: Cursor): Download {
+        val trackId = row.getString(0)
+        val failed = row.getInt(2) == 1
+        val reason = row.getString(3)?.takeUnless { it.startsWith(ASKED) }
+        return try {
+            val track = JsonCodec.decodeTrack(JSONObject(row.getString(1)))
+            // The rest of the app finds the entry by the number of the song.
+            if (track.id != trackId) throw JSONException("The entry holds another song.")
+            Download(track, failed, reason)
+        } catch (error: JSONException) {
+            library.logUnreadable("download in the queue", error)
+            mend(trackId, failed, reason)
+        }
+    }
+
+    /**
+     * Makes an entry whose song cannot be read whole again, so that it stops neither the queue nor
+     * the app. The library knows many songs. A song that it does not know has no name any more, and
+     * its download has failed.
+     */
+    private fun mend(trackId: String, failed: Boolean, reason: String?): Download {
+        val known = library.get(trackId)?.let { Download(it, failed, reason) }
+        val mended = known ?: Download(
+            Track(trackId, Placeholders.untitled, Placeholders.unknownArtist),
+            failed = true,
+            error = UNREADABLE
+        )
+        library.writableDatabase.update(
+            "download_queue",
+            valuesOf(mended),
+            "track_id=?",
+            arrayOf(trackId)
+        )
+        changed()
+        return mended
+    }
+
+    private fun valuesOf(download: Download) = ContentValues().apply {
+        put("payload", JsonCodec.storeTrack(download.track))
+        put("failed", if (download.failed) 1 else 0)
+        put("error", download.error)
+    }
 
     private inline fun <T> SQLiteDatabase.inTransaction(block: SQLiteDatabase.() -> T): T {
         beginTransaction()
@@ -256,6 +301,10 @@ class DownloadList(private val library: LibraryStore) {
          */
         const val ASKED = "asked:"
         const val NOTED = "error LIKE '$ASKED%'"
+        const val COLUMNS = "track_id, payload, failed, error"
+
+        /** The reason of a download whose entry could not be read. */
+        const val UNREADABLE = "unreadable"
         const val CHUNK = 500
     }
 }

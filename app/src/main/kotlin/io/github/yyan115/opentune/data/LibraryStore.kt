@@ -423,6 +423,11 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     private val unreadable = HashSet<String>()
 
+    /** Writes that an entry of this database cannot be read. [what] names the kind of the entry. */
+    @WritesLog
+    internal fun logUnreadable(what: String, error: Exception) =
+        appContext.logFault(Fault.LIBRARY_UNREADABLE, what, error)
+
     /**
      * The song of an entry, or null when the entry cannot be read. It is written once, and the rest
      * of the library stays in use.
