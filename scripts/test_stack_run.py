@@ -39,7 +39,7 @@ def pull(number: int, below: int | None = None, head: str = "", repository: str 
 
 def run(number: int, of: int, conclusion: str | None = "success", attempt: int = 1, **other) -> dict:
     return {"id": number, "run_number": number, "event": "pull_request", "status": "completed" if conclusion else "in_progress", "conclusion": conclusion,
-            "run_attempt": attempt, "head_branch": f"b-{of}", "head_repository": {"full_name": REPOSITORY}, **other}
+            "run_attempt": attempt, "head_branch": f"b-{of}", "head_repository": {"full_name": REPOSITORY}, "created_at": "2026-12-26T11:00:00Z", **other}
 
 
 def jobs(name: str = stack_run.CHECK, conclusion: str = "success", base: str | None = MAIN, pictures: str = "success") -> list[dict]:
@@ -80,6 +80,8 @@ class FakeGitHub:
         # The runs of the workflow New tests on each head.
         self.many: dict[str, list[dict]] = {}
         self.statuses: dict[str, list[dict]] = {}
+        # Whether a written status is there for the next question. Without it each call of a test starts with the statuses that the test set.
+        self.keeps = False
         self.rules = {"main": rules("Build and lint", stack_run.CHECK)}
         # The branches with an entry in the list of the picture changes at each head.
         self.naming: dict[str, list[str]] = {}
@@ -96,6 +98,7 @@ class FakeGitHub:
         """The branch of a pull request has a commit whose history holds the heads of other ones."""
         commit = head or sha(str(number))
         self.history[commit] = {OLD_MAIN, MAIN, commit, *(sha(str(other)) for other in holds)}
+        self.history[f"b-{number}"] = self.history[commit]
         for index, item in enumerate(self.pulls):
             if item["number"] == number:
                 self.pulls[index] = {**item, "head": {**item["head"], "sha": commit}}
@@ -135,8 +138,10 @@ class FakeGitHub:
         if found := re.fullmatch(r"actions/runs/(\d+)/attempts/(\d+)/jobs\?per_page=50&page=1", path):
             listed = self.jobs[int(found.group(1)), int(found.group(2))]
             return {"total_count": len(listed), "jobs": listed}
-        if found := re.fullmatch(r"compare/(\w+)\.\.\.([\w-]+)\?per_page=1", path):
-            return {"merge_base_commit": {"sha": found.group(1) if found.group(1) in self.history[found.group(2)] else OLD_MAIN}}
+        if found := re.fullmatch(r"compare/([\w-]+)\.\.\.([\w-]+)\?per_page=1", path):
+            base, head = found.groups()
+            # behind_by counts the commits of the first one that the second one does not hold.
+            return {"merge_base_commit": {"sha": base if base in self.history[head] else OLD_MAIN}, "behind_by": len(self.history.get(base, set()) - self.history[head])}
         if found := re.fullmatch(r"contents/\.github/picture-changes\.json\?ref=(\w+)", path):
             changes = [{"branch": branch, "screens": ["Queue"], "reason": "A reason"} for branch in self.naming.get(found.group(1), ["merged-long-ago"])]
             # GitHub breaks the text into lines.
@@ -151,6 +156,11 @@ class FakeGitHub:
             return {"parents": [{"sha": self.parents[found.group(1)]}]}
         if found := re.fullmatch(r"statuses/(\w+)", path):
             self.written.append((found.group(1), *options))
+            fields = dict(word.split("=", 1) for word in options if "=" in word)
+            if self.keeps and fields:
+                # GitHub gives the newest status of each name.
+                others = [status for status in self.statuses.get(found.group(1), []) if status["context"] != fields["context"]]
+                self.statuses[found.group(1)] = [{**fields, "created_at": "2026-12-26T11:30:00Z"}, *others]
             return {"state": "success"}
         raise AssertionError(f"The script asked for {path}")
 
@@ -560,16 +570,28 @@ class Grant(World):
         self.github.statuses[sha("2")] = [{"context": "Full run", "state": "pending"}, {"context": "Other", "state": "success"}]
         self.assertIn(f"#1: has the check 'Full run' on {sha('1')}", self.granted(2))
 
-    def test_a_pull_request_whose_base_was_changed_gets_no_check_until_it_has_a_new_commit(self):
-        # The lowest one was closed, and the next one was pointed at main. The run on it judged its size and its fixes from the closed one.
-        self.github.close(1)
-        self.github.pulls = [{**item, "base": pull(9)["base"]} if item["number"] == 2 else item for item in self.github.pulls]
-        self.github.statuses[sha("2")] = [{"context": "Other", "state": "success"}, {"context": "Full run", "state": "failure"}]
-        self.assertIn("#2: its base was changed after its checks, so it needs a new commit.", self.granted())
-        head = self.github.push(2, head=sha("2-new"))
+    def test_a_pull_request_that_was_moved_to_main_needs_a_new_commit_whatever_the_top_runs(self):
+        self.github.statuses[sha("1")] = [{"context": "Full run", "state": "failure", "created_at": "2026-12-26T11:30:00Z"}]
+        self.github.runs[sha("3")] = [run(30, 3, created_at="2026-12-26T12:00:00Z")]
+        self.assertIn("#1: its base was changed to main after its checks, so it needs a new commit.", self.granted(2))
+
+    def test_a_failed_status_of_a_changed_base_stays_until_a_full_run_of_the_top_that_was_made_after_it(self):
+        self.github.statuses[sha("2")] = [{"context": "Other", "state": "success"}, {"context": "Full run", "state": "failure", "created_at": "2026-12-26T11:30:00Z"}]
+        # The run of the top was made at 11:00, before the change. A run that is started again keeps the time when it was made, and the same second proves nothing.
+        for newest in (run(30, 3), run(30, 3, run_started_at="2026-12-26T12:00:00Z"), run(30, 3, created_at="2026-12-26T11:30:00Z")):
+            self.github.written.clear()
+            self.github.runs[sha("3")] = [newest]
+            self.assertIn("#2: its base was changed after its checks, so it needs a new commit or a new full run of #3.", self.granted(1))
+        self.github.written.clear()
+        self.github.runs[sha("3")] = [run(30, 3, created_at="2026-12-26T11:30:01Z")]
+        self.granted(1, 2)
+
+    def test_a_new_commit_has_no_failed_status(self):
+        self.github.statuses[sha("2")] = [{"context": "Full run", "state": "failure", "created_at": "2026-12-26T11:30:00Z"}]
+        head = self.github.push(2, 1, head=sha("2-new"))
         self.github.history[sha("3")].add(head)
         _, text = stack_run.grant(self.github)
-        self.assertEqual([head], [written[0] for written in self.github.written], text)
+        self.assertEqual([sha("1"), head], [written[0] for written in self.github.written], text)
 
     def test_an_error_in_one_stack_fails_the_job_and_the_other_stack_gets_its_checks(self):
         self.github.pulls += [pull(5, 4), pull(4)]
@@ -587,6 +609,95 @@ class Grant(World):
             self.assertFalse(whole)
             self.assertIn(f"#3: {type(error).__name__}", text)
             self.assertEqual([sha("4")], [written[0] for written in self.github.written])
+
+
+class Hold(World):
+    """The workflow Change of a base names the commit whose checks judged it from another base. That commit, and no other, gets the check Full run as failed."""
+
+    def setUp(self):
+        super().setUp()
+        self.github.pulls = [pull(7)]
+        self.up_to_date()
+
+    def up_to_date(self, *holds: int) -> None:
+        """The head of pull request 7 holds every commit of main, and the heads of these pull requests."""
+        self.github.push(7, *holds)
+        self.github.history[sha("7")] |= self.github.history["main"]
+
+    def held(self, repository: str = REPOSITORY, *written: str) -> str:
+        self.github.written.clear()
+        text = stack_run.hold(self.github, sha("7"), repository)
+        self.assertEqual(list(written), [status[0] for status in self.github.written], text)
+        return text
+
+    def test_the_commit_of_the_run_fails_the_check_with_the_reason_and_nothing_else_is_judged(self):
+        self.github.pulls.append(pull(8))
+        text = self.held(REPOSITORY, sha("7"))
+        fields = ("-X", "POST", "-f", "state=failure", "-f", "context=Full run",
+                  "-f", "description=The base was changed after the checks. Push a new commit. Below the top of a stack, a new full run of the top counts too.")
+        self.assertEqual([(sha("7"), *fields)], self.github.written)
+        self.assertIn(f"#7: the base was changed after the checks, so the check 'Full run' failed on {sha('7')}.", text)
+        self.assertEqual(["pulls?state=open&per_page=100&page=1", f"compare/main...{sha('7')}?per_page=1", f"statuses/{sha('7')}"], self.github.asked)
+        # GitHub takes 140 characters.
+        self.assertLessEqual(len(stack_run.MOVED), 140)
+
+    def test_the_failure_is_written_again_for_each_change_and_over_a_passed_check(self):
+        # Its time says which runs were made after the latest change.
+        self.github.statuses[sha("7")] = [{"context": "Full run", "state": "success"}]
+        for _ in range(2):
+            self.held(REPOSITORY, sha("7"))
+
+    def test_a_commit_that_is_no_head_of_an_open_pull_request_is_left_alone(self):
+        # GitHub rebases the pull requests of a stack after it has moved them, and a pull request can be closed or pushed again.
+        for pulls in ([], [pull(7, head=sha("7-new"))], [pull(8)]):
+            self.github.pulls = pulls
+            self.assertIn("No open pull request from owner/app has the head", self.held())
+
+    def test_a_pull_request_that_is_behind_its_base_is_left_alone(self):
+        # GitHub moved it to main after the one below was merged, and main holds a commit that it does not have. The ruleset wants it brought up to date anyway.
+        self.github.history["main"].add(sha("merged"))
+        self.assertIn(f"The head {sha('7')} of #7 is behind its base, so it needs a new commit anyway", self.held())
+        # The commit of the base in the pull request can be older than the branch, so the branch decides.
+        self.assertEqual(MAIN, self.github.pulls[0]["base"]["sha"])
+
+    def test_a_pull_request_into_another_branch_is_compared_with_that_branch(self):
+        self.github.pulls = [pull(7, 6)]
+        self.github.push(6)
+        self.assertIn("is behind its base", self.held())
+        self.up_to_date(6)
+        self.held(REPOSITORY, sha("7"))
+
+    def test_one_pull_request_that_is_up_to_date_is_enough_when_two_have_the_head(self):
+        # A status belongs to the commit, so it stands for both.
+        self.github.pulls = [pull(7), pull(8, 6, head=sha("7"))]
+        self.github.push(6)
+        self.assertIn("#7, #8: the base was changed", self.held(REPOSITORY, sha("7")))
+
+    def test_a_pull_request_of_a_fork_is_held(self):
+        for repository, named in (("someone/app", "someone/app"), (None, "")):
+            self.github.pulls = [pull(7, repository=repository)]
+            self.held(named, sha("7"))
+
+    def test_a_fork_cannot_fail_the_commit_of_a_pull_request_of_this_repository(self):
+        # A fork can open a pull request with the commit of one of this repository and change its base.
+        self.github.pulls = [pull(7), pull(8, head=sha("7"), repository="someone/app")]
+        self.held("someone/app")
+        self.held(REPOSITORY, sha("7"))
+        # A run of this repository says nothing about a commit that only a fork has as a head.
+        self.github.pulls = [pull(8, head=sha("7"), repository="someone/app")]
+        self.held(REPOSITORY)
+
+    def test_an_answer_that_is_missing_writes_nothing_and_ends_the_job(self):
+        ask = self.github.get
+        for failing in ("pulls", "compare"):
+            def get(path: str, *options: str):
+                if path.startswith(failing):
+                    raise stack_run.NotProved("GitHub gave no answer")
+                return ask(path, *options)
+            self.github.get = get
+            with self.assertRaises(stack_run.NotProved):
+                self.held()
+            self.assertEqual([], self.github.written)
 
 
 class GrantNewTests(World):
@@ -792,8 +903,22 @@ print(json.dumps(answers[sys.argv[2]]))
         self.assertEqual(0, self.start("result", NEEDS=json.dumps({"stack": {"result": "success", "outputs": {"full_run": "skip"}}}))[0].returncode)
         self.assertNotEqual(0, self.start("result", NEEDS="")[0].returncode)
 
+    def test_the_hold_of_a_changed_base_is_written_with_the_command_line_tool(self):
+        github = FakeGitHub()
+        github.pulls = [pull(7)]
+        github.push(7)
+        github.history[sha("7")] |= github.history["main"]
+        stack_run.hold(github, sha("7"), REPOSITORY)
+        answers = {f"repos/owner/app/{path}": github.get(path) for path in dict.fromkeys(github.asked)}
+        done, _, summary, calls = self.start("hold", sha("7"), REPOSITORY, answers=answers)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual([["api", f"repos/owner/app/statuses/{sha('7')}", *github.written[0][1:]]], [call for call in calls if "POST" in call])
+        self.assertIn("### Full run", summary)
+        self.assertNotEqual(0, self.start("hold", sha("7"), REPOSITORY)[0].returncode, "Without an answer the job fails")
+
     def test_a_wrong_call_stops_before_any_question(self):
-        for arguments in ((), ("place",), ("tests",), ("tests", "1", "main"), ("merged",), ("merged", "main"), ("merged", "1", sha("1")), ("place", "1", "main"), ("place", "one", sha("1")), ("result", "x"), ("grant", "1"), ("other",)):
+        for arguments in ((), ("place",), ("tests",), ("tests", "1", "main"), ("merged",), ("merged", "main"), ("merged", "1", sha("1")), ("place", "1", "main"),
+                          ("place", "one", sha("1")), ("result", "x"), ("grant", "1"), ("hold",), ("hold", sha("1")), ("hold", "main", REPOSITORY), ("other",)):
             done, output, _, calls = self.start(*arguments)
             self.assertEqual((2, "", []), (done.returncode, output, calls), arguments)
 
@@ -825,45 +950,40 @@ class Workflows(unittest.TestCase):
     def test_the_results_of_the_stacks_are_written_by_the_code_of_main_alone(self):
         workflow = yaml.safe_load((WORKFLOWS / "stack-results.yml").read_text(encoding="utf-8"))
         # YAML reads the key "on" as the value true. GitHub runs this event with the workflow file and the code of main.
-        names = [yaml.safe_load((WORKFLOWS / file).read_text(encoding="utf-8"))["name"] for file in ("check.yml", stack_run.TESTS_WORKFLOW)]
+        names = [yaml.safe_load((WORKFLOWS / file).read_text(encoding="utf-8"))["name"] for file in ("check.yml", stack_run.TESTS_WORKFLOW, "base-change.yml")]
         self.assertEqual({"workflow_run": {"workflows": names, "types": ["completed"]}}, workflow[True])
         (job,) = workflow["jobs"].values()
         self.assertEqual({"contents": "read", "actions": "read", "pull-requests": "read", "statuses": "write"}, job["permissions"])
         self.assertEqual("github.event.workflow_run.conclusion == 'success'", job["if"])
-        take, report = job["steps"]
+        take, report, hold = job["steps"]
         self.assertEqual({"persist-credentials": False}, take["with"], "No code of a pull request is taken")
         self.assertEqual("python3 scripts/stack_run.py grant", report["run"])
         self.assertEqual({"GH_TOKEN": "${{ github.token }}"}, report["env"], "Nothing of the event reaches the shell")
+        changed = f"github.event.workflow_run.name == '{names[2]}'"
+        self.assertEqual((changed.replace("==", "!="), changed), (report["if"], hold["if"]))
+        # The commit and the repository are what GitHub says about the run, and nothing of the text of a pull request.
+        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "HEAD_SHA": "${{ github.event.workflow_run.head_sha }}",
+                          "HEAD_REPOSITORY": "${{ github.event.workflow_run.head_repository.full_name }}"}, hold["env"])
+        self.assertEqual('python3 scripts/stack_run.py hold "$HEAD_SHA" "$HEAD_REPOSITORY"', hold["run"])
+        # A run that is cancelled for a newer one would lose a hold, and a step that may fail would hide it.
+        self.assertNotIn("concurrency", {**workflow, **job})
+        for part in (job, *job["steps"]):
+            self.assertNotIn("continue-on-error", part)
 
-    def test_a_change_of_the_base_reports_the_check_as_failed(self):
+    def test_a_change_of_the_base_only_starts_the_workflow_of_the_results(self):
         workflow = yaml.safe_load((WORKFLOWS / "base-change.yml").read_text(encoding="utf-8"))
-        self.assertEqual({"pull_request_target": {"types": ["edited"]}}, workflow[True])
+        # The event pull_request gives a run no permission to write, and GitHub starts it. It blocks pull_request_target on a public repository.
+        self.assertEqual({"pull_request": {"types": ["edited"]}}, workflow[True])
+        self.assertEqual({}, workflow["permissions"])
         (job,) = workflow["jobs"].values()
-        # A change of the title or of the text has no changes.base, and a stack that is merged has no open pull request.
+        # A change of the title or of the text has no changes.base. The job is skipped then, the run does not end with success, and Stack results does nothing.
         self.assertEqual("github.event.changes.base && github.event.pull_request.state == 'open'", job["if"])
-        self.assertEqual(({}, {"statuses": "write"}), (workflow["permissions"], job["permissions"]))
-        # No action and no code of the pull request, and nothing of the event in the shell line.
+        self.assertNotIn("permissions", job)
+        # No action, no checkout, and nothing of the event in the shell line.
         (step,) = job["steps"]
-        self.assertEqual({"name", "env", "run"}, set(step))
-        self.assertEqual({"GH_TOKEN": "${{ github.token }}", "HEAD_SHA": "${{ github.event.pull_request.head.sha }}"}, step["env"])
+        self.assertEqual({"name", "run"}, set(step))
         self.assertNotIn("${{", step["run"])
-        for refused, code in ((0, 0), (2, 0), (3, 1)):
-            with tempfile.TemporaryDirectory() as name:
-                for tool, text in (("gh", f"""#!{sys.executable} -I
-import json, pathlib, sys
-with open({name!r} + "/calls", "a") as calls: calls.write(json.dumps(sys.argv[1:]) + "\\n")
-sys.exit(len(pathlib.Path({name!r} + "/calls").read_text().splitlines()) <= {refused})
-"""), ("sleep", "#!/bin/sh\n")):
-                    (pathlib.Path(name) / tool).write_text(text, encoding="utf-8")
-                    (pathlib.Path(name) / tool).chmod(stat.S_IRWXU)
-                env = {"PATH": f"{name}:{os.environ['PATH']}", "GITHUB_REPOSITORY": REPOSITORY, "HEAD_SHA": sha("2")}
-                done = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=60)
-                calls = [json.loads(line) for line in (pathlib.Path(name) / "calls").read_text().splitlines()]
-            self.assertEqual((code, min(refused + 1, 3)), (done.returncode, len(calls)), done.stderr)
-        address, state, context, description = (calls[-1][index] for index in (3, 5, 7, 9))
-        self.assertEqual((f"repos/{REPOSITORY}/statuses/{sha('2')}", "state=failure", f"context={stack_run.CHECK}"), (address, state, context))
-        # GitHub takes 140 characters.
-        self.assertLessEqual(len(description.removeprefix("description=")), 140)
+        self.assertEqual(0, subprocess.run(["bash", "-e", "-c", step["run"]], capture_output=True, timeout=60).returncode)
 
     def test_the_checks_do_not_start_for_a_change_of_the_title(self):
         # Such a run would skip its jobs, and the ruleset counts a job that was skipped as passed.

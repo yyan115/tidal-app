@@ -1,12 +1,14 @@
 name: Stack results
+# The nightly run knows a run that holds a changed base by this name (scripts/check_startups.py).
+run-name: ${{ github.event.workflow_run.name == 'Change of a base' && 'Hold after a change of a base' || 'Stack results' }}
 
-# Reports the checks Full run and New tests, many runs to the pull requests below the top of a stack, when the run of the top has passed on a commit that holds them
-# (scripts/stack_run.py). A run of the checks of a pull request may not write a result itself, because it runs the code of the pull request. This workflow starts
-# after it, with the code of main and nothing of the pull request.
+# Reports the checks Full run and New tests, many runs to the pull requests below the top of a stack, when the run of the top has passed on a commit that holds them,
+# and reports the check Full run as failed for the commit of a pull request whose base was changed (scripts/stack_run.py). A run of a pull request may not write a
+# result itself, because it runs the code of the pull request. This workflow starts after it, with the code of main and nothing of the pull request.
 
 on:
   workflow_run:
-    workflows: [Check, New tests]
+    workflows: [Check, New tests, Change of a base]
     types: [completed]
 
 permissions:
@@ -24,13 +26,22 @@ jobs:
       actions: read
       # Reads the open pull requests.
       pull-requests: read
-      # Writes the two checks as commit statuses. The workflow Change of a base is the only other one with this permission, and it reports the check Full run as failed.
+      # Writes the two checks as commit statuses. No other workflow has this permission.
       statuses: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Report every full run that passed
+        if: github.event.workflow_run.name != 'Change of a base'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/stack_run.py grant
+      # The head commit and its repository are what GitHub says about the run. Nothing is taken from the text of the pull request.
+      - name: Fail the check of the commit whose base was changed
+        if: github.event.workflow_run.name == 'Change of a base'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPOSITORY: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: python3 scripts/stack_run.py hold "$HEAD_SHA" "$HEAD_REPOSITORY"

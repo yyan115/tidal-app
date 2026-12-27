@@ -618,8 +618,10 @@ class Folder(check_limits.Tree):
 
 
 # The analysis of GitHub traces a whole build of the app. It is no part of the workflow Check, and the time budgets do not cover it. The lists of the locked
-# libraries are written for a pull request of Dependabot only. That is no check of a change either, and the jobs have their own time limits.
-WITHOUT_BUDGETS = {".github/workflows/codeql.yml", ".github/workflows/locked-libraries.yml"}
+# libraries are written for a pull request of Dependabot only. That is no check of a change either, and the jobs have their own time limits. The workflow Change
+# of a base runs one line when the base of a pull request is changed. It is no check of a change, no run of the checks holds its time, and its job has a time limit
+# of its own.
+WITHOUT_BUDGETS = {".github/workflows/codeql.yml", ".github/workflows/locked-libraries.yml", ".github/workflows/base-change.yml"}
 
 
 def workflows_of_a_pull_request() -> list[str]:

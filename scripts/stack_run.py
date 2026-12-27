@@ -31,8 +31,8 @@ result is the last but one job of the checks. It reads the results of all other 
 of main counts a job that was skipped as passed, and a run that is cancelled early skips its slow jobs. The job has the name CHECK in a full run only, and
 the ruleset requires that name. In a run that left the slow jobs out it has another name, so the check is missing there and the pull request waits.
 
-grant is the workflow Stack results. It runs with the code of main each time a run of the checks has passed. For every stack whose top has passed a full run,
-it reports the check to the pull requests below, as a commit status with the same name. It needs all of this:
+grant is the workflow Stack results. It runs with the code of main each time a run of the checks or of the new tests has passed. For every stack whose top has passed a
+full run, it reports the check to the pull requests below, as a commit status with the same name. It needs all of this:
 1. The newest run of the checks on the head of the top has ended and passed, and its job CHECK passed, so it was a full run.
 2. The pictures of the part of the stack with the pull request were compared with those of the commit below that part. The run on the last pull request of the part
    shows it. A run that began when the stack had other parts, or none, did not compare them.
@@ -49,14 +49,16 @@ What reaches main:
   times there (merged).
 When the top is closed without a merge, start all jobs of the workflows Check and New tests of the next pull request again. It is the top then and runs everything
 itself. The same helps a pull request whose own run failed before another one stood on top of it: GitHub wants its failed check to pass as well as the reported one.
-A pull request whose base is changed by hand keeps the results of its runs, and they judged the change from the old base. The workflow Change of a base reports the
-check as failed for its head commit then, and grant leaves such a commit alone. The next commit gets checks of its own.
+A pull request whose base is changed by hand keeps the results of its runs, and they judged the change from the old base. GitHub starts no run of the checks for it.
+The workflow Change of a base ends then, without any permission, and hold runs after it in Stack results. It reports the check CHECK as failed for the head commit of
+that run. A new commit has no such status. grant leaves the status alone until the newest full run of the top of the stack was made after it, because such a run
+looked at the stack as it is now. The lowest pull request of a stack always needs a new commit. When the run of hold fails or never starts, the results of the old base stay.
 
-Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant
+Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant | hold HEAD REPOSITORY
 GITHUB_REPOSITORY and GH_TOKEN say where to ask. place writes full_run and pictures (skip or run), base, the commit below the part, and part, its pull requests, to
 GITHUB_OUTPUT. tests writes new_tests (skip or run) and base, the commit below the stack, which is empty when the pull request answers for its own change alone. merged
-writes the same two, and an empty base stands for the commit before the push. result reads NEEDS, the results of the jobs as GitHub gives them. DECISION_WAIT_SECONDS is
-the time between two tries of a question, 5 when it is not set.
+writes the same two, and an empty base stands for the commit before the push. result reads NEEDS, the results of the jobs as GitHub gives them. hold takes the head commit
+and the repository of the branch from the run of the workflow Change of a base. DECISION_WAIT_SECONDS is the time between two tries of a question, 5 when it is not set.
 """
 import base64
 import datetime
@@ -89,6 +91,8 @@ PLACE = "stack"
 SETTLE = 30
 # The commits of main that merged goes back at most. A stack has about ten pull requests. After a longer way the tests since the commit before the push are listed.
 STEPS = 20
+# The text of the failed check after a change of the base. GitHub takes 140 characters.
+MOVED = "The base was changed after the checks. Push a new commit. Below the top of a stack, a new full run of the top counts too."
 
 
 class Unclear(NotProved):
@@ -299,19 +303,24 @@ def holds(github, end: str, commit: str) -> bool:
     return github.get(f"compare/{commit}...{end}?per_page=1")["merge_base_commit"]["sha"] == commit
 
 
-def state_of(github, commit: str, name: str) -> str:
-    """The state of a check that was reported to a commit as a commit status, which is empty without one. GitHub gives the newest status of each name."""
+def status_of(github, commit: str, name: str) -> dict:
+    """The commit status that reports a check of the commit, which is empty without one. GitHub gives the newest status of each name."""
     statuses = github.get(f"commits/{commit}/status?per_page=100")["statuses"]
-    return next((status["state"] for status in statuses if status["context"] == name), "")
+    return next((status for status in statuses if status["context"] == name), {})
 
 
 def report(github, pull: Pull, name: str, top: Pull, run: dict, words: str) -> str:
     """Gives a pull request the check that the run of the top has proved. The line says what was done."""
-    state = state_of(github, pull.head, name)
-    if state == "success":
+    status = status_of(github, pull.head, name)
+    if status.get("state") == "success":
         return f"#{pull.number}: has the check '{name}' on {pull.head}."
-    if state == "failure":
-        return f"#{pull.number}: its base was changed after its checks, so it needs a new commit."
+    # Only hold writes a failed status. The lowest pull request goes into main, and its own checks of the size, the changelog and the fixes saw another base, which no
+    # run of the top repeats.
+    if status.get("state") == "failure" and pull.base_branch == MAIN:
+        return f"#{pull.number}: its base was changed to {MAIN} after its checks, so it needs a new commit."
+    # A run that was made after the status looked at the stack as it is now, and a run that is started again keeps the time when it was made.
+    if status.get("state") == "failure" and run["created_at"] <= status["created_at"]:
+        return f"#{pull.number}: its base was changed after its checks, so it needs a new commit or a new full run of #{top.number}."
     github.get(f"statuses/{pull.head}", "-X", "POST", "-f", "state=success", "-f", f"context={name}", "-f", f"target_url={github.address}/actions/runs/{run['id']}",
                "-f", f"description={words} of #{top.number} passed on {top.head[:9]}, which holds this commit.")
     return f"#{pull.number}: got the check '{name}' on {pull.head} from run {run['id']} of #{top.number}."
@@ -380,6 +389,21 @@ def grant(github) -> tuple[bool, str]:
     return whole, "\n".join(lines) or "No stack is open."
 
 
+def hold(github, head: str, repository: str) -> str:
+    """Reports the check CHECK as failed for the commit of a pull request whose base was changed after its checks. The head and the repository of its branch are those
+    of the run of the workflow Change of a base. The line says what was done."""
+    pulls = [pull for pull in open_pulls(github) if pull.head == head]
+    # A fork can open a pull request with a commit of this repository as its head, and its run may not fail that commit.
+    if not pulls or any(pull.own for pull in pulls) != (repository == github.repository):
+        return f"No open pull request from {repository or 'a deleted fork'} has the head {head}, so nothing is written."
+    # GitHub moves a pull request to another base by itself after the one below was merged, and sends the same event as for a change by hand. The new base holds a
+    # commit that the head does not have then, so the ruleset wants the pull request brought up to date, which gives it a new commit and checks of its own.
+    if all(github.get(f"compare/{pull.base_branch}...{head}?per_page=1")["behind_by"] for pull in pulls):
+        return f"The head {head} of {described(pulls)} is behind its base, so it needs a new commit anyway and nothing is written."
+    github.get(f"statuses/{head}", "-X", "POST", "-f", "state=failure", "-f", f"context={CHECK}", "-f", f"description={MOVED}")
+    return f"{described(pulls)}: the base was changed after the checks, so the check '{CHECK}' failed on {head}."
+
+
 def write(variable: str, text: str) -> None:
     if os.environ.get(variable):
         with open(os.environ[variable], "a", encoding="utf-8") as file:
@@ -392,14 +416,18 @@ def main(arguments: list[str]) -> int:
         pass
     elif command == ["merged"] and len(arguments) == 2 and re.fullmatch(r"[0-9a-f]{40}", arguments[1]):
         pass
+    elif command == ["hold"] and len(arguments) == 3 and re.fullmatch(r"[0-9a-f]{40}", arguments[1]):
+        pass
     elif command not in (["result"], ["grant"]) or len(arguments) != 1:
-        print("Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant", file=sys.stderr)
+        print("Usage: scripts/stack_run.py place NUMBER HEAD | tests NUMBER HEAD | merged COMMIT | result | grant | hold HEAD REPOSITORY", file=sys.stderr)
         return 2
     if command == ["result"]:
         passed, text = result(json.loads(os.environ["NEEDS"]))
     else:
         github = GitHub(os.environ["GITHUB_REPOSITORY"], float(os.environ.get("DECISION_WAIT_SECONDS", "5")))
-        if command != ["grant"]:
+        if command == ["hold"]:
+            text = hold(github, arguments[1], arguments[2])
+        elif command != ["grant"]:
             if command == ["merged"]:
                 outputs, text = decide_merged(github, arguments[1])
             else:
