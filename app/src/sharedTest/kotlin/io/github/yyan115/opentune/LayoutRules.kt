@@ -85,15 +85,13 @@ object LayoutRules {
      * checks. [screen] names the screen that is shown, which decides the known findings.
      */
     fun problems(compose: ComposeTestRule, screen: String? = null): List<String> {
-        compose.waitForIdle()
         val found = mutableListOf<String>()
+        // A read of the tree waits until the screen is at rest, which takes a frame on a phone. So
+        // each tree is read once, and no other wait stands before the first read.
         val unmerged = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
         // A screen that is shown in a box smaller than the window is judged by its box, and a sheet
         // or a pop-up by its own window.
-        val box = compose.onAllNodes(
-            androidx.compose.ui.test.hasTestTag("matrix-screen"),
-            useUnmergedTree = true
-        ).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        val box = unmerged.firstNotNullOfOrNull(::matrixScreen)?.boundsInRoot
         for ((rootIndex, root) in unmerged.withIndex()) {
             val all = Readability.texts(root)
             val texts = all.filter {
@@ -185,6 +183,14 @@ object LayoutRules {
         found += AccessibilityChecks.problems(compose, screen)
         return found.distinct()
     }
+
+    /** The first node under [node] that is the box in which the matrix shows its screen. */
+    private fun matrixScreen(node: SemanticsNode): SemanticsNode? =
+        if (node.config.getOrNull(SemanticsProperties.TestTag) == "matrix-screen") {
+            node
+        } else {
+            node.children.firstNotNullOfOrNull(::matrixScreen)
+        }
 
     private fun isInside(node: SemanticsNode, other: SemanticsNode) =
         generateSequence(node.parent) { it.parent }.any { it.id == other.id }

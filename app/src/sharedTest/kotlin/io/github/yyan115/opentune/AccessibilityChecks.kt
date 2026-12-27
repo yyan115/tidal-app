@@ -248,7 +248,6 @@ object AccessibilityChecks {
             .addCheckListener(
                 AccessibilityValidator.AccessibilityCheckListener { _, found -> results += found }
             )
-        compose.waitForIdle()
         val started = System.currentTimeMillis()
         compose.enableAccessibilityChecks(validator)
         try {

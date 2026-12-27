@@ -92,8 +92,8 @@ class ScreenMatrixTest(private val part: String) {
                 if ((rowIndex + caseIndex) % stride != offset) continue
                 val where = ScreenMatrix.where(case, row)
                 renders++
+                // The first read of the layout rules waits until the screen is at rest.
                 shown.value = Shown(case, row, renders)
-                compose.waitForIdle()
                 try {
                     val layout = LayoutRules.problems(compose, case.screen) +
                         NothingThere.problems(compose, case)
@@ -117,6 +117,7 @@ class ScreenMatrixTest(private val part: String) {
                     // The rows after this one would say the same.
                     throw covered
                 } catch (error: Throwable) {
+                    android.util.Log.e("ScreenMatrix", "$where: the rules could not run", error)
                     failures += "$where: the rules could not run: " +
                         "${error.javaClass.simpleName} ${error.message?.take(120)}"
                 }
