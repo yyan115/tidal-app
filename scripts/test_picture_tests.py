@@ -34,6 +34,20 @@ class PictureTests(unittest.TestCase):
         self.assertIn("disabledForAll = drawsPictures", build)
         self.assertNotIn("pictureTests", str(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["unit-tests"]["steps"]))
 
+    def test_a_build_with_the_picture_tests_and_the_unit_tests_is_refused(self):
+        # pictureTests turns testDebugUnitTest into the picture run, so a build with both names would pass without a unit test.
+        build = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+        refusal = build[build.index("require(\n    !drawsPictures"):]
+        for task in ("test", "testDebugUnitTest", "check", "build"):
+            self.assertIn(f'"{task}"', refusal[:refusal.index("}\n") + 200], task)
+        # scripts/update_locked_libraries.sh names every task in one call, and the tasks do not run there.
+        self.assertIn("isWriteDependencyLocks", refusal[:300])
+        self.assertIn("--write-locks", (ROOT / "scripts" / "update_locked_libraries.sh").read_text(encoding="utf-8"))
+        for path in [*(ROOT / ".github").rglob("*.yml"), *(ROOT / "scripts").glob("*.sh")]:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if ":app:pictureTests" in line:
+                    self.assertNotRegex(line, r"testDebugUnitTest|:app:(test|check|build)\b", f"{path.name}: {line.strip()}")
+
     def test_the_job_has_the_caches_and_the_pinned_actions_of_the_other_jobs(self):
         steps = job()["steps"]
         uses = [step["uses"] for step in steps if "uses" in step]

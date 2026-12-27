@@ -66,6 +66,16 @@ tasks.register("pictureTests") {
 val drawsPictures = gradle.startParameter.taskNames.any {
     it.substringAfterLast(':') == "pictureTests"
 }
+
+// The unit tests become the picture tests in a build that draws pictures. A build with both names
+// would pass without a unit test. A build that writes the lists of the locked libraries names every
+// task and runs none of them.
+require(
+    !drawsPictures || gradle.startParameter.isWriteDependencyLocks ||
+        gradle.startParameter.taskNames.none {
+            it.substringAfterLast(':') in setOf("test", "testDebugUnitTest", "check", "build")
+        }
+) { "Run pictureTests in a build of its own. No unit test runs beside it." }
 val copyRobolectricAndroid = tasks.register<Sync>("copyRobolectricAndroid") {
     from(robolectricAndroid)
     into(robolectricFolder)
