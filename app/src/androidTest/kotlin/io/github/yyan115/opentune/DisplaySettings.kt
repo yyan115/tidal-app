@@ -8,7 +8,7 @@ import org.junit.rules.ExternalResource
 
 /**
  * The settings of the phone that a test changes and that decide what is on the screen: the way the
- * screen is turned, the size of the text, what lies at the edges of the screen, day or night, and
+ * screen is turned, when it goes off, the text size, what lies at its edges, day or night, and
  * the messages of other apps that rise over it. All of them are put back when the test ends, also
  * when it fails, and a setting that does not come back is a failure of its own.
  *
@@ -61,11 +61,17 @@ class DisplaySettings(
             "system accelerometer_rotation" to "0",
             "system user_rotation" to "0",
             "system font_scale" to "1.0",
-            POP_UPS to "1"
+            POP_UPS to "1",
+            STAYS_ON to "0",
+            TURNS_OFF to "60000"
         )
         private val kinds = Edge.entries.map { it.overlay.substringBeforeLast('.') }.distinct()
 
         private const val POP_UPS = "global heads_up_notifications_enabled"
+
+        /** Whether the screen stays on while the phone is charged. */
+        private const val STAYS_ON = "global stay_on_while_plugged_in"
+        private const val TURNS_OFF = "system screen_off_timeout"
 
         /** The value of the setting navigation_mode while the phone is used with gestures. */
         private const val GESTURE_MODE = "2"
@@ -76,6 +82,7 @@ class DisplaySettings(
     private var mode = ""
     private var night = ""
     private var turned = 0
+    private var canBeOff = false
 
     /** How often in a row the settings have to be back. One that comes back at once needs one. */
     private var looks = 1
@@ -134,6 +141,7 @@ class DisplaySettings(
             }
             if (same < looks) Thread.sleep(100)
         }
+        if (canBeOff) shell("input keyevent KEYCODE_WAKEUP")
     }
 
     /**
@@ -217,6 +225,16 @@ class DisplaySettings(
     fun night(on: Boolean) {
         looks = STAYS
         shell("cmd uimode night ${if (on) "yes" else "no"}")
+    }
+
+    /**
+     * Lets the screen turn off after a time without a touch, also while the phone is charged. Ten
+     * seconds is the shortest time that Android takes.
+     */
+    fun turnsOffAfter(milliseconds: Int) {
+        canBeOff = true
+        put(STAYS_ON, "0")
+        put(TURNS_OFF, "$milliseconds")
     }
 
     /**
