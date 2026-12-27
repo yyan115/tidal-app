@@ -3,7 +3,7 @@ agp = "9.5.3"
 # The checks of Android Lint that ship with the plugin: always the version of the plugin plus 23.0.0.
 lint = "32.5.3"
 kotlin = "2.5.0"
-compose = "2026.05.01"
+compose = "2026.12.00"
 activity = "1.12.4"
 lifecycle = "2.10.0"
 media3 = "1.11.1"
@@ -94,7 +94,6 @@ httpclient = { module = "org.apache.httpcomponents:httpclient", version = "4.5.1
 jdom = { module = "org.jdom:jdom2", version = "2.0.6.1" }
 jose4j = { module = "org.bitbucket.b_c:jose4j", version = "0.9.6" }
 jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
-protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version = "3.25.5" }
 
 [bundles]
 raised-plugins = ["guava-jre", "bouncycastle-provider", "bouncycastle-pkix", "commons-lang", "freemarker", "jdom", "jose4j"]

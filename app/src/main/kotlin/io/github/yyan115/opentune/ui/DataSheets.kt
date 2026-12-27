@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,8 +28,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
@@ -37,10 +43,14 @@ import kotlinx.coroutines.launch
 fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
     var enabled by remember { mutableStateOf(settings.scrobble) }
     var server by remember { mutableStateOf(settings.scrobbleServer) }
-    var token by remember { mutableStateOf(vm.scrobbleToken()) }
+    // rememberTextFieldState would write the token into the saved state of the screen.
+    val tokenField = remember { TextFieldState(vm.scrobbleToken()) }
+    val token = tokenField.text.toString()
     var result by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // The result belongs to the token that was checked.
+    LaunchedEffect(token) { result = null }
     AppDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.scrobble_title)) },
@@ -77,16 +87,16 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
                 )
-                OutlinedTextField(
-                    token,
-                    {
-                        token = it
-                        result = null
-                    },
-                    Modifier.fillMaxWidth(),
+                OutlinedSecureTextField(
+                    tokenField,
+                    // The field shows dots and tells a screen reader the text behind them.
+                    Modifier.fillMaxWidth()
+                        .semantics {
+                            editableText = AnnotatedString("•".repeat(tokenField.text.length))
+                        },
                     label = { Text(stringResource(R.string.scrobble_token)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    // The default shows the last letter for a moment on most phones.
+                    textObfuscationMode = TextObfuscationMode.Hidden,
                     // The keyboard neither learns nor suggests the text of a password.
                     keyboardOptions = KeyboardOptions(
                         autoCorrectEnabled = false,

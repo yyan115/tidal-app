@@ -103,6 +103,26 @@ fun PauseWhileStopped(player: Player) {
 }
 
 /**
+ * Where a video is, out of its length, both in milliseconds. A finger moves it, and [onSeek] takes
+ * each place that it asks for. A video of unknown length cannot be sought.
+ */
+@Composable
+internal fun VideoSeekBar(
+    position: Long,
+    duration: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val end = duration.coerceAtLeast(1).toFloat()
+    Slider(
+        rememberSliderStateOf(position.toFloat().coerceIn(0f, end), 0f..end),
+        { onSeek(it.toLong()) },
+        modifier,
+        enabled = duration > 0
+    )
+}
+
+/**
  * A music video over the whole screen. It is drawn inside the activity, not in a dialog,
  * so that it also fills the picture-in-picture window. Music pauses through Android's audio focus.
  */
@@ -264,15 +284,10 @@ fun VideoPlayerOverlay(release: Release, offline: Boolean, onClose: () -> Unit) 
                         Alignment.BottomCenter
                     ).padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Slider(
-                        position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-                        {
-                            player.seekTo(it.toLong())
-                            position = it.toLong()
-                        },
-                        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-                        enabled = duration > 0
-                    )
+                    VideoSeekBar(position, duration, {
+                        player.seekTo(it)
+                        position = it
+                    })
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatDuration(position), color = Color.White, fontSize = 11.sp)
                         Text(formatDuration(duration), color = Color.White, fontSize = 11.sp)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -296,7 +297,10 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Slider(
-                        level.toFloat(),
+                        rememberSliderStateOf(
+                            level.toFloat(),
+                            info.minLevel.toFloat()..info.maxLevel.toFloat()
+                        ),
                         { value ->
                             val moved = levels.toMutableList().also { it[band] = value.toInt() }
                             onChange(
@@ -308,8 +312,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                             )
                         },
                         Modifier.weight(1f),
-                        enabled = settings.equalizer,
-                        valueRange = info.minLevel.toFloat()..info.maxLevel.toFloat()
+                        enabled = settings.equalizer
                     )
                     Text(
                         stringResource(R.string.unit_db, level / 100f),

@@ -418,7 +418,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerce
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerceAtLeast(1.5.dp.toPx())	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	bound	maxOf(height, reach * smoother.peaks[band].coerceIn(0f, 1f))	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerceIn(0f, 1f)	3	exempt	screen
-app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerceIn(0f, duration.coerceAtLeast(1).toFloat())	1	exempt	screen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerceIn(0f, end)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	coerce	coerceAtLeast(1)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	const	FORMAT_EXPECTED_MS = 3_000L	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/LicensesPage.kt	cut	drop(2)	1	exempt	screen
@@ -492,5 +492,5 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/TrackSwipe.kt	compare	derivedS
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceAtLeast(0)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	time	delay(500)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	time	delay(3_500)	1	exempt	screen
-app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceIn(0f, duration.coerceAtLeast(1).toFloat())	1	exempt	screen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceIn(0f, end)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceAtLeast(1)	1	exempt	screen

@@ -1003,14 +1003,19 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
         activeTrackColor = MaterialTheme.colorScheme.primary,
         inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
     )
+    val end = duration.coerceAtLeast(1).toFloat()
     Slider(
-        value = seeking ?: position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
+        state = rememberSliderStateOf(
+            seeking ?: position.toFloat().coerceIn(0f, end),
+            0f..end
+        ),
         onValueChange = { seeking = it },
-        valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = duration > 0,
+        enabled = duration > 0,
         onValueChangeFinished = {
             seeking?.let { onSeek(it.toLong()) }
             seeking = null
-        }, modifier = Modifier.fillMaxWidth().height(38.dp),
+        },
+        modifier = Modifier.fillMaxWidth().height(38.dp),
         // The slider gives the thumb a box that is taller than the dot, and a dot with no alignment
         // sits at the top of it, above the line.
         thumb = {
@@ -1030,7 +1035,8 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
                 thumbTrackGapSize = 0.dp,
                 drawStopIndicator = null
             )
-        }, colors = sliderColors
+        },
+        colors = sliderColors
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(

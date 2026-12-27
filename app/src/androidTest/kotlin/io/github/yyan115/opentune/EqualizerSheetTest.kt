@@ -3,6 +3,9 @@ package io.github.yyan115.opentune
 import android.graphics.Rect
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,6 +18,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -22,6 +28,7 @@ import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.EqualizerInfo
 import io.github.yyan115.opentune.ui.EqualizerSheet
 import io.github.yyan115.opentune.ui.OpenTuneTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -140,6 +147,56 @@ class EqualizerSheetTest {
             sliders.map { it.left }.distinct().size == 1 &&
                 sliders.map { it.right }.distinct().size == 1
         )
+    }
+
+    private fun equalizer(): EqualizerInfo {
+        val info = EqualizerInfo.read {}
+        assumeTrue("This device has no equalizer", info != null)
+        return info!!
+    }
+
+    /** The slider of each band, from the top. */
+    private fun sliders() = compose.onAllNodes(
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        useUnmergedTree = true
+    )
+
+    private fun levelsShown(): List<Float> = sliders().fetchSemanticsNodes().map {
+        it.config[SemanticsProperties.ProgressBarRangeInfo].current
+    }
+
+    /** A preset or a restored setting changes the levels while the sheet is open. */
+    @Test fun theSlidersFollowLevelsThatComeFromOutside() {
+        val info = equalizer()
+        var levels by mutableStateOf(List(info.bands) { 0 })
+        compose.setContent {
+            OpenTuneTheme("dark") {
+                EqualizerSheet(Settings(equalizer = true, equalizerLevels = levels), {}, {})
+            }
+        }
+        compose.waitForIdle()
+        assertEquals("At first", levels.map(Int::toFloat), levelsShown())
+        levels = List(info.bands) { if (it % 2 == 0) info.maxLevel else info.minLevel }
+        compose.waitForIdle()
+        assertEquals("After the change", levels.map(Int::toFloat), levelsShown())
+    }
+
+    @Test fun aDragOnABandSetsItsLevelAndTheSliderStaysThere() {
+        val info = equalizer()
+        var settings by mutableStateOf(Settings(equalizer = true))
+        compose.setContent {
+            OpenTuneTheme("dark") { EqualizerSheet(settings, { settings = it }, {}) }
+        }
+        compose.waitForIdle()
+        // What a screen reader gets as the bounds is wider than the part that takes a finger, so
+        // the finger starts and ends well inside.
+        sliders()[0].performScrollTo().performTouchInput {
+            swipeRight(startX = width * 0.25f, endX = width * 0.75f)
+        }
+        compose.waitForIdle()
+        val set = settings.equalizerLevels.firstOrNull() ?: 0
+        assertTrue("The drag raised the first band: $set", set in 1..info.maxLevel)
+        assertEquals("The first slider", set.toFloat(), levelsShown().first(), 0f)
     }
 
     @Test fun labelsFitOnASmallScreen() = checkLabels(1.5f, 1f)

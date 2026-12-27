@@ -53,10 +53,21 @@ class SeekBarTest {
         }
     }
 
-    private fun centreOf(tag: String): Float =
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.let {
-            (it.top + it.bottom) / 2f
+    private fun boundsOf(tag: String) =
+        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    private fun centreOf(tag: String): Float = boundsOf(tag).let { (it.top + it.bottom) / 2f }
+
+    /** The position of the song moves the dot from outside the slider. */
+    @Test fun theDotFollowsThePositionOfTheSong() {
+        show()
+        val places = listOf(0L, 100_000L, 200_000L).map { at ->
+            position.value = at
+            compose.waitForIdle()
+            boundsOf("seek-thumb").left
         }
+        assertEquals("The dot moves right: $places", places.sorted().distinct(), places)
+    }
 
     @Test fun theDotIsOnTheMiddleOfTheLineAtTheStartInTheMiddleAndAtTheEnd() {
         show()

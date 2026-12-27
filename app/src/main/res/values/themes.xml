@@ -4,5 +4,7 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#07080A</item>
+        <!-- Compose plays the touch sound of the system at every tap since 1.12, which would be heard in the music. -->
+        <item name="android:soundEffectsEnabled">false</item>
     </style>
 </resources>
