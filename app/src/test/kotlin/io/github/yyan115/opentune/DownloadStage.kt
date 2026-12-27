@@ -118,6 +118,12 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
      */
     @Volatile var trouble: (Request) -> Pair<Int, String>? = { null }
 
+    /**
+     * The format that TIDAL names for a song. The audio of the stage is no FLAC, so its segments
+     * make no file when TIDAL calls them that.
+     */
+    @Volatile var codec: (String) -> String = { "mp4a.40.2" }
+
     /** What the last run of the job told Android. */
     var result: ListenableWorker.Result? = null
         private set
@@ -248,7 +254,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
             """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
             mediaPresentationDuration="PT2S" minBufferTime="PT1S"
             profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet
-            mimeType="audio/mp4"><Representation id="1" codecs="mp4a.40.2" bandwidth="320000"
+            mimeType="audio/mp4"><Representation id="1" codecs="${codec(id)}" bandwidth="320000"
             audioSamplingRate="44100"><BaseURL>https://audio.example.test/$id/</BaseURL><SegmentTemplate
             timescale="1" duration="1" startNumber="1" initialization="init.mp4"
             media="seg${'$'}Number${'$'}.m4s"/></Representation></AdaptationSet></Period></MPD>"""
@@ -395,6 +401,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         sent = 0
         network = PhoneNetwork.WIFI
         trouble = { null }
+        codec = { "mp4a.40.2" }
         connect()
     }
 

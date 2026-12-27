@@ -289,6 +289,23 @@ class StoredLibraryTest {
         assertEquals("The failed ones keep their reasons", queued, list.rows(0, queued.size))
     }
 
+    @Test fun theNextDownloadLeavesOutTheOnesThatWereAsked() {
+        val list = DownloadList(LibraryStore(app, "downloads-next.db"))
+        val queued = downloads(Random(MadeUp.seed), 12)
+        val _ = list.add(queued)
+        val waiting = queued.filter { !it.failed }
+        for (asked in listOf(0, 1, 2, waiting.size)) {
+            val except = waiting.take(asked).map { it.track.id }
+            for (skip in 0..waiting.size) {
+                assertEquals(
+                    "$asked asked, $skip skipped",
+                    waiting.drop(asked + skip).firstOrNull(),
+                    list.next(except, skip)
+                )
+            }
+        }
+    }
+
     @Test fun aPageOfTheWaitingDownloadsIsTheSliceOfTheQueue() {
         val queued = downloads(Random(MadeUp.seed), 12)
         val list = DownloadList(LibraryStore(app, "downloads-pages.db"))

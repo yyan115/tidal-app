@@ -12,7 +12,10 @@ class DownloadRun internal constructor(
     val wifiOnly: Boolean,
     val job: UUID? = null,
     internal var held: Boolean = false
-)
+) {
+    /** The songs that did not arrive in this run, see [DownloadDoubts]. */
+    internal val doubts = DownloadDoubts()
+}
 
 /**
  * A job that takes the place of the one before it, although nothing changed for the queue. It
@@ -130,6 +133,7 @@ internal class DownloadTurns(private val queue: Queue) {
         // never saved.
         if (running?.cancel() == false) return false
         queue.remove(trackId)
+        run?.doubts?.forget(trackId)
         if (running != null) nudge()
         return running == null
     }
@@ -139,6 +143,7 @@ internal class DownloadTurns(private val queue: Queue) {
     fun stopAll(): String? {
         try {
             queue.removeWaiting()
+            run?.doubts?.forgetAll()
         } finally {
             turn?.also {
                 // A song whose file is complete is saved at this moment, and keeps its place.
@@ -148,6 +153,19 @@ internal class DownloadTurns(private val queue: Queue) {
         }
         return turn?.track?.id
     }
+
+    /**
+     * Sets the song that has its turn in [of] aside and gives what follows, or null when the song
+     * was cancelled. [others] counts the songs that were not asked. A cancel comes before this step
+     * or finds the song set aside, so the song can come back as a new one either way.
+     */
+    @Synchronized
+    fun setAside(
+        of: DownloadRun,
+        doubt: DownloadDoubts.Doubt,
+        others: () -> Int
+    ): DownloadDoubts.Next? =
+        if (turn?.cancelled == false) of.doubts.add(doubt, others()) else null
 
     /** The turn of the next song, or null when [of] is over or did not begin. */
     @Synchronized

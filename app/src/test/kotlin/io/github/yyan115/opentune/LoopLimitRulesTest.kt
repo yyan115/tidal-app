@@ -24,7 +24,7 @@ class LoopLimitRulesTest {
         "FreezeWatch.kt: while (!Thread.currentThread().isInterrupted)" to
             "the watch sleeps in every round and runs as long as the app",
         "DownloadWorker.kt: while (!isStopped && ending == null)" to
-            "every turn takes a song out of the queue or waits for its next try",
+            "every turn takes a song out of the queue, sets it aside or waits for its next try",
         "MainViewModel.kt: while (account.isNotBlank() && account == app.tidal.accountId &&" to
             "every round takes the changes out that it sent, and an error ends it",
         "OfflineExporter.kt: while (true)" to "the head of a file is refused above 2 MiB",

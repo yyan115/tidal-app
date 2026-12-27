@@ -65,12 +65,17 @@ class DownloadList(private val library: LibraryStore) {
         taken
     }
 
-    /** The download whose turn is next, or null when none waits. */
-    fun next(): Download? = library.readableDatabase.rawQuery(
-        "SELECT payload, failed, error FROM download_queue WHERE failed=0 ORDER BY position LIMIT 1",
-        null
-    )
-        .use { if (it.moveToFirst()) read(it) else null }
+    /**
+     * The download whose turn is next, or null when none waits. The songs of [except] are left out,
+     * and so are the first [skip] ones after that.
+     */
+    fun next(except: Collection<String> = emptyList(), skip: Int = 0): Download? =
+        library.readableDatabase.rawQuery(
+            "SELECT payload, failed, error FROM download_queue WHERE failed=0 " +
+                "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
+                "ORDER BY position LIMIT 1 OFFSET $skip",
+            except.toTypedArray()
+        ).use { if (it.moveToFirst()) read(it) else null }
 
     /** Whether the whole queue stands still, for the reason that one of its downloads has. */
     fun held(): Boolean = library.readableDatabase.rawQuery(

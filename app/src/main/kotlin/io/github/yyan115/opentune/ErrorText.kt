@@ -78,6 +78,9 @@ fun downloadErrorCode(error: Throwable): String = when (error) {
 
     is io.github.yyan115.opentune.data.DownloadFolderUnavailableException -> "folder"
 
+    is io.github.yyan115.opentune.data.UnusableSegmentsException ->
+        "problem:${Problem.STREAM_INVALID.name}:0"
+
     is IOException -> if (io.github.yyan115.opentune.data.DownloadRetry.storageFailed(error)) {
         "save"
     } else {
