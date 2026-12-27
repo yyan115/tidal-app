@@ -3,7 +3,7 @@
 # named here and when a row names a function that is not over a limit any more. The number of rows and the lines are limits in .github/limits.json,
 # where they may only go down.
 # lines	157
-# functions	12
+# functions	11
 file	function
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryHome.kt	ListenContent
 app/src/main/kotlin/io/github/yyan115/opentune/ui/GalleryPlayer.kt	NowPlayingScreen
@@ -16,4 +16,3 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	SearchScreen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	LibraryContent
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	SettingsScreen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	AvoidRepeatsContent
-app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	VideoPlayerOverlay

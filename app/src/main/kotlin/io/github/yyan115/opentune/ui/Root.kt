@@ -1086,7 +1086,7 @@ fun OpenTuneRoot(
         val track = state.current(listed)
         SourceDetailsSheet(track.quality.orEmpty(), track, vm) { detailsTrack = null }
     }
-    state.video?.let { video -> VideoPlayerOverlay(video, state.settings.offline, vm::closeVideo) }
+    MusicVideo(state.video, state.settings.offline, vm::closeVideo)
     state.credits?.let { credits ->
         CreditsSheet(credits, onClose = vm::dismissCredits, onPerson = { person ->
             vm.dismissCredits()

@@ -21,9 +21,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.ui.MusicVideo
 import io.github.yyan115.opentune.ui.OpenTuneIcons
 import io.github.yyan115.opentune.ui.OpenTuneTheme
-import io.github.yyan115.opentune.ui.VideoPlayerOverlay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,9 +100,8 @@ class VideoButtonIconTest {
         val video = Release("video1", "A video", "An artist", type = ReleaseType.VIDEO)
         compose.setContent {
             OpenTuneTheme("dark") {
-                if (player.value) {
-                    VideoPlayerOverlay(video, offline = true, onClose = {})
-                } else {
+                MusicVideo(video.takeIf { player.value }, offline = true, onClose = {})
+                if (!player.value) {
                     Column {
                         Reference(OpenTuneIcons.PictureInPicture, "reference picture in picture")
                         Reference(fullScreenSign, "reference full screen")

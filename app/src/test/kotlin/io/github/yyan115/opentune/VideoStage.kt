@@ -23,8 +23,8 @@ import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.promptServer
+import io.github.yyan115.opentune.ui.MusicVideo
 import io.github.yyan115.opentune.ui.OpenTuneTheme
-import io.github.yyan115.opentune.ui.VideoPlayerOverlay
 import io.github.yyan115.opentune.ui.VideoState
 import io.github.yyan115.opentune.ui.VideoStateKey
 import java.nio.ByteBuffer
@@ -86,6 +86,11 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
     /** The requests for the file of a video. */
     val filesAsked get() = files.requestCount
 
+    private val outputs = CopyOnWriteArrayList<TimedOutput>()
+
+    /** The number of players that hold an output for their sound. One that has ended holds none. */
+    val sounds get() = outputs.count { it.open }
+
     private val video = mutableStateOf<Release?>(null)
     private val offline = mutableStateOf(false)
 
@@ -141,7 +146,7 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
                 apiBaseV2 = tidal.url("/v2/").toString()
             )
         )
-        app.audioOutputs = ::TimedOutput
+        app.audioOutputs = { TimedOutput(it).also(outputs::add) }
         draw()
     }
 
@@ -149,17 +154,19 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
         val _ = screen.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 OpenTuneTheme("dark") {
-                    video.value?.let {
-                        VideoPlayerOverlay(it, offline.value) { video.value = null }
-                    }
+                    MusicVideo(video.value, offline.value) { video.value = null }
                 }
             }
         }
     }
 
-    /** Lets Android build the screen again, as after a change to dark mode. */
-    fun rebuild() {
+    /**
+     * Lets Android build the screen again, as after a change to dark mode. [meanwhile] happens when
+     * the old screen is gone and the new one is not drawn yet.
+     */
+    fun rebuild(meanwhile: () -> Unit = {}) {
         val _ = screen.activityRule.scenario.recreate()
+        meanwhile()
         draw()
         screen.waitForIdle()
     }
@@ -172,6 +179,12 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
         visible = on
         val _ = screen.activityRule.scenario
             .moveToState(if (on) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
+    }
+
+    /** The activity ends for good, and nothing can be drawn after it. */
+    fun end() {
+        visible = false
+        val _ = screen.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
     }
 
     private val sound get() = SongFiles.wav(16, RATE, RATE * seconds) { it % 1_000 }
@@ -245,6 +258,14 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
         private var writtenUs = 0L
         private var playedUs = 0L
         private var since: Long? = null
+
+        @Volatile var open = true
+            private set
+
+        override fun release() {
+            super.release()
+            open = false
+        }
 
         private fun now() = SystemClock.elapsedRealtime()
 

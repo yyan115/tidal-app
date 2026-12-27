@@ -82,7 +82,8 @@ class WayInRulesTest {
 
     /**
      * The windows that the root of [code] draws, each with the names in the conditions around it.
-     * A field of the state has its whole name, such as state.video.
+     * A field of the state has its whole name, such as state.credits. A music video is always
+     * called, and its first value decides whether there is one.
      */
     private fun windows(code: String): List<Pair<String, Set<String>>> {
         val start = code.indexOf("fun OpenTuneRoot(")
@@ -93,7 +94,10 @@ class WayInRulesTest {
                     if (code[at] == '{') blocks.addLast(at)
                     if (code[at] == '}') blocks.removeLast()
                 }
-                val conditions = (blocks + call.range.first).mapNotNull { condition(code, it) }
+                val value = code.substring(call.range.last + 1).substringBefore(',')
+                    .takeIf { call.groupValues[1] == "MusicVideo" }
+                val conditions = (blocks + call.range.first).mapNotNull { condition(code, it) } +
+                    listOfNotNull(value)
                 val names = conditions.flatMap { text ->
                     Regex("""state\.\w+|\b[a-z]\w*""").findAll(text).map { it.value }
                         .filter { it != "null" }

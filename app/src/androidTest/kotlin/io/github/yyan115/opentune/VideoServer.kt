@@ -24,6 +24,9 @@ class VideoServer : ExternalResource() {
     private val sockets = HttpsURLConnection.getDefaultSSLSocketFactory()
     private val names = HttpsURLConnection.getDefaultHostnameVerifier()
 
+    /** The number of the requests that arrived. */
+    val requests get() = server.requestCount
+
     /** Serves [content] once, and gives its address. */
     fun serve(content: ByteArray): String {
         server.enqueue(MockResponse().setBody(Buffer().write(content)))

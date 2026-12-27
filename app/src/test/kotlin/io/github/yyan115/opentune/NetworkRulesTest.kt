@@ -70,7 +70,7 @@ class NetworkRulesTest {
         Place("DownloadWorker.kt", Kind.PLAYER_ADDRESS, 1, "Manifest of a stream to download"),
         Place("OfflineExporter.kt", Kind.PLAYER_ADDRESS, 1, "Downloaded segments, store only"),
         Place("QueueItems.kt", Kind.PLAYER_ADDRESS, 1, "Placeholder address opentune://track/..."),
-        Place("VideoPlayer.kt", Kind.PLAYER_ADDRESS, 1, "Music video address from TIDAL"),
+        Place("OpenVideo.kt", Kind.PLAYER_ADDRESS, 1, "Music video address from TIDAL"),
         Place("Components.kt", Kind.IMAGE, 2, "Cover drawing by the image loader"),
         Place("MainViewModel.kt", Kind.IMAGE, 2, "Cover preload for the playing and next song"),
         Place("CoverLoader.kt", Kind.IMAGE, 1, "The image loader of those covers"),

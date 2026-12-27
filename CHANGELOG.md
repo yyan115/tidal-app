@@ -143,6 +143,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Player, menu or Settings closed by a TIDAL link that cannot be opened
 - Full player that Back and its button could not close after a swipe up while it closed
 - Half-typed name lost when a TIDAL link was opened
+- Music video starting over after a change to dark mode or of the text size
+- Music video starting to play with the screen off
 
 ## [0.8.5] - 2026-12-20
 

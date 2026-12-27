@@ -1,0 +1,137 @@
+package io.github.yyan115.opentune.ui
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.logFault
+import io.github.yyan115.opentune.playback.VideoPlayback
+import io.github.yyan115.opentune.problemText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * A music video that is open, from the request for its address to its end. The screen that shows it
+ * says with [shown] and [hidden] whether it is visible, because a video never makes a sound without
+ * its picture. It is used on the main thread and needs [release].
+ */
+@UnstableApi
+class OpenVideo(
+    private val app: OpenTuneApp,
+    val video: Release,
+    offline: Boolean,
+    scope: CoroutineScope
+) {
+    private val playback =
+        VideoPlayback(app, DebugLog.Song(video.id, "\"${video.title}\" by ${video.artist}")) {
+            error = { it.getString(R.string.video_error_play) }
+        }
+    val player: Player get() = playback.player
+
+    /** Why the video does not play, in the language of the screen, or null while nothing failed. */
+    var error by mutableStateOf<((Context) -> String)?>(null)
+        private set
+
+    /** Whether the address of the video is still on its way. */
+    var loading by mutableStateOf(!offline)
+        private set
+
+    private var visible = false
+
+    /**
+     * Whether the video goes on once the screen is visible. A video that was just opened is meant
+     * to play, also one whose address arrives before its screen says that it is visible.
+     */
+    private var goesOn = true
+
+    private val work = scope.launch {
+        if (offline) {
+            error = { it.getString(R.string.video_error_offline) }
+        } else {
+            load()
+        }
+    }
+
+    private suspend fun load() {
+        try {
+            player.setMediaItem(MediaItem.fromUri(app.tidal.videoUrl(video.id)))
+            player.prepare()
+            player.playWhenReady = visible
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            app.logFault(Fault.LOAD_FAILED, "music video", failure)
+            error = {
+                if (failure is ServiceException) {
+                    it.problemText(failure)
+                } else {
+                    it.getString(R.string.video_error_load)
+                }
+            }
+        } finally {
+            loading = false
+        }
+    }
+
+    /** The screen is visible, also as a small window. */
+    fun shown() {
+        visible = true
+        if (goesOn) player.play()
+        goesOn = false
+    }
+
+    /**
+     * The screen is not visible any more: the listener turned it off, left the app or closed the
+     * small window. The video pauses and waits for the listener. When Android only builds the
+     * screen again, which [rebuilt] says, a video that played goes on with the new screen.
+     */
+    fun hidden(rebuilt: Boolean) {
+        if (!visible) return
+        visible = false
+        goesOn = rebuilt && (loading || player.playWhenReady)
+        player.pause()
+    }
+
+    fun release() {
+        work.cancel()
+        playback.release()
+    }
+}
+
+/**
+ * Keeps the open video while Android builds the screen again, as after a change to dark mode, of
+ * the text size or of the language. So the video stays at its place, and a paused one stays paused.
+ */
+@UnstableApi
+class VideoViewModel(private val app: OpenTuneApp) : ViewModel() {
+    private var open: OpenVideo? = null
+
+    /** The player of [video], which is the one from before when the screen was built again. */
+    fun open(video: Release, offline: Boolean): OpenVideo {
+        open?.takeIf { it.video.id == video.id }?.let { return it }
+        // The screen lets go of the video before this one first.
+        open?.let { before -> Handler(Looper.getMainLooper()).post(before::release) }
+        return OpenVideo(app, video, offline, viewModelScope).also { open = it }
+    }
+
+    /** Ends the video that is open. */
+    fun close() {
+        open?.release()
+        open = null
+    }
+
+    override fun onCleared() = close()
+}

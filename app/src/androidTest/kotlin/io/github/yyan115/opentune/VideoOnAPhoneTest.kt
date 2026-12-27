@@ -6,6 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -70,6 +72,39 @@ class VideoOnAPhoneTest {
     }
 
     private fun plays() = state()?.playing == true
+
+    private fun press(name: Int) {
+        compose.onNodeWithContentDescription(compose.activity.getString(name)).performClick()
+    }
+
+    /** Changes dark mode as the phone does at sunset, and waits for the new screen. */
+    private fun change(darkMode: Boolean) {
+        val before = compose.activity
+        display.night(darkMode)
+        compose.waitUntil(20_000) { compose.activity !== before && state() != null }
+    }
+
+    // Fixes: Music video starting over after a change to dark mode or of the text size
+    @Test fun aVideoKeepsItsPlaceAndItsPauseWhenThePhoneChangesToDarkMode() {
+        display.night(false)
+        open(seconds = 60)
+        compose.waitUntil(20_000) { (state()?.position ?: 0) > 3_000 }
+        change(darkMode = true)
+        compose.waitUntil(10_000) { plays() }
+        val place = checkNotNull(state()).position
+        assertTrue("It goes on at $place", place >= 3_000)
+        press(R.string.video_pause)
+        compose.waitUntil(10_000) { !plays() }
+        val paused = checkNotNull(state()).position
+        change(darkMode = false)
+        compose.waitForIdle()
+        assertEquals("A paused video plays", false, plays())
+        // The page reads the place twice a second, so the last reading can be a little old.
+        val moved = checkNotNull(state()).position - paused
+        assertTrue("It moved by $moved ms", moved in 0..1_000)
+        val asked = tidal.log.count { "videos/55/playbackinfopostpaywall" in it }
+        assertEquals("Requests for the address", 1, asked)
+    }
 
     // Fixes: Screen turning off in the middle of a music video
     @Test fun aVideoPlaysOnPastTheTimeAfterWhichTheScreenTurnsOff() {

@@ -98,7 +98,7 @@ class AccountDataRulesTest {
         "AutoplayListener.kt" to "puts the songs into the queue of the player",
         "BrowseTree.kt" to "gives the list to the car and keeps none",
         "DownloadWorker.kt" to "writes the file of a song, and AccountData stops it",
-        "VideoPlayer.kt" to "plays the video while it is open"
+        "OpenVideo.kt" to "plays the video while it is open"
     )
 
     // Fixes the kind (rule): Home of the previous TIDAL account shown to the next one
