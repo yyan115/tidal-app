@@ -1,0 +1,67 @@
+name: Build on request
+
+# Runs chosen Gradle tasks on one branch, for a proof that needs no full run of the checks: the compile of a commit, some unit tests, or the debug app and the test app for a
+# phone. A full run (check.yml) takes some forty jobs, and this one takes a single one. Nothing waits for it, and it is no check of a pull request.
+# The tasks come from the person who starts the run. scripts/requested_tasks.py takes only the tasks that it names, tests to choose and a few switches, so the input can
+# carry no command and no setting of the build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: The Gradle tasks, such as ":core:test detekt" or ":app:testDebugUnitTest --tests *QueueTest".
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # A second request on the same branch waits, because each one has its own tasks.
+  group: build-on-request-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Requested build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the tasks
+        env:
+          TASKS: ${{ inputs.tasks }}
+        run: python3 scripts/requested_tasks.py "$TASKS" > "$RUNNER_TEMP/tasks.txt"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The caches of main are read and never written, as in every run of a branch (see check.yml).
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Run the tasks
+        run: |
+          mapfile -t requested < "$RUNNER_TEMP/tasks.txt"
+          scripts/gradle_with_retry.sh --no-daemon "${requested[@]}"
+      - name: Upload the reports and the apps
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: requested-build
+          retention-days: 3
+          if-no-files-found: ignore
+          path: |
+            build/reports/
+            */build/reports/
+            */build/test-results/
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk

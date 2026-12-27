@@ -15,6 +15,9 @@ import re
 import shlex
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import requested_tasks  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OTHER_KOTLIN = "kotlin_for_codeql.sh"
 STARTS_GRADLE = re.compile(r"gradle_with_retry\.sh|\bgradlew\b|(?<![\w./@-])gradle(?=\s+[:-])")
@@ -26,6 +29,8 @@ END_OF_COMMAND = re.compile(r"[|&;<>()]+")
 FLAGS = {"--no-daemon", "--daemon", "--no-build-cache", "--continue", "--offline", "--rerun", "--rerun-tasks"}
 # Options that are followed by a word that is no task to run.
 WITH_A_WORD = {"-x", "--exclude-task", "--tests"}
+# The tasks of a run of the workflow Build on request. It stands for every task that can be requested.
+REQUESTED = "${requested[@]}"
 # A property of the project can add libraries to a build. These do not.
 PROPERTIES = re.compile(r"android\.testInstrumentationRunnerArguments\..+|pictures\w+|fuzzDuration|libraryLocks")
 
@@ -105,6 +110,8 @@ def of_a_call(call: str, text: str) -> list[str]:
         elif word.startswith("-"):
             if word not in FLAGS and not re.fullmatch(r"--max-workers=\d+|-P.+|-Dorg\.gradle\.jvmargs=.+", word):
                 raise Unreadable(f"the option {word} is not known to scripts/gradle_calls.py")
+        elif word == REQUESTED:
+            tasks += sorted(requested_tasks.TASKS)
         else:
             tasks += of_the_matrix(word, text)
     if not tasks:
