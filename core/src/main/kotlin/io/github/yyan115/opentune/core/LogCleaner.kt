@@ -20,14 +20,14 @@ object LogCleaner {
         // Android's storage also names a file by its volume, such as primary:Music/Name.flac. As
         // above, all of the name goes.
         Regex(
-            "(?i)\\b(primary|home|raw|[0-9a-f]{4}-[0-9a-f]{4}):(?!//).*?(?=\\s+at\\s+/|\\s+is child of |:\\s+java\\.|$)"
+            "(?i)(?<!\\bpages/)\\b(primary|home|raw|[0-9a-f]{4}-[0-9a-f]{4}):(?!//).*?(?=\\s+at\\s+/|\\s+is child of |:\\s+java\\.|$)"
         ) to
             "<file>",
         // A JSON reader quotes the value that it could not read, which is part of an answer of a
         // server.
         Regex("\\bValue .*?(?=( at \\S+)? of type )") to "Value <removed>",
         Regex(
-            "(?i)(file:/+|/storage/|/sdcard/|/data/|/mnt/).*?(?=\\s*:\\s*open failed|\\s*\\(E[A-Z]+\\b|$)"
+            "(?i)(file:/+|/storage/|/sdcard/|(?<!\\bpages)/data/|/mnt/).*?(?=\\s*:\\s*open failed|\\s*\\(E[A-Z]+\\b|$)"
         ) to
             "<file>",
         // The address of a request keeps its host. Its path and parameters can hold identifiers.

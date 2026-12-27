@@ -130,7 +130,9 @@ class TidalFaultsTest {
         tidal.refuse = "pages/explore" to 500
         val pages = ViewModelProvider(screen.activity)[PagesViewModel::class.java]
         screen.runOnIdle { pages.load(PageRoute.Explore, force = true) }
-        val line = line(Fault.PAGE_LOAD_FAILED)
+        // The page of the start can fail in the same moment for another reason.
+        val fault = Fault.PAGE_LOAD_FAILED
+        val line = detailOf(fault, app.faultLine(fault, since) { "pages/explore" in it })
         assertTrue(line, line.startsWith("pages/explore: "))
     }
 

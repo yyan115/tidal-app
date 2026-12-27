@@ -82,7 +82,10 @@ class LogCleanerTest {
             "No progress for 5 s, output restarted",
             "ERROR_CODE_AUDIO_TRACK_INIT_FAILED",
             "InvalidResponseCodeException (Response code: 404)",
-            "status code 503 from the server"
+            "status code 503 from the server",
+            // The paths of two pages look like a folder and a volume of Android.
+            "GET /v1/pages/data/{id} answered 200 in 12 ms",
+            "page load failed: pages/home: java.io.IOException (Connection reset)"
         )
             .forEach { assertEquals(it, LogCleaner.clean(it)) }
     }
