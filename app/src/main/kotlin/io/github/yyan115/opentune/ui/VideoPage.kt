@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -36,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +48,9 @@ import kotlinx.coroutines.delay
 
 /** How long the controls of a video stay after the last touch, for a listener who can see them. */
 private const val CONTROLS_MS = 3_500L
+
+/** The size of the button in the middle of a video. */
+private val BUTTON = 72.dp
 
 /** What the page of a music video shows at one moment. */
 data class VideoLook(
@@ -135,20 +141,15 @@ fun VideoPage(
         Box(modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}) {
             picture()
             if (look.loading) LoadingArea(color = LocalContentColor.current)
-            look.error?.let {
-                Text(
-                    it,
-                    Modifier.align(Alignment.Center).padding(32.dp),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
             if (controls) {
                 Box(Modifier.fillMaxSize().background(Color(0x66000000)).safeDrawingPadding()) {
                     VideoTitle(look.title, actions)
-                    PlayPauseButton(look.playing, actions.onPlayPause)
+                    // The sign of the loading has the place of the button, which does nothing then.
+                    if (!look.loading) PlayPauseButton(look.playing, actions.onPlayPause)
                     VideoPosition(look, actions.onSeek)
                 }
             }
+            look.error?.let { VideoError(it) }
         }
     }
 }
@@ -178,12 +179,26 @@ private fun BoxScope.VideoTitle(title: String, actions: VideoActions) {
     }
 }
 
+/** Why the video does not play, right above the button that tries it again. */
+@Composable
+private fun VideoError(text: String) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Text(
+            text,
+            Modifier.fillMaxHeight(0.5f).wrapContentHeight(Alignment.Bottom).fillMaxWidth()
+                .padding(start = 32.dp, end = 32.dp, bottom = BUTTON / 2 + 8.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
 @Composable
 private fun BoxScope.PlayPauseButton(playing: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (playing) R.string.video_pause else R.string.video_play)
     IconButton(
         onClick,
-        Modifier.align(Alignment.Center).size(72.dp).semantics { contentDescription = label }
+        Modifier.align(Alignment.Center).size(BUTTON).semantics { contentDescription = label }
     ) {
         Icon(
             if (playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,

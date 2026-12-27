@@ -39,6 +39,11 @@
    "branch": "video-buttons-that-work",
    "screens": ["VideoPage"],
    "reason": "The page of a music video is drawn for the first time."
+  },
+  {
+   "branch": "video-reason-above-the-button",
+   "screens": ["VideoPage"],
+   "reason": "The reason of a failure stands above the button, and the loading indicator has the place of the button."
   }
  ]
 }

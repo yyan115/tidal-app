@@ -117,7 +117,8 @@ class VideoControlsTest {
         stage.gate = CountDownLatch(1)
         stage.open()
         stage.until("the request") { stage.asked.isNotEmpty() }
-        repeat(2) { press("Play video") }
+        assertEquals("A button while the video loads", false, button("Play video"))
+        repeat(2) { screen.onNodeWithTag("video-player").performClick() }
         stage.gate.countDown()
         stage.untilItPlays()
         assertEquals("Requests for the address", 1, stage.asked.size)

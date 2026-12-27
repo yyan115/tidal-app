@@ -2,8 +2,8 @@ package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
@@ -94,7 +94,10 @@ class VideoLifecycleTest {
         move(Lifecycle.State.RESUMED)
         compose.waitForIdle()
         assertPlays(false)
-        compose.onNodeWithContentDescription(app.getString(R.string.video_play)).performClick()
+        // The button comes when the video can play. Until then the page shows that it loads.
+        val play = hasContentDescription(app.getString(R.string.video_play))
+        compose.waitUntil(20_000) { compose.onAllNodes(play).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(play).performClick()
         compose.waitUntil(20_000) { app.videoPlays }
     }
 }

@@ -148,6 +148,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Play button of a music video doing nothing after its end
 - Play button of a music video doing nothing after the video failed
 - Controls of a music video disappearing while a screen reader is on
+- Error message of a music video hidden behind the play button
+- Loading indicator of a music video hidden behind the play button
 
 ## [0.8.5] - 2026-12-20
 
