@@ -1,8 +1,6 @@
 package io.github.yyan115.opentune.data
 
 import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 
@@ -17,19 +15,15 @@ import io.github.yyan115.opentune.OpenTuneApp
  */
 @UnstableApi
 class DownloadNetwork(
-    private val app: OpenTuneApp,
+    app: OpenTuneApp,
     private val wifiOnly: Boolean,
     private val interrupt: () -> Unit
-) : ConnectivityManager.NetworkCallback(),
-    AutoCloseable {
+) : AutoCloseable {
     private val manager = app.getSystemService(ConnectivityManager::class.java)
-    private var watched = false
+    private val watch = app.downloads.network
+    private val changed = ::hear
 
-    // What Android has told last, if it has told anything. No network has no capabilities.
-    private var told = false
-    private var capabilities: NetworkCapabilities? = null
-    private var blocked = false
-    private var fitted = false
+    @Volatile private var fitted = false
 
     /** Whether the network went away since [fits] was asked. */
     @Volatile var lost = false
@@ -39,22 +33,13 @@ class DownloadNetwork(
      * Whether the network of the rule was there and went away. A network that Android only blocks
      * for the app did not go, and a job that waits for it can begin at once.
      */
-    val went: Boolean @Synchronized get() = fitted && !blocked
+    val went: Boolean get() = fitted && !watch.blocked
 
     /** What the run waits for, for the debug log. */
     val missing get() = if (wifiOnly) "no unmetered network" else "no network"
 
     init {
-        try {
-            manager.registerDefaultNetworkCallback(this)
-            watched = true
-        } catch (error: RuntimeException) {
-            // The network is still asked before each song.
-            app.debugLog.add(
-                DebugLog.Category.NET,
-                "network not watched by the downloads: ${DebugLog.describe(error)}"
-            )
-        }
+        watch.listen(changed)
     }
 
     /**
@@ -64,37 +49,19 @@ class DownloadNetwork(
      */
     fun fits(): Boolean {
         lost = false
-        val fits = toldFits() && DownloadRequests.allows(
+        val fits = watch.allows(wifiOnly) && DownloadRequests.allows(
             manager.getNetworkCapabilities(manager.activeNetwork),
             wifiOnly
         )
-        if (fits) synchronized(this) { fitted = true }
+        if (fits) fitted = true
         return fits
     }
 
-    @Synchronized
-    private fun toldFits() = !told || (!blocked && DownloadRequests.allows(capabilities, wifiOnly))
-
-    private fun hear(change: () -> Unit) {
-        synchronized(this) {
-            told = true
-            change()
-        }
-        if (!toldFits()) {
-            lost = true
-            interrupt()
-        }
+    private fun hear() {
+        if (watch.allows(wifiOnly)) return
+        lost = true
+        interrupt()
     }
 
-    override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
-        hear { this.capabilities = capabilities }
-
-    override fun onLost(network: Network) = hear { capabilities = null }
-
-    override fun onBlockedStatusChanged(network: Network, blocked: Boolean) =
-        hear { this.blocked = blocked }
-
-    override fun close() {
-        if (watched) manager.unregisterNetworkCallback(this)
-    }
+    override fun close() = watch.ignore(changed)
 }

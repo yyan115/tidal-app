@@ -35,6 +35,9 @@ class Downloads(private val app: OpenTuneApp) {
     /** The files that are written and not saved yet, see [UnsavedFiles]. */
     val unsaved = UnsavedFiles(app)
 
+    /** What Android tells about the network, for every run of the job. */
+    val network = NetworkWatch(app, app.debugLog)
+
     private val current = MutableStateFlow<DownloadTransfer?>(null)
 
     /** The song that is downloaded now. */
@@ -88,6 +91,7 @@ class Downloads(private val app: OpenTuneApp) {
      * the offline mode from then on.
      */
     fun start() {
+        network.start()
         scope.launch {
             takeEarlier()
             cleanUp()

@@ -131,6 +131,7 @@ class DownloadNetworkTest {
         }
     }
 
+    // Fixes: Downloads set to Wi-Fi only going on over mobile data
     @Test fun aNetworkThatWentIsNotUsedWhileAndroidStillNamesIt() = stages { stage ->
         for (loss in losses) {
             stage.start(loss)
@@ -143,6 +144,12 @@ class DownloadNetworkTest {
             }
             assertEquals(loss.name, before, stage.requests())
             assertEquals(loss.name, ListenableWorker.Result.retry(), stage.result)
+            // A job that starts in that moment asks Android, which still names the network.
+            var requests = 0
+            stage.run { if (stage.places[it].startsWith("a request")) requests++ }
+            assertEquals("Requests of the next run: ${loss.name}", 0, requests)
+            assertEquals(loss.name, ListenableWorker.Result.retry(), stage.result)
+            stage.network = PhoneNetwork.WIFI
             stage.run()
             assertTrue("${loss.name}: ${stage.log()}", stage.saved)
         }
@@ -210,6 +217,7 @@ class DownloadNetworkTest {
             // WorkManager can start a job at once whose network is only blocked, so its count of
             // the starts goes on until something arrives.
             assertEquals("A new job: $name", arrived > 0, job() != null)
+            stage.network = PhoneNetwork.WIFI
             stage.run()
             assertTrue("$name: ${stage.log()}", stage.saved)
         }

@@ -72,5 +72,6 @@ fun PhoneNetwork.use(app: OpenTuneApp) {
     shadow.networkCallbacks.toList().forEach {
         it.onAvailable(now)
         it.onCapabilitiesChanged(now, capabilities)
+        it.onBlockedStatusChanged(now, false)
     }
 }
