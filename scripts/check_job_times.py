@@ -331,7 +331,7 @@ def needed_jobs(jobs: list[dict]) -> dict[int, list[dict]] | None:
 
 def listed(repository: str, run: str, attempt: int) -> list[dict]:
     """The jobs of one attempt of a run, as GitHub lists them."""
-    address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100"
+    address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=50"
     text = subprocess.run(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"], check=True, capture_output=True, text=True).stdout
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 

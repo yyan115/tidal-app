@@ -108,7 +108,7 @@ class Script(unittest.TestCase):
         self.plan["GET " + OWN_RUNS] = [ok({"total_count": len(runs), "workflow_runs": list(runs)})]
 
     def jobs(self, number: int, jobs: list[dict]) -> None:
-        self.plan[f"GET repos/{REPO}/actions/runs/{1000 + number}/jobs?per_page=100&page=1"] = [ok({"total_count": len(jobs), "jobs": jobs})]
+        self.plan[f"GET repos/{REPO}/actions/runs/{1000 + number}/jobs?per_page=50&page=1"] = [ok({"total_count": len(jobs), "jobs": jobs})]
 
     def commits(self, green: int, red: int, messages: list[str]) -> None:
         listed = [{"sha": f"{index:040x}", "commit": {"message": message + "\n\nbody"}} for index, message in enumerate(messages, start=500)]
@@ -126,7 +126,7 @@ class Check(Script):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("The last nightly run on main is green: run 5 (schedule)", done.stdout)
         # The older run is not read.
-        self.assertEqual(["GET " + NIGHTLY_RUNS, f"GET repos/{REPO}/actions/runs/1005/jobs?per_page=100&page=1"], self.calls())
+        self.assertEqual(["GET " + NIGHTLY_RUNS, f"GET repos/{REPO}/actions/runs/1005/jobs?per_page=50&page=1"], self.calls())
 
     def test_a_red_last_run_fails_and_names_the_run_its_failed_jobs_and_the_commits_since_the_last_green_run(self):
         self.runs(run(7, "failure"), run(6, "cancelled"), run(5, "success", event="workflow_dispatch"))
@@ -352,8 +352,8 @@ class Check(Script):
 
     def test_jobs_beyond_the_first_page_are_read(self):
         self.runs(run(8))
-        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=100&page=1"] = [ok({"jobs": [job(f"Build {n}") for n in range(100)]})]
-        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=100&page=2"] = [ok({"jobs": [job("Android 29, phone")]})]
+        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=1"] = [ok({"jobs": [job(f"Build {n}") for n in range(50)]})]
+        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=2"] = [ok({"jobs": [job("Android 29, phone")]})]
         done = self.start("check")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("green: run 8", done.stdout)
@@ -391,7 +391,7 @@ class Check(Script):
 
     def test_a_refused_list_of_jobs_or_of_the_runs_of_the_head_commit_fails_the_job(self):
         self.runs(run(8))
-        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=100&page=1"] = [refused(500, "Server Error")]
+        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=1"] = [refused(500, "Server Error")]
         self.assert_fails_without_passing_blind(self.start("check"))
         self.plan = {}
         self.runs(run(8, "failure"))
@@ -423,7 +423,7 @@ class Refresh(Script):
         self.plan[f"GET repos/{REPO}/actions/workflows/check.yml/runs?head_sha={head}&event={event}&per_page=10"] = [ok({"workflow_runs": list(runs)})]
 
     def check_jobs(self, run_id: int, *jobs: dict) -> None:
-        self.plan[f"GET repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100&page=1"] = [ok({"jobs": list(jobs)})]
+        self.plan[f"GET repos/{REPO}/actions/runs/{run_id}/jobs?per_page=50&page=1"] = [ok({"jobs": list(jobs)})]
 
     def current(self, run_id: int, *answers: dict) -> None:
         self.plan[f"GET repos/{REPO}/actions/runs/{run_id}"] = [ok(answer) for answer in answers]

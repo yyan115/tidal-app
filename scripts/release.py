@@ -197,17 +197,17 @@ def github(path: str) -> dict:
 
 
 def github_list(path: str, name: str) -> list[dict]:
-    """Every entry of the list [name], which GitHub gives in pages of a hundred with the total."""
+    """Every entry of the list [name], which GitHub gives in pages of fifty with the total."""
     entries: list[dict] = []
     while True:
-        answer = github(f"{path}per_page=100&page={len(entries) // 100 + 1}")
+        answer = github(f"{path}per_page=50&page={len(entries) // 50 + 1}")
         page, total = answer.get(name), answer.get("total_count")
         if not isinstance(page, list) or not all(isinstance(entry, dict) for entry in page) or not isinstance(total, int):
             raise Unreadable(f"The answer of GitHub for {path} has no list {name}.")
         entries += page
         if len(entries) >= total:
             return entries
-        if len(page) < 100:
+        if len(page) < 50:
             raise Unreadable(f"GitHub gives {len(entries)} of {total} entries of {name} for {path}.")
 
 

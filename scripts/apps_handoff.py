@@ -92,7 +92,7 @@ class Handoff:
 
     def build_job(self) -> str:
         """The state of the build job as GitHub names it, such as queued, in_progress or completed. Empty when GitHub does not tell it."""
-        done = subprocess.run(["gh", "api", f"repos/{self.repository}/actions/runs/{self.run}/attempts/{self.attempt}/jobs?per_page=100", "--paginate",
+        done = subprocess.run(["gh", "api", f"repos/{self.repository}/actions/runs/{self.run}/attempts/{self.attempt}/jobs?per_page=50", "--paginate",
                                "--jq", '.jobs[] | "\\(.status) \\(.name)"'], capture_output=True, text=True)
         states = [line.split(" ", 1)[0] for line in done.stdout.splitlines() if line.lower().endswith(BUILD_JOB)]
         return states[0] if done.returncode == 0 and states else ""

@@ -122,10 +122,11 @@ def device_jobs(workflow: str) -> dict[str, list[str]]:
 
 
 def jobs_of(github, run: int, attempt: int) -> list[dict]:
-    """The jobs of one attempt of a run."""
+    """The jobs of one attempt of a run. GitHub answers with an error when it is asked for a hundred jobs of a run with 275 of them that was started again (seen on
+    2026-12-27), so a page has fifty."""
     jobs: list[dict] = []
     for page in itertools.count(1):
-        answer = github.get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        answer = github.get(f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=50&page={page}")
         jobs += answer["jobs"]
         if len(jobs) >= answer["total_count"] or not answer["jobs"]:
             return jobs

@@ -105,9 +105,9 @@ class GitHub:
             jobs: list[dict] = []
             page = 1
             while True:
-                found = self.items(f"actions/runs/{run}/jobs?per_page=100&page={page}", "jobs")
+                found = self.items(f"actions/runs/{run}/jobs?per_page=50&page={page}", "jobs")
                 jobs += found
-                if len(found) < 100:
+                if len(found) < 50:
                     break
                 page += 1
             self.jobs_of[run] = jobs

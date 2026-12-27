@@ -399,9 +399,9 @@ class NightlyTest(unittest.TestCase):
             entries.append({"id": number * 100, "run_number": number, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion,
                             "head_sha": COMMIT, "run_attempt": 1, "html_url": f"https://github.test/runs/{number}"})
             listed = [{"name": name, "conclusion": result} for name, result in jobs.items()]
-            for page in range(max(1, -(-len(listed) // 100))):
-                self.answer(f"actions/runs/{number * 100}/jobs?per_page=100&page={page + 1}", {"total_count": len(listed), "jobs": listed[page * 100:page * 100 + 100]})
-        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": len(entries), "workflow_runs": entries})
+            for page in range(max(1, -(-len(listed) // 50))):
+                self.answer(f"actions/runs/{number * 100}/jobs?per_page=50&page={page + 1}", {"total_count": len(listed), "jobs": listed[page * 50:page * 50 + 50]})
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=50&page=1", {"total_count": len(entries), "workflow_runs": entries})
         return entries
 
     def run_command(self, commit=COMMIT):
@@ -482,17 +482,17 @@ class NightlyTest(unittest.TestCase):
     def test_a_run_of_another_commit_does_not_count(self):
         entries = self.runs((7, "success", {"Android 29, phone": "success"}))
         entries[0]["head_sha"] = "cd34" * 10
-        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": 1, "workflow_runs": entries})
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=50&page=1", {"total_count": 1, "workflow_runs": entries})
         self.assert_refused("has no nightly run")
 
     def test_a_second_attempt_is_named(self):
         entries = self.runs((7, "success", {"Android 29, phone": "success"}))
         entries[0]["run_attempt"] = 2
-        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1", {"total_count": 1, "workflow_runs": entries})
+        self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=50&page=1", {"total_count": 1, "workflow_runs": entries})
         self.assertIn("1 jobs passed in attempt 2", self.run_command()[1])
 
     def test_a_state_that_is_not_known_is_never_green(self):
-        address = f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=100&page=1"
+        address = f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=50&page=1"
         self.assert_refused("Not Found", code=2)
         for answer in ("", "no JSON", "[]", {"message": "Bad credentials"}, {"total_count": 1, "workflow_runs": None}, {"total_count": 1, "workflow_runs": [None]},
                        {"total_count": 3, "workflow_runs": []}):

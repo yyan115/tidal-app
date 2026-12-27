@@ -132,7 +132,7 @@ class FakeGitHub:
         if found := re.fullmatch(r"actions/workflows/(check|new-tests)\.yml/runs\?head_sha=(\w+)&per_page=100", path):
             runs = (self.runs if found.group(1) == "check" else self.many).get(found.group(2), [])
             return {"total_count": len(runs), "workflow_runs": runs}
-        if found := re.fullmatch(r"actions/runs/(\d+)/attempts/(\d+)/jobs\?per_page=100&page=1", path):
+        if found := re.fullmatch(r"actions/runs/(\d+)/attempts/(\d+)/jobs\?per_page=50&page=1", path):
             listed = self.jobs[int(found.group(1)), int(found.group(2))]
             return {"total_count": len(listed), "jobs": listed}
         if found := re.fullmatch(r"compare/(\w+)\.\.\.([\w-]+)\?per_page=1", path):
