@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune
 
 import android.content.Intent
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -8,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -16,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.VideoStateKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -48,8 +52,10 @@ class WayInTest {
     }
     private val screen = createAndroidComposeRule<MainActivity>()
 
+    private val server = VideoServer()
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(EmptyPlayer())
-        .around(LibraryCleanup()).around(tidal).around(settled).around(screen)
+        .around(LibraryCleanup()).around(tidal).around(server).around(settled).around(screen)
         .around(ClosedKeyboard())
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
 
@@ -59,12 +65,15 @@ class WayInTest {
     private fun shown(text: String) =
         screen.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
 
+    private fun plays() = screen.onAllNodes(hasTestTag("video-player")).fetchSemanticsNodes()
+        .singleOrNull()?.config?.get(VideoStateKey)?.playing == true
+
     private fun openAVideo() {
-        // The address does not come, so the page of the video says why. It covers the screen.
-        screen.runOnIdle { model.open(Release("55", "Video", "", type = ReleaseType.VIDEO)) }
-        screen.waitUntil(10_000) {
-            screen.onAllNodes(hasTestTag("video-player")).fetchSemanticsNodes().isNotEmpty()
+        screen.runOnIdle {
+            tidal.video = server.serve(SongFiles.wav(16, 8_000, 8_000 * 60) { it % 1_000 })
+            model.open(Release("55", "Video", "", type = ReleaseType.VIDEO))
         }
+        screen.waitUntil(20_000) { plays() }
     }
 
     private fun askForAName() {
@@ -104,10 +113,12 @@ class WayInTest {
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(1_000, 20_000)
     }
 
+    private fun awaitTheApp() = until("The app does not come back") {
+        !it.isInPictureInPictureMode && it.lifecycle.currentState == Lifecycle.State.RESUMED
+    }
+
     private fun assertInFront(text: String) {
-        until("The app does not come back") {
-            !it.isInPictureInPictureMode && it.lifecycle.currentState == Lifecycle.State.RESUMED
-        }
+        awaitTheApp()
         screen.waitUntil(20_000) { shown(text) }
         screen.waitForIdle()
         assertEquals("The windows", 1, screen.onAllNodes(isRoot()).fetchSemanticsNodes().size)
@@ -130,10 +141,42 @@ class WayInTest {
         val _ = ScreenOverride.shell("am force-stop com.android.settings")
     }
 
+    private fun link(path: String) = "-a ${Intent.ACTION_VIEW} -c ${Intent.CATEGORY_BROWSABLE} " +
+        "-d https://tidal.com/$path ${app.packageName}"
+
+    /** Leaves the app and comes back with a link to an artist that TIDAL does not know. */
+    private fun comeBackWithALinkThatLeadsNowhere() {
+        leave()
+        val _ = ScreenOverride.shell("am start ${link("artist/404")}")
+        awaitTheApp()
+        screen.waitUntil(20_000) {
+            model.state.value.message == app.getString(R.string.link_failed)
+        }
+    }
+
+    // Fixes: Player, menu or Settings closed by a TIDAL link that cannot be opened
+    @Test fun aLinkThatLeadsNowhereTakesNoVideoAndNoHalfTypedNameAway() {
+        val message = app.getString(R.string.link_failed)
+        tidal.refuse = "artists/404" to 404
+        openAVideo()
+        comeBackWithALinkThatLeadsNowhere()
+        screen.waitUntil(10_000) { plays() }
+        assertEquals("The message below the video", false, shown(message))
+        screen.runOnIdle { model.closeVideo() }
+        screen.waitUntil(10_000) { shown(message) }
+        screen.waitUntil(20_000) { model.state.value.message == null }
+
+        askForAName()
+        screen.onNode(hasSetTextAction()).performTextReplacement("Half a na")
+        comeBackWithALinkThatLeadsNowhere()
+        screen.onNode(hasSetTextAction()).assertTextContains("Half a na")
+        screen.onNodeWithText(app.getString(R.string.action_cancel)).performClick()
+        screen.waitUntil(10_000) { shown(message) }
+    }
+
     // Fixes: Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
     @Test fun aLinkAndANotificationShowTheirPageOverAVideoAndOverAQuestion() {
-        val link = "-a ${Intent.ACTION_VIEW} -c ${Intent.CATEGORY_BROWSABLE} " +
-            "-d https://tidal.com/artist/77 ${app.packageName}"
+        val link = link("artist/77")
         val downloads = "-n ${app.packageName}/${MainActivity::class.java.name} " +
             "--ez ${MainActivity.EXTRA_DOWNLOAD_QUEUE} true"
         val ways = mapOf(

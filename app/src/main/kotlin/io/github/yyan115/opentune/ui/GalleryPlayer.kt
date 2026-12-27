@@ -304,7 +304,8 @@ fun NowPlayingScreen(
     onAlbum: (Track) -> Unit = {},
     onArtist: (Track) -> Unit = {},
     initialLyrics: Boolean = false,
-    onDrawn: (() -> Unit)? = null
+    onDrawn: (() -> Unit)? = null,
+    onOpen: () -> Unit = {}
 ) {
     val track = state.playingTrack ?: return
     val queueMessages = remember { SnackbarHostState() }
@@ -370,7 +371,10 @@ fun NowPlayingScreen(
             }
                 .draggable(drag, Orientation.Vertical, onDragStarted = {
                     sheet.dragStarted()
-                }, onDragStopped = { velocity -> if (!sheet.released(velocity)) onClose() }),
+                }, onDragStopped = { velocity ->
+                    // A player that was pushed up again while it closed is open again.
+                    if (sheet.released(velocity)) onOpen() else onClose()
+                }),
             color = MaterialTheme.colorScheme.background
         ) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {

@@ -151,9 +151,13 @@ data class AppState(
     /** Why the last sign-in failed. */
     val error: String? = null,
     val message: String? = null,
+    /** Whether [message] waits until the listener can see the place where messages show. */
+    val messageWaits: Boolean = false,
     val signingIn: Boolean = false,
     /** The pages over the main screens. The one that opened last is shown. */
     val opened: OpenPages = OpenPages(),
+    /** A link has opened its page, and the root has not closed what lies over it yet. */
+    val linkArrived: Boolean = false,
     val downloads: DownloadQueueState = DownloadQueueState(),
     val playback: PlaybackState = PlaybackState(),
     /** Whether the song that plays waits for its download or is downloaded now. */
@@ -258,6 +262,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     private val work = AccountWork(viewModelScope)
     private val pages = PageOpener(app, work, ui)
+
+    /** The page of the last link that was tapped. */
+    internal val linkPage = LinkPage(ui) {
+        closeAll()
+        open(it)
+    }
 
     private var loginJob: Job? = null
     private var lyricsJob: Job? = null
@@ -554,10 +564,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchRetry.update { it + 1 }
     }
     fun messageShown() {
-        ui.update { it.copy(message = null) }
+        ui.update { it.copy(message = null, messageWaits = false) }
     }
-    fun notify(message: String) {
-        ui.update { it.copy(message = message) }
+
+    /** Shows [message]. One that [waits] is not lost while something covers the messages. */
+    fun notify(message: String, waits: Boolean = false) {
+        ui.update { it.copy(message = message, messageWaits = waits) }
     }
 
     fun beginBrowserLogin(): PkceLogin {
@@ -811,11 +823,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun load(link: TidalLink) {
         if (!app.tidal.signedIn) {
-            notify(app.getString(R.string.link_connect))
+            notify(app.getString(R.string.link_connect), waits = true)
             return
         }
         if (ui.value.settings.offline) {
-            notify(app.getString(R.string.link_failed))
+            notify(app.getString(R.string.link_failed), waits = true)
             return
         }
         try {
@@ -832,10 +844,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     val songs = if (album.id.isBlank()) emptyList() else app.tidal.allTracks(album)
                     awaitPlayer()
-                    if (album.id.isNotBlank()) {
-                        closeAll()
-                        open(album)
-                    }
+                    linkPage.arrive(album.takeIf { it.id.isNotBlank() })
                     val index = songs.indexOfFirst { it.id == track.id }
                     if (index >= 0) {
                         play(songs, index, album.title)
@@ -844,27 +853,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                TidalLink.Type.ALBUM -> show(app.tidal.release(ReleaseType.ALBUM, link.id))
+                TidalLink.Type.ALBUM -> linkPage.arrive(
+                    app.tidal.release(ReleaseType.ALBUM, link.id)
+                )
 
-                TidalLink.Type.ARTIST -> show(app.tidal.release(ReleaseType.ARTIST, link.id))
+                TidalLink.Type.ARTIST -> linkPage.arrive(
+                    app.tidal.release(ReleaseType.ARTIST, link.id)
+                )
 
-                TidalLink.Type.PLAYLIST -> show(app.tidal.release(ReleaseType.PLAYLIST, link.id))
+                TidalLink.Type.PLAYLIST -> linkPage.arrive(
+                    app.tidal.release(ReleaseType.PLAYLIST, link.id)
+                )
 
-                TidalLink.Type.VIDEO -> show(app.tidal.release(ReleaseType.VIDEO, link.id))
+                TidalLink.Type.VIDEO -> linkPage.arrive(
+                    app.tidal.release(ReleaseType.VIDEO, link.id)
+                )
 
-                TidalLink.Type.MIX -> show(Release(link.id, "", "", type = ReleaseType.MIX))
+                TidalLink.Type.MIX -> linkPage.arrive(
+                    Release(link.id, "", "", type = ReleaseType.MIX)
+                )
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             app.debugLog.fault(Fault.LINK_FAILED, null, error)
-            notify(app.getString(R.string.link_failed))
+            notify(app.getString(R.string.link_failed), waits = true)
         }
-    }
-
-    private fun show(release: Release) {
-        closeAll()
-        open(release)
     }
 
     /** Opens an album, artist, mix or playlist, or starts a music video. */

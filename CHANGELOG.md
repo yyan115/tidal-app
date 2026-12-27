@@ -140,6 +140,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Another song playing after a tap on the top search result
 - Screen turning off in the middle of a music video
 - Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
+- Player, menu or Settings closed by a TIDAL link that cannot be opened
+- Full player that Back and its button could not close after a swipe up while it closed
 
 ## [0.8.5] - 2026-12-20
 

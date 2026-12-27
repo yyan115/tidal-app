@@ -27,6 +27,9 @@ class Windows : ViewModel() {
         open.remove(window)
     }
 
+    /** Whether a window lies over the screen. */
+    fun covering(): Boolean = open.isNotEmpty()
+
     fun closeAll() = open.toList().forEach { it.close() }
 }
 

@@ -2,6 +2,8 @@ package io.github.yyan115.opentune.ui
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -25,7 +27,7 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     var height by mutableFloatStateOf(0f)
 
     /** The value that the player moves toward or rests at: 0 or 1. */
-    var target = progress
+    var target by mutableFloatStateOf(progress)
         private set
     private var animation: Job? = null
 
@@ -82,4 +84,14 @@ class PlayerSheet(open: Boolean, private val scope: CoroutineScope) {
     fun follow(open: Boolean) {
         if (target != (if (open) 1f else 0f)) moveTo(open)
     }
+}
+
+/**
+ * Keeps [sheet] where the app says that the player is, also after something else has moved it. The
+ * player then never stays on the screen while the app holds it for closed, where neither Back nor
+ * its button could close it.
+ */
+@Composable
+fun FollowPlayerState(sheet: PlayerSheet, open: Boolean) {
+    LaunchedEffect(open, sheet.target) { sheet.follow(open) }
 }
