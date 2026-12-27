@@ -59,10 +59,10 @@ class ScriptTests(unittest.TestCase):
         self.folder = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder, True)
 
-    def run_with(self, **tests: str) -> subprocess.CompletedProcess:
+    def run_with(self, project: pathlib.Path | None = None, **tests: str) -> subprocess.CompletedProcess:
         for name, text in tests.items():
             (self.folder / f"test_{name}.py").write_text(text)
-        return subprocess.run([str(SCRIPT), str(self.folder)], capture_output=True, text=True)
+        return subprocess.run([str(SCRIPT), str(self.folder)], capture_output=True, text=True, cwd=project or self.folder)
 
     def test_tests_that_remove_what_they_make_pass(self):
         done = self.run_with(clean=CLEAN)
@@ -77,8 +77,26 @@ class ScriptTests(unittest.TestCase):
     def test_a_test_that_calls_the_adb_of_the_computer_fails_the_run_and_is_named(self):
         done = self.run_with(clean=CLEAN, calls=CALLS_ADB.replace("ADDED", "{}"))
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
-        self.assertIn("called the adb of the computer", done.stdout)
+        self.assertIn("called the adb or the gh of the computer", done.stdout)
         self.assertIn("test_calls.py: adb devices -l", done.stdout)
+
+    def test_a_test_that_calls_the_gh_of_the_computer_fails_the_run_and_is_named(self):
+        done = self.run_with(calls=CALLS_ADB.replace("ADDED", "{}").replace('["adb", "devices", "-l"]', '["gh", "api", "user"]'))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("test_calls.py: gh api user", done.stdout)
+
+    def test_a_test_that_leaves_a_file_in_the_project_fails_the_run_and_the_file_is_named(self):
+        project = self.folder / "project"
+        project.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=project, check=True)
+        (project / ".gitignore").write_text("*.log\n")
+        (project / "there-before.txt").write_text("")
+        writes = "import pathlib, unittest\nclass Writes(unittest.TestCase):\n    def test_it_writes(self):\n        pathlib.Path('NAME').write_text('')\n"
+        done = self.run_with(project, writes=writes.replace("NAME", "ignored.log"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        done = self.run_with(project, writes=writes.replace("NAME", "device-id"))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("left new files in the project. A test writes into a temporary folder.\ndevice-id\n", done.stdout)
 
     def test_a_test_with_a_stand_in_for_adb_passes(self):
         stand_in = self.folder / "stand-in"
