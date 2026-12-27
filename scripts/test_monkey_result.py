@@ -147,6 +147,25 @@ class MonkeyResult(unittest.TestCase):
         self.assertEqual("Another app came to the front: com.android.settings", failure.get("message"))
         self.assertEqual("t=240 com.android.settings", failure.text)
 
+    def test_a_window_of_the_keyboard_over_the_app_is_no_other_app_and_a_screen_of_the_keyboard_is_one(self):
+        keyboard = "mCurrentFocus=Window{d7c8e15 u0 com.google.android.inputmethod.latin}"
+        app = "ActivityRecord{29ed9e3 u0 io.github.yyan115.opentune/io.github.yyan115.opentune.MainActivity t4}"
+        # Android 10 names the token of the app around its activity, and later versions name the activity alone.
+        over = f"t=60 {keyboard}   mFocusedApp=AppWindowToken{{dbc0299 token=Token{{c981fe0 {app}}}}}\nt=120 {keyboard} mFocusedApp={app}\n"
+        done, cases = self.run_script(CLEAN, "--focus", str(self.folder / "focus.txt"), files={"focus.txt": over})
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("The app was in front at 2 of 2 samples of the screen", done.stdout)
+        for line, name in (
+                ("mCurrentFocus=Window{9 u0 com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.Settings} mFocusedApp=ActivityRecord{a u0 "
+                 "com.google.android.inputmethod.latin/com.google.android.apps.inputmethod.Settings t5}", "com.google.android.inputmethod.latin"),
+                (f"{keyboard} mFocusedApp=ActivityRecord{{a u0 com.android.settings/.Settings t5}}", "com.android.settings"),
+                (f"{keyboard} mFocusedApp=null", "com.google.android.inputmethod.latin"),
+                (f"mCurrentFocus=Window{{9 u0 com.example.other}} mFocusedApp={app}", "com.example.other")):
+            with self.subTest(line):
+                done, cases = self.run_script(CLEAN, "--focus", str(self.folder / "focus.txt"), files={"focus.txt": f"t=60 {line}\n"})
+                self.assertEqual(1, done.returncode)
+                self.assertEqual(f"Another app came to the front: {name}", cases["theMonkeyStaysInTheApp"].find("failure").get("message"))
+
     def test_the_starts_after_a_crash_are_not_counted_and_a_start_of_another_app_before_it_is(self):
         other = ("    // Allowing start of Intent { act=android.intent.action.MAIN cmp=com.android.settings/.Settings } in package com.android.settings\n")
         done, cases = self.run_script(CRASH.replace("** Monkey aborted", other + "** Monkey aborted"))

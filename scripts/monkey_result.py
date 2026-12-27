@@ -42,6 +42,8 @@ INJECTED = re.compile(r"^Events injected: (\d+)")
 SENDING = re.compile(r"^\s*// Sending event #(\d+)")
 START = re.compile(r"^\s*// (Allowing|Rejecting) start of Intent .* in package (\S+)")
 FOCUS = re.compile(r"u0 ([A-Za-z0-9_.]+)[/}]")
+# A window of a keyboard that is no activity, such as its question about a translation, and the app that the window lies over.
+KEYBOARD = re.compile(r"mCurrentFocus=Window\{\w+ u0 [A-Za-z0-9_.]*\.inputmethod\.[A-Za-z0-9_.]*\}.* mFocusedApp=[^{]*\{.*? u0 ([A-Za-z0-9_.]+)/")
 FATAL = re.compile(r"E AndroidRuntime: Process: (\S+), PID: (\d+)")
 NATIVE = re.compile(r">>> (\S+) <<<")
 LOGCAT_ANR = re.compile(r"ActivityManager: ANR in (\S+)")
@@ -162,10 +164,11 @@ def is_system(package: str) -> bool:
 
 
 def foreground(text: str) -> list[tuple[str, str]]:
-    """The samples of the foreground as (time, package), from lines such as 't=60 mCurrentFocus=Window{4f u0 pkg/pkg.Main}'."""
+    """The samples of the foreground as (time, package), from lines such as 't=60 mCurrentFocus=Window{4f u0 pkg/pkg.Main}'. The app stays in front below
+    a window of the keyboard."""
     samples = []
     for line in text.splitlines():
-        if line.startswith("t=") and (match := FOCUS.search(line)):
+        if line.startswith("t=") and (match := KEYBOARD.search(line) or FOCUS.search(line)):
             samples.append((line.split()[0], match.group(1)))
     return samples
 
