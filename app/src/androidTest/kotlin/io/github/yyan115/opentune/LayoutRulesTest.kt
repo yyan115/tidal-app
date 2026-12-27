@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -132,12 +133,17 @@ class LayoutRulesTest {
     }
 
     @Test fun textThatRunsPastTheBoxOfTheScreenIsFoundEvenWhenTheWindowIsLarger() {
+        // The text ends inside the narrowest window of a phone, 320 dp, so that only the box can
+        // make it lie outside the screen.
         val found = problems {
-            Box(Modifier.size(150.dp).testTag("matrix-screen")) {
-                Text(
-                    "A text that is much wider than the box that the screen is shown in",
-                    Modifier.wrapContentWidth(unbounded = true)
-                )
+            // The window is as large as its content, so the box stands in one that fills the phone.
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.size(100.dp).testTag("matrix-screen")) {
+                    Text(
+                        "Wider than the box around it",
+                        Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                    )
+                }
             }
         }
         assertTrue(
