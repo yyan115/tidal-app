@@ -45,6 +45,16 @@ class ThreadHistoriesTest {
         fun increment() = value.incrementAndGet()
     }
 
+    /** A counter that refuses the second call before it counts. */
+    class Refusing {
+        private val calls = AtomicInteger()
+        private val value = AtomicInteger()
+        fun increment(): Int {
+            check(calls.incrementAndGet() != 2) { "Refused" }
+            return value.incrementAndGet()
+        }
+    }
+
     class Sequential {
         private var value = 0
         fun increment() = ++value
@@ -89,6 +99,15 @@ class ThreadHistoriesTest {
             fail("A lost increment was not found")
         } catch (error: LincheckAssertionError) {
             assertTrue(error.message.orEmpty(), "No order explains" in error.message.orEmpty())
+        }
+    }
+
+    @Test fun aCallThatThrowsInAThreadIsFound() {
+        try {
+            run(::Refusing) { it.increment() }
+            fail("The exception of a thread was not found")
+        } catch (error: LincheckAssertionError) {
+            assertTrue(error.message.orEmpty(), "Refused" in error.message.orEmpty())
         }
     }
 

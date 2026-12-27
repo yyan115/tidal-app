@@ -65,6 +65,14 @@ class DownloadListRulesTest {
         }
     }
 
+    /** The queue after [song] was asked for. One that failed waits again at the place it has. */
+    private fun List<Download>.with(song: Track): List<Download> =
+        if (any { it.track.id == song.id }) {
+            map { if (it.track.id == song.id) Download(song) else it }
+        } else {
+            this + Download(song)
+        }
+
     private fun song(index: Int) = Track(
         "s$index",
         "Song $index",
@@ -87,8 +95,7 @@ class DownloadListRulesTest {
                                     it.track.id == song.id && !it.failed
                                 }
                             ) {
-                                expected =
-                                    expected.filterNot { it.track.id == song.id } + Download(song)
+                                expected = expected.with(song)
                                 taken++
                             }
                         }

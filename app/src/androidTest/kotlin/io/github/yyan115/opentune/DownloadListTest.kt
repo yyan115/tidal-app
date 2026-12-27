@@ -70,7 +70,7 @@ class DownloadListTest {
         assertEquals(listOf("s1", "s2", "s3", "s4", "s5"), ids())
     }
 
-    @Test fun aFailedDownloadStaysInItsPlaceIsPassedOverAndWaitsAtTheEndOnceItIsTriedAgain() {
+    @Test fun aFailedDownloadKeepsItsPlaceWhileItIsPassedOverAndWhenItIsTriedAgain() {
         val _ = list.add(songs(1..3))
         list.fail("s1", "interrupted")
         assertEquals(listOf("s1", "s2", "s3"), ids())
@@ -82,9 +82,10 @@ class DownloadListTest {
         assertFalse(list.waits("s1"))
         assertEquals(2 to 1, list.waiting() to list.failed())
         assertEquals(1, list.add(songs(1..1)))
-        assertEquals(listOf("s2", "s3", "s1"), ids())
+        assertEquals(listOf("s1", "s2", "s3"), ids())
         assertEquals(3 to 0, list.waiting() to list.failed())
-        assertNull("The reason of the earlier try is gone", list.rows(2, 1).single().error)
+        assertNull("The reason of the earlier try is gone", list.rows(0, 1).single().error)
+        assertEquals("It is the next one", "s1", list.next()?.track?.id)
     }
 
     @Test fun removingTakesOutWhatWaitsAndLeavesWhatFailed() {

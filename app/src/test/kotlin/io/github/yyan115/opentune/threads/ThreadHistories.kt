@@ -125,8 +125,8 @@ object ThreadHistories {
             val first = mutableListOf<Pair<Call<R, S>, Any?>>()
             val second = mutableListOf<Pair<Call<R, S>, Any?>>()
             val calls = scenario.threads
-            val one = thread { for (call in calls[0]) first += call to call.real(subject) }
-            val two = thread { for (call in calls[1]) second += call to call.real(subject) }
+            val one = thread { for (call in calls[0]) first += call to call.on(subject) }
+            val two = thread { for (call in calls[1]) second += call to call.on(subject) }
             one.join()
             two.join()
             val seen = listOf(first, second)
@@ -140,6 +140,16 @@ object ThreadHistories {
                     } + ", after " + after.map { it.first.name to it.second }
             }
         }
+    }
+
+    /**
+     * The result of a call in a thread. An exception is a result as well, one that no order
+     * explains. It would end the thread otherwise, and the calls that are left would look right.
+     */
+    private fun <R> Call<R, *>.on(subject: R): Any? = try {
+        real(subject)
+    } catch (error: Exception) {
+        error
     }
 
     /** The scenarios of a short run, or the number of LINCHECK_SCENARIOS. */
