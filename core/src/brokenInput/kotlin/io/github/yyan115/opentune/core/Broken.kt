@@ -30,6 +30,12 @@ object Generated {
      */
     private val android = System.getProperty("java.vm.name") == "Dalvik"
 
+    /**
+     * The threads that try cases side by side. The computer that builds has several processors. An
+     * emulator has little memory, and tries one case after the other.
+     */
+    val threads = if (android) 1 else Runtime.getRuntime().availableProcessors()
+
     /** The setting of a test with [times] cases on the PC and a tenth of them on Android. */
     @OptIn(ExperimentalKotest::class)
     fun cases(times: Int) = PropTestConfig(

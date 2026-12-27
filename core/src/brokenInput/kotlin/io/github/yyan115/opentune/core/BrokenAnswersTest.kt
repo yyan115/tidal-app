@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune.core
 
 import io.kotest.property.Arb
-import io.kotest.property.checkAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
@@ -21,20 +20,6 @@ import org.junit.Test
  */
 class BrokenAnswersTest {
     private val json = "application/json".toMediaType()
-    private var answer = "{}"
-    private var token = "{}"
-    private var requests = 0
-
-    private val http = OkHttpClient.Builder().addInterceptor(
-        Interceptor { chain ->
-            // A list that never ends is found by the number of its requests.
-            check(++requests <= MAX_REQUESTS) { "The client asked $requests times for one list" }
-            val body = if (chain.request().url.encodedPath.endsWith("/token")) token else answer
-            Response.Builder().request(chain.request()).protocol(
-                Protocol.HTTP_1_1
-            ).code(200).message("OK").body(body.toResponseBody(json)).build()
-        }
-    ).build()
 
     private class Sessions(var session: Session?) : SessionStore {
         override fun read() = session
@@ -46,9 +31,35 @@ class BrokenAnswersTest {
         }
     }
 
-    private fun client(expiresAt: Long = Long.MAX_VALUE) = TidalClient({
-        ClientIdentity("id", "secret")
-    }, Sessions(Session("access", "refresh", expiresAt, "1", "US")), http)
+    /** TIDAL as one client sees it: the answer of its requests and the one of a new sign-in. */
+    private inner class StandIn {
+        var answer = "{}"
+        var token = "{}"
+        var requests = 0
+
+        val http = OkHttpClient.Builder().addInterceptor(
+            Interceptor { chain ->
+                // A list that never ends is found by the number of its requests.
+                check(++requests <= MAX_REQUESTS) {
+                    "The client asked $requests times for one list"
+                }
+                val body =
+                    if (chain.request().url.encodedPath.endsWith("/token")) token else answer
+                Response.Builder().request(chain.request()).protocol(
+                    Protocol.HTTP_1_1
+                ).code(200).message("OK").body(body.toResponseBody(json)).build()
+            }
+        ).build()
+
+        val listens = ListenBrainzClient(http, { "https://listenbrainz.example" }, { "token" })
+
+        fun client(expiresAt: Long = Long.MAX_VALUE) = TidalClient({
+            ClientIdentity("id", "secret")
+        }, Sessions(Session("access", "refresh", expiresAt, "1", "US")), http)
+    }
+
+    /** The stand-in of the tests with one answer each. */
+    private val here = StandIn()
 
     private fun fixture(name: String): Any? = Broken.tree(
         JSONObject(checkNotNull(javaClass.getResource("/fixtures/$name")) { name }.readText())
@@ -62,13 +73,11 @@ class BrokenAnswersTest {
         times: Int,
         real: Any?,
         vararg reads: Pair<String, suspend (TidalClient) -> Any?>
-    ) = runBlocking<Unit> {
-        checkAll(Generated.cases(times), Broken.answers(real)) { text ->
-            answer = text
-            for ((name, read) in reads) {
-                requests = 0
-                Broken.readOrRefuse({ "$name: $text" }) { withTimeout(20_000) { read(client()) } }
-            }
+    ) = tryEach(Generated.cases(times), Broken.answers(real), ::StandIn) { text ->
+        answer = text
+        for ((name, read) in reads) {
+            requests = 0
+            Broken.readOrRefuse({ "$name: $text" }) { withTimeout(20_000) { read(client()) } }
         }
     }
 
@@ -230,8 +239,8 @@ class BrokenAnswersTest {
     @Test fun streamsOfDash() = broken(3_000, playback(mpd, dash), *streams)
 
     /** The manifest is a file inside the answer, so it gets its own changes. */
-    private fun manifests(type: String, damaged: Arb<String>) = runBlocking<Unit> {
-        checkAll(Generated.cases(3_000), damaged) { manifest ->
+    private fun manifests(type: String, damaged: Arb<String>) =
+        tryEach(Generated.cases(3_000), damaged, ::StandIn) { manifest ->
             answer = Broken.text(playback(type, manifest))
             for ((name, read) in streams) {
                 requests = 0
@@ -240,7 +249,6 @@ class BrokenAnswersTest {
                 }
             }
         }
-    }
 
     @Test fun manifestsWithOtherValues() = manifests(bts, Broken.answers(direct))
 
@@ -262,7 +270,7 @@ class BrokenAnswersTest {
     }
 
     private fun refusedRead(name: String, read: suspend (TidalClient) -> Any?) = refused(name) {
-        runBlocking { withTimeout(20_000) { read(client()) } }
+        runBlocking { withTimeout(20_000) { read(here.client()) } }
     }
 
     private val arrays = "["
@@ -270,12 +278,12 @@ class BrokenAnswersTest {
 
     /** The manifest is a file inside the answer. */
     private fun aManifestThatNestsTooDeeply(open: String) {
-        answer = Broken.text(playback(bts, open.repeat(DEEP)))
+        here.answer = Broken.text(playback(bts, open.repeat(DEEP)))
         for ((name, read) in listOf<Pair<String, suspend (TidalClient) -> Any?>>(
             "stream" to { it.stream("1", AudioQuality.HI_RES_LOSSLESS) },
             "video" to { it.videoUrl("1") }
         )) {
-            requests = 0
+            here.requests = 0
             refusedRead("$name, manifest $open", read)
         }
     }
@@ -288,16 +296,16 @@ class BrokenAnswersTest {
     @Test fun aDashManifestThatNestsTooDeeply() {
         // The manifest is XML, which Android reads into a tree by recursion as well.
         val deep = "<a>".repeat(DEEP) + "</a>".repeat(DEEP)
-        answer = Broken.text(playback(mpd, deep))
-        requests = 0
+        here.answer = Broken.text(playback(mpd, deep))
+        here.requests = 0
         refusedRead("stream, dash manifest") { it.stream("1", AudioQuality.HI_RES_LOSSLESS) }
     }
 
     private fun anAnswerThatNestsTooDeeply(open: String) {
-        answer = open.repeat(DEEP)
-        requests = 0
+        here.answer = open.repeat(DEEP)
+        here.requests = 0
         refusedRead("search, answer $open") { it.search("words") }
-        requests = 0
+        here.requests = 0
         refusedRead("saved tracks, answer $open") { it.allFavorites() }
     }
 
@@ -306,10 +314,12 @@ class BrokenAnswersTest {
     @Test fun anAnswerOfDeepObjects() = anAnswerThatNestsTooDeeply(objects)
 
     private fun aSignInThatNestsTooDeeply(open: String) {
-        token = open.repeat(DEEP)
-        answer = "{}"
-        requests = 0
-        refusedRead("renewed sign-in, answer $open") { client(expiresAt = 0).probeLibrary() }
+        here.token = open.repeat(DEEP)
+        here.answer = "{}"
+        here.requests = 0
+        refusedRead("renewed sign-in, answer $open") {
+            here.client(expiresAt = 0).probeLibrary()
+        }
     }
 
     @Test fun aRenewedSignInOfDeepArrays() = aSignInThatNestsTooDeeply(arrays)
@@ -324,10 +334,9 @@ class BrokenAnswersTest {
     @Test fun aListOfDeepObjects() = aListOfReleasesThatNestsTooDeeply(objects)
 
     private fun aTokenCheckThatNestsTooDeeply(open: String) {
-        val server = ListenBrainzClient(http, { "https://listenbrainz.example" }, { "token" })
-        answer = open.repeat(DEEP)
-        requests = 0
-        val error = runCatching { server.validate() }.exceptionOrNull()
+        here.answer = open.repeat(DEEP)
+        here.requests = 0
+        val error = runCatching { here.listens.validate() }.exceptionOrNull()
         if (error !is ServiceException) {
             throw AssertionError("token check, $open: ${error?.javaClass?.name}", error)
         }
@@ -337,70 +346,66 @@ class BrokenAnswersTest {
 
     @Test fun aTokenCheckOfDeepObjects() = aTokenCheckThatNestsTooDeeply(objects)
 
-    @Test fun aRenewedSignIn() = runBlocking<Unit> {
-        checkAll(
-            Generated.cases(3_000),
-            Broken.answers(
-                mapOf(
-                    "access_token" to "new",
-                    "refresh_token" to "next",
-                    "token_type" to "Bearer",
-                    "expires_in" to 86400
-                )
+    @Test fun aRenewedSignIn() = tryEach(
+        Generated.cases(3_000),
+        Broken.answers(
+            mapOf(
+                "access_token" to "new",
+                "refresh_token" to "next",
+                "token_type" to "Bearer",
+                "expires_in" to 86400
             )
-        ) { text ->
-            token = text
-            answer = "{}"
-            requests = 0
-            Broken.readOrRefuse({ text }) { client(expiresAt = 0).probeLibrary() }
+        ),
+        ::StandIn
+    ) { text ->
+        token = text
+        answer = "{}"
+        requests = 0
+        Broken.readOrRefuse({ text }) { client(expiresAt = 0).probeLibrary() }
+    }
+
+    @Test fun aTokenCheckOfAScrobblingServer() = tryEach(
+        Generated.cases(3_000),
+        Broken.answers(
+            mapOf(
+                "code" to 200,
+                "message" to "Token valid.",
+                "valid" to true,
+                "user_name" to "ana"
+            )
+        ),
+        ::StandIn
+    ) { text ->
+        answer = text
+        requests = 0
+        // The check shows the listener a message for a failure of the service or of the
+        // connection, and for nothing else, so a JSON error is not a clean error here.
+        try {
+            val _ = listens.validate()
+        } catch (_: ServiceException) {
+        } catch (_: java.io.IOException) {
+        } catch (error: Exception) {
+            throw AssertionError("${error.javaClass.name} for ${text.take(1_500)}", error)
         }
     }
 
-    @Test fun aTokenCheckOfAScrobblingServer() = runBlocking<Unit> {
-        val server = ListenBrainzClient(http, { "https://listenbrainz.example" }, { "token" })
-        checkAll(
-            Generated.cases(3_000),
-            Broken.answers(
+    @Test fun theListOfReleases() = tryEach(
+        Generated.cases(3_000),
+        Broken.answers(
+            listOf(
                 mapOf(
-                    "code" to 200,
-                    "message" to "Token valid.",
-                    "valid" to true,
-                    "user_name" to "ana"
-                )
+                    "tag_name" to "v0.8.4",
+                    "html_url" to "https://example.com/0.8.4",
+                    "draft" to false
+                ),
+                mapOf("tag_name" to "v0.8.3", "html_url" to "https://example.com/0.8.3")
             )
-        ) { text ->
-            answer = text
-            requests = 0
-            // The check shows the listener a message for a failure of the service or of the
-            // connection, and for nothing else, so a JSON error is not a clean error here.
-            try {
-                val _ = server.validate()
-            } catch (_: ServiceException) {
-            } catch (_: java.io.IOException) {
-            } catch (error: Exception) {
-                throw AssertionError("${error.javaClass.name} for ${text.take(1_500)}", error)
-            }
-        }
-    }
-
-    @Test fun theListOfReleases() = runBlocking<Unit> {
-        checkAll(
-            Generated.cases(3_000),
-            Broken.answers(
-                listOf(
-                    mapOf(
-                        "tag_name" to "v0.8.4",
-                        "html_url" to "https://example.com/0.8.4",
-                        "draft" to false
-                    ),
-                    mapOf("tag_name" to "v0.8.3", "html_url" to "https://example.com/0.8.3")
-                )
-            )
-        ) { text ->
-            Broken.readOrRefuse({
-                text
-            }) { UpdateCheck.newest(text)?.let { UpdateCheck.isNewer("0.8.4", it.version) } }
-        }
+        ),
+        {}
+    ) { text ->
+        Broken.readOrRefuse({
+            text
+        }) { UpdateCheck.newest(text)?.let { UpdateCheck.isNewer("0.8.4", it.version) } }
     }
 
     private companion object {
