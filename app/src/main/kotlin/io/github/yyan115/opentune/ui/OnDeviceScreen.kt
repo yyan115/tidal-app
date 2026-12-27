@@ -342,7 +342,7 @@ fun OnDeviceScreen(
                     TrackRow(
                         track,
                         state.playback.track?.id == track.id,
-                        { vm.play(shown, shown.indexOf(track), sourceLabel) },
+                        { vm.play(shown, track, sourceLabel) },
                         { onMenu(track) }
                     )
                 }

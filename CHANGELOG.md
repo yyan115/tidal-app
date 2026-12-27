@@ -137,6 +137,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Download failing too early when it was cancelled after some tries and queued again
 - Playlist opening behind the page that it was tapped on
 - Playlist opening again after it was left, or the next page closing, when saving a change to it took long
+- Another song playing after a tap on the top search result
 
 ## [0.8.5] - 2026-12-20
 
