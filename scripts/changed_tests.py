@@ -91,6 +91,9 @@ DEVICE_TEST_TIMES = pathlib.Path(__file__).resolve().parent / "device_test_secon
 # seconds. The longest of 57 parts has 440 seconds of tests then. The longest of 60 parts would have 480, because more of the slow screens meet in
 # it. A change that lists every device test needs 157 parts beside these (see MAX_PARTS).
 SHARED_DEVICE_TESTS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 57}
+# The seconds of one run of all of each of these tests, on that screen and version. The plan of the jobs of the nightly run (scripts/test_nightly_jobs.py)
+# counts them, because a job there runs each test once.
+SHARED_DEVICE_SECONDS = {"io.github.yyan115.opentune.ScreenMatrixTest#everyScreenInEveryStateKeepsTheRulesOnEverySetting": 1860}
 # The checks of the threads, which are not repeated here.
 THREAD_CHECKS = "io.github.yyan115.opentune.threads."
 # The picture tests, which are not repeated here. They need the job of their own, which draws every screen at each size.

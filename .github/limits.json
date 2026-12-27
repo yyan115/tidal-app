@@ -417,6 +417,12 @@
   "file": "scripts/limits.tsv",
   "pattern": "^# rows\\tviewmodel\\t(\\d+)$",
   "direction": "down"
+ },
+ {
+  "name": "Share of a limit that a job of the device tests of the nightly run may be planned with, in percent",
+  "file": "scripts/test_nightly_jobs.py",
+  "pattern": "^    PLANNED_PERCENT = (\\d+)$",
+  "direction": "down"
  }
  ]
 }

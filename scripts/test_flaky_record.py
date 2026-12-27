@@ -1,3 +1,4 @@
+import fnmatch
 import json
 import os
 import pathlib
@@ -22,9 +23,13 @@ FAKE_GH = """#!/usr/bin/env bash
 echo "$*" >> "$GH_CALLS"
 if [ "$1 $2" = "run list" ]; then cat "$GH_RUNS"; exit 0; fi
 if [ "$1 $2" = "run download" ]; then
-  run="$3"; shift 3
-  while [ "$#" -gt 0 ]; do if [ "$1" = "--dir" ]; then dir="$2"; fi; shift; done
-  if [ -d "$GH_RECORDS/$run" ]; then mkdir -p "$dir"; cp -r "$GH_RECORDS/$run/." "$dir/"; exit 0; fi
+  run="$3"; shift 3; from="$run"
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--dir" ]; then dir="$2"; fi
+    if [ "$1" = "--name" ]; then from="$run.$2"; fi
+    shift
+  done
+  if [ -d "$GH_RECORDS/$from" ]; then mkdir -p "$dir"; cp -r "$GH_RECORDS/$from/." "$dir/"; exit 0; fi
   if [ "$run" = "500" ]; then echo "HTTP 500" >&2; exit 1; fi
   if [ "$run" = "400" ]; then echo "no valid artifacts found to download" >&2; exit 1; fi
   echo "no artifact matches any of the names or patterns provided" >&2; exit 1
@@ -120,8 +125,11 @@ class Reader(unittest.TestCase):
         self.assertIn("| a.A#t | flaky | 1 of 2 | 1 | 29 | run 30: java.lang.AssertionError: boom |", done.stdout)
         self.assertIn("### Failed and flaky tests of the last 2 nightly runs", summary)
         downloads = [call for call in calls if call.startswith("run download")]
-        self.assertEqual(["run download 30", "run download 20"], [" ".join(call.split()[:3]) for call in downloads])
-        self.assertIn("--pattern test-record-* ", downloads[0])
+        # A run without the one artifact of all records gives them one by one.
+        self.assertEqual(["run download 30 --name", "run download 30 --pattern", "run download 20 --name", "run download 20 --pattern"],
+                         [" ".join(call.split()[:4]) for call in downloads])
+        self.assertIn("--name night-records ", downloads[0])
+        self.assertIn("--pattern test-record-* ", downloads[1])
         self.assertIn("--workflow nightly.yml --branch main --status completed", calls[0])
         self.assertIn("--repo owner/app", calls[0])
 
@@ -129,8 +137,28 @@ class Reader(unittest.TestCase):
         self.write_record("50", "test-record-unit", record("50", "aaa", None, {"a.A#t": FAIL}))
         self.write_record("30", "test-record-unit", record("30", "aaa", None, {"a.A#t": PASS}))
         done, calls, _ = self.run_script([{"databaseId": 30, "conclusion": "success"}, {"databaseId": 50, "conclusion": "success"}], "--runs", "5", "--current", "50")
-        self.assertEqual(["run download 50", "run download 30"], [" ".join(call.split()[:3]) for call in calls if call.startswith("run download")])
+        self.assertEqual(["run download 50", "run download 30", "run download 30"], [" ".join(call.split()[:3]) for call in calls if call.startswith("run download")])
         self.assertIn("2 runs with 2 records", done.stdout)
+
+    def test_an_earlier_run_gives_all_of_its_records_with_one_download(self):
+        for part in ("1", "2"):
+            self.write_record("30.night-records", f"test-record-android-29-part-{part}", record("30", "aaa", "29", {f"a.A#t{part}": FAIL}))
+        done, calls, _ = self.run_script([{"databaseId": 30, "conclusion": "failure"}], "--runs", "1")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual(1, len([call for call in calls if call.startswith("run download")]))
+        self.assertIn("1 run with 2 records", done.stdout)
+        self.assertIn("| a.A#t2 | broken | 1 of 1 |", done.stdout)
+
+    def test_the_run_that_calls_the_script_is_read_job_by_job_and_its_records_are_kept_for_the_one_artifact(self):
+        self.write_record("50", "test-record-unit", record("50", "aaa", None, {"a.A#t": FAIL}))
+        # An artifact of an earlier attempt of the run would lack what ran again.
+        self.write_record("50.night-records", "test-record-unit", record("50", "aaa", None, {"a.A#old": FAIL}))
+        keep = self.folder / "keep"
+        done, calls, _ = self.run_script([], "--runs", "1", "--current", "50", "--keep", str(keep))
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("--name", " ".join(calls))
+        self.assertNotIn("a.A#old", done.stdout)
+        self.assertEqual(["test-record-unit/record.json"], [path.relative_to(keep).as_posix() for path in sorted(keep.rglob("*.json"))])
 
     def test_a_run_without_records_is_named_and_does_not_fail_the_script(self):
         self.write_record("30", "test-record-unit", record("30", "aaa", None, {"a.A#t": PASS}))
@@ -144,9 +172,17 @@ class Reader(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout)
         self.assertIn("No record of the runs 400.", done.stdout)
 
+    def test_a_download_of_an_earlier_run_that_fails_leaves_the_records_of_this_run_to_be_kept(self):
+        self.write_record("50", "test-record-unit", record("50", "aaa", None, {"a.A#t": FAIL}))
+        keep = self.folder / "keep"
+        done, _, _ = self.run_script([{"databaseId": 500, "conclusion": "success"}], "--runs", "2", "--current", "50", "--keep", str(keep))
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertEqual(["test-record-unit/record.json"], [path.relative_to(keep).as_posix() for path in sorted(keep.rglob("*.json"))])
+
     def test_an_answer_of_github_that_is_an_error_fails_the_script_with_a_message(self):
-        done, _, _ = self.run_script([{"databaseId": 500, "conclusion": "success"}], "--runs", "1")
+        done, calls, _ = self.run_script([{"databaseId": 500, "conclusion": "success"}], "--runs", "1")
         self.assertEqual(1, done.returncode)
+        self.assertEqual(1, len([call for call in calls if call.startswith("run download")]), "An error is no run without the artifact")
         self.assertIn("::error::The records of run 500 could not be downloaded: HTTP 500", done.stdout + done.stderr)
 
     def test_the_records_of_a_folder_are_read_without_github_and_a_file_that_is_no_record_is_left_out(self):
@@ -178,6 +214,14 @@ class Nightly(unittest.TestCase):
         self.assertLessEqual({"device", "large-queues", "unit-tests", "long-runs", "generated-cases"}, set(last["needs"]))
         self.assertIn("scripts/flaky_record.py", str(last["steps"]))
         self.assertEqual("read", last["permissions"]["actions"])
+
+    def test_the_records_of_the_night_are_kept_together_for_the_next_nights(self):
+        steps = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))["jobs"]["flaky-tests"]["steps"]
+        keep = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+        self.assertEqual(flaky_record.TOGETHER, keep["with"]["name"])
+        self.assertFalse(fnmatch.fnmatchcase(flaky_record.TOGETHER, flaky_record.PATTERN), "The records would be downloaded twice")
+        self.assertEqual(("always()", 90), (keep["if"], keep["with"]["retention-days"]))
+        self.assertIn(f"--keep {keep['with']['path'].rstrip('/')}", str(steps))
 
 
 if __name__ == "__main__":

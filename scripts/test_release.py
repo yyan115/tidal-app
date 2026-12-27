@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import datetime
 import hashlib
@@ -388,9 +389,19 @@ class NightlyTest(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"PATH": str(self.root), "GH_LOG": str(self.log), "GH_ANSWERS": str(self.root / "answers.json"), "GH_TEXT": COMMIT})
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.workflow("Android ${{ matrix.pair }}", pair=["29, phone"])
 
     def answer(self, address, value):
         self.answers[f"repos/{release.REPOSITORY}/{address}"] = value if isinstance(value, str) else json.dumps(value)
+
+    def workflow(self, name, **matrix):
+        """The nightly workflow of the commit, whose device jobs have the name and the matrix. A text of JSON is one of YAML too."""
+        text = json.dumps({"jobs": {"device": {"name": name, "strategy": {"matrix": matrix}}}})
+        self.answer(f"contents/.github/workflows/nightly.yml?ref={COMMIT}", {"content": base64.b64encode(text.encode()).decode(), "encoding": "base64"})
+
+    def halves(self):
+        self.workflow("Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2", api=[29, 36], screen=[{"name": "phone"}, {"name": "tablet"}],
+                      part=[1, 2])
 
     def runs(self, *runs):
         """The runs of the commit. Each is a number with a conclusion, or None for a run that has not finished, and the jobs with their conclusions."""
@@ -463,13 +474,51 @@ class NightlyTest(unittest.TestCase):
         self.runs((7, "failure", {"Android 29, phone": "success"}))
         self.assert_refused("run 7 of ab12ab12 is not green")
 
+    def test_a_run_needs_every_half_of_every_pair(self):
+        self.halves()
+        pairs = [f"Android {api}, {screen}, part {part} of 2" for api in (29, 36) for screen in ("phone", "tablet") for part in (1, 2)]
+        full = {name: "success" for name in pairs}
+        self.runs((7, "success", full))
+        self.assertEqual(0, self.run_command()[0])
+        version = tuple(name for name in pairs if name.startswith("Android 36, "))
+        screen = tuple(name for name in pairs if ", tablet, " in name)
+        for gone in (("Android 36, phone, part 2 of 2",), ("Android 36, tablet, part 1 of 2", "Android 36, tablet, part 2 of 2"), tuple(pairs[1::2]), version, screen):
+            with self.subTest(gone):
+                self.runs((7, "success", {name: result for name, result in full.items() if name not in gone}))
+                err = self.assert_refused("run 7 of ab12ab12 is not green, because these device jobs did not run", "gh workflow run")
+                for name in gone:
+                    self.assertIn(name, err)
+
+    def test_a_long_list_of_missing_halves_is_cut(self):
+        self.workflow("Android ${{ matrix.api }}, phone, part ${{ matrix.part }} of 2", api=list(range(29, 41)), part=[1, 2])
+        self.runs((7, "success", {f"Android {api}, phone, part 1 of 2": "success" for api in range(29, 41)}))
+        self.assertIn("; and 2 more", self.assert_refused("Android 29, phone, part 2 of 2"))
+
+    def test_a_night_from_before_the_parts_needs_every_pair_of_its_own_matrix(self):
+        self.workflow("Android ${{ matrix.api }}, ${{ matrix.screen.name }}", api=[29, 36], screen=[{"name": "phone"}, {"name": "tablet"}])
+        full = {f"Android {api}, {screen}": "success" for api in (29, 36) for screen in ("phone", "tablet")}
+        self.runs((7, "success", full))
+        self.assertEqual(0, self.run_command()[0])
+        self.runs((7, "success", {name: result for name, result in full.items() if name != "Android 36, tablet"}))
+        self.assert_refused("these device jobs did not run: Android 36, tablet")
+
+    def test_a_workflow_that_cannot_be_read_is_never_green(self):
+        self.runs((7, "success", {"Android 29, phone": "success"}))
+        address = f"contents/.github/workflows/nightly.yml?ref={COMMIT}"
+        for answer in ({"content": base64.b64encode(b"jobs: {}").decode()}, {"message": "Not Found"}, {"content": "%"}):
+            with self.subTest(answer):
+                self.answer(address, answer)
+                self.assert_refused("The nightly workflow of ab12ab12 cannot be read", code=2)
+        del self.answers[f"repos/{release.REPOSITORY}/{address}"]
+        self.assert_refused("GitHub gives no usable answer", code=2)
+
     def test_a_run_without_a_job_is_refused(self):
         for conclusion in ("startup_failure", "success"):
             self.runs((7, conclusion, {}))
             self.assert_refused("Jobs that did not pass: none is listed")
 
     def test_every_page_of_the_jobs_is_read(self):
-        jobs = {f"Job {number:03}": "success" for number in range(230)}
+        jobs = {"Android 29, phone": "success", **{f"Job {number:03}": "success" for number in range(1, 230)}}
         self.runs((7, "success", jobs))
         self.assertIn("230 jobs passed", self.run_command()[1])
         self.runs((7, "failure", dict(jobs, **{"Job 229": "failure"})))

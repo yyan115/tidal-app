@@ -62,11 +62,11 @@
  "test_seconds": 40,
  "tests": {},
  "nightly": {
-  "check_minutes": 114,
+  "check_minutes": 96,
   "machine_minutes": 3580,
   "job_minutes": {
    "Build for nightly device tests": 5,
-   "Android *, *": 102,
+   "Android *, *, part * of 2": 65,
    "Download queue of * songs, Android *": 111,
    "Libraries with a known weakness": 2,
    "Workflows that did not start": 2,

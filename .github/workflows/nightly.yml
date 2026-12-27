@@ -1,7 +1,8 @@
 name: Nightly
 
 # The checks of a pull request run three Android versions and give each of them a third of the screen matrix. This run gives every Android version from 10 to 16
-# every row of the matrix, the tour of the screens and the crawler, on five sizes of display. It runs at night and by hand, and nothing waits for it.
+# every row of the matrix, the tour of the screens and the crawler, on five sizes of display. Each pair of a version and a size runs its tests in two jobs, each
+# with its half of them. It runs at night and by hand, and nothing waits for it.
 # It also sends random touches to the release app with the Monkey of Android, and to the debug app that is signed in to the fake TIDAL, and it plays songs back to
 # back with the fake TIDAL for a set time.
 
@@ -80,7 +81,7 @@ jobs:
       - uses: ./.github/actions/build-for-device-tests
 
   device:
-    name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
+    name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
     needs: device-build
     # The jobs run when the build job failed too, because they build the app themselves then, and a run without tests would hide what they find.
     if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
@@ -103,6 +104,9 @@ jobs:
           - { name: large phone, size: 1440x3120, density: 560 }
           - { name: foldable, size: 1840x2208, density: 420 }
           - { name: tablet, size: 1600x2560, density: 320 }
+        # Each pair of a version and a size runs its tests in two jobs, each on an emulator of its own, and each test in one of them (see DeviceTestParts).
+        # One job for both halves was stopped at its limit of 100 minutes on the large phone when the machine was slow.
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,8 +122,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       # Each step that waits for the emulator has a limit that fits its normal time, and says what it waited for when it is reached. An emulator that does not
-      # come up, or that is lost, is started again once, and the tests that have no result yet run on it. A test that failed is never run again. The two shards of
-      # a job take 40 to 80 minutes in the nightly run, so the tests have 100 minutes.
+      # come up, or that is lost, is started again once, and the tests that have no result yet run on it. A test that failed is never run again. A half of the
+      # tests takes 25 to 55 minutes in the nightly run, so the tests have 100 minutes, about twice the usual time of the longest half.
       - name: Run the device tests
         uses: ./.github/actions/run-on-emulator
         timeout-minutes: 115
@@ -128,6 +132,7 @@ jobs:
           # The classes of the tests run in an order that this seed gives, and the log of the job prints it.
           SEED: ${{ inputs.seed || github.run_id }}
           SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+          PART: ${{ matrix.part }}
         with:
           api-level: ${{ matrix.api }}
           # A screen of a phone. Android limits the size that is set for a test to twice this, and the default screen is only 320x640.
@@ -136,7 +141,7 @@ jobs:
           # notice of Android that an app is full screen. An app of the image or the system itself can stop answering while the emulator starts, and that
           # notice came up before the setting, so it is closed after it.
           # The two checks from outside the app run also when a device test failed, because only this run makes them on every version of Android. Each of the
-          # three fails the job. A lost emulator ends the job at once, and the job starts it again.
+          # three fails the job. A lost emulator ends the job at once, and the job starts it again. The second part of a pair runs the two checks.
           script: |
             scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
             scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
@@ -152,8 +157,9 @@ jobs:
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
             code=0
-            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2 || code=$?
+            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2 $PART || code=$?
             [ -f build-log/emulator-ready ] || exit "$code"
+            [ "${PART:-2}" = 2 ] || exit "$code"
             scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh || code=1
             scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh || code=1
             exit "$code"
@@ -161,7 +167,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-${{ matrix.api }}-${{ matrix.screen.size }}-results
+          name: android-${{ matrix.api }}-${{ matrix.screen.size }}-part-${{ matrix.part }}-results
           retention-days: 7
           path: |
             app/build/outputs/androidTest-results/
@@ -174,14 +180,14 @@ jobs:
         env:
           ANDROID: ${{ matrix.api }}
           SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
-          JOB: Android ${{ matrix.api }}, ${{ matrix.screen.name }}
+          JOB: Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
           SEED: ${{ inputs.seed || github.run_id }}
         run: python3 scripts/record_tests.py test-record/record.json shard-results --android "$ANDROID" --screen "$SCREEN" --job "$JOB"
       - name: Keep the record of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-record-android-${{ matrix.api }}-${{ matrix.screen.size }}
+          name: test-record-android-${{ matrix.api }}-${{ matrix.screen.size }}-part-${{ matrix.part }}
           retention-days: 90
           path: test-record/
           if-no-files-found: error
@@ -434,7 +440,16 @@ jobs:
       - name: Print the tests that failed at least once, and whether they are flaky or broken
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/flaky_record.py --current "$GITHUB_RUN_ID"
+        run: python3 scripts/flaky_record.py --current "$GITHUB_RUN_ID" --keep night-records
+      # The records of all jobs of this night in one artifact, so that a later night asks GitHub once for them and not once for each job.
+      - name: Keep the records of the night together
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: night-records
+          retention-days: 90
+          path: night-records/
+          overwrite: true
       - name: Print the tests that ran when an emulator was lost
         if: always()
         env:

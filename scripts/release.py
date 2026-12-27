@@ -13,8 +13,9 @@
 No command changes the repository on GitHub, a release or the TIDAL account.
 
 The command "nightly" reads the runs of the workflow Nightly on COMMIT, which is the full SHA of the commit that is released. The newest run that
-has finished counts, and it is green when every one of its jobs passed. A run that was cancelled, and a run of a part of the jobs, such as one of
-only the download queues, is not green, because a job that did not run has shown nothing. An older green run does not help when a newer one is
+has finished counts, and it is green when every one of its jobs passed and each device job of the matrix that the workflow has at the commit is among
+them (scripts/nightly_halves.py). A run that was cancelled, and a run of a part of the jobs, such as one of only the download queues, is not
+green, because a job that did not run has shown nothing. An older green run does not help when a newer one is
 red. When no run has finished, the message names the command that starts one.
 
 The command "tidal" needs the session that "tidal_service_check.py login" stores on this computer. An account without a subscription fails it,
@@ -29,6 +30,7 @@ The exit code is 0 when all is well, 1 when a check did not pass, and 2 when an 
 """
 
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -39,6 +41,7 @@ import sys
 import tempfile
 
 import check_release_file
+import nightly_halves
 
 VERSION_PATTERN = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 UNRELEASED = "## [Unreleased]"
@@ -211,6 +214,15 @@ def github_list(path: str, name: str) -> list[dict]:
             raise Unreadable(f"GitHub gives {len(entries)} of {total} entries of {name} for {path}.")
 
 
+def device_jobs(commit: str) -> list[str]:
+    """The names of the device jobs that the nightly workflow has at a commit."""
+    answer = github(f"contents/{nightly_halves.WORKFLOW}?ref={commit}")
+    try:
+        return nightly_halves.expected_jobs(base64.b64decode(answer["content"]).decode())
+    except (KeyError, TypeError, ValueError) as error:
+        raise Unreadable(f"The nightly workflow of {commit[:8]} cannot be read ({type(error).__name__}: {error}).") from None
+
+
 def nightly(commit: str) -> str:
     """The line that says that the nightly run of [commit] is green. Raises NotPassed when there is none, or Unreadable when that is not known."""
     if not COMMIT_PATTERN.fullmatch(commit):
@@ -229,6 +241,9 @@ def nightly(commit: str) -> str:
     jobs = github_list(f"actions/runs/{run.get('id')}/jobs?", "jobs")
     others = [job for job in jobs if job.get("conclusion") != "success"]
     if run.get("conclusion") == "success" and jobs and not others:
+        if missing := nightly_halves.missing_jobs(jobs, device_jobs(commit)):
+            shown = "; ".join(missing[:10]) + (f"; and {len(missing) - 10} more" if len(missing) > 10 else "")
+            raise NotPassed(f"{name} is not green, because these device jobs did not run: {shown}. {address}. {start}")
         attempt = f" in attempt {run['run_attempt']}" if run.get("run_attempt", 1) != 1 else ""
         newer = f" The newer run {runs[-1].get('run_number')} has not finished." if runs[-1] is not run else ""
         return f"{name} is green: {len(jobs)} jobs passed{attempt}, {address}.{newer}"

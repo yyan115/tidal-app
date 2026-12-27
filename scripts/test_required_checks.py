@@ -218,7 +218,11 @@ class RequiredChecks(unittest.TestCase):
         # Android 10 to Android 16 by their level, and Android 17 by the name of its system image, which carries a minor version.
         self.assertEqual([*range(29, 37), "37.0"], sorted(matrix["api"], key=float))
         self.assertEqual(5, len(matrix["screen"]))
-        self.assertEqual(45, len([name for name in job_names(WORKFLOWS / "nightly.yml") if re.match(r"Android [\d.]+, ", name)]))
+        # Each pair of a version and a size runs its tests in two jobs.
+        self.assertEqual([1, 2], matrix["part"])
+        names = [name for name in job_names(WORKFLOWS / "nightly.yml") if re.match(r"Android [\d.]+, ", name)]
+        self.assertEqual(45, len({name.rsplit(", part ", 1)[0] for name in names}))
+        self.assertEqual(90, len(names))
 
     def test_the_nightly_run_downloads_every_song_of_every_size_of_the_queue(self):
         nightly = yaml.safe_load((WORKFLOWS / "nightly.yml").read_text(encoding="utf-8"))

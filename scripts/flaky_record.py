@@ -6,7 +6,12 @@ it failed. A test that failed and also passed on the same commit is flaky: the c
 commit on which it ran, and never passed on that commit, is broken. A test that is both, on different commits, is named so. The Android versions are
 those of the failures, and "unit" is a unit test.
 
-Usage: scripts/flaky_record.py [--runs N] [--current RUN] [--records FOLDER]
+Usage: scripts/flaky_record.py [--runs N] [--current RUN] [--keep FOLDER] [--records FOLDER]
+The nightly run keeps the records of all of its jobs a second time, in one artifact named night-records, which the script downloads for an earlier run
+with one download. A night has about a hundred records, and the tokens of the jobs of a repository have 1,000 requests an hour together, which fourteen
+nights of one download for each record would pass. A run without the artifact, such as one from before it, gives its records one by one.
+--keep puts the records of the run of --current into FOLDER for that artifact, before an earlier run is asked for, so that a download that fails does not
+lose the artifact of this run.
 Without --records the script reads the records of the last N completed runs of the nightly workflow on main, 14 when N is left out, with the gh tool.
 Runs that were cancelled do not count. --current adds a run that has not ended, such as the one that calls the script. With --records the script reads
 the record files under FOLDER and asks GitHub for nothing. The table goes to the output and to GITHUB_STEP_SUMMARY when it is set.
@@ -17,6 +22,7 @@ import dataclasses
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,6 +30,7 @@ import tempfile
 WORKFLOW = "nightly.yml"
 BRANCH = "main"
 PATTERN = "test-record-*"
+TOGETHER = "night-records"
 PACKAGE = "io.github.yyan115.opentune."
 
 
@@ -45,12 +52,15 @@ def last_runs(count: int) -> list[str]:
     return [str(run["databaseId"]) for run in listed if run["conclusion"] in ("success", "failure")][:count]
 
 
-def download(run: str, folder: pathlib.Path) -> None:
-    """Downloads the records of a run. A run without records is no error: it is an older run, a run of only the download queues, or a run whose artifacts
-    have expired."""
-    done = subprocess.run(["gh", "run", "download", run, "--pattern", PATTERN, "--dir", str(folder / run), *repository()], capture_output=True, text=True)
-    if done.returncode and not any(text in done.stderr + done.stdout for text in ("no artifact matches", "no valid artifacts")):
-        raise SystemExit(f"::error::The records of run {run} could not be downloaded: {(done.stderr or done.stdout).strip()}")
+def download(run: str, folder: pathlib.Path, together: bool = True) -> None:
+    """Downloads the records of a run, from the one artifact that holds all of them when together says so and the run has it. A run without records is no
+    error: it is an older run, a run of only the download queues, or a run whose artifacts have expired."""
+    for choice in ([["--name", TOGETHER]] if together else []) + [["--pattern", PATTERN]]:
+        done = subprocess.run(["gh", "run", "download", run, *choice, "--dir", str(folder / run), *repository()], capture_output=True, text=True)
+        if not done.returncode:
+            return
+        if not any(text in done.stderr + done.stdout for text in ("no artifact matches", "no valid artifacts")):
+            raise SystemExit(f"::error::The records of run {run} could not be downloaded: {(done.stderr or done.stdout).strip()}")
 
 
 def read_records(folder: pathlib.Path) -> list[dict]:
@@ -127,6 +137,7 @@ def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Prints the tests that failed in the last nightly runs.")
     parser.add_argument("--runs", type=int, default=14)
     parser.add_argument("--current")
+    parser.add_argument("--keep", type=pathlib.Path)
     parser.add_argument("--records")
     options = parser.parse_args(arguments)
     runs: list[str] = []
@@ -137,7 +148,11 @@ def main(arguments: list[str]) -> int:
         runs = ([options.current] if options.current else []) + [run for run in last_runs(options.runs) if run != options.current]
         with tempfile.TemporaryDirectory() as folder:
             for run in runs:
-                download(run, pathlib.Path(folder))
+                # The run that calls the script may have an artifact from an earlier attempt, which lacks what ran again.
+                download(run, pathlib.Path(folder), together=run != options.current)
+                # The run that calls the script comes first.
+                if options.keep and run == options.current and (pathlib.Path(folder) / run).is_dir():
+                    shutil.copytree(pathlib.Path(folder) / run, options.keep, dirs_exist_ok=True)
             records = read_records(pathlib.Path(folder))
         title = f"Failed and flaky tests of the last {options.runs} nightly runs"
     text = render(analyze(records), runs, records)

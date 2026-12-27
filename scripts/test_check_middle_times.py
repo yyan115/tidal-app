@@ -327,8 +327,10 @@ class Workflows(unittest.TestCase):
         # The times of this night are there when every other job has ended.
         self.assertEqual(set(nightly) - {"last-times", "budgets"}, set(job["needs"]))
         self.assertEqual({"contents": "read", "actions": "read"}, job["permissions"])
-        # The device tests tell a whole night from a run by hand of the download queues.
-        self.assertIn(middle.DEVICES, budgets["nightly"]["job_minutes"])
+        # The device tests tell a whole night from a run by hand of the download queues. The pattern fits their jobs with and without parts in their
+        # names, so that a night from before the parts still counts.
+        self.assertEqual(["Android *, *, part * of 2"], [key for key in budgets["nightly"]["job_minutes"] if middle.limit_slack.fits({"name": key}, middle.DEVICES)])
+        self.assertTrue(middle.limit_slack.fits({"name": "Android 29, phone"}, middle.DEVICES))
         names = {key: re.sub(r"\$\{\{.*?\}\}", "1", other["name"]) for key, other in nightly.items()}
         self.assertEqual(["device"], [key for key, name in names.items() if middle.limit_slack.fits({"name": name}, middle.DEVICES)])
         self.assertIn(job["name"], budgets["nightly"]["job_minutes"])

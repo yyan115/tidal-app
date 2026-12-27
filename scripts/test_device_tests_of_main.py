@@ -611,9 +611,12 @@ class NightlyRun(unittest.TestCase):
     def test_it_runs_every_test_on_every_android_version_of_the_checks(self):
         self.assertLessEqual(set(map(str, self.checks["device"]["strategy"]["matrix"]["api"])), set(map(str, self.device["strategy"]["matrix"]["api"])))
         self.assertNotIn("exclude", self.device["strategy"]["matrix"])
-        # The script gets the version and a number of shards, and no part. It then runs all shards (scripts/test_run_device_tests.py), and with FULL_MATRIX every
-        # row of the matrix, every size of the lists, the tour of the screens and the crawler.
-        self.assertRegex(self.script(self.device), r'"The device tests" scripts/run_device_tests\.sh \$\{\{ matrix\.api \}\} \d+ \|\| code=\$\?\n')
+        # The script gets the version, a number of parts and the part of the job, and the matrix has a job for every part of every pair, so that every part
+        # runs (scripts/test_run_device_tests.py). With FULL_MATRIX a part runs every row of the matrix, every size of the lists, the tour of the screens
+        # and the crawler.
+        parts = self.device["strategy"]["matrix"]["part"]
+        self.assertEqual(list(range(1, len(parts) + 1)), parts)
+        self.assertRegex(self.script(self.device), rf'"The device tests" scripts/run_device_tests\.sh \$\{{\{{ matrix\.api \}}\}} {len(parts)} \$PART \|\| code=\$\?\n')
         self.assertEqual("1", next(step for step in self.device["steps"] if "FULL_MATRIX" in step.get("env", {}))["env"]["FULL_MATRIX"])
 
     def test_it_runs_the_checks_from_outside_the_app_too(self):

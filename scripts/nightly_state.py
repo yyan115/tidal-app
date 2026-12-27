@@ -3,8 +3,10 @@
 
 check is the job Nightly state of the workflow Check. It reads the newest completed run of the workflow Nightly on main that counts, and fails when
 that run is red. A run counts when it ran by the schedule or by hand and ended green or red. A cancelled run does not count, and a run of only the
-long download queues does not count, because its device jobs were skipped. The job passes when the commit that it checks, HEAD_SHA, has a green run
-of the workflow Nightly of its own, which a person starts by hand on the branch. That is how a fix of the nightly gets in. In a stack of pull requests a green run
+long download queues does not count, because its device jobs were skipped. A run that ended green but lacks a device job of the matrix that the workflow
+has at its commit, such as one part of a pair of an Android version and a screen, or in which such a job did not pass, is red
+(scripts/nightly_halves.py). A run in which a job was cancelled ends as cancelled and does not count, as before. The job passes when the commit that it checks,
+HEAD_SHA, has a green run of the workflow Nightly of its own, which a person starts by hand on the branch. That is how a fix of the nightly gets in. In a stack of pull requests a green run
 on the head of one above counts as well, when that head holds the commit, so one run on the top is enough for the whole stack. The job also passes when
 no run counts yet, and says so. When it fails it names the run, the jobs that failed in it, the last green run and the commits of main since then,
 so that the commit that broke the nightly can be found.
@@ -28,15 +30,16 @@ the nightly run. NIGHTLY_STATE_ATTEMPTS, 3 when it is not set, is the number of 
 5 when it is not set, is the time before the second try and twice that before the third. REFRESH_WAIT_SECONDS, 1500 when it is not set, is the
 longest wait for a run that is still going, and REFRESH_POLL_SECONDS, 30 when it is not set, is the time between two looks at it.
 """
+import base64
 import datetime
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 
 import stack_run
+from nightly_halves import DEVICE_JOB, WORKFLOW, expected_jobs, missing_jobs
 
 NIGHTLY = "nightly.yml"
 CHECK = "check.yml"
@@ -46,8 +49,6 @@ JOB = "Nightly state"
 EVENTS = ("schedule", "workflow_dispatch")
 GREEN = ("success",)
 RED = ("failure", "timed_out")
-# The jobs of the device tests in nightly.yml, such as "Android 29, small phone". A run of only the download queues skips them.
-DEVICE_JOB = re.compile(r"^Android [\d.]+, ")
 LISTED = 25
 # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
 AGAIN_DAYS = 30
@@ -64,6 +65,7 @@ class GitHub:
         self.attempts = max(1, int(os.environ.get("NIGHTLY_STATE_ATTEMPTS", "3")))
         self.pause = float(os.environ.get("NIGHTLY_STATE_PAUSE_SECONDS", "5"))
         self.jobs_of: dict[int, list[dict]] = {}
+        self.expected_of: dict[str, list[str]] = {}
 
     def call(self, path: str, method: str = "GET") -> object:
         """The JSON answer of GitHub. A refusal, an error and an answer that is no JSON are asked again, and then they raise GitHubError."""
@@ -99,6 +101,16 @@ class GitHub:
             raise GitHubError(f"GET {path}: the answer has no list {key}")
         return answer[key]
 
+    def expected(self, sha: str) -> list[str]:
+        """The names of the device jobs that the nightly workflow has at a commit."""
+        if sha not in self.expected_of:
+            answer = self.call(f"contents/{WORKFLOW}?ref={sha}")
+            try:
+                self.expected_of[sha] = expected_jobs(base64.b64decode(answer["content"]).decode())
+            except (KeyError, TypeError, ValueError) as error:
+                raise GitHubError(f"The workflow of the commit {sha[:7]} cannot be read: {error}") from None
+        return self.expected_of[sha]
+
     def jobs(self, run: int, fresh: bool = False) -> list[dict]:
         """All jobs of the newest attempt of a run."""
         if fresh or run not in self.jobs_of:
@@ -124,9 +136,10 @@ def colour(github: GitHub, run: dict) -> str | None:
         return "red"
     if conclusion not in GREEN + RED:
         return None
-    if not any(DEVICE_JOB.match(str(job["name"])) and job.get("conclusion") != "skipped" for job in github.jobs(run["id"])):
+    jobs = github.jobs(run["id"])
+    if not any(DEVICE_JOB.match(str(job["name"])) and job.get("conclusion") != "skipped" for job in jobs):
         return None
-    return "green" if conclusion in GREEN else "red"
+    return "green" if conclusion in GREEN and not missing_jobs(jobs, github.expected(run["head_sha"])) else "red"
 
 
 def counting(github: GitHub, runs: list[dict]):
@@ -143,10 +156,16 @@ def describe(run: dict) -> str:
 
 def failed_jobs(github: GitHub, run: dict) -> list[str]:
     jobs = sorted((job for job in github.jobs(run["id"]) if job.get("conclusion") in RED), key=lambda job: job["name"])
-    lines = [f"- {job['name']} ({job['conclusion']}): {job.get('html_url', '')}" for job in jobs[:LISTED]]
-    if len(jobs) > LISTED:
-        lines.append(f"- and {len(jobs) - LISTED} more")
-    return [f"Failed jobs ({len(jobs)}):", *(lines or ["- no job is listed as failed. Read the run."])]
+    lines = [f"- {job['name']} ({job['conclusion']}): {job.get('html_url', '')}" for job in jobs]
+    title = "Failed jobs"
+    if run.get("conclusion") in GREEN:
+        # The run is green and counts as red because of the device jobs that it lacks.
+        lines = [f"- {name}" for name in missing_jobs(github.jobs(run["id"]), github.expected(run["head_sha"]))]
+        title = "Device jobs that did not pass"
+    count = len(lines)
+    if count > LISTED:
+        lines[LISTED:] = [f"- and {count - LISTED} more"]
+    return [f"{title} ({count}):", *(lines or ["- no job is listed as failed. Read the run."])]
 
 
 def commits_since(github: GitHub, green: dict | None, red: dict) -> list[str]:

@@ -605,7 +605,7 @@ jobs:
         api: [29, 33, 36, "37.0"]
         # The device tests of each version run in eight parts, each in its own job and emulator, at the same time. The slowest part sets the
         # time of the check, so each part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it, and the parts take
-        # about the same time. The nightly run keeps two shards in one job, because the number of jobs at a time is its limit.
+        # about the same time. The nightly run has two jobs for each pair of a version and a screen, so that none of them nears its limit.
         part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       # The name of the step tells the list of the jobs which commit this job tests. scripts/device_tests_of_main.py reads it there, because GitHub names the

@@ -7,7 +7,9 @@
 # Usage: scripts/run_device_tests.sh API [SHARDS [PART]], two shards when the number is left out
 # With PART, a number from 1 to SHARDS, only that part runs. The checks of a pull request start a job for each part, so the parts of one Android
 # version run at the same time, each on its own emulator. A part holds the tests that app/src/androidTest/assets/device-test-parts.json gives it,
-# so that the parts take about the same time (see scripts/split_device_tests.py). Without PART, the shards of the test runner split the tests.
+# so that the parts take about the same time (see scripts/split_device_tests.py). That file is made for the number of parts of the checks. A run with
+# another number of parts, such as a night with two, places each test by a checksum of its name (DeviceTestParts). Without PART, the shards of the
+# test runner split the tests.
 #
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens, the crawler and the longest lists.

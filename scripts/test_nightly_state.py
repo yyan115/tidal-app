@@ -1,3 +1,4 @@
+import base64
 import datetime
 import json
 import os
@@ -32,6 +33,8 @@ with (state / "calls.txt").open("a") as calls:
 plan = json.loads((state / "plan.json").read_text())
 counts = json.loads((state / "counts.json").read_text()) if (state / "counts.json").exists() else {}
 key = method + " " + path
+if key not in plan and "/contents/" in path:
+    key = "CONTENTS"
 if key not in plan:
     sys.stderr.write("no answer planned for " + key + "\\n")
     sys.exit(1)
@@ -73,6 +76,26 @@ def ok(body: object) -> dict:
     return {"stdout": json.dumps(body)}
 
 
+def workflow_file(name: str, **matrix: list) -> dict:
+    """The answer of GitHub for the nightly workflow whose device jobs have the name and the matrix. A text of JSON is one of YAML too."""
+    text = json.dumps({"jobs": {"device": {"name": name, "strategy": {"matrix": matrix}}}})
+    return ok({"content": base64.b64encode(text.encode()).decode(), "encoding": "base64"})
+
+
+# The workflow whose device jobs are those of FULL, and one with two parts for each pair.
+PAIRS = workflow_file("Android ${{ matrix.pair }}", pair=["29, phone", "36, tablet"])
+PARTS = workflow_file("Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2", api=[29, 36], screen=[{"name": "phone"}, {"name": "tablet"}],
+                      part=[1, 2])
+NIGHTLY_WORKFLOW = f"GET repos/{REPO}/contents/.github/workflows/nightly.yml?ref="
+
+
+def halves(*gone: str, conclusion: str = "success") -> list[dict]:
+    """The jobs of a full nightly run with two parts for each pair. The names in gone are left out, or end with the given conclusion."""
+    pairs = [f"Android {api}, {screen}, part {part} of 2" for api in (29, 36) for screen in ("phone", "tablet") for part in (1, 2)]
+    return [job("Build for nightly device tests")] + [job(name, conclusion if name in gone else "success") for name in pairs
+                                                     if name not in gone or conclusion != "success"]
+
+
 def refused(code: int, message: str) -> dict:
     return {"exit": 1, "stdout": json.dumps({"message": message, "status": str(code)}), "stderr": f"gh: {message} (HTTP {code})\n"}
 
@@ -93,7 +116,8 @@ class Script(unittest.TestCase):
                     "NIGHTLY_BRANCH": "main", "NIGHTLY_COMMIT": "e" * 40, "NIGHTLY_STATE_PAUSE_SECONDS": "0", "REFRESH_POLL_SECONDS": "0", "REFRESH_WAIT_SECONDS": "5"}
 
     def start(self, command: str, **env: str):
-        (self.state / "plan.json").write_text(json.dumps(self.plan))
+        # A question for the workflow of a commit that the plan does not name gets the one whose device jobs are those of FULL.
+        (self.state / "plan.json").write_text(json.dumps({"CONTENTS": [PAIRS], **self.plan}))
         return subprocess.run([sys.executable, str(SCRIPT), command], capture_output=True, text=True, env={**self.env, **env}, timeout=60)
 
     def calls(self) -> list[str]:
@@ -126,7 +150,7 @@ class Check(Script):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("The last nightly run on main is green: run 5 (schedule)", done.stdout)
         # The older run is not read.
-        self.assertEqual(["GET " + NIGHTLY_RUNS, f"GET repos/{REPO}/actions/runs/1005/jobs?per_page=50&page=1"], self.calls())
+        self.assertEqual(["GET " + NIGHTLY_RUNS, f"GET repos/{REPO}/actions/runs/1005/jobs?per_page=50&page=1", NIGHTLY_WORKFLOW + f"{5:040x}"], self.calls())
 
     def test_a_red_last_run_fails_and_names_the_run_its_failed_jobs_and_the_commits_since_the_last_green_run(self):
         self.runs(run(7, "failure"), run(6, "cancelled"), run(5, "success", event="workflow_dispatch"))
@@ -150,6 +174,61 @@ class Check(Script):
         self.assertIn("needs a green run of the workflow Nightly of its own head commit", out)
         self.assertIn("gh workflow run nightly.yml --ref BRANCH", out)
         self.assertIn("::error title=Nightly state::The last nightly run on main is red, run 7:", out)
+
+    def test_a_green_run_with_every_half_of_every_pair_passes(self):
+        self.plan["CONTENTS"] = [PARTS]
+        self.runs(run(5))
+        self.jobs(5, halves())
+        self.assertEqual(0, self.start("check").returncode)
+
+    def test_a_green_run_that_lacks_a_half_is_red_and_the_half_is_named(self):
+        self.plan["CONTENTS"] = [PARTS]
+        version = tuple(f"Android 36, {screen}, part {part} of 2" for screen in ("phone", "tablet") for part in (1, 2))
+        screen = tuple(f"Android {api}, tablet, part {part} of 2" for api in (29, 36) for part in (1, 2))
+        first, second = "Android 36, phone, part 1 of 2", "Android 36, phone, part 2 of 2"
+        tablet = tuple(f"Android 36, tablet, part {part} of 2" for part in (1, 2))
+        every_second = tuple(f"Android {api}, {screen}, part 2 of 2" for api in (29, 36) for screen in ("phone", "tablet"))
+        cases = (("no job", (second,), "success"), ("skipped", (first,), "skipped"), ("cancelled", (first,), "cancelled"), ("both of a pair", tablet, "success"),
+                 ("every second part", every_second, "success"), ("a whole version", version, "success"), ("a whole screen", screen, "success"))
+        for what, gone, conclusion in cases:
+            with self.subTest(what):
+                self.runs(run(5))
+                self.jobs(5, halves(*gone, conclusion=conclusion))
+                self.own_runs()
+                done = self.start("check")
+                self.assertEqual(1, done.returncode, done.stdout)
+                self.assertIn(f"Device jobs that did not pass ({len(gone)}):", done.stdout)
+                for name in gone:
+                    self.assertIn(f"- {name}", done.stdout)
+
+    def test_each_run_is_held_to_the_matrix_of_the_workflow_at_its_own_commit(self):
+        # A night from before the parts has one job for each pair, also when the workflow has parts by now.
+        self.plan["CONTENTS"] = [PARTS]
+        self.plan[NIGHTLY_WORKFLOW + f"{5:040x}"] = [PAIRS]
+        self.runs(run(5))
+        self.jobs(5, FULL)
+        done = self.start("check")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn(NIGHTLY_WORKFLOW + f"{5:040x}", self.calls())
+
+    def test_a_green_run_whose_workflow_cannot_be_read_is_not_known_and_not_green(self):
+        for what, answer in (("refused", refused(404, "Not Found")), ("no device job", ok({"content": base64.b64encode(b"jobs: {}").decode()}))):
+            with self.subTest(what):
+                (self.state / "counts.json").unlink(missing_ok=True)
+                self.plan["CONTENTS"] = [answer]
+                self.runs(run(5))
+                self.jobs(5, FULL)
+                done = self.start("check")
+                self.assertEqual(1, done.returncode, done.stdout)
+                self.assertIn("::error title=Nightly state::The nightly state could not be read", done.stdout)
+
+    def test_a_green_run_of_the_head_commit_that_lacks_a_half_lets_nothing_in(self):
+        self.plan["CONTENTS"] = [PARTS]
+        self.runs(run(7, "failure"))
+        self.jobs(7, RED_JOBS)
+        self.own_runs(run(9, "success", event="workflow_dispatch", sha=HEAD, branch="fix"))
+        self.jobs(9, halves("Android 29, tablet, part 2 of 2"))
+        self.assertEqual(1, self.start("check").returncode)
 
     def test_the_summary_of_the_run_holds_the_same_text(self):
         self.runs(run(7, "failure"))
@@ -353,7 +432,7 @@ class Check(Script):
     def test_jobs_beyond_the_first_page_are_read(self):
         self.runs(run(8))
         self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=1"] = [ok({"jobs": [job(f"Build {n}") for n in range(50)]})]
-        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=2"] = [ok({"jobs": [job("Android 29, phone")]})]
+        self.plan[f"GET repos/{REPO}/actions/runs/1008/jobs?per_page=50&page=2"] = [ok({"jobs": [job("Android 29, phone"), job("Android 36, tablet")]})]
         done = self.start("check")
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("green: run 8", done.stdout)

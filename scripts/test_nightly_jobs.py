@@ -1,17 +1,24 @@
+import itertools
 import json
 import os
 import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+import zlib
 
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NIGHTLY = ROOT / ".github" / "workflows" / "nightly.yml"
 PACKAGE = "io.github.yyan115.opentune"
+sys.path.insert(0, str(ROOT / "scripts"))
+import changed_tests  # noqa: E402
+import kotlin_tests  # noqa: E402
+import nightly_halves  # noqa: E402
 
 
 def nightly() -> dict:
@@ -49,6 +56,51 @@ def emulator_step(job: dict) -> dict:
     return next(step for step in job["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")
 
 
+def device_matrix() -> list[dict]:
+    """The values of each job of the matrix of the device tests."""
+    matrix = nightly()["jobs"]["device"]["strategy"]["matrix"]
+    return [dict(zip(matrix, values)) for values in itertools.product(*matrix.values())]
+
+
+def rendered(text: str, values: dict) -> str:
+    """The text of a job of the matrix with the values of its matrix, such as its name."""
+    def value(found: re.Match) -> str:
+        current = values
+        for key in found.group(1).split(".")[1:]:
+            current = current[key]
+        return str(current)
+    return re.sub(r"\$\{\{\s*(matrix\.[\w.]+)\s*\}\}", value, text)
+
+
+# The name of the job of one part of a pair, such as "Android 29, small phone, part 1 of 2".
+HALF = re.compile(r"^Android ([\d.]+), ([^,]+), part (\d+) of (\d+)$")
+
+
+def parts_of_a_pair() -> int:
+    return len(nightly()["jobs"]["device"]["strategy"]["matrix"].get("part", [1]))
+
+
+def planned_seconds(parts: int) -> list[float]:
+    """The seconds of the tests of each part of a pair on the slowest screen and version, from the numbers of the plan of the many runs of a pull request
+    (scripts/changed_tests.py). A test goes to its part as DeviceTestParts gives it, by a checksum of its name. The parameters of a parameterized test
+    are not in the sources as the runner names them, so its time is divided evenly."""
+    group = next(group for group in changed_tests.GROUPS if group.kind == "device")
+    declarations = [declaration for folder in group.sources for path in sorted((ROOT / folder).rglob("*.kt"))
+                    for declaration in kotlin_tests.parse(path.relative_to(ROOT).as_posix(), path.read_text(encoding="utf-8"))]
+    parameterized = {declaration.fqn for declaration in declarations if declaration.parameterized}
+    times = changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES)
+    totals = [0.0] * parts
+    for class_name, tests in changed_tests.test_classes(declarations).items():
+        for test in tests:
+            name = f"{class_name}#{test}"
+            seconds = changed_tests.SHARED_DEVICE_SECONDS.get(name) or times.get(name, changed_tests.DEVICE_SECONDS) / changed_tests.DEVICE_RUNS
+            if class_name in parameterized:
+                totals = [total + seconds / parts for total in totals]
+            else:
+                totals[zlib.crc32(name.encode()) % parts] += seconds
+    return totals
+
+
 class ChecksAfterTheDeviceTests(unittest.TestCase):
     """The checks from outside the app run after the device tests of the night, also when a test failed. Two nights had a failed test in every job, and nobody knew
     that neither check had started on any phone."""
@@ -56,21 +108,22 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
     # The commands from the device tests on, and the three that they start.
     TESTS, EVENTS, PRESS = "run_device_tests.sh", "check_outside_events.sh", "check_first_press.sh"
 
-    def run_commands(self, **codes: int) -> tuple[int, list[str]]:
-        """Runs the commands as scripts/run_on_emulator.sh does, with a stand-in for each script that ends with the code it is given. Three is a lost emulator."""
+    def run_commands(self, part: str | None = None, **codes: int) -> tuple[int, list[str]]:
+        """Runs the commands of a job of the given part as scripts/run_on_emulator.sh does, with a stand-in for each script that ends with the code it is
+        given. Three is a lost emulator. Without a part the commands run as on a machine that runs both at once. The arguments of the tests are kept."""
         script = emulator_step(nightly()["jobs"]["device"])["with"]["script"].replace("${{ matrix.api }}", "36")
         lines = script.splitlines()
         commands = lines[lines.index("scripts/emulator_alive.sh") + 1:]
         with tempfile.TemporaryDirectory() as name:
             folder = pathlib.Path(name)
-            for part in ("scripts", "build-log"):
-                (folder / part).mkdir()
+            for name_of in ("scripts", "build-log"):
+                (folder / name_of).mkdir()
             (folder / "build-log" / "emulator-ready").touch()
             shutil.copy(ROOT / "scripts" / "limit.sh", folder / "scripts")
             for script in (self.TESTS, self.EVENTS, self.PRESS):
                 code = codes.get(script.split("_")[1].removesuffix(".sh"), 0)
                 stand_in = folder / "scripts" / script
-                stand_in.write_text(f"#!/usr/bin/env bash\necho {script} >> started\n[ {code} != 3 ] || rm build-log/emulator-ready\nexit {code}\n", encoding="utf-8")
+                stand_in.write_text(f"#!/usr/bin/env bash\necho {script} >> started\necho \"$*\" >> arguments\n[ {code} != 3 ] || rm build-log/emulator-ready\nexit {code}\n", encoding="utf-8")
                 stand_in.chmod(0o755)
             (folder / "commands.sh").write_text("\n".join(commands) + "\n", encoding="utf-8")
             # The script of the limits asks adb for its devices when a step ran out of its time.
@@ -79,7 +132,11 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
             adb.write_text("#!/usr/bin/env bash\necho 'List of devices attached'\n", encoding="utf-8")
             adb.chmod(0o755)
             environment = {**os.environ, "PATH": f"{adb.parent}{os.pathsep}{os.environ['PATH']}"}
+            environment.pop("PART", None)
+            if part is not None:
+                environment["PART"] = part
             done = subprocess.run(["bash", "-exo", "pipefail", "commands.sh"], cwd=folder, capture_output=True, text=True, timeout=60, env=environment)
+            self.arguments = (folder / "arguments").read_text(encoding="utf-8").splitlines()
             return done.returncode, (folder / "started").read_text(encoding="utf-8").splitlines()
 
     def test_a_job_where_everything_passes_passes(self):
@@ -93,6 +150,111 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
 
     def test_a_lost_emulator_ends_the_job_at_once_with_its_own_code(self):
         self.assertEqual((3, [self.TESTS]), self.run_commands(device=3))
+
+    def test_each_part_of_a_pair_runs_its_half_of_the_tests_and_only_the_second_one_the_checks(self):
+        for part, started in (("1", [self.TESTS]), ("2", [self.TESTS, self.EVENTS, self.PRESS])):
+            self.assertEqual((0, started), self.run_commands(part=part), part)
+            self.assertEqual(f"36 {parts_of_a_pair()} {part}", self.arguments[0])
+        # A machine that runs a whole job of a pair gives no part, and it runs every test and both checks.
+        self.assertEqual((0, [self.TESTS, self.EVENTS, self.PRESS]), self.run_commands())
+        self.assertEqual("36 2", self.arguments[0])
+
+    def test_a_failed_test_fails_either_part_and_a_lost_emulator_ends_it(self):
+        for part in ("1", "2"):
+            self.assertNotEqual(0, self.run_commands(part=part, device=1)[0], part)
+            self.assertEqual((3, [self.TESTS]), self.run_commands(part=part, device=3), part)
+
+
+class Halves(unittest.TestCase):
+    """Each pair of an Android version and a size of display runs its tests in several jobs, one for each part. Every part of every pair runs once, under a
+    name and artifacts of its own, and the night counts as green only with all of them (scripts/nightly_halves.py)."""
+
+    def test_every_pair_has_every_part_once(self):
+        matrix = nightly()["jobs"]["device"]["strategy"]["matrix"]
+        self.assertNotIn("include", matrix)
+        self.assertNotIn("exclude", matrix)
+        self.assertEqual(list(range(1, parts_of_a_pair() + 1)), matrix["part"])
+        self.assertEqual(9 * 5 * parts_of_a_pair(), len(device_matrix()))
+        script = emulator_step(nightly()["jobs"]["device"])["with"]["script"]
+        self.assertIn(f"scripts/run_device_tests.sh ${{{{ matrix.api }}}} {parts_of_a_pair()} $PART ", script)
+        self.assertEqual("${{ matrix.part }}", emulator_step(nightly()["jobs"]["device"])["env"]["PART"])
+
+    def test_the_names_of_the_jobs_say_which_half_of_which_pair_ran(self):
+        job = nightly()["jobs"]["device"]
+        names = [rendered(job["name"], values) for values in device_matrix()]
+        self.assertEqual(len(names), len(set(names)))
+        for name, values in zip(names, device_matrix()):
+            found = HALF.match(name)
+            self.assertIsNotNone(found, name)
+            self.assertEqual((str(values["api"]), values["screen"]["name"], str(values["part"]), str(parts_of_a_pair())), found.groups())
+            self.assertRegex(name, nightly_halves.DEVICE_JOB)
+        record = next(step for step in job["steps"] if "record_tests.py" in step.get("run", ""))
+        self.assertEqual(job["name"], record["env"]["JOB"])
+        for other in (value["name"] for key, value in nightly()["jobs"].items() if key != "device"):
+            self.assertIsNone(nightly_halves.DEVICE_JOB.match(other), other)
+
+    def test_the_names_that_a_green_night_needs_are_those_of_the_jobs_of_the_matrix(self):
+        job = nightly()["jobs"]["device"]
+        self.assertEqual([rendered(job["name"], values) for values in device_matrix()], nightly_halves.expected_jobs(NIGHTLY.read_text(encoding="utf-8")))
+
+    def test_the_pictures_of_a_part_are_kept(self):
+        # A job of one part leaves the pictures where the tests put them (scripts/run_device_tests.sh), so the upload takes them there.
+        script = (ROOT / "scripts" / "run_device_tests.sh").read_text(encoding="utf-8")
+        self.assertIn('[ "$first" = "$last" ] || cp -r app/build/outputs/connected_android_test_additional_output ', script)
+        upload = next(step for step in nightly()["jobs"]["device"]["steps"] if str(step.get("with", {}).get("name", "")).startswith("android-"))
+        self.assertIn("app/build/outputs/connected_android_test_additional_output/", upload["with"]["path"].split())
+        self.assertEqual("always()", upload["if"])
+
+    def test_no_job_of_a_part_may_fail_without_the_night(self):
+        job = nightly()["jobs"]["device"]
+        self.assertNotIn("continue-on-error", job)
+        for step in job["steps"]:
+            self.assertNotIn("continue-on-error", step, step.get("name"))
+
+    def test_no_two_jobs_of_the_matrix_keep_an_artifact_under_the_same_name(self):
+        uploads = [step["with"]["name"] for step in nightly()["jobs"]["device"]["steps"] if step.get("uses", "").startswith("actions/upload-artifact@")]
+        self.assertEqual(2, len(uploads))
+        for name in uploads:
+            self.assertEqual(len(device_matrix()), len({rendered(name, values) for values in device_matrix()}), name)
+
+
+class PlannedTimes(unittest.TestCase):
+    """No job of the device tests is planned with more than about two thirds of a limit, so that a machine that is slower than usual still ends in time.
+    The times are those of the plan of the many runs, and the rest of a job is what the 45 jobs of the night of 2026-12-27 needed at most."""
+
+    # The share of a limit that a job may be planned with. It only goes down (.github/limits.json).
+    PLANNED_PERCENT = 66
+    # The most seconds from the start of a job to its tests, to the first test of a part, for the two checks from outside the app and after the last step.
+    BEFORE, START, CHECKS, AFTER = 130, 60, 100, 10
+
+    def too_long(self, parts: int) -> list[str]:
+        job = nightly()["jobs"]["device"]
+        step = emulator_step(job)
+        limit = int(re.search(r'scripts/limit\.sh (\d+) "The device tests"', step["with"]["script"]).group(1))
+        found = []
+        for part, tests in enumerate(planned_seconds(parts), start=1):
+            run = self.START + tests
+            whole = self.BEFORE + run + (self.CHECKS if part == parts else 0) + self.AFTER
+            for seconds, most, what in ((run, limit, "the tests"), (whole, step["timeout-minutes"] * 60, "the step"), (whole, job["timeout-minutes"] * 60, "the job")):
+                if seconds > most * self.PLANNED_PERCENT / 100:
+                    found.append(f"Part {part} of {parts} is planned with {seconds:.0f} s for {what}, over {self.PLANNED_PERCENT} percent of its limit of {most} s.")
+        return found
+
+    def test_no_job_is_planned_with_more_than_its_share_of_a_limit(self):
+        self.assertEqual([], self.too_long(parts_of_a_pair()), "Give each pair of a version and a size more parts, or make its tests faster.")
+
+    def test_one_job_for_the_whole_pair_would_be_found(self):
+        self.assertIn("the tests", self.too_long(1)[0])
+
+    def test_the_parts_of_the_runner_are_those_of_the_plan(self):
+        # DeviceTestParts takes the parts from its file when the file has as many of them as the run, and otherwise from a checksum of the name of each test.
+        parts = json.loads((ROOT / "app" / "src" / "androidTest" / "assets" / "device-test-parts.json").read_text(encoding="utf-8"))["parts"]
+        self.assertNotEqual(parts, parts_of_a_pair(), "The plan has to read the parts from the file")
+        source = (ROOT / "app" / "src" / "androidTest" / "kotlin" / "io" / "github" / "yyan115" / "opentune" / "DeviceTestParts.kt").read_text(encoding="utf-8")
+        self.assertIn("(CRC32().apply { update(name.toByteArray()) }.value % parts).toInt() + 1", source)
+
+    def test_every_shared_test_has_the_seconds_of_its_one_run(self):
+        self.assertEqual(set(changed_tests.SHARED_DEVICE_TESTS), set(changed_tests.SHARED_DEVICE_SECONDS))
 
 
 class NightlyParts(unittest.TestCase):
