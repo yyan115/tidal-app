@@ -27,19 +27,21 @@ import org.junit.Test
  *
  * A fault names the seed, the actions and what the outputs were told last. The environment variable
  * PLAYER_SEED runs the seeds that it lists, and PLAYER_SEEDS and PLAYER_ACTIONS make longer runs.
+ * Two classes share the seeds, see [SHARES].
  */
 @UnstableApi
-class PlayerRandomRunsTest : PlayerBase() {
+abstract class PlayerRandomRuns(val share: Int) : PlayerBase() {
     private val seeds: Iterable<Long> =
         System.getenv("PLAYER_SEED")?.split(',')?.map(String::toLong)
             ?: (0L until (setting("PLAYER_SEEDS") ?: SEEDS))
 
     @Test fun everyRuleHoldsAfterEveryAction() {
         val faults = mutableListOf<String>()
-        for (seed in seeds) faults += runSeed(seed)
+        val shared = seeds.ofShare(share)
+        for (seed in shared) faults += runSeed(seed)
         if (faults.isNotEmpty()) {
             throw AssertionError(
-                "${faults.size} faults in ${seeds.count()} runs. The first ones:\n" +
+                "${faults.size} faults in ${shared.size} runs. The first ones:\n" +
                     faults.take(MAX_REPORTED).joinToString("\n")
             )
         }
@@ -47,7 +49,7 @@ class PlayerRandomRunsTest : PlayerBase() {
 
     /** The machine can be busy, so the time that a song takes to load must not change a run. */
     @Test fun aSeedMakesTheSameRunHoweverLongTheSongsLoad() {
-        for (seed in seeds.take(SEEDS_RUN_TWICE)) {
+        for (seed in seeds.take(SEEDS_RUN_TWICE).ofShare(share)) {
             val fast = mutableListOf<String>()
             val slow = mutableListOf<String>()
             h.loads.slowMs = 0
@@ -177,3 +179,11 @@ class PlayerRandomRunsTest : PlayerBase() {
         fun setting(name: String) = System.getenv(name)?.toLongOrNull()
     }
 }
+
+/** The first share of the seeds. */
+@UnstableApi
+class PlayerRandomRunsTest : PlayerRandomRuns(0)
+
+/** The second share of the seeds. */
+@UnstableApi
+class PlayerRandomRunsSecondTest : PlayerRandomRuns(1)
