@@ -28,6 +28,9 @@ import kotlinx.coroutines.launch
  *
  * [stopped] is called after a stop. A player that waits for its next try after a failure is idle
  * already, so it reports no change then.
+ *
+ * [shuffleModeSet] is called when the call that switched shuffle has returned, and with it the
+ * calls of the listeners of the player, see [ShuffledQueue.finishSwitch].
  */
 @UnstableApi
 class SessionPlayer(
@@ -36,7 +39,8 @@ class SessionPlayer(
     private val restoreQueue: suspend () -> Unit,
     private val beforePlaying: (MediaItem) -> Unit,
     private val nothingToPlay: () -> Unit,
-    private val stopped: () -> Unit
+    private val stopped: () -> Unit,
+    private val shuffleModeSet: () -> Unit = {}
 ) : ForwardingPlayer(player) {
     private var restoring: Job? = null
 
@@ -80,6 +84,11 @@ class SessionPlayer(
         } else if (playWhenReady) {
             currentMediaItem?.let(beforePlaying)
         }
+    }
+
+    override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
+        super.setShuffleModeEnabled(shuffleModeEnabled)
+        shuffleModeSet()
     }
 
     /** A press of pause while the queue is read counts, and the queue then does not play. */

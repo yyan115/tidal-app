@@ -458,16 +458,7 @@ class PlaybackService : MediaLibraryService() {
             leftover.player.release()
             leftover.release()
         }
-        val controlled = SessionPlayer(
-            player,
-            scope,
-            restoreQueue = { val _ = resumption.restore() },
-            beforePlaying = { item ->
-                session?.let { foreground.enter(it, item.mediaMetadata) }
-            },
-            nothingToPlay = { foreground.endWithoutPlaying() },
-            stopped = recovery::stopped
-        )
+        val controlled = sessionPlayer()
         session = MediaLibrarySession.Builder(
             this,
             controlled,
@@ -813,6 +804,19 @@ class PlaybackService : MediaLibraryService() {
             withContext(Dispatchers.Main) { NowPlayingWidget.refresh(this@PlaybackService) }
         }
     }
+
+    /** The player as the session gives it to everything that controls it. */
+    private fun sessionPlayer() = SessionPlayer(
+        player,
+        scope,
+        restoreQueue = { val _ = resumption.restore() },
+        beforePlaying = { item ->
+            session?.let { foreground.enter(it, item.mediaMetadata) }
+        },
+        nothingToPlay = { foreground.endWithoutPlaying() },
+        stopped = recovery::stopped,
+        shuffleModeSet = { shuffled.finishSwitch() }
+    )
 
     private var removingAiItems = false
 

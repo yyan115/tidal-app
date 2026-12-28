@@ -150,6 +150,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Controls of a music video disappearing while a screen reader is on
 - Error message of a music video hidden behind the play button
 - Loading indicator of a music video hidden behind the play button
+- Music breaking off when shuffle is switched on or off in a play queue with thousands of songs
 
 ## [0.8.5] - 2026-12-20
 

@@ -3,13 +3,9 @@ package io.github.yyan115.opentune
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
-import androidx.media3.common.AdPlaybackState
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.test.utils.StubPlayer
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
@@ -26,7 +22,6 @@ import io.github.yyan115.opentune.playback.songRecord
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
 import java.nio.file.Files
-import java.util.Collections
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -52,46 +47,6 @@ private const val LONG = 10_000
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class LongQueueTest {
-    /** A queue that writes down which thread reads an item of it. */
-    private class WatchedQueue(private val items: List<MediaItem>) : Timeline() {
-        val readers: MutableList<Thread> = Collections.synchronizedList(mutableListOf())
-
-        override fun getWindowCount() = items.size
-
-        override fun getWindow(index: Int, window: Window, projectionUs: Long): Window {
-            readers += Thread.currentThread()
-            val unset = C.TIME_UNSET
-            return window.set(
-                index, items[index], null, unset, unset, unset, true, false, null, 0, unset,
-                index, index, 0
-            )
-        }
-
-        override fun getPeriodCount() = items.size
-
-        override fun getPeriod(index: Int, period: Period, setIds: Boolean): Period =
-            period.set(index, index, index, C.TIME_UNSET, 0, AdPlaybackState.NONE, false)
-
-        override fun getIndexOfPeriod(uid: Any) = uid as Int
-
-        override fun getUidOfPeriod(index: Int): Any = index
-    }
-
-    private class QueuePlayer(var queue: WatchedQueue, private val current: Int = 0) :
-        StubPlayer() {
-        val replaced = mutableListOf<IntRange>()
-
-        override fun getApplicationLooper(): Looper = Looper.getMainLooper()
-        override fun getCurrentTimeline(): Timeline = queue
-        override fun getCurrentMediaItemIndex() = current
-        override fun getCurrentPosition() = 12_000L
-        override fun getShuffleModeEnabled() = true
-        override fun getRepeatMode() = Player.REPEAT_MODE_ALL
-        override fun replaceMediaItems(from: Int, to: Int, items: MutableList<MediaItem>) {
-            replaced += from until to
-        }
-    }
-
     private val folder: File = Files.createTempDirectory("long-queue").toFile()
     private val log = DebugLog(File(folder, "events.log"))
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "worker") }
@@ -111,6 +66,9 @@ class LongQueueTest {
     private fun queueOf(songs: List<Track>, manual: Set<Int> = emptySet()) =
         WatchedQueue(songs.mapIndexed { place, song -> unresolvedItem(song, place in manual) })
 
+    private fun player(queue: WatchedQueue, current: Int = 0) =
+        ModelQueuePlayer(queue.items, current).also { it.queue = queue }
+
     private fun saver(player: Player) = QueueSaver(
         player,
         CoroutineScope(Dispatchers.Main.immediate),
@@ -129,12 +87,14 @@ class LongQueueTest {
         worker.submit {}.get(20, TimeUnit.SECONDS)
     }
 
+    private fun mainIsDone() = shadowOf(Looper.getMainLooper()).idle()
+
     private fun savedTitles() =
         JsonCodec.decodeTracks(preferences.getString("queue", "[]").orEmpty()).map(Track::title)
 
     // Fixes: Slow start of a play queue with thousands of songs
     @Test fun aSaveReadsNoSongOnTheMainThread() {
-        val player = QueuePlayer(queueOf(songs(LONG), manual = setOf(3)), current = 2)
+        val player = player(queueOf(songs(LONG), manual = setOf(3)), current = 2)
         // The worker waits, so that it reads nothing before the first look.
         val hold = java.util.concurrent.CountDownLatch(1)
         worker.submit { hold.await() }
@@ -152,7 +112,7 @@ class LongQueueTest {
     }
 
     @Test fun anOlderSaveNeverReplacesANewerOne() {
-        val player = QueuePlayer(queueOf(songs(3, "Old")))
+        val player = player(queueOf(songs(3, "Old")))
         val saver = saver(player)
         val hold = java.util.concurrent.CountDownLatch(1)
         worker.submit { hold.await() }
@@ -166,7 +126,7 @@ class LongQueueTest {
     }
 
     @Test fun anEmptyQueueIsSavedBeforeTheCallReturns() {
-        val player = QueuePlayer(queueOf(songs(3)))
+        val player = player(queueOf(songs(3)))
         val saver = saver(player)
         saver.saveNow()
         assertEquals(3, savedTitles().size)
@@ -177,7 +137,7 @@ class LongQueueTest {
     }
 
     @Test fun aBurstOfChangesIsOneSaveASecondAfterTheLast() {
-        val player = QueuePlayer(queueOf(songs(3)))
+        val player = player(queueOf(songs(3)))
         val saver = saver(player)
         val main = shadowOf(Looper.getMainLooper())
         repeat(5) {
@@ -196,7 +156,7 @@ class LongQueueTest {
 
     // Fixes: Slow start of a play queue with thousands of songs
     @Test fun thePlaceOfASongAddedByHandReadsTheSongsAfterTheCurrentOneOnly() {
-        val player = QueuePlayer(queueOf(songs(LONG), manual = setOf(6, 7)), current = 5)
+        val player = player(queueOf(songs(LONG), manual = setOf(6, 7)), current = 5)
         assertEquals(8, QueueOrder.insertIndex(player.manualMarks(), 5, playNext = false))
         assertTrue(
             "${player.queue.readers.size} songs were read to add one",
@@ -254,13 +214,16 @@ class LongQueueTest {
     }
 
     // Fixes: Slow start of a play queue with thousands of songs
-    @Test fun shuffleTurnedOffAtTheFirstSongChangesTheQueueOnce() {
-        val player = QueuePlayer(queueOf(songs(LONG)))
+    @Test fun shuffleAtTheFirstSongGivesAndroidTheWholeQueueOnce() {
+        val player = player(queueOf(songs(LONG)))
         val shuffled = shuffled(player)
-        assertEquals(listOf(1 until LONG), player.replaced)
-        player.replaced.clear()
+        // First the two songs that stay during the change, then the whole queue.
+        assertEquals(listOf(2, LONG), player.changes.map { it.size })
+        player.changes.clear()
+        player.shuffleModeEnabled = false
         shuffled.onShuffleModeEnabledChanged(false)
-        assertEquals(listOf(1 until LONG), player.replaced)
+        mainIsDone()
+        assertEquals(listOf(2, LONG), player.changes.map { it.size })
     }
 
     // Fixes the kind (table): Slow start of a play queue with thousands of songs
@@ -269,7 +232,7 @@ class LongQueueTest {
         fun add(player: Player, next: Boolean) =
             QueueOrder.insertIndex(player.manualMarks(), player.currentMediaItemIndex, next)
         // What the listener or the app does, and how many of the songs the main thread may read.
-        val steps = listOf<Triple<String, Int, (QueuePlayer) -> Unit>>(
+        val steps = listOf<Triple<String, Int, (ModelQueuePlayer) -> Unit>>(
             Triple("save", 0) { saver(it).save() },
             Triple("add to queue", 2) { val _ = add(it, next = false) },
             Triple("play next", 2) { val _ = add(it, next = true) },
@@ -278,13 +241,15 @@ class LongQueueTest {
             Triple("shuffle off", items.size + 2) {
                 val queue = shuffled(it)
                 it.queue.readers.clear()
+                it.shuffleModeEnabled = false
                 queue.onShuffleModeEnabledChanged(false)
             }
         )
         for (place in listOf(0, 1, items.size / 2, items.size - 1)) {
             for ((step, most, act) in steps) {
-                val player = QueuePlayer(WatchedQueue(items), place)
+                val player = player(WatchedQueue(items), place)
                 act(player)
+                mainIsDone()
                 workerIsDone()
                 val read = player.queue.readers.count { it === Thread.currentThread() }
                 assertTrue("$step at song $place read $read songs", read <= most)

@@ -23,6 +23,7 @@ import java.util.Locale
 class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> DebugLog.Song) :
     AnalyticsListener {
     private var queued = 0
+    private var queueChanged = false
     private var playing = false
 
     /** Whether the log says that sound starts, and not yet that it stops. */
@@ -178,8 +179,15 @@ class PlaybackLog(private val log: DebugLog, private val songOf: (MediaItem) -> 
     }
 
     override fun onTimelineChanged(eventTime: AnalyticsListener.EventTime, reason: Int) {
-        val count = eventTime.timeline.windowCount
-        if (reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || count == queued) return
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) queueChanged = true
+    }
+
+    // A long queue is changed in steps. The number is written when all of them are made.
+    override fun onEvents(player: Player, events: AnalyticsListener.Events) {
+        if (!queueChanged) return
+        queueChanged = false
+        val count = player.mediaItemCount
+        if (count == queued) return
         queued = count
         log.add(QUEUE, "queue: $count ${if (count == 1) "song" else "songs"}")
     }

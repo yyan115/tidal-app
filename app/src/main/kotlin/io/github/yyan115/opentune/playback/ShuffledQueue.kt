@@ -1,9 +1,13 @@
 package io.github.yyan115.opentune.playback
 
+import android.os.Handler
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.RepeatPolicy
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +36,23 @@ class ShuffledQueue(
      */
     private var orderBeforeShuffle: List<MediaItem> = emptyList()
 
+    /** The queue as shuffle left it, while the order from before still waits to come back. */
+    private var switchedOff: Timeline? = null
+
+    /** The modes that shuffle was switched to while [switchedOff] waits. */
+    private val switchedSince = mutableListOf<Boolean>()
+
+    private val handler by lazy { Handler(player.applicationLooper) }
+
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-        if (shuffleModeEnabled) shuffleUpcoming() else restoreOrder()
+        when {
+            // [finishSwitch] takes these in their order.
+            switchedOff != null -> switchedSince += shuffleModeEnabled
+
+            shuffleModeEnabled -> shuffleUpcoming()
+
+            else -> switchOff()
+        }
     }
 
     /**
@@ -45,13 +64,14 @@ class ShuffledQueue(
      * them, because it holds its lock during a long write. The queue is read again when the answer
      * is there, as the listener can have changed it.
      */
-    fun shuffleUpcoming() {
+    fun shuffleUpcoming() = shuffleUpcoming(player.shuffleModeEnabled)
+
+    private fun shuffleUpcoming(shuffleOn: Boolean) {
         val minutes = avoidRepeatMinutes()
         if (minutes <= 0) {
             reorderUpcoming(emptySet(), minutes)
             return
         }
-        val shuffleOn = player.shuffleModeEnabled
         scope.launch {
             val recent = withContext(Dispatchers.IO) {
                 playedSince(System.currentTimeMillis() - minutes * 60_000L)
@@ -81,36 +101,68 @@ class ShuffledQueue(
                     }
                     )
         )
-        player.replaceMediaItems(
-            first,
-            count,
-            RepeatPolicy.deferRecent(upcoming.shuffled(random), { it.mediaId }, recent)
+        player.changeQueue(
+            orderBeforeShuffle.subList(0, first) +
+                RepeatPolicy.deferRecent(upcoming.shuffled(random), { it.mediaId }, recent),
+            player.currentMediaItemIndex,
+            orderBeforeShuffle
         )
     }
 
     /**
-     * Puts the queue back in the order it had before shuffle turned on. The current track keeps
-     * playing. A track that was added after shuffle turned on follows the tracks that were there
-     * before, except for the tracks that the listener added by hand, which keep their place right
-     * after the current track.
+     * The order from before shuffle has to come back. It changes songs before the current one,
+     * which [changeQueue] cannot do inside a call of a listener, so [finishSwitch] does it.
      */
-    fun restoreOrder() {
+    private fun switchOff() {
+        if (orderBeforeShuffle.isEmpty() || player.mediaItemCount == 0) {
+            orderBeforeShuffle = emptyList()
+            return
+        }
+        switchedOff = player.currentTimeline
+        // For a caller that does not call [finishSwitch]. Nothing else of the main thread runs
+        // first.
+        handler.postAtFrontOfQueue(::finishSwitch)
+    }
+
+    /**
+     * Puts the queue back in the order it had before shuffle turned on, when shuffle has turned off
+     * since the last call. The current track keeps playing. A track that was added after shuffle
+     * turned on follows the tracks that were there before, except for the tracks that the listener
+     * added by hand, which keep their place right after the current track.
+     *
+     * The player of the session calls this as soon as the call that set the mode has returned, so
+     * that both happen in one turn of the main thread. Switches that came meanwhile then do, one by
+     * one, what each of them would have done in its turn.
+     */
+    fun finishSwitch() {
+        val left = switchedOff ?: return
+        switchedOff = null
+        putBack(left)
+        for (on in switchedSince) {
+            if (on) shuffleUpcoming(true) else putBack(player.currentTimeline)
+        }
+        switchedSince.clear()
+    }
+
+    private fun putBack(left: Timeline) {
         val original = orderBeforeShuffle
         orderBeforeShuffle = emptyList()
-        val count = player.mediaItemCount
-        if (original.isEmpty() || count == 0) return
+        val queue = player.currentTimeline.items()
+        // Another queue can have taken the place of this one meanwhile, which keeps its order. None
+        // of its items was in the queue as shuffle left it.
+        val others = player.currentTimeline !== left && areOthers(queue, left)
+        if (original.isEmpty() || queue.isEmpty() || others) return
         log("shuffle off: original order restored")
         val positions = HashMap<String, ArrayDeque<Int>>()
         original.forEachIndexed { position, item ->
             positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position)
         }
-        val queue = player.currentTimeline.items()
         val current = player.currentMediaItemIndex
         val held = queue.subList(current + 1, current + 1 + player.leadingManual())
-        val others = queue.filterIndexed { index, _ ->
+        val rest = queue.filterIndexed { index, _ ->
             index <= current || index > current + held.size
         }
-        val ranked = others.mapIndexed { index, item ->
+        val ranked = rest.mapIndexed { index, item ->
             Triple(
                 index,
                 item,
@@ -119,18 +171,16 @@ class ShuffledQueue(
         }.sortedBy { it.third }
         val at = ranked.indexOfFirst { it.first == current }
         if (at < 0) return
-        // The media session hears of both changes after the second one, and it reads the place of
-        // the current track then. The part before the current track goes first, so that the queue
-        // of each change is long enough to hold that place. The other way round, the session
-        // stopped the app. Without a track before the current one there is nothing to replace, and
-        // the player would go through the whole queue to find that out.
-        if (current > 0 || at > 0) {
-            player.replaceMediaItems(0, current, ranked.take(at).map { it.second })
-        }
-        player.replaceMediaItems(
-            at + 1,
-            player.mediaItemCount,
-            held + ranked.drop(at + 1).map { it.second }
+        player.changeQueue(
+            ranked.take(at + 1).map { it.second } + held + ranked.drop(at + 1).map { it.second },
+            at,
+            queue
         )
+    }
+
+    private fun areOthers(queue: List<MediaItem>, left: Timeline): Boolean {
+        val known = Collections.newSetFromMap(IdentityHashMap<MediaItem, Boolean>())
+        known.addAll(left.items())
+        return queue.none { it in known }
     }
 }
