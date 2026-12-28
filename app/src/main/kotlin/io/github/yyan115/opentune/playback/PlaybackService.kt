@@ -258,7 +258,7 @@ class PlaybackService : MediaLibraryService() {
         if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
         }
-        if (unread) {
+        val saving = if (unread) {
             // The widget stays as AccountData left it, because the player holds no song.
             scope.launch(Dispatchers.Default) {
                 try {
@@ -275,6 +275,13 @@ class PlaybackService : MediaLibraryService() {
             updateWidget(reloadArtwork = true)
             // The queue that the player holds now is saved, and an empty one at once.
             queueSaver.save()
+        }
+        // What is still asked for the account would put its songs back into the queue.
+        autoplay.end()
+        val asking = requests.end()
+        scope.launch {
+            saving?.join()
+            asking.join()
         }
     }
 
@@ -777,39 +784,39 @@ class PlaybackService : MediaLibraryService() {
         )
         NowPlayingWidget.refresh(this)
         if (!reloadArtwork) return
-        val artwork = track?.artwork
-        scope.launch(Dispatchers.IO) {
-            val bytes = artwork?.takeIf {
-                it.startsWith("https://") || it.startsWith("file:")
-            }?.let { address ->
-                runCatching {
-                    if (address.startsWith("file:")) {
-                        java.io.File(android.net.Uri.parse(address).path.orEmpty()).readBytes()
-                    } else {
-                        app.http.newCall(
-                            okhttp3.Request.Builder().url(address).build()
-                        ).execute().use { response ->
-                            if (response.isSuccessful) {
-                                response.body.bytes()
-                            } else {
-                                app.debugLog.fault(
-                                    Fault.WIDGET_FAILED,
-                                    "cover not fetched: HTTP ${response.code}"
-                                )
-                                null
-                            }
-                        }
-                    }
-                }.onFailure {
-                    app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it)
-                }.getOrNull()
-            }
-            runCatching {
-                WidgetState.saveArtwork(this@PlaybackService, bytes)
-            }.onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not saved", it) }
-            withContext(Dispatchers.Main) { NowPlayingWidget.refresh(this@PlaybackService) }
+        widgetCover.show(track?.artwork)
+    }
+
+    private val widgetCover by lazy {
+        WidgetCover(scope, ::widgetCoverAt) { bytes ->
+            runCatching { WidgetState.saveArtwork(this, bytes) }
+                .onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not saved", it) }
+            scope.launch { NowPlayingWidget.refresh(this@PlaybackService) }
         }
     }
+
+    /** The picture at [address], or null when it cannot be read. */
+    private fun widgetCoverAt(address: String): ByteArray? = runCatching {
+        if (address.startsWith("file:")) {
+            java.io.File(android.net.Uri.parse(address).path.orEmpty()).readBytes()
+        } else {
+            app.http.newCall(
+                okhttp3.Request.Builder().url(address).build()
+            ).execute().use { response ->
+                if (response.isSuccessful) {
+                    response.body.bytes()
+                } else {
+                    app.debugLog.fault(
+                        Fault.WIDGET_FAILED,
+                        "cover not fetched: HTTP ${response.code}"
+                    )
+                    null
+                }
+            }
+        }
+    }.onFailure {
+        app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it)
+    }.getOrNull()
 
     /** The player as the session gives it to everything that controls it. */
     private fun sessionPlayer() = SessionPlayer(

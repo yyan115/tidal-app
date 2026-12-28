@@ -758,12 +758,28 @@ class TidalClient(
      * the account that is gone.
      */
     fun signOut() {
-        synchronized(accountLock) {
-            generation.incrementAndGet()
+        val _ = endSession()
+    }
+
+    /** Ends the session and its requests, and gives the number of the account that follows. */
+    private fun endSession(): Long {
+        val next = synchronized(accountLock) {
             sessions.clear()
             etags.clear()
+            generation.incrementAndGet()
         }
         waiting.forEach(Call::cancel)
+        return next
+    }
+
+    /**
+     * The number of the account [user] that signs in. When another account is still there, or when
+     * its session was lost, its requests end first, so that none of them goes on with the new
+     * session.
+     */
+    private fun numberOf(user: String, expectedGeneration: Long): Long = synchronized(accountLock) {
+        stayWith(expectedGeneration)
+        if (sessions.read()?.userId == user) expectedGeneration else endSession()
     }
 
     /**
@@ -823,13 +839,14 @@ class TidalClient(
         }
         currentCoroutineContext().ensureActive()
         val user = profile.get("userId").toString()
+        val account = numberOf(user, expectedGeneration)
         beforeSignIn?.invoke(user)
         saveSession(
             pending.copy(
                 userId = user,
                 country = profile.optString("countryCode", "US")
             ),
-            expectedGeneration
+            account
         )
         afterSignIn?.invoke()
     }

@@ -23,6 +23,7 @@ import io.github.yyan115.opentune.data.SignOutNote
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.QueueResumption
 import io.github.yyan115.opentune.playback.SavedQueueFiles
+import io.github.yyan115.opentune.playback.SessionRequests
 import io.github.yyan115.opentune.playback.WidgetState
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.time.Duration
@@ -30,10 +31,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -275,6 +279,25 @@ class SignOutMomentsTest {
             ComponentName(app, PlaybackService::class.java),
             started.get().onBind(Intent(MediaLibraryService.SERVICE_INTERFACE))
         )
+    }
+
+    // Fixes: Song of a TIDAL account put into the queue by a car during the sign-out
+    @Test fun aSignOutIsOverOnlyAfterTheRequestsOfControllersHaveEnded() {
+        signIn("1")
+        startPlayer()
+        val requests = ReflectionHelpers.getField<Lazy<SessionRequests>>(
+            checkNotNull(service).get(),
+            "requests\$delegate"
+        ).value
+        // The request of a car that cannot be interrupted, such as one that waits for an answer.
+        val answer = CompletableDeferred<Unit>()
+        val _ = requests.later("held") { withContext(NonCancellable) { answer.await() } }
+        shadowOf(Looper.getMainLooper()).idle()
+        val signOut = app.account.signOut(emptyList())
+        rest()
+        assertFalse("Over while the request still runs", signOut.isCompleted)
+        answer.complete(Unit)
+        finish(signOut)
     }
 
     // Fixes: Data of a TIDAL account left when the app ended during the sign-out

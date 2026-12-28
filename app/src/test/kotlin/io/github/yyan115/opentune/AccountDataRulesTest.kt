@@ -116,6 +116,19 @@ class AccountDataRulesTest {
     private fun holds(code: String) = "AccountHolder {" in code &&
         Regex("""\baccount\.add(?:Player)?\(""").containsMatchIn(code)
 
+    /** The work of the player that asks TIDAL and puts the answer into the queue. */
+    // Fixes the kind (rule): Song of a TIDAL account put into the queue by a car during the sign-out
+    @Test fun thePlayerEndsItsWorkForTheAccount() {
+        val block = code("PlaybackService.kt").substringAfter("AccountHolder {")
+            .substringBefore("\n    }")
+        val made = Regex("""val (\w+) by lazy \{\s*(\w+)\(""")
+            .findAll(code("PlaybackService.kt"))
+            .associate { it.groupValues[2] to it.groupValues[1] }
+        val running = listOf("SessionRequests", "AutoplayListener")
+            .filterNot { "${made.getValue(it)}.end()" in block }
+        assertEquals("Work that goes on after a sign-out", emptyList<String>(), running)
+    }
+
     @Test fun theHoldersAreTheModelsAndThePlayer() {
         val holders = sources.filterValues(::holds).keys
         assertEquals(

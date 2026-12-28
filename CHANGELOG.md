@@ -159,6 +159,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - App closing at the start when the library cannot be read
 - Data of a TIDAL account left after a sign-out with a full storage
 - Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
+- Action sent to the wrong TIDAL account when another one signs in without a sign-out
+- Song of a TIDAL account put into the queue by a car during the sign-out
+- Cover of an earlier song staying on the widget
 
 ## [0.8.5] - 2026-12-20
 

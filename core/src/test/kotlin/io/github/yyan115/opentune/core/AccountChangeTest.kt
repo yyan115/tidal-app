@@ -45,8 +45,8 @@ class AccountChangeTest {
 
     /** The requests whose path holds this text wait until the test lets them go. */
     @Volatile private var held = ""
-    private val arrived = CountDownLatch(1)
-    private val release = CountDownLatch(1)
+    private var arrived = CountDownLatch(1)
+    private var release = CountDownLatch(1)
 
     private fun session(token: String, user: String, expired: Boolean = false) = Session(
         token,
@@ -62,13 +62,16 @@ class AccountChangeTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl!!.encodedPath
                 if (path.startsWith("/oauth/")) {
-                    hold(path)
+                    hold(path + " " + request.body.readUtf8())
                     return MockResponse().setBody(
                         """{"access_token":"renewed","refresh_token":"r","expires_in":3600}"""
                     )
                 }
                 sent += path + " with " + request.getHeader("Authorization").orEmpty()
                 hold(path)
+                if (path.endsWith("/sessions")) {
+                    return MockResponse().setBody("""{"userId":2,"countryCode":"US"}""")
+                }
                 return MockResponse().setBody(
                     """{"data":{"id":"f1"},"name":"n","itemType":"FOLDER","items":[]}"""
                 )
@@ -121,6 +124,34 @@ class AccountChangeTest {
         assertEquals("ended", folder.end())
         assertEquals("ended", renewing.end())
         assertEquals("Nothing of the first account was sent", emptyList<String>(), sent.toList())
+    }
+
+    // Fixes: Action sent to the wrong TIDAL account when another one signs in without a sign-out
+    // Fixes the kind (table): Action sent to the wrong TIDAL account when another one signs in without a sign-out
+    @Test fun noRequestGoesOnWithAnAccountThatSignedInWithoutASignOut() = runBlocking {
+        val sessions = mapOf(
+            "the session of the first is there" to { },
+            "the session of the first was lost" to { store.value = null }
+        )
+        for ((case, change) in sessions) {
+            arrived = CountDownLatch(1)
+            release = CountDownLatch(1)
+            sent.clear()
+            store.value = session("token-of-first", "1", expired = true)
+            held = "grant_type=refresh_token"
+            val renewing = async(Dispatchers.IO) { runCatching { client.search("song") } }
+            assertTrue("The token is asked for", arrived.await(10, TimeUnit.SECONDS))
+            val folder = async(Dispatchers.Unconfined) {
+                runCatching { client.createFolder("Secret of the first") }
+            }
+            change()
+            val login = client.beginPkce()
+            client.completePkce(login, "tidal://login/auth?code=c&state=${login.state}")
+            release.countDown()
+            assertEquals(case, listOf("ended", "ended"), listOf(folder.end(), renewing.end()))
+            assertEquals(case, "2", store.value?.userId)
+            assertEquals(case, listOf("/v1/sessions with Bearer renewed"), sent.toList())
+        }
     }
 
     // Fixes the kind (table): Action sent to the wrong TIDAL account after a quick sign-out and in

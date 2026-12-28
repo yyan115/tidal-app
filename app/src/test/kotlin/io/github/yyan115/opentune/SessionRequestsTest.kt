@@ -104,6 +104,19 @@ class SessionRequestsTest {
         assertTrue(uncaught.isEmpty())
     }
 
+    // Fixes: Song of a TIDAL account put into the queue by a car during the sign-out
+    @Test fun aSignOutEndsTheRequestsThatWaitAndTakesNewOnes() {
+        val answer = CompletableDeferred<String>()
+        val waiting = List(3) { requests.later("song $it") { answer.await() } }
+        val ended = requests.end()
+        answer.complete("song of the account")
+        assertTrue("The work has stopped", ended.isCompleted)
+        assertEquals(List(3) { true }, waiting.map { it.isCancelled })
+        assertEquals("next", requests.later("list") { "next" }.get(5, TimeUnit.SECONDS))
+        assertTrue(faults().isEmpty())
+        assertTrue(uncaught.isEmpty())
+    }
+
     @Test fun aRequestThatTheServiceEndsIsCancelledAndWritesNothing() {
         val future = requests.later<String>("list") { awaitCancellation() }
         scope.cancel()
