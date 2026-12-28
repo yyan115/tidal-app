@@ -188,11 +188,53 @@ class StreamsFromTheCacheTest {
         assertEquals(emptyList<String>(), net.requests.toList())
     }
 
+    /** Takes the last part of the stream of the first song out of the cache. */
+    private fun loseTheEndOfTheFirstSong() {
+        app.sources.streamingCache.removeResource("${net.audio(id(0))}seg2.m4s")
+    }
+
+    @Test fun withoutANetworkTheCachedPartOfASongFarBackStillPlays() {
+        queue(SONGS)
+        readAll(SONGS)
+        loseTheEndOfTheFirstSong()
+        net.online = false
+        net.requests.clear()
+        hear(0, atMs = 0)
+        assertEquals("One try to reach TIDAL", 1, askedFor(0))
+    }
+
+    @Test fun inOfflineModeTheCachedPartOfASongFarBackStillPlays() {
+        queue(SONGS)
+        readAll(SONGS)
+        loseTheEndOfTheFirstSong()
+        app.settings.update { it.copy(offline = true) }
+        net.requests.clear()
+        hear(0, atMs = 0)
+        assertEquals(emptyList<String>(), net.requests.toList())
+    }
+
+    @Test fun whileTidalIsBusyTheCachedPartOfASongFarBackStillPlays() {
+        queue(SONGS)
+        readAll(SONGS)
+        loseTheEndOfTheFirstSong()
+        net.busy = true
+        hear(0, atMs = 0)
+    }
+
+    @Test fun aSongFarBackThatLeftTheCacheFailsWithoutANetwork() {
+        queue(SONGS)
+        readAll(SONGS)
+        app.sources.streamingCache.keys.filter { it.startsWith(net.audio(id(0))) }
+            .forEach(app.sources.streamingCache::removeResource)
+        net.online = false
+        player.seekTo(0, 0)
+        player.play()
+        until("The song reports no error") { player.playerError != null }
+    }
+
     /** What takes a part of the stream of the first song away before it plays again. */
     private val losses = mapOf<String, () -> Unit>(
-        "a segment left the cache" to {
-            app.sources.streamingCache.removeResource("${net.audio(id(0))}seg2.m4s")
-        },
+        "a segment left the cache" to { loseTheEndOfTheFirstSong() },
         "the cache was cleared" to { app.sources.clearStreamingCache() },
         "the record is damaged" to {
             File(app.cacheDir, "stream_records").listFiles()!!.forEach { it.writeText("{") }
@@ -221,6 +263,8 @@ class StreamsFromTheCacheTest {
      */
     private inner class FakeNet : Interceptor {
         @Volatile var online = true
+
+        @Volatile var busy = false
 
         @Volatile var kind = Kind.PARTS
         val requests = CopyOnWriteArrayList<String>()
@@ -261,6 +305,7 @@ class StreamsFromTheCacheTest {
             val made = Response.Builder().request(chain.request())
                 .protocol(Protocol.HTTP_1_1).message("")
             if (url.encodedPath.endsWith("playbackinfopostpaywall")) {
+                if (busy) return made.code(503).body("".toResponseBody()).build()
                 val body = answer(url.pathSegments[2])
                 return made.code(200).body(body.toResponseBody()).build()
             }

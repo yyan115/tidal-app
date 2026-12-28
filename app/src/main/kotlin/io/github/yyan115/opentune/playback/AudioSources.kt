@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.data.writeWhole
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
+import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONObject
 
 @UnstableApi
@@ -142,7 +143,8 @@ class AudioSources(private val app: OpenTuneApp) {
     /**
      * The item of [track] with the address of its audio. With [mayReuse], a stream whose record was
      * kept and whose whole audio is in the cache of the streams needs no request, also without a
-     * network or in offline mode.
+     * network or in offline mode. A stream that is in the cache in part is asked for, and plays
+     * from that part when the request gives no answer.
      */
     suspend fun resolve(track: Track, mayReuse: Boolean = false): MediaItem {
         val saved = app.library.get(track.id) ?: track
@@ -170,12 +172,36 @@ class AudioSources(private val app: OpenTuneApp) {
                 app.library.removeLocal(saved.id)
             }
         }
-        if (mayReuse) {
-            fromCache(track)?.let {
-                note(DebugLog.Category.AUDIO, "source: cache of the streams")
-                return it
-            }
+        if (!mayReuse) return requested(track, saved)
+        val whole = fromCache(track) { files -> files.all(streamingCache::holds) }
+        return whole?.also { note(DebugLog.Category.AUDIO, "source: cache of the streams") }
+            ?: requestedOrBegun(track, saved)
+    }
+
+    /**
+     * The item of a stream as TIDAL answers it now. When no answer comes, because of the network,
+     * offline mode or TIDAL itself, a stream of which the cache holds a part plays from its record,
+     * as far as that part goes.
+     */
+    private suspend fun requestedOrBegun(track: Track, saved: Track): MediaItem = try {
+        requested(track, saved)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        val begun = fromCache(track) { files ->
+            files.any { streamingCache.getCachedSpans(it).isNotEmpty() }
+        } ?: throw error
+        val song = DebugLog.song(saved)
+        if (!app.settings.state.value.offline) {
+            app.debugLog.fault(Fault.LOAD_FAILED, "stream", error, song)
         }
+        app.debugLog.add(DebugLog.Category.AUDIO, "source: cache of the streams", song)
+        begun
+    }
+
+    private suspend fun requested(track: Track, saved: Track): MediaItem {
+        fun note(category: DebugLog.Category, text: String) =
+            app.debugLog.add(category, text, DebugLog.song(saved))
         if (app.settings.state.value.offline) {
             throw ServiceException(
                 0,
@@ -233,17 +259,16 @@ class AudioSources(private val app: OpenTuneApp) {
         }
     }
 
-    /** The item of [track] from its record, when all of its stream is in the cache. */
-    private fun fromCache(track: Track): MediaItem? =
+    /** The item of [track] from its record, when the files of its stream are [enough]. */
+    private fun fromCache(track: Track, enough: (files: List<String>) -> Boolean): MediaItem? =
         app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "stream record") {
-            records.find(track.id)?.takeIf(::isWhole)?.let { item(track, it) }
+            records.find(track.id)?.takeIf { stream ->
+                val manifest = manifestAt(Uri.parse(stream.address))
+                val files =
+                    if (manifest != null) manifest.fileAddresses() else listOf(stream.address)
+                files != null && enough(files)
+            }?.let { item(track, it) }
         }
-
-    private fun isWhole(stream: StreamRecord): Boolean {
-        val manifest = manifestAt(Uri.parse(stream.address))
-        val files = if (manifest != null) manifest.fileAddresses() else listOf(stream.address)
-        return files != null && files.all(streamingCache::holds)
-    }
 
     /**
      * Removes the segments of a download and the record of their stream. A record that cannot be
