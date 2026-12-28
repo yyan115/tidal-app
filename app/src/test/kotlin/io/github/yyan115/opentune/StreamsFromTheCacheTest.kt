@@ -31,6 +31,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -188,6 +189,36 @@ class StreamsFromTheCacheTest {
         assertEquals(emptyList<String>(), net.requests.toList())
     }
 
+    @Test fun aSongPlayedFromItsRecordCanBeSoughtInAndHasItsGains() {
+        queue(SONGS)
+        readAll(SONGS)
+        val other = io.github.yyan115.opentune.core.StreamInfo(
+            uri = "https://audio.example.test/other",
+            mimeType = "audio/wav",
+            codec = "wav",
+            quality = "LOSSLESS"
+        )
+        repeat(OTHERS) {
+            val _ = app.sources.item(Track("other-$it", "Other", "Artist"), other)
+        }
+        val told = mutableListOf<String>()
+        app.sources.onGains = { told += it }
+        hear(0)
+        assertTrue("The song cannot be sought in", player.isCurrentMediaItemSeekable)
+        assertEquals("Album gain", ALBUM_GAIN, app.sources.gains(id(0))?.album)
+        assertTrue("The service hears of the gains", id(0) in told)
+    }
+
+    @Test fun inOfflineModeASongFromItsRecordPlaysAgainAfterOtherSongs() {
+        queue(SONGS)
+        readAll(SONGS)
+        app.settings.update { it.copy(offline = true) }
+        hear(0)
+        // Enough songs for the player to let the source of the first one go once more.
+        for (song in 1..OTHERS_HEARD) hear(song)
+        hear(0)
+    }
+
     /** Takes the last part of the stream of the first song out of the cache. */
     private fun loseTheEndOfTheFirstSong() {
         app.sources.streamingCache.removeResource("${net.audio(id(0))}seg2.m4s")
@@ -280,6 +311,7 @@ class StreamsFromTheCacheTest {
         private fun answer(id: String): String {
             val answer = JSONObject().put("assetPresentation", "FULL")
                 .put("audioQuality", "LOSSLESS").put("trackReplayGain", TRACK_GAIN)
+                .put("albumReplayGain", ALBUM_GAIN)
             val manifest = if (kind == Kind.PARTS) {
                 answer.put("manifestMimeType", "application/dash+xml")
                 stream.manifest(audio(id))
@@ -329,6 +361,10 @@ class StreamsFromTheCacheTest {
         /** More songs than the app knows the gains of. */
         const val OTHERS = 100
         const val TRACK_GAIN = -7.5
+        const val ALBUM_GAIN = -3.0
+
+        /** More songs than the player keeps the source of. */
+        const val OTHERS_HEARD = 8
         const val SECONDS = 3
         const val HEARD_MS = 300L
         const val WAIT_NS = 20_000_000_000L

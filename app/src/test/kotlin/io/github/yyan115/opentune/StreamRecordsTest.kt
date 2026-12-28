@@ -38,8 +38,16 @@ class StreamRecordsTest {
     }
 
     @Test fun onlyTheRecordsOfTheSongsWrittenLastStay() {
-        repeat(5) { records.keep("$it", oneFile) }
-        assertEquals(3, folder.root.resolve("records").list()?.size)
+        val held = folder.root.resolve("records")
+        repeat(5) { song ->
+            records.keep("$song", oneFile)
+            // The files of one test are written too close together to tell which one is older.
+            held.resolve(AudioSources.safeId("$song")).setLastModified(1_000L * (song + 1))
+        }
+        assertEquals(3, held.list()?.size)
+        assertNull("The oldest record", records.find("0"))
+        assertNull("The second oldest record", records.find("1"))
+        assertEquals(oneFile, records.find("2"))
         assertEquals(oneFile, records.find("4"))
         records.clear()
         assertNull(records.find("4"))
