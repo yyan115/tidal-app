@@ -39,6 +39,10 @@ app:io.github.yyan115.opentune.SongKindsTest#aBrokenFileOfEveryKindPlaysOrIsSkip
 app:io.github.yyan115.opentune.SongKindsTest#everyKindOfFilePlaysOrStopsThePlayerWithAnError	45
 app:io.github.yyan115.opentune.StandInServersTest#eachServerAnswersUnderItsNameAndTheRequestsAreKept	6
 app:io.github.yyan115.opentune.StoredLibraryTest#aHistoryOfEverySizeAroundAPageComesBackFromABackup	100
+app:io.github.yyan115.opentune.StreamsFromTheCacheTest#aSecondRoundOfALongQueuePlaysWithoutTheNetwork	636
+app:io.github.yyan115.opentune.StreamsFromTheCacheTest#aSongFarBackThatLeftTheCacheFailsWithoutANetwork	63
+app:io.github.yyan115.opentune.StreamsFromTheCacheTest#aSongThatIsNotWholeInTheCacheIsAskedForAgain	158
+app:io.github.yyan115.opentune.StreamsFromTheCacheTest#inOfflineModeASongFromItsRecordPlaysAgainAfterOtherSongs	105
 app:io.github.yyan115.opentune.UpdateCheckFaultsTest#theCheckEndsInTheWayTheFaultDemands	53
 core:io.github.yyan115.opentune.core.BrokenAddressesTest#aLinkIsReadOrRefused	9
 core:io.github.yyan115.opentune.core.BrokenAddressesTest#aSignInCallbackIsReadOrRefused	8

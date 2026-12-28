@@ -119,6 +119,22 @@ class StreamsFromTheCacheTest {
     /** The listener hears every song of the queue, one after the other. */
     private fun readAll(songs: Int) = repeat(songs, ::read)
 
+    /**
+     * The listener hears the first [whole] songs of the queue and the last one, and skips through
+     * the others, so that the player gets each of them ready and lets the earlier ones go. The
+     * player loads the song after the one that plays, so the second one is whole in every test.
+     */
+    private fun goThrough(whole: Int = 2) {
+        readAll(whole)
+        for (song in whole until SONGS - 1) {
+            player.seekTo(song, 0)
+            until("Song $song does not get ready") {
+                player.currentMediaItemIndex == song && player.playbackState == Player.STATE_READY
+            }
+        }
+        read(SONGS - 1)
+    }
+
     /** Goes back to [song] at [atMs] and hears it go on from there. */
     private fun hear(song: Int, atMs: Long = 1_000) {
         player.seekTo(song, atMs)
@@ -140,7 +156,7 @@ class StreamsFromTheCacheTest {
             net.online = true
             app.sources.clearStreamingCache()
             queue(SONGS)
-            readAll(SONGS)
+            goThrough()
             // The app knows the gains of the songs used last only, and a long queue has many more.
             val other = io.github.yyan115.opentune.core.StreamInfo(
                 uri = "https://audio.example.test/other",
@@ -155,7 +171,8 @@ class StreamsFromTheCacheTest {
             net.online = false
             net.requests.clear()
             hear(0)
-            assertEquals("$kind", emptyList<String>(), net.requests.toList())
+            // The player looks ahead to the songs after it, and the listener skipped those.
+            assertEquals("$kind", emptyList<String>(), net.requests.filter { id(0) in it })
             assertEquals("$kind", TRACK_GAIN, app.sources.gains(id(0))?.track)
             assertNotNull("$kind", app.sources.quality(id(0)))
         }
@@ -174,14 +191,14 @@ class StreamsFromTheCacheTest {
             player.currentMediaItemIndex == 0 && player.currentPosition > HEARD_MS
         }
         player.pause()
-        readAll(SONGS)
+        goThrough()
         hear(SONGS / 2)
         assertEquals(emptyList<String>(), net.requests.toList())
     }
 
     @Test fun inOfflineModeASongFarBackPlaysFromTheCache() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough(whole = 3)
         app.settings.update { it.copy(offline = true) }
         net.requests.clear()
         hear(0)
@@ -191,7 +208,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun aSongPlayedFromItsRecordCanBeSoughtInAndHasItsGains() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough()
         val other = io.github.yyan115.opentune.core.StreamInfo(
             uri = "https://audio.example.test/other",
             mimeType = "audio/wav",
@@ -211,7 +228,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun inOfflineModeASongFromItsRecordPlaysAgainAfterOtherSongs() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough(whole = OTHERS_HEARD + 2)
         app.settings.update { it.copy(offline = true) }
         hear(0)
         // Enough songs for the player to let the source of the first one go once more.
@@ -226,7 +243,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun withoutANetworkTheCachedPartOfASongFarBackStillPlays() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough()
         loseTheEndOfTheFirstSong()
         net.online = false
         net.requests.clear()
@@ -236,7 +253,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun inOfflineModeTheCachedPartOfASongFarBackStillPlays() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough()
         loseTheEndOfTheFirstSong()
         app.settings.update { it.copy(offline = true) }
         net.requests.clear()
@@ -246,7 +263,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun whileTidalIsBusyTheCachedPartOfASongFarBackStillPlays() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough()
         loseTheEndOfTheFirstSong()
         net.busy = true
         hear(0, atMs = 0)
@@ -254,7 +271,7 @@ class StreamsFromTheCacheTest {
 
     @Test fun aSongFarBackThatLeftTheCacheFailsWithoutANetwork() {
         queue(SONGS)
-        readAll(SONGS)
+        goThrough()
         app.sources.streamingCache.keys.filter { it.startsWith(net.audio(id(0))) }
             .forEach(app.sources.streamingCache::removeResource)
         net.online = false
@@ -277,7 +294,7 @@ class StreamsFromTheCacheTest {
             app.sources.clearStreamingCache()
             net.requests.clear()
             queue(SONGS)
-            readAll(SONGS)
+            goThrough()
             assertEquals(loss, 1, askedFor(0))
             take()
             hear(0)
