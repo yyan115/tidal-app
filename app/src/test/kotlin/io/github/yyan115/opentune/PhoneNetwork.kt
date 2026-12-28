@@ -68,7 +68,11 @@ fun PhoneNetwork.use(app: OpenTuneApp) {
         return
     }
     val now = checkNotNull(manager.activeNetwork)
+    // Robolectric also tells of the change by a message to the main thread. That one can arrive
+    // after later news, and the app would go by a network that is gone.
+    shadow.setNetworkCallbacksEnabled(false)
     shadow.setNetworkCapabilities(now, capabilities)
+    shadow.setNetworkCallbacksEnabled(true)
     shadow.networkCallbacks.toList().forEach {
         it.onAvailable(now)
         it.onCapabilitiesChanged(now, capabilities)
