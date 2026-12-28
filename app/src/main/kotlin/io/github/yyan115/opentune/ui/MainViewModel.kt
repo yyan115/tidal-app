@@ -286,7 +286,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // The taps on Follow, on the hearts and on the saves of albums and playlists. A tap is carried
     // out only after the tap before it on the same item.
-    private val switches = Switches()
+    private var switches = Switches()
 
     // What the listener does with the player, in the order of doing it.
     private val steps = PlayerSteps(viewModelScope)
@@ -667,7 +667,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         libraryProbes = null
         unconfirmed = false
         syncFailedAt = null
+        switches = Switches()
         query.value = ""
+        pages.closeAll()
         ui.update { it.signedOut() }
         work.end()
     }

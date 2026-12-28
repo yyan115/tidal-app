@@ -289,6 +289,7 @@ class AccountData(private val app: OpenTuneApp) {
                 NowPlayingWidget.refresh(app)
             }
             SavedQueueFiles(app).forgetSource(songsToo = false)
+            app.sources.forget(onDevice)
             playerThere = queueKeeper != null
             holders.mapNotNull { it.forgetAccount(onDevice) }
         }.joinAll()

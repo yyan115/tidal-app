@@ -128,6 +128,13 @@ class AudioSources(private val app: OpenTuneApp) {
 
     fun downloadSource(): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
+
+    /** Forgets what TIDAL said about the songs that are not among the ones [onDevice]. */
+    fun forget(onDevice: Set<String>) {
+        qualities.keepOnly(onDevice)
+        gains.keepOnly(onDevice)
+    }
+
     fun clearStreamingCache() {
         streamingCache.keys.toList().forEach(streamingCache::removeResource)
         records.clear()
@@ -407,6 +414,11 @@ private class OfTheLastSongs<V : Any> {
 
     @Synchronized fun remove(id: String) {
         val _ = values.remove(id)
+    }
+
+    /** Forgets every song that is not among [ids]. */
+    @Synchronized fun keepOnly(ids: Set<String>) {
+        val _ = values.keys.retainAll(ids)
     }
 
     private companion object {

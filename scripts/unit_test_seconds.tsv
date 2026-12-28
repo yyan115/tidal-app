@@ -34,6 +34,8 @@ app:io.github.yyan115.opentune.NetworkRulesTest#aSecondWayInAKnownPlaceAndAPlace
 app:io.github.yyan115.opentune.NetworkRulesTest#everyNetworkEntryPointIsOneOfTheKnownPlaces	17
 app:io.github.yyan115.opentune.NextListenerTest#noTextOfTheFirstListenerComesBackIntoTheSearchField	45
 app:io.github.yyan115.opentune.NextListenerTest#theTextInTheSearchFieldStaysWhateverChangesWhileTheSearchWaits	109
+app:io.github.yyan115.opentune.OtherAccountRunsTest#nothingOfAnAccountIsLeftAfterAnyStep	386
+app:io.github.yyan115.opentune.OtherAccountSearchTest#nothingOfAnAccountIsLeftForTheNextOne	220
 app:io.github.yyan115.opentune.PlayerRandomRunsTest#aSeedMakesTheSameRunHoweverLongTheSongsLoad	63
 app:io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow	296
 app:io.github.yyan115.opentune.SignOutOrdersTest#everyOrderHoldsAfterACutOffSignOut	200

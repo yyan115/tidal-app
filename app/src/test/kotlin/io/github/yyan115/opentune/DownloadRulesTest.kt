@@ -25,7 +25,8 @@ class DownloadRulesTest {
         val files = File("src/test").walkTopDown().filter { it.extension == "kt" }
             .associate { it.name to it.readText() }.filterValues(adds::containsMatchIn)
         assertTrue("Only ${files.keys}", files.size >= 5)
-        val without = files.filterValues { "initializeTestWorkManager(" !in it }.keys
+        val starts = listOf("initializeTestWorkManager(", "WorkManager.initialize(")
+        val without = files.filterValues { text -> starts.none { it in text } }.keys
         assertEquals(emptySet<String>(), without)
     }
 }

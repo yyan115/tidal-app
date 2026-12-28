@@ -16,6 +16,7 @@ import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueSnapshot
+import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.SecureSessionStore
@@ -298,6 +299,27 @@ class SignOutMomentsTest {
         assertFalse("Over while the request still runs", signOut.isCompleted)
         answer.complete(Unit)
         finish(signOut)
+    }
+
+    @Test fun whatTidalSaidAboutAStreamedSongGoesWithTheAccount() {
+        val download = Track("230904", "Download", "Artist", localUri = "file:///d.flac")
+        app.library.saveDownload(download, "key")
+        signIn("1")
+        val stream = StreamInfo(
+            uri = "https://audio.tidal.invalid/1",
+            mimeType = "audio/flac",
+            codec = "flac",
+            quality = "LOSSLESS",
+            trackGain = -7.0
+        )
+        for (song in listOf(streamed, download)) {
+            val _ = app.sources.item(song, stream)
+        }
+        finish(app.account.signOut(emptyList()))
+        fun kept(song: Track) =
+            listOf(app.sources.quality(song.id) != null, app.sources.gains(song.id) != null)
+        assertEquals("Of the streamed song", listOf(false, false), kept(streamed))
+        assertEquals("Of the download", listOf(true, true), kept(download))
     }
 
     // Fixes: Data of a TIDAL account left when the app ended during the sign-out

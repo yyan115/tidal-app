@@ -239,8 +239,8 @@ android {
         unitTests.all { test ->
             test.useRobolectricFolder()
             test.filter.excludeTestsMatching(threadChecksPattern)
-            // The runs of the player take their length and their seed from here, and a result of
-            // other runs is no result for them.
+            // The runs of the player and of two accounts take their length and their seed from
+            // here, and a result of other runs is no result for them.
             test.inputs.property(
                 "playerRuns",
                 listOf(
@@ -255,7 +255,10 @@ android {
                     "CONNECTION_WALK_RUNS",
                     "CONNECTION_WALK_SEED",
                     "PLAYER_WALK_LENGTH",
-                    "PLAYER_WALK_PART"
+                    "PLAYER_WALK_PART",
+                    "ACCOUNT_SEED",
+                    "ACCOUNT_SEEDS",
+                    "ACCOUNT_STEPS"
                 ).map {
                     System.getenv(it).orEmpty()
                 }
