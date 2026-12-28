@@ -57,7 +57,7 @@ Fully fledged TIDAL support, such as:
 - Track and artist radio with autoplay
 - Queue reordering, shuffle, sleep timer and volume normalization
 - Android Auto, lock screen and notification controls
-- And more
+- And more!
 
 **Custom features**
 
@@ -105,4 +105,4 @@ If you find a bug or have an idea for a feature, please [open an issue](https://
 
 ## License
 
-Licensed under [Apache-2.0](LICENSE). The licenses of the libraries and fonts used are listed under Settings in the app and in [THIRD_PARTY_NOTICES.txt](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt).
+Licensed under [Apache-2.0](LICENSE). Licenses of the libraries and fonts used are listed [here](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt).
