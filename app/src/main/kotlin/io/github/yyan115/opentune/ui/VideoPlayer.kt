@@ -129,7 +129,12 @@ private fun VideoPlayerOverlay(
     // or turns the screen off.
     LifecycleStartEffect(video) {
         video.shown()
-        onStopOrDispose { video.hidden(rebuilt = activity?.isChangingConfigurations == true) }
+        onStopOrDispose {
+            // Android 17 can stop the activity for a moment on its way into the small window. It
+            // tells that the window is there only after such a stop, and before any other one.
+            val shrinks = activity?.isInPictureInPictureMode == true && !inPip
+            video.hidden(forAMoment = shrinks || activity?.isChangingConfigurations == true)
+        }
     }
     val error = video.error?.invoke(context)
     // A phone that nobody touches turns its screen off after a while, and that pauses the video. So

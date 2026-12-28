@@ -12,9 +12,11 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -146,6 +148,29 @@ class VideoOnAPhoneTest {
         compose.waitUntil(20_000) { state()?.position == paused }
         val asked = tidal.log.count { "videos/55/playbackinfopostpaywall" in it }
         assertEquals("Requests for the address", 1, asked)
+    }
+
+    /** Android 17 can stop the app for a moment on this way. */
+    @Test fun aVideoPlaysOnInTheSmallWindow() {
+        val activity = compose.activity
+        open(seconds = 60)
+        compose.waitUntil(20_000) { plays() }
+        val _ = ScreenOverride.shell("input keyevent KEYCODE_HOME")
+        val end = System.currentTimeMillis() + 20_000
+        fun small() = activity.isInPictureInPictureMode &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        while (!small()) {
+            check(System.currentTimeMillis() < end) {
+                "The small window: ${activity.lifecycle.currentState}"
+            }
+            Thread.sleep(50)
+        }
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(1_000, 20_000)
+        val place = place()
+        while (place() < place + 1_000) {
+            check(System.currentTimeMillis() < end) { "The video stands still at ${place()}" }
+            Thread.sleep(50)
+        }
     }
 
     // Fixes: Screen turning off in the middle of a music video

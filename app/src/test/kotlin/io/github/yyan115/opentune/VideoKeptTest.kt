@@ -160,9 +160,9 @@ class VideoKeptTest {
                 when (event) {
                     'S' -> screen.runOnIdle { open.shown() }
 
-                    'R' -> screen.runOnIdle { open.hidden(rebuilt = true) }
+                    'R' -> screen.runOnIdle { open.hidden(forAMoment = true) }
 
-                    'L' -> screen.runOnIdle { open.hidden(rebuilt = false) }
+                    'L' -> screen.runOnIdle { open.hidden(forAMoment = false) }
 
                     else -> {
                         stage.gate.countDown()
@@ -175,6 +175,55 @@ class VideoKeptTest {
             screen.runOnIdle { open.release() }
         }
         scope.cancel()
+    }
+
+    // Fixes: Music video stopping on its way into the picture-in-picture window on Android 17
+    @Test fun aVideoPlaysOnWhenAndroidStopsTheAppOnTheWayIntoTheSmallWindow() {
+        stage.open()
+        stage.until("two seconds") { position > 2_000 }
+        stage.shrink(stops = true)
+        stage.untilItPlays()
+        stage.until("the next second") { position > 3_000 }
+        assertEquals("Requests for the address", 1, stage.asked.size)
+    }
+
+    // Fixes the kind (table): Music video stopping on its way into the picture-in-picture window on Android 17
+    @Test fun theWayIntoTheSmallWindowChangesNothingAboutAVideo() {
+        for (stops in listOf(false, true)) {
+            val way = if (stops) "with a stop" else "without a stop"
+
+            stage.open()
+            stage.untilItPlays()
+            stage.shrink(stops)
+            stage.untilItPlays()
+            stage.turn(on = false)
+            stage.pass(milliseconds = 1_000)
+            assertEquals("$way, it plays in the dark", false, app.videoPlays)
+            stage.turn(on = true)
+            stage.pass(milliseconds = 1_000)
+            assertEquals("$way, then dark for a while", false, stage.state?.playing)
+            stage.close()
+            stage.rebuild()
+
+            stage.open()
+            stage.untilItPlays()
+            pause()
+            stage.shrink(stops)
+            stage.pass(milliseconds = 1_000)
+            assertEquals("$way, paused before", false, stage.state?.playing)
+            stage.close()
+            stage.rebuild()
+
+            stage.gate = CountDownLatch(1)
+            stage.asked.clear()
+            stage.open()
+            stage.until("the request") { stage.asked.isNotEmpty() }
+            stage.shrink(stops)
+            stage.gate.countDown()
+            stage.untilItPlays()
+            stage.close()
+            stage.rebuild()
+        }
     }
 
     /** The moments at which the screen of the phone can turn off. */

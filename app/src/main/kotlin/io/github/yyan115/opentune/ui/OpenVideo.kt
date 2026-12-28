@@ -129,13 +129,14 @@ class OpenVideo(
 
     /**
      * The screen is not visible any more: the listener turned it off, left the app or closed the
-     * small window. The video pauses and waits for the listener. When Android only builds the
-     * screen again, which [rebuilt] says, a video that played goes on with the new screen.
+     * small window. The video pauses and waits for the listener. When Android only takes the screen
+     * away [forAMoment], to build it again or to make the small window of it, a video that played
+     * goes on as soon as the screen is back.
      */
-    fun hidden(rebuilt: Boolean) {
+    fun hidden(forAMoment: Boolean) {
         if (!visible) return
         visible = false
-        goesOn = rebuilt && (work.isActive || player.playWhenReady)
+        goesOn = forAMoment && (work.isActive || player.playWhenReady)
         player.pause()
     }
 

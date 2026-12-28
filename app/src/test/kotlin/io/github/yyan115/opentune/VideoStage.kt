@@ -27,6 +27,7 @@ import io.github.yyan115.opentune.ui.MusicVideo
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.VideoState
 import io.github.yyan115.opentune.ui.VideoStateKey
+import io.github.yyan115.opentune.ui.enterVideoPip
 import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.time.Duration
@@ -179,6 +180,20 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
         visible = on
         val _ = screen.activityRule.scenario
             .moveToState(if (on) Lifecycle.State.RESUMED else Lifecycle.State.CREATED)
+    }
+
+    /**
+     * The app becomes a small window. Android 17 sometimes [stops] the activity on the way, and
+     * tells about the window between that stop and the next start. The window stays small until the
+     * screen is built again.
+     */
+    fun shrink(stops: Boolean) {
+        val _ = screen.activityRule.scenario.onActivity { it.enterVideoPip() }
+        if (stops) turn(on = false)
+        val _ = screen.activityRule.scenario.onActivity {
+            it.onPictureInPictureModeChanged(true, it.resources.configuration)
+        }
+        if (stops) turn(on = true)
     }
 
     /** The activity ends for good, and nothing can be drawn after it. */

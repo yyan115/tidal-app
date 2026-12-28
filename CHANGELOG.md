@@ -152,6 +152,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Loading indicator of a music video hidden behind the play button
 - Music breaking off when shuffle is switched on or off in a play queue with thousands of songs
 - Music breaking off when AI content is switched off with thousands of songs in the play queue
+- Music video stopping on its way into the picture-in-picture window on Android 17
 
 ## [0.8.5] - 2026-12-20
 
