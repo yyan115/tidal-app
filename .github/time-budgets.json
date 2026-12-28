@@ -86,7 +86,7 @@
   }
  },
  "long_play": {
-  "java_kb_per_minute": { "29": 18, "36": 20 },
+  "java_kb_per_minute": { "29": 13, "36": 11 },
   "native_kb_per_minute": { "29": 47, "36": 12 },
   "process_kb_per_minute": { "29": 84, "36": 54 },
   "threads_per_minute": { "29": 0.1, "36": 0.1 },

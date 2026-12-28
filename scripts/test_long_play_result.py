@@ -14,9 +14,11 @@ SCRIPT = FOLDER / "long_play_result.py"
 # What the runs of the length of the night measured on the emulators of the CI: every run of 45 minutes, which are the runs 51055769791, 51079295214, 51103675073,
 # 51117167343, 51140860986, 51189156115, 51214183598 and 51228498774 of the workflow Nightly. Ten on each version of Android were clean, and four had a planted leak. A run
 # with a leak counts for the numbers that its leak does not change. A leak in the native heap was made of pictures, whose objects are in the Java heap, so it changes the Java heap too.
+# The growth of the Java heap comes from the runs 52131246230, 52131246803, 52131247095, 52140880097, 52140998279 and 52145604128, six on each version of Android, of the
+# app that lets the sources of the songs that played long ago go. The numbers of the earlier runs belong to an app that kept them.
 CLEAN_RUNS = {
-    "java_kb_per_minute": {"29": [16.89, 16.93, 17.17, 16.93, 17.25, 17.1, 17.28, 17, 16.94, 17.1],
-                           "36": [16.71, 16.47, 17.07, 16.95, 16.75, 17.95, 16.75, 16.98, 16.94, 16.89]},
+    "java_kb_per_minute": {"29": [9.35, 9.14, 10.08, 8.74, 9.32, 10.5],
+                           "36": [9, 9.19, 9.49, 8.76, 9.52, 9.12]},
     "native_kb_per_minute": {"29": [-8.85, -1.61, 11.55, 14.52, -3.87, 17.33, 5.76, -11.66, 13.77, -1.85, 9.94, 26.71],
                              "36": [3.55, 3.5, 7.47, 3.72, 3.57, 3.51, 3.67, 3.51, 3.52, 3.73, 3.94, 3.52]},
     "process_kb_per_minute": {"29": [22.65, 34.84, 40.02, 39.84, 53.2, 32, 37.05, 32.51, 55.83, 53.75],

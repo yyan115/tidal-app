@@ -22,9 +22,10 @@ one for each number and version of Android, and .github/limits.json lets them on
       The size of every other file of the app after a run of the night: its database, its settings and its log. A longer run may hold more in proportion.
 
 The growth is the slope of the readings and not the difference between the end and the start, so a longer run is held to the same budget. The first fifth of the
-run is left out, because the code is compiled and the caches fill then. The Java heap of a clean run is not flat: the player keeps the source of a song until
-the song leaves the queue, and the cache keeps an entry for each of its files until it is full, which is 8 kB for a song. The slope is the middle one of the
-slopes between every two readings (the estimator of Theil and Sen), so a single reading that a collection or a burst of work moved does not change it.
+run is left out, because the code is compiled and the caches fill then. The Java heap of a clean run is not flat: the cache keeps an entry for each of its files until it
+is full, the app keeps the address of the songs that played last, and the player keeps a little of every song that it prepared, which is about 5 kB for a song of the
+run. The slope is the middle one of the slopes between every two readings (the estimator of Theil and Sen), so a single reading that a collection or a burst of work
+moved does not change it.
 
 A budget comes from the clean runs of its version, three or more of the length of the night: the highest number that they measured, on top of it the distance between
 the highest and the lowest one, and the sum rounded up to two digits (limit_from). So a run fails when it is further above the clean runs than these are from
