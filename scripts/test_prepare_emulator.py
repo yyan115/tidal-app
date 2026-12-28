@@ -10,14 +10,19 @@ SCRIPT = pathlib.Path(__file__).with_name("prepare_emulator.sh")
 
 
 class PrepareEmulator(unittest.TestCase):
-    """The script restarts the system of an emulator that sets no memory limit for apps, and leaves the other emulators alone."""
+    """The script restarts the system of an emulator that sets no memory limit for apps, and leaves the other emulators alone. Each of them ends the preparation
+    with the new start of the launcher."""
 
-    def run_script(self, limit: str, boots: str = "yes", device: str = "yes"):
-        """Runs the script with a fake adb. [limit] is the memory limit that it reports, and [boots] says whether the system starts again."""
+    def run_script(self, limit: str, boots: str = "yes", device: str = "yes", settles: int = 0):
+        """Runs the script with a fake adb. [limit] is the memory limit that it reports, and [boots] says whether the system starts again.
+        [settles] is the result of the new start of the launcher."""
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "prepare_emulator.sh")
+            settle = root / "scripts" / "settle_home_screen.sh"
+            settle.write_text(f"#!/usr/bin/env bash\necho settled >> calls.log\nexit {settles}\n", encoding="utf-8")
+            settle.chmod(settle.stat().st_mode | stat.S_IEXEC)
             adb = root / "adb"
             adb.write_text(f"""#!/usr/bin/env bash
 echo "$*" >> calls.log
@@ -40,7 +45,7 @@ exit 0
     def test_an_emulator_with_a_limit_is_not_restarted(self):
         code, calls = self.run_script("192m")
         self.assertEqual(0, code)
-        self.assertEqual(["logcat -G 16M", "shell getprop dalvik.vm.heapgrowthlimit"], calls)
+        self.assertEqual(["logcat -G 16M", "shell getprop dalvik.vm.heapgrowthlimit", "settled"], calls)
 
     def test_an_emulator_without_a_limit_is_restarted_in_order(self):
         code, calls = self.run_script("")
@@ -49,6 +54,13 @@ exit 0
         order = [calls.index(call) for call in ("root", "shell stop", "logcat -b all -c", "shell start")]
         self.assertEqual(sorted(order), order)
         self.assertLess(calls.index("shell start"), calls.index("shell pm path android"))
+        # The launcher gets its new start in the system that the tests run on.
+        self.assertEqual("settled", calls[-1])
+
+    def test_a_launcher_that_cannot_get_its_new_start_fails_the_preparation(self):
+        for limit in ("192m", ""):
+            with self.subTest(limit=limit):
+                self.assertEqual(7, self.run_script(limit, settles=7)[0])
 
     def test_the_boot_flag_is_cleared_before_the_stop_so_that_the_wait_means_something(self):
         _, calls = self.run_script("")
@@ -64,6 +76,7 @@ exit 0
         code, calls = self.run_script("", boots="no")
         self.assertNotEqual(0, code)
         self.assertNotIn("shell settings put global window_animation_scale 0", calls)
+        self.assertNotIn("settled", calls)
 
     def test_an_emulator_that_does_not_come_back_after_the_switch_to_root_fails_the_run_at_once(self):
         # This wait had no limit, and a job of the checks waited an hour in it.
