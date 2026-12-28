@@ -200,8 +200,12 @@ class QueueSaver(
         }
     }
 
-    /** Writes the queue as it is now. The items are read after this returns. */
-    fun save() {
+    /**
+     * Writes the queue as it is now. The items are read after this returns, and the job is over
+     * when they are on the device. Null says that nothing is left to write.
+     */
+    @IgnorableReturnValue
+    fun save(): Job? {
         val held = HeldQueue(player)
         val number = ++taken
         if (held.isEmpty) {
@@ -212,11 +216,11 @@ class QueueSaver(
                 apply()
                 true
             }
-        } else {
-            // Android lets the main thread wait for a write that was handed over with apply() when
-            // a screen closes, so the worker writes the file itself.
-            scope.launch(worker) { write(held, number) { commit() } }
+            return null
         }
+        // Android lets the main thread wait for a write that was handed over with apply() when
+        // a screen closes, so the worker writes the file itself.
+        return scope.launch(worker) { write(held, number) { commit() } }
     }
 
     /** Writes the queue as it is now and returns when it is on the device. */

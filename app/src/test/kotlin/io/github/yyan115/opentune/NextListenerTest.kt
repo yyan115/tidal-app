@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
@@ -21,6 +22,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.playback.QueueResumption
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
@@ -349,6 +351,18 @@ class NextListenerTest {
                 MainViewModel::class.java
             ]
         }
+    }
+
+    /** A headset or the start of the screen can ask for the saved queue in the same moment. */
+    @Test fun noSavedQueueComesBackWhileTheAccountGoes() {
+        val player = ExoPlayer.Builder(app).build()
+        leaveSomething()
+        model.signOut()
+        val main = CoroutineScope(Dispatchers.Main)
+        val back = main.async { QueueResumption(app, player, main).restore() }
+        until("the answer") { back.isCompleted }
+        assertEquals("Songs in the player", 0, player.mediaItemCount)
+        player.release()
     }
 
     private companion object {

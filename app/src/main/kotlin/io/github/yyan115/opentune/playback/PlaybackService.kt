@@ -251,14 +251,31 @@ class PlaybackService : MediaLibraryService() {
 
     /** The songs of TIDAL that are not on the device leave the queue with the account. */
     private val accountHolder = AccountHolder { onDevice ->
+        // A player without a queue may not have read the saved one, whose songs are then in the
+        // files only.
+        val unread = player.mediaItemCount == 0
         val removed = player.removeSongsOfAccount(onDevice)
         if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
         }
-        // The queue that the player holds now is saved, and an empty one at once. So a saved queue
-        // that did not reach the player goes as a whole.
-        queueSaver.save()
-        null
+        if (unread) {
+            // The widget stays as AccountData left it, because the player holds no song.
+            scope.launch(Dispatchers.Default) {
+                try {
+                    SavedQueueFiles(this@PlaybackService).keepOnly(app.debugLog) {
+                        staysWithoutAccount(it.id, onDevice)
+                    }
+                } catch (error: Exception) {
+                    // The sign-out writes the preferences after this and finds the refusal.
+                    app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "saved queue", error)
+                }
+            }
+        } else {
+            // The widget was cleared with the account. It shows the song that the player keeps.
+            updateWidget(reloadArtwork = true)
+            // The queue that the player holds now is saved, and an empty one at once.
+            queueSaver.save()
+        }
     }
 
     override fun onCreate() {

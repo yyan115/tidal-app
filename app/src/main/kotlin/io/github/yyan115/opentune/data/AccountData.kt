@@ -61,6 +61,14 @@ class AccountData(private val app: OpenTuneApp) {
     /** Changes after each sign-out, once everything is forgotten. */
     val forgotten = signOuts.asStateFlow()
 
+    /**
+     * Counts the accounts that went. It changes on the main thread in the moment in which the
+     * holders forget. What was read from the device before that can hold something of the account,
+     * so whoever reads compares the count before and after.
+     */
+    @Volatile var gone = 0
+        private set
+
     fun add(holder: AccountHolder) {
         holders += holder
     }
@@ -198,6 +206,7 @@ class AccountData(private val app: OpenTuneApp) {
         var playerThere = false
         withContext(Dispatchers.Main.immediate) {
             leave()
+            gone++
             // The offline switch belongs to the account, so it cannot stay on without one.
             app.settings.update { it.copy(offline = false) }
             // The searches go before the screens forget, so that a screen which opens from here on

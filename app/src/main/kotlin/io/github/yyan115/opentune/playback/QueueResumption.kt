@@ -96,8 +96,19 @@ class QueueResumption(
         Bundle().apply { putBoolean(PlaybackCommands.RESULT_RESTORED, restored) }
     )
 
+    /**
+     * The saved queue, or null when there is none. A sign-out changes it, so one that runs comes to
+     * its end first, and a queue that was read when an account went is read again.
+     */
+    private suspend fun read(): Saved? {
+        app.account.settled()
+        val gone = app.account.gone
+        val saved = stored()
+        return if (gone == app.account.gone) saved else read()
+    }
+
     /** The saved queue with an item for each track, built off the main thread. */
-    private suspend fun read(): Saved? = withContext(Dispatchers.Default) {
+    private suspend fun stored(): Saved? = withContext(Dispatchers.Default) {
         val queue = SavedQueue.read(files.values()) { text ->
             app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") {
                 JsonCodec.decodeTracks(text)

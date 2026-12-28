@@ -512,6 +512,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun hydrateCollection() {
+        // A sign-out that the end of the app cut off is finished first.
+        app.account.settled()
         val account = app.tidal.accountId
         if (account.isNotBlank()) {
             app.account.opened(account)
@@ -538,6 +540,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun readLocal() {
+        // While an account goes, the library still holds some of it, so a reading waits for the
+        // end. One that began earlier is done again.
+        app.account.settled()
+        val gone = app.account.gone
         val local = withContext(Dispatchers.IO) { app.library.localTracks() }
         val favorites = withContext(Dispatchers.IO) { app.library.favorites() }
         val recent = withContext(Dispatchers.IO) { app.library.recent() }
@@ -546,6 +552,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val folderFiles = withContext(Dispatchers.IO) { app.library.folderFileIds() }
         val pending =
             withContext(Dispatchers.IO) { app.library.pendingFavorites(app.tidal.accountId) }
+        if (gone != app.account.gone) return refreshLocal()
         val localById = local.associateBy(Track::id)
         ui.update {
             it.copy(
