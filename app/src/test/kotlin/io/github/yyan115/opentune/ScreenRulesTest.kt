@@ -60,20 +60,31 @@ class ScreenRulesTest {
      */
     @Test fun theRootKeepsEveryScreenWithTheStack() {
         val root = File(ui, "Root.kt").readText()
-        assertEquals(
-            "The root has one holder of the state of the screens",
-            1,
-            Regex("""SaveableStateProvider\(""").findAll(root).count()
-        )
         assertTrue(
             "The holder is keyed by the top of the stack",
-            SourceText.holds(root, "SaveableStateProvider(top)") &&
-                root.contains("ScreenStack.top(")
+            SourceText.holds(root, "screens.Show(top)") && root.contains("ScreenStack.top(")
         )
         assertTrue(
             "A screen that left the stack is forgotten",
-            root.contains("removeState(") && root.contains("ScreenStack.onStack(")
+            SourceText.holds(root, "rememberKeptScreens(onStack)") &&
+                root.contains("ScreenStack.onStack(")
         )
+    }
+
+    /**
+     * Android brings back what a holder kept when it builds the activity again. A name that is only
+     * remembered is gone then, and what the screen of that name kept is never forgotten.
+     */
+    // Fixes the kind (rule): Library folder of the previous TIDAL account open after a change of theme or text size
+    @Test fun theNamesOfTheKeptScreensAreSavedWithThem() {
+        val holders = sources.map { SourceText.code(it.readText()) }
+            .filter { "= rememberSaveableStateHolder()" in it }
+        assertEquals("One place keeps what the screens remember", 1, holders.size)
+        val names = Regex(
+            """val \w+ = (remember(?:Saveable)?)\b[^\n]*(?:\n[^\n]*){0,3}mutableSetOf"""
+        )
+            .findAll(holders.single()).map { it.groupValues[1] }.toList()
+        assertEquals("How the names are remembered", listOf("rememberSaveable"), names)
     }
 
     /**

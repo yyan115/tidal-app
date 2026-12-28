@@ -10,13 +10,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.yyan115.opentune.ui.rememberKeptScreens
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -64,23 +61,12 @@ class ScreenStateMechanismTest {
         compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
 
     /**
-     * Shows the screen named by [key] with the holder of the app, and forgets the screens that are
-     * not [onStack].
+     * Shows the screen named by [key] as the root of the app does, which forgets the screens that
+     * are not [onStack].
      */
     @Composable
     private fun Stack(key: String, onStack: Set<String>, screen: @Composable (String) -> Unit) {
-        val holder = rememberSaveableStateHolder()
-        val kept = remember { mutableSetOf<String>() }
-        LaunchedEffect(onStack) {
-            kept.filter { it !in onStack }.forEach {
-                holder.removeState(it)
-                kept.remove(it)
-            }
-        }
-        holder.SaveableStateProvider(key) {
-            SideEffect { kept.add(key) }
-            screen(key)
-        }
+        rememberKeptScreens(onStack).Show(key) { screen(key) }
     }
 
     @Test fun aListInTheMiddleKeepsItsPlaceWhileAnotherScreenIsOverIt() {

@@ -125,6 +125,10 @@ class AnotherAccountTest {
 
     private fun signOutInSettings() {
         screen.onNodeWithContentDescription(text(R.string.nav_settings)).performClick()
+        signOutHere()
+    }
+
+    private fun signOutHere() {
         screen.onNode(hasText(text(R.string.settings_connected)) and hasClickAction())
             .performClick()
         screen.waitUntilDisplayed(hasText(text(R.string.signout_confirm)))
@@ -175,6 +179,33 @@ class AnotherAccountTest {
             null
         ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
         assertEquals("The answers that are stored", listOf(accounts[1]), stored)
+    }
+
+    // Fixes: Library folder of the previous TIDAL account open after a change of theme or text size
+    @Test fun theFolderOfTheFirstListenerIsGoneAlsoWhenTheScreenWasBuiltAgain() {
+        screen.onNodeWithTag("nav-library").performClick()
+        screen.onNode(hasText(text(R.string.label_playlists)) and hasClickAction()).performClick()
+        screen.waitUntil("The folder of the first listener is listed", 10_000) {
+            shown("Secret plans")
+        }
+        screen.onNodeWithText("Secret plans").performClick()
+        screen.waitUntil("The folder of the first listener is open", 10_000) {
+            !shown("Playlist list-of-9")
+        }
+        screen.onNodeWithContentDescription(text(R.string.nav_settings)).performClick()
+        // Android does this for another theme or text size.
+        screen.activityRule.scenario.recreate()
+        screen.waitForIdle()
+        signOutHere()
+        fill(accounts[1], "Own things")
+        signIn()
+        waitForTheLibrary(accounts[1])
+        screen.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        screen.waitUntil(
+            "After the step back the next listener sees their own folders, not the open one of before",
+            10_000
+        ) { shown("Own things") }
+        assertEquals("The folder of the first listener", false, shown("Secret plans"))
     }
 
     // Fixes: Plays sent to the ListenBrainz account of the previous listener

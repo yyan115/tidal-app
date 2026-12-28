@@ -162,6 +162,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Action sent to the wrong TIDAL account when another one signs in without a sign-out
 - Song of a TIDAL account put into the queue by a car during the sign-out
 - Cover of an earlier song staying on the widget
+- Library folder of the previous TIDAL account open after a change of theme or text size
 
 ## [0.8.5] - 2026-12-20
 

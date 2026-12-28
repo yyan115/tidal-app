@@ -6,8 +6,7 @@ import io.github.yyan115.opentune.core.chain
  * The screens of the app as a stack, and the name of each screen. The screen that is shown is the
  * top of the stack. Everything that a screen remembers, such as how far a list is scrolled, the tab
  * that is chosen and the text that was typed, is kept while the screen is on the stack, so it is
- * still there when a screen above it closes. The root of the app keeps it with
- * `SaveableStateProvider`.
+ * still there when a screen above it closes. The root of the app keeps it with [KeptScreens].
  */
 object ScreenStack {
     fun settingsPage(page: SettingsPage) = "settings.${page.name}"

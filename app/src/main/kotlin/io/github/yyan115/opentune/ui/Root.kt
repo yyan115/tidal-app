@@ -53,7 +53,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,8 +162,6 @@ fun OpenTuneRoot(
     // Everything that a screen remembers is kept while the screen is on the stack of screens, so it
     // is still there when Settings, the player or another page closes over it. A screen that was
     // closed is forgotten, and it starts again from the top the next time.
-    val saveable = rememberSaveableStateHolder()
-    val kept = remember { mutableSetOf<String>() }
     val top = ScreenStack.top(
         destination.name.lowercase(),
         settings,
@@ -179,12 +176,7 @@ fun OpenTuneRoot(
         downloadQueue,
         state.opened
     )
-    LaunchedEffect(onStack) {
-        kept.filter { it !in onStack }.forEach {
-            saveable.removeState(it)
-            kept.remove(it)
-        }
-    }
+    val screens = rememberKeptScreens(onStack)
     val closeSettings = {
         settings = false
         settingsPage = null
@@ -595,8 +587,7 @@ fun OpenTuneRoot(
                         snackbarHost = { SnackbarHost(snackbar) }
                     ) { padding ->
                         Box(Modifier.fillMaxSize().padding(padding)) {
-                            saveable.SaveableStateProvider(top) {
-                                SideEffect { kept.add(top) }
+                            screens.Show(top) {
                                 when {
                                     downloadQueue -> DownloadQueuePage(state, vm)
 
