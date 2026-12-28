@@ -96,6 +96,18 @@ allprojects {
             }
         }
     }
+    // No unit test asks a server outside of this computer. A request to any other address goes to
+    // a proxy on a port on which nothing listens, so it fails at once. NoOutsideServerTest of app
+    // and of core checks it.
+    tasks.withType<Test>().configureEach {
+        for (scheme in listOf("http", "https")) {
+            systemProperty("$scheme.proxyHost", "127.0.0.1")
+            systemProperty("$scheme.proxyPort", "1")
+        }
+        // One name for both schemes. The names that end in test and invalid are reserved and have
+        // no server, and a test can give one an address of its own.
+        systemProperty("http.nonProxyHosts", "localhost|127.*|[::1]|*.test|*.invalid")
+    }
 }
 subprojects {
     if (providers.gradleProperty("libraryLocks").orNull != "off") {

@@ -16,7 +16,12 @@ SCOPE = {
     "--excludedTestClasses": "*.core.Broken*,*.core.faults.*",
     "--excludedMethods": "hashCode,equals,toString,copy,component*",
     "--avoidCallsTo": "kotlin.jvm.internal,kotlin.ranges,kotlin.collections",
+    # The settings of the processes that run the tests, which CLOSED holds.
+    "--jvmArgs": "closed",
 }
+# The processes get the settings that keep the tests off the network and no other one, because a setting can change what a test does.
+CLOSED = ('val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it }\n'
+          '        .map { "-D${it.key}=${it.value}" }.joinToString(",")\n')
 # The options that have no part in the score.
 OTHERS = {"--classPath", "--mutableCodePaths", "--sourceDirs", "--reportDir", "--mutationThreshold", "--threads", "--outputFormats", "--timestampedReports"}
 
@@ -27,7 +32,8 @@ class MutationFloor(unittest.TestCase):
     def test_every_class_of_the_module_is_changed_and_no_other_option_narrows_the_score(self):
         build = check_limits.without_comments(BUILD, (ROOT / BUILD).read_text(encoding="utf-8"))
         task = build[build.index('tasks.register<JavaExec>("pitest")'):]
-        options = dict(re.findall(r'"(--\w+)" to\s+("[^"]*"|\S+)', task))
+        options = dict(re.findall(r'"(--\w+)" to\s+("[^"]*"|[^\s,]+)', task))
+        self.assertIn(CLOSED, task)
         self.assertEqual(SCOPE, {name: value.strip('"') for name, value in options.items() if name not in OTHERS})
         self.assertEqual(OTHERS, set(options) - set(SCOPE))
         self.assertEqual(len(options), len(re.findall(r'"--\w+', task)), "An option is written in a way that this test does not read")

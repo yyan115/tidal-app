@@ -213,9 +213,13 @@ tasks.register<JavaExec>("pitest") {
     javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
     classpath = pitest
     mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
+    // The changes run the tests in processes of their own, which ask no outside server either.
+    val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it }
+        .map { "-D${it.key}=${it.value}" }.joinToString(",")
     argumentProviders.add {
         listOf(
             "--classPath" to tested.files.joinToString(","),
+            "--jvmArgs" to closed,
             // Only the code of the module is changed, and not its tests.
             "--mutableCodePaths" to changed.files.joinToString(","),
             "--sourceDirs" to sources.asPath,
