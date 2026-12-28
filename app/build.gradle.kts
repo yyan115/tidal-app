@@ -419,6 +419,9 @@ dependencies {
         implementation(libs.guava.android) {
             because("Media3 asks for 33.3.1, which has the weakness CVE-2026-102554")
         }
+        implementation(libs.navigationevent) {
+            because("Before 1.2.0 a swipe back that reaches a closed menu closes the app")
+        }
         for (configuration in listOf("testImplementation", "androidTestImplementation")) {
             add(configuration, libs.jsoup) {
                 because(
