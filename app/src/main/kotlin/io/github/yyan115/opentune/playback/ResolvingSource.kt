@@ -22,6 +22,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ServiceException
+import io.github.yyan115.opentune.data.DebugLog
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,12 @@ class ResolvingSource(
 ) : CompositeMediaSource<Unit>(),
     PlayedSource {
     /** The item of a stream as the app resolved it, from which its source is made. */
-    private class Address(val item: MediaItem, val offlineOnly: Boolean, val streamed: Boolean)
+    private class Address(
+        val item: MediaItem,
+        val offlineOnly: Boolean,
+        val streamed: Boolean,
+        val song: DebugLog.Song
+    )
 
     /**
      * The record of the stream of this song, which [forget] writes. It is only there once the
@@ -123,7 +129,9 @@ class ResolvingSource(
                         resolving = false
                         val offlineOnly = app.settings.state.value.offline || download
                         // Preparation may immediately publish a timeline and request a period.
-                        val source = start(Address(resolved, offlineOnly, streamed), manifest)
+                        val found =
+                            Address(resolved, offlineOnly, streamed, DebugLog.song(track))
+                        val source = start(found, manifest)
                         waiting.forEach {
                             it.setMediaSource(source)
                             it.createPeriod(own(it.id))
@@ -145,6 +153,12 @@ class ResolvingSource(
                 }
             }
         }
+    }
+
+    /** The source of a song that let its source go, made from the address that was kept. */
+    private fun again(from: Address): MediaSource {
+        app.debugLog.add(DebugLog.Category.AUDIO, "source: made again from its address", from.song)
+        return start(from, app.sources.manifest(from.item))
     }
 
     private fun start(from: Address, manifest: DashManifest?): MediaSource {
@@ -233,8 +247,7 @@ class ResolvingSource(
     ): MediaPeriod {
         played.remove(this)
         periods++
-        val source = child
-            ?: address?.let { start(it, app.sources.manifest(it.item)) }
+        val source = child ?: address?.let(::again)
         if (source != null) return source.createPeriod(own(id), allocator, startPositionUs)
         val later = MaskingMediaPeriod(id, allocator, startPositionUs)
         waiting.add(later)
