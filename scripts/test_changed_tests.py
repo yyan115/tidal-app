@@ -414,11 +414,12 @@ class Plan(unittest.TestCase):
         device = plan["device"]
         self.assertEqual((0, 10, "36", "1080x2400@420"), (device["count"], device["runs"], device["api"], device["screen"]))
 
-    def test_a_test_with_robolectric_counts_for_thirty_plain_ones(self):
+    def test_a_test_with_robolectric_counts_for_twenty_plain_ones(self):
         plain = {f"io.github.A#t{number:02d}": "new test" for number in range(100)}
         self.assertEqual(1, len(changed_tests.plan(self.found(core=plain), 0)["unit"]["parts"]))
-        heavy = changed_tests.Found({"core": {}, "app": {f"io.github.R#t{number}": "new test" for number in range(11)}, "lint-rules": {}, "device": {}},
-                                    [], [], [], {f"io.github.R#t{number}" for number in range(11)})
+        heavy = changed_tests.Found({"core": {}, "app": {f"io.github.R#t{number}": "new test" for number in range(16)}, "lint-rules": {}, "device": {}},
+                                    [], [], [], {f"io.github.R#t{number}" for number in range(16)})
+        # A part of 150 seconds holds seven of them.
         self.assertEqual(3, len(changed_tests.plan(heavy, 0)["unit"]["parts"]))
 
     def test_a_test_with_a_row_counts_with_its_seconds_and_a_long_one_is_shared_by_parts(self):

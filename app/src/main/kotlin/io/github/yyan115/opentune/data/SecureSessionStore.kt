@@ -15,6 +15,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlin.random.Random
 import org.json.JSONObject
 
 /**
@@ -178,6 +179,29 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
 
     fun clearPkce() {
         preferences.edit().remove("pending_pkce").apply()
+    }
+
+    /** The note of a sign-out that has not come to its end, see SignOutNote, or null. */
+    fun signOutNote(): String? = preferences.getString("sign_out", null)
+
+    /** Keeps the note of a sign-out, or removes it for null. False when the storage refuses. */
+    fun noteSignOut(note: String?): Boolean {
+        val change = preferences.edit()
+        if (note == null) change.remove("sign_out") else change.putString("sign_out", note)
+        return change.commit()
+    }
+
+    /** The number of the last sign-in, see SignOutNote, or 0 when there is none. */
+    fun signInNumber(): Long = preferences.getLong("sign_in", 0)
+
+    /** Gives a sign-in that begins a number of its own. False when the storage refuses. */
+    fun numberSignIn(): Boolean {
+        val before = signInNumber()
+        val number = Random.nextLong(1, Long.MAX_VALUE)
+        val written = preferences.edit().putLong("sign_in", number).commit()
+        // Android keeps the new number in memory although its write failed.
+        if (!written) preferences.edit().putLong("sign_in", before).apply()
+        return written
     }
 
     /** The ListenBrainz user token. It is stored encrypted like the TIDAL session. */

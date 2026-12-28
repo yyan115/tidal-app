@@ -18,23 +18,12 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * HTTP client, so that it needs no server. Everything that it sends for an account names the
  * number of that account, and the token of a request says which account it is.
  */
-class TwoListeners : Interceptor {
+class TwoListeners(private val sessions: SessionStore = InMemory()) : Interceptor {
     /** The requests that arrived, each as the number of its account and its path. */
     val log = CopyOnWriteArrayList<String>()
 
     /** The requests whose path holds this text wait for their answer until it is empty. */
     @Volatile var held = ""
-
-    private val sessions = object : SessionStore {
-        @Volatile private var session: Session? = null
-        override fun read() = session
-        override fun write(session: Session) {
-            this.session = session
-        }
-        override fun clear() {
-            session = null
-        }
-    }
 
     val client = TidalClient(
         { ClientIdentity("test-client", "test-secret") },
@@ -89,4 +78,15 @@ class TwoListeners : Interceptor {
     }
 
     private fun list(item: String) = """{"items":[{"item":$item}],"totalNumberOfItems":1}"""
+
+    private class InMemory : SessionStore {
+        @Volatile private var session: Session? = null
+        override fun read() = session
+        override fun write(session: Session) {
+            this.session = session
+        }
+        override fun clear() {
+            session = null
+        }
+    }
 }

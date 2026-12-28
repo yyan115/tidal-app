@@ -45,8 +45,9 @@ import kotlin_tests  # noqa: E402
 UNIT_RUNS = 50
 DEVICE_RUNS = 10
 # The seconds that the fifty runs of one unit test take, for a test that UNIT_TEST_TIMES does not name: a test of the core module, a test with
-# Robolectric and a test of the rules of Lint. A part has 150 seconds of tests, so that it fits its time budget with its build.
-UNIT_SECONDS = {"plain": 1, "robolectric": 30, "lint-rules": 100}
+# Robolectric and a test of the rules of Lint. The 2,356 tests of the app without a row took 8 seconds on average on 2026-12-29. A part has 150 seconds of
+# tests, so that it fits its time budget with its build.
+UNIT_SECONDS = {"plain": 1, "robolectric": 20, "lint-rules": 100}
 UNIT_SECONDS_PER_PART = 150
 # What the tests of a part may take on the runner before the part fails. A few runners of GitHub are up to four times slower than the others, and a part
 # that ends there within its job is no fault of a test. So this stands just below the time after which scripts/repeat_unit_tests.sh begins no further run.

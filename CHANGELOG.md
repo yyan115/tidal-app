@@ -157,6 +157,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Queue of a TIDAL account back after the app was closed during the sign-out
 - Data of a TIDAL account left when the app ended during the sign-out
 - App closing at the start when the library cannot be read
+- Data of a TIDAL account left after a sign-out with a full storage
 
 ## [0.8.5] - 2026-12-20
 

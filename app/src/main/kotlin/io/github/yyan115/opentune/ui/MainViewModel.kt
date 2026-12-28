@@ -514,7 +514,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun hydrateCollection() {
         val account = app.tidal.accountId
         if (account.isNotBlank()) {
-            app.account.enter(account)
+            app.account.opened(account)
             val top = TidalClient.ROOT_FOLDER
             val tracks = app.copyOf(account, "favorites", JsonCodec::decodeTracks)
             val copies = mapOf(

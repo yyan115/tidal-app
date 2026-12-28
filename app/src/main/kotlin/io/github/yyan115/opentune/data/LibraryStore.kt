@@ -320,13 +320,13 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     /** The account that signed in last, or null before the first one. It outlives a sign-out. */
     @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
 
-    /** The account whose sign-out began and did not come to its end, or null. */
+    /** The note of a sign-out that has not come to its end, see SignOutNote, or null. */
     @Synchronized fun leaving(): String? = cache(SHARED, LEAVING)
 
-    /** Notes that the sign-out of [account] began, until [left]. */
-    @Synchronized fun leave(account: String) = cache(SHARED, LEAVING, account)
+    /** Keeps the [note] of a sign-out that began, until [left]. */
+    @Synchronized fun leave(note: String) = cache(SHARED, LEAVING, note)
 
-    /** Notes that the sign-out came to its end. */
+    /** Removes the note of a sign-out that came to its end. */
     @Synchronized fun left() {
         writableDatabase.delete("cloud_cache", "account=? AND kind=?", arrayOf(SHARED, LEAVING))
     }
