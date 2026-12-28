@@ -101,8 +101,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Debug and rel
 
 ## Contributing
 
-If you find a bug or have an idea for a feature, please [open an issue](https://github.com/yyan115/tidal-app/issues/new/choose). For any security issues, you can report them privately [here](https://github.com/yyan115/tidal-app/security/advisories/new). Code contributions are not accepted at the moment.
+If you find a bug or have an idea for a feature, please [open an issue](https://github.com/yyan115/tidal-app/issues/new/choose). For security issues, please [report them privately](https://github.com/yyan115/tidal-app/security/advisories/new). Code contributions are not accepted at the moment.
 
 ## License
 
-Licensed under [Apache-2.0](LICENSE). Licenses of the libraries and fonts used are listed [here](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt).
+Licensed under [Apache-2.0](LICENSE). For libraries and fonts used, see the [third-party licenses](app/src/main/assets/licenses/THIRD_PARTY_NOTICES.txt).
