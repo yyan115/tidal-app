@@ -37,12 +37,22 @@ if [ -n "${MONKEY_TEST_APK:-}" ]; then
   "$here/monkey_holder.sh" start "$MONKEY_TEST_APK" "$package" "$out" || exit 1
 fi
 
+# The package that owns the window with the focus, from the dump of the window service. A window of the system, such as a dialog of the quick settings, has a
+# title that names no package, so only its owner tells whose window it is.
+focus_owner() {
+  awk '/^  Window #[0-9]+ Window\{/ { sub(/.*Window\{/, ""); window = $1 }
+    window != "" && /mOwnerUid=.* package=/ && !(window in owners) { value = $0; sub(/.* package=/, "", value); sub(/ .*/, "", value); owners[window] = value }
+    /mCurrentFocus=Window\{/ && focus == "" { value = $0; sub(/.*mCurrentFocus=Window\{/, "", value); sub(/ .*/, "", value); focus = value }
+    END { print owners[focus] }'
+}
+
 # A picture of the screen and the app that is in front, every MONKEY_SHOT_SECONDS. The window service names the app in front on every version of Android.
 sample() {
   timeout 30 adb exec-out screencap -p > "$out/screens/$1.png" 2> /dev/null || rm -f "$out/screens/$1.png"
-  local front
-  front="$(timeout 30 adb shell "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'" 2> /dev/null | tr -d '\r' | tr '\n' ' ')"
-  echo "t=$2 $front" >> "$out/focus.txt"
+  local window front
+  window="$(timeout 30 adb shell dumpsys window 2> /dev/null | tr -d '\r')"
+  front="$(grep -E 'mCurrentFocus|mFocusedApp' <<< "$window" | tr '\n' ' ')"
+  echo "t=$2 ${front}mOwner=$(focus_owner <<< "$window")" >> "$out/focus.txt"
 }
 began=$SECONDS
 (

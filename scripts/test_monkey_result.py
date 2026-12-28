@@ -166,6 +166,25 @@ class MonkeyResult(unittest.TestCase):
                 self.assertEqual(1, done.returncode)
                 self.assertEqual(f"Another app came to the front: {name}", cases["theMonkeyStaysInTheApp"].find("failure").get("message"))
 
+    def test_a_window_that_the_system_owns_is_no_other_app_whatever_its_title(self):
+        app = "mFocusedApp=ActivityRecord{a u0 io.github.yyan115.opentune/.MainActivity t3}"
+        # The dialog of the quick settings and the menu of the power key are windows of the system interface, and their titles name no package.
+        focus = (f"t=60 mCurrentFocus=Window{{a7 u0 SystemUIDialog}} {app} mOwner=com.android.systemui\n"
+                 f"t=120 mCurrentFocus=Window{{23 u0 ActionsDialog}} {app} mOwner=com.android.systemui\n"
+                 f"t=180 mCurrentFocus=Window{{24 u0 VolumePanel}} {app} mOwner=android\n")
+        done, cases = self.run_script(CLEAN, "--focus", str(self.folder / "focus.txt"), files={"focus.txt": focus})
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("The app was in front at 0 of 3 samples of the screen, and the system showed SystemUIDialog 1, ActionsDialog 1, VolumePanel 1.", done.stdout)
+        # The same title counts as another app when another package owns the window, or when the run could not tell who does.
+        for owner in (" mOwner=com.example.other", " mOwner=com.example.systemui", " mOwner=", ""):
+            with self.subTest(owner):
+                line = f"t=60 mCurrentFocus=Window{{a7 u0 SystemUIDialog}} {app}{owner}\n"
+                done, cases = self.run_script(CLEAN, "--focus", str(self.folder / "focus.txt"), files={"focus.txt": line})
+                self.assertEqual(1, done.returncode)
+                failure = cases["theMonkeyStaysInTheApp"].find("failure")
+                self.assertEqual("Another app came to the front: SystemUIDialog", failure.get("message"))
+                self.assertEqual("t=60 SystemUIDialog", failure.text)
+
     def test_the_starts_after_a_crash_are_not_counted_and_a_start_of_another_app_before_it_is(self):
         other = ("    // Allowing start of Intent { act=android.intent.action.MAIN cmp=com.android.settings/.Settings } in package com.android.settings\n")
         done, cases = self.run_script(CRASH.replace("** Monkey aborted", other + "** Monkey aborted"))

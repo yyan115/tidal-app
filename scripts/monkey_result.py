@@ -42,6 +42,10 @@ INJECTED = re.compile(r"^Events injected: (\d+)")
 SENDING = re.compile(r"^\s*// Sending event #(\d+)")
 START = re.compile(r"^\s*// (Allowing|Rejecting) start of Intent .* in package (\S+)")
 FOCUS = re.compile(r"u0 ([A-Za-z0-9_.]+)[/}]")
+# The package that owns the window with the focus. A window that the system server or the system interface owns is a window of the system whatever its title,
+# such as SystemUIDialog. Neither the app nor another app can own such a window.
+OWNER = re.compile(r" mOwner=([A-Za-z0-9_.]+)\s*$")
+SYSTEM_OWNERS = ("android", "com.android.systemui")
 # A window of a keyboard that is no activity, such as its question about a translation, and the app that the window lies over.
 KEYBOARD = re.compile(r"mCurrentFocus=Window\{\w+ u0 [A-Za-z0-9_.]*\.inputmethod\.[A-Za-z0-9_.]*\}.* mFocusedApp=[^{]*\{.*? u0 ([A-Za-z0-9_.]+)/")
 FATAL = re.compile(r"E AndroidRuntime: Process: (\S+), PID: (\d+)")
@@ -163,13 +167,14 @@ def is_system(package: str) -> bool:
     return package in SYSTEM or "launcher" in package.lower()
 
 
-def foreground(text: str) -> list[tuple[str, str]]:
-    """The samples of the foreground as (time, package), from lines such as 't=60 mCurrentFocus=Window{4f u0 pkg/pkg.Main}'. The app stays in front below
-    a window of the keyboard."""
+def foreground(text: str) -> list[tuple[str, str, bool]]:
+    """The samples of the foreground as (time, package, whether the system owns the window), from lines such as
+    't=60 mCurrentFocus=Window{4f u0 pkg/pkg.Main} mOwner=pkg'. The app stays in front below a window of the keyboard."""
     samples = []
     for line in text.splitlines():
         if line.startswith("t=") and (match := KEYBOARD.search(line) or FOCUS.search(line)):
-            samples.append((line.split()[0], match.group(1)))
+            owner = OWNER.search(line)
+            samples.append((line.split()[0], match.group(1), owner is not None and owner.group(1) in SYSTEM_OWNERS))
     return samples
 
 
@@ -183,7 +188,7 @@ def retrace(stack: list[str], mapping: pathlib.Path | None) -> list[str]:
     return lines if done.returncode == 0 and lines else stack
 
 
-def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], samples: list[tuple[str, str]],
+def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], samples: list[tuple[str, str, bool]],
           threads: list[str], holder: monkey_holder.Holder | None = None) -> dict[str, tuple[str, list[str]] | None]:
     """Each check by name, with None when it passed, or the one-line reason and the lines of detail. [threads] are the frames of the main thread of the app
     at the time of an ANR, when they are known. [holder] is what the test reported that held the app on the fake TIDAL, when the run had one."""
@@ -222,9 +227,9 @@ def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], s
     else:
         reason = "the Monkey stopped on a crash or on an app that did not answer" if found.aborted else f"it ended with status {options.exit_code}"
         checks["everyEventIsSent"] = (f"{sent} of {options.events} events were sent, and {reason}", [])
-    away = sorted({package for package in found.started if package != options.package and not is_system(package)}
-                  | {package for _, package in samples if package not in (options.package, "null") and not is_system(package)})
-    checks["theMonkeyStaysInTheApp"] = (f"Another app came to the front: {', '.join(away)}", [f"{time} {package}" for time, package in samples if package in away]) if away else None
+    others = [(time, package) for time, package, of_system in samples if package not in (options.package, "null") and not of_system and not is_system(package)]
+    away = sorted({package for package in found.started if package != options.package and not is_system(package)} | {package for _, package in others})
+    checks["theMonkeyStaysInTheApp"] = (f"Another app came to the front: {', '.join(away)}", [f"{time} {package}" for time, package in others]) if away else None
     return checks
 
 
@@ -241,7 +246,7 @@ def junit(checks: dict, options: argparse.Namespace) -> ET.ElementTree:
     return ET.ElementTree(suite)
 
 
-def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: list[str], samples: list[tuple[str, str]],
+def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: list[str], samples: list[tuple[str, str, bool]],
             holder: monkey_holder.Holder | None = None) -> str:
     rows = [f"| {name} | {'passed' if not failed else 'failed: ' + failed[0].splitlines()[0]} |" for name, failed in checks.items()]
     kind = " with the fake TIDAL" if holder else ""
@@ -253,7 +258,7 @@ def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: l
     text += [f"The Monkey started activities {inside} times in the app and refused {outside} starts of other apps"
              + (f": {', '.join(f'{package} {count}' for package, count in found.refused.most_common(5))}" if outside else "") + ".", ""]
     if samples:
-        elsewhere = collections.Counter(package for _, package in samples if package != options.package)
+        elsewhere = collections.Counter(package for _, package, _ in samples if package != options.package)
         text += [f"The app was in front at {len(samples) - sum(elsewhere.values())} of {len(samples)} samples of the screen"
                  + (f", and the system showed {', '.join(f'{package} {count}' for package, count in elsewhere.most_common())}" if elsewhere else "") + ".", ""]
     if holder:

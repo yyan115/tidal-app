@@ -125,6 +125,24 @@ class MonkeyRun(unittest.TestCase):
             self.assertEqual(2, done.returncode, arguments)
         self.assertEqual([], self.calls())
 
+    def test_the_app_in_front_is_noted_with_the_package_that_owns_the_window_with_the_focus(self):
+        # The lines of the window service on Android 16, with the dialog of the quick settings over the app.
+        (self.folder / "front.txt").write_text(
+            "WINDOW MANAGER WINDOWS (dumpsys window windows)\n"
+            "  Window #0 Window{95cd78 u0 StatusBar}:\n"
+            "    mOwnerUid=10185 showForAllUsers=true package=com.android.systemui appop=NONE\n"
+            f"  Window #1 Window{{b4d57d3 u0 {PACKAGE}/{PACKAGE}.MainActivity}}:\n"
+            f"    mOwnerUid=10201 showForAllUsers=false package={PACKAGE} appop=NONE\n"
+            "  Window #2 Window{a7a238c u0 SystemUIDialog}:\n"
+            "    mOwnerUid=10185 showForAllUsers=true package=com.android.systemui appop=NONE\n"
+            "  mCurrentFocus=Window{a7a238c u0 SystemUIDialog}\n"
+            f"  mFocusedApp=ActivityRecord{{59 u0 {PACKAGE}/.MainActivity t13}}\n", encoding="utf-8")
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        line = (self.folder / "out" / "focus.txt").read_text(encoding="utf-8").strip()
+        self.assertTrue(line.endswith(" mOwner=com.android.systemui"), line)
+        self.assertIn("mCurrentFocus=Window{a7a238c u0 SystemUIDialog}", line)
+
     def test_pictures_and_the_app_in_front_are_taken_while_the_monkey_runs(self):
         (self.folder / "duration").write_text("3", encoding="utf-8")
         began = time.monotonic()
