@@ -40,6 +40,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class ThemePreviewActivity : ComponentActivity() {
     companion object {
         /**
+         * An extra of the intent for a test that creates the activity again to show another theme.
+         * The page then opens as new, with nothing that the activity before it kept.
+         */
+        const val AS_NEW = "asNew"
+
+        /**
          * The names and lines of the sample music. Tests know them as data, not as interface text.
          */
         val SAMPLE_TEXT = setOf(
@@ -54,8 +60,18 @@ class ThemePreviewActivity : ComponentActivity() {
         )
     }
 
+    /**
+     * What [savedInstanceState] and the model store keep of the activity before this one, or
+     * nothing when the intent asks for a page that opens as new.
+     */
+    private fun kept(savedInstanceState: Bundle?): Bundle? {
+        if (!intent.getBooleanExtra(AS_NEW, false)) return savedInstanceState
+        viewModelStore.clear()
+        return null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        super.onCreate(kept(savedInstanceState))
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(
                 android.graphics.Color.TRANSPARENT,
