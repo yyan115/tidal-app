@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.data
 
+import io.github.yyan115.opentune.core.LogCleaner
 import java.io.IOException
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -8,8 +9,9 @@ import okhttp3.Response
 /**
  * Writes the requests of the app into the debug log. A request to the service of TIDAL is written
  * with its path, the answer and the time that it took. Any other request, such as one for a cover
- * or for audio, is written only when it fails, and with its host alone. Parameters are never
- * written: they hold the country of the account and what the listener searched.
+ * or for audio, is written only when it fails, and with its host alone, see [LogCleaner.server].
+ * Parameters are never written: they hold the country of the account and what the listener
+ * searched.
  */
 class RequestLog(
     private val log: () -> DebugLog,
@@ -30,7 +32,10 @@ class RequestLog(
                         response.header("Retry-After")?.let { ", wait $it s" }.orEmpty()
                 )
             } else if (response.code >= 400) {
-                log().add(DebugLog.Category.NET, "${url.host} answered ${response.code}")
+                log().add(
+                    DebugLog.Category.NET,
+                    "${LogCleaner.server(url.host)} answered ${response.code}"
+                )
             }
             return response
         } catch (error: IOException) {
@@ -42,7 +47,7 @@ class RequestLog(
                     "${request.method} ${if (known) {
                         shape(url)
                     } else {
-                        url.host
+                        LogCleaner.server(url.host)
                     }} failed after ${took()} ms: " +
                         "${error.javaClass.simpleName}${error.message?.let { " ($it)" }.orEmpty()}"
                 )
@@ -63,8 +68,12 @@ class RequestLog(
          * The path of a request with every identifier replaced, such as
          * /v1/users/{id}/favorites/tracks.
          */
-        fun shape(url: HttpUrl): String = url.pathSegments.joinToString("/", prefix = "/") {
-            if (identifier.matches(it)) "{id}" else it
-        }
+        fun shape(url: HttpUrl): String = "/" + shape(url.pathSegments)
+
+        /** The key of a page of TIDAL in the same form, without what stands after its path. */
+        fun shape(page: String): String = shape(page.substringBefore('?').split('/'))
+
+        private fun shape(segments: List<String>) =
+            segments.joinToString("/") { if (identifier.matches(it)) "{id}" else it }
     }
 }

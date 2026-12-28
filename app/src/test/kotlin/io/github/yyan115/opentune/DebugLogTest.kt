@@ -9,7 +9,14 @@ import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.RequestLog
 import io.github.yyan115.opentune.data.SettingsLog
+import java.net.UnknownHostException
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -220,6 +227,36 @@ class DebugLogTest {
                     ).toHttpUrl()
             )
         )
+    }
+
+    // Fixes: Name of an own scrobbling server in the debug log
+    @Test fun aRequestToAServerOfTheListenerDoesNotNameIt() {
+        val address = "https://music.smith-family.net/1/submit-listens"
+        val answers = mapOf<String, (Interceptor.Chain) -> Response>(
+            "refused" to { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                    .code(502).message("Bad gateway").body("".toResponseBody(null)).build()
+            },
+            "not found" to {
+                throw UnknownHostException(
+                    "Unable to resolve host \"music.smith-family.net\": No address for hostname"
+                )
+            },
+            "away" to { throw UnknownHostException("music.smith-family.net") }
+        )
+        for ((name, answer) in answers) {
+            val log = log()
+            val client = OkHttpClient.Builder().addInterceptor(RequestLog({ log }))
+                .addInterceptor { answer(it) }.build()
+            val failure = runCatching {
+                client.newCall(Request.Builder().url(address).build()).execute().close()
+            }.exceptionOrNull()
+            failure?.let { log.fault(Fault.SCROBBLE_FAILED, "queued listens not sent", it) }
+            val lines = log.entries().map { it.text }
+            assertTrue("$name: $lines", lines.isNotEmpty())
+            assertFalse("$name: $lines", lines.any { "smith" in it })
+            assertTrue("$name: $lines", "<server>" in lines.first())
+        }
     }
 
     @Test fun everyChangedSettingIsOneLineAndPrivateTextsAreNotShown() {

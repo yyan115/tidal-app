@@ -163,6 +163,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song of a TIDAL account put into the queue by a car during the sign-out
 - Cover of an earlier song staying on the widget
 - Library folder of the previous TIDAL account open after a change of theme or text size
+- Parts of file names in the debug log
+- Number of a mix, artist or album in the debug log
+- Name of an own scrobbling server in the debug log
 
 ## [0.8.5] - 2026-12-20
 

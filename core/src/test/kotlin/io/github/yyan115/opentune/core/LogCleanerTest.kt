@@ -105,4 +105,84 @@ class LogCleanerTest {
             LogCleaner.clean("code=4041")
         )
     }
+
+    /** An address as Android writes it. It leaves these signs as they are, and escapes the rest. */
+    private fun encoded(name: String) = name.map { sign ->
+        if (sign.isLetterOrDigit() || sign in "_-!.~'()*") "$sign" else "%%%02X".format(sign.code)
+    }.joinToString("")
+
+    // Fixes: Parts of file names in the debug log
+    // Fixes the kind (table): Parts of file names in the debug log
+    @Test fun noFormOfANameLeavesAPartOfItBehind() {
+        val names = listOf(
+            "Don't Look Back",
+            "Album (Explicit)",
+            "Club (Extended Mix)",
+            "First (EP)",
+            "Second (E.P.) \"live\"",
+            "Notes: part 2",
+            "Night (ENDLESS) Day",
+            "(EIGHTIES) Hits"
+        )
+        val documents = "content://com.android.externalstorage.documents/document/primary%3A"
+        val forms = listOf<(String) -> String>(
+            { "Missing file for primary:$it/Jane.flac at /storage/emulated/0/$it/Jane.flac" },
+            { "/storage/emulated/0/$it/Jane.flac: open failed: EIO (I/O error)" },
+            { "/storage/1A2B-3C4D/$it/Jane.flac (EIO)" },
+            { "file:///sdcard/$it/Jane.flac" },
+            { "No access to $documents${encoded("$it/Jane.flac")} for this app" },
+            { "'$documents${encoded("$it/Jane.flac")}' cannot be opened" }
+        )
+        for (name in names) {
+            val words = Regex("[A-Za-z]{3,}").findAll(name).map { it.value } + "Jane"
+            for (form in forms) {
+                val line = LogCleaner.clean(form(name))
+                val left = words.filter { it in line }.toList()
+                assertEquals("Left of $name in: $line", emptyList<String>(), left)
+            }
+            val reasons = forms.map { LogCleaner.clean(it(name)) }.filter { "EIO" in it }
+            assertEquals(
+                "The reason of the failure stays",
+                listOf("<file>: open failed: EIO (I/O error)", "<file> (EIO)"),
+                reasons
+            )
+        }
+    }
+
+    // Fixes: Name of an own scrobbling server in the debug log
+    // Fixes the kind (table): Name of an own scrobbling server in the debug log
+    @Test fun onlyTheServicesOfTheAppAreNamed() {
+        val forms = listOf<(String) -> String>(
+            { "UnknownHostException (Unable to resolve host \"$it\": No address for hostname)" },
+            { "java.net.UnknownHostException ($it)" },
+            { "java.net.UnknownHostException: $it" },
+            { "Failed to connect to $it/203.0.113.7:443" },
+            { "failed to connect to $it/203.0.113.7 (port 443) from /192.168.1.5 after 20000ms" },
+            { "unexpected end of stream on https://$it/..." },
+            { "GET http://$it:8080/1/submit-listens" },
+            { "CLEARTEXT communication to $it not permitted by network security policy" },
+            {
+                "Hostname $it not verified:     certificate: sha256/AAAA=     DN: CN=$it" +
+                    "     subjectAltNames: [$it, www.$it]"
+            }
+        )
+        for (host in listOf(
+            "music.smith-family.net",
+            "smith-nas",
+            "SMITH.local",
+            "tidal.com.smith"
+        )) {
+            for (form in forms) {
+                val line = LogCleaner.clean(form(host))
+                assertFalse(line, line.contains("smith", ignoreCase = true))
+                assertEquals(line, 1, Regex("<server>").findAll(line).count())
+            }
+        }
+        for (host in listOf("api.tidal.com", "lgf.audio.tidal.com", "api.listenbrainz.org")) {
+            for (form in forms) {
+                val line = LogCleaner.clean(form(host))
+                assertEquals(line, 1, Regex(Regex.escape(host)).findAll(line).count())
+            }
+        }
+    }
 }
