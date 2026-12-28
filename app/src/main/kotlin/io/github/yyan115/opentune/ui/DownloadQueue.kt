@@ -32,10 +32,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadList
 import io.github.yyan115.opentune.data.DownloadTransfer
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.downloadErrorText
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,6 +77,18 @@ data class DownloadQueueState(
     companion object {
         /** How many rows [head] holds. */
         const val HEAD = 50
+
+        /**
+         * The stored queue of [app], and whether the song [playing] waits in it. Null when the
+         * queue cannot be read, and the fault is written to the debug log. It is read off the main
+         * thread.
+         */
+        @UnstableApi
+        fun read(app: OpenTuneApp, revision: Long, playing: String?) =
+            app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "queue of the downloads") {
+                val list = app.downloads.list
+                of(list, revision) to (playing != null && list.waits(playing))
+            }
 
         /** The stored queue as [list] has it now. It must be read off the main thread. */
         fun of(list: DownloadList, revision: Long) = DownloadQueueState(

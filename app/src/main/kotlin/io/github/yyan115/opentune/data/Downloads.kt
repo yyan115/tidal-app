@@ -169,7 +169,13 @@ class Downloads(private val app: OpenTuneApp) {
 
     /** Goes on with a queue that waited for a sign-in. */
     fun goOn() {
-        val _ = scope.launch { turns.wake(changed = true) }
+        val _ = scope.launch {
+            try {
+                turns.wake(changed = true)
+            } catch (error: SQLiteException) {
+                app.debugLog.fault(Fault.LIBRARY_UNREADABLE, "queue of the downloads", error)
+            }
+        }
     }
 
     /** Cancels the download of a song that waits or runs. Nothing of it stays behind. */

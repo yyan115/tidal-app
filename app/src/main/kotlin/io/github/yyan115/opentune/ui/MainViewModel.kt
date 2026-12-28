@@ -190,8 +190,8 @@ data class AppState(
 @UnstableApi
 private suspend fun <T> OpenTuneApp.copyOf(account: String, name: String, read: (String) -> T): T? =
     withContext(Dispatchers.IO) {
-        library.cache(account, name)?.let { text ->
-            debugLog.readOrNull(Fault.CACHE_UNREADABLE, name.substringBefore(':')) { read(text) }
+        debugLog.readOrNull(Fault.CACHE_UNREADABLE, name.substringBefore(':')) {
+            library.cache(account, name)?.let(read)
         }
     }
 
@@ -451,10 +451,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 revision to playing
             }.conflate().collect { (revision, playing) ->
                 val (queue, queued) = withContext(Dispatchers.IO) {
-                    val list = app.downloads.list
-                    DownloadQueueState.of(list, revision) to
-                        (playing != null && list.waits(playing))
-                }
+                    DownloadQueueState.read(app, revision, playing)
+                } ?: return@collect
                 ui.update {
                     it.copy(
                         downloads = queue.copy(transfer = app.downloads.transfer.value),
@@ -535,6 +533,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun refreshLocal() {
+        // A library that cannot be read leaves the lists as they are, and the app stays open.
+        val _ = app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lists") { readLocal() }
+    }
+
+    private suspend fun readLocal() {
         val local = withContext(Dispatchers.IO) { app.library.localTracks() }
         val favorites = withContext(Dispatchers.IO) { app.library.favorites() }
         val recent = withContext(Dispatchers.IO) { app.library.recent() }
