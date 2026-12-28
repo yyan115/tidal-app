@@ -88,6 +88,9 @@ class LinkThenNotificationTest {
     private fun root() = instrumentation.uiAutomation.rootInActiveWindow
 
     private fun back() {
+        // Android gives the key to the window with the focus, and a window of the app gets it some
+        // moments after its page shows. The full player is a window of its own.
+        until("The app has no focus") { root()?.packageName == app.packageName }
         val _ = ScreenOverride.shell("input keyevent KEYCODE_BACK")
     }
 
@@ -113,7 +116,11 @@ class LinkThenNotificationTest {
                 val _ = ScreenOverride.shell("am start $view")
                 until("TIDAL is not asked") { tidal.waiting.get() == 1 }
             }
-            val _ = ScreenOverride.shell("input keyevent KEYCODE_HOME")
+            // Not the Home key: Android drops every other key that comes while it still waits, and
+            // the test presses Back soon.
+            val _ = ScreenOverride.shell(
+                "am start -a ${Intent.ACTION_MAIN} -c ${Intent.CATEGORY_HOME}"
+            )
             until("The app stays in front") {
                 activity.lifecycle.currentState == Lifecycle.State.CREATED
             }
