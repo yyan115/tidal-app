@@ -78,6 +78,7 @@ class AccountDataRulesTest {
         "debug/events.log" to "device: the log, which holds no name of an account",
         "downloads" to "downloads.dropKept(",
         "offline_audio" to "downloads.dropKept(",
+        "stream_records" to "sources.clearStreamingCache(",
         "streaming_audio" to "sources.clearStreamingCache(",
         "unsaved-download-files.txt" to "device: files of downloads to remove",
         "widget-artwork.png" to "device: the widget follows the player"

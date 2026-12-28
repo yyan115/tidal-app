@@ -25,6 +25,7 @@ import io.github.yyan115.opentune.core.ServiceException
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -46,7 +47,13 @@ class ResolvingSource(
 ) : CompositeMediaSource<Unit>(),
     PlayedSource {
     /** The item of a stream as the app resolved it, from which its source is made. */
-    private class Address(val item: MediaItem, val offlineOnly: Boolean)
+    private class Address(val item: MediaItem, val offlineOnly: Boolean, val streamed: Boolean)
+
+    /**
+     * The record of the stream of this song, which [forget] writes. It is only there once the
+     * player has forgotten the address of the song.
+     */
+    private var record: Job? = null
 
     private var child: MediaSource? = null
     private var address: Address? = null
@@ -83,6 +90,7 @@ class ResolvingSource(
         val back = handler ?: return
         if (resolving) return
         resolving = true
+        val written = record
         owner.launch {
             try {
                 val encoded = original.songRecord
@@ -93,10 +101,11 @@ class ResolvingSource(
                         "This track is no longer in the library.",
                         Problem.TRACK_MISSING
                     )
+                written?.join()
                 // The listener's marks on the queue item, such as a track added by hand, stay on
                 // the item that the player holds once it is resolved. So does its record of the
                 // song, so that the queue reads the same before and after.
-                val resolved = app.sources.resolve(track).buildUpon().apply {
+                val resolved = app.sources.resolve(track, written != null).buildUpon().apply {
                     original.mediaMetadata.extras?.let { extras ->
                         setMediaMetadata(
                             build().mediaMetadata.buildUpon().setExtras(extras).build()
@@ -104,16 +113,17 @@ class ResolvingSource(
                     }
                     if (encoded != null) setSongRecord(encoded)
                 }.build()
-                val offlineCopy =
-                    app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true
+                val download =
+                    app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true ||
+                        track.localUri?.startsWith("opentune-offline:") == true
+                val streamed = !download && !SongDataSource.isFile(resolved)
                 val manifest = app.sources.manifest(resolved)
                 back.post {
                     if (scope === owner) {
                         resolving = false
-                        val offlineOnly = app.settings.state.value.offline || offlineCopy ||
-                            track.localUri?.startsWith("opentune-offline:") == true
+                        val offlineOnly = app.settings.state.value.offline || download
                         // Preparation may immediately publish a timeline and request a period.
-                        val source = start(Address(resolved, offlineOnly), manifest)
+                        val source = start(Address(resolved, offlineOnly, streamed), manifest)
                         waiting.forEach {
                             it.setMediaSource(source)
                             it.createPeriod(own(it.id))
@@ -139,7 +149,7 @@ class ResolvingSource(
 
     private fun start(from: Address, manifest: DashManifest?): MediaSource {
         address = from
-        val source = sourceOf(from.item, manifest, from.offlineOnly)
+        val source = sourceOf(from, manifest)
         child = source
         prepareChildSource(Unit, source)
         return source
@@ -151,12 +161,9 @@ class ResolvingSource(
      * buffer that it loaded it with until the song leaves the queue, and every song that was played
      * would then hold a thread.
      */
-    private fun sourceOf(
-        resolved: MediaItem,
-        manifest: DashManifest?,
-        offlineOnly: Boolean
-    ): MediaSource {
-        val data = app.sources.dataSource(offlineOnly)
+    private fun sourceOf(from: Address, manifest: DashManifest?): MediaSource {
+        val resolved = from.item
+        val data = app.sources.dataSource(from.offlineOnly, from.streamed)
         val policy = loadPolicy ?: SongLoadPolicy(app.sources.waits)
         if (manifest != null) {
             val factory = DashMediaSource.Factory(data).setLoadErrorHandlingPolicy(policy)
@@ -212,7 +219,8 @@ class ResolvingSource(
         childName?.let(id::copyWithPeriodUid) ?: id
 
     // A song that let its source go gets it again from its address at once. A song that forgot its
-    // address is resolved again while the player waits, as for a song that it never saw.
+    // address is resolved again while the player waits: from the record of its stream when all of
+    // it is in the cache, and else as for a song that it never saw.
     override fun createPeriod(
         id: MediaSource.MediaPeriodId,
         allocator: Allocator,
@@ -248,7 +256,9 @@ class ResolvingSource(
     }
 
     override fun forget() {
+        val known = address ?: return
         address = null
+        if (known.streamed) record = scope?.launch { app.sources.keepStream(known.item) }
     }
 
     override fun releaseSourceInternal() {
@@ -259,6 +269,7 @@ class ResolvingSource(
         played.remove(this)
         child = null
         address = null
+        record = null
         periodName = null
         childName = null
         periods = 0

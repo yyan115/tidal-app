@@ -1,0 +1,279 @@
+package io.github.yyan115.opentune
+
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.test.utils.FakeRenderer
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
+import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.ClientIdentity
+import io.github.yyan115.opentune.core.Session
+import io.github.yyan115.opentune.core.SessionStore
+import io.github.yyan115.opentune.core.TidalClient
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.OpenTuneSourceFactory
+import io.github.yyan115.opentune.playback.buildOpenTunePlayer
+import io.github.yyan115.opentune.playback.unresolvedItem
+import java.io.File
+import java.net.UnknownHostException
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
+
+/**
+ * The player of the app plays a long queue of streams from a TIDAL that the test answers. A song
+ * far back, or in a second round of the queue, plays again from the cache of the streams without a
+ * request, as long as all of its stream is there.
+ */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+class StreamsFromTheCacheTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val app get() = ApplicationProvider.getApplicationContext<OpenTuneApp>()
+    private val clock = PlayerClock()
+    private val net = FakeNet()
+    private lateinit var player: ExoPlayer
+
+    @Before fun buildPlayer() {
+        val http = OkHttpClient.Builder().addInterceptor(net).build()
+        ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
+        app.replaceTidal(
+            TidalClient(
+                { ClientIdentity("test-client", "test-secret") },
+                signedIn(),
+                http,
+                apiBase = "https://api.example.test/v1/"
+            )
+        )
+        val renderers = RenderersFactory { _, _, _, _, _ ->
+            arrayOf(FakeRenderer(C.TRACK_TYPE_AUDIO))
+        }
+        player = buildOpenTunePlayer(app, renderers, OpenTuneSourceFactory(app), clock.fake)
+    }
+
+    @After fun releasePlayer() {
+        player.release()
+        app.replaceTidal(null)
+    }
+
+    private fun signedIn() = object : SessionStore {
+        private val session =
+            Session("access", "refresh", System.currentTimeMillis() + 86_400_000, "9", "US")
+
+        override fun read() = session
+
+        override fun write(session: Session) = Unit
+
+        override fun clear() = Unit
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + WAIT_NS
+        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+        while (!done()) {
+            check(System.nanoTime() < end) { "$what: ${player.playerError?.cause}" }
+            clock.fake.advanceTime(STEP_MS)
+            TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+            Thread.sleep(1)
+        }
+    }
+
+    private fun id(song: Int) = "${FIRST_ID + song}"
+
+    private fun queue(songs: Int) {
+        player.setMediaItems(
+            List(songs) { unresolvedItem(Track(id(it), "Song $it", "Artist")) }
+        )
+        player.prepare()
+    }
+
+    /** Goes to [song] and waits until the player has read all of it. */
+    private fun read(song: Int) {
+        player.seekTo(song, 0)
+        until("Song $song is not read") {
+            player.currentMediaItemIndex == song && player.playbackState == Player.STATE_READY &&
+                player.duration != C.TIME_UNSET && player.bufferedPosition >= player.duration
+        }
+    }
+
+    /** The listener hears every song of the queue, one after the other. */
+    private fun readAll(songs: Int) = repeat(songs, ::read)
+
+    /** Goes back to [song] at [atMs] and hears it go on from there. */
+    private fun hear(song: Int, atMs: Long = 1_000) {
+        player.seekTo(song, atMs)
+        player.play()
+        until("Song $song does not play") {
+            player.currentMediaItemIndex == song && player.currentPosition > atMs + HEARD_MS
+        }
+        player.pause()
+        assertNull(player.playerError)
+    }
+
+    private fun askedFor(song: Int) =
+        net.requests.count { it == "/v1/tracks/${id(song)}/playbackinfopostpaywall" }
+
+    // Fixes: Memory growing with every song that played in a queue
+    @Test fun aSongFarBackPlaysWithoutTheNetworkAndKeepsItsSound() {
+        for (kind in Kind.entries) {
+            net.kind = kind
+            net.online = true
+            app.sources.clearStreamingCache()
+            queue(SONGS)
+            readAll(SONGS)
+            net.online = false
+            net.requests.clear()
+            hear(0)
+            assertEquals("$kind", emptyList<String>(), net.requests.toList())
+            assertEquals("$kind", TRACK_GAIN, app.sources.gains(id(0))?.track)
+            assertNotNull("$kind", app.sources.quality(id(0)))
+        }
+    }
+
+    // Fixes: Memory growing with every song that played in a queue
+    @Test fun aSecondRoundOfALongQueuePlaysWithoutTheNetwork() {
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        queue(SONGS)
+        readAll(SONGS)
+        net.online = false
+        net.requests.clear()
+        player.seekTo(SONGS - 1, player.duration - 500)
+        player.play()
+        until("The queue does not start again") {
+            player.currentMediaItemIndex == 0 && player.currentPosition > HEARD_MS
+        }
+        player.pause()
+        readAll(SONGS)
+        hear(SONGS / 2)
+        assertEquals(emptyList<String>(), net.requests.toList())
+    }
+
+    @Test fun inOfflineModeASongFarBackPlaysFromTheCache() {
+        queue(SONGS)
+        readAll(SONGS)
+        app.settings.update { it.copy(offline = true) }
+        net.requests.clear()
+        hear(0)
+        hear(1)
+        assertEquals(emptyList<String>(), net.requests.toList())
+    }
+
+    /** What takes a part of the stream of the first song away before it plays again. */
+    private val losses = mapOf<String, () -> Unit>(
+        "a segment left the cache" to {
+            app.sources.streamingCache.removeResource("${net.audio(id(0))}seg2.m4s")
+        },
+        "the cache was cleared" to { app.sources.clearStreamingCache() },
+        "the record is damaged" to {
+            File(app.cacheDir, "stream_records").listFiles()!!.forEach { it.writeText("{") }
+        }
+    )
+
+    @Test fun aSongThatIsNotWholeInTheCacheIsAskedForAgain() {
+        for ((loss, take) in losses) {
+            app.sources.clearStreamingCache()
+            net.requests.clear()
+            queue(SONGS)
+            readAll(SONGS)
+            assertEquals(loss, 1, askedFor(0))
+            take()
+            hear(0)
+            assertEquals(loss, 2, askedFor(0))
+        }
+    }
+
+    /** The two kinds of stream that TIDAL answers with. */
+    private enum class Kind { PARTS, ONE_FILE }
+
+    /**
+     * TIDAL and the audio of the songs, answered inside the HTTP client of the app. Without the
+     * network every request fails, and it is in [requests] all the same.
+     */
+    private inner class FakeNet : Interceptor {
+        @Volatile var online = true
+
+        @Volatile var kind = Kind.PARTS
+        val requests = CopyOnWriteArrayList<String>()
+        private val stream =
+            FlacStream(File("src/androidTest/assets/night-walk.flac").readBytes())
+        private val tone by lazy {
+            Songs(folder.newFolder("tone"), count = 1, seconds = SECONDS)
+                .let { it.file(it.tracks[0].id).readBytes() }
+        }
+
+        fun audio(id: String) = "https://audio.example.test/$id/"
+
+        private fun answer(id: String): String {
+            val answer = JSONObject().put("assetPresentation", "FULL")
+                .put("audioQuality", "LOSSLESS").put("trackReplayGain", TRACK_GAIN)
+            val manifest = if (kind == Kind.PARTS) {
+                answer.put("manifestMimeType", "application/dash+xml")
+                stream.manifest(audio(id))
+            } else {
+                answer.put("manifestMimeType", "application/vnd.tidal.bts")
+                JSONObject().put("mimeType", "audio/wav").put("codecs", "flac")
+                    .put("urls", JSONArray().put("${audio(id)}song.wav")).toString()
+            }
+            return answer.put(
+                "manifest",
+                Base64.getEncoder().encodeToString(manifest.toByteArray())
+            )
+                .toString()
+        }
+
+        private fun file(name: String): ByteArray? =
+            if (name == "song.wav") tone else stream.files()[name]
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val url = chain.request().url
+            requests += url.encodedPath
+            if (!online) throw UnknownHostException("No address: ${url.host}")
+            val made = Response.Builder().request(chain.request())
+                .protocol(Protocol.HTTP_1_1).message("")
+            if (url.encodedPath.endsWith("playbackinfopostpaywall")) {
+                val body = answer(url.pathSegments[2])
+                return made.code(200).body(body.toResponseBody()).build()
+            }
+            val bytes = file(url.pathSegments.last())
+                ?: return made.code(404).body("".toResponseBody()).build()
+            val from = chain.request().header("Range")?.removePrefix("bytes=")
+                ?.substringBefore('-')?.toInt() ?: 0
+            return made.code(if (from == 0) 200 else 206)
+                .header("Content-Range", "bytes $from-${bytes.size - 1}/${bytes.size}")
+                .body(bytes.copyOfRange(from, bytes.size).toResponseBody())
+                .build()
+        }
+    }
+
+    private companion object {
+        const val FIRST_ID = 7_300_000
+
+        /** More songs than the player keeps the source or the address of. */
+        const val SONGS = 42
+
+        const val TRACK_GAIN = -7.5
+        const val SECONDS = 3
+        const val HEARD_MS = 300L
+        const val WAIT_NS = 20_000_000_000L
+        const val STEP_MS = 10L
+    }
+}

@@ -65,7 +65,8 @@ class AudioSources(private val app: OpenTuneApp) {
             StandaloneDatabaseProvider(app)
         )
     }
-    private val streamingCache by lazy {
+    private val records = StreamRecords({ File(app.cacheDir, "stream_records") })
+    internal val streamingCache by lazy {
         SimpleCache(
             File(app.cacheDir, "streaming_audio"),
             LeastRecentlyUsedCacheEvictor(256L * 1024 * 1024),
@@ -95,29 +96,41 @@ class AudioSources(private val app: OpenTuneApp) {
                 .setContentTypePredicate { !RangedDownload.isPage(it) }
         )
     }
-    fun dataSource(offlineOnly: Boolean = false): CacheDataSource.Factory =
-        CacheDataSource.Factory()
-            .setCache(cache).setCacheWriteDataSinkFactory(null)
-            .setUpstreamDataSourceFactory(
-                if (offlineOnly) {
-                    DefaultDataSource.Factory(
-                        app,
-                        androidx.media3.datasource.PlaceholderDataSource.FACTORY
-                    )
-                } else {
-                    val streams = CacheDataSource.Factory().setCache(streamingCache)
-                        .setUpstreamDataSourceFactory(upstream)
-                    DataSource.Factory {
-                        SongDataSource(upstream.createDataSource(), streams.createDataSource())
-                    }
+
+    /**
+     * The source of the data of a song. Without the network it reads the downloads, the files of
+     * the device and, for a [streamed] song, the cache of the streams.
+     */
+    fun dataSource(
+        offlineOnly: Boolean = false,
+        streamed: Boolean = false
+    ): CacheDataSource.Factory = CacheDataSource.Factory()
+        .setCache(cache).setCacheWriteDataSinkFactory(null)
+        .setUpstreamDataSourceFactory(
+            if (offlineOnly) {
+                val device = DefaultDataSource.Factory(
+                    app,
+                    androidx.media3.datasource.PlaceholderDataSource.FACTORY
+                )
+                if (streamed) streamsOver(device) else device
+            } else {
+                val streams = streamsOver(upstream)
+                DataSource.Factory {
+                    SongDataSource(upstream.createDataSource(), streams.createDataSource())
                 }
-            )
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            }
+        )
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    /** The cache of the streams, which reads from [source] what it does not hold. */
+    private fun streamsOver(source: DataSource.Factory): CacheDataSource.Factory =
+        CacheDataSource.Factory().setCache(streamingCache).setUpstreamDataSourceFactory(source)
 
     fun downloadSource(): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
     fun clearStreamingCache() {
         streamingCache.keys.toList().forEach(streamingCache::removeResource)
+        records.clear()
     }
 
     fun wifi(): Boolean {
@@ -127,7 +140,12 @@ class AudioSources(private val app: OpenTuneApp) {
         )?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
-    suspend fun resolve(track: Track): MediaItem {
+    /**
+     * The item of [track] with the address of its audio. With [mayReuse], a stream whose record was
+     * kept and whose whole audio is in the cache of the streams needs no request, also without a
+     * network or in offline mode.
+     */
+    suspend fun resolve(track: Track, mayReuse: Boolean = false): MediaItem {
         val saved = app.library.get(track.id) ?: track
         fun note(category: DebugLog.Category, text: String) =
             app.debugLog.add(category, text, DebugLog.song(saved))
@@ -153,6 +171,12 @@ class AudioSources(private val app: OpenTuneApp) {
                 app.library.removeLocal(saved.id)
             }
         }
+        if (mayReuse) {
+            fromCache(track)?.let {
+                note(DebugLog.Category.AUDIO, "source: cache of the streams")
+                return it
+            }
+        }
         if (app.settings.state.value.offline) {
             throw ServiceException(
                 0,
@@ -173,13 +197,53 @@ class AudioSources(private val app: OpenTuneApp) {
         return item(track, stream)
     }
 
-    fun item(track: Track, stream: StreamInfo): MediaItem {
-        qualities[track.id] = stream.qualityLabel
-        gains[track.id] =
+    fun item(track: Track, stream: StreamInfo): MediaItem = item(
+        track,
+        StreamRecord(
+            stream.uri ?: manifestUri(stream),
+            stream.mimeType,
+            stream.qualityLabel,
             Gains(stream.trackGain, stream.trackPeak, stream.albumGain, stream.albumPeak)
+        )
+    )
+
+    private fun item(track: Track, stream: StreamRecord): MediaItem {
+        stream.quality?.let { qualities[track.id] = it }
+        stream.gains?.let { gains[track.id] = it }
         onGains?.invoke(track.id)
-        return metadata(track).setUri(stream.uri ?: manifestUri(stream))
-            .setMimeType(stream.mimeType).setTag(stream.qualityLabel).build()
+        return metadata(track).setUri(stream.address)
+            .setMimeType(stream.mimeType).setTag(stream.quality).build()
+    }
+
+    /**
+     * Writes the record of the stream of [item], which the player forgets. A record that cannot be
+     * written costs one request later.
+     */
+    fun keepStream(item: MediaItem) {
+        val stream = item.localConfiguration ?: return
+        val _ = app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "stream record") {
+            records.keep(
+                item.mediaId,
+                StreamRecord(
+                    stream.uri.toString(),
+                    stream.mimeType,
+                    stream.tag as? String,
+                    gains(item.mediaId)
+                )
+            )
+        }
+    }
+
+    /** The item of [track] from its record, when all of its stream is in the cache. */
+    private fun fromCache(track: Track): MediaItem? =
+        app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "stream record") {
+            records.find(track.id)?.takeIf(::isWhole)?.let { item(track, it) }
+        }
+
+    private fun isWhole(stream: StreamRecord): Boolean {
+        val manifest = manifestAt(Uri.parse(stream.address))
+        val files = if (manifest != null) manifest.fileAddresses() else listOf(stream.address)
+        return files != null && files.all(streamingCache::holds)
     }
 
     /**
@@ -218,16 +282,15 @@ class AudioSources(private val app: OpenTuneApp) {
         trackMetadata(track, manual)
 
     fun manifestUri(stream: StreamInfo): String =
-        MANIFEST_ADDRESS + Base64.getEncoder().encodeToString(
-            requireNotNull(stream.dashManifest).toByteArray(Charsets.UTF_8)
-        )
+        manifestAddress(requireNotNull(stream.dashManifest))
 
     /**
      * The manifest that the address of [item] holds. Null for a song that is one file, and for a
      * manifest that changes while it plays, which the player has to load again and again.
      */
-    fun manifest(item: MediaItem): DashManifest? {
-        val address = item.localConfiguration?.uri ?: return null
+    fun manifest(item: MediaItem): DashManifest? = item.localConfiguration?.uri?.let(::manifestAt)
+
+    private fun manifestAt(address: Uri): DashManifest? {
         val encoded = address.toString()
         if (!encoded.startsWith(MANIFEST_ADDRESS)) return null
         val text = Base64.getDecoder().decode(encoded.removePrefix(MANIFEST_ADDRESS))
@@ -293,9 +356,6 @@ class AudioSources(private val app: OpenTuneApp) {
     }
 
     companion object {
-        /** The start of an address that holds the manifest of a stream. */
-        private const val MANIFEST_ADDRESS = "data:application/dash+xml;base64,"
-
         /** The end of the name of a record of a stream. */
         private const val RECORD = ".json"
 

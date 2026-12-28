@@ -5,7 +5,7 @@ interface PlayedSource {
     /** Lets the source of the player library go and keeps the address of the stream. */
     fun letGo()
 
-    /** Lets the address go as well, so that the song is resolved again. */
+    /** Lets the address go from the memory as well, so that the song is resolved again. */
     fun forget()
 }
 
@@ -17,7 +17,9 @@ interface PlayedSource {
  * So the last [whole] songs that no period reads keep their source, and going back or forward among
  * them costs nothing. The [known] songs before them let their source go and keep the address of
  * their stream, from which the source is made again at once, without a request to TIDAL. An older
- * song keeps neither and is resolved again like a song that never played.
+ * song keeps neither. A record of its stream is written to the storage, and the song is resolved
+ * again when it plays: from the record, without a request, when the whole stream is in the cache of
+ * the streams, and else like a song that never played.
  *
  * All calls come from the thread of the player.
  */
