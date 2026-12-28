@@ -1258,6 +1258,7 @@ fun SettingsScreen(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
     ) { uri -> uri?.let(vm::setDownloadFolder) }
     val settings = state.settings
+    val downloaded = remember(state.local) { state.local.any { !it.isFile } }
     LazyColumn(
         Modifier.fillMaxSize().testTag("settings-list"),
         contentPadding = PaddingValues(bottom = 24.dp)
@@ -1285,10 +1286,12 @@ fun SettingsScreen(
                 }
             )
         }
+        if (state.signedIn || downloaded) {
+            item { SectionTitle(stringResource(R.string.settings_tidal)) }
+        }
         // These settings change how TIDAL is streamed and downloaded, so they appear once an
         // account is connected.
         if (state.signedIn) {
-            item { SectionTitle(stringResource(R.string.settings_tidal)) }
             item {
                 SettingRow(
                     OpenTuneIcons.Wifi,
@@ -1314,6 +1317,10 @@ fun SettingsScreen(
                     stringResource(R.string.settings_autoplay_text)
                 )
             }
+        }
+        // These two also change how a downloaded song plays, and the downloads stay after a
+        // sign-out.
+        if (state.signedIn || downloaded) {
             item {
                 SwitchRow(
                     OpenTuneIcons.AiTag,
@@ -1347,6 +1354,8 @@ fun SettingsScreen(
                     }
                 )
             }
+        }
+        if (state.signedIn) {
             item {
                 SwitchRow(
                     OpenTuneIcons.CloudOff,
