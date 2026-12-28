@@ -1,10 +1,12 @@
 package io.github.yyan115.opentune.core
 
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.ProxySelector
 import java.net.URI
+import java.net.UnknownHostException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -46,5 +48,13 @@ class NoOutsideServerTest {
         val failure = runCatching { OkHttpClient().newCall(request).execute().close() }
             .exceptionOrNull()
         assertTrue("$failure", failure is IOException && "127.0.0.1" in failure.toString())
+    }
+
+    @Test fun noNameServerIsAsked() {
+        val failure = runCatching { InetAddress.getByName("api.github.com") }.exceptionOrNull()
+        assertTrue("$failure", failure is UnknownHostException)
+        // A name server has a name for this address. Without one the address stays as it is.
+        val address = InetAddress.getByAddress(byteArrayOf(8, 8, 8, 8))
+        assertEquals("8.8.8.8", address.hostName)
     }
 }

@@ -97,9 +97,13 @@ allprojects {
         }
     }
     // No unit test asks a server outside of this computer. A request to any other address goes to
-    // a proxy on a port on which nothing listens, so it fails at once. NoOutsideServerTest of app
-    // and of core checks it.
+    // a proxy on a port on which nothing listens, so it fails at once. A name is looked up in one
+    // file alone, so no name server is asked either. NoOutsideServerTest of app and of core checks
+    // both.
+    val testHosts = rootProject.file("config/unit-test-hosts")
     tasks.withType<Test>().configureEach {
+        inputs.file(testHosts).withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("jdk.net.hosts.file", testHosts.absolutePath)
         for (scheme in listOf("http", "https")) {
             systemProperty("$scheme.proxyHost", "127.0.0.1")
             systemProperty("$scheme.proxyPort", "1")

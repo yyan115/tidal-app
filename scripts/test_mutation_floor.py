@@ -20,7 +20,7 @@ SCOPE = {
     "--jvmArgs": "closed",
 }
 # The processes get the settings that keep the tests off the network and no other one, because a setting can change what a test does.
-CLOSED = ('val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it }\n'
+CLOSED = ('val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it || "hosts" in it }\n'
           '        .map { "-D${it.key}=${it.value}" }.joinToString(",")\n')
 # The options that have no part in the score.
 OTHERS = {"--classPath", "--mutableCodePaths", "--sourceDirs", "--reportDir", "--mutationThreshold", "--threads", "--outputFormats", "--timestampedReports"}

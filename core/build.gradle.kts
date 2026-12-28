@@ -214,7 +214,7 @@ tasks.register<JavaExec>("pitest") {
     classpath = pitest
     mainClass.set("org.pitest.mutationtest.commandline.MutationCoverageReport")
     // The changes run the tests in processes of their own, which ask no outside server either.
-    val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it }
+    val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it || "hosts" in it }
         .map { "-D${it.key}=${it.value}" }.joinToString(",")
     argumentProviders.add {
         listOf(
