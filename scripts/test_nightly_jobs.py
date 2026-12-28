@@ -487,5 +487,23 @@ class LongPlayJob(unittest.TestCase):
             self.assertEqual({str(api) for api in self.job()["strategy"]["matrix"]["api"]}, set(versions), name)
 
 
+class PopUps(unittest.TestCase):
+    """An image without Google Play services holds apps that say so in a notification, at a time of their own. Such a notification can come up over the app that
+    a job measures."""
+
+    def test_every_job_that_switches_play_services_off_keeps_pop_ups_off(self):
+        off = "adb shell pm disable-user --user 0 com.google.android.gms\n"
+        pop_ups_off = "adb shell settings put global heads_up_notifications_enabled 0\n"
+        found = []
+        for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            for name, job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].items():
+                for step in job.get("steps", []):
+                    script = step.get("with", {}).get("script", "")
+                    if off in script:
+                        found.append(f"{workflow.name}: {name}")
+                        self.assertIn(pop_ups_off, script, found[-1])
+        self.assertGreaterEqual(len(found), 7, found)
+
+
 if __name__ == "__main__":
     unittest.main()
