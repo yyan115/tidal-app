@@ -4,6 +4,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +31,13 @@ class AppOfTheUnitTestsTest {
     fun theWorkAtTheStartOfTheAppEndsBeforeTheTestBegins() {
         val app = ApplicationProvider.getApplicationContext<SlowlyStartingApp>()
         assertTrue("The app still starts when the test begins", app.started)
+    }
+
+    @Test fun noAppOfATestStaysInTheHandlerOfTheProcess() {
+        val app = ApplicationProvider.getApplicationContext<AppOfTheUnitTests>()
+        val _ = startedAgain(app, app.baseContext) {}
+        app.onTerminate()
+        assertSame(app.earlierHandler, Thread.getDefaultUncaughtExceptionHandler())
     }
 
     @Test fun theWorkOfTheAppEndsBeforeTheTestDoes() {
