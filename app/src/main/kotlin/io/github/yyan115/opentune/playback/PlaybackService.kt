@@ -416,7 +416,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch { app.scrobbler.flush() }
-        app.account.add(accountHolder)
+        app.account.addPlayer(accountHolder)
         // A car keeps the lists that it has read, so it is told to read them again.
         scope.launch {
             app.account.forgotten.drop(1).collect {

@@ -24,20 +24,12 @@ import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
-import java.io.IOException
 import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import okhttp3.FormBody
-import okhttp3.Interceptor
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -104,7 +96,7 @@ class NextListenerTest {
         val main = shadowOf(Looper.getMainLooper())
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (!condition()) {
-            assertTrue("After $seconds s: $what", System.nanoTime() < end)
+            if (System.nanoTime() >= end) outOfTime(seconds, what)
             ShadowSystemClock.advanceBy(Duration.ofMillis(5))
             while (!main.isIdle) {
                 main.runOneTask()
@@ -122,8 +114,10 @@ class NextListenerTest {
     }
 
     private fun signOut() {
+        val before = app.account.forgotten.value
         model.signOut()
-        until("the sign-out") { !tidal.client.signedIn && !model.state.value.signedIn }
+        until("the sign-out") { app.account.forgotten.value > before }
+        assertEquals("Signed in", false, tidal.client.signedIn || model.state.value.signedIn)
     }
 
     /** The titles of the pages that the app holds, or null for a page without its content. */
@@ -328,82 +322,36 @@ class NextListenerTest {
             assertEquals("The account $account signed in", login, found)
         }
     }
-}
 
-/**
- * A stand-in for TIDAL with an account for each number, for the unit tests. It answers inside the
- * HTTP client, so that it needs no server. Everything that it sends for an account names the
- * number of that account, and the token of a request says which account it is.
- */
-private class TwoListeners : Interceptor {
-    /** The requests that arrived, each as the number of its account and its path. */
-    val log = CopyOnWriteArrayList<String>()
+    private fun savedQueue() = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
 
-    /** The requests whose path holds this text wait for their answer until it is empty. */
-    @Volatile var held = ""
+    private fun leaveSomething() {
+        model.rememberSearch("gift for anna")
+        savedQueue().edit().putString("queue", JsonCodec.encodeTracks(listOf(streamed))).apply()
+        app.settings.update { it.copy(scrobble = true) }
+        app.library.queueScrobble(1, "{}")
+        val _ = app.downloads.list.add(listOf(Download(streamed, failed = true, error = "gone")))
+    }
 
-    private val sessions = object : SessionStore {
-        @Volatile private var session: Session? = null
-        override fun read() = session
-        override fun write(session: Session) {
-            this.session = session
-        }
-        override fun clear() {
-            session = null
+    // Fixes: Queue of a TIDAL account back after the app was closed during the sign-out
+    // Fixes the kind (table): Queue of a TIDAL account back after the app was closed during the sign-out
+    @Test fun theSavedQueueGoesAlsoWhenTheAppIsClosedDuringTheSignOut() {
+        for (tasks in 0..4) {
+            leaveSomething()
+            val before = app.account.forgotten.value
+            model.signOut()
+            repeat(tasks) { shadowOf(Looper.getMainLooper()).runOneTask() }
+            models.clear()
+            until("the sign-out") { app.account.forgotten.value > before }
+            assertEquals("Closed after $tasks", null, savedQueue().getString("queue", null))
+            signIn("1")
+            model = ViewModelProvider(models, ViewModelProvider.AndroidViewModelFactory(app))[
+                MainViewModel::class.java
+            ]
         }
     }
 
-    val client = TidalClient(
-        { ClientIdentity("test-client", "test-secret") },
-        sessions,
-        OkHttpClient.Builder().addInterceptor(this).build(),
-        apiBase = "https://tidal.invalid/v1/",
-        authBase = "https://tidal.invalid/oauth/",
-        apiBaseV2 = "https://tidal.invalid/v2/"
-    )
-
-    /** Signs in with the account [number], the way the browser hands the answer to the app. */
-    suspend fun signIn(number: String) {
-        val login = client.beginPkce()
-        client.completePkce(login, "tidal://login/auth?code=$number&state=${login.state}")
+    private companion object {
+        val streamed = Track("230700", "Streamed", "Artist")
     }
-
-    /** Loses the session without a sign-out, as a phone does whose keystore lost the key. */
-    fun loseSession() = sessions.clear()
-
-    override fun intercept(chain: Interceptor.Chain): Response {
-        val request = chain.request()
-        val path = request.url.encodedPath
-        val number = request.header("Authorization")?.removePrefix("Bearer token-").orEmpty()
-        log += "$number $path"
-        while (held.isNotEmpty() && held in path) {
-            if (chain.call().isCanceled()) throw IOException("Canceled")
-            Thread.sleep(5)
-        }
-        val body = when {
-            path.startsWith("/oauth/") -> {
-                val form = request.body as FormBody
-                val code = (0 until form.size).first { form.name(it) == "code" }.let(form::value)
-                """{"access_token":"token-$code","refresh_token":"r","expires_in":3600}"""
-            }
-
-            path.endsWith("/sessions") -> """{"userId":$number,"countryCode":"US"}"""
-
-            "/pages/" in path -> """{"id":"page","title":"Page of $number","rows":[]}"""
-
-            path.endsWith(
-                "favorites/tracks"
-            ) -> list("""{"id":${number}01,"title":"Song of $number"}""")
-
-            path.endsWith(
-                "favorites/albums"
-            ) -> list("""{"id":${number}02,"title":"Album of $number"}""")
-
-            else -> """{"items":[],"totalNumberOfItems":0}"""
-        }
-        return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200)
-            .message("OK").body(body.toResponseBody(null)).build()
-    }
-
-    private fun list(item: String) = """{"items":[{"item":$item}],"totalNumberOfItems":1}"""
 }

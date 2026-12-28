@@ -54,12 +54,13 @@ class AccountDataRulesTest {
     /** The files of the preferences. */
     private val preferences = mapOf(
         "SEARCHES" to "getSharedPreferences(SEARCHES,",
-        "FILE" to "device: the widget follows the player",
+        "FILE" to "WidgetState.clear(",
         "debug" to "device: which exits of the app are in the log",
+        "name" to "each file of this list, whose writes a sign-out waits for",
         "download_progress" to "downloads.dropKept(",
         "output" to "device: what its audio output can do",
-        "playback" to "device: the holders take the songs of TIDAL out of its queue",
-        "playback_place" to "device: the place in its queue. The holders forget its list name",
+        "playback" to "SavedQueueFiles(app).forgetSource(",
+        "playback_place" to "SavedQueueFiles(app).forgetSource(",
         "private_session" to "tidal.signOut(",
         "settings" to "device: its settings"
     )
@@ -81,7 +82,7 @@ class AccountDataRulesTest {
         "stream_records" to "sources.clearStreamingCache(",
         "streaming_audio" to "sources.clearStreamingCache(",
         "unsaved-download-files.txt" to "device: files of downloads to remove",
-        "widget-artwork.png" to "device: the widget follows the player"
+        "widget-artwork.png" to "WidgetState.clear("
     )
 
     @Test fun everyFileOfTheAppIsForgottenOrStaysForAReason() {
@@ -108,19 +109,22 @@ class AccountDataRulesTest {
             .filterValues { Regex("""\btidal\.\w+\(""").containsMatchIn(it) }
         assertListed("A part that asks TIDAL", askers.keys, found.keys.sorted())
         for ((name, kind) in askers) {
-            val holds = "AccountHolder {" in code(name) && "account.add(" in code(name)
-            assertEquals("$name is an AccountHolder", kind == HOLDER, holds)
+            assertEquals("$name is an AccountHolder", kind == HOLDER, holds(code(name)))
         }
     }
 
+    private fun holds(code: String) = "AccountHolder {" in code &&
+        Regex("""\baccount\.add(?:Player)?\(""").containsMatchIn(code)
+
     @Test fun theHoldersAreTheModelsAndThePlayer() {
-        val holders = sources.filterValues { "AccountHolder {" in it && "account.add(" in it }.keys
+        val holders = sources.filterValues(::holds).keys
         assertEquals(
             listOf("MainViewModel.kt", "PagesViewModel.kt", "PlaybackService.kt"),
             holders.sorted()
         )
         val inThePlayer = code("PlaybackService.kt").substringAfter("AccountHolder {")
         assertTrue("removeSongsOfAccount(" in inThePlayer.substringBefore("\n    }"))
+        assertTrue("account.addPlayer(" in code("PlaybackService.kt"))
     }
 
     /** What the models keep and do not forget themselves. */

@@ -29,6 +29,7 @@ private const val CACHE_PART = 400_000
 /** The rows of the stored answers that belong to no account. */
 private const val SHARED = "shared"
 private const val LISTENER = "listener"
+private const val LEAVING = "leaving"
 
 /**
  * The plays that a backup reads or writes in one step. The library is locked during a step, so a
@@ -318,6 +319,17 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /** The account that signed in last, or null before the first one. It outlives a sign-out. */
     @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
+
+    /** The account whose sign-out began and did not come to its end, or null. */
+    @Synchronized fun leaving(): String? = cache(SHARED, LEAVING)
+
+    /** Notes that the sign-out of [account] began, until [left]. */
+    @Synchronized fun leave(account: String) = cache(SHARED, LEAVING, account)
+
+    /** Notes that the sign-out came to its end. */
+    @Synchronized fun left() {
+        writableDatabase.delete("cloud_cache", "account=? AND kind=?", arrayOf(SHARED, LEAVING))
+    }
 
     /**
      * Keeps [account] as the one that signed in last. When another one did before, its listens for

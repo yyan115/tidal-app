@@ -154,6 +154,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Music breaking off when AI content is switched off with thousands of songs in the play queue
 - Music video stopping on its way into the picture-in-picture window on Android 17
 - Newest lines of the debug log moving off the screen when song names are included
+- Queue of a TIDAL account back after the app was closed during the sign-out
+- Data of a TIDAL account left when the app ended during the sign-out
 
 ## [0.8.5] - 2026-12-20
 

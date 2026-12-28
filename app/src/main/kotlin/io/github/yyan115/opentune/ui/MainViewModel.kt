@@ -656,9 +656,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         unconfirmed = false
         syncFailedAt = null
         query.value = ""
-        // The player takes the songs of TIDAL out of its queue and saves the rest. A player that
-        // is not there cannot, so its saved queue goes as a whole.
-        savedQueue.forgetSource(songsToo = controller == null)
         ui.update { it.signedOut() }
         work.end()
     }

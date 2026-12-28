@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.widget.RemoteViews
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.wellFormed
 import java.io.File
 
@@ -45,6 +46,21 @@ object WidgetState {
                 putBoolean("playing", snapshot.playing)
             }
         }.apply()
+    }
+
+    /** Whether the widget names one of [songs], by its title and artist. */
+    fun shows(context: Context, songs: List<Track>): Boolean {
+        val shown = read(context) ?: return false
+        return songs.any {
+            it.title.wellFormed() == shown.title && it.artist.wellFormed() == shown.artist
+        }
+    }
+
+    /** Removes the song and its cover, on any thread. */
+    fun clear(context: Context) {
+        write(context, null)
+        // There is no file when the song had no cover.
+        val _ = artwork(context).delete()
     }
 
     /** Saves a small copy of the cover, or removes it when the track has none. */

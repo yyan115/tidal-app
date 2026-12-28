@@ -6,9 +6,13 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueSnapshot
 import io.github.yyan115.opentune.core.SavedQueue
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.wellFormed
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +117,37 @@ class SavedQueueFiles(context: Context) {
         val change = songs.edit().remove(SOURCE)
         if (songsToo) change.remove("queue")
         change.apply()
+    }
+
+    /**
+     * Takes every song out of the saved queue for which [stays] is false. The place stays on the
+     * song that was current, or goes to the start of the next one that stays. A queue that cannot
+     * be read goes as a whole, because nobody can say what it holds. Reading a long queue takes a
+     * while, so this is not for the main thread.
+     */
+    fun keepOnly(log: DebugLog, stays: (Track) -> Boolean) {
+        val values = values()
+        if (values["queue"] == null) return
+        val queue = SavedQueue.read(values) { text ->
+            log.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") { JsonCodec.decodeTracks(text) }
+        }
+        val kept = queue?.tracks?.indices?.filter { stays(queue.tracks[it]) }.orEmpty()
+        if (queue != null && kept.size == queue.tracks.size) return
+        if (queue == null || kept.isEmpty()) {
+            forgetSource(songsToo = true)
+            return
+        }
+        val after = kept.indexOfFirst { it >= queue.index }
+        val index = if (after < 0) kept.lastIndex else after
+        val rest = QueueSnapshot(
+            kept.map { JsonCodec.storeTrack(queue.tracks[it]) },
+            kept.map { queue.manual[it] },
+            index,
+            if (kept[index] == queue.index) queue.positionMs else 0,
+            queue.shuffle,
+            queue.repeat
+        )
+        check(newQueue(rest).commit()) { "The saved queue is not written." }
     }
 
     private companion object {
