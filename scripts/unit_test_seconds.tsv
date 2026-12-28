@@ -38,6 +38,7 @@ app:io.github.yyan115.opentune.OtherAccountRunsTest#nothingOfAnAccountIsLeftAfte
 app:io.github.yyan115.opentune.OtherAccountSearchTest#nothingOfAnAccountIsLeftForTheNextOne	220
 app:io.github.yyan115.opentune.PlayerRandomRunsTest#aSeedMakesTheSameRunHoweverLongTheSongsLoad	63
 app:io.github.yyan115.opentune.PlayerStateRowsTest#theEventLeadsToTheStateOfTheRow	296
+app:io.github.yyan115.opentune.SignOutMomentsTest#noScreenShowsWhatItReadBeforeTheAccountWent	208
 app:io.github.yyan115.opentune.SignOutOrdersTest#everyOrderHoldsAfterACutOffSignOut	200
 app:io.github.yyan115.opentune.SignOutOrdersTest#everyOrderHoldsAfterASignIn	200
 app:io.github.yyan115.opentune.SignOutOrdersTest#everyOrderHoldsAfterASignInOfAnother	200
