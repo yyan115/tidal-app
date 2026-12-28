@@ -165,8 +165,22 @@ class AudioPathAndLogTest {
         it.entries = app.debugLog.entries()
     }
 
+    /**
+     * Songs of earlier in the day, enough to fill any screen. Their lines grow once the names are
+     * included, and the newest line has to stay on the screen through that.
+     */
+    private fun playedEarlier() = repeat(60) {
+        val earlier = Track(
+            "231$it",
+            "A Song Of Earlier In The Day With A Title That Is Longer Than One Line Of The Log $it",
+            "An Artist Whose Name Is Long As Well"
+        )
+        app.debugLog.add(DebugLog.Category.PLAYER, "now playing: chosen", DebugLog.song(earlier))
+    }
+
     @Test fun thePageLeavesSongNamesOutUntilTheListenerIncludesThem() {
         app.library.save(track)
+        playedEarlier()
         app.debugLog.add(DebugLog.Category.PLAYER, "now playing: chosen", DebugLog.song(track))
         val state = loaded()
         compose.setContent {

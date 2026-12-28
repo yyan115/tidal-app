@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -86,17 +87,29 @@ fun DebugLogPage(state: DebugLogState) {
 @Composable
 fun DebugLogContent(state: DebugLogState) {
     val lines = state.lines
+    val list = lines?.let {
+        rememberLazyListState(initialFirstVisibleItemIndex = (it.size - 1).coerceAtLeast(0))
+    }
+    // A name makes its line taller, and the list keeps the line at its top in place. A listener
+    // who is at the newest line stays there.
+    var stayAtEnd by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag("debug-log")) {
         SwitchRow(OpenTuneIcons.MusicNote, stringResource(R.string.debug_log_names), state.names, {
+            stayAtEnd = list?.canScrollForward == false
             state.names = it
         })
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (lines == null) {
+        if (lines == null || list == null) {
             LoadingArea(Modifier.weight(1f))
         } else {
-            val list = rememberLazyListState(
-                initialFirstVisibleItemIndex = (lines.size - 1).coerceAtLeast(0)
-            )
+            // The list goes to its end only when it holds the new lines. A layout can come between
+            // the switch and those lines, and it would spend the request on the old ones.
+            if (stayAtEnd) {
+                SideEffect {
+                    list.requestScrollToItem(lines.lastIndex)
+                    stayAtEnd = false
+                }
+            }
             // A line that wraps is indented, so that the next time is easy to find.
             val style = TextStyle(
                 fontFamily = AppFonts.mono,
