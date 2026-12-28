@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.Track
 
 /**
@@ -79,7 +80,11 @@ class BrowseTree(private val app: OpenTuneApp) {
         parentId == RECENT -> tracks(app.library.recent())
 
         parentId == FAVORITES -> tracks(
-            (app.library.favorites() + cached("favorites")).distinctBy(Track::id)
+            SavedTracks.merge(
+                app.library.favorites(),
+                cached("favorites"),
+                app.library.pendingFavorites(app.tidal.accountId)
+            )
         )
 
         parentId == DOWNLOADS -> tracks(app.library.localTracks())

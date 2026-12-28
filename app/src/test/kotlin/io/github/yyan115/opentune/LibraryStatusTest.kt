@@ -4,6 +4,7 @@ import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.PageData
 import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Settings
@@ -16,6 +17,7 @@ import io.github.yyan115.opentune.ui.ListStatus.Known
 import io.github.yyan115.opentune.ui.ListStatus.Loading
 import io.github.yyan115.opentune.ui.ListStatus.Offline
 import io.github.yyan115.opentune.ui.PageUi
+import io.github.yyan115.opentune.ui.PlaylistChange
 import io.github.yyan115.opentune.ui.deviceRelease
 import io.github.yyan115.opentune.ui.failureAboveRows
 import io.github.yyan115.opentune.ui.knows
@@ -27,6 +29,7 @@ import io.github.yyan115.opentune.ui.tracksIn
 import io.github.yyan115.opentune.ui.whileLibraryLoads
 import io.github.yyan115.opentune.ui.withCopies
 import io.github.yyan115.opentune.ui.withFolder
+import io.github.yyan115.opentune.ui.withPlaylistInFolders
 import io.github.yyan115.opentune.ui.withoutFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,6 +50,40 @@ class LibraryStatusTest {
     private val empty = read.withFolder(top, emptyList()).copy(
         library = LibraryState(read = true, known = LibraryList.entries.toSet())
     )
+
+    @Test fun aPlaylistTakesItsPlaceInTheFolders() {
+        fun playlist(id: String, title: String) =
+            Release(id, title, "", type = ReleaseType.PLAYLIST)
+        val folders = mapOf(
+            top to listOf(playlist("1", "alpha"), playlist("2", "Delta")),
+            "f" to listOf(playlist("3", "Mike"))
+        )
+        val state = empty.copy(folders = folders)
+        fun titles(changed: AppState) = changed.folders.mapValues { (_, rows) ->
+            rows.joinToString(" ") { it.title }
+        }
+        fun new(id: String, title: String) = PlaylistChange(playlist(id, title), added = true)
+        fun named(id: String, title: String) = PlaylistChange(playlist(id, title))
+        fun gone(id: String, title: String) = PlaylistChange(playlist(id, title), there = false)
+        val rows = listOf(
+            new("9", "Bravo") to "alpha Bravo Delta | Mike",
+            new("9", "Zulu") to "alpha Delta Zulu | Mike",
+            new("9", "A") to "A alpha Delta | Mike",
+            named("3", "Echo") to "alpha Delta | Echo",
+            named("2", "Echo") to "alpha Echo | Mike",
+            named("1", "Zulu") to "Delta Zulu | Mike",
+            // A playlist of a folder that did not load keeps its place there.
+            named("9", "Zulu") to "alpha Delta | Mike",
+            gone("3", "Mike") to "alpha Delta | ",
+            gone("9", "Zulu") to "alpha Delta | Mike"
+        )
+        for ((change, expected) in rows) {
+            val changed = state.withPlaylistInFolders(change)
+            assertEquals(expected, titles(changed).values.joinToString(" | "))
+        }
+        val unknown = state.copy(folders = emptyMap()).withPlaylistInFolders(new("9", "Zulu"))
+        assertEquals("A list that did not load", emptyMap<String, List<Release>>(), unknown.folders)
+    }
 
     /** The tabs that have a list of the account: tracks, albums, artists and playlists. */
     private fun AppState.tabs() = (0..3).map { statusOf(it, null) }

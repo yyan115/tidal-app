@@ -266,6 +266,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     private val work = AccountWork(viewModelScope)
     private val pages = PageOpener(app, work, ui)
+    private val copies = LibraryCopies(app, work)
 
     /** The page of the last link that was tapped. */
     internal val linkPage = LinkPage(ui) {
@@ -1960,7 +1961,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }) { follow ->
             app.tidal.setArtistFollowed(artist.id, follow)
             ui.update { it.copy(artists = it.artists.withSaved(artist, follow, Release::id)) }
-            app.library.keep(app.tidal.accountId, "artists", ui.value.artists)
+            copies.keep(ui.value, LibraryList.Artists)
         }
     }
 
@@ -1993,7 +1994,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     !ui.value.settings.offline && queue.none(Track::isFile)
                 val name = if (onAccount) {
                     val playlist = app.tidal.createPlaylist(title.trim())
-                    ui.update { it.copy(playlists = it.playlists + playlist) }
+                    val change = PlaylistChange(playlist, added = true)
+                    ui.update {
+                        it.copy(playlists = it.playlists + playlist).withPlaylistInFolders(change)
+                    }
+                    copies.keep(ui.value, LibraryList.Playlists, change)
                     queue.map(Track::id).distinct().chunked(50).forEach {
                         app.tidal.addToPlaylist(playlist.id, it)
                     }
@@ -2176,7 +2181,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @IgnorableReturnValue
     fun createCloudPlaylist(title: String, initialTrack: Track? = null) = accountAction {
         val playlist = app.tidal.createPlaylist(title.trim())
-        ui.update { it.copy(playlists = it.playlists + playlist) }
+        val change = PlaylistChange(playlist, added = true)
+        ui.update {
+            it.copy(playlists = it.playlists + playlist).withPlaylistInFolders(change)
+        }
+        copies.keep(ui.value, LibraryList.Playlists, change)
         initialTrack?.let { app.tidal.addToPlaylist(playlist.id, it.id) }
         notify(app.getString(R.string.notify_tidal_playlist_created))
     }
@@ -2200,7 +2209,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             playlist
                         }
                     }
-                )
+                ).let { shown ->
+                    if (release.isDevicePlaylist) {
+                        shown
+                    } else {
+                        shown.withPlaylistInFolders(PlaylistChange(renamed))
+                    }
+                }
+            }
+            if (!release.isDevicePlaylist) {
+                copies.keep(ui.value, LibraryList.Playlists, PlaylistChange(renamed))
             }
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not renamed")
@@ -2254,10 +2272,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 app.tidal.deletePlaylist(release.id)
             }
+            val change = PlaylistChange(release, there = false)
             ui.update {
                 it.copy(
                     playlists = it.playlists.filterNot { playlist -> playlist.id == release.id }
-                )
+                ).withPlaylistInFolders(change)
+            }
+            if (!release.isDevicePlaylist) {
+                copies.keep(ui.value, LibraryList.Playlists, change)
             }
             pages.close(release.id)
         } catch (error: Exception) {
@@ -2272,6 +2294,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }) { save ->
             app.tidal.setAlbumFavorite(release.id, save)
             ui.update { it.copy(albums = it.albums.withSaved(release, save, Release::id)) }
+            copies.keep(ui.value, LibraryList.Albums)
         }
     }
 
@@ -2281,7 +2304,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             { ui.value.playlists.any { it.id == release.id } }
         ) { save ->
             app.tidal.setPlaylistFavorite(release.id, save)
-            ui.update { it.copy(playlists = it.playlists.withSaved(release, save, Release::id)) }
+            val change = PlaylistChange(release, there = save, added = save)
+            ui.update {
+                it.copy(playlists = it.playlists.withSaved(release, save, Release::id))
+                    .withPlaylistInFolders(change)
+            }
+            copies.keep(ui.value, LibraryList.Playlists, change)
         }
     }
 

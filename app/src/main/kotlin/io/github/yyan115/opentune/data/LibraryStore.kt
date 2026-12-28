@@ -281,6 +281,16 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         )
     }
 
+    /** The kinds of the answers that are kept for [account] and start with [prefix]. */
+    @Synchronized fun cacheKinds(account: String, prefix: String): List<String> {
+        val kinds = mutableListOf<String>()
+        readableDatabase.rawQuery(
+            "SELECT kind FROM cloud_cache WHERE account=? AND kind LIKE ?",
+            arrayOf(account, "$prefix%")
+        ).use { rows -> while (rows.moveToNext()) kinds.add(rows.getString(0)) }
+        return kinds
+    }
+
     /**
      * Keeps only the [keep] most recently written cache entries whose kind starts with [prefix].
      */
