@@ -2,12 +2,14 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.test.utils.FakeRenderer
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +19,7 @@ import io.github.yyan115.opentune.playback.OpenTuneSourceFactory
 import io.github.yyan115.opentune.playback.buildOpenTunePlayer
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
+import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -26,6 +29,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The player of the app goes back to a song of a long queue that let its source go: it plays from
@@ -45,8 +49,19 @@ class GoingBackInALongQueueTest {
         val renderers = RenderersFactory { _, _, _, _, _ ->
             arrayOf(FakeRenderer(C.TRACK_TYPE_AUDIO))
         }
-        player = buildOpenTunePlayer(app, renderers, OpenTuneSourceFactory(app), clock.fake)
+        val streams = OpenTuneSourceFactory(app)
+        val remembering = object : MediaSource.Factory by streams {
+            override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+                streams.createMediaSource(mediaItem).also { sources[mediaItem.mediaId] = it }
+        }
+        player = buildOpenTunePlayer(app, renderers, remembering, clock.fake)
     }
+
+    private val sources = mutableMapOf<String, MediaSource>()
+
+    /** Why the source of song `number` could not be resolved. */
+    private fun failureOf(number: Int): IOException? =
+        ReflectionHelpers.getField(checkNotNull(sources["back-$number"]), "failure")
 
     @After fun releasePlayer() {
         player.release()
@@ -66,19 +81,42 @@ class GoingBackInALongQueueTest {
 
     private lateinit var manifest: String
 
-    /** A queue of streams in parts, each with its record, so that no request leaves the test. */
-    private fun queueStreams(songs: Int) {
+    /** Writes the files of a stream in parts, which [saveStream] names in its manifest. */
+    private fun writeStream() {
         val flac = File("src/androidTest/assets/night-walk.flac").readBytes()
         val stream = FlacStream(flac)
         val parts = folder.newFolder("stream")
         stream.files().forEach { (name, bytes) -> File(parts, name).writeBytes(bytes) }
         manifest = stream.manifest("${Uri.fromFile(parts)}/")
+    }
+
+    private fun streamedTrack(number: Int): Track {
+        val id = "back-$number"
+        return Track(id, "Song $number", "Artist", localUri = "opentune-offline:$id")
+    }
+
+    /** A queue of streams in parts, each with its record, so that no request leaves the test. */
+    private fun queueStreams(songs: Int) {
+        writeStream()
         queue(
             List(songs) { number ->
                 saveStream(number)
-                val id = "back-$number"
-                Track(id, "Song $number", "Artist", localUri = "opentune-offline:$id")
+                streamedTrack(number)
             }
+        )
+    }
+
+    /** The record of song `number` is one file on the phone, as for a downloaded file. */
+    private fun saveFile(number: Int) {
+        val tone = Songs(folder.newFolder("tone-$number"), count = 1, seconds = SECONDS)
+        app.sources.saveOffline(
+            "back-$number",
+            StreamInfo(
+                uri = Uri.fromFile(tone.file(tone.tracks[0].id)).toString(),
+                mimeType = MimeTypes.AUDIO_WAV,
+                codec = "wav",
+                quality = "LOSSLESS"
+            )
         )
     }
 
@@ -174,6 +212,49 @@ class GoingBackInALongQueueTest {
         goThrough(songs)
         goBackToTheFirstSong(SECONDS * 1_000L, 1_000L)
         playIntoTheSecondSong(SECONDS * 1_000L)
+    }
+
+    @Test fun aStreamThatTakesThePlaceOfADownloadedFilePlays() {
+        writeStream()
+        repeat(FORGOTTEN) { saveStream(it) }
+        saveFile(0)
+        queue(List(FORGOTTEN, ::streamedTrack))
+        goThrough(FORGOTTEN)
+        saveStream(0)
+        goBackToTheFirstSong(30_000L, 1_000L)
+        player.play()
+        until("The song does not play on") { player.currentPosition > 3_000 }
+        assertNull(player.playerError)
+    }
+
+    @Test fun aSongWhoseLookAheadFailedPlaysWhenItIsReached() {
+        queueStreams(FORGOTTEN)
+        goThrough(FORGOTTEN)
+        check(app.sources.offlineFile("back-1").delete())
+        player.seekTo(0, 0)
+        untilReady(0)
+        // The player loads the next song ahead, which cannot be resolved.
+        until("The song ahead does not fail") { failureOf(1) != null }
+        player.seekTo(20, 0)
+        untilReady(20)
+        saveStream(1)
+        player.seekTo(1, 0)
+        untilReady(1)
+        assertNull(player.playerError)
+    }
+
+    // A source that is made again for a file says at first that it does not know the length.
+    @Test fun aFileThatIsMadeAgainNeverLosesItsLength() {
+        queueFiles(LET_GO)
+        goThrough(LET_GO)
+        val lengths = mutableListOf<Long>()
+        player.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                lengths += timeline.getWindow(0, Timeline.Window()).durationMs
+            }
+        })
+        goBackToTheFirstSong(SECONDS * 1_000L, 1_000L)
+        assertEquals("Lengths that are not known", emptyList<Long>(), lengths.filter { it < 0 })
     }
 
     @Test fun aStreamThatLetItsSourceGoPlaysAgain() = aStreamPlaysAgain(LET_GO, 30_000L)

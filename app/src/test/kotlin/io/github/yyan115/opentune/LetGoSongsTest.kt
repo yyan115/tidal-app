@@ -1,7 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import android.os.Handler
 import android.os.Looper
+import android.util.SparseArray
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -9,8 +11,11 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.LoadingInfo
 import androidx.media3.exoplayer.analytics.PlayerId
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MediaSourceEventListener
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.trackselection.FixedTrackSelection
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -23,10 +28,16 @@ import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.lang.ref.WeakReference
+import java.net.UnknownHostException
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -46,6 +57,17 @@ class LetGoSongsTest {
     @get:Rule val folder = TemporaryFolder()
     private val app get() = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     private val factory by lazy { OpenTuneSourceFactory(app) }
+
+    /** The requests that left the app, none of which reaches a server. */
+    private val requests = CopyOnWriteArrayList<String>()
+
+    @Before fun answerNothing() {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            requests += chain.request().url.toString()
+            throw UnknownHostException("No address: ${chain.request().url.host}")
+        }.build()
+        ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
+    }
 
     private fun manifest(id: String, seconds: Int) = """<?xml version="1.0"?>
         <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
@@ -90,14 +112,63 @@ class LetGoSongsTest {
 
     /** The source of a song, which the player keeps until the song leaves the queue. */
     private inner class Source(private val track: Track) : MediaSource.MediaSourceCaller {
-        private val source = factory.createMediaSource(unresolvedItem(track))
+        val source = factory.createMediaSource(unresolvedItem(track))
         private var timeline: Timeline? = null
-        private var period: MediaPeriod? = null
+
+        /** The periods that read the song, the oldest first. */
+        private val reading = mutableListOf<MediaPeriod>()
         val lengthMs get() = timeline?.getWindow(0, Timeline.Window())?.durationMs
 
+        /** The source of the player library, or null once the song has let it go. */
+        val child get() = ReflectionHelpers.getField<MediaSource?>(source, "child")
+
+        /** The loads of the song that failed. */
+        var failedLoads = 0
+            private set
+
         init {
+            source.addEventListener(
+                Handler(Looper.getMainLooper()),
+                object : MediaSourceEventListener {
+                    override fun onLoadError(
+                        windowIndex: Int,
+                        mediaPeriodId: MediaSource.MediaPeriodId?,
+                        loadEventInfo: LoadEventInfo,
+                        mediaLoadData: MediaLoadData,
+                        error: IOException,
+                        wasCanceled: Boolean
+                    ) {
+                        failedLoads++
+                    }
+                }
+            )
+            prepare()
+        }
+
+        private fun prepare() {
             val bandwidth = DefaultBandwidthMeter.getSingletonInstance(app)
             source.prepareSource(this, PlayerId.UNSET, bandwidth)
+        }
+
+        /** The player releases the source and prepares it again before the song is resolved. */
+        fun restartAtOnce() {
+            source.releaseSource(this)
+            prepare()
+        }
+
+        fun waitForTheSong() = assertTrue(
+            "The player knows ${track.title}",
+            waitFor {
+                if (timeline == null) source.maybeThrowSourceInfoRefreshError()
+                timeline != null
+            }
+        )
+
+        /** Asks for a period and gives it up at once, as a listener who skips on does. */
+        fun leaveAtOnce() {
+            val id = MediaSource.MediaPeriodId(checkNotNull(timeline).getUidOfPeriod(0))
+            val period = source.createPeriod(id, DefaultAllocator(true, SEGMENT), 0)
+            source.releasePeriod(period)
         }
 
         private var seen = false
@@ -121,16 +192,11 @@ class LetGoSongsTest {
 
         /** Loads the sound of the song, as the player does before the song plays. */
         fun load() {
-            assertTrue(
-                "The player knows ${track.title}",
-                waitFor {
-                    source.maybeThrowSourceInfoRefreshError()
-                    timeline != null
-                }
-            )
-            val id = MediaSource.MediaPeriodId(checkNotNull(timeline).getUidOfPeriod(0))
-            val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
-            val loading = source.createPeriod(id, allocator, 0).also { period = it }
+            waitForTheSong()
+            val number = reading.size.toLong()
+            val id = MediaSource.MediaPeriodId(checkNotNull(timeline).getUidOfPeriod(0), number)
+            val allocator = DefaultAllocator(true, SEGMENT)
+            val loading = source.createPeriod(id, allocator, 0).also { reading.add(it) }
             var ready = false
             loading.prepare(
                 object : MediaPeriod.Callback {
@@ -160,10 +226,9 @@ class LetGoSongsTest {
             remember()
         }
 
-        /** The song is over, and the player keeps its source. */
+        /** A period of the song is over, and the player keeps its source. */
         fun end() {
-            period?.let(source::releasePeriod)
-            period = null
+            reading.removeFirstOrNull()?.let(source::releasePeriod)
         }
 
         fun release() = source.releaseSource(this)
@@ -245,6 +310,83 @@ class LetGoSongsTest {
         songs.forEach(Source::release)
     }
 
+    @Test fun aSongThatAPeriodReadsKeepsItsSource() {
+        val song = Source(song(PLAYING)).also { it.load() }
+        val others = played(WHOLE + 2)
+        assertNotNull("The source of the song that is read", song.child)
+        song.end()
+        song.release()
+        others.forEach(Source::release)
+    }
+
+    @Test fun aSongThatASecondPeriodReadsKeepsItsSource() {
+        val song = Source(song(PLAYING)).also {
+            it.load()
+            it.load()
+            it.end()
+        }
+        val others = played(WHOLE + 2)
+        assertNotNull("The source of the song that is still read", song.child)
+        song.end()
+        song.release()
+        others.forEach(Source::release)
+    }
+
+    @Test fun aDownloadThatIsMadeAgainStillReadsNoServer() {
+        // The parts of the song are on a server, and the download holds none of them.
+        val download = Source(song(PLAYING))
+        download.load()
+        assertTrue("The load fails", waitFor { download.failedLoads > 0 })
+        download.end()
+        val others = played(WHOLE + 2)
+        assertNull("The source of the download was let go", download.child)
+        requests.clear()
+        val failed = download.failedLoads
+        download.load()
+        assertTrue("The load ends", waitFor { download.failedLoads > failed || requests.size > 0 })
+        assertEquals("Requests to a server", emptyList<String>(), requests.toList())
+        download.end()
+        download.release()
+        others.forEach(Source::release)
+    }
+
+    @Test fun aSongThatFailedToResolveIsTriedAgainWithoutItsOldFailure() {
+        val songs = played(WHOLE + KNOWN + 2)
+        check(app.sources.offlineFile("let-go-0").delete())
+        assertThrows(IOException::class.java) { songs[0].load() }
+        songs[0].end()
+        app.sources.saveOffline("let-go-0", stream("let-go-0"))
+        songs[0].load()
+        songs[0].end()
+        songs.forEach(Source::release)
+    }
+
+    @Test fun aSongThatIsLeftWhileItResolvesGetsNoPeriodAfterwards() {
+        val songs = played(WHOLE + KNOWN + 2)
+        songs[0].leaveAtOnce()
+        assertTrue("The song is resolved", waitFor { songs[0].child != null })
+        val child = checkNotNull(songs[0].child)
+        assertEquals(0, ReflectionHelpers.getField<SparseArray<*>>(child, "periodsById").size())
+        songs.forEach(Source::release)
+    }
+
+    @Test fun aSongThatIsPreparedAgainBeforeItResolvedStillResolves() {
+        val song = Source(song(PLAYING))
+        song.restartAtOnce()
+        song.waitForTheSong()
+        song.release()
+    }
+
+    @Test fun aSourceThatThePlayerReleasedIsNotKept() {
+        assertEquals("Released sources in memory", 0, kept(releasedSources(), 0))
+    }
+
+    /** Weak holds on the sources of songs that played and whose sources the player released. */
+    private fun releasedSources(): List<WeakReference<Any>> = played(SONGS).map {
+        it.release()
+        WeakReference<Any>(it.source)
+    }
+
     @Test fun aSongThatIsMadeAgainKeepsTheItemThatThePlayerHolds() {
         val songs = played(WHOLE + 2)
         songs[0].load()
@@ -279,5 +421,9 @@ class LetGoSongsTest {
         const val WHOLE = 5
         const val KNOWN = 30
         const val SONGS = 50
+
+        /** A song beside the songs that [played] makes. */
+        const val PLAYING = 100
+        const val SEGMENT = C.DEFAULT_BUFFER_SEGMENT_SIZE
     }
 }

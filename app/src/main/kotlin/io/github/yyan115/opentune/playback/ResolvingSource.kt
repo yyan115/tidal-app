@@ -187,9 +187,14 @@ class ResolvingSource(
         timeline: Timeline
     ) {
         childName = timeline.getUidOfPeriod(0)
+        val first = periodName == null
         val name = periodName ?: childName.also { periodName = it }
-        val item = timeline.getWindow(0, Timeline.Window()).mediaItem
-        refreshSourceInfo(ShapeTimeline(timeline, held(item), checkNotNull(name)))
+        val window = timeline.getWindow(0, Timeline.Window())
+        // A source of a file that is made again says at first that it knows neither the length nor
+        // the place. The player has both from the source before it.
+        if (first || !window.isPlaceholder) {
+            refreshSourceInfo(ShapeTimeline(timeline, held(window.mediaItem), checkNotNull(name)))
+        }
         // A song that was skipped before it was resolved has its source only now.
         if (periods == 0) played.idle(this)
         played.trim()
