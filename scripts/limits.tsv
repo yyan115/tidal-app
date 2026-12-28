@@ -296,6 +296,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/UpdateChecker.kt	time	callTi
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSources.kt	time	connectTimeout(8)	1	exempt	timeout
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSources.kt	time	readTimeout(12)	1	exempt	timeout
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSources.kt	cut	take(32)	1	exempt	internal
+app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSources.kt	const	LAST = 100	1	tested	SongsTheAppKnowsTest#theFormatsAndTheGainsOfTheSongsUsedLastStay
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	buffer	FloatArray(Spectrum.SIZE * 4)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	range	0 until Spectrum.SIZE	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/AudioSpectrum.kt	coerce	coerceAtLeast(1)	1	exempt	service

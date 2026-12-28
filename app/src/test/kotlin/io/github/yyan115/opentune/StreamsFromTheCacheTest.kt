@@ -140,6 +140,17 @@ class StreamsFromTheCacheTest {
             app.sources.clearStreamingCache()
             queue(SONGS)
             readAll(SONGS)
+            // The app knows the gains of the songs used last only, and a long queue has many more.
+            val other = io.github.yyan115.opentune.core.StreamInfo(
+                uri = "https://audio.example.test/other",
+                mimeType = "audio/wav",
+                codec = "wav",
+                quality = "LOSSLESS"
+            )
+            repeat(OTHERS) {
+                val _ = app.sources.item(Track("other-$it", "Other", "Artist"), other)
+            }
+            assertNull("$kind", app.sources.gains(id(0)))
             net.online = false
             net.requests.clear()
             hear(0)
@@ -270,6 +281,8 @@ class StreamsFromTheCacheTest {
         /** More songs than the player keeps the source or the address of. */
         const val SONGS = 42
 
+        /** More songs than the app knows the gains of. */
+        const val OTHERS = 100
         const val TRACK_GAIN = -7.5
         const val SECONDS = 3
         const val HEARD_MS = 300L

@@ -32,13 +32,12 @@ import io.github.yyan115.opentune.data.writeWhole
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
-import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
 @UnstableApi
 class AudioSources(private val app: OpenTuneApp) {
-    private val qualities = ConcurrentHashMap<String, String>()
-    private val gains = ConcurrentHashMap<String, Gains>()
+    private val qualities = OfTheLastSongs<String>()
+    private val gains = OfTheLastSongs<Gains>()
 
     /** What the servers of the songs asked for, from their answers to the next try of a song. */
     val waits = ServerWaits()
@@ -362,5 +361,30 @@ class AudioSources(private val app: OpenTuneApp) {
         fun safeId(id: String): String =
             MessageDigest.getInstance("SHA-256").digest(id.toByteArray())
                 .joinToString("") { "%02x".format(it) }.take(32)
+    }
+}
+
+/**
+ * What the app knows of the streams of the songs that were used last, by the id of the song. A day
+ * of play names thousands of songs, and the sources of the player read this of the ones that they
+ * keep, which are far fewer than [LAST]. Every thread may call it.
+ */
+private class OfTheLastSongs<V : Any> {
+    private val values = object : LinkedHashMap<String, V>(LAST, 1f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>) = size > LAST
+    }
+
+    @Synchronized operator fun get(id: String): V? = values[id]
+
+    @Synchronized operator fun set(id: String, value: V) {
+        values[id] = value
+    }
+
+    @Synchronized fun remove(id: String) {
+        val _ = values.remove(id)
+    }
+
+    private companion object {
+        const val LAST = 100
     }
 }

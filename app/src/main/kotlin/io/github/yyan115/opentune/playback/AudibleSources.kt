@@ -7,21 +7,23 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.ParserException
 import androidx.media3.common.StreamKey
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.metadata.MetadataOutput
 import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.WrappingMediaSource
 import androidx.media3.exoplayer.text.TextOutput
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.Allocator
+import androidx.media3.exoplayer.upstream.BandwidthMeter
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
@@ -56,17 +58,40 @@ class AudibleSources(
         AudibleSource(sources.createMediaSource(mediaItem), plays)
 }
 
+/**
+ * [source] with its periods watched. Everything else goes to [source] as it is. A wrapper of the
+ * player library would keep a map, a listener and a handler of its own for every source that it
+ * prepared, and those of a long queue add up.
+ */
 @UnstableApi
-private class AudibleSource(source: MediaSource, private val plays: (Format) -> Boolean) :
-    WrappingMediaSource(source) {
+private class AudibleSource(
+    private val source: MediaSource,
+    private val plays: (Format) -> Boolean
+) : MediaSource by source {
     override fun createPeriod(
         id: MediaSource.MediaPeriodId,
         allocator: Allocator,
         startPositionUs: Long
-    ): MediaPeriod = AudiblePeriod(super.createPeriod(id, allocator, startPositionUs), plays)
+    ): MediaPeriod = AudiblePeriod(source.createPeriod(id, allocator, startPositionUs), plays)
 
     override fun releasePeriod(mediaPeriod: MediaPeriod) =
-        super.releasePeriod((mediaPeriod as AudiblePeriod).song)
+        source.releasePeriod((mediaPeriod as AudiblePeriod).song)
+
+    // The compiler hands on what an interface of Java asks for, and not what it has a default for.
+    override fun getInitialTimeline(): Timeline? = source.initialTimeline
+
+    override fun isSingleWindow(): Boolean = source.isSingleWindow
+
+    override fun canUpdateMediaItem(mediaItem: MediaItem): Boolean =
+        source.canUpdateMediaItem(mediaItem)
+
+    override fun updateMediaItem(mediaItem: MediaItem) = source.updateMediaItem(mediaItem)
+
+    override fun prepareSource(
+        caller: MediaSource.MediaSourceCaller,
+        playerId: PlayerId,
+        bandwidthMeter: BandwidthMeter
+    ) = source.prepareSource(caller, playerId, bandwidthMeter)
 }
 
 /**
