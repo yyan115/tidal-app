@@ -110,9 +110,10 @@ PART_38_SECONDS = {
     "OutsideJsonTest#aTextOfFiveMegabytesIsCheckedFast": 6,
 }
 PART_38_OTHERS = 34
-# The six device tests of part 90 of the same run, with the seconds of ten runs. Its runs were cut at 1,200 seconds, after 7 or 8 runs of each.
-PART_90 = {"PreviewReadabilityTest#library": 263, "PreviewReadabilityTest#player": 317, "PreviewReadabilityTest#playerWithLyrics": 318,
-           "PreviewReadabilityTest#search": 248, "PreviewReadabilityTest#settings": 255, "PseudoLocaleTest#everyScreenOfASignedInListenerComesFromResources": 194}
+# The six device tests of part 90 of the same run, with the seconds that ten runs take now. Its runs were cut at 1,200 seconds, after 7 or 8 runs of each,
+# when the five tests of PreviewReadabilityTest took more than twice as long.
+PART_90 = {"PreviewReadabilityTest#library": 100, "PreviewReadabilityTest#player": 190, "PreviewReadabilityTest#playerWithLyrics": 190,
+           "PreviewReadabilityTest#search": 100, "PreviewReadabilityTest#settings": 100, "PseudoLocaleTest#everyScreenOfASignedInListenerComesFromResources": 194}
 # The longest time that a job needed around its tests, in the runs of 2026-12-26: 99 of 100 unit test parts, and every device part.
 AROUND_UNIT_TESTS = 253
 AROUND_DEVICE_TESTS = 145

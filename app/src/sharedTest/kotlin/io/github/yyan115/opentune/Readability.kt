@@ -63,19 +63,21 @@ object Readability {
      * picture that was found to have a problem. When the picture shows one colour from edge to
      * edge, the list begins with what [BlankPicture] says about the screen. When a window of the
      * system or of another app lies over the app and stays, the test ends with its name, see
-     * [DisplayPicture].
+     * [DisplayPicture]. [shown] is a picture of the screen as it is now, which the caller took and
+     * keeps, and the first reading looks at it in the place of a picture of its own.
      */
     fun problems(
         compose: ComposeTestRule,
         minimum: Double = 2.5,
         keep: String? = null,
-        keepProblems: String? = null
+        keepProblems: String? = null,
+        shown: android.graphics.Bitmap? = null
     ): List<String> {
         // The picture and the tree of the screen are read one after the other, so a text that moves
         // in between would be judged by the wrong pixels. Only what is wrong at the same place in
         // two readings counts. A frame of an emulator can come out wrong, so what counts is what is
         // wrong at the same place in three readings.
-        var found = problemsOnce(compose, minimum, keep)
+        var found = problemsOnce(compose, minimum, keep, shown = shown)
         // A message of Android or of another app, a toast, can lie over the screen for some seconds
         // and hides the text under it. It is no part of the app.
         var toast = false
@@ -115,12 +117,13 @@ object Readability {
         compose: ComposeTestRule,
         minimum: Double,
         keep: String?,
-        keepProblems: String? = null
+        keepProblems: String? = null,
+        shown: android.graphics.Bitmap? = null
     ): List<String> {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.waitForIdle(300, 5_000)
-        val bitmap = DisplayPicture.ofTheApp()
+        val bitmap = shown ?: DisplayPicture.ofTheApp()
         blank = BlankPicture.colourOf(bitmap)
         fun save(name: String) {
             val output = InstrumentationRegistry.getArguments()
@@ -135,7 +138,7 @@ object Readability {
         }
         if (keep != null) save(keep)
         val roots = compose.onAllNodes(isRoot(), useUnmergedTree = true)
-        val nodes = roots.fetchSemanticsNodes().map { it }
+        val nodes = roots.fetchSemanticsNodes()
         val navigationBar = SystemBars.bottom(compose)
         // A window that is created later lies above the earlier ones. A dialog that fills the
         // screen hides what is under it, so only it and the windows above it are looked at.
@@ -147,13 +150,13 @@ object Readability {
         // memory of the test process if they stayed.
         return try {
             (top until nodes.size).flatMap { index ->
-                texts(roots[index].fetchSemanticsNode()).mapNotNull { node ->
+                texts(nodes[index]).mapNotNull { node ->
                     problemOf(node, bitmap, minimum, navigationBar = navigationBar)
                 }
             }
                 .also { if (it.isNotEmpty() && keepProblems != null) save(keepProblems) }
         } finally {
-            bitmap.recycle()
+            if (shown == null) bitmap.recycle()
         }
     }
 
