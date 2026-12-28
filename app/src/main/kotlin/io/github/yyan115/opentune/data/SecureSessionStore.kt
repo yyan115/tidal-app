@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -53,17 +54,20 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
         }.generateKey()
     }
 
-    @Synchronized private fun writeEncrypted(name: String, value: String) {
+    /** Writes [value], and with it in the same step what [with] changes. */
+    @Synchronized private fun writeEncrypted(
+        name: String,
+        value: String,
+        with: SharedPreferences.Editor.() -> Unit = {}
+    ) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.ENCRYPT_MODE, key())
         }
         val result = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        check(
-            preferences.edit().putString(
-                name,
-                Base64.encodeToString(result, Base64.NO_WRAP)
-            ).commit()
-        ) { "The account session could not be saved." }
+        val change = preferences.edit()
+        change.putString(name, Base64.encodeToString(result, Base64.NO_WRAP))
+        change.with()
+        check(change.commit()) { "The account session could not be saved." }
     }
 
     /** A stored value: its text, nothing stored, or a value that cannot be read at the moment. */
@@ -228,11 +232,28 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
 
     /** The ListenBrainz user token. It is stored encrypted like the TIDAL session. */
     fun scrobbleToken(): String? = readEncrypted("scrobble_token")?.takeIf(String::isNotBlank)
-    fun setScrobbleToken(token: String) {
+
+    /**
+     * The server that the ListenBrainz token was entered for, or null for a token of an earlier
+     * version, whose server is in the settings.
+     */
+    val scrobbleServer: String? get() = preferences.getString("scrobble_server", null)
+
+    /**
+     * Stores the token and the server that it was entered for in one step, so that a token never
+     * meets the server before it. Without a token both go.
+     */
+    fun setScrobbleToken(token: String, server: String? = null) {
         if (token.isBlank()) {
-            preferences.edit().remove("scrobble_token").apply()
+            preferences.edit().remove("scrobble_token").remove("scrobble_server").apply()
         } else {
-            writeEncrypted("scrobble_token", token.trim())
+            writeEncrypted("scrobble_token", token.trim()) {
+                if (server == null) {
+                    remove("scrobble_server")
+                } else {
+                    putString("scrobble_server", server)
+                }
+            }
         }
     }
 

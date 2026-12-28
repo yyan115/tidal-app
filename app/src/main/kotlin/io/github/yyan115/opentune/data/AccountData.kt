@@ -237,10 +237,7 @@ class AccountData(private val app: OpenTuneApp) {
             // The login goes before the new account is kept. If that fails, this runs again, and
             // no play reaches the wrong profile until then.
             val removed = stored("login for ListenBrainz not removed") {
-                app.sessions.setScrobbleToken("")
-                app.settings.update {
-                    it.copy(scrobble = false, scrobbleServer = Settings().scrobbleServer)
-                }
+                app.scrobbler.forget()
                 writePreferences()
             }
             if (!removed) return false

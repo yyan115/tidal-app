@@ -167,6 +167,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Number of a mix, artist or album in the debug log
 - Name of an own scrobbling server in the debug log
 - Covers requested from TIDAL in offline mode
+- Waiting plays still sent after scrobbling was turned off
+- Scrobbling token sent to the previous server when server and token are changed together
 
 ## [0.8.5] - 2026-12-20
 

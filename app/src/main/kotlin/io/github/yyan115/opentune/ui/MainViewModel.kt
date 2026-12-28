@@ -1603,9 +1603,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun scrobbleToken(): String = app.sessions.scrobbleToken().orEmpty()
 
     fun saveScrobbling(enabled: Boolean, server: String, token: String) {
-        val address = server.trim().ifBlank { Settings().scrobbleServer }
         try {
-            app.scrobbler.claim(enabled, address, token)
+            app.scrobbler.save(enabled, server, token)
         } catch (error: Exception) {
             // The log cleans the value after the word for a sign-in value, so these lines name the
             // step in other words.
@@ -1613,7 +1612,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_token_not_saved))
             return
         }
-        settings { it.copy(scrobble = enabled, scrobbleServer = address) }
         if (enabled) viewModelScope.launch { app.scrobbler.flush() }
     }
 

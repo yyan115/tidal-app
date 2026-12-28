@@ -23,22 +23,67 @@ import kotlinx.coroutines.withContext
 class Scrobbler(private val app: OpenTuneApp) {
     private val lock = Mutex()
     private val pause = ServerPause(SystemClock::elapsedRealtime)
-    private val client by lazy {
-        ListenBrainzClient(app.http, {
-            app.settings.state.value.scrobbleServer
-        }, { app.sessions.scrobbleToken() }, BuildConfig.VERSION_NAME)
+
+    /**
+     * The switch, the server and the token belong together, so they change and are read as one. The
+     * library is never used under this lock, because the main thread takes it.
+     */
+    private val login = Any()
+
+    /**
+     * The client for the server and the token as they are now, or null while scrobbling is off, has
+     * no token or has a login that waits. It keeps to this server and this token, so that no token
+     * reaches the server of another one. It is asked for again before each request.
+     */
+    private fun client(): ListenBrainzClient? = synchronized(login) {
+        val settings = app.settings.state.value
+        val on = settings.scrobble && !app.sessions.loginHeld
+        val token = if (on) app.sessions.scrobbleToken() else null
+        if (token.isNullOrBlank()) return null
+        val server = app.sessions.scrobbleServer ?: settings.scrobbleServer
+        ListenBrainzClient(app.http, { server }, { token }, BuildConfig.VERSION_NAME)
     }
 
-    /** A login that waits is never used, also when the settings say that scrobbling is on. */
-    val enabled: Boolean get() = app.settings.state.value.scrobble && !app.sessions.loginHeld &&
-        !app.sessions.scrobbleToken().isNullOrBlank()
+    /**
+     * Keeps what the listener set. It throws when the token cannot be stored, and then nothing has
+     * changed. A login that waits is theirs again when they switch it on as it is, and its listens
+     * go out. With another server or token its listens are removed, so that they reach no other
+     * profile.
+     */
+    fun save(enabled: Boolean, server: String, token: String) {
+        val address = server.trim().ifBlank { Settings().scrobbleServer }
+        val another: Boolean
+        synchronized(login) {
+            another = waitsForAnother(address, token.trim())
+            // The token and its server are written in one step.
+            app.sessions.setScrobbleToken(token, address)
+        }
+        // A login that waits sends nothing, so its listens are removed before anything goes.
+        if (another) app.library.clearScrobbles()
+        synchronized(login) {
+            if (enabled || another) app.sessions.heldLogin = null
+            app.settings.update { it.copy(scrobble = enabled, scrobbleServer = address) }
+        }
+    }
+
+    /** Whether a login waits, and [server] and [token] are not that one. */
+    private fun waitsForAnother(server: String, token: String): Boolean {
+        val waiting = app.sessions.heldLogin ?: return false
+        val before = waiting.ifEmpty {
+            print(app.settings.state.value.scrobbleServer, app.sessions.scrobbleToken().orEmpty())
+        }
+        return before != print(server, token)
+    }
+
+    /** Turns scrobbling off and forgets the login. */
+    fun forget() = save(enabled = false, server = "", token = "")
 
     /**
      * Turns scrobbling off and lets the login and the listens that wait stay, because nobody can
-     * say whose they are. [claim] gives them back or removes them. [listensWait] says whether
+     * say whose they are. [save] gives them back or removes them. [listensWait] says whether
      * there are such listens.
      */
-    fun hold(listensWait: Boolean) {
+    fun hold(listensWait: Boolean) = synchronized(login) {
         if (listensWait || app.sessions.storesScrobbleToken) {
             // A token that cannot be read at the moment is compared when it is claimed.
             val token = app.sessions.scrobbleToken()
@@ -49,25 +94,15 @@ class Scrobbler(private val app: OpenTuneApp) {
     }
 
     /**
-     * Keeps the token that the listener set, before the rest of it is kept. A login that waits is
-     * theirs again when they switch it on as it is, and its listens go out. With another server or
-     * token its listens are removed, so that they reach no other profile. The token is stored
-     * first, so that a token which cannot be stored removes nothing.
+     * The login is written to two files of preferences. Where the settings could not be written,
+     * they are put right: a login that waits is off, and the server is the one of the token.
      */
-    fun claim(enabled: Boolean, server: String, token: String) {
-        val waiting = app.sessions.heldLogin
-        val another = waiting != null && waiting.ifEmpty {
-            print(app.settings.state.value.scrobbleServer, app.sessions.scrobbleToken().orEmpty())
-        } != print(server, token.trim())
-        app.sessions.setScrobbleToken(token)
-        if (waiting == null) return
-        if (another) app.library.clearScrobbles()
-        if (enabled || another) app.sessions.heldLogin = null
-    }
-
-    /** Puts the settings right for a login that waits, when they could not be written. */
     fun restore() {
-        if (app.sessions.loginHeld) app.settings.update { it.copy(scrobble = false) }
+        val settings = app.settings.state.value
+        val on = settings.scrobble && !app.sessions.loginHeld
+        val server = app.sessions.scrobbleServer ?: settings.scrobbleServer
+        if (on == settings.scrobble && server == settings.scrobbleServer) return
+        app.settings.update { it.copy(scrobble = on, scrobbleServer = server) }
     }
 
     /** Tells a server and token from others without keeping the token twice. */
@@ -83,8 +118,9 @@ class Scrobbler(private val app: OpenTuneApp) {
         )
 
     suspend fun playingNow(track: Track) {
-        if (!enabled || !sendable(track) || !pause.over) return
+        if (!sendable(track) || !pause.over) return
         withContext(Dispatchers.IO) {
+            val client = client() ?: return@withContext
             runCatching {
                 client.playingNow(track.artist, track.title, track.album, track.durationMs)
             }
@@ -101,7 +137,7 @@ class Scrobbler(private val app: OpenTuneApp) {
     }
 
     suspend fun listened(track: Track, startedAtMs: Long) {
-        if (!enabled || !sendable(track)) return
+        if (!sendable(track)) return
         val queued = withContext(Dispatchers.IO) {
             val listen = Listen(
                 startedAtMs / 1000,
@@ -112,6 +148,7 @@ class Scrobbler(private val app: OpenTuneApp) {
                 track.trackNumber
             )
             runCatching {
+                val client = client() ?: return@withContext false
                 app.library.queueScrobble(listen.listenedAt, client.listenJson(listen).toString())
             }
                 .onFailure {
@@ -129,18 +166,22 @@ class Scrobbler(private val app: OpenTuneApp) {
     /**
      * Sends the queued listens. A batch that the server refuses for good is dropped, and a server
      * that cannot take them at the moment keeps the queue for later. The upload is left out while
-     * the server wants to be left alone. A failure is written down and never reaches the caller.
+     * the server wants to be left alone. The login is read again for each batch, so a listener who
+     * turns scrobbling off ends an upload that runs. A failure is written down and never reaches
+     * the caller.
      */
     suspend fun flush() {
-        if (!enabled || !pause.over) return
+        if (!pause.over) return
         lock.withLock {
             // The upload before this one can have been told to wait.
             if (!pause.over) return
             withContext(Dispatchers.IO) {
                 runCatching {
+                    var client: ListenBrainzClient? = null
                     ListenUpload.flush({
-                        app.library.pendingScrobbles(50)
-                    }, client::submit, app.library::scrobblesSent) { error, dropped ->
+                        client = client()
+                        if (client == null) emptyList() else app.library.pendingScrobbles(50)
+                    }, { client?.submit(it) }, app.library::scrobblesSent) { error, dropped ->
                         pause.startAfter(error)
                         app.debugLog.fault(
                             Fault.SCROBBLE_FAILED,
