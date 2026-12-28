@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.ListenBrainzClient
 import io.github.yyan115.opentune.core.ListenUpload
 import io.github.yyan115.opentune.core.ServerPause
 import io.github.yyan115.opentune.core.Track
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -27,8 +28,51 @@ class Scrobbler(private val app: OpenTuneApp) {
             app.settings.state.value.scrobbleServer
         }, { app.sessions.scrobbleToken() }, BuildConfig.VERSION_NAME)
     }
-    val enabled: Boolean get() = app.settings.state.value.scrobble &&
+
+    /** A login that waits is never used, also when the settings say that scrobbling is on. */
+    val enabled: Boolean get() = app.settings.state.value.scrobble && !app.sessions.loginHeld &&
         !app.sessions.scrobbleToken().isNullOrBlank()
+
+    /**
+     * Turns scrobbling off and lets the login and the listens that wait stay, because nobody can
+     * say whose they are. [claim] gives them back or removes them. [listensWait] says whether
+     * there are such listens.
+     */
+    fun hold(listensWait: Boolean) {
+        if (listensWait || app.sessions.storesScrobbleToken) {
+            // A token that cannot be read at the moment is compared when it is claimed.
+            val token = app.sessions.scrobbleToken()
+            val server = app.settings.state.value.scrobbleServer
+            app.sessions.heldLogin = token?.let { print(server, it) }.orEmpty()
+        }
+        app.settings.update { it.copy(scrobble = false) }
+    }
+
+    /**
+     * Keeps the token that the listener set, before the rest of it is kept. A login that waits is
+     * theirs again when they switch it on as it is, and its listens go out. With another server or
+     * token its listens are removed, so that they reach no other profile. The token is stored
+     * first, so that a token which cannot be stored removes nothing.
+     */
+    fun claim(enabled: Boolean, server: String, token: String) {
+        val waiting = app.sessions.heldLogin
+        val another = waiting != null && waiting.ifEmpty {
+            print(app.settings.state.value.scrobbleServer, app.sessions.scrobbleToken().orEmpty())
+        } != print(server, token.trim())
+        app.sessions.setScrobbleToken(token)
+        if (waiting == null) return
+        if (another) app.library.clearScrobbles()
+        if (enabled || another) app.sessions.heldLogin = null
+    }
+
+    /** Puts the settings right for a login that waits, when they could not be written. */
+    fun restore() {
+        if (app.sessions.loginHeld) app.settings.update { it.copy(scrobble = false) }
+    }
+
+    /** Tells a server and token from others without keeping the token twice. */
+    private fun print(server: String, token: String): String = MessageDigest.getInstance("SHA-256")
+        .digest("$server\n$token".toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** A file without an artist tag has nothing worth sending. */
     private fun sendable(track: Track) = !(

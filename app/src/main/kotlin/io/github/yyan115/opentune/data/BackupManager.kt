@@ -348,9 +348,11 @@ class BackupManager(private val app: OpenTuneApp) {
         val moved = scrobbleServer(values, present).changed
         val tokenRemoved = moved && app.sessions.scrobbleToken() != null
         if (tokenRemoved) app.sessions.setScrobbleToken("")
+        // A login that waits is switched on by its listener only.
+        val off = tokenRemoved || app.sessions.loginHeld
         app.settings.update {
             settingsOf(values, it).let { restored ->
-                if (tokenRemoved) restored.copy(scrobble = false) else restored
+                if (off) restored.copy(scrobble = false) else restored
             }
         }
     }

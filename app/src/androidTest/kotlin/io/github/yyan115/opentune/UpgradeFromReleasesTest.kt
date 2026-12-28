@@ -98,6 +98,20 @@ class UpgradeFromReleasesTest {
         }
     }
 
+    @Test fun noReleaseSaysWhichAccountSignedInButADownloadTellsThatOneDid() {
+        forEachRelease { _, store ->
+            assertEquals(null, store.listener())
+            assertEquals(null, store.onlyAccount())
+            assertEquals("A library without TIDAL", false, store.hadAccount())
+            val song = Track("230901", "Saved", "Artist")
+            store.save(song)
+            store.setFavorite(song, true)
+            assertEquals("A heart, which a restored backup can get", false, store.hadAccount())
+            store.saveDownload(song.copy(localUri = "file:///saved.flac"), "key")
+            assertEquals("A download", true, store.hadAccount())
+        }
+    }
+
     @Test fun thePlaylistOfEveryReleaseKeepsItsSongsInOrder() {
         forEachRelease { _, store ->
             val playlist = store.playlists().single()

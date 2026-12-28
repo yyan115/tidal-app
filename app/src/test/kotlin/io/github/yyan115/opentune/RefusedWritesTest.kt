@@ -215,6 +215,24 @@ class RefusedWritesTest {
         assertEquals("The queue", queue, preferences("playback").getString("queue", null))
     }
 
+    // Fixes: Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
+    @Test fun aLoginThatWaitsStaysOffWhenTheSettingsCannotBeWritten() {
+        // A download of this phone shows that somebody was signed in, and nothing says who.
+        app.library.saveDownload(Track("230830", "D", "A", localUri = "file:///d.flac"), "d")
+        app.sessions.setScrobbleToken("my-token")
+        app.settings.update { it.copy(scrobble = true) }
+        restart()
+        fill(app, "settings")
+        assertTrue("No sign-in", trySignIn("2").isFailure)
+        makeRoom(app, "settings")
+        restart()
+        assertEquals("The login waits", true, app.sessions.loginHeld)
+        assertEquals("The switch", false, app.settings.state.value.scrobble)
+        signIn("2")
+        assertEquals("The switch", false, app.settings.state.value.scrobble)
+        assertEquals("my-token", app.sessions.scrobbleToken())
+    }
+
     // Fixes: Data of a TIDAL account left after a sign-out with a full storage
     @Test fun aSignInThatCannotRemoveTheLoginOfAnotherListenerDoesNotCount() {
         val refused = listOf(

@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.playback.BrowseTree
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -82,12 +83,14 @@ class AnotherAccountTest {
 
     @After fun clean() {
         app.sessions.clearPkce()
+        app.sessions.heldLogin = null
+        app.library.clearScrobbles()
         app.library.clearFavorites(app.library.favorites().map(Track::id))
         accounts.forEach(app.library::clearCache)
         app.sessions.setScrobbleToken("")
         app.settings.update { it.copy(scrobble = false) }
         // The other tests use the first account, so it is the one that signed in last.
-        app.library.changeListener(accounts[0])
+        app.library.changeListener(accounts[0], another = true)
         screen.runOnIdle { model.clearSearches() }
     }
 
@@ -199,6 +202,28 @@ class AnotherAccountTest {
         assertEquals("Another listener", false to null, login())
         assertFalse(app.library.isFavorite(heart.id))
         fake.refuse = null
+    }
+
+    // Fixes: Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
+    @Test fun theNextListenerAfterAnUpdateSeesNothingAndSendsNothingOfTheOneBefore() {
+        signOutInSettings()
+        // What a sign-out in version 0.8.5 leaves. Its library does not know who signed in.
+        app.library.writableDatabase.delete("cloud_cache", "kind='listener'", null)
+        screen.runOnIdle { model.rememberSearch("gift") }
+        app.sessions.setScrobbleToken("token-of-the-first")
+        app.settings.update { it.copy(scrobble = true) }
+        app.library.queueScrobble(1, "{}")
+        val failed = Track("230501", "Failed", "Artist")
+        val _ = app.downloads.list.add(listOf(Download(failed, failed = true, error = "gone")))
+        fill(accounts[1], "Own things")
+        signIn()
+        waitForTheLibrary(accounts[1])
+        assertEquals("The searches", emptyList<String>(), model.state.value.recentSearches)
+        // Nobody can say whose login it is, so it waits with its listens, switched off.
+        assertEquals("The token", "token-of-the-first", app.sessions.scrobbleToken())
+        assertFalse("Scrobbling", app.settings.state.value.scrobble)
+        assertEquals("Listens", 1, app.library.pendingScrobbles().size)
+        assertEquals("Downloads", 0, app.downloads.list.rows(0, 10).size)
     }
 
     private fun songFile(): String {

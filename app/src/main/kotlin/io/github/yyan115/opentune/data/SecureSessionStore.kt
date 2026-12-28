@@ -204,6 +204,28 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
         return written
     }
 
+    /**
+     * The ListenBrainz login that waits, switched off, because nobody can say whose it is, or null.
+     * It tells that login from another, see Scrobbler.hold.
+     */
+    var heldLogin: String?
+        get() = preferences.getString("scrobble_held", null)
+        set(login) {
+            val change = preferences.edit()
+            if (login == null) {
+                change.remove("scrobble_held")
+            } else {
+                change.putString("scrobble_held", login)
+            }
+            change.apply()
+        }
+
+    /** Whether a login waits, see [heldLogin]. */
+    val loginHeld: Boolean get() = heldLogin != null
+
+    /** Whether a ListenBrainz token is stored, also one that cannot be read at the moment. */
+    val storesScrobbleToken: Boolean get() = preferences.contains("scrobble_token")
+
     /** The ListenBrainz user token. It is stored encrypted like the TIDAL session. */
     fun scrobbleToken(): String? = readEncrypted("scrobble_token")?.takeIf(String::isNotBlank)
     fun setScrobbleToken(token: String) {

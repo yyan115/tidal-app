@@ -99,6 +99,14 @@ class DebugLog(
 
     fun entries(): List<Entry> = writer.submit(Callable { lines().mapNotNull(::parse) }).get()
 
+    /**
+     * Whether a line says that somebody signed in to TIDAL or out of it. Version 0.8.3 and later
+     * write these two lines, and a backup brings none of them.
+     */
+    fun showsSignIn(): Boolean = entries().any {
+        it.category == Category.APP && (it.text == SIGNED_IN || it.text == SIGNED_OUT)
+    }
+
     private fun entry(category: Category, text: String, song: Song?): Entry = Entry(
         category,
         now(),
@@ -149,6 +157,10 @@ class DebugLog(
 
     companion object {
         const val SONG = "{song}"
+
+        /** The lines of a sign-in and of a sign-out, see [showsSignIn]. */
+        const val SIGNED_IN = "signed in to TIDAL"
+        const val SIGNED_OUT = "signed out of TIDAL"
 
         fun faultText(fault: Fault, detail: String?, cause: Throwable?): String = listOfNotNull(
             fault.text,

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.annotation.MainThread
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
@@ -95,7 +96,12 @@ class AccountData(private val app: OpenTuneApp) {
      * end, because the app was ended or a write was refused, is done again from its start, and a
      * sign-in and a saved queue wait for that.
      */
-    fun start(): Job = scope.launch { turn.withLock { goOn() } }
+    fun start(): Job = scope.launch {
+        turn.withLock {
+            goOn()
+            stored("login for ListenBrainz not switched off") { app.scrobbler.restore() }
+        }
+    }
 
     /**
      * Finishes the sign-outs that did not come to their end, except for the one of [signingIn]:
@@ -114,6 +120,7 @@ class AccountData(private val app: OpenTuneApp) {
             app.library.localTracks().filter { it.id in ofAccount }
         }
         forget(account, saved.orEmpty(), noted = true) {
+            // Without an account there is no session, and a sign-in that runs goes on.
             if (account.isNotBlank() && app.tidal.accountId == account) app.tidal.signOut()
         }
     }
@@ -130,38 +137,103 @@ class AccountData(private val app: OpenTuneApp) {
     }
 
     /**
-     * Called when the app opens with the session of [account]. That is no sign-in, so a sign-out
-     * that did not come to its end stays open. What another listener left goes as far as it can.
+     * Called when the app opens with the session of [account]. A library that does not say who
+     * signed in last is one of version 0.8.5 or earlier, and that was then the listener who is
+     * signed in.
      */
-    suspend fun opened(account: String): Unit = turn.withLock {
-        val before = read("account of the last sign-in not read") { app.library.listener() }
-        val _ = change(account, before)
+    suspend fun opened(account: String) = turn.withLock {
+        val last = last() ?: return@withLock
+        val before = if (last.account == null) Before.SAME_OR_NOBODY else Before.ANOTHER
+        change(account, last.account, before)
     }
 
     /**
      * Called before the session of [account] is stored. A sign-out leaves what the same listener
      * finds again after the next sign-in: the login for ListenBrainz and the downloads that are
-     * marked as saved. Another listener gets none of it, so this throws, and there is no sign-in,
-     * as long as something of the listener before cannot be removed.
+     * marked as saved. Another listener gets none of it. A listener who may be another one, and
+     * about whom nobody can say it, keeps what is of nobody in particular and the login, which
+     * waits switched off. This throws, and there is no sign-in, as long as something of the
+     * listener before cannot be removed.
      */
     suspend fun enter(account: String) = turn.withLock {
         // A sign-out that could not be written to its end is tried again.
         goOn(signingIn = account)
-        val before = read("account of the last sign-in not read") { app.library.listener() }
-        check(change(account, before)) { "What the account before left is not removed." }
+        val last = last()
+        if (last != null) {
+            val before = if (last.account == null) unknownBefore(account) else Before.ANOTHER
+            check(change(account, last.account, before)) {
+                "What the account before left is not removed."
+            }
+        }
         // A note that stays is of a sign-out before this sign-in, and must not end it.
         withContext(Dispatchers.IO) { note.overtake() }
     }
 
+    /** What can be said about the listener before this one. */
+    private enum class Before { SAME_OR_NOBODY, UNKNOWN, ANOTHER }
+
+    /** The account that signed in last, which is null when the library does not say. */
+    private class Last(val account: String?)
+
+    /** The last listener, or null when the library cannot be read, which forgets nothing. */
+    private suspend fun last(): Last? =
+        read("account of the last sign-in not read") { Last(app.library.listener()) }
+
+    /** For a library that does not say who signed in last. */
+    private suspend fun unknownBefore(account: String): Before {
+        // Kept lists name their account, and a lost session leaves them.
+        val named = read("account of the kept lists not read") { app.library.onlyAccount() }
+        return if (named != account && hadListener()) Before.UNKNOWN else Before.SAME_OR_NOBODY
+    }
+
     /**
-     * Keeps [account] as the one that signed in last, after what [before] left is gone. False when
-     * something of it could not be written.
+     * Whether somebody signed in before. Nothing that a restored backup, a heart or a setting can
+     * leave counts, so that whoever never had an account keeps everything.
      */
-    private suspend fun change(account: String, before: String?): Boolean {
-        if (before == account) return true
-        if (before != null) {
-            // A session can be lost without a sign-out, and nothing was forgotten then.
-            if (!forget(before, emptyList(), noted = false) {}) return false
+    private suspend fun hadListener(): Boolean = read("signs of an earlier sign-in not read") {
+        app.library.hadAccount() || app.library.localTracks().any(::heldWithoutARecord)
+    } == true ||
+        read("earlier sign-in not read from the log") { app.debugLog.showsSignIn() } == true
+
+    /**
+     * Whether this phone holds the download of [song] in a form that has no record of its file:
+     * the segments of version 0.7.0 and earlier, or the one file that version 0.6.4 and earlier
+     * kept in the folder of the app. A backup of another phone names nothing that is here.
+     */
+    private fun heldWithoutARecord(song: Track): Boolean {
+        val address = Uri.parse(song.localUri ?: return false)
+        return when (address.scheme) {
+            "opentune-offline" -> app.sources.offlineFile(song.id).exists()
+
+            "file" -> {
+                val file = File(address.path.orEmpty())
+                file.parentFile == File(app.filesDir, "downloads") && file.isFile
+            }
+
+            else -> false
+        }
+    }
+
+    /**
+     * Keeps [account] as the one that signed in last. [before] says what of [last] goes first.
+     * False when something of it could not be written.
+     */
+    private suspend fun change(account: String, last: String?, before: Before): Boolean {
+        if (last == account) return true
+        if (before == Before.UNKNOWN) {
+            // The login waits before anything else, so that no play of this listener reaches
+            // another profile, also when the app ends at any step.
+            val listens = read("waiting listens not read") {
+                app.library.pendingScrobbles(1).isNotEmpty()
+            }
+            app.scrobbler.hold(listensWait = listens != false)
+            if (!stored("preferences not written") { writePreferences() }) return false
+        }
+        // A session can be lost without a sign-out, and nothing was forgotten then.
+        val another = before != Before.SAME_OR_NOBODY
+        if (another && !forget(last.orEmpty(), emptyList(), noted = false) {}) return false
+        // A login that waits is not the login of the listener before this one.
+        if (before == Before.ANOTHER && !app.sessions.loginHeld) {
             // The login goes before the new account is kept. If that fails, this runs again, and
             // no play reaches the wrong profile until then.
             val removed = stored("login for ListenBrainz not removed") {
@@ -173,11 +245,12 @@ class AccountData(private val app: OpenTuneApp) {
             }
             if (!removed) return false
         }
+        val keep = app.sessions.loginHeld
         val kept = stored("rest of the previous account not removed") {
-            app.library.changeListener(account)
+            app.library.changeListener(account, another, keepListens = keep)
         }
-        // The first listener leaves nothing behind that a refused write could keep.
-        return kept || before == null
+        // With nothing to forget, the next start keeps the listener.
+        return kept || !another
     }
 
     /**

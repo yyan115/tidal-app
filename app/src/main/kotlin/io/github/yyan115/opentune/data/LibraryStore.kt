@@ -317,8 +317,36 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         clearCache(account)
     }
 
-    /** The account that signed in last, or null before the first one. It outlives a sign-out. */
+    /**
+     * The account that signed in last, or null when the library does not say. Version 0.8.5 and
+     * earlier did not keep it. It outlives a sign-out.
+     */
     @Synchronized fun listener(): String? = cache(SHARED, LISTENER)
+
+    /**
+     * Whether something in the library can only come from a sign-in to TIDAL on this phone: a
+     * record of the file of a download, a change of the saved songs that waits, an answer that was
+     * kept for an account, or lyrics. A restored backup, a heart and a setting leave none of
+     * these. A song that names the address of a download is no sign by itself, because version
+     * 0.8.5 and earlier restored the address of another phone. A download that waits is no sign,
+     * because it waits for its listener also after their session has ended.
+     */
+    @Synchronized fun hadAccount(): Boolean = readableDatabase.rawQuery(
+        "SELECT EXISTS (SELECT 1 FROM download_files) " +
+            "OR EXISTS (SELECT 1 FROM pending_favorites) " +
+            "OR EXISTS (SELECT 1 FROM cloud_cache WHERE account<>? OR kind LIKE 'lyrics:%')",
+        arrayOf(SHARED)
+    ).use { it.moveToFirst() && it.getInt(0) == 1 }
+
+    /**
+     * The one account whose kept answers are here, or null when there are those of no account or
+     * of several. A change of the saved songs that waits is no proof, because it outlives a
+     * sign-out of an earlier version.
+     */
+    @Synchronized fun onlyAccount(): String? = readableDatabase.rawQuery(
+        "SELECT DISTINCT account FROM cloud_cache WHERE account<>?",
+        arrayOf(SHARED)
+    ).use { if (it.count == 1 && it.moveToFirst()) it.getString(0) else null }
 
     /** The note of a sign-out that has not come to its end, see SignOutNote, or null. */
     @Synchronized fun leaving(): String? = cache(SHARED, LEAVING)
@@ -332,16 +360,26 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
-     * Keeps [account] as the one that signed in last. When another one did before, its listens for
-     * ListenBrainz go, and no song of TIDAL is marked as saved any more. All of it happens, or
-     * nothing.
+     * Keeps [account] as the one that signed in last. When the one before may be [another] one, no
+     * song of TIDAL is marked as saved any more, no answer that was kept for another account
+     * stays, and the listens that wait for ListenBrainz go unless [keepListens] says that their
+     * login stays. All of it happens, or nothing.
      */
-    @Synchronized fun changeListener(account: String) = atomically {
-        if (listener().let { it != null && it != account }) {
-            clearFavorites(favorites().filterNot(Track::isFile).map(Track::id))
-            writableDatabase.delete("pending_scrobbles", null, null)
+    @Synchronized
+    fun changeListener(account: String, another: Boolean, keepListens: Boolean = false) =
+        atomically {
+            if (another) {
+                clearFavorites(favorites().filterNot(Track::isFile).map(Track::id))
+                if (!keepListens) clearScrobbles()
+                val others = "account NOT IN (?,?)"
+                writableDatabase.delete("cloud_cache", others, arrayOf(SHARED, account))
+            }
+            cache(SHARED, LISTENER, account)
         }
-        cache(SHARED, LISTENER, account)
+
+    /** Removes the listens that wait for ListenBrainz. */
+    @Synchronized fun clearScrobbles() {
+        writableDatabase.delete("pending_scrobbles", null, null)
     }
 
     @Synchronized fun queueFavorite(account: String, trackId: String, favorite: Boolean) {

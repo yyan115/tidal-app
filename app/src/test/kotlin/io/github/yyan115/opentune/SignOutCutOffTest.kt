@@ -175,6 +175,13 @@ class SignOutCutOffTest {
         assertNull(WidgetState.read(app))
     }
 
+    /** The note of a forgotten listener whom nobody knows names no account. */
+    @Test fun aNoteWithoutAnAccountDoesNotEndTheNextSignIn() {
+        app.library.cache("shared", "leaving", "")
+        onTheSide("the sign-in") { tidal.signIn("1") }
+        assertEquals("1", tidal.client.accountId)
+    }
+
     /** The library could not be written at the end of a sign-out, so the note of it is left. */
     @Test fun aNoteThatIsLeftDoesNotEndTheNextSessionOfTheSameListener() {
         onTheSide("the sign-in") { tidal.signIn("1") }

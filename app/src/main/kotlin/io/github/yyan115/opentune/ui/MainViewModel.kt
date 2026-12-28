@@ -607,7 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.account.settled()
                 app.tidal.completePkce(pending, callback)
                 app.sessions.clearPkce()
-                app.debugLog.add(Category.APP, "signed in to TIDAL")
+                app.debugLog.add(Category.APP, DebugLog.SIGNED_IN)
                 ui.update { it.copy(signedIn = true, signingIn = false, error = null) }
                 notify(app.getString(R.string.settings_connected))
                 sync()
@@ -632,7 +632,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update { it.copy(signingIn = false, error = null) }
     }
     fun signOut() {
-        app.debugLog.add(Category.APP, "signed out of TIDAL")
+        app.debugLog.add(Category.APP, DebugLog.SIGNED_OUT)
         app.debugLog.add(
             Category.DL,
             "${ui.value.downloads.waiting} downloads cancelled by sign-out"
@@ -1602,8 +1602,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun scrobbleToken(): String = app.sessions.scrobbleToken().orEmpty()
 
     fun saveScrobbling(enabled: Boolean, server: String, token: String) {
+        val address = server.trim().ifBlank { Settings().scrobbleServer }
         try {
-            app.sessions.setScrobbleToken(token)
+            app.scrobbler.claim(enabled, address, token)
         } catch (error: Exception) {
             // The log cleans the value after the word for a sign-in value, so these lines name the
             // step in other words.
@@ -1611,12 +1612,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_token_not_saved))
             return
         }
-        settings {
-            it.copy(
-                scrobble = enabled,
-                scrobbleServer = server.trim().ifBlank { "https://api.listenbrainz.org" }
-            )
-        }
+        settings { it.copy(scrobble = enabled, scrobbleServer = address) }
         if (enabled) viewModelScope.launch { app.scrobbler.flush() }
     }
 

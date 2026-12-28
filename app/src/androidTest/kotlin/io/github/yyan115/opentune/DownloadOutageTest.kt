@@ -120,6 +120,9 @@ class DownloadOutageTest {
 
     // Fixes: Every waiting download failing when the TIDAL session has ended
     @Test fun theDownloadsWaitForTheSignInAndGoOnAfterIt() {
+        // The session of the listener who queued the songs has ended, and the library knows who
+        // that was. Without that record the songs of an earlier test would be forgotten.
+        app.library.changeListener(tidal.userId, another = false)
         app.downloads.add(songs)
         screen.waitUntil(30_000) { list.held() && jobsEnded() }
         assertStandsStill("Sign in to TIDAL to continue")

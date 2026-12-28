@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
@@ -19,6 +20,7 @@ import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Settings
@@ -26,6 +28,7 @@ import io.github.yyan115.opentune.playback.QueueResumption
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -325,6 +328,18 @@ class NextListenerTest {
         }
     }
 
+    /**
+     * What there is of a listener: the searches, the queue, scrobbling, its waiting listens and
+     * the queue of downloads.
+     */
+    private fun left() = listOf(
+        model.state.value.recentSearches.isNotEmpty(),
+        savedQueue().contains("queue"),
+        app.settings.state.value.scrobble,
+        app.library.pendingScrobbles().isNotEmpty(),
+        app.downloads.list.rows(0, 10).isNotEmpty()
+    )
+
     private fun savedQueue() = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
 
     private fun leaveSomething() {
@@ -363,6 +378,107 @@ class NextListenerTest {
         until("the answer") { back.isCompleted }
         assertEquals("Songs in the player", 0, player.mediaItemCount)
         player.release()
+    }
+
+    private fun inTheFolderOfTheApp(name: String) =
+        File(File(app.filesDir, "downloads").apply { mkdirs() }, name)
+
+    /** Takes everything out that names an earlier listener, as in an app that is new. */
+    private fun nobodyWasHere() {
+        app.library.clearFavorites(app.library.favorites().map(Track::id))
+        val tables =
+            listOf("cloud_cache", "pending_favorites", "download_files", "download_queue", "tracks")
+        for (table in tables) app.library.writableDatabase.delete(table, null, null)
+        // The entries are read after every line that was asked for is written.
+        val _ = app.debugLog.entries()
+        File(app.filesDir, "debug/events.log").delete()
+        app.settings.update { it.copy(setupPending = false, setupShown = false) }
+    }
+
+    // Fixes: Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
+    // Fixes the kind (table): Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
+    @Test fun whoeverSignedOutInAnEarlierVersionIsForgottenAtTheNextSignIn() {
+        signOut()
+        val file = "file:///d.flac"
+        // What an earlier version can leave. None of it says which account it was.
+        val signs = mapOf(
+            "a download" to {
+                val other = Track("230702", "Downloaded", "Artist", localUri = file)
+                app.library.saveDownload(other, "key")
+            },
+            "a heart on its way to TIDAL" to { app.library.queueFavorite("7", "230701", true) },
+            // It outlives a sign-out, so it does not say who was signed in last.
+            "a heart of the new listener on its way" to
+                {
+                    val other = Track("230706", "Downloaded", "Artist", localUri = file)
+                    app.library.saveDownload(other, "key")
+                    app.library.queueFavorite("2", "230701", true)
+                },
+            "a list of an account" to {
+                app.library.cache("7", "albums", "[]")
+                app.library.cache("8", "albums", "[]")
+            },
+            "lyrics" to { app.library.cache("shared", "lyrics:230701", "") },
+            "a download of version 0.7.0, as segments" to {
+                val kept = "opentune-offline:230707"
+                app.library.save(Track("230707", "Downloaded", "Artist", localUri = kept))
+                app.sources.offlineFile("230707").writeText("{}")
+            },
+            "a download of version 0.6.4, as one file" to {
+                val audio = inTheFolderOfTheApp("230708.flac").apply { writeText("audio") }
+                val kept = Uri.fromFile(audio).toString()
+                app.library.save(Track("230708", "Downloaded", "Artist", localUri = kept))
+            },
+            "a sign-out in the log" to
+                { app.debugLog.add(DebugLog.Category.APP, DebugLog.SIGNED_OUT) }
+        )
+        for ((name, leave) in signs) {
+            nobodyWasHere()
+            leaveSomething()
+            leave()
+            signIn("2")
+            // The login and its listens wait, switched off.
+            assertEquals(name, listOf(false, false, false, true, false), left())
+            assertEquals(name, "2", app.library.listener())
+            signOut()
+        }
+    }
+
+    @Test fun whoeverNeverSignedInKeepsEverythingAtTheFirstSignIn() {
+        signOut()
+        nobodyWasHere()
+        model.rememberSearch("gift for anna")
+        savedQueue().edit().putString("queue", JsonCodec.encodeTracks(listOf(streamed))).apply()
+        app.settings.update { it.copy(scrobble = true, setupPending = true, setupShown = true) }
+        app.library.queueScrobble(1, "{}")
+        // A backup brings plays and playlists of the device with songs of TIDAL, and one of
+        // them can get a heart without an account.
+        app.library.recordPlay(streamed, 60_000)
+        app.library.addToPlaylist(app.library.createPlaylist("Mine").id, streamed)
+        app.library.setFavorite(streamed, true)
+        // Version 0.8.5 and earlier restored the address of a download of another phone as well,
+        // of a file or of the segments of version 0.7.0.
+        val card = "content://documents/tree/1A2B-3C4D%3AMusic/document/1A2B-3C4D%3Aa.flac"
+        val gone = Uri.fromFile(inTheFolderOfTheApp("230705.flac")).toString()
+        for ((number, address) in listOf(card, "opentune-offline:230704", gone).withIndex()) {
+            val restored = Track("23070${3 + number}", "Restored", "Artist", localUri = address)
+            app.library.recordPlay(restored, 60_000)
+        }
+        signIn("2")
+        assertEquals(listOf(true, true, true, true, false), left())
+        assertEquals("The heart", true, app.library.isFavorite(streamed.id))
+    }
+
+    @Test fun theListenerWhoIsSignedInDuringTheUpdateKeepsEverything() {
+        nobodyWasHere()
+        leaveSomething()
+        app.library.saveDownload(streamed.copy(localUri = "file:///d.flac"), "key")
+        models.clear()
+        model = ViewModelProvider(models, ViewModelProvider.AndroidViewModelFactory(app))[
+            MainViewModel::class.java
+        ]
+        until("the account is kept") { app.library.listener() == "1" }
+        assertEquals(listOf(true, true, true, true, true), left())
     }
 
     private companion object {
