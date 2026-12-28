@@ -25,11 +25,10 @@ class QueueChangeRulesTest {
 
     // Fixes the kind (rule): Freeze when AI content is switched off with thousands of songs in the play queue
     @Test fun noLoopChangesTheQueueSongBySong() {
-        val few = mapOf("removeLocal" to "the places of one file of the device in the queue")
         val sources = File("src/main/kotlin").walkTopDown().filter { it.extension == "kt" }
         assertEquals(
-            "The songs leave or join the queue in one change, with the functions for many items",
-            few.keys.toList(),
+            "The songs leave or join the queue together, with the functions for many items",
+            emptyList<String>(),
             sources.flatMap { changesOfALoop(SourceText.code(it.readText())) }.toList()
         )
         for (body in listOf(

@@ -10,8 +10,12 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.StubPlayer
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.playback.AI_EXTRA
 import io.github.yyan115.opentune.playback.ShuffledQueue
+import io.github.yyan115.opentune.playback.isAi
+import io.github.yyan115.opentune.playback.removeAiItems
+import io.github.yyan115.opentune.playback.removeSongsOfAccount
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.util.Collections
 import kotlin.random.Random
@@ -93,6 +97,21 @@ class LongQueueChangeTest {
         }
     }
 
+    // Fixes: Music breaking off when AI content is switched off with thousands of songs in the play queue
+    @Test fun markedSongsAndSongsOfTheAccountLeaveALongQueueWithLittleWork() {
+        val marked = List(LONG) { queuedSong(it, ai = it % 2 == 1) }
+        val ai = ModelQueuePlayer(marked, LONG / 2)
+        ai.removeAiItems()
+        assertEquals(marked.filterIndexed { place, _ -> place % 2 == 0 }, ai.songs)
+        ai.assertLittleWork("The removal of marked songs", LONG)
+
+        val mixed = List(LONG) { queuedSong(it, local = it % 2 == 0) }
+        val account = ModelQueuePlayer(mixed, LONG / 2)
+        assertEquals(LONG / 2, account.removeSongsOfAccount(emptySet()))
+        assertEquals(mixed.filterIndexed { place, _ -> place % 2 == 0 }, account.songs)
+        account.assertLittleWork("The removal of the songs of the account", LONG)
+    }
+
     // Fixes the kind (generated): Music breaking off when shuffle is switched on or off in a play queue with thousands of songs
     @Test fun shuffleOfAnyLongQueueIsLittleWork() {
         for (seed in 1..8) {
@@ -112,6 +131,46 @@ class LongQueueChangeTest {
                 player.assertKeepsPlaying(name, playing)
                 // The listener goes on to another song between the changes.
                 player.goTo(random.nextInt(songs.size))
+            }
+        }
+    }
+
+    // Fixes the kind (generated): Music breaking off when AI content is switched off with thousands of songs in the play queue
+    @Test fun whateverChangesManySongsOfALongQueueIsLittleWork() {
+        for (seed in 1..8) {
+            val random = Random(seed)
+            val share = random.nextDouble()
+            val songs = List(random.nextInt(2_000, 6_000)) {
+                queuedSong(it, ai = random.nextDouble() < share, local = random.nextBoolean())
+            }
+            val start = random.nextInt(songs.size)
+            val player = ModelQueuePlayer(songs, start)
+            val shuffled = shuffleOf(player, seed)
+
+            fun change(what: String, expected: () -> List<MediaItem>?, act: () -> Unit) {
+                val name = "Seed $seed, ${songs.size} songs, $what"
+                val before = player.songs
+                val current = player.currentMediaItemIndex
+                val playing = before[current]
+                val wanted = expected()
+                player.forget()
+                act()
+                if (wanted != null) assertEquals(name, wanted, player.songs)
+                player.assertLittleWork(name, before.size)
+                // The song that plays stays in every step unless it was one that leaves.
+                if (wanted == null || playing in wanted) {
+                    player.assertKeepsPlaying(name, playing)
+                }
+            }
+            change("shuffle on", { null }) { shuffled.turn(player, on = true) }
+            player.goTo(random.nextInt(player.mediaItemCount))
+            change("shuffle off", { songs }) { shuffled.turn(player, on = false) }
+            change("AI content off", { player.songs.filterNot { it.isAi() } }) {
+                player.removeAiItems()
+            }
+            if (player.mediaItemCount == 0) continue
+            change("sign-out", { player.songs.filter { isDeviceId(it.mediaId) } }) {
+                val _ = player.removeSongsOfAccount(emptySet())
             }
         }
     }
@@ -175,6 +234,9 @@ class ModelQueuePlayer(
 
     /** The queue after each change. */
     val changes = mutableListOf<Change>()
+
+    /** What happens right after a change, such as the end of the song that plays. */
+    var afterChange: () -> Unit = {}
 
     val songs: List<MediaItem> get() = queue.items
 
@@ -249,6 +311,7 @@ class ModelQueuePlayer(
         queue = WatchedQueue(items.toList(), queue.readers)
         changes +=
             Change(items.size, current, items.getOrNull(current), items.getOrNull(current + 1))
+        afterChange()
     }
 
     override fun addMediaItems(index: Int, mediaItems: MutableList<MediaItem>) {

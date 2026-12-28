@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -17,6 +18,13 @@ const val MAX_PLACES_MOVED = 100_000L
  * long queue where they stand.
  */
 const val MAX_PLACES_MOVED_PER_SONG = 100L
+
+/**
+ * The most groups of songs that leave a long queue one group after another. Every call has a price
+ * that grows with the queue, about 36 milliseconds with ten thousand songs. The one change that
+ * replaces all songs behind the first of them has cost up to 160, so five groups leave with that.
+ */
+const val MAX_GROUPS_ALONE = 4
 
 /** The songs from [from] to before [to] of a queue, which [items] take the place of. */
 private class Span(val from: Int, val to: Int, val items: List<MediaItem>) {
@@ -112,4 +120,77 @@ private fun Player.replace(from: Int, to: Int, items: List<MediaItem>) {
         items.isNotEmpty() -> addMediaItems(from, items)
         from < to -> removeMediaItems(from, to)
     }
+}
+
+/**
+ * Takes the songs that [goes] names by their place out of the queue, except for the song that
+ * plays, which stays. Returns the place of that song afterwards. A call from a listener of the
+ * player must name no song before the current one, see [changeQueue].
+ */
+@UnstableApi
+fun Player.removeBesideCurrent(goes: (place: Int, item: MediaItem) -> Boolean): Int {
+    val current = currentMediaItemIndex
+    val items = currentTimeline.items()
+    var before = 0
+    // The songs that leave, in groups that stand together.
+    val groups = mutableListOf<IntRange>()
+    val kept = items.filterIndexed { place, item ->
+        val stays = place == current || !goes(place, item)
+        if (stays && place < current) before++
+        if (!stays) {
+            val last = groups.lastOrNull()?.takeIf { it.last == place - 1 }
+            if (last != null) groups.removeAt(groups.lastIndex)
+            groups += (last?.first ?: place)..place
+        }
+        stays
+    }
+    val moved = groups.sumOf { (it.last - it.first + 1L) * (items.size - 1 - it.last) }
+    val alone = groups.size in 2..MAX_GROUPS_ALONE && moved <= MAX_PLACES_MOVED_PER_SONG * kept.size
+    when {
+        groups.isEmpty() -> Unit
+
+        // In a short queue all of it is one change, which is the least work for everyone.
+        alone && (groups.last().last - groups[0].first) * items.size.toLong() > MAX_PLACES_MOVED ->
+            removeGroups(groups, current + 1)
+
+        else -> changeQueue(kept, before, items)
+    }
+    return before
+}
+
+/**
+ * Takes [groups] of songs out where they stand. The one with the song at [next] goes first, so that
+ * the next song is right at once. The others go from the end on, so that their places stay.
+ */
+private fun Player.removeGroups(groups: List<IntRange>, next: Int) {
+    val (first, others) = groups.partition { next in it }
+    val gone = first.sumOf { it.last - it.first + 1 }
+    for (group in first) removeMediaItems(group.first, group.last + 1)
+    for (group in others.reversed()) {
+        val shift = if (group.first > next) gone else 0
+        removeMediaItems(group.first - shift, group.last + 1 - shift)
+    }
+}
+
+/**
+ * Takes out the song that [removeBesideCurrent] left at [place] because it played, if [goes] names
+ * it, and the next one plays. The player can have gone on to another song meanwhile, which leaves
+ * as well if [goes] names it.
+ */
+fun Player.removeLeftCurrent(place: Int, goes: (MediaItem) -> Boolean) {
+    if (place < mediaItemCount && goes(getMediaItemAt(place))) removeMediaItem(place)
+    if (currentMediaItem?.let(goes) == true) removeMediaItem(currentMediaItemIndex)
+}
+
+/** Takes every place of the song [mediaId] out of the queue. The next song plays if it played. */
+@UnstableApi
+fun Player.removeSong(mediaId: String) {
+    val place = removeBesideCurrent { _, item -> item.mediaId == mediaId }
+    removeLeftCurrent(place) { it.mediaId == mediaId }
+}
+
+/** The arguments of [PlaybackCommands.RemoveSong] for the song [mediaId]. */
+@UnstableApi
+fun removeSongArgs(mediaId: String) = Bundle().apply {
+    putString(PlaybackCommands.ARG_SONG, mediaId)
 }

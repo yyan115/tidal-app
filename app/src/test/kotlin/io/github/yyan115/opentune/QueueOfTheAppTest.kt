@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.manualMarks
+import io.github.yyan115.opentune.playback.unresolvedItem
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -157,6 +158,21 @@ class QueueOfTheAppTest {
         }
         model.toggleShuffle()
         untilBothHold(songs.map(Track::id))
+    }
+
+    @Test fun markedSongsThatArriveWhileAiContentIsOffLeaveOnBothSidesOfTheCurrentOne() {
+        app.settings.update { it.copy(allowAiContent = false) }
+        try {
+            // The queue is long enough for the songs before the current one to leave only after the
+            // call that tells the service of the queue.
+            val songs = songs(1_000).mapIndexed { place, song -> song.copy(ai = place % 3 == 0) }
+            held.setMediaItems(songs.map { unresolvedItem(it) }, 700, 0)
+            val kept = songs.filterNot(Track::ai).map(Track::id)
+            until("the marked songs are gone") { heldIds() == kept }
+            assertEquals(songs[700].id, held.currentMediaItem?.mediaId)
+        } finally {
+            app.settings.update { it.copy(allowAiContent = true) }
+        }
     }
 
     @Test fun theListIsBackWhenTheCallThatTurnsShuffleOffReturns() {

@@ -26,32 +26,40 @@ class AiQueueTest : PlayerBase() {
         h.player.getMediaItemAt(it).mediaMetadata.title.toString()
     }
 
-    /** The number of times that the queue changes while [action] runs. */
-    private fun changes(action: () -> Unit): Int {
-        var changes = 0
+    /** The size of the queue after each change of it while [action] runs. */
+    private fun sizes(action: () -> Unit): List<Int> {
+        val sizes = mutableListOf<Int>()
         val listener = object : Player.Listener {
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) changes++
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                    sizes += timeline.windowCount
+                }
             }
         }
         h.player.addListener(listener)
         action()
         h.player.removeListener(listener)
-        return changes
+        return sizes
     }
+
+    /** The number of times that the queue changes while [action] runs. */
+    private fun changes(action: () -> Unit) = sizes(action).size
 
     private fun kept(songs: List<Track>) = songs.filterNot(Track::ai).map(Track::title)
 
     // Fixes: Freeze when AI content is switched off with thousands of songs in the play queue
-    @Test fun theSongsLeaveALongQueueInThreeChanges() {
+    @Test fun theSongsLeaveALongQueueInAFewChanges() {
         val songs = songs(3_000) { it % 3 == 0 }
         h.setQueue(songs, 1_500)
         h.settle()
         assertTrue(songs[1_500].ai)
-        val changes = changes { h.player.removeAiItems() }
+        val sizes = sizes { h.player.removeAiItems() }
         assertEquals(kept(songs), titles())
         assertEquals("The next song plays", 1_000, h.player.currentMediaItemIndex)
-        assertTrue("The queue changed $changes times", changes <= 3)
+        // The songs after the next one leave. Of the songs before the current one all but one
+        // leave, then the others of those that stay come back. The songs after the next one follow,
+        // and the current song leaves last. So it is however many songs are marked.
+        assertEquals(listOf(1_502, 3, 1_002, 2_001, 2_000), sizes)
     }
 
     // Fixes the kind (generated): Freeze when AI content is switched off with thousands of songs in the play queue
@@ -62,10 +70,22 @@ class AiQueueTest : PlayerBase() {
             val songs = songs(random.nextInt(1, 200)) { random.nextDouble() < share }
             val start = random.nextInt(songs.size)
             h.setQueue(songs, start)
-            val changes = changes { h.player.removeAiItems() }
+            val sizes = sizes { h.player.removeAiItems() }
             val case = "Seed $seed, ${songs.size} songs from ${songs[start].title}"
             assertEquals(case, kept(songs), titles())
-            assertTrue("$case: $changes changes", changes <= 3)
+            // One change for the marked songs after the current one, one for those before it and
+            // one for the current song.
+            val after = songs.size - songs.drop(start + 1).count(Track::ai)
+            val before = after - songs.take(start).count(Track::ai)
+            assertEquals(
+                case,
+                listOfNotNull(
+                    after.takeIf { it < songs.size },
+                    before.takeIf { it < after },
+                    (before - 1).takeIf { songs[start].ai }
+                ),
+                sizes
+            )
             // The song that plays stays, or the next one that is not marked takes its place.
             val plays = songs.drop(start).firstOrNull { !it.ai } ?: continue
             assertEquals(case, plays.title, titles()[h.player.currentMediaItemIndex])

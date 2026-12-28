@@ -1,7 +1,11 @@
 package io.github.yyan115.opentune
 
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.playback.changeQueue
+import io.github.yyan115.opentune.playback.removeAiItems
+import io.github.yyan115.opentune.playback.removeSong
+import io.github.yyan115.opentune.playback.removeSongsOfAccount
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,10 +15,26 @@ import org.robolectric.RobolectricTestRunner
 
 private const val LONG = 10_000
 
-/** How the player is given another queue. */
+/** How the player is given another queue, or loses every place of one song. */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class QueueChangeTest {
+    @Test fun everyPlaceOfAFileLeavesTheQueueWithLittleWork() {
+        val file = queuedSong(1, local = true)
+        val queue = List(LONG) { if (it % 2 == 0) file else queuedSong(it) }
+        for (start in listOf(1, 2)) {
+            val player = ModelQueuePlayer(queue, start)
+            player.removeSong(file.mediaId)
+            assertEquals(queue.filter { it !== file }, player.songs)
+            player.assertLittleWork("The removal of one file", LONG)
+            // The song that was next plays when the file itself played.
+            assertEquals(
+                queue[if (start == 1) 1 else 3],
+                player.songs[player.currentMediaItemIndex]
+            )
+        }
+    }
+
     @Test fun anyChangeLeavesTheQueueThatWasAskedForWithLittleWork() {
         for (seed in 1..400) {
             val random = Random(seed)
@@ -52,6 +72,28 @@ class QueueChangeTest {
         }
     }
 
+    @Test fun aSongThatLeavesDoesNotStayWhenItEndsBetweenTwoChanges() {
+        val file = queuedSong(1, local = true)
+        val marked = listOf(queuedSong(1, ai = true), queuedSong(3, ai = true))
+        val account = listOf(queuedSong(1), queuedSong(3))
+        val stay = listOf(queuedSong(2, local = true), queuedSong(4, local = true))
+        // The song that plays leaves, with another one like it further down.
+        val cases = listOf<Triple<String, List<MediaItem>, (ModelQueuePlayer) -> Unit>>(
+            Triple("A file", listOf(file, file)) { it.removeSong(file.mediaId) },
+            Triple("Marked songs", marked) { it.removeAiItems() },
+            Triple("Songs of the account", account) { val _ = it.removeSongsOfAccount(emptySet()) }
+        )
+        for ((what, leaving, remove) in cases) {
+            val player = ModelQueuePlayer(listOf(leaving[0], stay[0], leaving[1], stay[1]))
+            player.afterChange = {
+                player.afterChange = {}
+                player.goTo(1)
+            }
+            remove(player)
+            assertEquals(what, stay, player.songs)
+        }
+    }
+
     @Test fun aLongQueueLosesAFewSongsWhereTheyStand() {
         val songs = List(LONG) { queuedSong(it) }
         // Each of the songs that leave moves all songs behind it, which may be a hundred places for
@@ -62,6 +104,46 @@ class QueueChangeTest {
             player.changeQueue(asked, 100)
             assertEquals(asked, player.songs)
             assertEquals("Changes when $leaving songs leave", changes, player.changes.size)
+        }
+    }
+
+    @Test fun aFewGroupsOfSongsLeaveALongQueueWhereTheyStand() {
+        val file = queuedSong(1, local = true)
+        // Each call has its price in a long queue, and the change of the rest of it costs more than
+        // four of them. The group with the next song leaves first.
+        for (current in listOf(100, 5_000, 9_000)) {
+            for (groups in 1..6) {
+                val places = List(groups) { current + 1 + 20 * it }
+                val twoEach = places + places.map { it + 1 }
+                for (leaving in listOf(
+                    places,
+                    twoEach,
+                    places.map { it - 50 },
+                    twoEach.map {
+                        it -
+                            50
+                    }
+                )) {
+                    val songs = List(LONG) {
+                        if (it in leaving &&
+                            it != current
+                        ) {
+                            file
+                        } else {
+                            queuedSong(it)
+                        }
+                    }
+                    val player = ModelQueuePlayer(songs, current)
+                    player.removeSong(file.mediaId)
+                    val stay = songs.filter { it !== file }
+                    val case = "Song $current, $groups groups, ${leaving.size} songs"
+                    assertEquals(case, stay, player.songs)
+                    player.assertKeepsPlaying(case, songs[current])
+                    player.assertLittleWork(case, LONG)
+                    if (groups <= 4) assertEquals(case, groups, player.changes.size)
+                    if (groups > 4) assertTrue(case, player.changes.size <= 4)
+                }
+            }
         }
     }
 

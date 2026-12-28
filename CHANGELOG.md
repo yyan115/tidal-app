@@ -151,6 +151,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Error message of a music video hidden behind the play button
 - Loading indicator of a music video hidden behind the play button
 - Music breaking off when shuffle is switched on or off in a play queue with thousands of songs
+- Music breaking off when AI content is switched off with thousands of songs in the play queue
 
 ## [0.8.5] - 2026-12-20
 

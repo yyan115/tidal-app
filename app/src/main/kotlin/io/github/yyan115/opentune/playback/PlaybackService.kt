@@ -77,10 +77,14 @@ object PlaybackCommands {
      */
     val Restore = SessionCommand("opentune.restore", Bundle.EMPTY)
 
+    /** Takes every place of the song [ARG_SONG] out of the queue. */
+    val RemoveSong = SessionCommand("opentune.remove-song", Bundle.EMPTY)
+
     /** The answer to [Restore]: whether the saved queue came back. */
     const val RESULT_RESTORED = "restored"
     const val ARG_MINUTES = "minutes"
     const val ARG_END_OF_TRACK = "endOfTrack"
+    const val ARG_SONG = "song"
     const val EXTRA_ENDS_AT = "sleepEndsAt"
     const val EXTRA_AT_TRACK_END = "sleepAtTrackEnd"
 
@@ -402,7 +406,7 @@ class PlaybackService : MediaLibraryService() {
                 applyNormalization()
                 applyEqualizer()
                 applyBitPerfectChange()
-                keepAiOutOfTheQueue()
+                keepAiOutOfTheQueue(inListener = false)
             }
         }
         scope.launch {
@@ -487,7 +491,8 @@ class PlaybackService : MediaLibraryService() {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
-                            ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore).build()
+                            ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore)
+                            .add(PlaybackCommands.RemoveSong).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
                         .setAvailablePlayerCommands(PlaybackCommands.ofThePlayer).build()
@@ -561,23 +566,7 @@ class PlaybackService : MediaLibraryService() {
                     controller: MediaSession.ControllerInfo,
                     customCommand: SessionCommand,
                     args: Bundle
-                ): ListenableFuture<SessionResult> {
-                    when (customCommand.customAction) {
-                        PlaybackCommands.SleepTimer.customAction -> setSleepTimer(
-                            args.getInt(PlaybackCommands.ARG_MINUTES, 0),
-                            args.getBoolean(PlaybackCommands.ARG_END_OF_TRACK, false)
-                        )
-
-                        PlaybackCommands.Reshuffle.customAction -> shuffled.shuffleUpcoming()
-
-                        PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
-
-                        else -> return Futures.immediateFuture(
-                            SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
-                        )
-                    }
-                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-                }
+                ) = carryOut(customCommand, args)
 
                 override fun onPlaybackResumption(
                     mediaSession: MediaSession,
@@ -818,20 +807,50 @@ class PlaybackService : MediaLibraryService() {
         shuffleModeSet = { shuffled.finishSwitch() }
     )
 
+    /** Carries out a command of the app, see [PlaybackCommands]. */
+    private fun carryOut(command: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+        when (command.customAction) {
+            PlaybackCommands.SleepTimer.customAction -> setSleepTimer(
+                args.getInt(PlaybackCommands.ARG_MINUTES, 0),
+                args.getBoolean(PlaybackCommands.ARG_END_OF_TRACK, false)
+            )
+
+            PlaybackCommands.Reshuffle.customAction -> shuffled.shuffleUpcoming()
+
+            PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
+
+            PlaybackCommands.RemoveSong.customAction ->
+                player.removeSong(args.getString(PlaybackCommands.ARG_SONG).orEmpty())
+
+            else -> return Futures.immediateFuture(
+                SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
+            )
+        }
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
     private var removingAiItems = false
 
     /**
      * While the listener does not allow AI content, takes the tracks that TIDAL marks as
      * AI-generated out of the queue. The player tells its listeners of every removal at once, and
      * this is one of them, so a call that arrives while the removal runs does nothing: the removal
-     * that runs takes them all.
+     * that runs takes them all. [inListener] says that a listener of the player calls, so that the
+     * tracks before the one that plays wait until its call has ended.
      */
-    private fun keepAiOutOfTheQueue() {
+    private fun keepAiOutOfTheQueue(inListener: Boolean = true) {
         if (removingAiItems || app.settings.state.value.allowAiContent) return
         removingAiItems = true
         val before = player.mediaItemCount
         try {
-            player.removeAiItems()
+            if (!inListener) {
+                player.removeAiItems()
+            } else if (player.removeAiItemsInListener()) {
+                // Nothing else of the main thread runs before the rest leaves.
+                Handler(player.applicationLooper).postAtFrontOfQueue {
+                    keepAiOutOfTheQueue(inListener = false)
+                }
+            }
         } finally {
             removingAiItems = false
         }

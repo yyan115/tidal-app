@@ -344,6 +344,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerc
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	const	ASK_MS = 1_000L	1	tested	SoundThroughMixerTest#theDeviceIsAskedForOnceASecondWithoutAReportOfAndroid
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setBufferDurationsMs(40_000)	1	exempt	config
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayerFactory.kt	call	setTargetBufferBytes(64 * 1024 * 1024)	1	exempt	config
+app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueChange.kt	const	MAX_GROUPS_ALONE = 4	1	tested	QueueChangeTest#aFewGroupsOfSongsLeaveALongQueueWhereTheyStand
+app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueChange.kt	range	2..MAX_GROUPS_ALONE	1	tested	QueueChangeTest#aFewGroupsOfSongsLeaveALongQueueWhereTheyStand
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueChange.kt	const	MAX_PLACES_MOVED = 100_000L	1	tested	QueueChangeTest#aNewOrderThatMovesAHundredThousandPlacesAtMostIsOneChange
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueChange.kt	const	MAX_PLACES_MOVED_PER_SONG = 100L	1	tested	QueueChangeTest#aLongQueueLosesAFewSongsWhereTheyStand
 app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	coerce	coerceAtLeast(0)	1	exempt	service

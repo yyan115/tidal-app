@@ -72,6 +72,7 @@ import io.github.yyan115.opentune.playback.QueueTracks
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
+import io.github.yyan115.opentune.playback.removeSongArgs
 import io.github.yyan115.opentune.playback.skipBack
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.textRes
@@ -1403,9 +1404,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             controller?.let { player ->
                 if (track.isFile) {
-                    (player.mediaItemCount - 1 downTo 0).filter {
-                        player.getMediaItemAt(it).mediaId == track.id
-                    }.forEach(player::removeMediaItem)
+                    // The service takes every place of the song out together.
+                    player.sendCustomCommand(
+                        PlaybackCommands.RemoveSong,
+                        removeSongArgs(track.id)
+                    )
                 } else if (player.currentMediaItem?.mediaId == track.id) {
                     player.stop()
                 }

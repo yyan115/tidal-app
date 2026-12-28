@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.playback
 
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.isDeviceId
 
 /**
@@ -10,22 +11,12 @@ import io.github.yyan115.opentune.core.isDeviceId
  * the song that plays goes, playback pauses, because nobody asked for the song after it. Returns
  * how many songs left.
  */
+@UnstableApi
 fun Player.removeSongsOfAccount(onDevice: Set<String>): Int {
     fun MediaItem.stays() = isDeviceId(mediaId) || mediaId in onDevice
     val before = mediaItemCount
     if (currentMediaItem?.stays() == false) pause()
-    var end = mediaItemCount
-    while (end > 0) {
-        if (getMediaItemAt(end - 1).stays()) {
-            end--
-            continue
-        }
-        // The songs that go are mostly in one piece, which leaves in one step.
-        var start = end - 1
-        while (start > 0 && !getMediaItemAt(start - 1).stays()) start--
-        removeMediaItems(start, end)
-        // A listener of the player can change the queue during the step.
-        end = minOf(start, mediaItemCount)
-    }
+    val place = removeBesideCurrent { _, item -> !item.stays() }
+    removeLeftCurrent(place) { !it.stays() }
     return before - mediaItemCount
 }
