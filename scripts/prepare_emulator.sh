@@ -9,6 +9,8 @@
 # The restart makes the emulator go offline for a moment, and on Android 10 it did not come back now and then. The wait for it had no limit, and a
 # job of the checks waited for an hour. Each wait has a limit now, and the run fails with a message that names the step. The normal restart takes
 # about ten seconds.
+#
+# Every emulator ends the preparation with scripts/settle_home_screen.sh, which gives the launcher a new start, so that it never comes over the app under test by itself.
 # WAIT_FOR_DEVICE_SECONDS limits the wait for the emulator after the switch to root, 60 when it is not set.
 #
 # The log of the emulator gets room for everything since its start, because scripts/run_tests_with_adb.py reads there when Android has read its storage. A restart of the
@@ -24,7 +26,7 @@ timeout 30 adb logcat -G 16M || echo "The log of the emulator keeps its size."
 limit="$(timeout 30 adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r')"
 if [ -n "$limit" ]; then
   echo "Apps may use $limit on this emulator. The system is not restarted."
-  exit 0
+  exec "$(dirname "$0")/settle_home_screen.sh"
 fi
 
 echo "This emulator sets no memory limit for apps. Restarting the system so that it reads the memory setting of the emulator."
@@ -56,3 +58,4 @@ for setting in window_animation_scale transition_animation_scale animator_durati
   timeout 30 adb shell settings put global "$setting" 0
 done
 echo "The system has started again."
+exec "$(dirname "$0")/settle_home_screen.sh"
