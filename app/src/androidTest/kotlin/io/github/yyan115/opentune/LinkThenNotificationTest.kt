@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.net.Uri
 import android.view.accessibility.AccessibilityNodeInfo
@@ -14,6 +15,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
@@ -36,8 +38,28 @@ class LinkThenNotificationTest {
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val windows = ShownWindows(app)
 
+    /**
+     * Android 12L names no active window after the app came back, until the test asks for the
+     * windows of the screen.
+     */
+    private val windowsOfTheScreen = object : ExternalResource() {
+        private var flags = 0
+
+        override fun before() {
+            flags = instrumentation.uiAutomation.serviceInfo.flags
+            set(flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS)
+        }
+
+        override fun after() = set(flags)
+
+        private fun set(flags: Int) {
+            val automation = instrumentation.uiAutomation
+            automation.serviceInfo = automation.serviceInfo.apply { this.flags = flags }
+        }
+    }
+
     @get:Rule val rules: RuleChain = RuleChain.outerRule(EmptyPlayer())
-        .around(LibraryCleanup()).around(tidal)
+        .around(LibraryCleanup()).around(tidal).around(windowsOfTheScreen)
 
     private lateinit var activity: MainActivity
     private lateinit var model: MainViewModel
