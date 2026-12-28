@@ -88,7 +88,8 @@ class DownloadNetworkTest {
                 stage.run()
             }
             assertEquals("With the network again: $name", emptyList<String>(), stage.wrong())
-            assertTrue("With the network again: $name", stage.saved)
+            val told = "${stage.result}, places ${stage.places}, ${stage.log()}"
+            assertTrue("With the network again: $name, $told", stage.saved)
         }
     }
 
