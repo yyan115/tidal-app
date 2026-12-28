@@ -8,7 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.SecureSessionStore
-import io.github.yyan115.opentune.playback.ResolvingSource
+import io.github.yyan115.opentune.playback.OpenTuneSourceFactory
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.IOException
 import java.time.Duration
@@ -81,7 +81,8 @@ class BusyServerTest {
     @Test fun theWaitBeginsWithTheAnswerToTheRequestForTheAddressOfASong() {
         connect()
         sessions.write(Session("access", "refresh", Long.MAX_VALUE, "1", "US"))
-        val source = ResolvingSource(app, unresolvedItem(Track("1", "Song", "Artist")))
+        val song = unresolvedItem(Track("1", "Song", "Artist"))
+        val source = OpenTuneSourceFactory(app).createMediaSource(song)
         val bandwidth = DefaultBandwidthMeter.getSingletonInstance(app)
         source.prepareSource({ _, _ -> }, PlayerId.UNSET, bandwidth)
         val request = ReflectionHelpers.getField<CoroutineScope>(source, "scope")

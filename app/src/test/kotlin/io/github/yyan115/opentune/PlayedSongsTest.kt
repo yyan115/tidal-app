@@ -17,7 +17,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
-import io.github.yyan115.opentune.playback.ResolvingSource
+import io.github.yyan115.opentune.playback.OpenTuneSourceFactory
 import io.github.yyan115.opentune.playback.unresolvedItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -74,7 +74,7 @@ class PlayedSongsTest {
 
     /** The source of a song that the player prepared, which it keeps until [release]. */
     private inner class Prepared(track: Track) : MediaSource.MediaSourceCaller {
-        private val source = ResolvingSource(app, unresolvedItem(track))
+        private val source = OpenTuneSourceFactory(app).createMediaSource(unresolvedItem(track))
         private var timeline: Timeline? = null
         private var period: MediaPeriod? = null
         val lengthMs get() = timeline?.getWindow(0, Timeline.Window())?.durationMs
