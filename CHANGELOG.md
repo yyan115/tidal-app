@@ -166,6 +166,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Parts of file names in the debug log
 - Number of a mix, artist or album in the debug log
 - Name of an own scrobbling server in the debug log
+- Covers requested from TIDAL in offline mode
 
 ## [0.8.5] - 2026-12-20
 

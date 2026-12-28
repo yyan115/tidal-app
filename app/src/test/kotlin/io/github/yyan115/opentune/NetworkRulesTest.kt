@@ -75,6 +75,7 @@ class NetworkRulesTest {
         Place("MainViewModel.kt", Kind.IMAGE, 2, "Cover preload for the playing and next song"),
         Place("CoverLoader.kt", Kind.IMAGE, 1, "The image loader of those covers"),
         Place("OpenTuneApp.kt", Kind.IMAGE, 1, "The same loader, where the library asks for it"),
+        Place("SessionCovers.kt", Kind.IMAGE, 2, "Cover of the notification and the lock screen"),
         Place("LocalImporter.kt", Kind.MEDIA_FILE, 1, "Tags of a picked file, by its address"),
         Place("SongFileReader.kt", Kind.DATA_SOURCE, 1, "Format of a picked file, no server"),
         Place("SongFileReader.kt", Kind.PLAYER_ADDRESS, 1, "Address of that file"),
@@ -123,6 +124,38 @@ class NetworkRulesTest {
                 problems.joinToString("\n"),
             problems.isEmpty()
         )
+    }
+
+    /**
+     * The library for pictures and the one for the player session open connections of their own,
+     * which the offline switch in the client of the app does not reach. So every request for a
+     * picture says what the switch means for it, and the session gets the loader of the app.
+     */
+    // Fixes: Covers requested from TIDAL in offline mode
+    // Fixes the kind (rule): Covers requested from TIDAL in offline mode
+    @Test fun everyRequestForAPictureFollowsTheOfflineSwitch() {
+        val requests = code.flatMap { (file, text) ->
+            text.split("ImageRequest.Builder(").drop(1).map {
+                file to it.substringBefore(".build()")
+            }
+        }
+        assertTrue("Only ${requests.size} requests found", requests.size >= 2)
+        val open = requests.filterNot { "asOfflineMode(" in it.second }.map { it.first }
+        assertEquals("Requests that ask the network in offline mode", emptyList<String>(), open)
+        val sessions = code.filterValues { "= MediaLibrarySession.Builder(" in it }
+        assertEquals("The sessions", setOf("PlaybackService.kt"), sessions.keys)
+        for ((file, text) in sessions) {
+            assertTrue(
+                "$file gives its session no loader for covers, so Media3 loads them by itself " +
+                    "and asks the network in offline mode too",
+                SourceText.holds(text, ".setBitmapLoader(covers)")
+            )
+            assertTrue(
+                "$file gives its session a loader that is not SessionCovers, which follows the " +
+                    "offline switch",
+                SourceText.holds(text, "val covers by lazy { SessionCovers(")
+            )
+        }
     }
 
     /** What [planted] sources add to the differences of the real ones. */

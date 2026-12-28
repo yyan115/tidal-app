@@ -117,6 +117,7 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }
+    private val covers by lazy { SessionCovers(app) { app.settings.state.value.offline } }
     private lateinit var resumption: QueueResumption
     private val notifications by lazy {
         var shown = notificationNumber.current
@@ -772,7 +773,7 @@ class PlaybackService : MediaLibraryService() {
                         expanded.toMutableList()
                     }
             }
-        ).setSessionActivity(activity).build().also { openSession = it }
+        ).setSessionActivity(activity).setBitmapLoader(covers).build().also { openSession = it }
     }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */

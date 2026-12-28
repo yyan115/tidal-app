@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import io.github.yyan115.opentune.R
@@ -99,6 +98,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.takeLastWholeSigns
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.logLine
+import io.github.yyan115.opentune.playback.asOfflineMode
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -160,7 +160,7 @@ fun Artwork(
         ).data(address).memoryCacheKey(address).placeholderMemoryCacheKey(address)
             .crossfade(
                 true
-            ).networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED)
+            ).asOfflineMode(offline)
             .listener(onError = { r, result ->
                 // A cover may have no larger copy. The standard copy is then requested at once, and
                 // the failure does not start the retry schedule.

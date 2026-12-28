@@ -70,6 +70,7 @@ import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.PlayerSteps
 import io.github.yyan115.opentune.playback.QueueTracks
 import io.github.yyan115.opentune.playback.SavedQueueFiles
+import io.github.yyan115.opentune.playback.asOfflineMode
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.removeSongArgs
@@ -2070,7 +2071,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             loader.enqueue(
                 coil3.request.ImageRequest.Builder(
                     app
-                ).data(address).memoryCacheKey(address).build()
+                ).data(address).memoryCacheKey(address).asOfflineMode(offline).build()
             )
         }
     }
