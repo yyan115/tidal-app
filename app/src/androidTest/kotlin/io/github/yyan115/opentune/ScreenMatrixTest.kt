@@ -109,8 +109,9 @@ class ScreenMatrixTest(private val part: String) {
                 // The first read of the layout rules waits until the screen is at rest.
                 shown.value = Shown(case, row, renders)
                 try {
-                    val layout = LayoutRules.problems(compose, case.screen) +
-                        NothingThere.problems(compose, case)
+                    val tree = LayoutRules.tree(compose)
+                    val layout = LayoutRules.problems(compose, case.screen, tree) +
+                        NothingThere.problems(compose, case, tree)
                     val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
                     val contrast = if (rowIndex % 6 == 0) {
                         Readability.problems(compose, keepProblems = name.takeIf { saved < 12 })

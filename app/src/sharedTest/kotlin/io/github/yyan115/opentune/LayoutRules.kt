@@ -80,15 +80,24 @@ object LayoutRules {
     }
 
     /**
+     * The roots of every window in the tree that keeps each node by itself. A read waits until the
+     * screen is at rest, which takes a frame on a phone, so a test reads the tree once and hands
+     * it to every rule that looks at it.
+     */
+    fun tree(compose: ComposeTestRule): List<SemanticsNode> =
+        compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+
+    /**
      * What is wrong on the screen now: overlapping texts, texts cut by the edge of the screen,
      * controls on top of each other, controls with no name and the findings of the accessibility
      * checks. [screen] names the screen that is shown, which decides the known findings.
      */
-    fun problems(compose: ComposeTestRule, screen: String? = null): List<String> {
+    fun problems(
+        compose: ComposeTestRule,
+        screen: String? = null,
+        unmerged: List<SemanticsNode> = tree(compose)
+    ): List<String> {
         val found = mutableListOf<String>()
-        // A read of the tree waits until the screen is at rest, which takes a frame on a phone. So
-        // each tree is read once, and no other wait stands before the first read.
-        val unmerged = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
         // A screen that is shown in a box smaller than the window is judged by its box, and a sheet
         // or a pop-up by its own window.
         val box = unmerged.firstNotNullOfOrNull(::matrixScreen)?.boundsInRoot
@@ -124,8 +133,11 @@ object LayoutRules {
             }
         }
         // The controls are read in the merged tree, where a button holds the text and the
-        // description of what is in it.
-        for (root in compose.onAllNodes(isRoot()).fetchSemanticsNodes()) {
+        // description of what is in it. It is read from the same windows without another wait.
+        val merged = compose.runOnUiThread {
+            unmerged.map { checkNotNull(it.root).semanticsOwner.rootSemanticsNode }
+        }
+        for (root in merged) {
             val controls = mutableListOf<SemanticsNode>()
             fun walk(node: SemanticsNode) {
                 if (node.config.contains(SemanticsActions.OnClick) && placed(node) &&

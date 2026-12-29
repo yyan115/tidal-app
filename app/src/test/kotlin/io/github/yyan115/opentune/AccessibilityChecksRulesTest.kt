@@ -48,6 +48,7 @@ class AccessibilityChecksRulesTest {
             val code = SourceText.squeeze(file.readText())
             listOf(
                 "LayoutRules.problems(compose,case.screen)",
+                "LayoutRules.problems(compose,case.screen,tree)",
                 "AccessibilityChecks.problems(compose,",
                 "AccessibilityChecks.findings(compose)"
             ).none { it in code }
