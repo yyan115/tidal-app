@@ -5,6 +5,7 @@ import android.util.JsonToken
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.AudioQuality
+import io.github.yyan115.opentune.core.BackupBounds
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ScrobbleServer
@@ -204,12 +205,7 @@ class BackupManager(private val app: OpenTuneApp) {
                         reader.beginArray()
                         val group = ArrayList<LibraryStore.PlayEntry>(PLAY_PAGE)
                         while (reader.hasNext()) {
-                            val entry = objectOf(reader)
-                            group += LibraryStore.PlayEntry(
-                                JsonCodec.decodeBackupTrack(entry.getJSONObject("track")),
-                                entry.getLong("playedAt"),
-                                entry.getLong("listenedMs")
-                            )
+                            playOf(objectOf(reader))?.let { group += it }
                             if (group.size == PLAY_PAGE) {
                                 parts.plays(group.toList())
                                 group.clear()
@@ -312,16 +308,24 @@ class BackupManager(private val app: OpenTuneApp) {
         }
     }
 
+    /** A play of a backup, or null when its song has no id, because nothing can open that one. */
+    private fun playOf(entry: JSONObject): LibraryStore.PlayEntry? = LibraryStore.PlayEntry(
+        JsonCodec.decodeBackupTrack(entry.getJSONObject("track")),
+        BackupBounds.playedAt(entry.getLong("playedAt")),
+        BackupBounds.listened(entry.getLong("listenedMs"))
+    ).takeIf { BackupBounds.isId(it.track.id) }
+
     /** The name and the songs of a playlist of a backup. */
     private fun playlistOf(entry: JSONObject): Pair<String, List<Track>> {
         // The library keeps a name without the spaces around it, and as a text that is whole.
-        val title = entry.getString("title").trim().wellFormed()
+        val title = BackupBounds.text(entry.getString("title").trim().wellFormed())
         if (title.isEmpty()) {
             throw BackupException(Problem.BACKUP_INVALID, "A playlist of this backup has no name.")
         }
         val tracks = entry.optJSONArray("tracks") ?: return title to emptyList()
-        return title to
-            (0 until tracks.length()).map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
+        return title to (0 until tracks.length())
+            .map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
+            .filter { BackupBounds.isId(it.id) }
     }
 
     /**

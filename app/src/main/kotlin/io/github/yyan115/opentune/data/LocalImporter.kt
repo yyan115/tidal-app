@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AudioFormatInfo
 import io.github.yyan115.opentune.core.AudioHeaders
+import io.github.yyan115.opentune.core.BackupBounds
 import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.Track
@@ -114,7 +115,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 albumArtist = retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST
                 )?.trim().orEmpty()
-            )
+            ).let(BackupBounds::track)
             // The song and the record of its file are stored together.
             library.atomically {
                 library.save(track)

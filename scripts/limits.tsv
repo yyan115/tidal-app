@@ -507,3 +507,11 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceAt
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	time	delay(500)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceIn(0f, end)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/VideoPlayer.kt	coerce	coerceAtLeast(1)	1	exempt	screen
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	const	TEXT = 20_000	1	tested	BackupBoundsTest#aTextOfTwentyThousandCharsStaysAndALongerOneIsCut
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	const	TAGS = 16	1	tested	BackupBoundsTest#aSongKeepsSixteenTags
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	const	LISTENED_MS = 7 * 24 * 60 * 60 * 1_000L	1	tested	BackupBoundsTest#aPlayKeepsItsTimeAndCountsAWeekAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	coerce	coerceAtLeast(0)	1	tested	BackupBoundsTest#aPlayKeepsItsTimeAndCountsAWeekAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	coerce	coerceIn(0, LISTENED_MS)	1	tested	BackupBoundsTest#aPlayKeepsItsTimeAndCountsAWeekAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/BackupBounds.kt	cut	take(TAGS)	1	tested	BackupBoundsTest#aSongKeepsSixteenTags
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	LONGEST_NAME = 100_000	1	tested	BackupLimitsTest#aStoredRowThatIsTooLongIsLeftOutAndTheRestIsRead
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	LONGEST_SONG = 1_800_000	1	tested	BackupLimitsTest#aStoredRowThatIsTooLongIsLeftOutAndTheRestIsRead
