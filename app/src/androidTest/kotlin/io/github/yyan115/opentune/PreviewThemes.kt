@@ -2,10 +2,7 @@ package io.github.yyan115.opentune
 
 import android.app.Activity
 import android.content.Intent
-import android.content.res.Resources
 import android.graphics.Bitmap
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -14,8 +11,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.preview.ThemePreviewActivity
 import io.github.yyan115.opentune.ui.appThemes
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * A page of the preview in one theme after the other. The activity starts with the first theme and
@@ -60,7 +55,7 @@ internal object PreviewThemes {
                 }
                 compose.waitForIdle()
                 ready(scenario)
-                drawFrame(compose)
+                check(DisplayPicture.drawFrame(compose, REST_MILLIS)) { "The page drew no frame" }
                 val picture = atRest(before, "The $page page in $theme")
                 before.recycle()
                 before = picture
@@ -90,20 +85,6 @@ internal object PreviewThemes {
     fun hasBar(activity: Activity) =
         barHeight(activity) >= 40 * activity.resources.displayMetrics.density
 
-    /** Waits until every window of the page has sent a new frame to the screen. */
-    private fun drawFrame(compose: ComposeTestRule) {
-        val views = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
-            .map { (it.root as ViewRootForTest).view }
-        val frames = CountDownLatch(views.size)
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            views.forEach { view ->
-                view.viewTreeObserver.registerFrameCommitCallback { frames.countDown() }
-                view.invalidate()
-            }
-        }
-        check(frames.await(REST_MILLIS, TimeUnit.MILLISECONDS)) { "The page drew no frame" }
-    }
-
     /** The screen as it is, which the activity is about to cover. */
     private fun screen(): Bitmap {
         val end = System.currentTimeMillis() + REST_MILLIS
@@ -122,9 +103,9 @@ internal object PreviewThemes {
         var last = DisplayPicture.ofTheApp()
         while (true) {
             val next = DisplayPicture.ofTheApp()
-            val still = sameBelowTheStatusBar(last, next)
+            val still = DisplayPicture.sameBelowTheStatusBar(last, next)
             last.recycle()
-            if (still && !sameBelowTheStatusBar(before, next)) return next
+            if (still && !DisplayPicture.sameBelowTheStatusBar(before, next)) return next
             if (System.currentTimeMillis() > end) {
                 next.recycle()
                 throw AssertionError(
@@ -136,22 +117,6 @@ internal object PreviewThemes {
                 )
             }
             last = next
-        }
-    }
-
-    /** The clock of the status bar changes by itself, so the rows of the bar are left out. */
-    private fun sameBelowTheStatusBar(first: Bitmap, second: Bitmap): Boolean {
-        if (first.width != second.width || first.height != second.height) return false
-        val system = Resources.getSystem()
-        val top = system.getDimensionPixelSize(
-            system.getIdentifier("status_bar_height", "dimen", "android")
-        )
-        val one = IntArray(first.width)
-        val other = IntArray(first.width)
-        return (top until first.height).all { row ->
-            first.getPixels(one, 0, first.width, 0, row, first.width, 1)
-            second.getPixels(other, 0, second.width, 0, row, second.width, 1)
-            one.contentEquals(other)
         }
     }
 }
