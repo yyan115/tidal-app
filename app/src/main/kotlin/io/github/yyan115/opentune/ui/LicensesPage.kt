@@ -77,6 +77,10 @@ fun licenceEntries(notices: String, appName: String): List<LicenceEntry> {
 fun licenceAsset(context: Context, file: String): String =
     context.assets.open("licenses/$file").bufferedReader().use { it.readText() }
 
+// The components of this app file. They are read once, so that the way back from the text of a
+// licence shows the list at once and not a spinner first.
+@Volatile private var shipped: List<LicenceEntry>? = null
+
 /**
  * The components that OpenTune ships, each with its licence. A row opens the text of the licence.
  */
@@ -84,9 +88,13 @@ fun licenceAsset(context: Context, file: String): String =
 fun LicencesPage(onOpen: (SettingsPage) -> Unit) {
     val context = LocalContext.current
     val appName = stringResource(R.string.brand_name)
-    val entries by produceState<List<LicenceEntry>?>(null) {
-        value = withContext(Dispatchers.IO) {
-            licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName)
+    // The first entry is the app itself, whose name can have another spelling in another language.
+    val entries by produceState(shipped?.takeIf { it.first().name == appName }, appName) {
+        if (value?.first()?.name != appName) {
+            value = withContext(Dispatchers.IO) {
+                licenceEntries(licenceAsset(context, "THIRD_PARTY_NOTICES.txt"), appName)
+            }
+            shipped = value
         }
     }
     LicencesContent(entries, onOpen)
