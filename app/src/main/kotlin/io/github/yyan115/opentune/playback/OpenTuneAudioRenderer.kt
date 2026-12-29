@@ -11,6 +11,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.ExoPlaybackException
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
@@ -60,6 +61,19 @@ class OpenTuneAudioRenderer(
     private val songsByOffset = LinkedHashMap<Long, MediaItem?>()
     private val silence = SilentDecoder()
 
+    /** The song that the renderer reads, and the place at which it begins to play. */
+    private var reading: MediaSource.MediaPeriodId? = null
+    private var readingFromUs = 0L
+
+    /** The song whose audio the decoder got last. */
+    private var decoding: MediaSource.MediaPeriodId? = null
+
+    /**
+     * Why the player cannot go on with the song [decoding]. The player leaves the song that sounds
+     * as soon as it hears of an error, so it hears of this one after the end of that song.
+     */
+    private var unreadable: ExoPlaybackException? = null
+
     /**
      * The song whose audio the renderer hands to the output now. Written on the thread of the
      * player.
@@ -90,6 +104,8 @@ class OpenTuneAudioRenderer(
         offsetUs: Long,
         mediaPeriodId: MediaSource.MediaPeriodId
     ) {
+        reading = mediaPeriodId
+        readingFromUs = startPositionUs
         songsByOffset[offsetUs] = songOf(mediaPeriodId)
         while (songsByOffset.size > SONGS_KEPT) songsByOffset.remove(songsByOffset.keys.first())
         super.onStreamChanged(formats, startPositionUs, offsetUs, mediaPeriodId)
@@ -164,11 +180,13 @@ class OpenTuneAudioRenderer(
         sampleStreamIsResetToKeyFrame: Boolean
     ) {
         silence.started()
+        unreadable = null
         super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame)
     }
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
-        if (silence.isSilentAfter(buffer.timeUs)) throw silentDecoder()
+        decoding = reading
+        if (silence.isSilentAfter(buffer.timeUs)) cannotRead()
         super.onQueueInputBuffer(buffer)
     }
 
@@ -185,6 +203,8 @@ class OpenTuneAudioRenderer(
         isLastBuffer: Boolean,
         format: Format
     ): Boolean {
+        // The song after one that cannot be read waits until the player has heard of that.
+        if (unreadable != null) return false
         // An empty block is no answer.
         if (buffer?.hasRemaining() == true) silence.returned()
         return super.processOutputBuffer(
@@ -203,15 +223,39 @@ class OpenTuneAudioRenderer(
     }
 
     override fun renderToEndOfStream() {
-        if (silence.isSilentAtTheEnd()) throw silentDecoder()
-        super.renderToEndOfStream()
+        if (silence.isSilentAtTheEnd()) cannotRead()
+        if (unreadable == null) super.renderToEndOfStream()
     }
 
-    private fun silentDecoder(): ExoPlaybackException = createRendererException(
-        SilentDecoderException(),
-        null,
-        PlaybackException.ERROR_CODE_DECODING_FAILED
-    )
+    // A song that cannot be read is not over before the player has heard of it.
+    override fun isEnded() = unreadable == null && super.isEnded()
+
+    /** The decoder returned nothing for its song. */
+    private fun cannotRead() {
+        if (unreadable != null) return
+        unreadable = ExoPlaybackException.createForRenderer(
+            SilentDecoderException(),
+            name,
+            index,
+            null,
+            C.FORMAT_HANDLED,
+            decoding,
+            false,
+            PlaybackException.ERROR_CODE_DECODING_FAILED
+        )
+    }
+
+    /** Tells the player of a song that [cannotRead], once the one before it has sounded. */
+    private fun reportUnreadable(positionUs: Long) {
+        val error = unreadable ?: return
+        // A paused output is not told of the end. An output of Android drops what it has not
+        // played then, and the end of the song before would not sound after it goes on.
+        if (output.hasPendingData() && state == Renderer.STATE_STARTED) output.playToEndOfStream()
+        if (output.hasPendingData()) return
+        if (error.mediaPeriodId == reading || positionUs < readingFromUs) throw error
+        // The player is past the song, and would take the error for one of the song it is at.
+        unreadable = null
+    }
 
     /**
      * The player calls this again and again while it is ready, also when it has no audio to hand
@@ -220,6 +264,7 @@ class OpenTuneAudioRenderer(
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
         super.render(positionUs, elapsedRealtimeUs)
         try {
+            reportUnreadable(positionUs)
             output.deliverWaiting()
         } catch (error: AudioSink.InitializationException) {
             throw createRendererException(

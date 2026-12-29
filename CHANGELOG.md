@@ -178,6 +178,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Own audio files missing from playlists and history after a restore
 - Saved own audio files missing after a restore
 - Seek bar without effect in songs downloaded in AAC
+- End of a song cut off when the phone returns no sound for the next one
 
 ## [0.8.5] - 2026-12-20
 
