@@ -42,6 +42,7 @@ class OutsideJsonRulesTest {
         Allowed("Lyrics.kt", "JSONObject(value)", own),
         Allowed("BackupManager.kt", "JSONArray(others)", values),
         Allowed("BackupManager.kt", "JSONArray(own)", values),
+        Allowed("BackupManager.kt", "JSONArray(songs)", values),
         Allowed("BackupManager.kt", "JSONArray(settings.equalizerLevels)", values),
         Allowed("BackupManager.kt", "JSONArray(settings.equalizerCustom)", values),
         Allowed("BackupManager.kt", "JSONTokener(reader.nextString())", backup),
