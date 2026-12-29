@@ -185,6 +185,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloads lost after removing a music folder that is also the download folder
 - Access to older files and folders lost after adding many files
 - Removed download back, or a newer one lost, after a song of the queue played
+- Library blocked after a scan that found thousands of songs gone
 
 ## [0.8.5] - 2026-12-20
 

@@ -1078,45 +1078,62 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * by hand.
      */
     @Synchronized fun removeFolder(id: String) {
-        val covers = mutableListOf<String?>()
-        atomically {
-            val db = writableDatabase
-            // The files go in one step for the whole folder. A step for each file searches the
-            // tables that hold no index on the song once for every file.
-            db.execSQL("CREATE TEMP TABLE removing (id TEXT PRIMARY KEY)")
-            db.execSQL(
-                "INSERT INTO removing SELECT track_id FROM folder_tracks WHERE folder_id=? " +
+        val covers = atomically {
+            val gone = writableDatabase.rawQuery(
+                "SELECT track_id FROM folder_tracks WHERE folder_id=? " +
                     "AND track_id NOT IN (SELECT track_id FROM folder_tracks WHERE folder_id<>?) " +
                     "AND track_id NOT IN (SELECT track_id FROM local_sources WHERE direct=1)",
                 arrayOf(id, id)
-            )
-            db.rawQuery(
-                "SELECT $SONG FROM tracks WHERE id IN (SELECT id FROM removing)",
-                null
-            ).use { rows -> while (rows.moveToNext()) covers.add(track(rows)?.artwork) }
-            val others = db.rawQuery(
-                "SELECT id FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
-                arrayOf(DEVICE_ID_PREFIX)
             ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
-            // A song of the service keeps its place in the library and loses its file only.
-            others.forEach(::removeLocalTrack)
-            db.execSQL(
-                "DELETE FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
-                arrayOf(DEVICE_ID_PREFIX)
-            )
-            db.execSQL("DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM removing)")
-            db.execSQL("DELETE FROM local_sources WHERE track_id IN (SELECT id FROM removing)")
-            db.execSQL("DELETE FROM tracks WHERE id IN (SELECT id FROM removing)")
+            val covers = takeOut(gone)
             // A file that the player cannot read has a record and no song. The next scan of another
             // folder makes the ones that it needs again.
-            db.execSQL("DELETE FROM local_sources WHERE track_id NOT IN (SELECT id FROM tracks)")
+            writableDatabase.execSQL(
+                "DELETE FROM local_sources WHERE track_id NOT IN (SELECT id FROM tracks)"
+            )
             // The files of the folder are in no other folder, so removing it takes its rows of
             // folder_tracks with it.
-            db.delete("local_folders", "id=?", arrayOf(id))
-            db.execSQL("DROP TABLE removing")
+            writableDatabase.delete("local_folders", "id=?", arrayOf(id))
+            covers
         }
         removeCoversIfUnused(covers)
-        revision.value++
+    }
+
+    /**
+     * Takes the songs of [ids] out of the library and gives the addresses of their pictures. A song
+     * of the service keeps its place in the library and loses its file only. The files go in one
+     * step for all of them: a step for each one searches the tables that hold no index on the song
+     * once for every song, and a list on the screen waited minutes for thousands of songs.
+     */
+    private fun takeOut(ids: Collection<String>): List<String?> {
+        if (ids.isEmpty()) return emptyList()
+        val db = writableDatabase
+        db.execSQL("CREATE TEMP TABLE removing (id TEXT PRIMARY KEY)")
+        db.compileStatement("INSERT OR IGNORE INTO removing VALUES (?)").use { insert ->
+            for (song in ids) {
+                insert.bindString(1, song)
+                val _ = insert.executeInsert()
+            }
+        }
+        val covers = db.rawQuery(
+            "SELECT $SONG FROM tracks WHERE id IN (SELECT id FROM removing)",
+            null
+        ).use { rows -> buildList { while (rows.moveToNext()) add(track(rows)?.artwork) } }
+        val others = db.rawQuery(
+            "SELECT id FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
+            arrayOf(DEVICE_ID_PREFIX)
+        ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
+        others.forEach(::removeLocalTrack)
+        db.execSQL(
+            "DELETE FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
+            arrayOf(DEVICE_ID_PREFIX)
+        )
+        db.execSQL("DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM removing)")
+        db.execSQL("DELETE FROM folder_tracks WHERE track_id IN (SELECT id FROM removing)")
+        db.execSQL("DELETE FROM local_sources WHERE track_id IN (SELECT id FROM removing)")
+        db.execSQL("DELETE FROM tracks WHERE id IN (SELECT id FROM removing)")
+        db.execSQL("DROP TABLE removing")
+        return covers
     }
 
     /**
@@ -1183,14 +1200,14 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         complete: Boolean = true,
         at: Long = System.currentTimeMillis()
     ) {
-        val previous = folderTrackIds(id)
-        if (complete) {
-            val keep = found + otherFolderTrackIds(id) + directTrackIds()
-            (previous - keep).forEach(::removeLocal)
-        }
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
+        val covers = atomically {
+            val db = writableDatabase
+            val gone = if (complete) {
+                folderTrackIds(id) - (found + otherFolderTrackIds(id) + directTrackIds())
+            } else {
+                emptySet()
+            }
+            val covers = takeOut(gone)
             if (complete) db.delete("folder_tracks", "folder_id=?", arrayOf(id))
             found.forEach {
                 db.insertWithOnConflict(
@@ -1213,11 +1230,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 "id=?",
                 arrayOf(id)
             )
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+            covers
         }
-        revision.value++
+        removeCoversIfUnused(covers)
     }
 
     // The documents that files came from. A file that was found twice, by hand and by a scan, is

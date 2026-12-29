@@ -165,6 +165,22 @@ class FolderRemovalSpeedTest {
 
     // Fixes: Slow removal of a folder with thousands of songs
     @Test fun aFolderOfTenThousandSongsIsRemovedQuicklyAndNoReaderWaitsLong() {
+        assertQuickForEveryReader("The removal", 2_110) { store.removeFolder(it) }
+    }
+
+    // Fixes: Library blocked after a scan that found thousands of songs gone
+    @Test fun aScanThatFindsNineThousandSongsGoneHoldsNoReaderUp() {
+        // The scan finds the first thousand of the folder. The other folder and the listener keep
+        // some of the rest.
+        val found = (0 until 1_000).map(::id).toSet()
+        assertQuickForEveryReader("The scan", 3_000) { store.recordScan(it, found) }
+    }
+
+    /**
+     * Fills a folder of ten thousand songs beside other songs, runs [change] on it while another
+     * reader reads, and fails when either takes long. [stay] songs are left afterwards.
+     */
+    private fun assertQuickForEveryReader(what: String, stay: Int, change: (String) -> Unit) {
         val writing = System.nanoTime()
         val folder = fill(10_000)
         val written = (System.nanoTime() - writing) / 1_000_000
@@ -185,17 +201,13 @@ class FolderRemovalSpeedTest {
         reader.start()
         reading.await()
         val start = System.nanoTime()
-        store.removeFolder(folder)
+        change(folder)
         val took = (System.nanoTime() - start) / 1_000_000
         done.set(true)
         reader.join()
-        assertEquals(
-            "Only the songs of other folders and of the service stay",
-            2_110,
-            count("tracks")
-        )
+        assertEquals("Songs that stay", stay, count("tracks"))
         val limit = written * TIMES_THE_WRITING
-        assertTrue("The removal took $took ms, and the writing $written ms", took < limit)
+        assertTrue("$what took $took ms, and the writing $written ms", took < limit)
         assertTrue("A reader waited $longest ms, and the writing took $written ms", longest < limit)
     }
 
