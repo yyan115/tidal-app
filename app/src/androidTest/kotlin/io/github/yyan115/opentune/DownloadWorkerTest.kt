@@ -45,7 +45,7 @@ class DownloadWorkerTest {
     private val track = Track("2200010", "Background Song", "Worker test")
 
     @Test fun aDownloadGoesOnWhenAndroidRefusesItsNotification() {
-        app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
+        queue.changeSettings { it.copy(offline = false, downloadOnWifi = false) }
         val _ = app.downloads.list.add(listOf(Download(track)))
         // Android 12 and later refuse the foreground service of work that starts while the app is
         // in the background.
@@ -67,7 +67,7 @@ class DownloadWorkerTest {
     }
 
     @Test fun onlyOneSongTransfersAtATimeWhenSeveralJobsRun() {
-        app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
+        queue.changeSettings { it.copy(offline = false, downloadOnWifi = false) }
         val _ = app.downloads.list.add(
             (0 until 8).map {
                 Download(track.copy(id = "22000${20 + it}"))
