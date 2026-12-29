@@ -111,11 +111,13 @@ class BackupManager(private val app: OpenTuneApp) {
     }
 
     /**
-     * Merges a backup into this install. Existing playlists with the same name receive only the
-     * tracks they lack. A backup with a long history is too big to hold, so [open] gives the file
-     * twice: the first reading checks all of it and changes nothing, and the second one merges it.
+     * Merges a backup into this install. A playlist of the backup adds what the one of its name on
+     * the phone lacks, see [PlaylistPlaces]. A backup with a long history is too big to hold, so
+     * [open] gives the file twice: the first reading checks all of it and changes nothing, and the
+     * second one merges it.
      */
     fun restore(open: () -> InputStream): Summary {
+        val names = HashMap<String, Int>()
         open().use { input ->
             read(
                 input,
@@ -124,12 +126,15 @@ class BackupManager(private val app: OpenTuneApp) {
                         val _ = settingsOf(values, app.settings.state.value)
                     }
 
-                    override fun playlist(title: String, tracks: List<Track>) = Unit
+                    override fun playlist(title: String, tracks: List<Track>) {
+                        names.merge(title, 1, Int::plus)
+                    }
 
                     override fun plays(entries: List<LibraryStore.PlayEntry>) = Unit
                 }
             )
         }
+        val places = PlaylistPlaces(app.library.playlists(), names)
         var playlists = 0
         var plays = 0
         open().use { input ->
@@ -142,7 +147,7 @@ class BackupManager(private val app: OpenTuneApp) {
 
                     override fun playlist(title: String, tracks: List<Track>) {
                         playlists++
-                        val existing = app.library.playlists().firstOrNull { it.title == title }
+                        val existing = places.take(title, tracks.map(Track::id).toSet())
                         val playlist = existing ?: app.library.createPlaylist(title)
                         val present = existing?.trackIds.orEmpty().toSet()
                         tracks.filter { it.id !in present }.forEach {
@@ -309,8 +314,8 @@ class BackupManager(private val app: OpenTuneApp) {
 
     /** The name and the songs of a playlist of a backup. */
     private fun playlistOf(entry: JSONObject): Pair<String, List<Track>> {
-        // The library keeps a name without the spaces around it.
-        val title = entry.getString("title").trim()
+        // The library keeps a name without the spaces around it, and as a text that is whole.
+        val title = entry.getString("title").trim().wellFormed()
         if (title.isEmpty()) {
             throw BackupException(Problem.BACKUP_INVALID, "A playlist of this backup has no name.")
         }
