@@ -26,6 +26,8 @@ import io.github.yyan115.opentune.SilentPhone.Companion.FRAMES
 import io.github.yyan115.opentune.SilentPhone.Companion.LOW
 import io.github.yyan115.opentune.SilentPhone.Companion.OTHER
 import io.github.yyan115.opentune.core.causes
+import io.github.yyan115.opentune.playback.BitPerfectReducedException
+import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.OpenTuneRenderers
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.playback.SilentDecoderException
@@ -34,6 +36,7 @@ import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.nio.ByteBuffer
+import kotlin.random.Random
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,6 +112,22 @@ class SilentSongTest {
         phone.playToTheEnd(wav(), phone.song(SHORT, damaged = SHORT), wav())
         assertTrue("${phone.errors}", phone.unreadable())
         assertEquals(listOf(1), phone.failedAt)
+    }
+
+    // Fixes: 24-bit output switched off by a damaged or unreadable FLAC file
+    @Test fun aDamaged24BitSongLeavesTheNextOneIts24Bits() {
+        val damaged = phone.song(SHORT, damaged = SHORT, bits = 24)
+        val player = phone.start(damaged, phone.song(SHORT, bits = 24))
+        phone.run()
+        assertTrue("${phone.errors}", phone.unreadable())
+        // The recovery of the app goes to the next one.
+        player.seekTo(1, 0)
+        player.prepare()
+        player.play()
+        phone.run()
+        assertEquals(SHORT, phone.blocks(true))
+        assertTrue("${OutputPolicy.state.blockedReason}", OutputPolicy.state.floatAllowed)
+        player.release()
     }
 
     @Test fun aSilentSongBehindAGoodOneHasItsMessage() {
@@ -235,14 +254,30 @@ class SilentSongTest {
  */
 @UnstableApi
 internal class SilentPhone(private val context: Context, private val folder: TemporaryFolder) {
-    /** Whether a decoder for float samples, or for 16 bits, knows a block of a song. */
-    var knows: (float: Boolean, damaged: Boolean) -> Boolean = { _, damaged -> !damaged }
+    /** Whether a decoder for float samples, or 16 bits, knows a block of a song of this rate. */
+    var knows: (float: Boolean, damaged: Boolean, rate: Int) -> Boolean =
+        { _, damaged, _ -> !damaged }
+
+    /** A decoder for which this holds brings nothing for a block that it got alone. */
+    var needsTwoBlocks: (float: Boolean) -> Boolean = { false }
+
+    /** Gives, by chance, late answers and empty blocks before those of a good song. */
+    var chance: Random? = null
+
+    /** Whether a bit-perfect connection turns down every stream that reduces its song. */
+    var refuses = false
+
+    /** The times of the blocks that reached the output for float samples, or for 16 bits. */
+    val times = mutableMapOf<Boolean, MutableList<Long>>()
 
     /** Whether a block that the decoder does not know brings no block at all. */
     var leavesOut = false
 
     /** Whether the decoder keeps every answer back. */
     var holds = false
+
+    /** Whether a decoder for 16 bits takes no audio yet, as a slow one right after its start. */
+    var slowToTake = false
 
     /** The input, counted from one, that is too small for its block, or none. */
     var smallInput = 0
@@ -278,16 +313,21 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
             .createAdapter(configuration)
         val inputs = mutableMapOf<Int, ByteBuffer>()
         val damagedAt = mutableMapOf<Long, Boolean>()
-        return Proxy.newProxyInstance(
+        var blocks = 0
+        val standIn = Proxy.newProxyInstance(
             MediaCodecAdapter::class.java.classLoader,
             arrayOf(MediaCodecAdapter::class.java)
         ) { _, method, arguments ->
-            if (method.name == "dequeueOutputBufferIndex" && holds) {
+            if ((method.name == "dequeueOutputBufferIndex" && holds) ||
+                (method.name == "dequeueInputBufferIndex" && slowToTake && !float)
+            ) {
                 return@newProxyInstance MediaCodec.INFO_TRY_AGAIN_LATER
             }
             if (method.name == "queueInputBuffer" && arguments[2] as Int > 0) {
                 damagedAt[arguments[3] as Long] = isDamaged(inputs.getValue(arguments[0] as Int))
+                blocks++
             }
+            if (method.name == "flush") blocks = 0
             val result = try {
                 method.invoke(real, *arguments.orEmpty())
             } catch (failure: InvocationTargetException) {
@@ -304,7 +344,9 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
                     val info = arguments[0] as MediaCodec.BufferInfo
                     var index = result as Int
                     while (index >= 0 && info.size > 0) {
-                        val known = knows(float, damagedAt.getValue(info.presentationTimeUs))
+                        val damaged = damagedAt.getValue(info.presentationTimeUs)
+                        val alone = blocks == 1 && needsTwoBlocks(float)
+                        val known = !alone && knows(float, damaged, rate)
                         if (known || !leavesOut) {
                             val size = if (known) FRAMES * 2 * if (float) 4 else 2 else 0
                             info.set(0, size, info.presentationTimeUs, info.flags)
@@ -327,15 +369,82 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
                 else -> result
             }
         } as MediaCodecAdapter
+        return chance?.let { byChance(standIn, it) } ?: standIn
+    }
+
+    /** A decoder that answers late now and then, and puts empty blocks before some answers. */
+    private fun byChance(decoder: MediaCodecAdapter, chance: Random): MediaCodecAdapter {
+        // The answer that an empty block came before, and the index of that block.
+        var after: Pair<Int, MediaCodec.BufferInfo>? = null
+        var empty = -1
+        return Proxy.newProxyInstance(
+            MediaCodecAdapter::class.java.classLoader,
+            arrayOf(MediaCodecAdapter::class.java)
+        ) { _, method, arguments ->
+            fun passed() = try {
+                method.invoke(decoder, *arguments.orEmpty())
+            } catch (failure: InvocationTargetException) {
+                throw failure.targetException
+            }
+            when (method.name) {
+                "dequeueOutputBufferIndex" -> {
+                    val info = arguments[0] as MediaCodec.BufferInfo
+                    val kept = after
+                    if (kept != null) {
+                        // Right behind the empty one. The player takes a decoder that stays behind
+                        // the last block of a stream for a long time to be done with it.
+                        after = null
+                        val (index, held) = kept
+                        info.set(held.offset, held.size, held.presentationTimeUs, held.flags)
+                        index
+                    } else if (chance.nextInt(3) == 0) {
+                        MediaCodec.INFO_TRY_AGAIN_LATER
+                    } else {
+                        val index = passed() as Int
+                        if (index >= 0 && info.size > 0 && chance.nextInt(4) == 0) {
+                            val held = MediaCodec.BufferInfo()
+                            held.set(info.offset, info.size, info.presentationTimeUs, info.flags)
+                            after = index to held
+                            empty = index
+                            info.set(0, 0, info.presentationTimeUs, 0)
+                        }
+                        index
+                    }
+                }
+
+                "releaseOutputBuffer" -> if (arguments[0] == empty) {
+                    empty = -1
+                    null
+                } else {
+                    passed()
+                }
+
+                "flush" -> {
+                    after = null
+                    passed()
+                }
+
+                else -> passed()
+            }
+        } as MediaCodecAdapter
     }
 
     /** The blocks of a damaged song are told from those of a good one by their samples. */
     private fun isDamaged(block: ByteBuffer) = block.get(MARK) != 0.toByte()
 
-    /** A song of a number of blocks, the first [damaged] of which cannot be read. */
-    fun song(blocks: Int, damaged: Int = 0, rate: Int = LOW, bits: Int = 16): File {
+    /** A song whose first [damaged] blocks, and those from [damagedFrom] on, cannot be read. */
+    fun song(
+        blocks: Int,
+        damaged: Int = 0,
+        rate: Int = LOW,
+        bits: Int = 16,
+        damagedFrom: Int = blocks
+    ): File {
         // Two samples of each frame, one for each channel.
-        val sample = { index: Int -> if (index < damaged * FRAMES * 2) 1.0 / 3 else 0.0 }
+        val sample = { index: Int ->
+            val block = index / (FRAMES * 2)
+            if (block < damaged || block >= damagedFrom) 1.0 / 3 else 0.0
+        }
         val (info, packets) = SongContainers.alac(bits, rate, blocks * FRAMES, sample)
         val entry = Mp4Boxes.soundEntry("alac", 2, bits, rate, Mp4Boxes.full("alac", 0, info))
         return folder.newFile().also {
@@ -346,16 +455,21 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
     /** Starts to play the songs one after the other, on a phone that was not asked about yet. */
     fun start(vararg songs: File, loads: ReleasableExecutor? = null): ExoPlayer {
         OutputPolicy.state.clear()
-        listOf(starts, errors, failedAt, failures, outputs.keys).forEach { it.clear() }
+        listOf(starts, errors, failedAt, failures, outputs.keys, times.keys).forEach { it.clear() }
         open = 0
         most = 0
         holds = false
+        slowToTake = false
         inputsTaken = 0
         clock = PlayerClock()
         val renderers = OpenTuneRenderers(
             context,
             { _, float, _ ->
-                SkipsEmpty(RecordingSink("$float", clock.fake) { 0 }.also { outputs[float] = it })
+                val sink = RecordingSink("$float", clock.fake) { 0 }.also { outputs[float] = it }
+                SkipsEmpty(sink, times.getOrPut(float) { mutableListOf() })
+            },
+            refuse = { bits, _ ->
+                BitPerfectReducedException(Dac(3, "DAC"), "$bits-bit", 16).takeIf { refuses }
             },
             adapters = { MediaCodecAdapter.Factory(::decoder) }
         )
@@ -413,7 +527,8 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
      * The outputs of the player library take an empty buffer and do nothing with it, and one that
      * never got a buffer counts as ended.
      */
-    private class SkipsEmpty(sink: AudioSink) : ForwardingAudioSink(sink) {
+    private class SkipsEmpty(sink: AudioSink, private val times: MutableList<Long>) :
+        ForwardingAudioSink(sink) {
         private var got = false
 
         override fun handleBuffer(
@@ -422,8 +537,10 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
             encodedAccessUnitCount: Int
         ): Boolean {
             got = true
-            return !buffer.hasRemaining() ||
-                super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            if (!buffer.hasRemaining()) return true
+            val took = super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+            if (took) times += presentationTimeUs
+            return took
         }
 
         override fun isEnded() = !got || super.isEnded()

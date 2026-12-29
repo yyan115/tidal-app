@@ -58,7 +58,9 @@ class LimitsPlaybackTest {
             448_000 to "Ok",
             448_001 to "Mismatch",
             400_000 to "Ok",
-            0 to "Mismatch",
+            // An empty buffer says nothing about the size of samples, one byte does.
+            0 to "Pending",
+            1 to "Mismatch",
             800_000 to "Mismatch"
         )
         for ((size, expected) in rows) {

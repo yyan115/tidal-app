@@ -121,6 +121,21 @@ class StreamGuardTest {
         assertEquals(Verdict.Ok, guard.add(frames * frameBytes, 5_000_000 + 2 * bufferUs))
     }
 
+    /** The FLAC decoder of Android returns empty buffers from a damaged block on. */
+    // Fixes the kind (table): 24-bit output switched off by a damaged or unreadable FLAC file
+    @Test fun emptyBuffersSayNothingAboutTheSizeOfSamples() {
+        // Good ones in the middle, at the start or at the end, between buffers that are empty.
+        for (empty in listOf(setOf(0, 1), setOf(2, 3, 4), setOf(3, 4, 5, 6, 7))) {
+            val guard = StreamGuard(frameBytes, rate, isFloat = true)
+            var verdict: Verdict = Verdict.Pending
+            for (i in 0 until 8) {
+                val bytes = if (i in empty) 0 else frames * frameBytes
+                verdict = guard.add(bytes, i * bufferUs)
+            }
+            assertEquals("Empty at $empty", Verdict.Ok, verdict)
+        }
+    }
+
     @Test fun theVerdictStaysOnceItIsMade() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
         assertTrue(honest(guard, 3, bytes = frames * frameBytes / 2) is Verdict.Mismatch)

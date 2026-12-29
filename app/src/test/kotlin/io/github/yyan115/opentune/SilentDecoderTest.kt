@@ -37,7 +37,7 @@ class SilentDecoderTest {
 
     @Test fun oneAnswerIsEnoughUntilTheDecoderStartsAgain() {
         val _ = after(1_000_000)
-        decoder.returned()
+        val _ = decoder.returned()
         assertEquals(false, decoder.isSilentAfter(60_000_000, 3) || decoder.isSilentAtTheEnd())
         assertEquals(true to true, after(60_000_000))
     }

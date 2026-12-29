@@ -180,6 +180,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Seek bar without effect in songs downloaded in AAC
 - End of a song cut off when the phone returns no sound for the next one
 - No message for a FLAC song without sound when another song follows it
+- 24-bit output switched off by a damaged or unreadable FLAC file
 
 ## [0.8.5] - 2026-12-20
 

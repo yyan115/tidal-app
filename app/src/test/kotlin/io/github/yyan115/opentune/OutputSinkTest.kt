@@ -195,6 +195,31 @@ class OutputSinkTest {
         assertTrue(f.policy.floatAllowed)
     }
 
+    /** An empty buffer that is held would make the player wait for audio that never comes. */
+    @Test fun anEmptyBufferIsNotHeldWhileTheGuardChecks() {
+        val f = Fixture()
+        configure(f, C.ENCODING_PCM_FLOAT, expectFloat = true)
+        assertTrue(pushed(f, 0, 0))
+        assertFalse(f.sink.hasPendingData())
+        assertTrue(f.floatRecorder.buffers.isEmpty())
+        // The buffers that follow are checked and played as before.
+        for (i in 1 until 4) assertTrue(pushed(f, i, frames * 8))
+        assertEquals(3, f.floatRecorder.buffers.size)
+        assertTrue(f.blocked.isEmpty())
+    }
+
+    /** A second try starts its stream with the first audio, and empty buffers are none. */
+    @Test fun aSecondTryStartsItsStreamWithItsFirstAudio() {
+        val f = Fixture()
+        f.sink.expectSecondTry(true)
+        configure(f, C.ENCODING_PCM_16BIT, expectFloat = false)
+        assertTrue(pushed(f, 0, 0))
+        assertFalse(f.integerRecorder.calls.contains("configure"))
+        assertTrue(pushed(f, 1, frames * 4))
+        assertTrue(f.integerRecorder.calls.contains("configure"))
+        assertEquals(1, f.integerRecorder.buffers.size)
+    }
+
     @Test fun aSeekDropsWhatIsHeld() {
         val f = Fixture()
         configure(f, C.ENCODING_PCM_FLOAT, expectFloat = true)
