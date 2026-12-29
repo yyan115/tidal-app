@@ -11,6 +11,7 @@ import io.github.yyan115.opentune.core.AudioHeaders
 import io.github.yyan115.opentune.core.BackupBounds
 import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.core.SameFile
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.SongFileReader
 import io.github.yyan115.opentune.playback.SongFormat
@@ -110,19 +111,31 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 fileName = name.orEmpty(),
                 fileSize = if (size > 0) size else bytes
             )
-            // A file can carry a tag that is longer than the library can read.
-            val track = BackupBounds.track(read)
-            // The song and the record of its file are stored together.
-            library.atomically {
-                library.save(track)
-                library.recordSource(
-                    LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
-                )
-            }
-            track
+            val source =
+                LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
+            store(read, previous == null, source)
         } finally {
             retriever.release()
         }
+    }
+
+    /**
+     * Stores the song that was [read] from a file, and the record [source] of the file. A file
+     * that is [new] to the library can be the one that a restored song waits for. It then takes the
+     * place of that song in its playlists and in the history.
+     */
+    private fun store(read: Track, new: Boolean, source: LocalSource): Track {
+        // A file can carry a tag that is longer than the library can read.
+        val bounded = BackupBounds.track(read)
+        val waited =
+            if (new) SameFile.pick(bounded, library.missingSongs(bounded.fileSize)) else null
+        val song = waited?.let { bounded.copy(id = it.id, addedAt = it.addedAt) } ?: bounded
+        // The song and the record of its file are stored together.
+        library.atomically {
+            library.save(song)
+            library.recordSource(source.copy(trackId = song.id))
+        }
+        return song
     }
 
     /**

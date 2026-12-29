@@ -10,6 +10,7 @@ import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.LocalPlaylist
+import io.github.yyan115.opentune.core.MISSING_ID_PREFIX
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.core.wellFormed
@@ -34,6 +35,9 @@ private const val LONGEST_NAME = 100_000
  * megabytes, and a longer one, which an earlier version took from a backup, is left out.
  */
 private const val LONGEST_SONG = 1_800_000
+
+// The first text after every id of a missing song.
+private const val MISSING_ID_END = "local:missing;"
 
 /** The stored text of a song, or nothing when it is too long to be read. */
 private const val SONG =
@@ -336,7 +340,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      */
     @Synchronized fun forgetAccount(account: String, saved: List<Track>) = atomically {
         saved.forEach { setFavorite(it, true) }
-        clearFavorites(favorites().filterNot(Track::onDevice).map(Track::id))
+        // A song of the listener stays saved, also while its file is missing.
+        clearFavorites(favorites().filterNot { it.onDevice || it.isFile }.map(Track::id))
         clearCache(account)
     }
 
@@ -523,6 +528,23 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             null
         }
     }
+
+    /** The songs of a restored backup that wait for a file of [size] bytes. */
+    @Synchronized fun missingSongs(size: Long): List<Track> = if (size <= 0) {
+        emptyList()
+    } else {
+        readableDatabase.rawQuery(
+            "SELECT $SONG FROM tracks WHERE id>=? AND id<? AND payload LIKE ?",
+            arrayOf(MISSING_ID_PREFIX, MISSING_ID_END, "%\"fileSize\":$size%")
+        ).use { rows -> buildList { while (rows.moveToNext()) track(rows)?.let(::add) } }
+            .filter { it.isMissingFile && it.fileSize == size }
+    }
+
+    /** The ids of the songs of the listener that the history holds. */
+    @Synchronized fun playedFiles(): List<String> = readableDatabase.rawQuery(
+        "SELECT DISTINCT track_id FROM plays WHERE track_id LIKE ?",
+        arrayOf("$DEVICE_ID_PREFIX%")
+    ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
 
     @Synchronized fun get(id: String): Track? =
         readableDatabase.rawQuery("SELECT $SONG FROM tracks WHERE id=?", arrayOf(id)).use {

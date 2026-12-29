@@ -7,14 +7,17 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.BackupBounds
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.core.wellFormed
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.Writer
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -25,8 +28,8 @@ class BackupException(val problem: Problem, message: String) : IllegalArgumentEx
 
 /**
  * Saves and restores what lives only on the device: settings, device playlists and listening
- * history. TIDAL data stays in the account, and account tokens, downloads and imported files are
- * never included.
+ * history. TIDAL data stays in the account, and account tokens, downloads and the audio of the
+ * files of the listener are never included.
  */
 @UnstableApi
 class BackupManager(private val app: OpenTuneApp) {
@@ -48,36 +51,72 @@ class BackupManager(private val app: OpenTuneApp) {
         writer.write(
             """{"format":"opentune-backup","version":1,"createdAt":${System.currentTimeMillis()},"""
         )
-        writer.write(""""settings":${settingsJson(settings)},"playlists":[""")
-        app.library.playlists().forEachIndexed { index, playlist ->
+        writer.write(""""settings":${settingsJson(settings)},""")
+        val playlists = app.library.playlists()
+        // The songs of the listener and their plays stand in lists of their own, which version
+        // 0.8.5 passes over. Their audio is not in the backup.
+        val files = playlists.flatMap { it.trackIds }.filter(::isDeviceId).toSet() +
+            app.library.playedFiles()
+        if (files.isNotEmpty()) writeFiles(writer, files)
+        writer.write(""""playlists":[""")
+        playlists.forEachIndexed { index, playlist ->
             if (index > 0) writer.write(",")
-            // Imported files cannot be restored on another install, so only TIDAL tracks are kept.
-            val tracks = app.library.playlistTracks(playlist.id).filterNot { it.isFile }
-            writer.write(
-                JSONObject().put("title", playlist.title)
-                    .put("tracks", JSONArray(tracks.map(JsonCodec::encodeBackupTrack)))
-                    .toString().wellFormed()
-            )
+            writer.write(playlistJson(playlist).toString().wellFormed())
         }
         writer.write("],\"plays\":[")
+        writePlays(writer, ofFiles = false) {
+            JSONObject().put("track", JsonCodec.encodeBackupTrack(it.track))
+        }
+        if (files.isNotEmpty()) {
+            writer.write("\n],\"ownPlays\":[")
+            writePlays(writer, ofFiles = true) { JSONObject().put("song", it.track.id) }
+        }
+        writer.write("\n]}\n")
+        writer.flush()
+    }
+
+    /** The songs of [files] as the backup names them, each with what tells its file apart. */
+    private fun writeFiles(writer: Writer, files: Set<String>) {
+        val facts = FileFacts(app)
+        writer.write(""""ownSongs":[""")
+        files.asSequence().mapNotNull(app.library::get).forEachIndexed { index, song ->
+            // The picture of a file is in the folder of this phone.
+            val named = facts.of(song).copy(artwork = null)
+            writer.write(if (index == 0) "\n" else ",\n")
+            writer.write(JsonCodec.encodeBackupTrack(named).toString().wellFormed())
+        }
+        writer.write("\n],")
+    }
+
+    private fun playlistJson(playlist: LocalPlaylist): JSONObject {
+        val songs = app.library.playlistTracks(playlist.id)
+        val others = songs.filterNot { it.isFile }.map(JsonCodec::encodeBackupTrack)
+        val own = songs.withIndex().filter { it.value.isFile }
+            .map { JSONObject().put("at", it.index).put("song", it.value.id) }
+        val json = JSONObject().put("title", playlist.title).put("tracks", JSONArray(others))
+        if (own.isNotEmpty()) json.put("ownSongs", JSONArray(own))
+        return json
+    }
+
+    /** The plays of the files of the listener, or all others, one a line and a page at a time. */
+    private fun writePlays(
+        writer: Writer,
+        ofFiles: Boolean,
+        song: (LibraryStore.PlayEntry) -> JSONObject
+    ) {
         var first = true
         var page = app.library.playsAfter(0, PLAY_PAGE)
         while (page.rows > 0) {
-            for (play in page.plays.filterNot { it.track.isFile }) {
+            for (play in page.plays.filter { it.track.isFile == ofFiles }) {
                 writer.write(if (first) "\n" else ",\n")
                 first = false
                 writer.write(
-                    JSONObject().put("track", JsonCodec.encodeBackupTrack(play.track))
-                        .put(
-                            "playedAt",
-                            play.playedAt
-                        ).put("listenedMs", play.listenedMs).toString().wellFormed()
+                    song(play).put("playedAt", play.playedAt).put("listenedMs", play.listenedMs)
+                        .toString().wellFormed()
                 )
             }
             page = app.library.playsAfter(page.last, PLAY_PAGE)
         }
-        writer.write("\n]}\n")
-        writer.flush()
     }
 
     private fun settingsJson(settings: Settings) = JSONObject().apply {
@@ -104,11 +143,16 @@ class BackupManager(private val app: OpenTuneApp) {
 
     /** What a backup holds, handed on by [read] one part at a time. */
     private interface Parts {
+        /** A song of the listener, which playlists and plays name by its id. */
+        fun ownSong(song: Track) = Unit
+
         fun settings(values: JSONObject)
 
-        fun playlist(title: String, tracks: List<Track>)
+        fun playlist(playlist: BackupPlaylist)
 
         fun plays(entries: List<LibraryStore.PlayEntry>)
+
+        fun ownPlays(entries: List<OwnPlay>) = Unit
     }
 
     /**
@@ -119,6 +163,7 @@ class BackupManager(private val app: OpenTuneApp) {
      */
     fun restore(open: () -> InputStream): Summary {
         val names = HashMap<String, Int>()
+        val own = HashMap<String, Track>()
         open().use { input ->
             read(
                 input,
@@ -127,8 +172,12 @@ class BackupManager(private val app: OpenTuneApp) {
                         val _ = settingsOf(values, app.settings.state.value)
                     }
 
-                    override fun playlist(title: String, tracks: List<Track>) {
-                        names.merge(title, 1, Int::plus)
+                    override fun ownSong(song: Track) {
+                        own[song.id] = song
+                    }
+
+                    override fun playlist(playlist: BackupPlaylist) {
+                        names.merge(playlist.title, 1, Int::plus)
                     }
 
                     override fun plays(entries: List<LibraryStore.PlayEntry>) = Unit
@@ -136,6 +185,7 @@ class BackupManager(private val app: OpenTuneApp) {
             )
         }
         val places = PlaylistPlaces(app.library.playlists(), names)
+        val files = RestoredFiles(app, own)
         var settings: JSONObject? = null
         var playlists = 0
         var plays = 0
@@ -147,18 +197,28 @@ class BackupManager(private val app: OpenTuneApp) {
                         settings = values
                     }
 
-                    override fun playlist(title: String, tracks: List<Track>) {
+                    override fun playlist(playlist: BackupPlaylist) {
                         playlists++
-                        val existing = places.take(title, tracks.map(Track::id).toSet())
-                        val playlist = existing ?: app.library.createPlaylist(title)
-                        val present = existing?.trackIds.orEmpty().toSet()
-                        tracks.filter { it.id !in present }.forEach {
-                            app.library.addToPlaylist(playlist.id, it)
-                        }
+                        merge(playlist.title, playlist.songs(files), places)
                     }
 
                     override fun plays(entries: List<LibraryStore.PlayEntry>) {
-                        plays += app.library.importPlays(entries)
+                        // A file from elsewhere can name a song of the listener among these.
+                        plays += app.library.importPlays(
+                            entries.map {
+                                if (it.track.isFile) it.copy(track = files.of(it.track)) else it
+                            }
+                        )
+                    }
+
+                    override fun ownPlays(entries: List<OwnPlay>) {
+                        plays += app.library.importPlays(
+                            entries.mapNotNull { play ->
+                                files.find(play.song)?.let {
+                                    LibraryStore.PlayEntry(it, play.playedAt, play.listenedMs)
+                                }
+                            }
+                        )
                     }
                 }
             )
@@ -166,6 +226,16 @@ class BackupManager(private val app: OpenTuneApp) {
         // Last, so that a restore that stops at a full storage leaves the settings as they were.
         settings?.let(::applySettings)
         return Summary(playlists, plays)
+    }
+
+    /** Puts [tracks] into the playlist with [title] that [places] has for it, or into a new one. */
+    private fun merge(title: String, tracks: List<Track>, places: PlaylistPlaces) {
+        val existing = places.take(title, tracks.map(Track::id).toSet())
+        val playlist = existing ?: app.library.createPlaylist(title)
+        val present = existing?.trackIds.orEmpty().toSet()
+        tracks.filter { it.id !in present }.forEach {
+            app.library.addToPlaylist(playlist.id, it)
+        }
     }
 
     /**
@@ -193,31 +263,21 @@ class BackupManager(private val app: OpenTuneApp) {
                         reader.skipValue()
                     }
 
-                    "playlists" -> if (reader.peek() == JsonToken.BEGIN_ARRAY) {
-                        reader.beginArray()
-                        while (reader.hasNext()) {
-                            val (title, tracks) = playlistOf(objectOf(reader))
-                            parts.playlist(title, tracks)
-                        }
-                        reader.endArray()
-                    } else {
-                        reader.skipValue()
+                    "ownSongs" -> each(reader) { entry ->
+                        val song = JsonCodec.decodeBackupTrack(entry)
+                        if (song.isFile && BackupBounds.isId(song.id)) parts.ownSong(song)
                     }
 
-                    "plays" -> if (reader.peek() == JsonToken.BEGIN_ARRAY) {
-                        reader.beginArray()
-                        val group = ArrayList<LibraryStore.PlayEntry>(PLAY_PAGE)
-                        while (reader.hasNext()) {
-                            playOf(objectOf(reader))?.let { group += it }
-                            if (group.size == PLAY_PAGE) {
-                                parts.plays(group.toList())
-                                group.clear()
-                            }
-                        }
-                        reader.endArray()
-                        if (group.isNotEmpty()) parts.plays(group)
-                    } else {
-                        reader.skipValue()
+                    "playlists" -> each(reader) { parts.playlist(playlistOf(it)) }
+
+                    "plays" -> groups(reader, parts::plays, ::playOf)
+
+                    "ownPlays" -> groups(reader, parts::ownPlays) {
+                        OwnPlay(
+                            it.getString("song"),
+                            BackupBounds.playedAt(it.getLong("playedAt")),
+                            BackupBounds.listened(it.getLong("listenedMs"))
+                        )
                     }
 
                     "format" -> {
@@ -241,6 +301,47 @@ class BackupManager(private val app: OpenTuneApp) {
         }
         checkFormat(head)
         checkVersion(head)
+    }
+
+    /** Gives each object of the list at the reader to [take]. What is no list is passed over. */
+    private fun each(reader: JsonReader, take: (JSONObject) -> Unit) {
+        if (reader.peek() != JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return
+        }
+        reader.beginArray()
+        while (reader.hasNext()) take(objectOf(reader))
+        reader.endArray()
+    }
+
+    /**
+     * The list at the reader, decoded by [decode] and handed to [take] in groups of [PLAY_PAGE].
+     * An entry that [decode] has nothing for is left out.
+     */
+    private fun <T : Any> groups(
+        reader: JsonReader,
+        take: (List<T>) -> Unit,
+        decode: (JSONObject) -> T?
+    ) {
+        val group = ArrayList<T>(PLAY_PAGE)
+        each(reader) { entry ->
+            decode(entry)?.let(group::add)
+            if (group.size == PLAY_PAGE) {
+                take(group.toList())
+                group.clear()
+            }
+        }
+        if (group.isNotEmpty()) take(group)
+    }
+
+    /** A play of a song of TIDAL, or null when its song has no id that a song can have. */
+    private fun playOf(entry: JSONObject): LibraryStore.PlayEntry? {
+        val play = LibraryStore.PlayEntry(
+            JsonCodec.decodeBackupTrack(entry.getJSONObject("track")),
+            BackupBounds.playedAt(entry.getLong("playedAt")),
+            BackupBounds.listened(entry.getLong("listenedMs"))
+        )
+        return play.takeIf { BackupBounds.isId(it.track.id) }
     }
 
     /** An input that keeps the failure of the file, so that it is told from a damaged text. */
@@ -311,24 +412,23 @@ class BackupManager(private val app: OpenTuneApp) {
         }
     }
 
-    /** A play of a backup, or null when its song has no id, because nothing can open that one. */
-    private fun playOf(entry: JSONObject): LibraryStore.PlayEntry? = LibraryStore.PlayEntry(
-        JsonCodec.decodeBackupTrack(entry.getJSONObject("track")),
-        BackupBounds.playedAt(entry.getLong("playedAt")),
-        BackupBounds.listened(entry.getLong("listenedMs"))
-    ).takeIf { BackupBounds.isId(it.track.id) }
-
     /** The name and the songs of a playlist of a backup. */
-    private fun playlistOf(entry: JSONObject): Pair<String, List<Track>> {
+    private fun playlistOf(entry: JSONObject): BackupPlaylist {
         // The library keeps a name without the spaces around it, and as a text that is whole.
         val title = BackupBounds.text(entry.getString("title").trim().wellFormed())
         if (title.isEmpty()) {
             throw BackupException(Problem.BACKUP_INVALID, "A playlist of this backup has no name.")
         }
-        val tracks = entry.optJSONArray("tracks") ?: return title to emptyList()
-        return title to (0 until tracks.length())
-            .map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
-            .filter { BackupBounds.isId(it.id) }
+        val tracks = entry.optJSONArray("tracks") ?: JSONArray()
+        val own = entry.optJSONArray("ownSongs") ?: JSONArray()
+        return BackupPlaylist(
+            title,
+            (0 until tracks.length())
+                .map { JsonCodec.decodeBackupTrack(tracks.getJSONObject(it)) }
+                .filter { BackupBounds.isId(it.id) },
+            (0 until own.length()).map { own.getJSONObject(it) }
+                .map { BackupPlaylist.Place(it.getInt("at"), it.getString("song")) }
+        )
     }
 
     /**
