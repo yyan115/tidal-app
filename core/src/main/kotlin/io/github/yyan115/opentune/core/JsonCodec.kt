@@ -274,6 +274,8 @@ object JsonCodec {
         track.peak?.let { put("peak", it) }
         if (track.tags.isNotEmpty()) put("tags", JSONArray(track.tags))
         if (track.ai) put("ai", true)
+        if (track.fileName.isNotEmpty()) put("fileName", track.fileName)
+        if (track.fileSize > 0) put("fileSize", track.fileSize)
     }
 
     fun decodeTrack(value: JSONObject) = Track(
@@ -292,7 +294,9 @@ object JsonCodec {
         tags = value.optJSONArray("tags")?.let { array ->
             (0 until array.length()).map(array::getString)
         }.orEmpty(),
-        ai = value.optBoolean("ai")
+        ai = value.optBoolean("ai"),
+        fileName = value.optString("fileName"),
+        fileSize = value.optLong("fileSize")
     )
 
     /**

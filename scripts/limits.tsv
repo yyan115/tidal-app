@@ -126,6 +126,9 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	table	listO
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	const	LONGEST_ASKED_MS = 120_000L	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	coerce	coerceAtMost(LONGEST_ASKED_MS)	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
 core/src/main/kotlin/io/github/yyan115/opentune/core/RetryBackoff.kt	bound	maxOf(own, asked.coerceAtMost(LONGEST_ASKED_MS) + part / 2)	1	tested	RetryBackoffTest#noTryComesBeforeTheWaitThatTheServerNamed
+core/src/main/kotlin/io/github/yyan115/opentune/core/SameFile.kt	const	LENGTH_SLACK_MS = 1_000L	1	tested	SameFileTest#aFileIsToldByItsSizeItsLengthAndItsTagsOrItsName
+core/src/main/kotlin/io/github/yyan115/opentune/core/SameFile.kt	const	ID_CHARS = 24	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/SameFile.kt	cut	take(ID_CHARS)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/SavedQueue.kt	coerce	coerceIn(tracks.indices)	1	tested	LimitsRulesTest#aSavedPlaceStaysInsideTheSavedQueue
 core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	table	listOf(0L, 1_000L, 3_000L)	1	tested	SongTriesTest#theFirstTryComesAtOnceAndTheLaterOnesWaitLonger
 core/src/main/kotlin/io/github/yyan115/opentune/core/SongTries.kt	const	OTHER_PLACE_MS = 5_000L	1	tested	SongTriesTest#everySongAndEveryPlaceHasItsOwnTries

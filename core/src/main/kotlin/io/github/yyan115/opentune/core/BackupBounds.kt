@@ -42,6 +42,7 @@ object BackupBounds {
         artistId = text(track.artistId),
         albumArtist = text(track.albumArtist),
         artwork = track.artwork?.takeIf { it.length <= TEXT },
-        tags = track.tags.take(TAGS).map(::text)
+        tags = track.tags.take(TAGS).map(::text),
+        fileName = text(track.fileName)
     )
 }
