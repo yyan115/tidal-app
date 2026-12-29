@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.center
@@ -63,12 +64,17 @@ class ScreenTourTest {
         assumeTrue(InstrumentationRegistry.getArguments().getString("screenTour") == "true")
     }
 
+    /**
+     * A picture of the screen once it no longer changes. A screen that does not come to rest is
+     * saved after a time without events, as it is then.
+     */
     private fun picture(name: String) {
         compose.waitForIdle()
-        Thread.sleep(600)
-        compose.waitForIdle()
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
-        save(name)
+        val still = DisplayPicture.still(compose, DisplayPicture::asItIs)
+        if (still == null) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
+        }
+        save(name, still)
     }
 
     /**
@@ -85,13 +91,13 @@ class ScreenTourTest {
         Thread.sleep(16)
     }
 
-    private fun save(name: String) {
+    private fun save(name: String, picture: Bitmap? = null) {
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File)
                 ?: File(compose.activity.getExternalFilesDir(null), "tour")
             ).apply { mkdirs() }
-        val bitmap = DisplayPicture.asItIs() ?: return
+        val bitmap = picture ?: DisplayPicture.asItIs() ?: return
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
         }
