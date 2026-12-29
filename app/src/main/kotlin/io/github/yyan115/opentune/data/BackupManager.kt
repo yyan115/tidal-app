@@ -184,8 +184,19 @@ class BackupManager(private val app: OpenTuneApp) {
                 }
             )
         }
-        val places = PlaylistPlaces(app.library.playlists(), names)
-        val files = RestoredFiles(app, own)
+        // No file is stored while the songs of the backup look for theirs, see LocalImporter.
+        return synchronized(app.library.filing) {
+            val places = PlaylistPlaces(app.library.playlists(), names)
+            bringIn(open, places, RestoredFiles(app, own))
+        }
+    }
+
+    /** The second reading of a backup, which brings it into the library. */
+    private fun bringIn(
+        open: () -> InputStream,
+        places: PlaylistPlaces,
+        files: RestoredFiles
+    ): Summary {
         var settings: JSONObject? = null
         var playlists = 0
         var plays = 0
