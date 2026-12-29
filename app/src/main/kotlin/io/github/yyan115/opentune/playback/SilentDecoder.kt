@@ -14,6 +14,7 @@ class SilentDecoderException : Exception("The decoder returned no audio")
 internal class SilentDecoder {
     private var first = C.TIME_UNSET
     private var last = C.TIME_UNSET
+    private var firstRound = 0L
     private var answered = false
 
     /** A decoder starts, or starts again at another place of the song. */
@@ -29,13 +30,19 @@ internal class SilentDecoder {
     }
 
     /**
-     * The decoder gets the audio at [timeUs]. Gives whether it has got so much without an answer
-     * that none will come. A working decoder holds a few blocks before it returns the first one.
+     * The decoder gets the audio at [timeUs] in the [round] of the player. Gives whether it has got
+     * so much without an answer that none will come. A working decoder holds a few blocks before it
+     * returns the first one. The player takes its answers once in each round, and then hands it as
+     * many blocks as it takes, so the blocks of the first round are not judged: the decoder had no
+     * chance to answer for them, and those of a file with long blocks hold more than ten seconds.
      */
-    fun isSilentAfter(timeUs: Long): Boolean {
-        if (first == C.TIME_UNSET) first = timeUs
+    fun isSilentAfter(timeUs: Long, round: Long): Boolean {
+        if (first == C.TIME_UNSET) {
+            first = timeUs
+            firstRound = round
+        }
         last = timeUs
-        return !answered && last - first > PATIENCE_US
+        return !answered && round != firstRound && last - first > PATIENCE_US
     }
 
     /**

@@ -68,6 +68,12 @@ class OpenTuneAudioRenderer(
     /** The song whose audio the decoder got last. */
     private var decoding: MediaSource.MediaPeriodId? = null
 
+    /** How often the player has called [render]. */
+    private var round = 0L
+
+    /** Whether the next flush is the one for a block that was too large for the decoder. */
+    private var tooLarge = false
+
     /**
      * Why the player cannot go on with the song [decoding]. The player leaves the song that sounds
      * as soon as it hears of an error, so it hears of this one after the end of that song.
@@ -186,8 +192,25 @@ class OpenTuneAudioRenderer(
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
         decoding = reading
-        if (silence.isSilentAfter(buffer.timeUs)) cannotRead()
+        if (silence.isSilentAfter(buffer.timeUs, round)) cannotRead()
         super.onQueueInputBuffer(buffer)
+    }
+
+    // A block too large for an input of the decoder is left out, and the decoder is flushed.
+    override fun onCodecError(codecError: Exception) {
+        if (codecError is DecoderInputBuffer.InsufficientCapacityException) tooLarge = true
+        super.onCodecError(codecError)
+    }
+
+    // A decoder is flushed or let go, which is where it is done with a song that others follow. The
+    // flush for a large block comes in the middle of a song, before the decoder may have answered.
+    override fun resetCodecStateForFlush() {
+        if (!tooLarge) {
+            judge()
+            silence.started()
+        }
+        tooLarge = false
+        super.resetCodecStateForFlush()
     }
 
     override fun processOutputBuffer(
@@ -223,12 +246,16 @@ class OpenTuneAudioRenderer(
     }
 
     override fun renderToEndOfStream() {
-        if (silence.isSilentAtTheEnd()) cannotRead()
+        judge()
         if (unreadable == null) super.renderToEndOfStream()
     }
 
     // A song that cannot be read is not over before the player has heard of it.
     override fun isEnded() = unreadable == null && super.isEnded()
+
+    private fun judge() {
+        if (silence.isSilentAtTheEnd()) cannotRead()
+    }
 
     /** The decoder returned nothing for its song. */
     private fun cannotRead() {
@@ -262,6 +289,7 @@ class OpenTuneAudioRenderer(
      * over. The errors are the ones that the player library reports for a buffer.
      */
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+        round++
         super.render(positionUs, elapsedRealtimeUs)
         try {
             reportUnreadable(positionUs)
