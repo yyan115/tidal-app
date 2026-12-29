@@ -64,6 +64,9 @@ class OutputSink(
     @Volatile private var floatExpected = false
     private var guard: StreamGuard? = null
 
+    // Whether the next stream is the second try of a song, which may return nothing at all.
+    @Volatile private var secondTry = false
+
     // Copies of buffers that wait for the verdict of the guard, or for the output to take them. The
     // time jumps before a buffer with [jump].
     private class Held(
@@ -81,7 +84,8 @@ class OutputSink(
     private class Waiting(
         val config: AudioSink.AudioSinkConfig,
         val floatExpected: Boolean,
-        val sourceBits: Int?
+        val sourceBits: Int?,
+        val secondTry: Boolean
     )
     private var waiting: Waiting? = null
     private var verdict: StreamGuard.Verdict = StreamGuard.Verdict.Ok
@@ -97,6 +101,11 @@ class OutputSink(
     /** The depth of the file or stream that the renderer reads next, when its format says it. */
     fun expectSourceBits(bits: Int?) {
         sourceBits = bits
+    }
+
+    /** Whether the stream that the renderer configures next is the second try of a song. */
+    fun expectSecondTry(value: Boolean) {
+        secondTry = value
     }
 
     private fun outputFor(stream: Waiting) = if (policy.floatAllowed &&
@@ -132,9 +141,13 @@ class OutputSink(
      * stream then waits for both, so that no song loses its end.
      */
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
-        val stream = Waiting(audioSinkConfig, floatExpected, sourceBits)
+        val stream = Waiting(audioSinkConfig, floatExpected, sourceBits, secondTry)
         waiting = stream
-        if (held.isEmpty() && (outputFor(stream) === current || !current.hasPendingData())) {
+        // A second try starts with its first audio. Its stream is not asked about before that, so
+        // that a song that stays silent gets the message for that and no other one.
+        if (!stream.secondTry && held.isEmpty() &&
+            (outputFor(stream) === current || !current.hasPendingData())
+        ) {
             val _ = startWaiting()
         }
     }
@@ -208,6 +221,7 @@ class OutputSink(
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int
     ): Boolean {
+        if (!buffer.hasRemaining() && waiting?.secondTry == true) return true
         if (!startWaitingWithData()) return false
         if (dropping) {
             buffer.position(buffer.limit())
@@ -215,8 +229,15 @@ class OutputSink(
         }
         val checking = guard
         if (checking != null && verdict == StreamGuard.Verdict.Pending) {
-            val copy = hold(buffer, presentationTimeUs, encodedAccessUnitCount)
-            decide(checking.add(copy.remaining(), presentationTimeUs, floatSamples(copy)))
+            // An empty buffer is never held. The output would count as one with audio that waits,
+            // and the clock of the player would wait for a song that brings nothing else.
+            val next = if (buffer.hasRemaining()) {
+                val copy = hold(buffer, presentationTimeUs, encodedAccessUnitCount)
+                checking.add(copy.remaining(), presentationTimeUs, floatSamples(copy))
+            } else {
+                checking.add(0, presentationTimeUs)
+            }
+            decide(next)
             return true
         }
         // One buffer waits at most. The decoder keeps the next one until the output took it.

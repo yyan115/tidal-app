@@ -10,12 +10,14 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import java.nio.ByteBuffer
@@ -35,7 +37,9 @@ import java.nio.ByteBuffer
  * [stands] says whether the output still has the bit-perfect connection that it opened with. It is
  * asked each time that the player starts.
  *
- * A decoder that returns nothing for a song ends the song with an error, see [SilentDecoder].
+ * A decoder that returns nothing for a song ends the song with an error, see [SilentDecoder]. A
+ * decoder that was asked for float samples may have none for the song, so the song is tried once
+ * with 16 bits before that. When it is heard then, the phone plays with 16 bits until the app ends.
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -67,6 +71,21 @@ class OpenTuneAudioRenderer(
 
     /** The song whose audio the decoder got last. */
     private var decoding: MediaSource.MediaPeriodId? = null
+
+    /** The song that was heard with float samples last. The decoder has them for this one. */
+    private var heardInFloat: Any? = null
+
+    /** Where the stream of [decoding] begins in the time of the renderer. */
+    private var decodingOffsetUs = 0L
+
+    /** The second try that the player starts when it hears of [unreadable], if there is one. */
+    private var nextTry: SecondTry? = null
+
+    /** The song that is tried with 16 bits, because its float decoder returned nothing. */
+    private var secondTry: SecondTry? = null
+
+    /** The song for which the decoder in use was made without float samples, for a second try. */
+    private var madeForSecondTry: Any? = null
 
     /** How often the player has called [render]. */
     private var round = 0L
@@ -145,7 +164,10 @@ class OpenTuneAudioRenderer(
             codecOperatingRate
         )
         val needed = (SourceDepth.bits(format) ?: 0) > 16
-        if (!(needed && policy().floatAllowed)) mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
+        madeForSecondTry = secondTry?.song?.takeIf { it == reading?.periodUid }
+        if (!(needed && policy().floatAllowed && madeForSecondTry == null)) {
+            mediaFormat.removeKey(MediaFormat.KEY_PCM_ENCODING)
+        }
         requestedFloat = mediaFormat.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
             mediaFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) ==
             android.media.AudioFormat.ENCODING_PCM_FLOAT
@@ -162,6 +184,7 @@ class OpenTuneAudioRenderer(
         if (mediaFormat == null) requestedFloat = false
         output.expectFloat(requestedFloat)
         output.expectSourceBits(SourceDepth.bits(format))
+        output.expectSecondTry(mediaFormat != null && madeForSecondTry != null)
         super.onOutputFormatChanged(format, mediaFormat)
     }
 
@@ -185,6 +208,8 @@ class OpenTuneAudioRenderer(
         joining: Boolean,
         sampleStreamIsResetToKeyFrame: Boolean
     ) {
+        // A reset after the player worked on with the second try is a seek of the listener.
+        secondTry?.let { if (it.underway) it.arrived = true }
         silence.started()
         unreadable = null
         super.onPositionReset(positionUs, joining, sampleStreamIsResetToKeyFrame)
@@ -192,8 +217,32 @@ class OpenTuneAudioRenderer(
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
         decoding = reading
-        if (silence.isSilentAfter(buffer.timeUs, round)) cannotRead()
+        decodingOffsetUs = streamOffsetUs
+        // A second try is judged from where the first one was, also when the recovery of the player
+        // gave its decoder more of the song before that.
+        val from = onTheWay(decoding)?.let { streamOffsetUs + it.judgeFromUs }
+        val timeUs = maxOf(buffer.timeUs, from ?: buffer.timeUs)
+        if (silence.isSilentAfter(timeUs, round)) cannotRead()
         super.onQueueInputBuffer(buffer)
+    }
+
+    // A decoder of a second try is for its song alone. The next one is asked for float samples.
+    override fun canReuseCodec(
+        codecInfo: MediaCodecInfo,
+        oldFormat: Format,
+        newFormat: Format,
+        isAdaptiveFormatChange: Boolean
+    ): DecoderReuseEvaluation {
+        if (madeForSecondTry != null && madeForSecondTry != reading?.periodUid) {
+            return DecoderReuseEvaluation(
+                codecInfo.name,
+                oldFormat,
+                newFormat,
+                DecoderReuseEvaluation.REUSE_RESULT_NO,
+                DecoderReuseEvaluation.DISCARD_REASON_WORKAROUND
+            )
+        }
+        return super.canReuseCodec(codecInfo, oldFormat, newFormat, isAdaptiveFormatChange)
     }
 
     // A block too large for an input of the decoder is left out, and the decoder is flushed.
@@ -228,8 +277,21 @@ class OpenTuneAudioRenderer(
     ): Boolean {
         // The song after one that cannot be read waits until the player has heard of that.
         if (unreadable != null) return false
-        // An empty block is no answer.
-        if (buffer?.hasRemaining() == true) silence.returned()
+        val placeUs = bufferPresentationTimeUs - outputStreamOffsetUs
+        val tried = secondTry?.takeIf { codec != null && it.song == decoding?.periodUid }
+        var skipped = isDecodeOnlyBuffer
+        // The recovery of the player can take it to another place of the song of a second try, of
+        // which nothing before the place where it was to be heard is heard.
+        if (tried != null && !tried.arrived) {
+            skipped = placeUs < tried.playFromUs
+            tried.arrived = !skipped && !isDecodeOnlyBuffer
+        }
+        // An empty block is no answer, and neither is one from before the place of the first try.
+        if (buffer?.hasRemaining() == true &&
+            (tried == null || tried.arrived || placeUs >= tried.judgeFromUs)
+        ) {
+            returned(placeUs, tried)
+        }
         return super.processOutputBuffer(
             positionUs,
             elapsedRealtimeUs,
@@ -239,11 +301,15 @@ class OpenTuneAudioRenderer(
             bufferFlags,
             sampleCount,
             bufferPresentationTimeUs,
-            isDecodeOnlyBuffer,
+            skipped,
             isLastBuffer,
             format
         )
     }
+
+    /** The second try of the song [id], until it is at its place or the listener seeks. */
+    private fun onTheWay(id: MediaSource.MediaPeriodId?) =
+        secondTry?.takeIf { !it.arrived && it.song == id?.periodUid }
 
     override fun renderToEndOfStream() {
         judge()
@@ -257,9 +323,41 @@ class OpenTuneAudioRenderer(
         if (silence.isSilentAtTheEnd()) cannotRead()
     }
 
+    /** The decoder returned audio of the song [decoding], at [placeUs] in it. */
+    private fun returned(placeUs: Long, tried: SecondTry?) {
+        val first = silence.returned()
+        if (requestedFloat) {
+            if (first) heardInFloat = decoding?.periodUid
+            return
+        }
+        // The song is heard with 16 bits where the decoder returned no float samples, so it has
+        // none for such a song.
+        if (tried == null || placeUs < tried.judgeFromUs) return
+        // A decoder that missed the first block of the first try says nothing about float samples.
+        if (silence.from - decodingOffsetUs > tried.judgeFromUs) return
+        // The mark is made once, and the decoder serves the songs after this one then.
+        if (!policy().floatAllowed) return
+        madeForSecondTry = null
+        val reason = SilentDecoderException("The decoder returned no float samples")
+        policy().blockForThisRun(reason.message.orEmpty())
+        onCodecError(reason)
+    }
+
     /** The decoder returned nothing for its song. */
     private fun cannotRead() {
         if (unreadable != null) return
+        val song = decoding?.periodUid
+        // The message ends a second try.
+        if (!requestedFloat && song == secondTry?.song) secondTry = null
+        nextTry = if (requestedFloat && song != null && song != heardInFloat) {
+            SecondTry(
+                song,
+                lastResetPositionUs - decodingOffsetUs,
+                silence.from - decodingOffsetUs
+            )
+        } else {
+            null
+        }
         unreadable = ExoPlaybackException.createForRenderer(
             SilentDecoderException(),
             name,
@@ -267,7 +365,8 @@ class OpenTuneAudioRenderer(
             null,
             C.FORMAT_HANDLED,
             decoding,
-            false,
+            // The player starts a song again after an error that it can recover from.
+            nextTry != null,
             PlaybackException.ERROR_CODE_DECODING_FAILED
         )
     }
@@ -279,7 +378,14 @@ class OpenTuneAudioRenderer(
         // played then, and the end of the song before would not sound after it goes on.
         if (output.hasPendingData() && state == Renderer.STATE_STARTED) output.playToEndOfStream()
         if (output.hasPendingData()) return
-        if (error.mediaPeriodId == reading || positionUs < readingFromUs) throw error
+        if (error.mediaPeriodId == reading || positionUs < readingFromUs) {
+            nextTry?.let {
+                secondTry = it
+                // The player would keep the decoder for float samples.
+                if (codec != null) releaseCodec()
+            }
+            throw error
+        }
         // The player is past the song, and would take the error for one of the song it is at.
         unreadable = null
     }
@@ -290,6 +396,7 @@ class OpenTuneAudioRenderer(
      */
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
         round++
+        secondTry?.underway = true
         super.render(positionUs, elapsedRealtimeUs)
         try {
             reportUnreadable(positionUs)
@@ -309,6 +416,19 @@ class OpenTuneAudioRenderer(
                 PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
             )
         }
+    }
+
+    /**
+     * A [song] that is tried with 16 bits. It was to be heard from [playFromUs], and the float
+     * decoder got its audio from [judgeFromUs], both as places in the song. The renderer gives
+     * the song new times when the player recovers.
+     */
+    private class SecondTry(val song: Any, val playFromUs: Long, val judgeFromUs: Long) {
+        /** Whether the player has worked on since the recovery. */
+        var underway = false
+
+        /** Whether the player is at the place of the song again, or the listener chose another. */
+        var arrived = false
     }
 
     private companion object {

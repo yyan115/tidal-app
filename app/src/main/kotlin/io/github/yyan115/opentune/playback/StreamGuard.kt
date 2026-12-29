@@ -57,7 +57,14 @@ class StreamGuard(
             if (coveredUs >= MIN_COVERED_US) {
                 val expected = coveredUs * sampleRate.toDouble() * frameBytes / 1_000_000.0
                 lastRatio = lastBytes / expected
-                if (lastRatio in LOW..HIGH) good++ else bad++
+                when {
+                    // A block that the decoder left out says nothing about the size of samples.
+                    lastBytes == 0 -> Unit
+
+                    lastRatio in LOW..HIGH -> good++
+
+                    else -> bad++
+                }
             }
         }
         lastBytes = bytes

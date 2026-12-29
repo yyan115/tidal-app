@@ -5,7 +5,8 @@ import android.content.SharedPreferences
 /**
  * Whether this phone may use the output for 24-bit songs. A phone that fails the check of
  * [StreamGuard] stays on 16-bit until its system build or the version of the app changes, because
- * the same decoder, asked in the same way, would fail again.
+ * the same decoder, asked in the same way, would fail again. A phone whose decoder returns no float
+ * samples for a song stays on 16-bit until the app ends, see [OpenTuneAudioRenderer].
  */
 class OutputPolicyState(private val store: Store = Store.None, private val build: String = "") {
     interface Store {
@@ -39,6 +40,11 @@ class OutputPolicyState(private val store: Store = Store.None, private val build
         blockedReason = reason
         store.write("$build|$reason")
         onBlocked?.invoke(reason)
+    }
+
+    /** A mark for this run of the app alone. It is not stored, and [onBlocked] is not told. */
+    fun blockForThisRun(reason: String) {
+        if (blockedReason == null) blockedReason = reason
     }
 
     /** Only for tests and for a phone that is checked again. */

@@ -3,7 +3,7 @@ package io.github.yyan115.opentune.playback
 import androidx.media3.common.C
 
 /** The decoder of the phone took the audio of a song and returned none of it. */
-class SilentDecoderException : Exception("The decoder returned no audio")
+class SilentDecoderException(message: String = "The decoder returned no audio") : Exception(message)
 
 /**
  * Finds a decoder that takes the audio of a song and returns nothing. A phone can say that it
@@ -24,9 +24,14 @@ internal class SilentDecoder {
         answered = false
     }
 
-    /** The decoder returned audio. */
-    fun returned() {
+    /** The audio that the decoder got first since it started. */
+    val from get() = first
+
+    /** The decoder returned audio. Gives whether this is the first of it. */
+    fun returned(): Boolean {
+        val isFirst = !answered
         answered = true
+        return isFirst
     }
 
     /**
