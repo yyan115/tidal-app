@@ -3,6 +3,7 @@
 # several parts. The job of a part compares its times with these, and prints the row to write here for a test that took much longer
 # (scripts/check_repeat_times.py). A row is the test with its module, a tab and whole seconds. The rows are sorted.
 test	seconds
+app:io.github.yyan115.opentune.AacDownloadIndexTest#segmentsThatHaveAnIndexOfTheirOwnGetOneIndexForTheFile	280
 app:io.github.yyan115.opentune.AppOfTheUnitTestsTest#theWorkAtTheStartOfTheAppEndsBeforeTheTestBegins	21
 app:io.github.yyan115.opentune.AppOfTheUnitTestsTest#theWorkOfTheAppEndsBeforeTheTestDoes	17
 app:io.github.yyan115.opentune.AppThreadsTest#theWaitTakesNoThreadOfThePool	7

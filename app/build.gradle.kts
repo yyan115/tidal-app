@@ -213,6 +213,8 @@ android {
         // unit tests and the device tests.
         getByName("test").kotlin.directories += "../core/src/repeat/kotlin"
         getByName("test").kotlin.directories += "../core/src/repeatUnit/kotlin"
+        // The songs in fragmented MP4 that the tests of the core module read as well.
+        getByName("test").resources.directories += "../core/src/test/resources"
         getByName("androidTest").kotlin.directories += "../core/src/repeat/kotlin"
         getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
         // The fake TIDAL of the tests builds its answers from real answers of the service, which

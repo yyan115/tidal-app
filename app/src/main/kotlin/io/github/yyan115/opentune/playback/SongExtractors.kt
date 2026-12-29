@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -9,27 +10,43 @@ import androidx.media3.extractor.ForwardingExtractor
 import androidx.media3.extractor.ForwardingExtractorInput
 import androidx.media3.extractor.ForwardingExtractorsFactory
 import androidx.media3.extractor.PositionHolder
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
 import io.github.yyan115.opentune.core.QuickTimeSamples
 
 /**
  * The readers of song files. They are the ones of the player library, and the one for MP4 gets the
  * descriptions of samples in a file of QuickTime in the words that it knows, see
- * [QuickTimeSamples].
+ * [QuickTimeSamples]. With [context], the one for fragmented MP4 finds the places of the segments
+ * of a file of the device that has no index, so that the player can seek in it.
  */
 @UnstableApi
-class SongExtractors : ForwardingExtractorsFactory(DefaultExtractorsFactory()) {
-    override fun createExtractors(): Array<Extractor> = withQuickTime(super.createExtractors())
+class SongExtractors(private val context: Context? = null) :
+    ForwardingExtractorsFactory(DefaultExtractorsFactory()) {
+    override fun createExtractors(): Array<Extractor> =
+        adapted(super.createExtractors(), address = null)
 
     override fun createExtractors(
         uri: Uri,
         responseHeaders: Map<String, List<String>>
-    ): Array<Extractor> = withQuickTime(super.createExtractors(uri, responseHeaders))
+    ): Array<Extractor> = adapted(super.createExtractors(uri, responseHeaders), uri)
 
-    private fun withQuickTime(readers: Array<Extractor>): Array<Extractor> = Array(readers.size) {
-        val reader = readers[it]
-        if (reader.underlyingImplementation is Mp4Extractor) QuickTimeExtractor(reader) else reader
-    }
+    private fun adapted(readers: Array<Extractor>, address: Uri?): Array<Extractor> =
+        Array(readers.size) {
+            val reader = readers[it]
+            when (reader.underlyingImplementation) {
+                is Mp4Extractor -> QuickTimeExtractor(reader)
+                is FragmentedMp4Extractor -> indexed(reader, address)
+                else -> reader
+            }
+        }
+
+    private fun indexed(reader: Extractor, address: Uri?): Extractor =
+        if (context == null || address == null) {
+            reader
+        } else {
+            IndexedExtractor(reader) { SegmentIndex.of(context, address) }
+        }
 }
 
 @UnstableApi

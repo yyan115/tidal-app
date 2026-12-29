@@ -11,6 +11,7 @@ import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -149,6 +150,10 @@ class RecordingSink(
     val name: String,
     private val clock: Clock,
     private val opens: () -> Boolean = { true },
+    /** Gets each block of audio that the output takes, with its time in the song. */
+    private val heard: MutableList<Pair<Long, ByteArray>>? = null,
+    /** Whether the output takes AAC as it is, so that the player needs no decoder for it. */
+    private val takesAac: Boolean = false,
     private val order: () -> Int
 ) : AudioSink {
     private class Chunk(val startFrame: Long, val frames: Long, val presentationUs: Long)
@@ -215,12 +220,17 @@ class RecordingSink(
     override fun supportsFormat(format: Format) = getFormatSupport(format) !=
         AudioSink.SINK_FORMAT_UNSUPPORTED
 
-    override fun getFormatSupport(format: Format) =
-        if (format.sampleMimeType == "audio/raw" && Util.isEncodingLinearPcm(format.pcmEncoding)) {
-            AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
-        } else {
-            AudioSink.SINK_FORMAT_UNSUPPORTED
-        }
+    override fun getFormatSupport(format: Format) = if ((
+            format.sampleMimeType == "audio/raw" && Util.isEncodingLinearPcm(
+                format.pcmEncoding
+            )
+            ) ||
+        (takesAac && format.sampleMimeType == MimeTypes.AUDIO_AAC)
+    ) {
+        AudioSink.SINK_FORMAT_SUPPORTED_DIRECTLY
+    } else {
+        AudioSink.SINK_FORMAT_UNSUPPORTED
+    }
 
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val first = chunks.firstOrNull() ?: return AudioSink.CURRENT_POSITION_NOT_SET
@@ -237,7 +247,13 @@ class RecordingSink(
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         format = audioSinkConfig.format
         rate = format.sampleRate
-        frameSize = Util.getPcmFrameSize(format.pcmEncoding, format.channelCount)
+        // AAC that is taken as it is counts as 16-bit samples, which is enough for a test of it.
+        val encoding = if (format.sampleMimeType == MimeTypes.AUDIO_AAC) {
+            C.ENCODING_PCM_16BIT
+        } else {
+            format.pcmEncoding
+        }
+        frameSize = Util.getPcmFrameSize(encoding, format.channelCount)
         encodings += format.pcmEncoding
         configuredAt = order()
         configured = true
@@ -291,6 +307,7 @@ class RecordingSink(
         val capacity = CAPACITY_MS * rate / 1_000
         if (written > played() && written - played() + frames > capacity) return false
         chunks += Chunk(written, frames, presentationTimeUs)
+        heard?.add(presentationTimeUs to ByteArray(bytes).also { buffer.duplicate().get(it) })
         written += frames
         takenBytes += bytes
         if (toldToPlay) soundedBytes += bytes
@@ -369,7 +386,7 @@ class RecordingSink(
 private class FileSources(context: Context, private val songs: Songs, loads: PlayerLoads) :
     MediaSource.Factory {
     private val files =
-        DefaultMediaSourceFactory(context, SongExtractors()).setDownloadExecutor { loads }
+        DefaultMediaSourceFactory(context, SongExtractors(context)).setDownloadExecutor { loads }
             .setLoadErrorHandlingPolicy(SongLoadPolicy(ServerWaits(), HalfRandom))
 
     override fun setDrmSessionManagerProvider(provider: DrmSessionManagerProvider) =
@@ -453,6 +470,12 @@ class PlayerHarness(
     /** Whether a music video plays beside the player. */
     var videoPlays = false
 
+    /** Where the outputs of the players that are built from now on write what they take. */
+    var heard: MutableList<Pair<Long, ByteArray>>? = null
+
+    /** Whether the outputs of the players that are built from now on take AAC as it is. */
+    var takesAac = false
+
     /** Whether the songs count as files on the device, or as streams. */
     var onDevice = true
 
@@ -485,7 +508,7 @@ class PlayerHarness(
             context,
             { _, floatSamples, _ ->
                 val name = if (floatSamples) "float" else "integer"
-                RecordingSink(name, clock, { opens(name) }) {
+                RecordingSink(name, clock, { opens(name) }, heard, takesAac) {
                     ++configurations
                 }.also { if (floatSamples) float = it else integer = it }
             },
