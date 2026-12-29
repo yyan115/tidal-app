@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.net.ConnectivityManager
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -45,6 +46,11 @@ class LibrarySyncTest {
 
     @Before fun prepare() {
         screen.runOnIdle {
+            // The screens load the library again when the default network of the phone changes, and
+            // the network of an emulator drops and comes back by itself. These tests count the
+            // requests of the app, so the screens hear nothing of the network of the phone.
+            app.getSystemService(ConnectivityManager::class.java)
+                .unregisterNetworkCallback(model.networkCallback)
             model.settings {
                 it.copy(
                     offline = false,
