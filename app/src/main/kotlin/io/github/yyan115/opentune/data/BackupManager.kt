@@ -136,6 +136,7 @@ class BackupManager(private val app: OpenTuneApp) {
             )
         }
         val places = PlaylistPlaces(app.library.playlists(), names)
+        var settings: JSONObject? = null
         var playlists = 0
         var plays = 0
         open().use { input ->
@@ -143,7 +144,7 @@ class BackupManager(private val app: OpenTuneApp) {
                 input,
                 object : Parts {
                     override fun settings(values: JSONObject) {
-                        applySettings(values)
+                        settings = values
                     }
 
                     override fun playlist(title: String, tracks: List<Track>) {
@@ -162,6 +163,8 @@ class BackupManager(private val app: OpenTuneApp) {
                 }
             )
         }
+        // Last, so that a restore that stops at a full storage leaves the settings as they were.
+        settings?.let(::applySettings)
         return Summary(playlists, plays)
     }
 
