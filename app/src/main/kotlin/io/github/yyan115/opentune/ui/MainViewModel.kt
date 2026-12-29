@@ -1450,8 +1450,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    @IgnorableReturnValue fun removeLocal(track: Track) = viewModelScope.launch {
+    @IgnorableReturnValue fun removeLocal(copy: Track) = viewModelScope.launch {
         try {
+            // The song of a list or of the queue can name a file that was replaced since.
+            val track = withContext(Dispatchers.IO) { app.library.get(copy.id) } ?: copy
             controller?.let { player ->
                 if (track.isFile) {
                     // The service takes every place of the song out together.
@@ -1495,7 +1497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 error,
                 Fault.FILE_DELETE_FAILED,
                 "song not removed from the device",
-                DebugLog.song(track)
+                DebugLog.song(copy)
             )
             notify(app.getString(R.string.notify_remove_failed))
         }

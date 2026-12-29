@@ -485,7 +485,10 @@ class BackupOwnSongsTest {
         }
         app.library.atomically {
             val list = app.library.createPlaylist("Mix")
-            songs.forEach { app.library.addToPlaylist(list.id, it) }
+            songs.forEach {
+                app.library.save(it)
+                app.library.addToPlaylist(list.id, it)
+            }
         }
         val plays = List(30_000) {
             LibraryStore.PlayEntry(songs[it % songs.size], 1_000L + it, 5L)

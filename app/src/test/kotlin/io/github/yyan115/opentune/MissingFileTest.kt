@@ -81,6 +81,7 @@ class MissingFileTest {
     @Test fun aCarListsNoSongWhoseFileIsMissing() {
         val there = missing.copy(id = "local:there", title = "There", localUri = "content://f/1")
         val list = app.library.createPlaylist("Mix")
+        app.library.save(there)
         listOf(missing, there).forEach { app.library.addToPlaylist(list.id, it) }
         val songs = runBlocking { BrowseTree(app).children("lp:${list.id}") }
         assertEquals(listOf("There"), songs.map { it.mediaMetadata.title.toString() })
