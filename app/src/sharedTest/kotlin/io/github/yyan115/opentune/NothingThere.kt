@@ -1,8 +1,8 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -40,15 +40,18 @@ object NothingThere {
     )
     val counts = listOf(R.plurals.track_count, R.plurals.stats_listens)
 
-    /** What the screen in the state of [case] says without knowing it. */
-    fun problems(compose: ComposeTestRule, case: ScreenCase): List<String> {
+    /** What the screen in the state of [case] says without knowing it, in [tree]. */
+    fun problems(
+        compose: ComposeTestRule,
+        case: ScreenCase,
+        tree: List<SemanticsNode> = LayoutRules.tree(compose)
+    ): List<String> {
         if (case.known) return emptyList()
         val resources =
             InstrumentationRegistry.getInstrumentation().targetContext.resources
         val nothing = texts.map { resources.getString(it) } +
             counts.map { resources.getQuantityString(it, 0, 0) }
-        return compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
-            .flatMap { Readability.texts(it) }
+        return tree.flatMap { Readability.texts(it) }
             .mapNotNull { node ->
                 node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
             }
