@@ -26,6 +26,19 @@ import org.json.JSONObject
  */
 private const val CACHE_PART = 400_000
 
+/** The chars of a playlist name that are read at most, a longer one is cut, as for a song. */
+private const val LONGEST_NAME = 100_000
+
+/**
+ * The bytes of a stored song that are read at most. Android stops an app that reads a row of two
+ * megabytes, and a longer one, which an earlier version took from a backup, is left out.
+ */
+private const val LONGEST_SONG = 1_800_000
+
+/** The stored text of a song, or nothing when it is too long to be read. */
+private const val SONG =
+    "CASE WHEN LENGTH(CAST(payload AS BLOB))<=$LONGEST_SONG THEN payload END AS payload"
+
 /** The rows of the stored answers that belong to no account. */
 private const val SHARED = "shared"
 private const val LISTENER = "listener"
@@ -494,6 +507,12 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      */
     private fun track(row: Cursor): Track? {
         val text = row.getString(0)
+        if (text == null) {
+            if (unreadable.add("")) {
+                logUnreadable("stored song", IllegalStateException("A song is too long to be read"))
+            }
+            return null
+        }
         return try {
             JsonCodec.decodeTrack(JSONObject(text))
         } catch (error: org.json.JSONException) {
@@ -506,19 +525,19 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun get(id: String): Track? =
-        readableDatabase.rawQuery("SELECT payload FROM tracks WHERE id=?", arrayOf(id)).use {
+        readableDatabase.rawQuery("SELECT $SONG FROM tracks WHERE id=?", arrayOf(id)).use {
             if (it.moveToFirst()) track(it) else null
         }
 
     @Synchronized fun localTracks(): List<Track> = queryTracks(
-        "SELECT payload FROM tracks WHERE payload LIKE '%\"localUri\"%' ORDER BY rowid DESC"
+        "SELECT $SONG FROM tracks WHERE payload LIKE '%\"localUri\"%' ORDER BY rowid DESC"
     ).filter(Track::onDevice).sortedByDescending(Track::addedAt)
 
     @Synchronized fun favorites(): List<Track> =
-        queryTracks("SELECT payload FROM tracks WHERE favorite=1 ORDER BY rowid DESC")
+        queryTracks("SELECT $SONG FROM tracks WHERE favorite=1 ORDER BY rowid DESC")
 
     @Synchronized fun recent(): List<Track> =
-        queryTracks("SELECT payload FROM tracks WHERE played>0 ORDER BY played DESC LIMIT 30")
+        queryTracks("SELECT $SONG FROM tracks WHERE played>0 ORDER BY played DESC LIMIT 30")
 
     @Synchronized fun isFavorite(id: String): Boolean =
         readableDatabase.rawQuery("SELECT favorite FROM tracks WHERE id=?", arrayOf(id)).use {
@@ -589,7 +608,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     @Synchronized
     fun topTracks(since: Long, limit: Int = 25): List<PlayCount> = readableDatabase.rawQuery(
-        "SELECT t.payload, COUNT(*) c, SUM(p.listened_ms) FROM plays p " +
+        "SELECT $SONG, COUNT(*) c, SUM(p.listened_ms) FROM plays p " +
             "JOIN tracks t ON t.id=p.track_id " +
             "WHERE p.played_at>=? GROUP BY p.track_id ORDER BY c DESC, SUM(p.listened_ms) DESC LIMIT ?",
         arrayOf(since.toString(), limit.toString())
@@ -625,7 +644,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * between the pages.
      */
     @Synchronized fun playsAfter(after: Long, limit: Int): PlayPage = readableDatabase.rawQuery(
-        "SELECT t.payload, p.played_at, p.listened_ms, p.id FROM plays p " +
+        "SELECT $SONG, p.played_at, p.listened_ms, p.id FROM plays p " +
             "JOIN tracks t ON t.id=p.track_id WHERE p.id>? ORDER BY p.id LIMIT ?",
         arrayOf(after.toString(), limit.toString())
     ).use {
@@ -723,15 +742,17 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /**
      * The tracks that the avoid-repeats window excludes, each with the time of its last play, the
-     * latest play first.
+     * latest play first. A play that lies ahead of the clock does not count, because it would keep
+     * its track out until that time.
      */
     @Synchronized
     fun excludedSince(sinceMs: Long): List<Pair<String, Long>> = readableDatabase.rawQuery(
         "SELECT p.track_id, MAX(p.played_at) FROM plays p " +
             "LEFT JOIN repeat_releases r ON r.track_id=p.track_id " +
-            "WHERE p.played_at>=? AND (r.released_at IS NULL OR p.played_at>r.released_at) " +
+            "WHERE p.played_at BETWEEN ? AND ? " +
+            "AND (r.released_at IS NULL OR p.played_at>r.released_at) " +
             "GROUP BY p.track_id ORDER BY MAX(p.played_at) DESC",
-        arrayOf(sinceMs.toString())
+        arrayOf(sinceMs.toString(), System.currentTimeMillis().toString())
     ).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {
@@ -887,7 +908,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun playlists(): List<LocalPlaylist> = readableDatabase.rawQuery(
-        "SELECT id,title FROM playlists ORDER BY title COLLATE NOCASE",
+        "SELECT id, SUBSTR(title,1,$LONGEST_NAME) FROM playlists " +
+            "ORDER BY title COLLATE NOCASE",
         null
     ).use { cursor ->
         buildList {
@@ -933,7 +955,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun playlistTracks(id: String): List<Track> = readableDatabase.rawQuery(
-        "SELECT t.payload FROM tracks t JOIN playlist_tracks p ON t.id=p.track_id WHERE p.playlist_id=? ORDER BY p.position",
+        "SELECT $SONG FROM tracks t JOIN playlist_tracks p ON t.id=p.track_id WHERE p.playlist_id=? ORDER BY p.position",
         arrayOf(id)
     ).use { buildList { while (it.moveToNext()) track(it)?.let(::add) } }
 
@@ -1025,7 +1047,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 arrayOf(id, id)
             )
             db.rawQuery(
-                "SELECT payload FROM tracks WHERE id IN (SELECT id FROM removing)",
+                "SELECT $SONG FROM tracks WHERE id IN (SELECT id FROM removing)",
                 null
             ).use { rows -> while (rows.moveToNext()) covers.add(track(rows)?.artwork) }
             val others = db.rawQuery(
@@ -1062,7 +1084,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             .map(::File).filter { it.parentFile == artworkDirectory }.associateBy { it.name }
         if (files.isEmpty()) return
         val used = mutableSetOf<String>()
-        readableDatabase.rawQuery("SELECT payload FROM tracks", null).use { rows ->
+        readableDatabase.rawQuery("SELECT $SONG FROM tracks", null).use { rows ->
             while (rows.moveToNext() && used.size < files.size) {
                 track(rows)?.artwork?.let { Uri.parse(it).lastPathSegment }?.let {
                     if (it in files) used.add(it)
