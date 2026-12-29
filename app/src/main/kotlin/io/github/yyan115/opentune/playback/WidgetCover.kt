@@ -1,5 +1,11 @@
 package io.github.yyan115.opentune.playback
 
+import android.net.Uri
+import androidx.media3.common.util.UnstableApi
+import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.mayLoadPicture
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +14,28 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.Request
+
+/** The picture at [address], or null when it may not be loaded or cannot be read. */
+@UnstableApi
+internal fun OpenTuneApp.widgetPicture(address: String): ByteArray? = runCatching {
+    if (!mayLoadPicture(address)) {
+        null
+    } else if (address.startsWith("file:")) {
+        File(Uri.parse(address).path.orEmpty()).readBytes()
+    } else {
+        http.newCall(Request.Builder().url(address).build()).execute().use { response ->
+            if (response.isSuccessful) {
+                response.body.bytes()
+            } else {
+                debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched: HTTP ${response.code}")
+                null
+            }
+        }
+    }
+}.onFailure {
+    debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it)
+}.getOrNull()
 
 /**
  * The cover that the widget shows. [read] gives the picture at an address and [save] keeps it,

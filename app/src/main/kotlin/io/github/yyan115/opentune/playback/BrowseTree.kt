@@ -11,6 +11,7 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.mayLoadPicture
 
 /**
  * The library that cars and Bluetooth devices can browse: recent plays, saved tracks, albums,
@@ -231,7 +232,9 @@ class BrowseTree(private val app: OpenTuneApp) {
     ) = MediaItem.Builder().setMediaId(id).setMediaMetadata(
         MediaMetadata.Builder().setTitle(title).setSubtitle(
             subtitle
-        ).setArtworkUri(artwork?.let(Uri::parse)).setIsBrowsable(true).setIsPlayable(false)
+        ).setArtworkUri(
+            artwork?.takeIf(::mayLoadPicture)?.let(Uri::parse)
+        ).setIsBrowsable(true).setIsPlayable(false)
             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
     ).build()
 
