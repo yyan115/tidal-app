@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.database.sqlite.SQLiteException
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
@@ -1775,6 +1776,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ).textRes()
                 )
             )
+        } catch (error: SQLiteException) {
+            app.debugLog.fault(Fault.RESTORE_FAILED, "library not written", error)
+            // A part of the backup can be in the library by now.
+            refreshLocal()
+            notify(app.getString(R.string.notify_restore_not_written))
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             app.debugLog.fault(Fault.RESTORE_FAILED, "file unreadable", error)

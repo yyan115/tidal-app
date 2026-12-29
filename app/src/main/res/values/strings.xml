@@ -577,6 +577,7 @@
     <string name="notify_backup_failed">The backup could not be saved. Check the destination and try again.</string>
     <string name="notify_restored">Restored %1$s and %2$s</string>
     <string name="notify_backup_unreadable">The backup could not be read</string>
+    <string name="notify_restore_not_written">The backup could not be restored. Check available storage and try again.</string>
     <string name="notify_no_radio_track">No similar music found for this track</string>
     <string name="notify_no_radio_artist">No similar music found for this artist</string>
     <string name="notify_artist_empty">This artist has no tracks to play</string>
