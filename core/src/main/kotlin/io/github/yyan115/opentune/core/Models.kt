@@ -35,6 +35,12 @@ data class Track(
 
     /** A track that was downloaded from TIDAL. */
     val isDownload get() = onDevice && !isFile
+
+    /**
+     * A file of the listener that is not on the device, such as one that a restored backup names.
+     * It keeps its place in its playlists, and no queue takes it.
+     */
+    val isMissingFile get() = isFile && !onDevice
 }
 
 /**

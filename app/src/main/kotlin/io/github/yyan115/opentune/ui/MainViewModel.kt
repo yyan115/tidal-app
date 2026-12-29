@@ -37,6 +37,7 @@ import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Lyrics
 import io.github.yyan115.opentune.core.LyricsCodec
 import io.github.yyan115.opentune.core.PkceLogin
+import io.github.yyan115.opentune.core.PresentSongs
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.QueueOrder
@@ -570,7 +571,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 recent = recent,
                 localPlaylists = playlists,
                 deviceFolders = folders,
-                folderFiles = folderFiles
+                folderFiles = folderFiles,
+                // An open playlist shows a song as missing until its file is added.
+                opened = it.opened.found(localById)
             )
         }
     }
@@ -942,6 +945,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val tracks = AiContent.playable(list, aiAllowed)
+        // Reads up to the first song that has its file, which is the chosen one in most lists.
+        if ((start until tracks.size).none { !tracks[it].isMissingFile }) {
+            fileIsMissing()
+            return
+        }
         savedQueue.source = source
         ui.update { it.copy(playback = it.playback.copy(source = source)) }
         val player = controller
@@ -963,15 +971,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             DebugLog.song(list[start])
         )
         steps.later {
+            // A song whose file is not there is left out. A long list is read beside the main
+            // thread.
+            val there = withContext(Dispatchers.Default) { PresentSongs.of(tracks, start) }
+                ?: return@later
             val shuffled = shuffle ?: player.shuffleModeEnabled
             // With shuffle on, the chosen track plays first and every other track is still to come,
             // so that all of them take part.
-            val queue = newQueue(tracks, if (shuffled) start else null)
+            val queue = newQueue(there.songs, if (shuffled) there.start else null)
             queueTracks.know(queue)
             if (shuffle != null && player.shuffleModeEnabled != shuffle) {
                 player.shuffleModeEnabled = shuffle
             }
-            player.setMediaItems(queue.items, if (shuffled) 0 else start, 0)
+            player.setMediaItems(queue.items, if (shuffled) 0 else there.start, 0)
             if (shuffled) reshuffleOnceApplied(player, queue.items.size, queue.items[0].mediaId)
             player.prepare()
             player.play()
@@ -1067,6 +1079,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         withPlayer { it.repeatMode = (it.repeatMode + 1) % 3 }
     }
     fun queue(track: Track, next: Boolean = false) {
+        if (track.isMissingFile) {
+            fileIsMissing()
+            return
+        }
         if (AiContent.blocked(track, aiAllowed)) {
             aiContentIsOff()
             return
@@ -1355,7 +1371,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val missing = withContext(Dispatchers.IO) {
             val local = app.library.localTracks().mapTo(HashSet(), Track::id)
-            AiContent.playable(tracks, aiAllowed).filterNot { it.onDevice || it.id in local }
+            AiContent.playable(tracks, aiAllowed)
+                .filterNot { it.isFile || it.onDevice || it.id in local }
         }
         if (missing.isEmpty()) return@launch
         if (!app.tidal.signedIn) {
@@ -1826,6 +1843,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun playable(tracks: List<Track>) = AiContent.playable(tracks, aiAllowed)
 
+    /** Tells the listener why a song whose file is not on the device does not play. */
+    fun fileIsMissing() = notify(app.getString(R.string.error_file_unreadable))
+
     /** Tells the listener why a track that TIDAL marks as AI-generated does not play. */
     fun aiContentIsOff() = notify(app.getString(R.string.notify_ai_off))
 
@@ -1893,7 +1913,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         play(
             tracks,
-            if (shuffle) tracks.indices.random() else 0,
+            if (shuffle) PresentSongs.anyStart(tracks) else 0,
             source,
             if (shuffle) true else null
         )

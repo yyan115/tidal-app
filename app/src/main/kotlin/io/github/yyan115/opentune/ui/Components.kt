@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -477,6 +478,15 @@ class AiGate(val allowed: Boolean = true, val onBlocked: () -> Unit = {})
 
 val LocalAiGate = compositionLocalOf { AiGate() }
 
+/** The gate for the screens of [model], while AI content is [allowed] or not. */
+@UnstableApi
+@Composable
+fun rememberAiGate(allowed: Boolean, model: MainViewModel): AiGate =
+    remember(allowed, model) { AiGate(allowed, model::aiContentIsOff) }
+
+/** What tells the listener that the file of a song is not there. The app provides it once. */
+val LocalMissingFile = compositionLocalOf<() -> Unit> { {} }
+
 /**
  * The opacity of a track or a release that may not play. Material gives this value to the content
  * of a disabled control.
@@ -486,10 +496,14 @@ const val BLOCKED_ALPHA = 0.38f
 /**
  * Marks a track or a release that may not play as not available, for a screen reader and for the
  * tests, and gives the reason as its state. What is not available is drawn dimmed on purpose, as a
- * disabled control is.
+ * disabled control is. [tag] names the reason for the tests.
  */
-fun Modifier.notAvailableIf(blocked: Boolean, reason: String): Modifier = if (blocked) {
-    testTag("ai-blocked").semantics {
+fun Modifier.notAvailableIf(
+    blocked: Boolean,
+    reason: String,
+    tag: String = "ai-blocked"
+): Modifier = if (blocked) {
+    testTag(tag).semantics {
         disabled()
         stateDescription = reason
     }
@@ -674,10 +688,19 @@ fun TrackRow(
     swipeToQueue: Boolean = true
 ) {
     // A track that may not play is greyed out. A tap tells why, and a swipe does not queue it. Its
-    // menu stays, because saving and sharing still work.
+    // menu stays, because saving, sharing and leaving a playlist still work.
     val gate = LocalAiGate.current
-    if (AiContent.blocked(track, gate.allowed)) {
-        TrackRowContent(track, false, gate.onBlocked, onMenu, index, cover, blocked = true)
+    val why = when {
+        AiContent.blocked(track, gate.allowed) ->
+            NotAvailable(R.string.notify_ai_off, "ai-blocked", gate.onBlocked)
+
+        track.isMissingFile ->
+            NotAvailable(R.string.error_file_unreadable, "file-missing", LocalMissingFile.current)
+
+        else -> null
+    }
+    if (why != null) {
+        TrackRowContent(track, false, why.onPlay, onMenu, index, cover, why)
         return
     }
     val queue = LocalQueueTrack.current
@@ -690,6 +713,9 @@ fun TrackRow(
     }) { guard -> TrackRowContent(track, playing, guard(onPlay), onMenu, index, cover) }
 }
 
+/** Why a row does not play: what a screen reader says, and what a tap says. */
+private class NotAvailable(val reason: Int, val tag: String, val onPlay: () -> Unit)
+
 @Composable
 private fun TrackRowContent(
     track: Track,
@@ -698,14 +724,21 @@ private fun TrackRowContent(
     onMenu: () -> Unit,
     index: Int?,
     cover: Boolean,
-    blocked: Boolean = false
+    unavailable: NotAvailable? = null
 ) {
     // The menu button keeps its full strength, because it still works.
-    val grey = if (blocked) Modifier.alpha(BLOCKED_ALPHA) else Modifier
+    val grey = if (unavailable != null) Modifier.alpha(BLOCKED_ALPHA) else Modifier
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onPlay).notAvailableIf(
-            blocked,
-            stringResource(R.string.notify_ai_off)
+        Modifier.fillMaxWidth().clickable(onClick = onPlay).then(
+            if (unavailable == null) {
+                Modifier
+            } else {
+                Modifier.notAvailableIf(
+                    true,
+                    stringResource(unavailable.reason),
+                    unavailable.tag
+                )
+            }
         ).padding(start = 24.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
