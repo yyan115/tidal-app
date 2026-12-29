@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.mayLoadPicture
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +23,8 @@ fun trackMetadata(track: Track, manual: Boolean = false): MediaItem.Builder =
                 track.title
             ).setArtist(track.artist).setAlbumTitle(track.album)
                 .setArtworkUri(
-                    track.artwork?.let(Uri::parse)
+                    // A car or a headset loads this address itself.
+                    track.artwork?.takeIf(::mayLoadPicture)?.let(Uri::parse)
                 ).setIsBrowsable(false).setIsPlayable(true)
                 .setExtras(
                     android.os.Bundle().apply {

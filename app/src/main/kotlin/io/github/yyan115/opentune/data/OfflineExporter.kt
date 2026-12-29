@@ -52,7 +52,8 @@ class OfflineExporter(private val app: OpenTuneApp) {
      * the file without one.
      */
     fun cover(track: Track): FlacMp4.Picture? = runCatching {
-        val url = track.artwork?.takeIf { it.startsWith("https://") } ?: return null
+        val url = track.artwork?.takeIf { it.startsWith("https://") && mayLoadPicture(it) }
+            ?: return null
         app.http.newBuilder().callTimeout(
             8,
             java.util.concurrent.TimeUnit.SECONDS

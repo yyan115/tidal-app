@@ -3,13 +3,18 @@ package io.github.yyan115.opentune.data
 import android.content.Context
 import android.os.StatFs
 import coil3.ImageLoader
+import coil3.Uri
 import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.DiskCache
+import coil3.intercept.Interceptor
 import coil3.network.CacheStrategy
 import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ErrorResult
+import coil3.request.ImageResult
 import coil3.request.Options
+import java.io.IOException
 import okio.Path.Companion.toOkioPath
 
 /** The files of the covers take this share of the storage of the phone, between two sizes. */
@@ -25,7 +30,10 @@ private const val LARGEST_BYTES = 250L * 1024 * 1024
 @OptIn(ExperimentalCoilApi::class)
 fun coverLoader(context: Context, files: () -> DiskCache): ImageLoader =
     ImageLoader.Builder(context)
-        .components { add(OkHttpNetworkFetcherFactory(cacheStrategy = { KeepsOnlyPictures })) }
+        .components {
+            add(OnlyAllowedPictures)
+            add(OkHttpNetworkFetcherFactory(cacheStrategy = { KeepsOnlyPictures }))
+        }
         .diskCache(files)
         .build()
 
@@ -48,6 +56,26 @@ fun coverFiles(context: Context): DiskCache {
             (storage * SHARE_OF_STORAGE).toLong().coerceIn(SMALLEST_BYTES, LARGEST_BYTES)
         )
         .build()
+}
+
+/** Why a picture was not loaded: its address is neither one of TIDAL nor a file of the phone. */
+class PictureRefused : IOException("A picture of another server")
+
+/** Refuses an address before anything asks its server, see [mayLoadPicture]. */
+private object OnlyAllowedPictures : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val data = chain.request.data
+        val address = if (data is String || data is Uri || data is android.net.Uri) {
+            data.toString()
+        } else {
+            null
+        }
+        return if (address == null || mayLoadPicture(address)) {
+            chain.proceed()
+        } else {
+            ErrorResult(null, chain.request, PictureRefused())
+        }
+    }
 }
 
 @OptIn(ExperimentalCoilApi::class)

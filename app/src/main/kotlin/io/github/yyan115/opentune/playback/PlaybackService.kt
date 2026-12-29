@@ -789,35 +789,12 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val widgetCover by lazy {
-        WidgetCover(scope, ::widgetCoverAt) { bytes ->
+        WidgetCover(scope, app::widgetPicture) { bytes ->
             runCatching { WidgetState.saveArtwork(this, bytes) }
                 .onFailure { app.debugLog.fault(Fault.WIDGET_FAILED, "cover not saved", it) }
             scope.launch { NowPlayingWidget.refresh(this@PlaybackService) }
         }
     }
-
-    /** The picture at [address], or null when it cannot be read. */
-    private fun widgetCoverAt(address: String): ByteArray? = runCatching {
-        if (address.startsWith("file:")) {
-            java.io.File(android.net.Uri.parse(address).path.orEmpty()).readBytes()
-        } else {
-            app.http.newCall(
-                okhttp3.Request.Builder().url(address).build()
-            ).execute().use { response ->
-                if (response.isSuccessful) {
-                    response.body.bytes()
-                } else {
-                    app.debugLog.fault(
-                        Fault.WIDGET_FAILED,
-                        "cover not fetched: HTTP ${response.code}"
-                    )
-                    null
-                }
-            }
-        }
-    }.onFailure {
-        app.debugLog.fault(Fault.WIDGET_FAILED, "cover not fetched", it)
-    }.getOrNull()
 
     /** The player as the session gives it to everything that controls it. */
     private fun sessionPlayer() = SessionPlayer(

@@ -10,7 +10,8 @@ package io.github.yyan115.opentune
  *   test (see [SeenServers]).
  *
  * The list is test code and not part of the app, so it refuses no request of a listener. The hosts
- * of streams and pictures change by region, and the released app must never refuse one.
+ * of streams and pictures change by region, and the released app must never refuse one of TIDAL.
+ * For pictures the app has a rule of its own, which takes every host of TIDAL (PictureAddress).
  */
 object AllowedServers {
     /** How the host of an entry becomes known. */

@@ -59,7 +59,7 @@ class NetworkRulesTest {
         Place("ListenBrainz.kt", Kind.REQUEST, 2, "Listens and token check, scrobbling server"),
         Place("RangedDownload.kt", Kind.REQUEST, 1, "Song file download from an address of TIDAL"),
         Place("OfflineExporter.kt", Kind.REQUEST, 1, "Cover for the tags of an exported file"),
-        Place("PlaybackService.kt", Kind.REQUEST, 1, "Cover for the home screen widget"),
+        Place("WidgetCover.kt", Kind.REQUEST, 1, "Cover for the home screen widget"),
         Place("UpdateChecker.kt", Kind.REQUEST, 1, "Check for a new release at api.github.com"),
         Place("AudioSources.kt", Kind.DATA_SOURCE, 6, "Sources of the player and the downloads"),
         Place("PlayerFactory.kt", Kind.PLAYER, 2, "The players of the songs and of a music video"),
