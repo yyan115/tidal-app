@@ -49,6 +49,36 @@ class SilentDecoderTest {
         assertEquals("The round after it", true, decoder.isSilentAfter(61_000_000, round = 8))
     }
 
+    /**
+     * An answer for the first audio of a song at the time zero, and then audio up to [us]. Gives
+     * what the check says at [nowMs], and at the end of the song.
+     */
+    private fun stops(
+        us: Long,
+        nowMs: Long = 2_000,
+        waits: Boolean = false,
+        next: Boolean = false
+    ): Pair<Boolean, Boolean> {
+        decoder.started()
+        val _ = decoder.isSilentAfter(0, round = 1)
+        val _ = decoder.returned(0)
+        if (next) decoder.anotherSong()
+        val _ = decoder.isSilentAfter(us, round = 1)
+        decoder.waits = waits
+        return decoder.hasStopped(nowMs) to decoder.isSilentAtTheEnd()
+    }
+
+    @Test fun aDecoderThatStopsAnsweringInASongIsNoticed() {
+        assertEquals("Nine and a half seconds", false to false, stops(9_500_000))
+        assertEquals("A little more", true to true, stops(9_500_001))
+        assertEquals("It did something just now", false to true, stops(60_000_000, nowMs = 1_999))
+        assertEquals("The output takes no more", false to false, stops(60_000_000, waits = true))
+        assertEquals("Only the song before", false to false, stops(60_000_000, next = true))
+        decoder.started()
+        val _ = decoder.returned(1_000_000_000_000)
+        assertEquals("The decoder got no audio", false, decoder.hasStopped(60_000))
+    }
+
     @Test fun aSongWithoutAnyAudioIsNoFaultOfTheDecoder() {
         decoder.started()
         assertEquals(false, decoder.isSilentAtTheEnd())

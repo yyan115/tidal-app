@@ -130,6 +130,29 @@ class SilentSongTest {
         player.release()
     }
 
+    // Fixes: Silence and a pause at a song file that is damaged after its start
+    // Fixes the kind (table): Silence and a pause at a song file that is damaged after its start
+    @Test fun aSongThatIsDamagedLongBeforeItsEndHasItsMessage() {
+        // The blocks that are good, of 24 blocks of half a second, and whether the rest is missed.
+        for ((good, unreadable) in listOf(1 to true, 3 to true, LONG - 10 to false)) {
+            for (leavesOut in listOf(false, true)) {
+                for (bits in listOf(16, 24)) {
+                    phone.leavesOut = leavesOut
+                    val case = "$bits bits, $good good blocks, without a block $leavesOut"
+                    val damaged = phone.song(LONG, bits = bits, damagedFrom = good)
+                    val player = phone.start(damaged, phone.song(SHORT))
+                    phone.run()
+                    assertEquals("$case: ${phone.errors}", unreadable, phone.errors.isNotEmpty())
+                    if (unreadable) {
+                        assertTrue("$case: ${phone.errors}", phone.unreadable())
+                        assertEquals(case, listOf(0), phone.failedAt)
+                    }
+                    player.release()
+                }
+            }
+        }
+    }
+
     @Test fun aSilentSongBehindAGoodOneHasItsMessage() {
         phone.playToTheEnd(phone.song(SHORT), phone.song(SHORT, damaged = SHORT))
         assertTrue("${phone.errors}", phone.unreadable())
