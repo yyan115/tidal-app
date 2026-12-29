@@ -167,6 +167,7 @@ touch "{self.root}/runs"; for _ in $(seq 100); do [ -f "{self.root}/ended" ] && 
         self.tool("platform-tools/adb", f"""echo "adb $*" >> "{calls}"
 case "$*" in
   *"getprop sys.boot_completed") [ -f "{self.root}/runs" ] && [ "${{NEVER_READY:-}}" = "" ] && echo 1 ;;
+  *"getprop ro.build.version.sdk") echo "${{SDK:-}}" ;;
   *"emu kill") [ "${{STANDS_STILL:-}}" = "" ] || exec sleep 30; touch "{self.root}/ended" ;;
 esac
 exit 0""")
@@ -207,6 +208,13 @@ exit 0""")
             start = next(call for call in self.calls() if call.startswith("emulator"))
             # Everything after -qemu goes to the machine, so these options are the last ones.
             self.assertEqual([FAST_CLOCK] if api == "29" else [], re.findall(r"-qemu.*$", start), api)
+
+    def test_android_10_alone_keeps_its_window_animations_at_a_hundredth(self):
+        for sdk, window in (("29", "0.01"), ("30", "0"), ("36", "0")):
+            (self.root / "calls").unlink(missing_ok=True)
+            self.assertEqual(0, self.run_script("scripts/set_animations.sh", SDK=sdk).returncode)
+            expected = [f"window_animation_scale {window}", "transition_animation_scale 0", "animator_duration_scale 0"]
+            self.assertEqual([f"adb shell settings put global {setting}" for setting in expected], self.calls()[1:], sdk)
 
     def test_the_device_gets_the_profile_that_is_asked_for(self):
         self.run_script("scripts/boot_emulator.sh", "36", "pixel_6")

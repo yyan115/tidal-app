@@ -54,8 +54,6 @@ if [ "$started" != true ]; then
 fi
 
 # The settings are kept in the settings database, and are set again so that the tests never depend on that.
-for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
-  timeout 30 adb shell settings put global "$setting" 0
-done
+"$(dirname "$0")/set_animations.sh"
 echo "The system has started again."
 exec "$(dirname "$0")/settle_home_screen.sh"
