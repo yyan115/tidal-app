@@ -3,12 +3,15 @@ package io.github.yyan115.opentune
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.ScreenMatrix.Row
 import io.github.yyan115.opentune.ui.MainViewModel
+import kotlin.time.Duration
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +32,18 @@ class ScreenMatrixTest(private val part: String) {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    /**
+     * Every drawing is judged at rest, so an animation goes to its end in one frame. A sheet or a
+     * dialog otherwise slides in over some 40 frames, each of which waits for the screen.
+     */
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>(
+        // The time limit of the runner holds each test. The one of the rule would be a minute.
+        ComposeUiTestConfig(effectContext = NoAnimationTime, testTimeout = Duration.INFINITE)
+    )
+
+    private object NoAnimationTime : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
 
     private class Shown(val case: ScreenCase, val row: Row, val tick: Int)
 
