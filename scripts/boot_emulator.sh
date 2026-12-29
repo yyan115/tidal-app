@@ -50,6 +50,4 @@ done
 echo "Android has started after $((SECONDS - began)) seconds."
 # The key that opens the lock screen.
 adb shell input keyevent 82
-for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
-  adb shell settings put global "$setting" 0
-done
+"$(dirname "$0")/set_animations.sh"

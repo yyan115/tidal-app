@@ -19,7 +19,8 @@ class PrepareEmulator(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / "scripts").mkdir()
-            shutil.copy(SCRIPT, root / "scripts" / "prepare_emulator.sh")
+            for script in (SCRIPT, SCRIPT.with_name("set_animations.sh")):
+                shutil.copy(script, root / "scripts" / script.name)
             settle = root / "scripts" / "settle_home_screen.sh"
             settle.write_text(f"#!/usr/bin/env bash\necho settled >> calls.log\nexit {settles}\n", encoding="utf-8")
             settle.chmod(settle.stat().st_mode | stat.S_IEXEC)
