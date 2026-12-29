@@ -25,7 +25,13 @@ data class Track(
     val peak: Double? = null,
     val tags: List<String> = emptyList(),
     /** Whether TIDAL marks the track as AI-generated. */
-    val ai: Boolean = false
+    val ai: Boolean = false,
+    /**
+     * The name and the size in bytes of the file of a song of the listener, by which a backup finds
+     * it again, see [SameFile]. Empty and 0 when not known.
+     */
+    val fileName: String = "",
+    val fileSize: Long = 0
 ) {
     /** A file that the listener added from the device. It has no TIDAL page, lyrics or radio. */
     val isFile get() = isDeviceId(id)

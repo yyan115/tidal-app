@@ -3,7 +3,6 @@ package io.github.yyan115.opentune.data
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.media3.common.ParserException
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
@@ -58,15 +57,8 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             known?.direct == true -> Uri.parse(previous.localUri)
             else -> uri
         }
-        val filename = context.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
-        )?.use {
-            if (it.moveToFirst()) it.getString(0) else null
-        } ?: context.getString(R.string.import_default_title)
+        val (name, bytes) = context.contentResolver.nameAndSize(uri) ?: (null to 0L)
+        val filename = name ?: context.getString(R.string.import_default_title)
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
@@ -82,7 +74,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                 ?: formatOf(checkNotNull(song), retriever, size, duration)
             val art =
                 retriever.embeddedPicture?.let(::storeEmbeddedCover) ?: cover?.let(::copyCover)
-            val track = Track(
+            val read = Track(
                 id,
                 retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_TITLE
@@ -114,8 +106,12 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
                     ?: 0,
                 albumArtist = retriever.extractMetadata(
                     MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST
-                )?.trim().orEmpty()
-            ).let(BackupBounds::track)
+                )?.trim().orEmpty(),
+                fileName = name.orEmpty(),
+                fileSize = if (size > 0) size else bytes
+            )
+            // A file can carry a tag that is longer than the library can read.
+            val track = BackupBounds.track(read)
             // The song and the record of its file are stored together.
             library.atomically {
                 library.save(track)
