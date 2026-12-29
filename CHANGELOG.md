@@ -182,6 +182,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - No message for a FLAC song without sound when another song follows it
 - 24-bit output switched off by a damaged or unreadable FLAC file
 - Silence and a pause at a song file that is damaged after its start
+- Downloads lost after removing a music folder that is also the download folder
+- Access to older files and folders lost after adding many files
 
 ## [0.8.5] - 2026-12-20
 

@@ -115,6 +115,15 @@ class DownloadFiles(private val app: OpenTuneApp) {
         }
     }
 
+    /**
+     * Whether the downloads need the access to the folder [tree]: new ones go there, or finished
+     * ones lie in it.
+     */
+    fun needs(tree: String): Boolean = app.settings.state.value.downloadFolder == tree ||
+        app.library.localTracks().any {
+            it.isDownload && it.localUri.orEmpty().startsWith("$tree/document/")
+        }
+
     /** Whether files can be created in the folder that the listener picked. */
     fun usable(tree: Uri): Boolean = try {
         val document = DocumentsContract.buildDocumentUriUsingTree(

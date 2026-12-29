@@ -64,6 +64,7 @@ import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
+import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackCommands
@@ -244,6 +245,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val query = MutableStateFlow("")
     private val searchRetry = MutableStateFlow(0L)
     private val savedQueue = SavedQueueFiles(application)
+    private val picked get() = PickedAccess(app, app.debugLog)
     private var controller: MediaController? = null
 
     // Android cannot name the service of a broken install, and the token then fails at once. That
@@ -1263,7 +1265,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @IgnorableReturnValue fun setDownloadFolder(tree: Uri, announce: Boolean = true) =
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                app.contentResolver.takePersistableUriPermission(
+                picked.takeFolder(
                     tree,
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -1308,19 +1310,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @IgnorableReturnValue fun import(uris: List<Uri>) = viewModelScope.launch {
         var imported = 0
         var alreadyThere = 0
+        var noRoom = 0
         for (uri in uris) {
+            var taken: PickedAccess.File? = null
+            var used = false
             try {
-                app.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                taken = withContext(Dispatchers.IO) { picked.takeFile(uri) }
+                if (taken == PickedAccess.File.NO_ROOM) {
+                    noRoom++
+                    continue
+                }
                 // A file that a download became comes back as the downloaded track, which has the
                 // id of the TIDAL song and not the id of a file.
-                if (app.importer.import(uri, direct = true).isFile) imported++ else alreadyThere++
+                used = app.importer.import(uri, direct = true).isFile
+                if (used) imported++ else alreadyThere++
             } catch (error: Exception) {
                 logged(error, Fault.IMPORT_FAILED, "file added by hand")
                 notify(app.getString(R.string.notify_import_failed))
+            } finally {
+                // A file that is not in the library needs no access, which counts to the limit.
+                if (!used && taken == PickedAccess.File.NEW) picked.release(uri)
             }
+        }
+        if (noRoom > 0) {
+            app.debugLog.add(
+                Category.APP,
+                "$noRoom files not added: Android keeps access to no more"
+            )
         }
         if (imported > 0) {
             notify(
@@ -1328,6 +1344,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         } else if (alreadyThere > 0) {
             notify(app.getString(R.string.notify_already_local))
+        } else if (noRoom > 0) {
+            notify(app.getString(R.string.notify_import_failed))
         }
     }
 
