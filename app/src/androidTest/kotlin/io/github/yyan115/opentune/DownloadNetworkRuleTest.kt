@@ -56,7 +56,7 @@ class DownloadNetworkRuleTest {
     private val songs = (1..3).map { Track("272000$it", "Wi-Fi $it", "Network Artist") }
 
     @Before fun serveTheStream() {
-        app.settings.update { it.copy(offline = false, downloadOnWifi = true) }
+        queue.changeSettings { it.copy(offline = false, downloadOnWifi = true) }
         val segments = FlacSegments("cover-b.flac")
         tidal.manifest = segments.manifest(tidal.audioAddress)
         tidal.audio += mapOf(

@@ -32,7 +32,6 @@ import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadWorker
 import io.github.yyan115.opentune.ui.MainViewModel
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -62,17 +61,10 @@ class DownloadQueueTest {
     @Before fun queueADownloadThatWaits() {
         // Nothing runs in offline mode, so the download stays in the queue for as long as a test
         // looks at it.
-        compose.runOnIdle {
-            model.settings {
-                it.copy(theme = "dark", welcomeDone = true, offline = true, downloadOnWifi = true)
-            }
+        queue.changeSettings {
+            it.copy(theme = "dark", welcomeDone = true, offline = true, downloadOnWifi = true)
         }
         val _ = app.downloads.list.add(listOf(Download(track)))
-    }
-
-    @After fun leaveOfflineMode() {
-        queue.clear()
-        app.settings.update { it.copy(offline = false) }
     }
 
     private fun openTheQueue() {

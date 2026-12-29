@@ -71,7 +71,7 @@ class DownloadLeftoversTest {
     private var before = emptySet<Uri>()
 
     @Before fun serveTheStream() {
-        app.settings.update { it.copy(offline = false, downloadOnWifi = false) }
+        queue.changeSettings { it.copy(offline = false, downloadOnWifi = false) }
         val segments = FlacSegments("cover-b.flac")
         tidal.manifest = segments.manifest(tidal.audioAddress)
         tidal.audio += mapOf(
@@ -84,7 +84,6 @@ class DownloadLeftoversTest {
     }
 
     @After fun removeTheFiles() {
-        app.settings.update { it.copy(downloadFolder = "") }
         picked.deleteRecursively()
         (visible() - before).forEach { app.contentResolver.delete(it, null, null) }
     }
@@ -114,7 +113,7 @@ class DownloadLeftoversTest {
 
     // Fixes: Song file left in the download folder by a stopped download
     @Test fun aStopWhenTheFileIsWholeLeavesNoFileWithoutItsSongInAPickedFolder() {
-        app.settings.update { it.copy(downloadFolder = tree.toString()) }
+        queue.changeSettings { it.copy(downloadFolder = tree.toString()) }
         runAndStopAtTheLastByte()
         val saved = app.library.get(song.id)?.localUri != null
         assertEquals(if (saved) 1 else 0, picked.list()!!.size)
@@ -151,7 +150,7 @@ class DownloadLeftoversTest {
 
     @Test fun aCleanUpLeavesTheFileAloneThatIsWrittenNow() = runBlocking {
         for (folder in listOf("", tree.toString())) {
-            app.settings.update { it.copy(downloadFolder = folder) }
+            queue.changeSettings { it.copy(downloadFolder = folder) }
             val file = app.downloadFiles.create(song.id, "Left now.flac", "audio/flac") {
                 it.write(1)
                 app.downloads.cleanUp()
