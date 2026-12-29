@@ -437,7 +437,10 @@ print(json.dumps(answers[sys.argv[2]]))
         github = FakeGitHub()
         decision.decide(github, COMMIT)
         # The whole list of the jobs is on the first page of the stand-in.
-        return {f"repos/owner/app/{path}": FakeGitHub().get(path) if "/attempts/" not in path else {"total_count": 7, "jobs": github.jobs[RUN, 1]} for path in github.asked}
+        told = {f"repos/owner/app/{path}": FakeGitHub().get(path) if "/attempts/" not in path else {"total_count": 7, "jobs": github.jobs[RUN, 1]} for path in github.asked}
+        # The script reads the clock of the computer, and a result counts for a few days only. So these answers are of yesterday, and not of a day that passes.
+        yesterday = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=1)
+        return json.loads(json.dumps(told).replace("2026-12-22", yesterday.strftime("%Y-%m-%d")))
 
     def test_the_decision_goes_to_the_output_and_the_proof_to_the_summary(self):
         done, output, summary, _ = self.start(COMMIT, answers=self.answers())
