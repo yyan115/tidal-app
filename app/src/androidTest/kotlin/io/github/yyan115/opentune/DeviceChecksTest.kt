@@ -133,11 +133,12 @@ class DeviceChecksTest {
         assertEquals(listOf("planted-video.invalid"), refused())
     }
 
+    // The image loader asks the servers of TIDAL only, see PictureAddress.
     @Test fun aPictureOfTheImageLoaderIsSeen() {
-        val request = ImageRequest.Builder(context).data("https://planted-cover.invalid/c.jpg")
+        val request = ImageRequest.Builder(context).data("https://planted-cover.tidal.com/c.jpg")
             .build()
         runBlocking { SingletonImageLoader.get(context).execute(request) }
-        assertEquals(listOf("planted-cover.invalid"), refused())
+        assertEquals(listOf("planted-cover.tidal.com"), refused())
     }
 
     @Test fun aLibraryWithTheClientOfAndroidIsSeen() {
