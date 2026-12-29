@@ -171,6 +171,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Scrobbling token sent to the previous server when server and token are changed together
 - Library change missing in a car and in offline mode after a restart
 - Settings for Volume normalization and Allow AI content missing after a sign-out while downloads remain
+- Two playlists of one name joined into one by a restore
 
 ## [0.8.5] - 2026-12-20
 
