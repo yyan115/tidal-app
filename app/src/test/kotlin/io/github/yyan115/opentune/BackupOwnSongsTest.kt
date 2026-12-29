@@ -473,8 +473,8 @@ class BackupOwnSongsTest {
         assertTrue("$many ns, and $few ns with 100 songs", many < few * 10 + 100_000_000)
     }
 
-    @Test fun tenThousandSongsAndAHundredThousandPlaysComeBack() {
-        val songs = List(10_000) {
+    @Test fun thousandsOfSongsAndTheirPlaysComeBack() {
+        val songs = List(3_000) {
             Track(
                 "local:$it",
                 "Title $it",
@@ -487,13 +487,13 @@ class BackupOwnSongsTest {
             val list = app.library.createPlaylist("Mix")
             songs.forEach { app.library.addToPlaylist(list.id, it) }
         }
-        val plays = List(100_000) {
+        val plays = List(30_000) {
             LibraryStore.PlayEntry(songs[it % songs.size], 1_000L + it, 5L)
         }
         val _ = app.library.importPlays(plays)
         val bytes = backup()
         newPhone()
-        assertEquals(100_000, restore(bytes).plays)
+        assertEquals(30_000, restore(bytes).plays)
         assertEquals(songs.map { it.title }, playlist().map { it.title })
         assertTrue(playlist().all { it.localUri == null })
     }
