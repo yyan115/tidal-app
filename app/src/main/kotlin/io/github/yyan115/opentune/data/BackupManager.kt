@@ -55,9 +55,12 @@ class BackupManager(private val app: OpenTuneApp) {
         val playlists = app.library.playlists()
         // The songs of the listener and their plays stand in lists of their own, which version
         // 0.8.5 passes over. Their audio is not in the backup.
+        val saved = app.library.favorites().filter(Track::isFile).map(Track::id)
         val files = playlists.flatMap { it.trackIds }.filter(::isDeviceId).toSet() +
-            app.library.playedFiles()
+            app.library.playedFiles() + saved
         if (files.isNotEmpty()) writeFiles(writer, files)
+        // The one that was stored first comes first, so that a restore keeps the order.
+        if (saved.isNotEmpty()) writeSaved(writer, saved.asReversed())
         writer.write(""""playlists":[""")
         playlists.forEachIndexed { index, playlist ->
             if (index > 0) writer.write(",")
@@ -86,6 +89,12 @@ class BackupManager(private val app: OpenTuneApp) {
             writer.write(JsonCodec.encodeBackupTrack(named).toString().wellFormed())
         }
         writer.write("\n],")
+    }
+
+    /** The songs of the listener's own files that are saved, by their ids. */
+    private fun writeSaved(writer: Writer, ids: List<String>) {
+        val songs = ids.map { JSONObject().put("song", it) }
+        writer.write(""""ownFavorites":${JSONArray(songs).toString().wellFormed()},""")
     }
 
     private fun playlistJson(playlist: LocalPlaylist): JSONObject {
@@ -145,6 +154,9 @@ class BackupManager(private val app: OpenTuneApp) {
     private interface Parts {
         /** A song of the listener, which playlists and plays name by its id. */
         fun ownSong(song: Track) = Unit
+
+        /** A song of the listener that is saved. */
+        fun ownFavorite(id: String) = Unit
 
         fun settings(values: JSONObject)
 
@@ -206,6 +218,10 @@ class BackupManager(private val app: OpenTuneApp) {
                 object : Parts {
                     override fun settings(values: JSONObject) {
                         settings = values
+                    }
+
+                    override fun ownFavorite(id: String) {
+                        files.find(id)?.let { app.library.setFavorite(it, true) }
                     }
 
                     override fun playlist(playlist: BackupPlaylist) {
@@ -278,6 +294,8 @@ class BackupManager(private val app: OpenTuneApp) {
                         val song = JsonCodec.decodeBackupTrack(entry)
                         if (song.isFile && BackupBounds.isId(song.id)) parts.ownSong(song)
                     }
+
+                    "ownFavorites" -> each(reader) { parts.ownFavorite(it.getString("song")) }
 
                     "playlists" -> each(reader) { parts.playlist(playlistOf(it)) }
 
