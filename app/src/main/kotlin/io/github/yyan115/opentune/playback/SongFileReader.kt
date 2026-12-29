@@ -97,7 +97,20 @@ class SongFileReader(private val context: Context) {
      * that it is opened once for them and for the reader. When they are enough, the reader does not
      * begin, and the answer is null.
      */
-    fun read(uri: Uri, lengthKnown: Boolean, enough: (start: ByteArray) -> Boolean): SongFormat? {
+    fun read(uri: Uri, lengthKnown: Boolean, enough: (start: ByteArray) -> Boolean): SongFormat? =
+        try {
+            describe(uri, lengthKnown, enough)
+        } catch (failed: OutOfMemoryError) {
+            // A damaged file can name any size. The player ends such a song in the same way. The
+            // reader is gone here with all that it took, so there is memory for this error.
+            throw IOException("The file asks for more memory than there is", failed)
+        }
+
+    private fun describe(
+        uri: Uri,
+        lengthKnown: Boolean,
+        enough: (start: ByteArray) -> Boolean
+    ): SongFormat? {
         val found = Found().also { it.lengthKnown = lengthKnown }
         val reader = BundledExtractorsAdapter(SongExtractors())
         // The file is on the device, so an address of a server is refused.
@@ -122,9 +135,6 @@ class SongFileReader(private val context: Context) {
             }
         } catch (failed: RuntimeException) {
             throw ParserException.createForMalformedContainer("The file is damaged", failed)
-        } catch (failed: OutOfMemoryError) {
-            // A damaged file can name any size. The player ends such a song in the same way.
-            throw IOException("The file asks for more memory than there is", failed)
         } finally {
             reader.release()
             source.close()
