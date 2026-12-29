@@ -41,12 +41,11 @@ class LocalFolders(private val app: OpenTuneApp) {
     private val mutable = MutableStateFlow<Map<String, ScanState>>(emptyMap())
     val scans = mutable.asStateFlow()
 
+    private val access get() = PickedAccess(app, app.debugLog)
+
     /** Keeps access to a folder that the listener picked, adds it and scans it. */
     fun add(tree: Uri): LocalFolder {
-        app.contentResolver.takePersistableUriPermission(
-            tree,
-            Intent.FLAG_GRANT_READ_URI_PERMISSION
-        )
+        access.takeFolder(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val folder = app.library.addFolder(tree.toString(), displayName(tree))
         rescan(folder)
         return folder
@@ -64,19 +63,9 @@ class LocalFolders(private val app: OpenTuneApp) {
             if (scanning != null && folder != null) rescan(folder)
             throw error
         }
-        folder?.let {
-            runCatching {
-                app.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(it.uri),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-                .onFailure { failed ->
-                    app.debugLog.add(
-                        DebugLog.Category.APP,
-                        "folder permission not released: ${DebugLog.describe(failed)}"
-                    )
-                }
+        // Downloads in the folder, or to come into it, are read with the same access.
+        folder?.takeIf { !app.downloadFiles.needs(it.uri) }?.let {
+            access.release(Uri.parse(it.uri))
         }
     }
 

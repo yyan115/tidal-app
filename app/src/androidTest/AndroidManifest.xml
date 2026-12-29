@@ -18,6 +18,14 @@
         <receiver android:name="io.github.yyan115.opentune.companion.SlowReceiver" android:exported="true" android:process=":slow">
             <intent-filter><action android:name="io.github.yyan115.opentune.companion.SLOW" /></intent-filter>
         </receiver>
+        <!-- A folder tree of another app and a stand-in for the picker of the system that grants the access to it. -->
+        <provider android:name="io.github.yyan115.opentune.companion.OutsideProvider" android:authorities="${applicationId}.outside"
+            android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS"
+            android:process=":outside">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <activity android:name="io.github.yyan115.opentune.companion.PickerActivity" android:exported="true" android:process=":outside"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- A dialog of another app that lies over the app, in a task and a process of its own. -->
         <activity android:name="io.github.yyan115.opentune.companion.DialogActivity" android:exported="true" android:process=":dialog"
             android:taskAffinity="io.github.yyan115.opentune.companion.dialog" android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
