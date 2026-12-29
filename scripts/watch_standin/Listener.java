@@ -33,6 +33,7 @@ public class Listener extends NotificationListenerService {
             if ("widget".equals(command)) { setResultData(HomeScreen.playButton()); return; }
             if ("drive".equals(command)) { drive(intent.getStringExtra("app"), goAsync()); return; }
             if ("park".equals(command)) { park(); setResultData("parked"); return; }
+            if ("key".equals(command)) { setResultData(key()); return; }
             MediaSessionManager manager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             List<MediaController> sessions = manager.getActiveSessions(new ComponentName(Listener.this, Listener.class));
             if (sessions.isEmpty()) { setResultData("none"); return; }
@@ -81,6 +82,14 @@ public class Listener extends NotificationListenerService {
     private void park() {
         if (car != null) car.disconnect();
         car = null;
+    }
+
+    /** Presses play as a media key, which Android gives to the player that played last. */
+    private String key() {
+        android.media.AudioManager audio = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        audio.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+        audio.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY));
+        return "pressed";
     }
 
     private String take() {
