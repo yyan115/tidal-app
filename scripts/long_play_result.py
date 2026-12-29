@@ -5,8 +5,11 @@ LongPlayTest plays songs back to back with the fake TIDAL and writes what it mea
 the sound stops. This script judges the numbers, which say something only after the whole run. The budgets are in .github/time-budgets.json under "long_play",
 one for each number and version of Android, and .github/limits.json lets them only go down:
   java_kb_per_minute, native_kb_per_minute, process_kb_per_minute
-      The growth of the Java heap after a collection, of the native heap and of all memory that is the own of the process, in the steady part of the run. The last one
-      also holds what the first two leave out, such as the stacks of the threads and the memory of the graphics.
+      The growth of the Java heap after a collection, of what is allocated in the native heap and of all memory that is the own of the process, in the steady part of
+      the run. The last one also holds what the first two leave out, such as the stacks of the threads and the memory of the graphics. It is the private dirty memory with
+      the native heap counted by what is allocated in it, and the share of the process in the swapped out pages (LongPlayMeasure says why). Each reading has the parts
+      of the memory of the process as Android divides it (Debug.MemoryInfo). The summary lists what each of them grew by, and a run whose process grew too much names
+      what grew the most.
   threads_per_minute
       The growth of the number of threads. A thread costs little memory on one version of Android and much on another one, and its number is exact on both.
   processor_seconds_per_minute
@@ -20,8 +23,7 @@ one for each number and version of Android, and .github/limits.json lets them on
       a run of more than an hour the cache reaches its own limit and the share falls.
   files_kb
       The size of every other file of the app after a run of the night: its database, its settings and its log. The test writes the log of the database of the library
-      back before it counts, and counts before the queue of the player is emptied, so the size does not depend on when SQLite or the player last wrote. A longer run may
-      hold more in proportion.
+      back before it counts, so the size does not depend on when SQLite last did that. A longer run may hold more in proportion.
 
 The growth is the slope of the readings and not the difference between the end and the start, so a longer run is held to the same budget. The first fifth of the
 run is left out, because the code is compiled and the caches fill then. The Java heap of a clean run is not flat: the cache keeps an entry for each of its files until it
@@ -57,6 +59,13 @@ NIGHT_MINUTES = 45
 # Clean runs end with the number of threads that they began with. One thread more or less over the run is no leak, and a thread for every twentieth song is one.
 SMALLEST_BUDGET = 0.1
 SERIES = {"java_kb_per_minute": "java_kb", "native_kb_per_minute": "native_kb", "process_kb_per_minute": "process_kb", "threads_per_minute": "threads"}
+# The parts of the memory of the process that LongPlayMeasure writes into each reading, by their names in Debug.MemoryInfo and in the words of the summary. The
+# number of the process counts the parts of COUNTED_PARTS, and in place of the pages of the native heap and of the swapped out pages the numbers of COUNTED_NUMBERS.
+PARTS = {"java-heap": "Java heap", "native-heap": "pages of the native heap", "code": "code", "stack": "stacks", "graphics": "graphics",
+         "private-other": "other memory of its own", "system": "share of the system", "total-swap": "swapped out, each page whole",
+         "total-pss": "all with the share of the system"}
+COUNTED_PARTS = ("java-heap", "code", "stack", "graphics", "private-other")
+COUNTED_NUMBERS = {"native_kb": "allocated native heap", "swap_share_kb": "share of the process in the swapped out pages"}
 # The number, the check that holds it, and its words in the summary.
 CHECKS = {
     "java_kb_per_minute": ("theJavaHeapStaysSteady", "Growth of the Java heap", "kB a minute"),
@@ -119,6 +128,14 @@ def measure(report: dict) -> dict[str, float]:
     return numbers
 
 
+def parts_of(report: dict) -> dict[str, tuple[int, int, float]]:
+    """Each part of the memory of the process, by its words, at the start and at the end of the steady part, and its growth in kilobytes a minute."""
+    kept = steady(report)
+    series = {words: [reading["parts_kb"][name] for reading in kept] for name, words in PARTS.items()}
+    series |= {words: [reading[name] for reading in kept] for name, words in COUNTED_NUMBERS.items()}
+    return {words: (values[0], values[-1], slope([(reading["ms"] / 60_000, value) for reading, value in zip(kept, values)])) for words, values in series.items()}
+
+
 def budgets_of(budgets: dict, android: str) -> dict[str, float]:
     """The budget of every number for a version of Android."""
     listed = budgets.get("long_play") or {}
@@ -132,6 +149,23 @@ def judge(numbers: dict[str, float], limits: dict[str, float]) -> dict[str, str 
     """Each check by its name, with None when it passed or the reason."""
     return {check: f"{words}: {numbers[name]:.2f} {unit}, and the budget is {limits[name]:g}" if numbers[name] > limits[name] else None
             for name, (check, words, unit) in CHECKS.items()}
+
+
+def name_the_part(checks: dict[str, str | None], report: dict) -> dict[str, str | None]:
+    """The checks, with the part of the memory that grew the most added to the reason of a process that grew too much."""
+    process = CHECKS["process_kb_per_minute"][0]
+    if not checks[process]:
+        return checks
+    counted = [PARTS[name] for name in COUNTED_PARTS] + list(COUNTED_NUMBERS.values())
+    parts = parts_of(report)
+    words, (start, end, _) = max(((words, parts[words]) for words in counted), key=lambda item: item[1][1] - item[1][0])
+    return checks | {process: f"{checks[process]}. What grew the most is the {words}, by {end - start:,} kB"}
+
+
+def by_the_part(report: dict) -> list[str]:
+    """A row for each part of the memory of the process over the steady part."""
+    rows = ["| Part | After the warm-up | At the end | Growth |", "| --- | ---: | ---: | ---: |"]
+    return rows + [f"| {words} | {start:,} kB | {end:,} kB | {growth:.1f} kB a minute |" for words, (start, end, growth) in parts_of(report).items()]
 
 
 def at_minute(readings: list[dict], minute: int, name: str) -> float:
@@ -173,6 +207,7 @@ def summary(report: dict, numbers: dict[str, float], limits: dict[str, float], c
         f"### Long play, Android {android}", "",
         f"{report['played']} songs played to their end in {report['readings'][-1]['ms'] / 60_000:.0f} minutes. The longest silence was {report['longest_silence_ms']} ms.", "",
         "| Number | Measured | Budget | Result |", "| --- | ---: | ---: | --- |", *rows, "",
+        "<details><summary>Parts of the memory of the process</summary>", "", *by_the_part(report), "", "</details>", "",
         "<details><summary>Every minute</summary>", "", *by_the_minute(report["readings"]), "", "</details>", "",
         "<details><summary>Data of every song</summary>", "", *by_the_song(report["served"]), "",
         f"Every other answer of the fake TIDAL took {report['served_otherwise']:,} bytes.", "", "</details>", "",
@@ -206,7 +241,7 @@ def main(arguments: list[str]) -> int:
     except Unusable as error:
         print(f"::error::{error}")
         return 2
-    checks = judge(numbers, limits)
+    checks = name_the_part(judge(numbers, limits), report)
     text = summary(report, numbers, limits, checks, options.android)
     print(text)
     for reason in filter(None, checks.values()):

@@ -152,7 +152,7 @@ class LongPlayTest {
         val observer = Observer(elapsed)
         val controller = connect()
         onMain { controller.addListener(observer) }
-        val measure = LongPlayMeasure(app)
+        val measure = LongPlayMeasure(app, readings = (runMs / READING_MS).toInt() + 3)
         val problems = mutableListOf<String>()
         val files: JSONObject
         try {

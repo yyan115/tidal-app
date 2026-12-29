@@ -12,29 +12,64 @@ import org.json.JSONObject
  * run, the bytes that the fake TIDAL served and the size of the files of the app at its end.
  * scripts/long_play_result.py reads the report and holds the numbers to their budgets.
  */
-class LongPlayMeasure(private val app: OpenTuneApp) {
-    private val readings = JSONArray()
+class LongPlayMeasure(private val app: OpenTuneApp, readings: Int) {
+    // Made before the first reading, so that keeping a reading adds nothing to the heap that the
+    // readings measure.
+    private val table = Array(readings) { LongArray(NUMBERS.size + PARTS.size) }
+    private var count = 0
 
     /**
      * What the process holds [atMs] after the start of the run: the Java heap after a collection,
-     * the native heap, all memory of its own and its threads, and the processor time that it used
-     * since it started. The memory of its own is what no other process shares and what Android
-     * cannot read again from a file. The pages of the app file come and go with the free memory of
-     * the phone and are no part of it.
+     * what is allocated in the native heap, all memory of its own and its threads, and the
+     * processor time that it used since it started. The pages of the app file come and go with the
+     * free memory of the phone and are no part of it.
+     *
+     * The memory of its own is its private dirty pages and its share of the pages that are swapped
+     * out. Two numbers of Android are not what the app holds, and they can grow by megabytes in a
+     * run in which the app holds nothing more:
+     * - The pages of the allocator of the native heap. The allocator keeps freed pages for a while,
+     *   so the native heap counts by what is allocated in it.
+     * - The swapped out pages of Android, which count each page whole, also a page that the app
+     *   shares with every other app. They count by the share of the app in each one (SwapPss).
      */
     fun read(atMs: Long) {
         Runtime.getRuntime().gc()
         val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo)
-        val swapped = memory.getMemoryStat("summary.total-swap").toIntOrNull() ?: 0
         val java = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1024
-        readings.put(
-            JSONObject().put("ms", atMs).put("java_kb", java)
-                .put("native_kb", Debug.getNativeHeapAllocatedSize() / 1024)
-                .put("process_kb", memory.totalPrivateDirty + swapped)
-                .put("threads", File("/proc/self/task").list().orEmpty().size)
-                .put("processor_ms", Process.getElapsedCpuTime())
-        )
+        val native = Debug.getNativeHeapAllocatedSize() / 1024
+        val swapped = swapShare()
+        val row = table[count++]
+        row[0] = atMs
+        row[1] = java
+        row[2] = native
+        row[3] = memory.totalPrivateDirty - memory.nativePrivateDirty + native + swapped
+        row[4] = File("/proc/self/task").list().orEmpty().size.toLong()
+        row[5] = Process.getElapsedCpuTime()
+        row[6] = swapped
+        PARTS.forEachIndexed { index, part ->
+            row[NUMBERS.size + index] = memory.getMemoryStat("summary.$part").toLong()
+        }
     }
+
+    /** The share of the process in what is swapped out, in kilobytes. */
+    private fun swapShare(): Long = File("/proc/self/smaps_rollup").useLines { lines ->
+        lines.first { it.startsWith("SwapPss:") }.filter(Char::isDigit).toLong()
+    }
+
+    /**
+     * The readings as the report has them. The parts of the memory of the process are those of
+     * Android (Debug.MemoryInfo): they count the memory of its own that Android can read again
+     * from a file too, so they do not add up to the number of the whole process.
+     */
+    private fun readings() = JSONArray(
+        table.take(count).map { row ->
+            val parts = JSONObject()
+            PARTS.forEachIndexed { index, part -> parts.put(part, row[NUMBERS.size + index]) }
+            val reading = JSONObject().put("parts_kb", parts)
+            NUMBERS.forEachIndexed { index, name -> reading.put(name, row[index]) }
+            reading
+        }
+    )
 
     /**
      * The size of the files of the app by the folder that holds them. The libraries belong to the
@@ -76,5 +111,21 @@ class LongPlayMeasure(private val app: OpenTuneApp) {
         .put("longest_silence_ms", longestSilenceMs)
         .put("served", JSONObject(served.filterKeys(String::isNotEmpty)))
         .put("served_otherwise", served[""] ?: 0).put("files", files)
-        .put("readings", readings).toString()
+        .put("readings", readings()).toString()
+
+    private companion object {
+        val NUMBERS = listOf(
+            "ms",
+            "java_kb",
+            "native_kb",
+            "process_kb",
+            "threads",
+            "processor_ms",
+            "swap_share_kb"
+        )
+        val PARTS = listOf(
+            "java-heap", "native-heap", "code", "stack", "graphics", "private-other", "system",
+            "total-pss", "total-swap"
+        )
+    }
 }

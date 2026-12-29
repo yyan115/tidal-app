@@ -14,17 +14,17 @@ SCRIPT = FOLDER / "long_play_result.py"
 # What the runs of the length of the night measured on the emulators of the CI: every run of 45 minutes, which are the runs 51055769791, 51079295214, 51103675073,
 # 51117167343, 51140860986, 51189156115, 51214183598 and 51228498774 of the workflow Nightly. Ten on each version of Android were clean, and four had a planted leak. A run
 # with a leak counts for the numbers that its leak does not change. A leak in the native heap was made of pictures, whose objects are in the Java heap, so it changes the Java heap too.
-# The growth of the Java heap comes from the runs 52131246230, 52131246803, 52131247095, 52140880097, 52140998279 and 52145604128, six on each version of Android, of the
-# app that lets the sources of the songs that played long ago go. The numbers of the earlier runs belong to an app that kept them.
-# The size of the files comes from the runs 52380599071, 52380599382, 52380599713, 52393262786, 52393262989 and 52393263424, six on each version of Android, of the test
-# that writes the log of the library back. The saved queue still held its songs when these runs counted the files.
+# The growth of the Java heap and of the process and the size of the files come from the runs 52380599071, 52380599382, 52380599713, 52393262786, 52393262989,
+# 52393263424, 52404551405, 52404551488 and 52404552304, nine on each version of Android, of the test that keeps its readings off the Java heap, counts in the process
+# what the app holds and writes the log of the library back. The growth of the process of the first three of these runs was computed from the memory maps that they
+# saved, as the test computes it. The saved queue still held its songs when the runs counted the files.
 CLEAN_RUNS = {
-    "java_kb_per_minute": {"29": [9.35, 9.14, 10.08, 8.74, 9.32, 10.5],
-                           "36": [9, 9.19, 9.49, 8.76, 9.52, 9.12]},
+    "java_kb_per_minute": {"29": [9.43, 9.05, 8.55, 8.05, 8.72, 9.0, 8.75, 8.16, 8.94],
+                           "36": [7.74, 8.53, 8.17, 8.46, 9.16, 8.0, 8.01, 9.0, 9.33]},
     "native_kb_per_minute": {"29": [-8.85, -1.61, 11.55, 14.52, -3.87, 17.33, 5.76, -11.66, 13.77, -1.85, 9.94, 26.71],
                              "36": [3.55, 3.5, 7.47, 3.72, 3.57, 3.51, 3.67, 3.51, 3.52, 3.73, 3.94, 3.52]},
-    "process_kb_per_minute": {"29": [22.65, 34.84, 40.02, 39.84, 53.2, 32, 37.05, 32.51, 55.83, 53.75],
-                              "36": [28.94, 27.36, 21.35, 28, 33.17, 37.33, 26.17, 27.96, 28, 28.83]},
+    "process_kb_per_minute": {"29": [31.13, 34.31, 50.77, 45.0, 41.13, 42.51, 45.82, 35.26, 62.82],
+                              "36": [12.28, 15.75, 13.66, 13.33, 17.87, 10.12, 13.35, 14.97, 16.0]},
     "threads_per_minute": {"29": [0] * 14,
                            "36": [0] * 14},
     "processor_seconds_per_minute": {"29": [0.58, 1.5, 1.38, 0.57, 1.23, 1.34, 1.24, 0.67, 1.12, 1.7, 0.77, 0.8, 1.09, 0.71],
@@ -33,8 +33,8 @@ CLEAN_RUNS = {
                     "36": [1850.13] * 14},
     "cache_percent_of_data": {"29": [99.95] * 14,
                               "36": [99.95] * 14},
-    "files_kb": {"29": [530.03, 530.68, 530.1, 530.72, 530.31, 530.16],
-                 "36": [522.28, 522.24, 521.68, 522.58, 522.26, 522.08]},
+    "files_kb": {"29": [530.03, 530.68, 530.1, 530.72, 530.31, 530.16, 529.59, 529.98, 530.47],
+                 "36": [522.28, 522.24, 521.68, 522.58, 522.26, 522.08, 521.84, 522.06, 521.47]},
 }
 BUDGETS = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text(encoding="utf-8"))["long_play"]
 
@@ -42,10 +42,11 @@ BUDGETS = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text
 def run(minutes: int = 45, every: int = 30, **series) -> dict:
     """The report of a clean run. A series is a function of the minute and gives the number at that minute."""
     shape = {"java": lambda minute: 18_000, "native": lambda minute: 24_000, "process": lambda minute: 60_000, "threads": lambda minute: 60,
-             "processor": lambda minute: minute * 6_000} | series
+             "processor": lambda minute: minute * 6_000, "parts": lambda minute: dict.fromkeys(judge.PARTS, 1_000), "swap": lambda minute: 200} | series
     times = [second / 60 for second in range(0, minutes * 60 + 1, every)]
     readings = [{"ms": round(minute * 60_000), "java_kb": shape["java"](minute), "native_kb": shape["native"](minute), "process_kb": shape["process"](minute),
-                 "threads": shape["threads"](minute), "processor_ms": shape["processor"](minute)} for minute in times]
+                 "threads": shape["threads"](minute), "processor_ms": shape["processor"](minute), "parts_kb": shape["parts"](minute), "swap_share_kb": shape["swap"](minute)}
+                for minute in times]
     served = {str(9_000_000 + song): 2_048_000 for song in range(minutes * 2 + 2)}
     return {"android": 29, "played": minutes * 2 - 1, "broken": [], "longest_silence_ms": 0, "served": served, "served_otherwise": 512,
             "files": {"cache": 2_048_000 * len(served), "databases": 102_400, "files": 51_200}, "readings": readings}
@@ -89,6 +90,21 @@ class Growth(unittest.TestCase):
         def noisy(minute):
             return 24_000 + 30 * minute + (400 if round(minute * 2) % 2 else -400) + (20_000 if minute in (12, 30.5, 45) else 0)
         self.assertAlmostEqual(30, judge.measure(run(native=noisy))["native_kb_per_minute"], delta=3)
+
+    def test_a_process_that_grew_too_much_names_what_grew_the_most(self):
+        def parts(minute):
+            grown = {"code": 1_000 + round(10 * minute), "stack": 1_000 + round(300 * minute)}
+            # The pages of the native heap and the pages of the system are no part of the number.
+            others = {"native-heap": 1_000 + round(900 * minute), "system": 1_000 + round(900 * minute), "total-swap": 1_000 + round(900 * minute)}
+            return dict.fromkeys(judge.PARTS, 1_000) | grown | others
+        report = run(process=lambda minute: 60_000 + 310 * minute, parts=parts)
+        reason = judge.name_the_part(judge.judge(judge.measure(report), LIMITS), report)["theMemoryOfTheProcessStaysSteady"]
+        self.assertIn("310.00 kB a minute, and the budget is 200. What grew the most is the stacks, by 10,800 kB", reason)
+        report = run(process=lambda minute: 60_000 + 310 * minute, native=lambda minute: 24_000 + 40 * minute, swap=lambda minute: 200 + round(260 * minute))
+        reason = judge.name_the_part(judge.judge(judge.measure(report), LIMITS), report)["theMemoryOfTheProcessStaysSteady"]
+        self.assertIn("What grew the most is the share of the process in the swapped out pages, by 9,360 kB", reason)
+        clean = judge.judge(judge.measure(run()), LIMITS)
+        self.assertEqual(clean, judge.name_the_part(clean, run()))
 
     def test_a_run_that_is_too_short_has_no_verdict(self):
         judge.measure(run(45))
@@ -195,6 +211,8 @@ class Script(unittest.TestCase):
         self.assertIn("| 45 | 6.0 s |", text)
         self.assertIn("| 1 to 92 | 2,048,000 |", text)
         self.assertIn("| databases | 100 kB |", text)
+        self.assertIn("| graphics | 1,000 kB | 1,000 kB | 0.0 kB a minute |", text)
+        self.assertIn("| allocated native heap | 24,000 kB | 24,000 kB | 0.0 kB a minute |", text)
 
     def test_a_song_that_took_more_has_a_row_of_its_own(self):
         report = run()
