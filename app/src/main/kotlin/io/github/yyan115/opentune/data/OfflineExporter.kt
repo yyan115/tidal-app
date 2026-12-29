@@ -6,9 +6,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceInputStream
 import androidx.media3.exoplayer.dash.DashUtil
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import androidx.media3.exoplayer.dash.manifest.RangedUri
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.FlacMp4
+import io.github.yyan115.opentune.core.Mp4Fragments
 import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.takeWholeSigns
@@ -27,7 +29,7 @@ data class ExportSpec(val fileName: String, val mimeType: String)
 
 /**
  * Unpacks the segments of a download into one audio file, without transcoding. FLAC samples become
- * a native FLAC file with tags.
+ * a native FLAC file with tags. The other segments stay a fragmented MP4, which gets an index.
  */
 @UnstableApi
 class OfflineExporter(private val app: OpenTuneApp) {
@@ -122,31 +124,53 @@ class OfflineExporter(private val app: OpenTuneApp) {
         val base = representation.baseUrls.first().url
         val initialization = representation.initializationUri
             ?: throw IOException("The download has no audio initialization segment.")
-        val ranges = sequence {
-            yield(initialization)
+        val ranges = buildList {
+            add(initialization)
             for (number in index.firstSegmentNum until index.firstSegmentNum + count) {
-                yield(index.getSegmentUrl(number))
+                add(index.getSegmentUrl(number))
             }
         }
+        fun open(range: RangedUri) = DataSourceInputStream(
+            app.sources.dataSource(offlineOnly = true).createDataSource(),
+            DashUtil.buildDataSpec(representation, base, range, 0, emptyMap())
+        )
         val flac = stream.codec.contains("flac", true)
+        val seekIndex = if (flac) null else seekIndex(ranges, ::open)
         ranges.forEachIndexed { position, range ->
             currentCoroutineContext().ensureActive()
-            val spec = DashUtil.buildDataSpec(representation, base, range, 0, emptyMap())
-            DataSourceInputStream(
-                app.sources.dataSource(offlineOnly = true).createDataSource(),
-                spec
-            ).use { input ->
+            open(range).use { input ->
                 if (flac && position == 0) {
                     val initialization = initializationBytes(input)
                     output.write(FlacMp4.flacHeader(initialization, tags(track), cover))
                 } else if (flac) {
                     val _ = FlacMp4.copyFrames(input, output)
-                } else {
+                } else if (position == 0 || seekIndex == null) {
                     input.copyTo(output, 64 * 1024)
+                    if (seekIndex != null) output.write(seekIndex)
+                } else {
+                    Mp4Fragments.copyWithoutIndex(input, output)
                 }
             }
             onProgress(((position + 1) * 100L / (count + 1)).toInt())
         }
+    }
+
+    /**
+     * The index of the segments of a download in [ranges], whose first one is the initialization
+     * segment, so that a player can seek in the file. Every segment is read once for it before the
+     * file is written. Null for segments that are not the ones of a fragmented MP4, which are
+     * written as they are.
+     */
+    private suspend fun seekIndex(
+        ranges: List<RangedUri>,
+        open: (RangedUri) -> InputStream
+    ): ByteArray? {
+        val track = open(ranges.first()).use(Mp4Fragments::track) ?: return null
+        val segments = ranges.drop(1).map { range ->
+            currentCoroutineContext().ensureActive()
+            open(range).use { Mp4Fragments.segment(track, it) } ?: return null
+        }
+        return Mp4Fragments.index(track, segments)
     }
 
     private fun initializationBytes(input: InputStream): ByteArray {

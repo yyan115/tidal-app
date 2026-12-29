@@ -112,7 +112,8 @@ class SongFileReader(private val context: Context) {
         enough: (start: ByteArray) -> Boolean
     ): SongFormat? {
         val found = Found().also { it.lengthKnown = lengthKnown }
-        val reader = BundledExtractorsAdapter(SongExtractors())
+        // A file whose length is not known yet is also read for the places of its segments.
+        val reader = BundledExtractorsAdapter(SongExtractors(context.takeUnless { lengthKnown }))
         // The file is on the device, so an address of a server is refused.
         val source = DefaultDataSource.Factory(context, PlaceholderDataSource.FACTORY)
             .createDataSource()

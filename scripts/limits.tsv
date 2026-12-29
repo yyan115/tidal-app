@@ -373,6 +373,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/QueueSaving.kt	time	dela
 app/src/main/kotlin/io/github/yyan115/opentune/playback/ShuffledQueue.kt	compare	if (count - first < 2	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	PATIENCE_US = 10_000_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SilentDecoder.kt	const	REST_US = 500_000L	1	tested	SilentDecoderTest#aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong
+app/src/main/kotlin/io/github/yyan115/opentune/playback/SegmentIndex.kt	coerce	coerceAtMost(Int.MAX_VALUE.toLong())	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongExtractors.kt	const	BOX_HEADER = 8	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongFileReader.kt	const	MAX_JUMPS = 100	1	tested	SongFileReaderTest#aFileIsReadFromAHundredPlacesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/playback/SongLoadPolicy.kt	const	LONGEST_LOAD_WAIT_MS = 30_000L	1	tested	SongLoadPolicyTest#theWaitsOfALoadThatAServerAskedForTakeHalfAMinuteTogetherAtMost

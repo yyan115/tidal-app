@@ -75,15 +75,18 @@ private val writes = listOf(
  * What the app writes into its own files lies between two of these places.
  */
 @UnstableApi
-class DownloadStage(private val segments: Boolean, private val picked: Boolean, renames: Boolean) :
-    AutoCloseable {
+class DownloadStage(
+    private val segments: Boolean,
+    private val picked: Boolean,
+    renames: Boolean,
+    private val parts: List<ByteArray> = List(3) { Random(it).nextBytes(4_000) }
+) : AutoCloseable {
     val song = Track("2600101", "Stop Song", "Stop Artist")
     private val first = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     var app: OpenTuneApp = first
         private set
     val storage = FakeStorage.install(first).also { it.renames = renames }
 
-    private val parts = List(3) { Random(it).nextBytes(4_000) }
     private val whole = parts.reduce(ByteArray::plus)
 
     val size get() = whole.size
@@ -236,9 +239,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         val audio = when (name) {
             "song.m4a" -> whole
             "init.mp4" -> parts[0]
-            "seg1.m4s" -> parts[1]
-            "seg2.m4s" -> parts[2]
-            else -> null
+            else -> name.removePrefix("seg").removeSuffix(".m4s").toIntOrNull()?.let(parts::get)
         }
         if (pages.remove(name)) {
             return made.code(200).header("Content-Type", "text/html")
@@ -268,7 +269,7 @@ class DownloadStage(private val segments: Boolean, private val picked: Boolean, 
         address++
         val manifest = if (segments) {
             """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
-            mediaPresentationDuration="PT2S" minBufferTime="PT1S"
+            mediaPresentationDuration="PT${parts.size - 1}S" minBufferTime="PT1S"
             profiles="urn:mpeg:dash:profile:isoff-on-demand:2011"><Period><AdaptationSet
             mimeType="audio/mp4"><Representation id="1" codecs="${codec(id)}" bandwidth="320000"
             audioSamplingRate="44100"><BaseURL>https://audio.example.test/$id/$address/</BaseURL><SegmentTemplate
