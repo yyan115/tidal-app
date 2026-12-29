@@ -37,9 +37,10 @@ import java.nio.ByteBuffer
  * [stands] says whether the output still has the bit-perfect connection that it opened with. It is
  * asked each time that the player starts.
  *
- * A decoder that returns nothing for a song ends the song with an error, see [SilentDecoder]. A
- * decoder that was asked for float samples may have none for the song, so the song is tried once
- * with 16 bits before that. When it is heard then, the phone plays with 16 bits until the app ends.
+ * A decoder that returns nothing for a song, or for a long part of it from a place on, ends the
+ * song with an error, see [SilentDecoder]. A decoder that was asked for float samples may have none
+ * for the song, so the song is tried once with 16 bits before that. When it is heard then, the
+ * phone plays with 16 bits until the app ends.
  */
 @UnstableApi
 class OpenTuneAudioRenderer(
@@ -216,7 +217,9 @@ class OpenTuneAudioRenderer(
     }
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
+        if (decoding != reading) silence.anotherSong()
         decoding = reading
+        silence.movedAtMs = clock.elapsedRealtime()
         decodingOffsetUs = streamOffsetUs
         // A second try is judged from where the first one was, also when the recovery of the player
         // gave its decoder more of the song before that.
@@ -290,9 +293,9 @@ class OpenTuneAudioRenderer(
         if (buffer?.hasRemaining() == true &&
             (tried == null || tried.arrived || placeUs >= tried.judgeFromUs)
         ) {
-            returned(placeUs, tried)
+            returned(placeUs, tried, bufferPresentationTimeUs)
         }
-        return super.processOutputBuffer(
+        val taken = super.processOutputBuffer(
             positionUs,
             elapsedRealtimeUs,
             codec,
@@ -305,6 +308,8 @@ class OpenTuneAudioRenderer(
             isLastBuffer,
             format
         )
+        silence.waits = !taken
+        return taken
     }
 
     /** The second try of the song [id], until it is at its place or the listener seeks. */
@@ -323,9 +328,13 @@ class OpenTuneAudioRenderer(
         if (silence.isSilentAtTheEnd()) cannotRead()
     }
 
-    /** The decoder returned audio of the song [decoding], at [placeUs] in it. */
-    private fun returned(placeUs: Long, tried: SecondTry?) {
-        val first = silence.returned()
+    /**
+     * The decoder returned audio of the song [decoding], at [placeUs] in it and at [atUs] of the
+     * renderer.
+     */
+    private fun returned(placeUs: Long, tried: SecondTry?, atUs: Long) {
+        silence.movedAtMs = clock.elapsedRealtime()
+        val first = silence.returned(atUs)
         if (requestedFloat) {
             if (first) heardInFloat = decoding?.periodUid
             return
@@ -398,6 +407,7 @@ class OpenTuneAudioRenderer(
         round++
         secondTry?.underway = true
         super.render(positionUs, elapsedRealtimeUs)
+        if (codec != null && silence.hasStopped(clock.elapsedRealtime())) cannotRead()
         try {
             reportUnreadable(positionUs)
             output.deliverWaiting()

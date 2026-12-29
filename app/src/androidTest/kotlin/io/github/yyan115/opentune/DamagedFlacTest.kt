@@ -148,6 +148,20 @@ class DamagedFlacTest {
         }
     }
 
+    // The player reads the next song once less than ten seconds of this one are left, so it stood
+    // at the damaged part of a longer song until the app paused it.
+    // Fixes: Silence and a pause at a song file that is damaged after its start
+    @Test fun aLongFileThatIsDamagedAfterItsStartHasItsMessage() {
+        for (bits in listOf(16, 24)) {
+            val damaged = song(bits, 44_100, 11, damaged = 1..Int.MAX_VALUE)
+            val heard = play(song(24), damaged, song(24))
+            assertEquals("$bits bits", C.ENCODING_PCM_FLOAT, heard[2])
+            assertTrue("$bits bits", logged(Fault.PLAYBACK_ERROR.text))
+            assertTrue("$bits bits", !logged(Fault.OUTPUT_STALLED.text))
+            compose.runOnIdle { model.stopPlayback() }
+        }
+    }
+
     // The decoder returns nothing from a damaged block on until it is flushed, and the second try
     // can start behind that block. What it returns there says nothing about float samples.
     // Fixes: 24-bit output switched off by a damaged or unreadable FLAC file
