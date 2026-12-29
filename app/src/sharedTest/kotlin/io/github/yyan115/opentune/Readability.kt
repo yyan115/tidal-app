@@ -64,7 +64,8 @@ object Readability {
      * edge, the list begins with what [BlankPicture] says about the screen. When a window of the
      * system or of another app lies over the app and stays, the test ends with its name, see
      * [DisplayPicture]. [shown] is a picture of the screen as it is now, which the caller took and
-     * keeps, and the first reading looks at it in the place of a picture of its own.
+     * keeps, and the first reading looks at it in the place of a picture of its own. It is read
+     * without a wait, as nothing changes a picture that is taken.
      */
     fun problems(
         compose: ComposeTestRule,
@@ -122,7 +123,7 @@ object Readability {
     ): List<String> {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.waitForIdle(300, 5_000)
+        if (shown == null) instrumentation.uiAutomation.waitForIdle(300, 5_000)
         val bitmap = shown ?: DisplayPicture.ofTheApp()
         blank = BlankPicture.colourOf(bitmap)
         fun save(name: String) {
