@@ -38,9 +38,12 @@ class LongPlayMeasure(private val app: OpenTuneApp) {
 
     /**
      * The size of the files of the app by the folder that holds them. The libraries belong to the
-     * installed app, and the code cache to Android.
+     * installed app, and the code cache to Android. They are counted while the player still holds
+     * its queue, as the app keeps it: the empty queue that the end of the run leaves is written
+     * before or after a later count, by chance.
      */
-    private fun files() = JSONObject().apply {
+    fun files() = JSONObject().apply {
+        checkpointLibrary()
         app.dataDir.listFiles().orEmpty().filter { it.name !in listOf("lib", "code_cache") }
             .forEach { folder ->
                 val held = folder.walkTopDown().filter(File::isFile).sumOf(File::length)
@@ -48,16 +51,30 @@ class LongPlayMeasure(private val app: OpenTuneApp) {
             }
     }
 
+    /**
+     * Writes the log of the library into its database and empties the log. SQLite does that only
+     * after a thousand pages, so without this the size of the files depends on the moment at which
+     * it did that last.
+     */
+    private fun checkpointLibrary() {
+        app.library.writableDatabase.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { row ->
+            check(row.moveToFirst() && row.getInt(0) == 0) {
+                "The log of the library was not written into its database"
+            }
+        }
+    }
+
     /** The report of a run in which [played] songs played to their end and that broke [broken]. */
     fun report(
         played: Int,
         longestSilenceMs: Long,
         broken: List<String>,
-        served: Map<String, Long>
+        served: Map<String, Long>,
+        files: JSONObject
     ): String = JSONObject().put("android", Build.VERSION.SDK_INT).put("played", played)
         .put("broken", JSONArray(broken))
         .put("longest_silence_ms", longestSilenceMs)
         .put("served", JSONObject(served.filterKeys(String::isNotEmpty)))
-        .put("served_otherwise", served[""] ?: 0).put("files", files())
+        .put("served_otherwise", served[""] ?: 0).put("files", files)
         .put("readings", readings).toString()
 }

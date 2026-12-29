@@ -16,6 +16,8 @@ SCRIPT = FOLDER / "long_play_result.py"
 # with a leak counts for the numbers that its leak does not change. A leak in the native heap was made of pictures, whose objects are in the Java heap, so it changes the Java heap too.
 # The growth of the Java heap comes from the runs 52131246230, 52131246803, 52131247095, 52140880097, 52140998279 and 52145604128, six on each version of Android, of the
 # app that lets the sources of the songs that played long ago go. The numbers of the earlier runs belong to an app that kept them.
+# The size of the files comes from the runs 52380599071, 52380599382, 52380599713, 52393262786, 52393262989 and 52393263424, six on each version of Android, of the test
+# that writes the log of the library back. The saved queue still held its songs when these runs counted the files.
 CLEAN_RUNS = {
     "java_kb_per_minute": {"29": [9.35, 9.14, 10.08, 8.74, 9.32, 10.5],
                            "36": [9, 9.19, 9.49, 8.76, 9.52, 9.12]},
@@ -31,8 +33,8 @@ CLEAN_RUNS = {
                     "36": [1850.13] * 14},
     "cache_percent_of_data": {"29": [99.95] * 14,
                               "36": [99.95] * 14},
-    "files_kb": {"29": [924.22, 924.89, 924.44, 924.36, 924.12, 935.87, 927.9, 924.24, 928.86, 924.31, 924.29, 932.05, 940.37, 940.19],
-                 "36": [920, 920.05, 924.25, 919.85, 919.48, 919.57, 919.74, 916.01, 920.08, 919.51, 920.21, 927.04, 920.98, 915.78]},
+    "files_kb": {"29": [530.03, 530.68, 530.1, 530.72, 530.31, 530.16],
+                 "36": [522.28, 522.24, 521.68, 522.58, 522.26, 522.08]},
 }
 BUDGETS = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text(encoding="utf-8"))["long_play"]
 

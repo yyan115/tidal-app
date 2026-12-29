@@ -93,6 +93,6 @@
   "processor_seconds_per_minute": { "29": 2.9, "36": 1.5 },
   "kb_per_song": { "29": 1900, "36": 1900 },
   "cache_percent_of_data": { "29": 100, "36": 100 },
-  "files_kb": { "29": 950, "36": 940 }
+  "files_kb": { "29": 540, "36": 530 }
  }
 }

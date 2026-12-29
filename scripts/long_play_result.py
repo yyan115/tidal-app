@@ -19,7 +19,9 @@ one for each number and version of Android, and .github/limits.json lets them on
       The size of the cache of the app after the run, as a share of what the fake TIDAL served. The cache holds what was loaded once, so it is never larger. In
       a run of more than an hour the cache reaches its own limit and the share falls.
   files_kb
-      The size of every other file of the app after a run of the night: its database, its settings and its log. A longer run may hold more in proportion.
+      The size of every other file of the app after a run of the night: its database, its settings and its log. The test writes the log of the database of the library
+      back before it counts, and counts before the queue of the player is emptied, so the size does not depend on when SQLite or the player last wrote. A longer run may
+      hold more in proportion.
 
 The growth is the slope of the readings and not the difference between the end and the start, so a longer run is held to the same budget. The first fifth of the
 run is left out, because the code is compiled and the caches fill then. The Java heap of a clean run is not flat: the cache keeps an entry for each of its files until it

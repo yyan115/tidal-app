@@ -19,6 +19,7 @@ import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import org.json.JSONObject
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -153,6 +154,7 @@ class LongPlayTest {
         onMain { controller.addListener(observer) }
         val measure = LongPlayMeasure(app)
         val problems = mutableListOf<String>()
+        val files: JSONObject
         try {
             compose.runOnIdle {
                 model.settings {
@@ -184,6 +186,7 @@ class LongPlayTest {
                 problems += "Only ${observer.changes.size} songs played in $minutes minutes"
             }
             problems += playerFaults(wallStart).map { "The app wrote: $it" }
+            files = measure.files()
         } finally {
             onMain {
                 controller.removeListener(observer)
@@ -200,7 +203,7 @@ class LongPlayTest {
         val extras = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (extras?.let(::File) ?: File(app.getExternalFilesDir(null), "reports"))
         File(directory.apply { mkdirs() }, "long-play.json")
-            .writeText(measure.report(played, longest, problems, tidal.served))
+            .writeText(measure.report(played, longest, problems, tidal.served, files))
         if (problems.isNotEmpty()) {
             val all = problems.joinToString("\n")
             fail("The long play run broke ${problems.size} rules. ${problems.first()}\n$text\n$all")
