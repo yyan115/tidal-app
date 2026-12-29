@@ -9,6 +9,8 @@ app:io.github.yyan115.opentune.AppThreadsTest#theWaitTakesNoThreadOfThePool	7
 app:io.github.yyan115.opentune.AppThreadsTest#workThatWasCancelledCountsUntilItsThreadIsFree	13
 app:io.github.yyan115.opentune.AwakeBetweenTriesTest#aConnectionThatComesAndGoesKeepsThePhoneAwakeForTenMinutesAtTheMost	170
 app:io.github.yyan115.opentune.AwakeBetweenTriesTest#everyWayOutOfAWaitGivesTheLockBack	43
+app:io.github.yyan115.opentune.BackupFullStorageTest#aRestoreThatStopsAtAnyStepCanBeRunAgain	200
+app:io.github.yyan115.opentune.BackupOwnSongsTest#thousandsOfSongsAndTheirPlaysComeBack	250
 app:io.github.yyan115.opentune.BitPerfectOutputProviderTest#theFormatIsAskedForOnlyAfterTheOutputOfTheEarlierSongIsReleased	6
 app:io.github.yyan115.opentune.CoverFaultsTest#aCoverIsWholeOrNotThere	47
 app:io.github.yyan115.opentune.DebugLogTest#noMessageOfAFailureToReadStoredDataReachesTheLog	580
