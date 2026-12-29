@@ -89,6 +89,18 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	val refus
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	Boolean get() = status in 400..499 && status != 401 && status != 408	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	compare	status != 429	1	tested	LimitsRulesTest#aStatusFromFourHundredToFourHundredNinetyNineIsFinalExceptThreeOfThem
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	coerce	coerceAtLeast(0)	1	tested	LimitsRulesTest#aDurationBelowOneSecondIsZeroAndNeverNegative
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	const	MAX_SEGMENTS = 100_000	1	tested	Mp4FragmentsTest#theMostSegmentsThatAreReadOfAFileAreAHundredThousand
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	const	MAX_BOX = 1L shl 20	1	tested	Mp4FragmentsTest#aListOfSamplesHoldsUpToOneMebibyte
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	const	MAX_REFERENCES = 65_535	1	tested	Mp4FragmentsTest#anIndexIsNotMadeForSegmentsThatItCannotHold
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	const	MAX_BOXES = 10_000	1	tested	Mp4FragmentsTest#aSegmentOfAStreamHasUpToTenThousandBoxes
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	range	1..MAX_REFERENCES	1	tested	Mp4FragmentsTest#anIndexIsNotMadeForSegmentsThatItCannotHold
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	fun int(): Int = if (data.remaining() < 4	1	tested	Mp4FragmentsTest#theFieldsOfABoxNeedAllOfTheirBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	fun long(): Long = if (data.remaining() < 8	1	tested	Mp4FragmentsTest#theFieldsOfABoxNeedAllOfTheirBytes
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(4)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(8)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	if (size == 1L	1	tested	Mp4FragmentsTest#aBoxWithASizeOfSixtyFourBitsIsReadAsAnyOther
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	range	0 until MAX_BOXES	1	tested	Mp4FragmentsTest#aSegmentOfAStreamHasUpToTenThousandBoxes
 core/src/main/kotlin/io/github/yyan115/opentune/core/Normalization.kt	coerce	coerceIn(-40.0, 0.0)	1	tested	LimitsRulesTest#aGainIsHeldBetweenMinusFortyDecibelsAndNoChange
 core/src/main/kotlin/io/github/yyan115/opentune/core/OutsideJson.kt	const	HEX_DIGITS = 4	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/OutsideJson.kt	const	MAX_DEPTH = 64	1	tested	OutsideJsonTest#aTextAtTheLimitPassesAndOneDeeperIsRefused

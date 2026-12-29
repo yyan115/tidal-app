@@ -109,4 +109,38 @@ class BrokenSongFilesTest {
     @Test fun downloadedSegments() = broken(20_000, segment) {
         FlacMp4.copyFrames(it.inputStream(), ByteArrayOutputStream())
     }
+
+    /** A fragmented MP4 of one track of sound, with one segment of two samples. */
+    private val fragmented = run {
+        fun words(vararg values: Int) = bytes { values.forEach { big(it) } }
+        val track = box(
+            "trak",
+            box("tkhd", words(0, 0, 0, 1)),
+            box(
+                "mdia",
+                box("mdhd", words(0, 0, 0, 44_100)),
+                box("hdlr", words(0, 0), bytes { ascii("soun") })
+            )
+        )
+        box("moov", track, box("mvex", box("trex", words(0, 1, 1, 0)))) +
+            box(
+                "moof",
+                box(
+                    "traf",
+                    box("tfhd", words(0x08, 1, 1_024)),
+                    box("tfdt", words(0, 0)),
+                    box("trun", words(0, 2))
+                )
+            ) + box("mdat", ByteArray(20))
+    }
+
+    @Test fun theUndamagedSegmentsAreFound() {
+        assertEquals(1, Mp4Fragments.read(fragmented.inputStream())?.segments?.size)
+    }
+
+    @Test fun fragmentedSongs() = broken(20_000, fragmented) {
+        val _ = Mp4Fragments.read(it.inputStream())
+        val track = Mp4Fragments.track(it.inputStream())
+        track?.let { known -> Mp4Fragments.segment(known, it.inputStream()) }
+    }
 }
