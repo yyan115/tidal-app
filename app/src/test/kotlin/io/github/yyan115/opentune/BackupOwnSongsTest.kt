@@ -7,8 +7,12 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.BackupManager
 import io.github.yyan115.opentune.data.LibraryStore
+import io.github.yyan115.opentune.data.LocalImporter
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -321,6 +325,72 @@ class BackupOwnSongsTest {
         val _ = restore(bytes)
         elsewhere.forEach { val _ = add(it) }
         connected("the copies added after the restore")
+    }
+
+    /** An importer that runs [then] after it has asked which songs wait for a file. */
+    private fun importer(then: () -> Unit) = LocalImporter(app, app.library) { size ->
+        app.library.missingSongs(size).also { then() }
+    }
+
+    private fun reading(importer: LocalImporter, address: Uri) = thread {
+        val _ = runBlocking { importer.import(address, direct = true) }
+    }
+
+    /**
+     * An importer at which each of two readings waits for the other one. Where one comes after the
+     * other, the first one waits in vain and goes on.
+     */
+    private fun meetingImporter(): LocalImporter {
+        val both = CountDownLatch(2)
+        return importer {
+            both.countDown()
+            val _ = both.await(2, TimeUnit.SECONDS)
+        }
+    }
+
+    /** A phone that restored a playlist with one own song and has no file yet. */
+    private fun restoredWithoutFiles() {
+        library(walk)
+        val bytes = backup()
+        newPhone()
+        val _ = restore(bytes)
+    }
+
+    @Test fun twoFilesReadAtOnceDoNotTakeOneSong() {
+        restoredWithoutFiles()
+        val importer = meetingImporter()
+        val files = listOf("one.wav", "two.wav").map { put(walk.copy(name = it)) }
+        files.map { reading(importer, it) }.forEach(Thread::join)
+        assertEquals(2, app.library.localTracks().size)
+    }
+
+    @Test fun oneFileReadTwiceAtOnceStaysOneSong() {
+        restoredWithoutFiles()
+        val importer = meetingImporter()
+        val file = put(walk)
+        List(2) { reading(importer, file) }.forEach(Thread::join)
+        assertEquals(listOf(playlist().first().id), app.library.localTracks().map { it.id })
+    }
+
+    @Test fun aFileThatIsStoredWhileABackupIsRestoredIsFoundByIt() {
+        library(walk)
+        val bytes = backup()
+        newPhone()
+        val asked = CountDownLatch(1)
+        val restored = CountDownLatch(1)
+        val importer = importer {
+            asked.countDown()
+            val _ = restored.await(2, TimeUnit.SECONDS)
+        }
+        val file = reading(importer, put(walk))
+        assertTrue(asked.await(30, TimeUnit.SECONDS))
+        val restoring = thread {
+            val _ = restore(bytes)
+            restored.countDown()
+        }
+        file.join()
+        restoring.join()
+        assertTrue(playlist().first().onDevice)
     }
 
     @Test fun tenThousandSongsAndAHundredThousandPlaysComeBack() {
