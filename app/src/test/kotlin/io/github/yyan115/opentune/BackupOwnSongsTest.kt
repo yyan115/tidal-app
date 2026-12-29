@@ -439,6 +439,40 @@ class BackupOwnSongsTest {
         assertTrue(playlist().first().onDevice)
     }
 
+    @Test fun aSongThatARestoreBringsAfterAFileWasReadIsFoundByTheNextFile() {
+        library(walk)
+        val bytes = backup()
+        newPhone()
+        // The library has looked for the songs that wait before the restore brings one.
+        val _ = add(Song("run.wav", 96_000, "Morning Run"))
+        val _ = restore(bytes)
+        val _ = add(walk)
+        assertTrue(playlist().first().onDevice)
+    }
+
+    /** Songs of a restored backup that wait, each for a file of another size. */
+    private fun waiting(count: Int) = app.library.saveAll(
+        List(count) { Track("local:missing:$it", "Song $it", "Artist", fileSize = 1_000L + it) }
+    )
+
+    /** The time in which a hundred new files look for their songs. */
+    private fun hundredLookups(): Long {
+        // The first one reads the songs that wait.
+        val _ = app.library.missingSongs(1_000)
+        val start = System.nanoTime()
+        for (place in 0L until 100) assertEquals(1, app.library.missingSongs(1_000 + place).size)
+        return System.nanoTime() - start
+    }
+
+    @Test fun aNewFileFindsItsSongAsFastWhileTenThousandSongsWait() {
+        waiting(100)
+        val few = hundredLookups()
+        waiting(10_000)
+        val many = hundredLookups()
+        // Ten times over the time for a hundred songs, and a tenth of a second for the machine.
+        assertTrue("$many ns, and $few ns with 100 songs", many < few * 10 + 100_000_000)
+    }
+
     @Test fun tenThousandSongsAndAHundredThousandPlaysComeBack() {
         val songs = List(10_000) {
             Track(
