@@ -22,8 +22,8 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.SignInCallback
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.data.DebugLog
-import io.github.yyan115.opentune.ui.AiGate
 import io.github.yyan115.opentune.ui.LocalAiGate
+import io.github.yyan115.opentune.ui.LocalMissingFile
 import io.github.yyan115.opentune.ui.LocalNetworkEpoch
 import io.github.yyan115.opentune.ui.LocalOfflineMode
 import io.github.yyan115.opentune.ui.LocalPlaybackPosition
@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneRoot
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.enterVideoPip
+import io.github.yyan115.opentune.ui.rememberAiGate
 import io.github.yyan115.opentune.ui.themeFor
 
 @UnstableApi
@@ -139,10 +140,8 @@ class MainActivity : ComponentActivity() {
                     LocalNetworkEpoch provides networkEpoch,
                     LocalPlaybackPosition provides model.position,
                     LocalQueueTrack provides queueTrack,
-                    LocalAiGate provides
-                        remember(state.settings.allowAiContent, model) {
-                            AiGate(state.settings.allowAiContent, model::aiContentIsOff)
-                        }
+                    LocalMissingFile provides remember(model) { model::fileIsMissing },
+                    LocalAiGate provides rememberAiGate(state.settings.allowAiContent, model)
                 ) {
                     OpenTuneRoot(
                         model,
