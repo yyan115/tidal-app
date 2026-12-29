@@ -81,6 +81,22 @@ data class OpenPages(val entries: List<OpenedPage> = emptyList(), private val co
     }
 
     /**
+     * Gives each open page the file of a song that waited for it, taken from [files] by its id. The
+     * page stays as it is otherwise.
+     */
+    fun found(files: Map<String, Track>): OpenPages = copy(
+        entries = entries.map { entry ->
+            val page = entry.page as? ReleasePage
+            if (page == null || page.tracks.none { it.isMissingFile && it.id in files }) {
+                entry
+            } else {
+                val tracks = page.tracks.map { if (it.isMissingFile) files[it.id] ?: it else it }
+                entry.copy(page = page.copy(tracks = tracks))
+            }
+        }
+    )
+
+    /**
      * Changes the page of the release with [id], wherever it is. The same release can be open twice
      * with other pages between, and both places show the same songs. Nothing opens when the release
      * is not open any more.

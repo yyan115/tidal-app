@@ -800,7 +800,7 @@ fun OpenTuneRoot(
                         trackMenu = null
                     }
                 )
-                if (!blocked) {
+                if (!blocked && !track.isMissingFile) {
                     SettingRow(
                         OpenTuneIcons.PlaylistPlay,
                         stringResource(R.string.track_play_next),
@@ -810,7 +810,7 @@ fun OpenTuneRoot(
                         }
                     )
                 }
-                if (!blocked) {
+                if (!blocked && !track.isMissingFile) {
                     SettingRow(
                         OpenTuneIcons.QueueMusic,
                         stringResource(R.string.track_add_queue),
@@ -863,7 +863,7 @@ fun OpenTuneRoot(
                         )
                     }
                 }
-                if (!track.onDevice && !blocked) {
+                if (!track.onDevice && !track.isFile && !blocked) {
                     SettingRow(
                         OpenTuneIcons.Download,
                         stringResource(R.string.action_download),

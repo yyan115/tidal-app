@@ -217,7 +217,7 @@ class BrowseTree(private val app: OpenTuneApp) {
     private fun tracks(list: List<Track>): List<MediaItem> {
         // A car or a headset cannot grey a track out, so it lists only the tracks that may play.
         val capped = io.github.yyan115.opentune.core.AiContent.playable(
-            list,
+            list.filterNot(Track::isMissingFile),
             app.settings.state.value.allowAiContent
         ).take(MAX_TRACKS)
         app.library.saveAll(capped)

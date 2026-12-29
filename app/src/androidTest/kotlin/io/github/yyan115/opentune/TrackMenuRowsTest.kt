@@ -19,6 +19,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -110,6 +112,34 @@ class TrackMenuRowsTest {
             compose.onAllNodes(hasText(text(id)) and hasClickAction()).assertCountEquals(1)
         }
         for (id in absent) compose.onAllNodesWithText(text(id)).assertCountEquals(0)
+    }
+
+    @Test fun aSongWhoseFileIsMissingHasNoRowThatNeedsTheFile() {
+        val track = Track("local:missing:menu", "Menu Missing", "Menu Artist")
+        val playlist = app.library.createPlaylist("Menu playlist")
+        app.library.addToPlaylist(playlist.id, track)
+        saved += track.id
+        compose.runOnIdle {
+            model.open(Release(playlist.id, playlist.title, "", type = ReleaseType.PLAYLIST))
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("file-missing").fetchSemanticsNodes().size == 1
+        }
+        compose.onAllNodesWithContentDescription(
+            text(R.string.track_options).replace("%1\$s", "Menu Missing")
+        ).onFirst().performClick()
+        rows(
+            present = listOf(
+                R.string.track_save,
+                R.string.playlist_add,
+                R.string.track_remove_from_playlist
+            ),
+            absent = listOf(
+                R.string.track_play_next,
+                R.string.track_add_queue,
+                R.string.action_download
+            )
+        )
     }
 
     @Test fun aSongThatMayNotPlayHasNoRowThatWouldPlayIt() {

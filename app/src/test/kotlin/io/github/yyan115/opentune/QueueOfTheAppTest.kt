@@ -142,6 +142,29 @@ class QueueOfTheAppTest {
         }
     }
 
+    @Test fun aSongWhoseFileIsMissingIsLeftOutOfTheQueue() {
+        val songs = songs(3, "Present")
+        val gone = Track("local:missing:1", "Gone", "Artist")
+        model.play(listOf(songs[0], gone, songs[1], songs[2]), 1)
+        untilBothHold(songs.map(Track::id))
+        assertEquals(songs[1].id, held.currentMediaItem?.mediaId)
+        model.play(listOf(gone))
+        val why = "This file cannot be read. It may have been moved, renamed or deleted."
+        until("the message") { model.state.value.message == why }
+        assertEquals("The queue stays as it was", songs.map(Track::id), heldIds())
+    }
+
+    @Test fun shuffleStartsAQueueWhereverTheMissingSongsStand() {
+        val present = songs(1, "Present")
+        val list = present + List(9) { Track("local:missing:$it", "Gone $it", "Artist") }
+        repeat(20) {
+            model.stopPlayback()
+            untilBothHold(emptyList())
+            model.playTracks(list, shuffle = true)
+            untilBothHold(present.map(Track::id))
+        }
+    }
+
     @Test fun theListComesBackAfterEverySongOfItWasLoaded() {
         val songs = songs(8, "Album")
         model.play(songs, 0, shuffle = true)
