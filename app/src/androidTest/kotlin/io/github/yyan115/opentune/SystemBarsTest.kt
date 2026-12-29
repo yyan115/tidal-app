@@ -102,6 +102,7 @@ class SystemBarsTest {
             localUri = Uri.fromFile(song).toString(),
             quality = "FLAC · 16-bit · 44.1 kHz"
         )
+        app.library.save(track)
         app.library.played(track)
         // The navigation shows once the account is read.
         compose.waitUntilDisplayed(hasTestTag("nav-home"), 20_000)

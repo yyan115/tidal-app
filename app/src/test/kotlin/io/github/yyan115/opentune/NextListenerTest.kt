@@ -276,6 +276,8 @@ class NextListenerTest {
         val streamed = Track("230301", "Streamed", "Artist")
         val downloaded = Track("230302", "Downloaded", "Artist", localUri = "file:///d.flac")
         val file = Track("local:230303", "File", "Artist", localUri = "file:///f.flac")
+        // A file of the listener enters the library through the importer before it can be saved.
+        app.library.save(file)
         for (song in listOf(streamed, downloaded, file)) app.library.setFavorite(song, true)
         fun saved() = app.library.favorites().map(Track::id).toSet()
         signOut()

@@ -471,6 +471,25 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
+     * Stores what a copy of a song says, such as one of the queue or of a list on a screen. The
+     * file of a song is the library's: a copy that was taken before the file changed never brings
+     * an old address back, and a file that has left the library stays out. A song of the listener
+     * is described by its file, so its copy changes nothing.
+     */
+    private fun saveCopy(track: Track) {
+        val stored = get(track.id)
+        when {
+            stored == null && track.isFile && track.onDevice -> Unit
+
+            stored == null -> save(track)
+
+            !track.isFile -> save(
+                track.copy(localUri = stored.localUri, quality = stored.quality)
+            )
+        }
+    }
+
+    /**
      * Saves [track] with the file that a download became and records the file under [key], in one
      * step: both are stored, or neither.
      */
@@ -569,7 +588,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         }
 
     @Synchronized fun setFavorite(track: Track, favorite: Boolean) {
-        save(track)
+        saveCopy(track)
         writableDatabase.update(
             "tracks",
             ContentValues().apply { put("favorite", if (favorite) 1 else 0) },
@@ -600,7 +619,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun played(track: Track) {
-        save(track)
+        saveCopy(track)
         writableDatabase.update(
             "tracks",
             ContentValues().apply { put("played", System.currentTimeMillis()) },
@@ -616,7 +635,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      */
     @Synchronized
     fun recordPlay(track: Track, listenedMs: Long, at: Long = System.currentTimeMillis()) {
-        save(track)
+        saveCopy(track)
         writableDatabase.insertOrThrow(
             "plays",
             null,
@@ -710,7 +729,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 ).use { it.moveToFirst() }
                 if (!known) {
                     // A song with many plays is stored once for each part.
-                    if (saved.add(entry.track.id)) save(entry.track)
+                    if (saved.add(entry.track.id)) saveCopy(entry.track)
                     db.insertOrThrow(
                         "plays",
                         null,
@@ -950,7 +969,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     @Synchronized fun addToPlaylist(playlistId: String, track: Track) {
-        save(track)
+        saveCopy(track)
+        if (track.isFile && get(track.id) == null) return
         val db = writableDatabase
         db.beginTransaction()
         try {

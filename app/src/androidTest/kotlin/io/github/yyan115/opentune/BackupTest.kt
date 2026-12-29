@@ -44,6 +44,8 @@ class BackupTest {
         )
         val playlist = app.library.createPlaylist(title)
         app.library.addToPlaylist(playlist.id, tidalTrack)
+        // A file of the listener enters the library through the importer before a playlist.
+        app.library.save(localTrack)
         app.library.addToPlaylist(playlist.id, localTrack)
         app.library.recordPlay(tidalTrack, 90_000, 1_700_000_000_000)
         app.settings.update { it.copy(normalization = "album", theme = "ember") }

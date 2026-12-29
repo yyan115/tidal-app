@@ -119,9 +119,9 @@ class ResolvingSource(
                     }
                     if (encoded != null) setSongRecord(encoded)
                 }.build()
-                val download =
-                    app.library.get(track.id)?.localUri?.startsWith("opentune-offline:") == true ||
-                        track.localUri?.startsWith("opentune-offline:") == true
+                // The copy of the queue can name a download that was removed or written anew.
+                val stored = app.library.get(track.id) ?: track
+                val download = stored.localUri?.startsWith("opentune-offline:") == true
                 val streamed = !download && !SongDataSource.isFile(resolved)
                 val manifest = app.sources.manifest(resolved)
                 back.post {
