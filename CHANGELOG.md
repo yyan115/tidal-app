@@ -176,6 +176,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Backup blamed when a restore fails with full storage
 - Covers loaded from other servers after restoring a backup
 - Own audio files missing from playlists and history after a restore
+- Saved own audio files missing after a restore
 
 ## [0.8.5] - 2026-12-20
 

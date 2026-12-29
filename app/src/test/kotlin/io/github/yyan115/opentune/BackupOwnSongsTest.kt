@@ -327,6 +327,52 @@ class BackupOwnSongsTest {
         connected("the copies added after the restore")
     }
 
+    // Fixes: Saved own audio files missing after a restore
+    @Test fun aSavedFileStaysSavedOnAnotherPhone() {
+        val names = listOf("Night Walk", "Morning Run")
+        app.library.setFavorite(add(walk), true)
+        app.library.setFavorite(add(Song("run.wav", 96_000, "Morning Run")), true)
+        val before = app.library.favorites().map { it.title }
+        assertEquals(names.reversed(), before)
+        val bytes = backup()
+        newPhone()
+        val _ = restore(bytes)
+        assertEquals(before, app.library.favorites().map { it.title })
+        val _ = add(walk)
+        val saved = app.library.favorites().associate { it.title to it.onDevice }
+        assertEquals(mapOf("Night Walk" to true, "Morning Run" to false), saved)
+    }
+
+    // Fixes the kind (table): Saved own audio files missing after a restore
+    @Test fun aFileComesBackInEveryListThatKeptIt() {
+        val lists = listOf<Triple<String, (Track) -> Unit, () -> List<Track>>>(
+            Triple(
+                "saved",
+                { app.library.setFavorite(it, true) },
+                { app.library.favorites() }
+            ),
+            Triple(
+                "a playlist",
+                { app.library.addToPlaylist(app.library.createPlaylist("Mix").id, it) },
+                { playlist() }
+            ),
+            Triple(
+                "the history",
+                { app.library.recordPlay(it, 60_000, 1_700_000_000_000) },
+                { plays().map { it.track } }
+            )
+        )
+        for ((name, keep, read) in lists) {
+            newPhone()
+            keep(add(walk))
+            val bytes = backup()
+            newPhone()
+            val _ = restore(bytes)
+            val _ = add(walk)
+            assertEquals(name, listOf(true), read().map { it.onDevice })
+        }
+    }
+
     /** An importer that runs [then] after it has asked which songs wait for a file. */
     private fun importer(then: () -> Unit) = LocalImporter(app, app.library) { size ->
         app.library.missingSongs(size).also { then() }
