@@ -65,6 +65,25 @@ class ScreenWindowsTest {
         }
     }
 
+    @Test fun aListThatShowsNoWindowYetIsReadAgain() {
+        val hidden = list(window("InputMethod", "keyboard", "INPUT_METHOD", shown = false))
+        val lists = ArrayDeque(listOf(hidden, hidden, list(statusBar, activity)))
+        var pauses = 0
+        val over = ScreenWindows.overTheApp(app, { pauses++ }) { lists.removeFirst() }
+        assertEquals(emptyList<ScreenWindow>(), over)
+        assertEquals(2, pauses)
+    }
+
+    @Test fun aListThatNeverShowsAWindowIsAnError() {
+        val hidden = list(window("InputMethod", "keyboard", "INPUT_METHOD", shown = false))
+        var reads = 0
+        val error = assertThrows(AssertionError::class.java) {
+            val _ = ScreenWindows.overTheApp(app, {}) { hidden.also { reads++ } }
+        }
+        assertTrue(error.message.orEmpty(), "Android listed no window" in error.message.orEmpty())
+        assertEquals(ScreenWindows.READS, reads)
+    }
+
     @Test fun everyLayerThatIsNoBarAndNoKeyboardCounts() {
         val layers = mapOf(
             "NOTIFICATION_SHADE" to true,

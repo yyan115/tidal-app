@@ -36,11 +36,32 @@ object ScreenWindows {
     private val type = Regex("""mAttrs=\{.*? ty=(\w+)""")
     private val frame = Regex("""\b(?:mF|f)rame=\[-?\d+,(-?\d+)]\[-?\d+,(-?\d+)]""")
 
+    /** How often the list is read, a fifth of a second apart, until it shows a window. */
+    internal const val READS = 25
+
     /** What lies over the app under test now, without the windows that may lie there. */
     fun overTheApp(): List<ScreenWindow> = overTheApp(
-        BottomStrip.shell("dumpsys window windows"),
-        InstrumentationRegistry.getInstrumentation().targetContext.packageName
-    )
+        InstrumentationRegistry.getInstrumentation().targetContext.packageName,
+        { Thread.sleep(200) }
+    ) { BottomStrip.shell("dumpsys window windows") }
+
+    /**
+     * The same from the lists that [read] gives. While a screen starts anew, Android 12 can list
+     * its windows and show none of them for a moment, not even the bars of the system. Such a list
+     * is read again after a [pause]. One that stays without a window on the screen is an error.
+     */
+    internal fun overTheApp(
+        app: String,
+        pause: () -> Unit,
+        read: () -> String
+    ): List<ScreenWindow> {
+        repeat(READS - 1) {
+            val list = read()
+            if (shown(list).isNotEmpty()) return overTheApp(list, app)
+            pause()
+        }
+        return overTheApp(read(), app)
+    }
 
     /** The windows of [list] that lie over the topmost window of [app] and may not. */
     internal fun overTheApp(list: String, app: String): List<ScreenWindow> {
