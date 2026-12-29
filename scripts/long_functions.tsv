@@ -1,8 +1,8 @@
 # The functions that draw no screen and have more than the 60 lines that config/detekt/main.yml allows, with the lines of each, as
 # scripts/long_functions.py prints them. A function leaves the table when it is short enough, and no function is added. The number of rows and the sum
 # of the lines are limits in .github/limits.json, where they may only go down.
-# functions	15
-# lines	1734
+# functions	14
+# lines	1667
 function	lines
 io.github.yyan115.opentune.MainActivity.onCreate	88
 io.github.yyan115.opentune.core.FlacMp4.flacHeader	63
@@ -12,8 +12,7 @@ io.github.yyan115.opentune.core.RangedDownload.fetch	68
 io.github.yyan115.opentune.core.StreamManifest.parse	119
 io.github.yyan115.opentune.core.TidalClient.completePkce	85
 io.github.yyan115.opentune.core.TidalClient.request	78
-io.github.yyan115.opentune.data.BackupManager.read	62
-io.github.yyan115.opentune.data.LocalImporter.import	77
+io.github.yyan115.opentune.data.LocalImporter.import	72
 io.github.yyan115.opentune.playback.PlaybackService.onCreate	447
 io.github.yyan115.opentune.preview.ThemePreviewActivity.onCreate	145
 io.github.yyan115.opentune.ui.MainViewModel.connect	177

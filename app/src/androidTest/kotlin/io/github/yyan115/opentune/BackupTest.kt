@@ -61,7 +61,7 @@ class BackupTest {
 
         assertTrue(summary.playlists >= 1)
         val restored = app.library.playlists().single { it.title == title }
-        assertEquals(listOf("424242"), restored.trackIds)
+        assertEquals(listOf("424242", localTrack.id), restored.trackIds)
         assertEquals("album", app.settings.state.value.normalization)
         assertEquals("ember", app.settings.state.value.theme)
         assertEquals(0, BackupManager(app).restore(text).plays)
