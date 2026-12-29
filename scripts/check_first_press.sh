@@ -39,10 +39,12 @@ end_app() {
 }
 
 # Android ends the process of a player when it needs the memory, and starts the player again by itself, without its queue. The button then reaches a player
-# that runs and is empty.
+# that runs and is empty. Android's limits for apps in the background can end that player in the moment of its start ("Stopping service due to app
+# idle"), unless the app is on the list of apps that may run, where Android puts it for a while after a press. The app is put there, so that it stays.
 player_starts_again() {
   local before
   home
+  adb shell cmd deviceidle tempwhitelist -d 60000 "$pkg" > /dev/null
   before="$(times "playback service started")"
   end_process "$(process_of_the_app)"
   # The player writes its first line before other apps can see it.
@@ -51,6 +53,19 @@ player_starts_again() {
     sleep 1
   done
   echo "Android did not start the player again."
+  return 1
+}
+
+# The other way: the player that Android started again is ended, and no app sees it any more. Android's limits do that only in a moment that a check
+# cannot choose, so the player is stopped here.
+player_is_ended_again() {
+  player_starts_again || return 1
+  adb shell am stopservice -n "$pkg/$code.playback.PlaybackService" > /dev/null
+  for _ in $(seq 1 30); do
+    [[ "$(watch state)" != "$pkg|"* ]] && return 0
+    sleep 1
+  done
+  echo "The player that Android started again did not end."
   return 1
 }
 
@@ -85,6 +100,9 @@ one_press() {
 on_a_headset() { end_app && adb shell input keyevent "$1"; }
 on_a_headset_after_a_restart() { player_starts_again && adb shell input keyevent "$1"; }
 on_a_watch_after_a_restart() { player_starts_again && [ "$(watch play)" != "none" ]; }
+# A watch that finds no player of the app sends the button as a key. Android gives it to the player that played last, also while another app, such as
+# the search of Google on Android 13, holds a session of its own.
+on_a_watch_that_sees_no_player() { player_is_ended_again && [ "$(watch key)" = "pressed" ]; }
 # Android asks the app for a widget that is new, which starts the process. So the widget is shown once before the process ends.
 on_the_widget() {
   local across down
@@ -98,7 +116,8 @@ sleep 10
 one_press "One press of the button on a cable plays the saved queue" on_a_headset KEYCODE_MEDIA_PLAY_PAUSE
 one_press "One press on a Bluetooth headset plays the saved queue" on_a_headset KEYCODE_MEDIA_PLAY
 one_press "One press on a headset plays the saved queue after Android ended the player" on_a_headset_after_a_restart KEYCODE_MEDIA_PLAY_PAUSE
-one_press "One press on a watch plays the saved queue after Android ended the player" on_a_watch_after_a_restart
+one_press "One press on a watch that sees no player plays the saved queue" on_a_watch_that_sees_no_player
+one_press "One press on a watch that sees the player that Android started again plays the saved queue" on_a_watch_after_a_restart
 one_press "One tap on the widget plays the saved queue" on_the_widget
 one_press "One press in a car plays the saved queue" in_a_car
 watch park > /dev/null
