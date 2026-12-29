@@ -303,10 +303,11 @@ object JsonCodec {
 
     /**
      * A track of a backup. A backup of an earlier version holds the address of a file of the phone
-     * that made it, and that address means nothing here, so it is dropped.
+     * that made it, and that address means nothing here, so it is dropped. Its texts are held to
+     * their size, see [BackupBounds].
      */
     fun decodeBackupTrack(value: JSONObject) =
-        decodeTrack(value).copy(localUri = null, quality = null)
+        BackupBounds.track(decodeTrack(value).copy(localUri = null, quality = null))
 
     /** [track] as the text that the device stores. */
     fun storeTrack(track: Track): String = encodeTrack(track).toString().wellFormed()
