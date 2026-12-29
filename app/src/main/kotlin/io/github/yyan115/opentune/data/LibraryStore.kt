@@ -10,7 +10,6 @@ import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.LocalPlaylist
-import io.github.yyan115.opentune.core.MISSING_ID_PREFIX
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.core.wellFormed
@@ -35,9 +34,6 @@ private const val LONGEST_NAME = 100_000
  * megabytes, and a longer one, which an earlier version took from a backup, is left out.
  */
 private const val LONGEST_SONG = 1_800_000
-
-// The first text after every id of a missing song.
-private const val MISSING_ID_END = "local:missing;"
 
 /** The stored text of a song, or nothing when it is too long to be read. */
 private const val SONG =
@@ -73,6 +69,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * of its songs. Take it before the lock of the library, never inside a change of the library.
      */
     val filing = Any()
+
+    private val waiting = WaitingSongs { readableDatabase }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"
@@ -468,6 +466,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         } finally {
             db.endTransaction()
         }
+        waiting.stored(merged)
         revision.value++
     }
 
@@ -498,6 +497,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                     },
                     SQLiteDatabase.CONFLICT_IGNORE
                 )
+                waiting.stored(track)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -539,11 +539,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     @Synchronized fun missingSongs(size: Long): List<Track> = if (size <= 0) {
         emptyList()
     } else {
-        readableDatabase.rawQuery(
-            "SELECT $SONG FROM tracks WHERE id>=? AND id<? AND payload LIKE ?",
-            arrayOf(MISSING_ID_PREFIX, MISSING_ID_END, "%\"fileSize\":$size%")
-        ).use { rows -> buildList { while (rows.moveToNext()) track(rows)?.let(::add) } }
-            .filter { it.isMissingFile && it.fileSize == size }
+        waiting.of(size).mapNotNull(::get).filter { it.isMissingFile && it.fileSize == size }
     }
 
     /** The ids of the songs of the listener that the history holds. */
