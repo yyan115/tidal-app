@@ -67,6 +67,12 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
     val changes = revision.asStateFlow()
+
+    /**
+     * Held while a file takes the song that waits for it, and while a restore looks for the files
+     * of its songs. Take it before the lock of the library, never inside a change of the library.
+     */
+    val filing = Any()
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"

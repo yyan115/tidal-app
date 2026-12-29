@@ -27,7 +27,12 @@ import kotlinx.coroutines.withContext
  * never stored twice.
  */
 @UnstableApi
-class LocalImporter(private val context: Context, private val library: LibraryStore) {
+class LocalImporter(
+    private val context: Context,
+    private val library: LibraryStore,
+    // A test passes its own, to hold a reading at the moment at which it picks its song.
+    private val waiting: (size: Long) -> List<Track> = library::missingSongs
+) {
     private val reader = SongFileReader(context)
 
     /**
@@ -113,7 +118,7 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
             )
             val source =
                 LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
-            store(read, previous == null, source)
+            store(read, source)
         } finally {
             retriever.release()
         }
@@ -121,21 +126,26 @@ class LocalImporter(private val context: Context, private val library: LibrarySt
 
     /**
      * Stores the song that was [read] from a file, and the record [source] of the file. A file
-     * that is [new] to the library can be the one that a restored song waits for. It then takes the
-     * place of that song in its playlists and in the history.
+     * that is new to the library can be the one that a restored song waits for. It then takes the
+     * place of that song in its playlists and in the history. Files are read side by side, as by
+     * the scans of two folders, so each one picks its song and is stored before the next one does.
      */
-    private fun store(read: Track, new: Boolean, source: LocalSource): Track {
+    private fun store(read: Track, source: LocalSource): Track = synchronized(library.filing) {
         // A file can carry a tag that is longer than the library can read.
         val bounded = BackupBounds.track(read)
+        // Another reading of this document can have ended since this one began.
+        val id = library.sourceFor(source.key)?.trackId ?: bounded.id
+        val stored = library.get(id)
         val waited =
-            if (new) SameFile.pick(bounded, library.missingSongs(bounded.fileSize)) else null
-        val song = waited?.let { bounded.copy(id = it.id, addedAt = it.addedAt) } ?: bounded
+            if (stored == null) SameFile.pick(bounded, waiting(bounded.fileSize)) else null
+        val song = waited?.let { bounded.copy(id = it.id, addedAt = it.addedAt) }
+            ?: bounded.copy(id = id, addedAt = stored?.addedAt ?: bounded.addedAt)
         // The song and the record of its file are stored together.
         library.atomically {
             library.save(song)
             library.recordSource(source.copy(trackId = song.id))
         }
-        return song
+        song
     }
 
     /**
