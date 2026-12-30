@@ -8,7 +8,8 @@ Four things fail the run:
   2. the app crashed, or any process crashed: the Monkey stops, and the stack is in the result, in the names of the source when a mapping file is given,
   3. a process did not answer within the time of Android (an ANR) or the system watchdog fired,
   4. fewer events were sent than were asked for, or another app held the screen in a sample of the foreground.
-The log of the emulator (--logcat) is read as well, so that a crash that the Monkey did not report still fails the run.
+The log of the emulator (--logcat) is read as well, so that a crash that the Monkey did not report still fails the run. It also shows whether the app in the
+last picture was opened after the Monkey had ended, see opened_after_the_monkey().
 With --holder, the output of the test that holds the app on the fake TIDAL, the run is held to the pages that it reached and to the servers that the app asked as
 well (see scripts/monkey_holder.py). The checks then have a class name of their own, so that the record of the night keeps the two kinds of run apart.
 
@@ -51,6 +52,11 @@ KEYBOARD = re.compile(r"mCurrentFocus=Window\{\w+ u0 [A-Za-z0-9_.]*\.inputmethod
 FATAL = re.compile(r"E AndroidRuntime: Process: (\S+), PID: (\d+)")
 NATIVE = re.compile(r">>> (\S+) <<<")
 LOGCAT_ANR = re.compile(r"ActivityManager: ANR in (\S+)")
+# The lines of the log of the emulator that show what was started after the Monkey's last event: a process of an app with its user id, the count that the
+# Monkey prints when it has sent its last event, and the start of an activity. Android 10 writes the start without the result of it.
+LOGCAT_PROCESS = re.compile(r"am_proc_start: \[\d+,\d+,(\d+),([^,\]]+),")
+LOGCAT_INJECTED = re.compile(r" I Monkey *: Events injected: \d+")
+LOGCAT_START = re.compile(r"ActivityTaskManager: START u\d+ \{.*?\bcmp=([A-Za-z0-9_.]+)/.*?\}.*? from uid (\d+)")
 
 
 @dataclasses.dataclass
@@ -145,6 +151,21 @@ def read_logcat(text: str, package: str) -> list[Failure]:
     return found
 
 
+def opened_after_the_monkey(text: str, package: str) -> set[str]:
+    """The apps that the app opened after the last event of the Monkey, from the log of the emulator. The Monkey refuses every start of another app, but only
+    while it runs. It ends the refusal right after its last event, and the app can handle that touch a moment later, when nothing refuses a picker or a page
+    of the browser any more. The app answered a touch there, so this does not count as leaving the app."""
+    users, opened, over = set(), set(), False
+    for line in text.splitlines():
+        if (match := LOGCAT_PROCESS.search(line)) and match.group(2) == package:
+            users.add(match.group(1))
+        elif LOGCAT_INJECTED.search(line):
+            over = True
+        elif over and (match := LOGCAT_START.search(line)) and match.group(2) in users and match.group(1) != package:
+            opened.add(match.group(1))
+    return opened
+
+
 def main_thread(traces: str, package: str) -> list[str]:
     """The frames of the main thread of the app in the traces that Android wrote when the app did not answer. The file holds a section for each process, and
     the section of the app starts with its command line."""
@@ -189,9 +210,10 @@ def retrace(stack: list[str], mapping: pathlib.Path | None) -> list[str]:
 
 
 def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], samples: list[tuple[str, str, bool]],
-          threads: list[str], holder: monkey_holder.Holder | None = None) -> dict[str, tuple[str, list[str]] | None]:
+          threads: list[str], holder: monkey_holder.Holder | None = None, answered: str = "") -> dict[str, tuple[str, list[str]] | None]:
     """Each check by name, with None when it passed, or the one-line reason and the lines of detail. [threads] are the frames of the main thread of the app
-    at the time of an ANR, when they are known. [holder] is what the test reported that held the app on the fake TIDAL, when the run had one."""
+    at the time of an ANR, when they are known. [holder] is what the test reported that held the app on the fake TIDAL, when the run had one. [answered] is
+    the app that the last picture shows because the app opened it after the Monkey had ended."""
     def mine(failure: Failure) -> bool:
         return failure.process.split(":")[0] == options.package
 
@@ -227,7 +249,9 @@ def judge(found: Findings, options: argparse.Namespace, logcat: list[Failure], s
     else:
         reason = "the Monkey stopped on a crash or on an app that did not answer" if found.aborted else f"it ended with status {options.exit_code}"
         checks["everyEventIsSent"] = (f"{sent} of {options.events} events were sent, and {reason}", [])
-    others = [(time, package) for time, package, of_system in samples if package not in (options.package, "null") and not of_system and not is_system(package)]
+    # The last picture is taken after the Monkey has ended, at the time that --seconds names.
+    others = [(time, package) for time, package, of_system in samples
+              if package not in (options.package, "null") and not of_system and not is_system(package) and (time, package) != (f"t={options.seconds}", answered)]
     away = sorted({package for package in found.started if package != options.package and not is_system(package)} | {package for _, package in others})
     checks["theMonkeyStaysInTheApp"] = (f"Another app came to the front: {', '.join(away)}", [f"{time} {package}" for time, package in others]) if away else None
     return checks
@@ -247,7 +271,7 @@ def junit(checks: dict, options: argparse.Namespace) -> ET.ElementTree:
 
 
 def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: list[str], samples: list[tuple[str, str, bool]],
-            holder: monkey_holder.Holder | None = None) -> str:
+            holder: monkey_holder.Holder | None = None, answered: str = "") -> str:
     rows = [f"| {name} | {'passed' if not failed else 'failed: ' + failed[0].splitlines()[0]} |" for name, failed in checks.items()]
     kind = " with the fake TIDAL" if holder else ""
     text = [f"### Random touches{kind}, {options.package}", "",
@@ -261,6 +285,8 @@ def summary(checks: dict, found: Findings, options: argparse.Namespace, stack: l
         elsewhere = collections.Counter(package for _, package, _ in samples if package != options.package)
         text += [f"The app was in front at {len(samples) - sum(elsewhere.values())} of {len(samples)} samples of the screen"
                  + (f", and the system showed {', '.join(f'{package} {count}' for package, count in elsewhere.most_common())}" if elsewhere else "") + ".", ""]
+    if answered:
+        text += [f"The Monkey had ended when the app opened {answered} in answer to its last touches.", ""]
     if holder:
         text += monkey_holder.summary(holder, options.pages)
     if stack:
@@ -305,7 +331,10 @@ def main(arguments: list[str]) -> int:
     # After a crash or an ANR the app is gone and the launcher is in front, so the last sample says nothing then.
     if found.aborted or found.crashes or found.unanswered or logcat:
         samples = samples[:-1]
-    checks = judge(found, options, logcat, samples, threads, holder)
+    # A Monkey that did not send all its events ended for another reason, and then nothing is excused.
+    late = opened_after_the_monkey(read_if_there(options.logcat), options.package) if found.injected == options.events else set()
+    answered = next((package for time, package, _ in samples[-1:] if time == f"t={options.seconds}" and package in late), "")
+    checks = judge(found, options, logcat, samples, threads, holder, answered)
     if holder:
         cut_short = bool(checks["theAppDoesNotCrash"] or checks["theAppAnswersEveryTouch"])
         checks |= monkey_holder.checks(holder, monkey_holder.read_network(read_if_there(options.network)), options.pages, cut_short)
@@ -316,7 +345,7 @@ def main(arguments: list[str]) -> int:
     if stack:
         print("Stack:")
         print("\n".join("  " + line for line in stack[:60]))
-    text = summary(checks, found, options, stack, samples, holder)
+    text = summary(checks, found, options, stack, samples, holder, answered)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as target:
