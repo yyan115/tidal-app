@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.SessionToken
@@ -128,6 +129,16 @@ class ServiceStage : ExternalResource() {
     fun play(tracks: List<Track>) {
         model.play(tracks)
         until("the first song plays") { queue == tracks.map(Track::id) && player.isPlaying }
+    }
+
+    /** The browser of a car, which reads the lists of the app and plays from them. */
+    fun browser(): MediaBrowser {
+        val future = MediaBrowser.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync()
+        until("the browser is connected") { future.isDone }
+        return future.get().also(controllers::add)
     }
 
     /** A controller as a car, a watch or another app has it, through the session of the service. */

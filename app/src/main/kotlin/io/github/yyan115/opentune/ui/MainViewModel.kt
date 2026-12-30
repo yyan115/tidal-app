@@ -76,6 +76,7 @@ import io.github.yyan115.opentune.playback.asOfflineMode
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.orderOfPlay
+import io.github.yyan115.opentune.playback.playableNow
 import io.github.yyan115.opentune.playback.playedLately
 import io.github.yyan115.opentune.playback.removeSongsArgs
 import io.github.yyan115.opentune.playback.skipBack
@@ -1622,7 +1623,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             emptyList()
         }
-        val tracks = (local + remote).distinctBy(Track::id).take(30)
+        val found = withContext(Dispatchers.IO) {
+            app.playableNow((local + remote).distinctBy(Track::id))
+        }
+        val tracks = found.take(30)
         app.debugLog.add(Category.APP, "voice request: ${tracks.size} songs found")
         if (tracks.isEmpty()) {
             notify(app.getString(R.string.notify_nothing_found, text))

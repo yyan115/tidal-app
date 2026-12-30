@@ -68,6 +68,10 @@ class LibraryCopiesTest {
             .forEach { shadowOf(app).declareActionUnbindable(it) }
         val http = OkHttpClient.Builder().addInterceptor(::answer).build()
         app.replaceTidal(TidalClient({ ClientIdentity("", "") }, sessions, http))
+        // The songs of the tests are downloaded, so that a car lists them in offline mode as well.
+        listOf("5" to "Song", "6" to "Tune").forEach { (id, title) ->
+            app.library.save(Track(id, title, "Artist", localUri = "file:///$id.flac"))
+        }
     }
 
     @After fun close() {
