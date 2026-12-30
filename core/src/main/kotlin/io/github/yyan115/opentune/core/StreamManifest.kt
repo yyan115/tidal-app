@@ -28,9 +28,7 @@ object StreamManifest {
             )
         }
         val manifest = bytes.toString(Charsets.UTF_8)
-        if (manifest.length > 2_000_000 || manifest.contains("<!DOCTYPE", ignoreCase = true) ||
-            manifest.contains("<!ENTITY", ignoreCase = true)
-        ) {
+        if (manifest.length > 2_000_000 || holdsDeclaration(manifest)) {
             throw ServiceException(
                 502,
                 "The stream manifest contains unsupported XML declarations.",
@@ -135,6 +133,24 @@ object StreamManifest {
                 IllegalStateException("Manifest type ${response.getString("manifestMimeType")}")
             )
         }
+    }
+
+    /**
+     * Whether [manifest] declares a document type or an entity, in letters of any case. Each
+     * declaration starts with "<!", which is looked for first. A search for the whole words in any
+     * case compares letter by letter at every place of the text.
+     */
+    private fun holdsDeclaration(manifest: String): Boolean {
+        var at = manifest.indexOf("<!")
+        while (at >= 0) {
+            if (manifest.startsWith("<!DOCTYPE", at, ignoreCase = true) ||
+                manifest.startsWith("<!ENTITY", at, ignoreCase = true)
+            ) {
+                return true
+            }
+            at = manifest.indexOf("<!", at + 1)
+        }
+        return false
     }
 
     /** Reads the HLS address from a music video manifest. */
