@@ -475,6 +475,9 @@ class PlayerHarness(
     /** Whether the outputs of the players that are built from now on take AAC as it is. */
     var takesAac = false
 
+    /** Whether another app plays media. */
+    var othersPlay = false
+
     /** Whether the songs count as files on the device, or as streams. */
     var onDevice = true
 
@@ -557,7 +560,8 @@ class PlayerHarness(
                     sleepers -= sleeper
                 }
             },
-            HalfRandom
+            HalfRandom,
+            { othersPlay }
         )
         player.addAnalyticsListener(recovery)
         player.addListener(object : Player.Listener {

@@ -33,6 +33,7 @@ app:io.github.yyan115.opentune.AiQueueTest#anyQueueLosesItsMarkedSongsInThreeCha
 app:io.github.yyan115.opentune.AiQueueTest#marksSideBySideAreTakenOutWithoutTouchingTheOthers	3
 app:io.github.yyan115.opentune.AiQueueTest#theSongThatPlaysGoesOnWhenItIsNotMarked	10
 app:io.github.yyan115.opentune.AiQueueTest#theSongsLeaveALongQueueInAFewChanges	9
+app:io.github.yyan115.opentune.AnotherAppPlaysTest#nothingButTheListenerStartsASongWhileAnotherAppPlays	195
 app:io.github.yyan115.opentune.AppOfTheUnitTestsTest#noAppOfATestStaysInTheHandlerOfTheProcess	7
 app:io.github.yyan115.opentune.AppOfTheUnitTestsTest#theWorkAtTheStartOfTheAppEndsBeforeTheTestBegins	21
 app:io.github.yyan115.opentune.AppOfTheUnitTestsTest#theWorkOfTheAppEndsBeforeTheTestDoes	18
@@ -727,6 +728,8 @@ app:io.github.yyan115.opentune.StandInServersTest#aRequestThatSendsSomethingIsRe
 app:io.github.yyan115.opentune.StandInServersTest#aTestGivesItsOwnAnswersAndTheNextOneHasTheUsualOnes	3
 app:io.github.yyan115.opentune.StandInServersTest#eachServerAnswersUnderItsNameAndTheRequestsAreKept	6
 app:io.github.yyan115.opentune.StandInServersTest#theRefusalOfAnotherServerIsAnAnswerAndNoBrokenConnection	2
+app:io.github.yyan115.opentune.StoppedSongTest#aSongStaysPausedWhenTheOtherAppStoppedBeforeTheNextTry	495
+app:io.github.yyan115.opentune.StoppedSongTest#aSongThatWaitsForItsServerDoesNotStartWhileAnotherAppPlays	480
 app:io.github.yyan115.opentune.StoredLibraryTest#aBackupNestsEightLevelsDeepAtMost	2
 app:io.github.yyan115.opentune.StoredLibraryTest#aBackupOfVersionOneIsReadAndAnyOtherIsRefused	2
 app:io.github.yyan115.opentune.StoredLibraryTest#aHistoryOfEverySizeAroundAPageComesBackFromABackup	100

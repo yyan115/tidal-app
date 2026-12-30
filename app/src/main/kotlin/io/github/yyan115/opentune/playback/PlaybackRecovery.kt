@@ -35,6 +35,10 @@ import kotlinx.coroutines.launch
  * After [MAX_SKIPPED] songs in a row the player stops, so that a queue in which nothing plays, for
  * example after the account signed out, does not run through.
  *
+ * A player that stopped on an error holds no audio focus and hears nothing of other apps. A song
+ * that waits for its server stays paused when another app plays media, which [othersPlay] says,
+ * so that no later try and no network that returns takes the sound from it.
+ *
  * A player that stopped on an error lets the phone sleep. So [lock] is held from the failure until
  * the next try has begun, and only while a try is planned for a player that wants to play. A
  * connection that comes and goes starts the tries again each time. After [AWAKE_LIMIT_MS] without a
@@ -42,6 +46,7 @@ import kotlinx.coroutines.launch
  *
  * The object is used on the main thread. [log] takes the lines of the debug log. [videoPlays] says
  * whether a music video plays now, and [onDevice] whether the audio of a song is on the device.
+ * [othersPlay] says whether another app, or a video of this one, plays media now.
  * [asked] knows when a server can be asked again. [now] is a clock that goes on while the phone
  * sleeps, [wait] lets time pass while it is awake, and [random] gives each wait its random part.
  * Tests replace all three.
@@ -57,7 +62,8 @@ class PlaybackRecovery(
     private val asked: ServerWaits,
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val wait: suspend (ms: Long) -> Unit = { delay(it) },
-    random: Random = Random.Default
+    random: Random = Random.Default,
+    private val othersPlay: () -> Boolean = { false }
 ) : AnalyticsListener {
     private val awake = LimitedLock(lock, AWAKE_LIMIT_MS, now)
     private val backoff = RetryBackoff(random = random)
@@ -109,6 +115,7 @@ class PlaybackRecovery(
     fun connected() {
         val error = player.playerError ?: return
         if (silent || kindOf(error) != PlaybackFailures.Kind.PASSING) return
+        giveWayToOthers()
         if (asked.left(error) != null) {
             if (retry?.isActive == true) return
             backoff.reset()
@@ -128,6 +135,21 @@ class PlaybackRecovery(
     fun stopped() {
         silent = true
         retry?.cancel()
+        player.pause()
+    }
+
+    /** Another app, or a video, began or ended to play media. */
+    fun otherSoundChanged() = giveWayToOthers()
+
+    /**
+     * Takes back the wish to play when another app plays while the song waits for its server. A
+     * failure of the phone is tried again within seconds, which is not waiting for a server.
+     */
+    private fun giveWayToOthers() {
+        val error = player.playerError ?: return
+        if (!player.playWhenReady || kindOf(error) != PlaybackFailures.Kind.PASSING) return
+        if (!othersPlay()) return
+        log("another app plays: paused")
         player.pause()
     }
 
@@ -284,6 +306,7 @@ class PlaybackRecovery(
         due = now() + ms
         val planned = scope.launch {
             waitUntilDue()
+            giveWayToOthers()
             if (player.playerError == null || !player.playWhenReady) {
                 Log.i(
                     "OpenTune",
