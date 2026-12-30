@@ -208,6 +208,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Single files over the limit of Android left out without a word, or with a wrong reason
 - Song not counted when it is played again after the queue ended
 - Music starting over another app after a lost connection
+- Silence after Next when the connection was lost
 
 ## [0.8.5] - 2026-12-20
 

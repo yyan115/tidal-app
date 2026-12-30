@@ -190,13 +190,14 @@ class PlaybackRecovery(
         backoff.reset()
         tries.reset()
         when {
-            !waits() -> Unit
-
             // The queue was emptied, so there is nothing left to try.
             mediaItem == null -> retry?.cancel()
 
-            // The listener went to another song. It does not wait for the try of the song before.
-            reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> tryNow()
+            // The listener went to another song of a player that stopped on an error and still
+            // wants to play. It does not wait for the try of the song before, and there may be none
+            // left.
+            player.playerError != null && player.playWhenReady &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> tryNow()
         }
     }
 
