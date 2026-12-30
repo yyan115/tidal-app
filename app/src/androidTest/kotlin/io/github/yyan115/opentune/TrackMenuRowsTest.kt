@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -108,6 +109,16 @@ class TrackMenuRowsTest {
     }
 
     private fun rows(present: List<Int>, absent: List<Int>) {
+        // The sheet of the menu is a window of its own, which can come after the tap is over.
+        try {
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText(text(present.first())) and hasClickAction())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+            screenshot("menu-without-rows")
+            throw failure
+        }
         for (id in present) {
             compose.onAllNodes(hasText(text(id)) and hasClickAction()).assertCountEquals(1)
         }
@@ -125,9 +136,10 @@ class TrackMenuRowsTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("file-missing").fetchSemanticsNodes().size == 1
         }
-        compose.onAllNodesWithContentDescription(
-            text(R.string.track_options).replace("%1\$s", "Menu Missing")
-        ).onFirst().performClick()
+        val options = text(R.string.track_options).replace("%1\$s", "Menu Missing")
+        // On a small screen the song lies at the lower edge of the list, and a tap can miss it.
+        compose.onNodeWithTag("detail-list").performScrollToNode(hasContentDescription(options))
+        compose.onAllNodesWithContentDescription(options).onFirst().performClick()
         rows(
             present = listOf(
                 R.string.track_save,

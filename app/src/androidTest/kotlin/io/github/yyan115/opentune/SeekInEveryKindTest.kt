@@ -572,13 +572,27 @@ class SeekInEveryKindTest {
         // The decoder of HE-AAC needs more of the song behind a place than the end leaves of it.
         for (place in PLACES.filter { kind != Kind.AAC_LOW || it < 8_000 }) {
             val what = "$kind at $place ms"
-            val (heard, sought) =
-                heardAfter(kind, 9_000) { compose.runOnIdle { model.seek(place) } }
+            val (heard, sought) = heardAfter(kind, 9_000) { seekFromElsewhere(place) }
             assertEquals(what, place, sought)
             val at = placeOfAac(heard, file, kind, sought, what)
             assertTrue("$what: heard $at ms", abs(at - place) <= 100)
         }
         assertEquals("$kind", emptyList<String>(), faults())
+    }
+
+    /**
+     * Seeks to [place] while another one is heard. The player leaves out a seek to the millisecond
+     * that it plays, and then no new output opens.
+     */
+    private fun seekFromElsewhere(place: Long) {
+        compose.waitUntil(10_000) {
+            compose.runOnIdle {
+                val at = checkNotNull(PlaybackService.openSession).player.currentPosition
+                val elsewhere = at < place - 1_000 || at > place + 100
+                if (elsewhere) model.seek(place)
+                elsewhere
+            }
+        }
     }
 
     // Fixes: Seek bar without effect in songs downloaded in AAC
