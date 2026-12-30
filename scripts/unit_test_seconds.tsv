@@ -482,6 +482,8 @@ app:io.github.yyan115.opentune.PlaybackRecoveryTest#aSongWhoseFileIsGoneIsSkippe
 app:io.github.yyan115.opentune.PlaybackRecoveryTest#anExpiredAddressAndAnOverloadedServerPassBy	3
 app:io.github.yyan115.opentune.PlaybackRecoveryTest#theNetworkStartsASongAgainOnceTheWaitOfTheServerIsOver	3
 app:io.github.yyan115.opentune.PlaybackRecoveryTest#theWaitOfTheServerRunsFromItsAnswerAndNotFromTheReport	3
+app:io.github.yyan115.opentune.PlayedAgainTest#aSongThatIsPlayedAgainAfterTheQueueEndedIsCounted	180
+app:io.github.yyan115.opentune.PlayedAgainTest#everyWayToPlayASongAgainCountsIt	560
 app:io.github.yyan115.opentune.PlayedSongsTest#aSongOfEveryKindHoldsAThreadOnlyWhileItLoads	9
 app:io.github.yyan115.opentune.PlayedSongsTest#aSongThatIsReadyHoldsNoThread	9
 app:io.github.yyan115.opentune.PlayerClockRulesTest#aClockThatTheTestMovesIsToldFromOneThatMovesByItself	1
