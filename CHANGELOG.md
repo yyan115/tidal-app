@@ -213,6 +213,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Message about the connection while the sound output is tried again
 - List picked in a car playing in order with shuffle on
 - Album left in a mixed order after shuffle is turned off
+- Saved play queue shuffled again at every start with Avoid repeats on
+- Song added by hand moving to the end when shuffle is turned off
 
 ## [0.8.5] - 2026-12-20
 
