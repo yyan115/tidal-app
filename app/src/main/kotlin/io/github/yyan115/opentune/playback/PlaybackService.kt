@@ -33,6 +33,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.MainActivity
 import io.github.yyan115.opentune.OpenTuneApp
@@ -678,8 +679,9 @@ class PlaybackService : MediaLibraryService() {
 
                 /**
                  * A car or another controller that picks one song of a list plays the whole list
-                 * from that song, as the phone does. Any other request, such as a spoken one, goes
-                 * through [onAddMediaItems].
+                 * from that song, as the phone does. Any other request, such as a spoken one, is
+                 * answered by [requested]. A request without a song leaves the queue as it is, see
+                 * [playableSongs].
                  */
                 override fun onSetMediaItems(
                     mediaSession: MediaSession,
@@ -688,93 +690,134 @@ class PlaybackService : MediaLibraryService() {
                     startIndex: Int,
                     startPositionMs: Long
                 ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-                    val picked = mediaItems.singleOrNull()?.mediaId?.let(BrowseTree::entry)
-                        ?: return super.onSetMediaItems(
+                    // A controller that sets an empty list asks for an empty queue.
+                    if (mediaItems.isEmpty()) {
+                        return super.onSetMediaItems(
                             mediaSession,
                             controller,
                             mediaItems,
                             startIndex,
                             startPositionMs
                         )
-                    return requests.later("song picked by ${who(mediaSession, controller)}") {
-                        val list =
-                            withContext(Dispatchers.IO) { tree.queue(picked.first, picked.second) }
-                        if (list == null) {
-                            app.debugLog.add(
-                                Category.CTRL,
-                                "song picked by ${who(
-                                    mediaSession,
-                                    controller
-                                )}: not in its list any more, playing it alone"
-                            )
-                            val alone =
-                                withContext(Dispatchers.IO) { tree.resolve(mediaItems.single()) }
-                            MediaSession.MediaItemsWithStartPosition(
-                                listOf(alone),
-                                0,
-                                startPositionMs
-                            )
-                        } else {
-                            app.debugLog.add(
-                                Category.CTRL,
-                                "song picked by ${who(
-                                    mediaSession,
-                                    controller
-                                )}: playing its list of ${list.first.size} from #${list.second + 1}"
-                            )
-                            MediaSession.MediaItemsWithStartPosition(
-                                list.first,
-                                list.second,
-                                startPositionMs
-                            )
-                        }
                     }
+                    val picked = mediaItems.singleOrNull()?.mediaId?.let(BrowseTree::entry)
+                    val asked = if (picked == null) {
+                        Futures.transform(
+                            requested(mediaSession, controller, mediaItems),
+                            {
+                                MediaSession.MediaItemsWithStartPosition(
+                                    it,
+                                    startIndex,
+                                    startPositionMs
+                                )
+                            },
+                            MoreExecutors.directExecutor()
+                        )
+                    } else {
+                        pickedInAList(
+                            mediaSession,
+                            controller,
+                            picked,
+                            mediaItems.single(),
+                            startPositionMs
+                        )
+                    }
+                    return Futures.transform(asked, ::playableSongs, MoreExecutors.directExecutor())
                 }
 
+                /** The songs that a controller adds to the queue. */
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>
-                ): ListenableFuture<MutableList<MediaItem>> =
-                    requests.later("music requested by ${who(mediaSession, controller)}") {
-                        val expanded = withContext(Dispatchers.IO) {
-                            mediaItems.flatMap { item ->
-                                val query = item.requestMetadata.searchQuery
-                                // A spoken request such as "play Nujabes" arrives as a search
-                                // query.
-                                if ((query != null && item.mediaId.isBlank()) || (
-                                        query != null && item.localConfiguration == null &&
-                                            tree.item(item.mediaId) == null
-                                        )
-                                ) {
-                                    runCatching { tree.search(query) }.getOrElse {
-                                        if (it is kotlinx.coroutines.CancellationException) throw it
-                                        app.debugLog.fault(
-                                            Fault.SEARCH_FAILED,
-                                            "voice request from ${who(mediaSession, controller)}",
-                                            it
-                                        )
-                                        emptyList()
-                                    }
-                                } else {
-                                    listOf(tree.resolve(item))
-                                }
-                            }
-                        }
-                        if (controller.packageName != packageName) {
-                            app.debugLog.add(
-                                Category.CTRL,
-                                "music requested by ${who(
-                                    mediaSession,
-                                    controller
-                                )}: ${expanded.size} songs"
-                            )
-                        }
-                        expanded.toMutableList()
-                    }
+                ): ListenableFuture<MutableList<MediaItem>> = if (mediaItems.isEmpty()) {
+                    Futures.immediateFuture(mediaItems)
+                } else {
+                    Futures.transform(
+                        requested(mediaSession, controller, mediaItems),
+                        { playableSongs(it).toMutableList() },
+                        MoreExecutors.directExecutor()
+                    )
+                }
             }
         ).setSessionActivity(activity).setBitmapLoader(covers).build().also { openSession = it }
     }
+
+    /**
+     * The songs for a request of [controller]. A spoken request, such as "play Nujabes", arrives as
+     * a search query. A song that the app does not know stays as it arrived, without an address.
+     */
+    private fun requested(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: List<MediaItem>
+    ): ListenableFuture<List<MediaItem>> =
+        requests.later("music requested by ${who(session, controller)}") {
+            val expanded = withContext(Dispatchers.IO) {
+                mediaItems.flatMap { item ->
+                    val query = item.requestMetadata.searchQuery
+                    if ((query != null && item.mediaId.isBlank()) || (
+                            query != null && item.localConfiguration == null &&
+                                tree.item(item.mediaId) == null
+                            )
+                    ) {
+                        runCatching { tree.search(query) }.getOrElse {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            app.debugLog.fault(
+                                Fault.SEARCH_FAILED,
+                                "voice request from ${who(session, controller)}",
+                                it
+                            )
+                            emptyList()
+                        }
+                    } else {
+                        listOf(tree.resolve(item))
+                    }
+                }
+            }
+            if (controller.packageName != packageName) {
+                app.debugLog.add(
+                    Category.CTRL,
+                    "music requested by ${who(session, controller)}: ${expanded.size} songs"
+                )
+            }
+            expanded
+        }
+
+    /**
+     * The list of the song that `controller` picked, to play from that song. [picked] names the
+     * list and the song, and [item] is the request as it arrived.
+     */
+    private fun pickedInAList(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        picked: Pair<String, String>,
+        item: MediaItem,
+        startPositionMs: Long
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+        requests.later("song picked by ${who(session, controller)}") {
+            val list = withContext(Dispatchers.IO) { tree.queue(picked.first, picked.second) }
+            if (list == null) {
+                app.debugLog.add(
+                    Category.CTRL,
+                    "song picked by ${who(
+                        session,
+                        controller
+                    )}: not in its list any more, playing it alone"
+                )
+                val alone = withContext(Dispatchers.IO) { tree.resolve(item) }
+                MediaSession.MediaItemsWithStartPosition(listOf(alone), 0, startPositionMs)
+            } else {
+                app.debugLog.add(
+                    Category.CTRL,
+                    "song picked by ${who(
+                        session,
+                        controller
+                    )}: playing its list of ${list.first.size} from #${list.second + 1}"
+                )
+                MediaSession.MediaItemsWithStartPosition(list.first, list.second, startPositionMs)
+            }
+        }
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
     private fun updateWidget(reloadArtwork: Boolean = false) {
