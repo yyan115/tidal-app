@@ -61,6 +61,26 @@ class SameFileTest {
         assertNull(SameFile.pick(song, listOf(song, copy.copy(durationMs = 200_001))))
     }
 
+    @Test fun theTagsTellOneSoundOfAnAlbumFromAnother() {
+        val cases = listOf(
+            "the same" to song to true,
+            "renamed" to renamed to true,
+            "other tags" to tagged to false,
+            "another artist" to song.copy(artist = "Other") to false,
+            "another album" to song.copy(album = "Other") to false,
+            "another album artist" to song.copy(albumArtist = "Other") to false,
+            "another disc" to song.copy(discNumber = 2) to false,
+            "another track number" to song.copy(trackNumber = 2) to false,
+            "a millisecond longer" to song.copy(durationMs = 200_001) to false
+        )
+        for ((row, tells) in cases) {
+            val (name, file) = row
+            assertEquals(name, tells, SameFile.tagsTell(song, file))
+        }
+        val untagged = song.copy(album = "")
+        assertEquals("Without an album", false, SameFile.tagsTell(untagged, untagged))
+    }
+
     @Test fun theDocumentOfTheSameIdMayHaveNewTagsAndAnotherSize() {
         val rewritten = tagged.copy(fileSize = 5_000_100)
         assertTrue(SameFile.stillThere(song, rewritten))

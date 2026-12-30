@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.core.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -18,6 +19,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+
+/**
+ * The songs that a scan reads from files of the phone and that the library did not hold before.
+ * The ids of those before are read when the scan first reads a file, so a scan of files that did
+ * not change needs no such list.
+ */
+private class NewSongs(private val before: Lazy<Set<String>>) {
+    val read = LinkedHashMap<String, Track>()
+
+    fun noteTheSongsBefore() {
+        val _ = before.value
+    }
+
+    fun add(song: Track) {
+        if (song.id !in before.value) read[song.id] = song
+    }
+}
 
 /**
  * The state of a folder scan. [found] counts the audio files seen so far. [failed] means that the
@@ -166,9 +184,10 @@ class LocalFolders(private val app: OpenTuneApp) {
         val seen = linkedSetOf<String>()
         // A song is noted for the folder as soon as it is found, so that a removal finds it.
         val noted = app.library.folderTrackIds(folder.id)
+        val new = NewSongs(lazy { app.library.deviceSongIds() })
         for (file in scanner.audioFiles(DocumentsContract.getTreeDocumentId(tree))) {
             job.ensureActive()
-            songOf(tree, folder.id, file)?.let { id ->
+            songOf(tree, folder.id, file, new)?.let { id ->
                 seen += id
                 if (id !in noted) app.library.addToFolder(folder.id, id)
             }
@@ -187,14 +206,26 @@ class LocalFolders(private val app: OpenTuneApp) {
                         .joinToString { "${it.value} × ${it.key}" }}"
             )
         }
-        app.library.recordScan(folder.id, seen, complete = scanner.failed.isEmpty())
+        val moved = app.library.recordScan(
+            folder.id,
+            seen,
+            complete = scanner.failed.isEmpty(),
+            fresh = new.read
+        )
+        // A file that was added by hand and then moved is read with the access to its folder now.
+        moved.forEach { access.release(Uri.parse(it)) }
     }
 
     /**
      * The song of [file] of the folder [folder], read again when the file changed. Null for a file
      * that is no song of the folder.
      */
-    private suspend fun songOf(tree: Uri, folder: String, file: ScannedFile): String? {
+    private suspend fun songOf(
+        tree: Uri,
+        folder: String,
+        file: ScannedFile,
+        new: NewSongs
+    ): String? {
         val entry = file.entry
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
         val key = DocumentKey.of(uri.toString())
@@ -209,11 +240,13 @@ class LocalFolders(private val app: OpenTuneApp) {
         ) {
             return song?.id
         }
+        new.noteTheSongsBefore()
         return runCatching {
             val cover = file.cover?.let {
                 DocumentsContract.buildDocumentUriUsingTree(tree, it.documentId)
             }
-            app.importer.import(uri, entry.modified, entry.size, cover, folder = folder).id
+            app.importer.import(uri, entry.modified, entry.size, cover, folder = folder)
+                .also(new::add).id
         }.getOrElse {
             if (it is CancellationException) throw it
             app.debugLog.fault(Fault.IMPORT_FAILED, "file of a music folder", it)
@@ -223,7 +256,7 @@ class LocalFolders(private val app: OpenTuneApp) {
                 record(
                     LocalSource(
                         key,
-                        known?.trackId ?: LocalImporter.idFor(key),
+                        known?.trackId ?: app.importer.freeId(key),
                         entry.modified,
                         entry.size,
                         LocalImporter.VERSION,

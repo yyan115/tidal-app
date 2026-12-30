@@ -62,7 +62,7 @@ class LocalImporter(
             library.get(id)?.let { return@withContext it }
         }
         val known = library.sourceFor(key)
-        val id = known?.trackId ?: idFor(key)
+        val id = known?.trackId ?: freeId(key)
         val previous = library.get(id)
         val address = address(uri, direct, known, previous)
         val (name, bytes) = context.contentResolver.nameAndSize(uri) ?: (null to 0L)
@@ -137,7 +137,7 @@ class LocalImporter(
             // A file can carry a tag that is longer than the library can read.
             val bounded = BackupBounds.track(read)
             // Another reading of this document can have ended since this one began.
-            val id = library.sourceFor(source.key)?.trackId ?: bounded.id
+            val id = library.sourceFor(source.key)?.trackId ?: freeId(source.key)
             val stored = library.get(id)
             val waited =
                 if (stored == null) SameFile.pick(bounded, waiting(bounded.fileSize)) else null
@@ -155,6 +155,16 @@ class LocalImporter(
             }
             song
         }
+
+    /**
+     * The id for a file that has no record under [key]. A renamed file keeps the id that was made
+     * from its old place, so a new file at that place takes another one.
+     */
+    fun freeId(key: String): String = (0..Int.MAX_VALUE).asSequence()
+        // A record holds each id that is taken, so one of the first numbers is free. No name of a
+        // file holds the character 0, so no file has a key that ends this way.
+        .map { idFor(if (it == 0) key else "$key${Char(0)}$it") }
+        .first { !library.holdsAnotherFile(it, key) }
 
     /** A file that was added by hand keeps its own address when a scan finds it again. */
     private fun address(uri: Uri, direct: Boolean, known: LocalSource?, previous: Track?): Uri {

@@ -280,6 +280,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 30
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	limit = 25	1	tested	LimitsLibraryTest#theMostPlayedListHoldsTwentyFiveTracksUnlessTheCallerAsksForOther
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	limit = 50	1	tested	LimitsLibraryTest#fiftyScrobblesAreSentAtATimeUnlessTheCallerAsksForOther
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 1	1	exempt	internal
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	IDS_PER_REQUEST = 500	1	tested	LimitsLibraryTest#songsOfEveryNumberAroundOneRequestAreAllRead
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	chunked(IDS_PER_REQUEST)	1	tested	LimitsLibraryTest#songsOfEveryNumberAroundOneRequestAreAllRead
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	take(12)	1	tested	LimitsLibraryTest#thePictureOfAPlaylistIsOneOfItsFirstTwelveTracks
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	take(16)	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 1	2	exempt	internal

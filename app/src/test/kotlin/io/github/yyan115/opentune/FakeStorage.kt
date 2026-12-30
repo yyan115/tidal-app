@@ -88,11 +88,34 @@ class FakeStorage : ContentProvider() {
         Stored(document(it.name).toString(), it.name, it.readBytes(), it.name.startsWith("."))
     }
 
-    /** Puts a file into the picked folder and gives its address. */
+    /**
+     * Puts a file into the picked folder and gives its address. [name] can name folders before the
+     * file, as in Album/Song.wav.
+     */
     fun put(name: String, bytes: ByteArray): Uri {
-        File(picked, name).writeBytes(bytes)
+        File(picked, name).apply { parentFile?.mkdirs() }.writeBytes(bytes)
         return document(name)
     }
+
+    /** Renames or moves a file or a folder of the picked folder, as a file manager does. */
+    fun move(from: String, to: String) {
+        val target = File(picked, to).apply { parentFile?.mkdirs() }
+        check(File(picked, from).renameTo(target)) { "$from to $to" }
+    }
+
+    /** Copies a file as a file manager does that keeps the time of the file. */
+    fun copy(from: String, to: String) {
+        val source = File(picked, from)
+        val target = File(picked, to).apply { parentFile?.mkdirs() }
+        source.copyTo(target)
+        check(target.setLastModified(source.lastModified())) { to }
+    }
+
+    /** Gives a file another time of change. */
+    fun date(name: String, at: Long) = check(File(picked, name).setLastModified(at)) { name }
+
+    /** Deletes a file of the picked folder. */
+    fun remove(name: String) = check(File(picked, name).delete()) { name }
 
     fun clear() {
         full = false
@@ -205,12 +228,13 @@ class FakeStorage : ContentProvider() {
     }
 
     private fun rows(uri: Uri, columns: Array<String>): Cursor = MatrixCursor(columns).apply {
-        fun row(file: File, name: String) {
+        fun row(file: File, name: String, document: String = "$ROOT/$name") {
             val values = mapOf(
                 MediaStore.MediaColumns._ID to file.name,
-                Document.COLUMN_DOCUMENT_ID to "$ROOT/$name",
+                Document.COLUMN_DOCUMENT_ID to document,
                 Document.COLUMN_DISPLAY_NAME to name,
-                Document.COLUMN_MIME_TYPE to "application/octet-stream",
+                Document.COLUMN_MIME_TYPE to
+                    if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream",
                 Document.COLUMN_SIZE to file.length(),
                 Document.COLUMN_LAST_MODIFIED to file.lastModified(),
                 Document.COLUMN_FLAGS to flagsOf(uri)
@@ -218,8 +242,11 @@ class FakeStorage : ContentProvider() {
             addRow(columns.map(values::getValue))
         }
         when {
-            uri.authority == documents && uri.lastPathSegment == "children" ->
-                picked.listFiles().orEmpty().forEach { row(it, it.name) }
+            uri.authority == documents && uri.lastPathSegment == "children" -> {
+                val parent = DocumentsContract.getDocumentId(uri)
+                File(picked, parent.removePrefix(ROOT)).listFiles().orEmpty()
+                    .forEach { row(it, it.name, "$parent/${it.name}") }
+            }
 
             uri.authority == documents -> ofDocument(uri).let { row(it, it.name) }
 
