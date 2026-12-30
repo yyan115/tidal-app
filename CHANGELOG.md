@@ -195,6 +195,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Sign-in failing when Offline mode was on while no account was connected
 - Hearts given while signed out undone at the next sign-in
 - Request that ran out of its time missing in the debug log
+- App closing after Cancel in the download notification with full storage
 
 ## [0.8.5] - 2026-12-20
 

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteException
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
@@ -24,6 +25,14 @@ class DownloadCancelReceiver : BroadcastReceiver() {
                     DebugLog.Song(trackId, intent.getStringExtra(TRACK_NAME).orEmpty())
                 )
                 app.downloads.cancel(trackId)
+            } catch (error: SQLiteException) {
+                // Nothing catches an error of this thread, and the app would close.
+                app.debugLog.fault(
+                    Fault.LIBRARY_WRITE_FAILED,
+                    "download not cancelled from the notification",
+                    error,
+                    DebugLog.Song(trackId, "")
+                )
             } finally {
                 pending.finish()
             }
