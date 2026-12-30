@@ -187,6 +187,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Removed download back, or a newer one lost, after a song of the queue played
 - Library blocked after a scan that found thousands of songs gone
 - Waiting ListenBrainz listens deleted by a wrong server address or a login page
+- Scrobbling shown as on after a restore on a phone without the ListenBrainz token
+- ListenBrainz token kept for the server of a restored backup while the phone could not read it
 
 ## [0.8.5] - 2026-12-20
 
