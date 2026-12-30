@@ -215,6 +215,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Album left in a mixed order after shuffle is turned off
 - Saved play queue shuffled again at every start with Avoid repeats on
 - Song added by hand moving to the end when shuffle is turned off
+- Shuffle turned off after a restart changing nothing
 
 ## [0.8.5] - 2026-12-20
 

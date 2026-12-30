@@ -37,6 +37,13 @@ class SavedQueueTest {
         assertEquals(0, read(saved("index" to -3))?.index)
     }
 
+    @Test fun theOrderFromBeforeShuffleNamesEachPlaceOfTheQueueOnce() {
+        assertEquals(listOf(2, 0, 1), read(saved("order" to "2,0,1"))?.order)
+        assertEquals(listOf(1), read(saved("order" to "1,3,-1,x,1"))?.order)
+        assertEquals(emptyList<Int>(), read(saved("order" to ""))?.order)
+        assertEquals(listOf(2, 0), read(saved("order" to "2,,99999999999999999999,0,"))?.order)
+    }
+
     @Test fun whatIsMissingTakesItsDefault() {
         val queue = read(mapOf("queue" to JsonCodec.encodeTracks(tracks)))
         assertEquals(

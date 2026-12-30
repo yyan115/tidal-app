@@ -245,7 +245,9 @@ class PlaybackService : MediaLibraryService() {
     private val autoplay by lazy {
         AutoplayListener(app, player, scope, ProcessorLock(this, "autoplay"))
     }
-    private val queueSaver by lazy { QueueSaver(player, scope, SavedQueueFiles(this)) }
+    private val queueSaver by lazy {
+        QueueSaver(player, scope, SavedQueueFiles(this)) { shuffled.orderToComeBackTo }
+    }
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recovery.connected()
@@ -330,7 +332,7 @@ class PlaybackService : MediaLibraryService() {
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addAnalyticsListener(recovery)
         player.addListener(autoplay)
-        resumption = QueueResumption(app, player, scope)
+        resumption = QueueResumption(app, player, scope, shuffled)
         player.addListener(object : Player.Listener {
             // A queue can come from the app, from a car, from a headset or from the last session.
             // Whatever its origin, it holds no track that the listener does not allow.

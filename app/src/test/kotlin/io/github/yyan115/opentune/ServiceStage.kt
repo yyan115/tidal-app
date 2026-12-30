@@ -45,6 +45,10 @@ class ServiceStage : ExternalResource() {
 
     override fun before() {
         app.audioOutputs = { TimedOutput(it) }
+        start()
+    }
+
+    private fun start() {
         service = Robolectric.buildService(PlaybackService::class.java).create()
         shadowOf(app).setComponentNameAndServiceForBindService(
             ComponentName(app, PlaybackService::class.java),
@@ -55,14 +59,25 @@ class ServiceStage : ExternalResource() {
         until("the screen knows the player") { model.state.value.playback.known }
     }
 
-    override fun after() {
+    /** Ends the screen and the service and starts both again, as a new start of the app does. */
+    fun restart() {
+        end()
+        start()
+    }
+
+    private fun end() {
         controllers.forEach(MediaController::release)
-        // The process keeps what a test leaves behind, so no test leaves its songs in the queue.
-        model.stopPlayback()
-        until("the queue is empty") { player.mediaItemCount == 0 }
+        controllers.clear()
         models.clear()
         service.destroy()
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    override fun after() {
+        // The process keeps what a test leaves behind, so no test leaves its songs in the queue.
+        model.stopPlayback()
+        until("the queue is empty") { player.mediaItemCount == 0 }
+        end()
         app.audioOutputs = { it }
     }
 
