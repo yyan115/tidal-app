@@ -1,9 +1,12 @@
 package io.github.yyan115.opentune
 
+import android.media.AudioRouting
+import android.media.AudioTrack
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.launch
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +41,15 @@ class AppOfTheUnitTestsTest {
         val _ = startedAgain(app, app.baseContext) {}
         app.onTerminate()
         assertSame(app.earlierHandler, Thread.getDefaultUncaughtExceptionHandler())
+    }
+
+    @Test fun noListenerForTheRouteOfATrackStaysAfterATest() {
+        val app = ApplicationProvider.getApplicationContext<AppOfTheUnitTests>()
+        val track = AudioTrack.Builder().setBufferSizeInBytes(4_096).build()
+        track.addOnRoutingChangedListener(AudioRouting.OnRoutingChangedListener {}, null)
+        assertFalse("The stand-in keeps the listener", routeListeners().isEmpty())
+        app.onTerminate()
+        assertTrue("A listener of the test stays", routeListeners().isEmpty())
     }
 
     @Test fun theWorkOfTheAppEndsBeforeTheTestDoes() {
