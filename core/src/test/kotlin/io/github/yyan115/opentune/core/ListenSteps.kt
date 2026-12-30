@@ -46,12 +46,14 @@ object ListenSteps {
             Done(NetworkFaults.attempt { client.submit(listOf(client.listenJson(listen))) })
         },
         FaultRow(
-            "playing now",
+            "several listens",
             "POST /1/submit-listens",
             NetworkFaults.reply(OK),
             base = ::submission
         ) {
-            Done(NetworkFaults.attempt { client(it).playingNow("Artist", "Title", "Album", 1_000) })
+            val client = client(it)
+            val listens = listOf(listen, listen.copy(listenedAt = 1_700_000_100))
+            Done(NetworkFaults.attempt { client.submit(listens.map(client::listenJson)) })
         },
         FaultRow(
             "check of the token",

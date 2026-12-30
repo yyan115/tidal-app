@@ -1371,7 +1371,6 @@ class PlaybackService : MediaLibraryService() {
         listenStartedAt = System.currentTimeMillis()
         listenedMs = 0
         playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else 0
-        scope.launch { app.scrobbler.playingNow(track) }
     }
 
     /**
