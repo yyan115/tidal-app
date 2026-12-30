@@ -7,7 +7,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.test.utils.FakeRenderer
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.OpenTuneSourceFactory
@@ -32,11 +31,11 @@ class SeekInDownloadedAacTest {
     /** The work of the player is done, on the clock of the test, until it is ready. */
     private fun untilReady(player: ExoPlayer, what: String) {
         val end = System.nanoTime() + 30_000_000_000L
-        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+        player.handleCommands()
         while (player.playbackState != Player.STATE_READY) {
             check(System.nanoTime() < end) { "$what: ${player.playerError?.cause}" }
             clock.fake.advanceTime(10)
-            TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+            player.handleCommands()
             Thread.sleep(1)
         }
     }

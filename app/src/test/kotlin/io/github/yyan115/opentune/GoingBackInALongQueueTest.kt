@@ -11,7 +11,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.test.utils.FakeRenderer
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
@@ -134,7 +133,7 @@ class GoingBackInALongQueueTest {
     }
 
     private fun handled() {
-        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+        player.handleCommands()
     }
 
     /**

@@ -6,7 +6,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.test.utils.FakeRenderer
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
@@ -89,11 +88,11 @@ class StreamsFromTheCacheTest {
 
     private fun until(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + WAIT_NS
-        TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+        player.handleCommands()
         while (!done()) {
             check(System.nanoTime() < end) { "$what: ${player.playerError?.cause}" }
             clock.fake.advanceTime(STEP_MS)
-            TestPlayerRunHelper.runUntilPendingCommandsAreFullyHandled(player)
+            player.handleCommands()
             Thread.sleep(1)
         }
     }

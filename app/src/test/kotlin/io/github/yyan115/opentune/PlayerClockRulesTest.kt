@@ -29,6 +29,16 @@ class PlayerClockRulesTest {
         assertFalse(runsAlone("clock.until(\"the end\") { currentPosition >= end }"))
     }
 
+    // The run helper of Media3 looks at the main thread without a pause, see handleCommands.
+    @Test fun noTestWaitsForAPlayerWithoutARest() {
+        val spins = Regex("""\bTestPlayerRunHelper\b""")
+        assertEquals(
+            "These tests wait with the run helper of Media3. handleCommands does the same.",
+            emptyList<String>(),
+            tests.filter { spins.containsMatchIn(SourceText.code(it.readText())) }.map { it.name }
+        )
+    }
+
     @Test fun noPlayerOfATestRunsBesideTheTest() {
         assertTrue("Only ${tests.size} files are found", tests.size >= 100)
         assertEquals(

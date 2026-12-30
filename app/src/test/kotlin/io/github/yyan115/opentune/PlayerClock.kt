@@ -9,7 +9,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import java.io.File
 
 /**
@@ -69,7 +68,7 @@ class PlayerClock {
 
     /** The players handle every command that they were given, and the test hears of it. */
     fun handled() = players.filterNot { it.isReleased }
-        .forEach(TestPlayerRunHelper::runUntilPendingCommandsAreFullyHandled)
+        .forEach(ExoPlayer::handleCommands)
 
     private fun tick(ms: Long) {
         fake.advanceTime(ms)
