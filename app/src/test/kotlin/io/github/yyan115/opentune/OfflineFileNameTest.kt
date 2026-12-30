@@ -53,6 +53,7 @@ class OfflineFileNameTest {
     // Fixes: Downloads by artists such as .38 Special hidden in a chosen folder
     @Test fun aNameOfAFileNeverStartsWithADot() {
         assertEquals("_38 Special - Title.flac", name(".38 Special", "Title"))
+        assertEquals("__Artist - Title.flac", name("..Artist", "Title"))
     }
 
     // Fixes the kind (table): Downloads by artists such as .38 Special hidden in a chosen folder
