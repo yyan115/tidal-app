@@ -89,6 +89,9 @@ object SongKinds {
         listOf(Pcm(it, floating = true), Pcm(it, floating = true, big = true))
     }
 
+    /** Whole numbers without a sign of more than 8 bits, which the reader takes for signed ones. */
+    private val unsigned = listOf(16, 24, 32).map { Pcm(it, signed = false) }
+
     private fun Pcm.packets(rate: Int = RATE) =
         SongContainers.samples(this, rate, rate * MILLIS / 1_000, ::sample)
 
@@ -132,9 +135,10 @@ object SongKinds {
             val entry = SongContainers.quickTimeEntry(type, pcm, RATE)
             SongContainers.mp4(QUICK_TIME, entry, RATE, pcm.packets(), pcm.bits / 4)
         }
-    } + (listOf(byte, signedByte) + whole + floating).map { pcm ->
+    } + (listOf(byte, signedByte) + whole + floating + unsigned).map { pcm ->
         val name = "M4A of QuickTime, lpcm, $pcm"
-        SongKind(name, "m4a", pcm, rate = HIGH_RATE, readable = pcm !== signedByte) {
+        val readable = pcm !== signedByte && pcm !in unsigned
+        SongKind(name, "m4a", pcm, rate = HIGH_RATE, readable = readable) {
             val entry = SongContainers.quickTimeLongEntry(pcm, HIGH_RATE)
             SongContainers.mp4(QUICK_TIME, entry, HIGH_RATE, pcm.packets(HIGH_RATE), pcm.bits / 4)
         }

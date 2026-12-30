@@ -127,7 +127,6 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	" " -> if (version == 2	1	tested	QuickTimeSamplesTest#theThirdFormStaysOnlyWhenTheSamplesFollowEachOther
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	data.name(at) == " " && last - at >= 10	1	tested	QuickTimeSamplesTest#aBoxCountsOnlyWhenAllOfItIsThere
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	table	listOf(16, 24, 32)	1	tested	QuickTimeSamplesTest#theThirdFormStaysWhenTheReaderKnowsItsSamples
-core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	table	listOf(8, 16, 24, 32)	1	tested	QuickTimeSamplesTest#theThirdFormStaysWhenTheReaderKnowsItsSamples
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	SIGNED = 4	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	const	APART = 32	1	exempt	code
 core/src/main/kotlin/io/github/yyan115/opentune/core/QuickTimeSamples.kt	compare	if (size < 8	1	tested	QuickTimeSamplesTest#aBoxCountsOnlyWhenAllOfItIsThere
