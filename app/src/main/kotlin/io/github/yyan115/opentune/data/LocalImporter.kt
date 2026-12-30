@@ -19,8 +19,12 @@ import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** Ends a scan whose folder was removed while one of its files was read. */
+private class FolderRemoved : CancellationException("The folder was removed.")
 
 /**
  * Reads audio files from the device into the library. A file is known by its document, so it is
@@ -39,14 +43,16 @@ class LocalImporter(
      * Adds a file, or reads it again when it changed. [modified] and [size] come from the document
      * provider. [cover] is a picture in the folder of the file. It stands in for artwork that the
      * file does not carry. A file that the listener [direct]ly added stays in the library when the
-     * folder that holds it is removed.
+     * folder that holds it is removed. The scan of a [folder] names it, so that the song is of
+     * that folder from the moment in which it is stored.
      */
     suspend fun import(
         uri: Uri,
         modified: Long = 0,
         size: Long = 0,
         cover: Uri? = null,
-        direct: Boolean = false
+        direct: Boolean = false,
+        folder: String? = null
     ): Track = withContext(Dispatchers.IO) {
         val key = DocumentKey.of(uri.toString())
         // A file that a download became is a track already. Every route, a folder scan and a file
@@ -58,11 +64,7 @@ class LocalImporter(
         val known = library.sourceFor(key)
         val id = known?.trackId ?: idFor(key)
         val previous = library.get(id)
-        val address = when {
-            direct || previous?.localUri == null -> uri
-            known?.direct == true -> Uri.parse(previous.localUri)
-            else -> uri
-        }
+        val address = address(uri, direct, known, previous)
         val (name, bytes) = context.contentResolver.nameAndSize(uri) ?: (null to 0L)
         val filename = name ?: context.getString(R.string.import_default_title)
         val retriever = MediaMetadataRetriever()
@@ -118,7 +120,7 @@ class LocalImporter(
             )
             val source =
                 LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
-            store(read, source)
+            store(read, source, folder)
         } finally {
             retriever.release()
         }
@@ -130,22 +132,34 @@ class LocalImporter(
      * place of that song in its playlists and in the history. Files are read side by side, as by
      * the scans of two folders, so each one picks its song and is stored before the next one does.
      */
-    private fun store(read: Track, source: LocalSource): Track = synchronized(library.filing) {
-        // A file can carry a tag that is longer than the library can read.
-        val bounded = BackupBounds.track(read)
-        // Another reading of this document can have ended since this one began.
-        val id = library.sourceFor(source.key)?.trackId ?: bounded.id
-        val stored = library.get(id)
-        val waited =
-            if (stored == null) SameFile.pick(bounded, waiting(bounded.fileSize)) else null
-        val song = waited?.let { bounded.copy(id = it.id, addedAt = it.addedAt) }
-            ?: bounded.copy(id = id, addedAt = stored?.addedAt ?: bounded.addedAt)
-        // The song and the record of its file are stored together.
-        library.atomically {
-            library.save(song)
-            library.recordSource(source.copy(trackId = song.id))
+    private fun store(read: Track, source: LocalSource, folder: String?): Track =
+        synchronized(library.filing) {
+            // A file can carry a tag that is longer than the library can read.
+            val bounded = BackupBounds.track(read)
+            // Another reading of this document can have ended since this one began.
+            val id = library.sourceFor(source.key)?.trackId ?: bounded.id
+            val stored = library.get(id)
+            val waited =
+                if (stored == null) SameFile.pick(bounded, waiting(bounded.fileSize)) else null
+            val song = waited?.let { bounded.copy(id = it.id, addedAt = it.addedAt) }
+                ?: bounded.copy(id = id, addedAt = stored?.addedAt ?: bounded.addedAt)
+            // The song and the record of its file are stored together.
+            library.atomically {
+                if (folder != null) {
+                    // A folder that was removed while its file was read takes no song.
+                    if (!library.hasFolder(folder)) throw FolderRemoved()
+                    library.addToFolder(folder, song.id)
+                }
+                library.save(song)
+                library.recordSource(source.copy(trackId = song.id))
+            }
+            song
         }
-        song
+
+    /** A file that was added by hand keeps its own address when a scan finds it again. */
+    private fun address(uri: Uri, direct: Boolean, known: LocalSource?, previous: Track?): Uri {
+        val kept = previous?.localUri.takeIf { !direct && known?.direct == true }
+        return kept?.let(Uri::parse) ?: uri
     }
 
     /**

@@ -77,7 +77,7 @@ import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.asOfflineMode
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
-import io.github.yyan115.opentune.playback.removeSongArgs
+import io.github.yyan115.opentune.playback.removeSongsArgs
 import io.github.yyan115.opentune.playback.skipBack
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.textRes
@@ -1305,8 +1305,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @IgnorableReturnValue fun removeDeviceFolder(id: String) = viewModelScope.launch {
+        var songs = emptyList<String>()
         val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folder not removed") {
-            app.folders.remove(id)
+            songs = app.folders.remove(id)
+        }
+        // The songs cannot be opened any more, and the music would stop at them.
+        if (songs.isNotEmpty()) {
+            controller?.sendCustomCommand(PlaybackCommands.RemoveSongs, removeSongsArgs(songs))
         }
     }
 
@@ -1466,8 +1471,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (track.isFile) {
                     // The service takes every place of the song out together.
                     player.sendCustomCommand(
-                        PlaybackCommands.RemoveSong,
-                        removeSongArgs(track.id)
+                        PlaybackCommands.RemoveSongs,
+                        removeSongsArgs(listOf(track.id))
                     )
                 } else if (player.currentMediaItem?.mediaId == track.id) {
                     player.stop()

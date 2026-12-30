@@ -1075,9 +1075,12 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
 
     /**
      * Removes a folder and the files that no other folder holds and that the listener did not add
-     * by hand.
+     * by hand, and gives the ids of those files.
      */
-    @Synchronized fun removeFolder(id: String) {
+    @Synchronized
+    @IgnorableReturnValue
+    fun removeFolder(id: String): List<String> {
+        var files = emptyList<String>()
         val covers = atomically {
             val gone = writableDatabase.rawQuery(
                 "SELECT track_id FROM folder_tracks WHERE folder_id=? " +
@@ -1086,6 +1089,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 arrayOf(id, id)
             ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
             val covers = takeOut(gone)
+            files = gone.filter(::isDeviceId)
             // A file that the player cannot read has a record and no song. The next scan of another
             // folder makes the ones that it needs again.
             writableDatabase.execSQL(
@@ -1097,6 +1101,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             covers
         }
         removeCoversIfUnused(covers)
+        return files
     }
 
     /**
@@ -1189,6 +1194,22 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         }
     }
 
+    @Synchronized fun hasFolder(id: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM local_folders WHERE id=?", arrayOf(id)).use {
+            it.moveToFirst()
+        }
+
+    /**
+     * Notes that a scan found the song of [trackId] in the folder [id], so that a removal of the
+     * folder takes it out. A folder that was removed takes no song.
+     */
+    @Synchronized fun addToFolder(id: String, trackId: String) {
+        writableDatabase.execSQL(
+            "INSERT OR IGNORE INTO folder_tracks SELECT id, ? FROM local_folders WHERE id=?",
+            arrayOf(trackId, id)
+        )
+    }
+
     /**
      * Stores the result of a scan. With [complete] set, files that the folder held before and no
      * longer holds are removed from the library. An incomplete scan, one that could not read every
@@ -1201,6 +1222,8 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         at: Long = System.currentTimeMillis()
     ) {
         val covers = atomically {
+            // A scan can end after its folder was removed.
+            if (!hasFolder(id)) return@atomically emptyList()
             val db = writableDatabase
             val gone = if (complete) {
                 folderTrackIds(id) - (found + otherFolderTrackIds(id) + directTrackIds())

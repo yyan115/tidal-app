@@ -51,12 +51,14 @@ class LocalFolders(private val app: OpenTuneApp) {
         return folder
     }
 
-    fun remove(id: String) {
+    /** Removes a folder and gives the ids of the songs that left the library with it. */
+    @IgnorableReturnValue
+    fun remove(id: String): List<String> {
         val folder = app.library.folders().firstOrNull { it.id == id }
         val scanning = synchronized(jobs) {
             jobs.remove(id)?.also { it.cancel() }.also { mutable.update { states -> states - id } }
         }
-        try {
+        val songs = try {
             app.library.removeFolder(id)
         } catch (error: Exception) {
             // The folder stays in the library with its access, and a scan that ran goes on.
@@ -67,6 +69,7 @@ class LocalFolders(private val app: OpenTuneApp) {
         folder?.takeIf { !app.downloadFiles.needs(it.uri) }?.let {
             access.release(Uri.parse(it.uri))
         }
+        return songs
     }
 
     /**
@@ -161,49 +164,14 @@ class LocalFolders(private val app: OpenTuneApp) {
         val tree = Uri.parse(folder.uri)
         val scanner = FolderScanner(DocumentTreeReader(app, tree))
         val seen = linkedSetOf<String>()
+        // A song is noted for the folder as soon as it is found, so that a removal finds it.
+        val noted = app.library.folderTrackIds(folder.id)
         for (file in scanner.audioFiles(DocumentsContract.getTreeDocumentId(tree))) {
             job.ensureActive()
-            val entry = file.entry
-            val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
-            val key = DocumentKey.of(uri.toString())
-            // A file that a download became is a track already, so a scan of the music folder does
-            // not add it a second time.
-            if (app.library.isDownloadFile(key)) continue
-            val known = app.library.sourceFor(key)
-            val song = known?.let { app.library.get(it.trackId) }
-            val unchanged = known != null && known.version >= LocalImporter.VERSION &&
-                known.modified == entry.modified && known.size == entry.size
-            // A file that the player cannot read has a record and no song.
-            val id = if (unchanged) {
-                song?.id
-            } else {
-                runCatching {
-                    val cover = file.cover?.let {
-                        DocumentsContract.buildDocumentUriUsingTree(tree, it.documentId)
-                    }
-                    app.importer.import(uri, entry.modified, entry.size, cover).id
-                }.getOrElse {
-                    if (it is CancellationException) throw it
-                    app.debugLog.fault(Fault.IMPORT_FAILED, "file of a music folder", it)
-                    // A file that cannot be read is not tried again until it changes. A new file is
-                    // tried again when its provider does not say when it changed, and when the
-                    // fault may pass.
-                    if (song != null || (entry.modified > 0 && app.importer.refuses(uri))) {
-                        record(
-                            LocalSource(
-                                key,
-                                known?.trackId ?: LocalImporter.idFor(key),
-                                entry.modified,
-                                entry.size,
-                                LocalImporter.VERSION,
-                                known?.direct == true
-                            )
-                        )
-                    }
-                    song?.id
-                }
+            songOf(tree, folder.id, file)?.let { id ->
+                seen += id
+                if (id !in noted) app.library.addToFolder(folder.id, id)
             }
-            if (id != null) seen += id
             if (seen.size % 10 == 0) progress(folder.id, job, seen.size)
         }
         // A folder that answers with nothing while it held music before is not trusted. The card
@@ -220,6 +188,51 @@ class LocalFolders(private val app: OpenTuneApp) {
             )
         }
         app.library.recordScan(folder.id, seen, complete = scanner.failed.isEmpty())
+    }
+
+    /**
+     * The song of [file] of the folder [folder], read again when the file changed. Null for a file
+     * that is no song of the folder.
+     */
+    private suspend fun songOf(tree: Uri, folder: String, file: ScannedFile): String? {
+        val entry = file.entry
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
+        val key = DocumentKey.of(uri.toString())
+        // A file that a download became is a track already, so a scan of the music folder does
+        // not add it a second time.
+        if (app.library.isDownloadFile(key)) return null
+        val known = app.library.sourceFor(key)
+        val song = known?.let { app.library.get(it.trackId) }
+        // A file that the player cannot read has a record and no song.
+        if (known != null && known.version >= LocalImporter.VERSION &&
+            known.modified == entry.modified && known.size == entry.size
+        ) {
+            return song?.id
+        }
+        return runCatching {
+            val cover = file.cover?.let {
+                DocumentsContract.buildDocumentUriUsingTree(tree, it.documentId)
+            }
+            app.importer.import(uri, entry.modified, entry.size, cover, folder = folder).id
+        }.getOrElse {
+            if (it is CancellationException) throw it
+            app.debugLog.fault(Fault.IMPORT_FAILED, "file of a music folder", it)
+            // A file that cannot be read is not tried again until it changes. A new file is tried
+            // again when its provider does not say when it changed, and when the fault may pass.
+            if (song != null || (entry.modified > 0 && app.importer.refuses(uri))) {
+                record(
+                    LocalSource(
+                        key,
+                        known?.trackId ?: LocalImporter.idFor(key),
+                        entry.modified,
+                        entry.size,
+                        LocalImporter.VERSION,
+                        known?.direct == true
+                    )
+                )
+            }
+            song?.id
+        }
     }
 
     private fun displayName(tree: Uri): String = runCatching {

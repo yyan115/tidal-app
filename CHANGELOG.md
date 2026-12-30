@@ -196,6 +196,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Hearts given while signed out undone at the next sign-in
 - Request that ran out of its time missing in the debug log
 - App closing after Cancel in the download notification with full storage
+- Songs left in the library after a folder was removed during its first scan
+- Music stopping at songs of a removed folder that stayed in the queue
 
 ## [0.8.5] - 2026-12-20
 
