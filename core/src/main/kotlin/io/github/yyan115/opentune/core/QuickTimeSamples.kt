@@ -92,8 +92,9 @@ object QuickTimeSamples {
 
     /**
      * Whether the player library reads the samples of the third form as they are. It takes whole
-     * numbers and floating point samples of the usual sizes that follow each other without a gap,
-     * and it takes samples of 8 bits for ones without a sign.
+     * numbers and floating point samples of the usual sizes that follow each other without a gap.
+     * It does not look at the flag of the sign: it reads samples of 8 bits as ones without a sign
+     * and larger ones as ones with a sign.
      */
     private fun isKnown(data: ByteArray, start: Int): Boolean {
         val channels = data.int(start + 48)
@@ -102,7 +103,7 @@ object QuickTimeSamples {
         val sizes = when {
             flags and FLOATING != 0 -> listOf(32, 64)
             flags and SIGNED != 0 -> listOf(16, 24, 32)
-            else -> listOf(8, 16, 24, 32)
+            else -> listOf(8)
         }
         val packet = data.int(start + 64)
         return bits in sizes && flags and APART == 0 &&

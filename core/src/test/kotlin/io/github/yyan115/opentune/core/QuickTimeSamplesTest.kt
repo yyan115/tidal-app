@@ -136,13 +136,20 @@ class QuickTimeSamplesTest {
         }
     }
 
+    // Fixes: Noise when playing M4A files with uncompressed audio without a sign
+    @Test fun samplesWithoutASignOfMoreThan8BitsGetATypeThatNoReaderTakes() {
+        for (bits in listOf(16, 24, 32)) {
+            assertEquals("$bits bits", "NONE", String(translated(third(bits, 8)), 12, 4))
+        }
+    }
+
+    // Fixes the kind (table): Noise when playing M4A files with uncompressed audio without a sign
     @Test fun theThirdFormStaysWhenTheReaderKnowsItsSamples() {
         val known = listOf(8 to 0, 16 to 4, 24 to 4, 32 to 4, 32 to 1, 64 to 1)
         for (big in listOf(0, 2)) {
             for (bits in listOf(8, 12, 16, 20, 24, 32, 64)) {
                 for (kind in listOf(0, 1, 4)) {
-                    val expected =
-                        bits to kind in known || (kind == 0 && bits in listOf(16, 24, 32))
+                    val expected = bits to kind in known
                     val entry = third(bits, kind or big or 8)
                     val name = String(translated(entry), 12, 4)
                     val what = "$bits bits with the flags ${kind or big or 8}"
