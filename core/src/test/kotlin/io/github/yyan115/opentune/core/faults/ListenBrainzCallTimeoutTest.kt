@@ -23,8 +23,8 @@ import org.junit.Test
 /**
  * A call to the scrobbling server ends in a time of its own, as a call to TIDAL does. The check of
  * a token reads its answer, and an answer that arrives a sign at a time keeps every read within the
- * timeout of the client. A submission reads the status alone, so its slow answer is one that
- * does not come. It would hold the listens for the 45 seconds of the read timeout.
+ * timeout of the client. The answer to a submission is short, so its slow answer is one that does
+ * not come. It would hold the listens for the 45 seconds of the read timeout.
  */
 class ListenBrainzCallTimeoutTest {
     private val server = promptServer()
@@ -87,7 +87,13 @@ class ListenBrainzCallTimeoutTest {
     }
 
     @Test fun aSlowAnswerThatEndsWithinTheLimitIsNotCut() {
-        serve(8, 0, MockResponse().setHeadersDelay(300, TimeUnit.MILLISECONDS))
+        serve(
+            8,
+            0,
+            MockResponse().setBody(
+                """{"status":"ok"}"""
+            ).setHeadersDelay(300, TimeUnit.MILLISECONDS)
+        )
         val failed = ends(20_000).filterValues { it is Outcome.Failed }
         assertEquals("Calls that failed", emptySet<String>(), failed.keys)
     }

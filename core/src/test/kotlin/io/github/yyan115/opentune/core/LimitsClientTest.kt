@@ -153,7 +153,7 @@ class LimitsClientTest {
         val client =
             ListenBrainzClient(watched(), { server.url("/").toString() }, { "token" }, "1.0")
         server.enqueue(MockResponse().setBody("""{"valid":true,"user_name":"someone"}"""))
-        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
         val _ = client.validate()
         client.submit(listOf(listen))
         assertEquals(List(2) { 60_000L }, callLimits)
@@ -163,7 +163,7 @@ class LimitsClientTest {
         scrobbler.submit(emptyList())
         assertEquals(0, server.requestCount)
         for (count in 1..2) {
-            server.enqueue(MockResponse().setBody("{}"))
+            server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
             scrobbler.submit(List(count) { listen })
         }
         for (type in listOf("single", "import")) {
@@ -173,14 +173,16 @@ class LimitsClientTest {
     }
 
     @Test fun aServerThatRejectsAListenAnswersByTheStatus() {
-        val kinds = mapOf(
-            200 to null, 299 to null, 300 to BusyServerException::class.java,
-            399 to BusyServerException::class.java, 400 to ServiceException::class.java,
-            401 to ServiceException::class.java, 499 to ServiceException::class.java,
-            500 to BusyServerException::class.java, 599 to BusyServerException::class.java
-        )
-        for ((status, failure) in kinds) {
-            server.enqueue(MockResponse().setResponseCode(status).setBody("{}"))
+        // OkHttp itself answers 407 and sends a request again after 408, so those are left out.
+        val statuses = listOf(200, 299, 300, 399) + (400..499) - setOf(407, 408) + listOf(500, 599)
+        for (status in statuses) {
+            val failure = when {
+                status < 300 -> null
+                status in listOf(400, 401, 409, 413, 422, 429) -> ServiceException::class.java
+                else -> BusyServerException::class.java
+            }
+            val answer = if (failure == null) """{"status":"ok"}""" else """{"error":"No"}"""
+            server.enqueue(MockResponse().setResponseCode(status).setBody(answer))
             if (failure == null) {
                 scrobbler.submit(listOf(listen))
             } else {
@@ -198,6 +200,23 @@ class LimitsClientTest {
                         },
                         error.problem
                     )
+                }
+            }
+        }
+    }
+
+    @Test fun anAnswerAboutListensIsReadUpToItsLimit() {
+        val limit = 65_536
+        val head = """{"status":"ok","padding":""""
+        val tail = "\"}"
+        for (size in listOf(limit - 1, limit, limit + 1)) {
+            val answer = head + "x".repeat(size - head.length - tail.length) + tail
+            server.enqueue(MockResponse().setBody(answer))
+            if (size <= limit) {
+                scrobbler.submit(listOf(listen))
+            } else {
+                assertThrows("$size bytes", BusyServerException::class.java) {
+                    scrobbler.submit(listOf(listen))
                 }
             }
         }

@@ -16,14 +16,15 @@ object ListenSteps {
         ListenBrainzClient(wire.http, { wire.server.url("/") }, { "token" }, "1.0")
 
     /**
-     * What a submission of listens must do. An outage is an IOException, so that the listens wait,
-     * and a rate limit passes by. The status 200 is the acknowledgement of the server, so a body
-     * that is cut after it is a submission that was taken.
+     * What a submission of listens must do. An outage and a page in place of the confirmation are
+     * an IOException, so that the listens wait, and a rate limit passes by. The status 200 is the
+     * acknowledgement of the server, so a body that is cut after it is a submission that was taken.
      */
     private fun submission(fault: NetworkFault): Expect = when (fault) {
         NetworkFault.SERVER_ERROR -> Expect.Connection
         NetworkFault.RATE_LIMIT -> Expect.Refusal(Problem.SCROBBLE_LISTEN_REJECTED, 429)
         NetworkFault.CUT_IN_BODY -> Expect.Unchanged
+        NetworkFault.NOT_JSON -> Expect.Connection
         else -> NetworkFaults.jsonApi(fault)
     }
 
@@ -39,8 +40,7 @@ object ListenSteps {
             "one listen",
             "POST /1/submit-listens",
             NetworkFaults.reply(OK),
-            base = ::submission,
-            covers = NetworkFault.entries.toSet() - NetworkFault.NOT_JSON
+            base = ::submission
         ) {
             val client = client(it)
             Done(NetworkFaults.attempt { client.submit(listOf(client.listenJson(listen))) })
@@ -49,8 +49,7 @@ object ListenSteps {
             "playing now",
             "POST /1/submit-listens",
             NetworkFaults.reply(OK),
-            base = ::submission,
-            covers = NetworkFault.entries.toSet() - NetworkFault.NOT_JSON
+            base = ::submission
         ) {
             Done(NetworkFaults.attempt { client(it).playingNow("Artist", "Title", "Album", 1_000) })
         },
@@ -68,8 +67,7 @@ object ListenSteps {
             "upload of the listens that wait",
             "POST /1/submit-listens",
             NetworkFaults.reply(OK),
-            base = { Expect.Anything },
-            covers = NetworkFault.entries.toSet() - NetworkFault.NOT_JSON
+            base = { Expect.Anything }
         ) { wire ->
             val client = client(wire)
             val queue = CopyOnWriteArrayList(
@@ -77,7 +75,7 @@ object ListenSteps {
             )
             val failures = CopyOnWriteArrayList<Int>()
             ListenUpload.flush(
-                { queue.take(QUEUED) },
+                { limit -> queue.take(limit) },
                 client::submit,
                 { sent -> queue.removeAll { it.first in sent } }
             ) { _, dropped -> failures += dropped }

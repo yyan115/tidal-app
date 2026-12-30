@@ -9,7 +9,7 @@ class ListenUploadTest {
     private class Queue(count: Int) {
         val waiting = (1..count).map { it.toLong() to """{"n":$it}""" }.toMutableList()
         var submitted = 0
-        fun next() = waiting.take(2)
+        fun next(limit: Int) = waiting.take(minOf(limit, 2))
         fun sent(ids: List<Long>) {
             waiting.removeAll { it.first in ids }
         }
@@ -36,6 +36,20 @@ class ListenUploadTest {
         assertEquals(3, queue.submitted)
         assertEquals(0, queue.waiting.size)
         assertEquals(emptyList<Pair<String, Int>>(), failures)
+    }
+
+    @Test fun aBatchHoldsFiftyListensAtMost() {
+        for (listens in listOf(49, 50, 51, 100, 101)) {
+            val waiting = (1..listens).map { it.toLong() to "{}" }.toMutableList()
+            val sizes = mutableListOf<Int>()
+            ListenUpload.flush(
+                { limit -> waiting.take(limit) },
+                { sizes += it.size },
+                { ids -> waiting.removeAll { it.first in ids } }
+            ) { error, _ -> throw error }
+            val rest = listOf(listens % 50).filter { it > 0 }
+            assertEquals("$listens listens", List(listens / 50) { 50 } + rest, sizes)
+        }
     }
 
     @Test fun oneUploadSendsFiveHundredBatchesAtMost() {
@@ -80,17 +94,33 @@ class ListenUploadTest {
         assertEquals(listOf("IOException" to 0), failures)
     }
 
-    @Test fun aBatchThatIsRefusedForGoodIsRemovedAndTheNextBatchIsSent() {
+    private fun refusal(status: Int) = ServiceException(
+        status,
+        "The server rejected the listen.",
+        Problem.SCROBBLE_LISTEN_REJECTED
+    )
+
+    @Test fun theListensOfARefusedBatchGoOneAtATimeAndOnlyTheRefusedOneIsRemoved() {
         val queue = Queue(4)
-        flush(queue) { attempt ->
-            if (attempt == 1) {
-                ServiceException(400, "The server rejected the listen.")
-            } else {
-                null
-            }
-        }
-        assertEquals(2, queue.submitted)
+        // The batch is refused, and after it the first listen alone.
+        flush(queue) { attempt -> refusal(400).takeIf { attempt <= 2 } }
+        assertEquals("A batch, two alone and a batch", 4, queue.submitted)
         assertEquals(0, queue.waiting.size)
-        assertEquals("The removed listens are counted", listOf("400" to 2), failures)
+        assertEquals("The removed listens are counted", listOf("400" to 1), failures)
+    }
+
+    @Test fun aRefusalThatIsNotAboutTheListensKeepsThem() {
+        for (error in listOf(
+            ServiceException(400, "Bad address.", Problem.SCROBBLE_ADDRESS_INVALID),
+            ServiceException(404, "Not found."),
+            ServiceException(429, "Slow down.", Problem.SCROBBLE_LISTEN_REJECTED)
+        )) {
+            failures.clear()
+            val queue = Queue(4)
+            flush(queue) { error }
+            assertEquals(error.message, 4, queue.waiting.size)
+            assertEquals(error.message, 1, queue.submitted)
+            assertEquals(error.message, listOf("${error.status}" to 0), failures)
+        }
     }
 }

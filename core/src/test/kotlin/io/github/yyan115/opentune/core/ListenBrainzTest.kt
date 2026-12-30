@@ -53,7 +53,7 @@ class ListenBrainzTest {
     }
 
     @Test fun severalListensAreImportedTogether() {
-        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
         client.submit(listOf(1L, 2L).map { client.listenJson(Listen(it, "A", "T$it", "", 0)) })
         val body = JSONObject(server.takeRequest().body.readUtf8())
         assertEquals("import", body.getString("listen_type"))
@@ -66,7 +66,7 @@ class ListenBrainzTest {
     }
 
     @Test fun playingNowHasNoTimestamp() {
-        server.enqueue(MockResponse().setBody("{}"))
+        server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
         client.playingNow("A", "T", "", 100)
         val body = JSONObject(server.takeRequest().body.readUtf8())
         assertEquals("playing_now", body.getString("listen_type"))

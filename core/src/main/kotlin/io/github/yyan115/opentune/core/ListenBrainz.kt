@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -88,8 +89,8 @@ class ListenBrainzClient(
     }
 
     /**
-     * Submits several listens at once. Throws [ServiceException] for a rejection and [IOException]
-     * when the server cannot be reached.
+     * Submits several listens at once. Throws [ServiceException] when the server rejects the token
+     * or the listens and [IOException] when it cannot take them at the moment.
      */
     fun submit(listens: List<JSONObject>) {
         if (listens.isEmpty()) return
@@ -141,7 +142,7 @@ class ListenBrainzClient(
             .post(body.toString().toRequestBody(json)).build()
         http.newCall(request, callTimeoutMillis).execute().use { response ->
             when {
-                response.isSuccessful -> Unit
+                response.isSuccessful -> requireAccepted(response)
 
                 response.code == 401 -> throw ServiceException(
                     401,
@@ -149,21 +150,62 @@ class ListenBrainzClient(
                     Problem.SCROBBLE_TOKEN_REJECTED
                 )
 
-                response.code in 400..499 -> throw ServiceException(
-                    response.code,
-                    "The server rejected the listen (HTTP ${response.code}).",
+                response.code == 429 -> throw ServiceException(
+                    429,
+                    "The server rejected the listen (HTTP 429).",
                     Problem.SCROBBLE_LISTEN_REJECTED,
                     askedWaitMs = RetryAfter.millis(response.headers)
                         ?: RetryAfter.untilTheLimitEnds(response.headers)
-                            .takeIf { response.code == 429 }
                 )
 
+                response.code in REFUSALS_OF_LISTENS && refusesTheListens(response) ->
+                    throw ServiceException(
+                        response.code,
+                        "The server rejected the listen (HTTP ${response.code}).",
+                        Problem.SCROBBLE_LISTEN_REJECTED
+                    )
+
+                // A wrong address, a proxy in front of the server and a server that is down answer
+                // here too, so the listens wait.
                 else -> throw BusyServerException(
                     "The server answered with HTTP ${response.code}.",
                     RetryAfter.millis(response.headers)
                 )
             }
         }
+    }
+
+    /**
+     * ListenBrainz, Maloja and Koito confirm listens with the status ok. A page of a sign-in in
+     * front of a server answers with 200 too, and so does Maloja at a wrong path, with an error in
+     * the answer. Neither took a listen. An answer that breaks off after its status counts as a
+     * confirmation.
+     */
+    private fun requireAccepted(response: Response) {
+        val answer = try {
+            answerOf(response)
+        } catch (error: IOException) {
+            //noinspection SilentCatch: the status 200 of the server arrived, so the listens were taken
+            return
+        }
+        if (answer?.optString("status") != "ok") {
+            throw BusyServerException("The server did not confirm the listens.", null)
+        }
+    }
+
+    /**
+     * Whether the answer comes from a server of listens, which names an error in a JSON object. A
+     * page of another server says nothing about the listens.
+     */
+    private fun refusesTheListens(response: Response): Boolean = answerOf(response)
+        ?.has("error") == true
+
+    /** The answer as a JSON object, or null when it is something else. */
+    private fun answerOf(response: Response): JSONObject? = try {
+        OutsideJson.jsonObject(response.peekBody(MAX_ANSWER_BYTES).string())
+    } catch (error: JSONException) {
+        //noinspection SilentCatch: an answer that is no JSON object is told apart by the caller
+        null
     }
 
     private fun requireToken() = token()?.takeIf(String::isNotBlank)
@@ -180,4 +222,12 @@ class ListenBrainzClient(
                 "The server address is not valid.",
                 Problem.SCROBBLE_ADDRESS_INVALID
             )
+
+    private companion object {
+        /** The statuses with which a server refuses the content of a request. */
+        val REFUSALS_OF_LISTENS = setOf(400, 409, 413, 422)
+
+        /** The longest answer about listens that is read. */
+        const val MAX_ANSWER_BYTES = 65_536L
+    }
 }

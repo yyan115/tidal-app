@@ -1646,7 +1646,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun scrobbleToken(): String = app.sessions.scrobbleToken().orEmpty()
 
-    fun saveScrobbling(enabled: Boolean, server: String, token: String) {
+    /**
+     * Keeps the scrobbling settings. Returns null, or why nothing was changed, in the words for the
+     * dialog that asked.
+     */
+    @IgnorableReturnValue
+    fun saveScrobbling(enabled: Boolean, server: String, token: String): String? {
+        app.scrobbler.refusal(enabled, server.trim())?.let { return app.getString(it) }
         try {
             app.scrobbler.save(enabled, server, token)
         } catch (error: Exception) {
@@ -1654,9 +1660,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // step in other words.
             app.debugLog.fault(Fault.SCROBBLE_FAILED, "login not saved", error)
             notify(app.getString(R.string.notify_token_not_saved))
-            return
+            return null
         }
         if (enabled) viewModelScope.launch { app.scrobbler.flush() }
+        return null
     }
 
     suspend fun checkScrobbling(server: String, token: String): String = try {
