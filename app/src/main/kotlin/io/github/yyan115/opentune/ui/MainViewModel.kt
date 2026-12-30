@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
 import android.database.sqlite.SQLiteException
 import android.net.ConnectivityManager
 import android.net.Network
@@ -212,6 +213,20 @@ private object SentAgain : CoroutineContext.Element, CoroutineContext.Key<SentAg
 /** Keeps a list of the account on the device, for the next start and for offline mode. */
 private suspend fun LibraryStore.keep(account: String, name: String, list: List<Release>) =
     withContext(Dispatchers.IO) { cache(account, name, JsonCodec.encodeReleases(list)) }
+
+/** What the listener is told after picking single files, or null when there is nothing to tell. */
+private fun importNotice(context: Context, imported: Int, alreadyThere: Int, noRoom: Int): String? {
+    val said = listOfNotNull(
+        context.resources.getQuantityString(R.plurals.notify_files_added, imported, imported)
+            .takeIf { imported > 0 },
+        context.getString(R.string.notify_files_no_room).takeIf { noRoom > 0 }
+    )
+    return when {
+        said.isNotEmpty() -> said.joinToString(". ")
+        alreadyThere > 0 -> context.getString(R.string.notify_already_local)
+        else -> null
+    }
+}
 
 @OptIn(FlowPreview::class)
 @UnstableApi
@@ -1330,7 +1345,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 taken = withContext(Dispatchers.IO) { picked.takeFile(uri) }
                 if (taken == PickedAccess.File.NO_ROOM) {
-                    noRoom++
+                    // A file that is in the library already needs no access of its own.
+                    if (withContext(Dispatchers.IO) { app.importer.holds(uri) }) {
+                        alreadyThere++
+                    } else {
+                        noRoom++
+                    }
                     continue
                 }
                 // A file that a download became comes back as the downloaded track, which has the
@@ -1351,15 +1371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "$noRoom files not added: Android keeps access to no more"
             )
         }
-        if (imported > 0) {
-            notify(
-                app.resources.getQuantityString(R.plurals.notify_files_added, imported, imported)
-            )
-        } else if (alreadyThere > 0) {
-            notify(app.getString(R.string.notify_already_local))
-        } else if (noRoom > 0) {
-            notify(app.getString(R.string.notify_import_failed))
-        }
+        importNotice(app, imported, alreadyThere, noRoom)?.let { notify(it) }
     }
 
     @IgnorableReturnValue fun download(track: Track, quiet: Boolean = false) = work.launch {

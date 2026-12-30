@@ -169,6 +169,33 @@ class KeptAccessTest {
         assertEquals(emptyList<String>(), storage.files().map { it.name })
     }
 
+    // Fixes: Single files over the limit of Android left out without a word, or with a wrong reason
+    // Fixes the kind (table): Single files over the limit of Android left out without a word, or with a wrong reason
+    @Test fun theListenerIsToldThatSingleFilesDidNotFit() {
+        val song = SongFiles.wav(16, 48_000, 480) { it }
+        val inAFolder = storage.put("Folder/Kept.wav", song)
+        val folder = app.library.addFolder(
+            "${DocumentsContract.buildTreeDocumentUri(storage.tree.authority, "root/Folder")}",
+            "Folder"
+        )
+        app.folders.rescan(folder)
+        assertTrue(AppThreads.awaitFree(30_000))
+        val files = (1..510).map { storage.put("Song $it.wav", song) }
+        val noRoom = "Android keeps access to a limited number of single files. " +
+            "Add their folder instead."
+        data class Pick(val what: String, val files: List<Uri>, val said: String)
+        val picks = listOf(
+            Pick("all fit", files.take(500), "500 audio files added"),
+            Pick("some fit", files.subList(500, 510), "4 audio files added. $noRoom"),
+            Pick("none fits", files.takeLast(2), noRoom),
+            Pick("one of a folder", listOf(inAFolder), app.getString(R.string.notify_already_local))
+        )
+        for (pick in picks) {
+            await(model.import(pick.files))
+            assertEquals(pick.what, pick.said, model.state.value.message)
+        }
+    }
+
     @Test fun aFileThatIsNotAddedGivesItsAccessBack() {
         val broken = storage.put("Broken.mka", ByteArray(4_000) { (it * 31).toByte() })
         await(model.import(listOf(broken)))

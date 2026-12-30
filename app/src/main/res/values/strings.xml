@@ -557,6 +557,7 @@
     </plurals>
     <string name="notify_saved_local_failed">Saved on this device. TIDAL could not be updated: %1$s</string>
     <string name="notify_import_failed">An audio file could not be imported. Check that it is readable.</string>
+    <string name="notify_files_no_room">Android keeps access to a limited number of single files. Add their folder instead.</string>
     <plurals name="notify_files_added">
         <item quantity="one">Audio file added</item>
         <item quantity="other">%d audio files added</item>
