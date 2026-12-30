@@ -26,6 +26,8 @@ import kotlinx.coroutines.SupervisorJob
 open class OpenTuneApp :
     Application(),
     SingletonImageLoader.Factory {
+    /** When the app started. A file that was written before is from an earlier start. */
+    val startedAt = System.currentTimeMillis()
     val sessions by lazy { SecureSessionStore(this) }
     val settings by lazy {
         AppSettings(this) { lines -> lines.forEach { debugLog.add(DebugLog.Category.SET, it) } }

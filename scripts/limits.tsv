@@ -18,10 +18,13 @@
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
 # rows	timeout	3
-# rows	service	55
+# rows	service	54
 # rows	screen	100
 # rows	viewmodel	16
 file	form	expression	position	status	evidence
+app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	cut	take(24)	1	exempt	service
+app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	range	1..MAX_COVER_BYTES	1	exempt	service
+app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	const	MAX_COVER_BYTES = 8 * 1024 * 1024	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/PickedAccess.kt	const	KEPT_ON_ANDROID_10 = 128	1	tested	PickedAccessTest#addingMoreFilesThanAndroidKeepsAccessToLosesNoFolder
 app/src/main/kotlin/io/github/yyan115/opentune/data/PickedAccess.kt	const	KEPT_FROM_ANDROID_11 = 512	1	tested	KeptAccessTest#addingManyFilesPushesNoFolderAndNoFileOut
 app/src/main/kotlin/io/github/yyan115/opentune/data/PickedAccess.kt	const	ROOM_FOR_FOLDERS = 8	1	tested	KeptAccessTest#addingManyFilesPushesNoFolderAndNoFileOut
@@ -282,17 +285,15 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	limit 
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 1	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	IDS_PER_REQUEST = 500	1	tested	LimitsLibraryTest#songsOfEveryNumberAroundOneRequestAreAllRead
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	chunked(IDS_PER_REQUEST)	1	tested	LimitsLibraryTest#songsOfEveryNumberAroundOneRequestAreAllRead
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	chunked(IDS_PER_REQUEST)	2	tested	LimitsLibraryTest#picturesOfEveryNumberAroundOneRequestAreAllChanged
+app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	chunked(IDS_PER_REQUEST)	3	tested	LimitsLibraryTest#picturesOfEveryNumberAroundOneRequestAreAllChanged
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	take(12)	1	tested	LimitsLibraryTest#thePictureOfAPlaylistIsOneOfItsFirstTwelveTracks
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	cut	take(16)	1	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	sql	LIMIT 1	2	exempt	internal
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalFolders.kt	const	maxAgeMs = 24 * 3600_000L	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalFolders.kt	compare	if (seen.size % 10 ==	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	2	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	range	1..MAX_COVER_BYTES	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	const	VERSION = 3	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	const	MAX_COVER_BYTES = 8 * 1024 * 1024	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/data/LocalImporter.kt	cut	take(24)	3	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	const	MAX_COVER_BYTES = 5L * 1024 * 1024	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	time	callTimeout(8)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/OfflineExporter.kt	range	1..100_000	1	exempt	service

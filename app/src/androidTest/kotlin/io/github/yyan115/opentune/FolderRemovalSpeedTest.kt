@@ -231,6 +231,24 @@ class FolderRemovalSpeedTest {
         assertEquals(18_000, count("plays", "track_id NOT LIKE '%renamed%'"))
     }
 
+    // Fixes: Changed or half-written covers of own files staying wrong
+    @Test fun aNewPictureForThousandsOfSongsIsStoredQuickly() {
+        val picture = File(artwork, "speed_new.jpg")
+        val pictures = (0 until 9_000).associate { id(it) to "file://${picture.path}" }
+        assertQuickForEveryReader(
+            "The change of pictures",
+            11_000,
+            songs = 9_000,
+            prepare = { picture.writeBytes(byteArrayOf(2)) },
+            times = TIMES_THE_WRITING_OF_A_MOVE
+        ) { store.changeArtwork(pictures) }
+        // The pictures that no song uses any more are deleted.
+        assertEquals(
+            listOf(picture.name),
+            artwork.listFiles { file -> file.name.startsWith("speed_") }!!.map { it.name }
+        )
+    }
+
     // Fixes: Slow removal of a folder with thousands of songs
     @Test fun aFolderOfTenThousandSongsIsRemovedQuicklyAndNoReaderWaitsLong() {
         assertQuickForEveryReader("The removal", 2_110) { store.removeFolder(it) }

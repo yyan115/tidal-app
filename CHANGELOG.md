@@ -203,6 +203,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs lost from playlists after a folder inside a music folder was renamed or moved
 - File picked from the Audio list listed a second time
 - Play queue emptied by a spoken request in a car that finds no song
+- Changed or half-written covers of own files staying wrong
 
 ## [0.8.5] - 2026-12-20
 

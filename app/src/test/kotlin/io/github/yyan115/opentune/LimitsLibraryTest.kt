@@ -1,9 +1,11 @@
 package io.github.yyan115.opentune
 
+import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LibraryStore
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,6 +48,29 @@ class LimitsLibraryTest {
             val ids = (1..count).map { "$it" }
             assertEquals("$count songs", ids.toSet(), library.songs(ids).map { it.id }.toSet())
         }
+    }
+
+    @Test fun picturesOfEveryNumberAroundOneRequestAreAllChanged() {
+        val library = store("pictures")
+        library.saveAll((1..1_001).map { track(it) })
+        for (count in listOf(0, 1, 499, 500, 501, 1_000, 1_001)) {
+            val pictures = (1..count).associate { "$it" to "file:///picture-$count.jpg" }
+            library.changeArtwork(pictures)
+            val changed = library.songs((1..1_001).map { "$it" })
+                .count { it.artwork == "file:///picture-$count.jpg" }
+            assertEquals("$count songs", count, changed)
+        }
+        // The clean-up of a start reads the songs by these parts, and one that it missed would lose
+        // its picture.
+        val artwork = File(app.filesDir, "artwork")
+        artwork.mkdirs()
+        val files = (1..1_002).map { File(artwork, "picture-$it.jpg") }
+        files.forEach { check(it.createNewFile() && it.setLastModified(1_000_000)) }
+        library.changeArtwork(
+            (1..1_001).associate { "$it" to Uri.fromFile(files[it - 1]).toString() }
+        )
+        library.removeCoversLeftBefore(System.currentTimeMillis())
+        assertEquals(files.dropLast(1).map { it.name }.toSet(), artwork.list().orEmpty().toSet())
     }
 
     @Test fun theRecentListHoldsThirtyTracks() {
