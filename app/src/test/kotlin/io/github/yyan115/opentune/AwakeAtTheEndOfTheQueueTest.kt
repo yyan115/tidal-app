@@ -132,9 +132,13 @@ class AwakeAtTheEndOfTheQueueTest : PlayerBase() {
         endOfTheQueue()
         assertTrue("The phone may sleep before TIDAL has answered", lock.held)
         assertTrue("Held for ${lock.leftMs} ms", lock.leftMs <= TidalClient.CALL_TIMEOUT_MILLIS)
+        // The songs that follow load when the test lets them. Until then the player has not taken
+        // over, however long the look of the test comes after the answer.
+        h.loads.held = true
         answered()
         assertTrue("No lock until the player takes its own", lock.held)
         assertTrue("Held for ${lock.leftMs} ms", lock.leftMs <= AwakeLock.HANDOVER_MS)
+        h.loadRest()
         h.settle()
         assertTrue(h.player.isPlaying)
         assertEquals(1, h.player.currentMediaItemIndex)
