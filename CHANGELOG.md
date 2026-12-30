@@ -192,6 +192,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs sent to ListenBrainz when they start, before they count as played
 - App closing on Check token when the pasted token holds a special character
 - ListenBrainz server without https saved although the app cannot reach it
+- Sign-in failing when Offline mode was on while no account was connected
 
 ## [0.8.5] - 2026-12-20
 
