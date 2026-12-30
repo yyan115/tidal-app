@@ -54,6 +54,9 @@ class FakeStorage : ContentProvider() {
     /** What a file answers in place of its content, such as the error of a card that is away. */
     @Volatile var refusal: Exception? = null
 
+    /** Runs before a file is opened, with its name. A test can hold a reading there. */
+    @Volatile var beforeOpen: (String) -> Unit = {}
+
     /** The name of each file that was opened, once for each time. */
     val opened = CopyOnWriteArrayList<String>()
 
@@ -153,6 +156,7 @@ class FakeStorage : ContentProvider() {
         if (away) throw FileNotFoundException("No root for $uri")
         val file = if (uri.authority == documents) ofDocument(uri) else File(ofMusic(uri), "data")
         opened += file.name
+        beforeOpen(file.name)
         refusal?.let { throw it }
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode(mode))
     }

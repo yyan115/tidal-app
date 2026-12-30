@@ -299,6 +299,44 @@ class QueueOfTheAppTest {
         assertTrue("The source is written with the songs", "source" !in written)
     }
 
+    /** A music folder of the library that holds the songs of [songs]. */
+    private fun folderOf(name: String, songs: List<Track>): String {
+        val folder = app.library.addFolder("content://test/tree/$name", name)
+        app.library.atomically { songs.forEach(app.library::save) }
+        app.library.recordScan(folder.id, songs.map(Track::id).toSet())
+        return folder.id
+    }
+
+    // Fixes: Music stopping at songs of a removed folder that stayed in the queue
+    @Test fun theSongsOfARemovedFolderLeaveTheQueue() {
+        val gone = songs(3, "Folder")
+        val stay = songs(2, "Own")
+        val folder = folderOf("Music", gone)
+        model.play(listOf(stay[0], gone[0], gone[1], stay[1], gone[2]))
+        untilBothHold(listOf(stay[0].id, gone[0].id, gone[1].id, stay[1].id, gone[2].id))
+        model.removeDeviceFolder(folder)
+        untilBothHold(stay.map(Track::id))
+    }
+
+    // Fixes the kind (table): Music stopping at songs of a removed folder that stayed in the queue
+    @Test fun aRemovedSongLeavesTheQueueWhereverItStands() {
+        for ((row, current) in listOf(0, 1, 3).withIndex()) {
+            val gone = songs(3, "Folder $row")
+            val stay = songs(2, "Own $row")
+            val list = listOf(stay[0], gone[0], gone[1], stay[1], gone[2])
+            val folder = folderOf("Music-$row", gone)
+            model.play(list, current)
+            until("the queue of row $row") {
+                heldIds().size == list.size && held.currentMediaItem?.mediaId == list[current].id
+            }
+            if (row == 2) model.removeLocal(gone[0]) else model.removeDeviceFolder(folder)
+            val left = if (row == 2) list - gone[0] else stay
+            untilBothHold(left.map(Track::id))
+            model.stopPlayback()
+            untilBothHold(emptyList())
+        }
+    }
+
     @Test fun aSongAddedToAnEmptyQueuePlays() {
         val song = songs(1).single()
         model.queue(song)

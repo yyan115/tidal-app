@@ -77,14 +77,14 @@ object PlaybackCommands {
      */
     val Restore = SessionCommand("opentune.restore", Bundle.EMPTY)
 
-    /** Takes every place of the song [ARG_SONG] out of the queue. */
-    val RemoveSong = SessionCommand("opentune.remove-song", Bundle.EMPTY)
+    /** Takes every place of the songs [ARG_SONGS] out of the queue. */
+    val RemoveSongs = SessionCommand("opentune.remove-songs", Bundle.EMPTY)
 
     /** The answer to [Restore]: whether the saved queue came back. */
     const val RESULT_RESTORED = "restored"
     const val ARG_MINUTES = "minutes"
     const val ARG_END_OF_TRACK = "endOfTrack"
-    const val ARG_SONG = "song"
+    const val ARG_SONGS = "songs"
     const val EXTRA_ENDS_AT = "sleepEndsAt"
     const val EXTRA_AT_TRACK_END = "sleepAtTrackEnd"
 
@@ -517,7 +517,7 @@ class PlaybackService : MediaLibraryService() {
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
                             ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore)
-                            .add(PlaybackCommands.RemoveSong).build()
+                            .add(PlaybackCommands.RemoveSongs).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
                         .setAvailablePlayerCommands(PlaybackCommands.ofThePlayer).build()
@@ -821,8 +821,9 @@ class PlaybackService : MediaLibraryService() {
 
             PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
 
-            PlaybackCommands.RemoveSong.customAction ->
-                player.removeSong(args.getString(PlaybackCommands.ARG_SONG).orEmpty())
+            PlaybackCommands.RemoveSongs.customAction -> player.removeSongs(
+                args.getStringArray(PlaybackCommands.ARG_SONGS).orEmpty().toHashSet()
+            )
 
             else -> return Futures.immediateFuture(
                 SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)

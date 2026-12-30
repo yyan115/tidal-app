@@ -184,13 +184,17 @@ fun Player.removeLeftCurrent(place: Int, goes: (MediaItem) -> Boolean) {
 
 /** Takes every place of the song [mediaId] out of the queue. The next song plays if it played. */
 @UnstableApi
-fun Player.removeSong(mediaId: String) {
-    val place = removeBesideCurrent { _, item -> item.mediaId == mediaId }
-    removeLeftCurrent(place) { it.mediaId == mediaId }
+fun Player.removeSong(mediaId: String) = removeSongs(setOf(mediaId))
+
+/** Takes every place of the songs [mediaIds] out of the queue, as [removeSong] does for one. */
+@UnstableApi
+fun Player.removeSongs(mediaIds: Set<String>) {
+    val place = removeBesideCurrent { _, item -> item.mediaId in mediaIds }
+    removeLeftCurrent(place) { it.mediaId in mediaIds }
 }
 
-/** The arguments of [PlaybackCommands.RemoveSong] for the song [mediaId]. */
+/** The arguments of [PlaybackCommands.RemoveSongs] for the songs [mediaIds]. */
 @UnstableApi
-fun removeSongArgs(mediaId: String) = Bundle().apply {
-    putString(PlaybackCommands.ARG_SONG, mediaId)
+fun removeSongsArgs(mediaIds: Collection<String>) = Bundle().apply {
+    putStringArray(PlaybackCommands.ARG_SONGS, mediaIds.toTypedArray())
 }
