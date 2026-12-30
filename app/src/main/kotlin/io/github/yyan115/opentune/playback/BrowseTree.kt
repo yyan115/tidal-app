@@ -12,6 +12,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.mayLoadPicture
+import io.github.yyan115.opentune.ui.songsOf
 
 /**
  * The library that cars and Bluetooth devices can browse: recent plays, saved tracks, albums,
@@ -90,34 +91,14 @@ class BrowseTree(private val app: OpenTuneApp) {
 
         parentId == DOWNLOADS -> tracks(app.library.localTracks())
 
-        parentId.startsWith("album:") -> {
-            val id = parentId.removePrefix("album:")
-            tracks(
-                if (online()) {
-                    remote(parentId) {
-                        app.tidal.allTracks(Release(id, "", "", type = ReleaseType.ALBUM))
-                    }
-                } else {
-                    app.library.localTracks().filter { it.albumId == id }
-                }
-            )
-        }
+        parentId.startsWith("album:") -> releaseSongs(
+            parentId,
+            Release(parentId.removePrefix("album:"), "", "", type = ReleaseType.ALBUM)
+        )
 
-        parentId.startsWith("playlist:") -> tracks(
-            if (online()) {
-                remote(parentId) {
-                    app.tidal.allTracks(
-                        Release(
-                            parentId.removePrefix("playlist:"),
-                            "",
-                            "",
-                            type = ReleaseType.PLAYLIST
-                        )
-                    )
-                }
-            } else {
-                emptyList()
-            }
+        parentId.startsWith("playlist:") -> releaseSongs(
+            parentId,
+            Release(parentId.removePrefix("playlist:"), "", "", type = ReleaseType.PLAYLIST)
         )
 
         parentId.startsWith(
@@ -126,6 +107,18 @@ class BrowseTree(private val app: OpenTuneApp) {
 
         else -> emptyList()
     }
+
+    /**
+     * The songs of an album or a playlist of TIDAL. Without TIDAL they are the songs of it that are
+     * on the device, as the screen of the app lists them.
+     */
+    private suspend fun releaseSongs(parentId: String, release: Release): List<MediaItem> = tracks(
+        if (online()) {
+            remote(parentId) { app.tidal.allTracks(release) }
+        } else {
+            app.songsOf(release, offline = true).orEmpty()
+        }
+    )
 
     /** A list from TIDAL. When TIDAL fails, the car shows an empty list and the log says why. */
     private suspend fun remote(parentId: String, load: suspend () -> List<Track>): List<Track> =
@@ -217,7 +210,7 @@ class BrowseTree(private val app: OpenTuneApp) {
     private fun tracks(list: List<Track>): List<MediaItem> {
         // A car or a headset cannot grey a track out, so it lists only the tracks that may play.
         val capped = io.github.yyan115.opentune.core.AiContent.playable(
-            list.filterNot(Track::isMissingFile),
+            app.playableNow(list),
             app.settings.state.value.allowAiContent
         ).take(MAX_TRACKS)
         app.library.saveAll(capped)
