@@ -34,6 +34,19 @@ class PresentSongsTest {
         assertEquals(0, PresentSongs.anyStart(listOf(gone, gone)))
     }
 
+    @Test fun aShuffleStartsAtASongThatDidNotPlayLatelyWhileThereIsOne() {
+        val list = listOf(here[0], gone, here[1], here[2])
+        assertEquals(3, PresentSongs.anyStart(list, Choice(0), setOf("0", "1")))
+        // When all of them played lately, each song that has its file can start.
+        val all = here.map(Track::id).toSet()
+        assertEquals(
+            listOf(0, 2, 3),
+            here.indices.map {
+                PresentSongs.anyStart(list, Choice(it), all)
+            }
+        )
+    }
+
     @Test fun aListWithAllItsFilesStaysAsItIs() {
         val present = PresentSongs.of(here, 2)!!
         assertEquals(here to 2, present.songs to present.start)

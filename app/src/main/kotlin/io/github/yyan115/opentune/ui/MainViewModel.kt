@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.playback.Lately
 import io.github.yyan115.opentune.playback.PlaybackCommands
 import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
@@ -942,11 +943,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Plays [tracks] from [index]. While shuffle is on, the tracks after the first one play in
      * random order. [shuffle] turns shuffle on or off first. Without it, shuffle stays as it is.
      */
-    fun play(list: List<Track>, index: Int = 0, source: String = "", shuffle: Boolean? = null) {
+    fun play(list: List<Track>, index: Int = 0, source: String = "", shuffle: Boolean? = null) =
+        startQueue(list, index, source, shuffle)
+
+    /** Plays [list] from the song at [index], or from any song for a shuffle when it is null. */
+    private fun startQueue(list: List<Track>, index: Int?, source: String, shuffle: Boolean?) {
         if (list.isEmpty()) return
         // While AI content is not allowed, a marked track is left out of the queue, and one that
         // was chosen gives its place to the next track that may play.
-        val start = AiContent.startIndex(list, index, aiAllowed) ?: run {
+        val start = AiContent.startIndex(list, index ?: 0, aiAllowed) ?: run {
             aiContentIsOff()
             return
         }
@@ -965,30 +970,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
-        app.debugLog.add(
-            Category.QUEUE,
-            "new queue: ${tracks.size} songs" + (
-                if (tracks.size < list.size) {
-                    ", ${list.size - tracks.size} AI songs left out"
-                } else {
-                    ""
-                }
-                ) + ", starting with this song",
-            DebugLog.song(list[start])
-        )
         steps.later {
             // A song whose file is not there is left out. A long list is read beside the main
             // thread.
-            val there = withContext(Dispatchers.Default) { PresentSongs.of(tracks, start) }
-                ?: return@later
             // While shuffle is on, the list is mixed here and not by the service. The screen then
             // counts from the queue that the player gets, also for a step right after this one.
-            val order = if (shuffle ?: player.shuffleModeEnabled) {
-                val minutes = app.settings.state.value.avoidRepeatMinutes
-                orderOfPlay(there, playedLately(minutes, app.library::playedSince), app.debugLog)
-            } else {
-                null
-            }
+            val shuffled = shuffle ?: player.shuffleModeEnabled
+            val minutes = app.settings.state.value.avoidRepeatMinutes
+            // Read once, for the first song of a shuffle and for the order of the ones after it.
+            val lately = playedLately(if (shuffled) minutes else 0, app.library::playedSince)
+            val there = withContext(Dispatchers.Default) {
+                PresentSongs.of(
+                    tracks,
+                    if (index == null) {
+                        PresentSongs.anyStart(tracks, recent = lately.ids)
+                    } else {
+                        start
+                    }
+                )
+            } ?: return@later
+            app.debugLog.add(
+                Category.QUEUE,
+                "new queue: ${tracks.size} songs" + (
+                    if (tracks.size < list.size) {
+                        ", ${list.size - tracks.size} AI songs left out"
+                    } else {
+                        ""
+                    }
+                    ) + ", starting with this song",
+                DebugLog.song(there.songs[there.start])
+            )
+            val order = if (shuffled) orderOfPlay(there, lately, app.debugLog) else null
             val queue = newQueue(there.songs, order)
             queueTracks.know(queue)
             if (shuffle != null && player.shuffleModeEnabled != shuffle) {
@@ -1931,12 +1943,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             aiContentIsOff()
             return
         }
-        play(
-            tracks,
-            if (shuffle) PresentSongs.anyStart(tracks) else 0,
-            source,
-            if (shuffle) true else null
-        )
+        startQueue(tracks, if (shuffle) null else 0, source, if (shuffle) true else null)
     }
 
     /**

@@ -17,12 +17,19 @@ class PresentSongs(val songs: List<Track>, val start: Int) {
         }
 
         /**
-         * A place of [list] for a shuffle to start at, each song that has its file as likely as
-         * any other. 0 when no song has its file.
+         * A place of [list] for a shuffle to start at. It is a song that has its file and whose
+         * id is not in [recent], which holds the songs that played lately, each of those as likely
+         * as any other. When all of them played lately, any song that has its file. 0 when no song
+         * has its file.
          */
-        fun anyStart(list: List<Track>, random: Random = Random.Default): Int {
+        fun anyStart(
+            list: List<Track>,
+            random: Random = Random.Default,
+            recent: Set<String> = emptySet()
+        ): Int {
             val present = list.indices.filterNot { list[it].isMissingFile }
-            return if (present.isEmpty()) 0 else present.random(random)
+            val choice = RepeatPolicy.dropRecent(present, { list[it].id }, recent)
+            return if (choice.isEmpty()) 0 else choice.random(random)
         }
     }
 }
