@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -102,6 +103,23 @@ class ListenBrainzTest {
                 assertEquals(200, error.status)
             }
         }
+    }
+
+    // Fixes the kind (table): App closing on Check token when the pasted token holds a special character
+    @Test fun aTokenThatNoRequestCanCarryIsARejectedToken() {
+        // A curly quote, an accent, invisible spaces and joiners, a line break inside and an emoji.
+        val characters = listOf(0x201C, 0xE9, 0x200B, 0x2060, 0xFEFF, 0x0A, 0x00, 0x1F3B5)
+        for (character in characters) {
+            token = "0f" + String(Character.toChars(character)) + "1c"
+            for (request in listOf<() -> Unit>(
+                { val _ = client.validate() },
+                { client.submit(listOf(client.listenJson(Listen(1, "A", "T", "", 0)))) }
+            )) {
+                val error = assertThrows(ServiceException::class.java) { request() }
+                assertEquals(Problem.SCROBBLE_TOKEN_REJECTED, error.problem)
+            }
+        }
+        assertEquals("Nothing is sent", 0, server.requestCount)
     }
 
     @Test fun aMissingTokenIsReportedBeforeAnyRequest() {

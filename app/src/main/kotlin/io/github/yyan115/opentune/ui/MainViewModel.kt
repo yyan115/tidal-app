@@ -1652,7 +1652,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     @IgnorableReturnValue
     fun saveScrobbling(enabled: Boolean, server: String, token: String): String? {
-        app.scrobbler.refusal(enabled, server.trim())?.let { return app.getString(it) }
+        val refused = app.scrobbler.refusal(enabled, server.trim(), token.trim())
+        if (refused != null) return app.getString(refused)
         try {
             app.scrobbler.save(enabled, server, token)
         } catch (error: Exception) {
