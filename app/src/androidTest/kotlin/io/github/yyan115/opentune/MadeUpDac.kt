@@ -9,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.Dac
 import io.github.yyan115.opentune.playback.MixerPort
+import io.github.yyan115.opentune.playback.OutputReads
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
@@ -73,12 +74,15 @@ class RecordedOutput(output: AudioOutput) : ForwardingAudioOutput(output) {
     /** The encoding of the samples and their rate, as the track of Android names them. */
     val encoding: Int
     val rate: Int
+    private val track = (output as AudioTrackAudioOutput).audioTrack
 
     init {
-        val track = (output as AudioTrackAudioOutput).audioTrack
         encoding = track.audioFormat
         rate = track.sampleRate
     }
+
+    /** How many milliseconds of this output Android has played, by its own count. */
+    fun playedMs(): Long = (OutputReads.playedFrames(track) ?: 0) * 1_000 / rate
 
     /** Every volume that the output was told. 1 leaves the samples as they are. */
     val volumes = CopyOnWriteArrayList<Float>()
