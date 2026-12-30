@@ -83,7 +83,7 @@ class OpenVideo(
             // The video plays by itself as soon as its address is here.
             work.isActive -> Unit
 
-            player.isPlaying -> player.pause()
+            player.pausesAtThePress -> player.pause()
 
             else -> {
                 if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()

@@ -163,7 +163,7 @@ fun ListenContent(
                     }
                     val configuration = LocalConfiguration.current
                     val quality = state.playback.quality.takeIf { current?.id == hero.id }.orEmpty()
-                    val playing = current?.id == hero.id && state.playback.playing
+                    val pauses = current?.id == hero.id && state.playback.pauses
                     val buffering = current?.id == hero.id && state.playback.buffering
                     val toggle = {
                         if (current?.id == hero.id) {
@@ -200,7 +200,7 @@ fun ListenContent(
                                 )
                                 ListeningTitle(
                                     hero,
-                                    playing,
+                                    pauses,
                                     buffering,
                                     Modifier.weight(1f),
                                     toggle
@@ -217,7 +217,7 @@ fun ListenContent(
                                 )
                                 ListeningTitle(
                                     hero,
-                                    playing,
+                                    pauses,
                                     buffering,
                                     Modifier.fillMaxWidth().padding(
                                         horizontal = 24.dp,
@@ -437,7 +437,7 @@ private fun ListeningArtwork(
 @Composable
 private fun ListeningTitle(
     track: Track,
-    playing: Boolean,
+    pauses: Boolean,
     buffering: Boolean,
     modifier: Modifier,
     onPlay: () -> Unit
@@ -454,7 +454,7 @@ private fun ListeningTitle(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        PlayControl(playing, buffering, size = 54.dp, onClick = onPlay)
+        PlayControl(pauses, buffering, size = 54.dp, onClick = onPlay)
     }
 }
 

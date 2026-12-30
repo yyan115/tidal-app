@@ -112,6 +112,7 @@ private fun VideoPlayerOverlay(
     val video = remember(release.id) { videos.open(release, offline) }
     val player = video.player
     var playing by remember(player) { mutableStateOf(player.isPlaying) }
+    var pauses by remember(player) { mutableStateOf(player.pausesAtThePress) }
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
     var duration by remember(player) { mutableLongStateOf(0) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
@@ -120,9 +121,14 @@ private fun VideoPlayerOverlay(
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
             }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                pauses = player.pausesAtThePress
+            }
         }
         player.addListener(listener)
         playing = player.isPlaying
+        pauses = player.pausesAtThePress
         onDispose { player.removeListener(listener) }
     }
     // The activity stays visible as a small window. It stops when the listener closes that window
@@ -161,7 +167,7 @@ private fun VideoPlayerOverlay(
 
     val look = VideoLook(
         listOf(release.title, release.artist).filter(String::isNotBlank).joinToString(" · "),
-        playing = playing,
+        playing = pauses,
         // A video that waits for the listener at its start does not load.
         loading = video.loading || (screenOn && !playing && position == 0L),
         error = error,
