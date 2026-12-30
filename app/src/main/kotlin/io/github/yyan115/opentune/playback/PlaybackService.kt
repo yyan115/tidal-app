@@ -356,6 +356,11 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
+                    // A song that plays again after the queue ended is a new listen, and the player
+                    // reports no new song for it.
+                    if (listenedTrack == null) {
+                        player.currentMediaItem?.let(::trackOf)?.let(::startListening)
+                    }
                     playingSince = SystemClock.elapsedRealtime()
                 } else if (playingSince != 0L) {
                     listenedMs += SystemClock.elapsedRealtime() - playingSince
@@ -435,12 +440,7 @@ class PlaybackService : MediaLibraryService() {
                 keepAiOutOfTheQueue(inListener = false)
             }
         }
-        scope.launch {
-            while (true) {
-                delay(1_000)
-                checkStalledOutput()
-            }
-        }
+        watchForAStall()
         scope.launch { app.scrobbler.flush() }
         app.account.addPlayer(accountHolder)
         // A car keeps the lists that it has read, so it is told to read them again.
@@ -926,6 +926,15 @@ class PlaybackService : MediaLibraryService() {
         session.isMediaNotificationController(controller) -> "the notification"
         controller.packageName == packageName -> "the app"
         else -> controller.packageName
+    }
+
+    private fun watchForAStall() {
+        scope.launch {
+            while (true) {
+                delay(1_000)
+                checkStalledOutput()
+            }
+        }
     }
 
     private fun trackOf(item: MediaItem): Track? = item.readTrack(app.debugLog)
