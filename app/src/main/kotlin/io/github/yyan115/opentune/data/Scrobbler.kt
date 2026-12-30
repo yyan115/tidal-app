@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune.data
 
 import android.os.SystemClock
+import android.security.NetworkSecurityPolicy
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.OpenTuneApp
@@ -8,14 +9,17 @@ import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Listen
 import io.github.yyan115.opentune.core.ListenBrainzClient
 import io.github.yyan115.opentune.core.ListenUpload
+import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.core.ServerPause
+import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Sends finished listens to ListenBrainz when the listener turned scrobbling on and added a token.
@@ -87,13 +91,22 @@ class Scrobbler(private val app: OpenTuneApp) {
             token == app.sessions.scrobbleToken().orEmpty()
         if (!enabled && asBefore) return null
         return when {
-            server.isNotEmpty() && ScrobbleServer.address(server) == null ->
-                R.string.error_scrobble_address_invalid
-
+            !canReach(server) -> R.string.error_scrobble_address_invalid
             !ListenBrainzClient.canSend(token) -> R.string.error_scrobble_token_rejected
-
             else -> null
         }
+    }
+
+    /**
+     * Whether a request of this app can go to [server], where a blank text is the server of
+     * ListenBrainz. The app sends nothing without encryption, so an address without https gets
+     * no request, unless Android allows that for its host.
+     */
+    private fun canReach(server: String): Boolean {
+        if (server.isBlank()) return true
+        val url = ScrobbleServer.address(server)?.toHttpUrlOrNull() ?: return false
+        return url.isHttps ||
+            NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(url.host)
     }
 
     /** Turns scrobbling off and forgets the login. */
@@ -214,6 +227,13 @@ class Scrobbler(private val app: OpenTuneApp) {
      * null for a rejected token.
      */
     suspend fun check(server: String, token: String): String? = withContext(Dispatchers.IO) {
+        if (!canReach(server)) {
+            throw ServiceException(
+                400,
+                "The server address is not valid.",
+                Problem.SCROBBLE_ADDRESS_INVALID
+            )
+        }
         ListenBrainzClient(app.http, { server }, { token }).validate()
     }
 }
