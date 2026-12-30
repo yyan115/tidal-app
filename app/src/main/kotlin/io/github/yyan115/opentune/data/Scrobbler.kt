@@ -134,25 +134,6 @@ class Scrobbler(private val app: OpenTuneApp) {
             )
         )
 
-    suspend fun playingNow(track: Track) {
-        if (!sendable(track) || !pause.over) return
-        withContext(Dispatchers.IO) {
-            val client = client() ?: return@withContext
-            runCatching {
-                client.playingNow(track.artist, track.title, track.album, track.durationMs)
-            }
-                .onFailure {
-                    pause.startAfter(it)
-                    app.debugLog.fault(
-                        Fault.SCROBBLE_FAILED,
-                        "playing now",
-                        it,
-                        DebugLog.song(track)
-                    )
-                }
-        }
-    }
-
     suspend fun listened(track: Track, startedAtMs: Long) {
         if (!sendable(track)) return
         val queued = withContext(Dispatchers.IO) {

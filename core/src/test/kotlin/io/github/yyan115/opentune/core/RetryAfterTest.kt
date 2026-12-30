@@ -110,7 +110,9 @@ class RetryAfterTest {
             runBlocking { client().search("song") }
         },
         "a song that comes as one file" to ::songAsOneFile,
-        "an upload of listens" to { listens.playingNow("Artist", "Song", "Album", 1_000) }
+        "an upload of listens" to {
+            listens.submit(listOf(listens.listenJson(Listen(1, "Artist", "Song", "Album", 1_000))))
+        }
     )
 
     private fun failure(name: String, answer: MockResponse): Exception {

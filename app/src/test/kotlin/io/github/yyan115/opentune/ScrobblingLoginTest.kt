@@ -105,9 +105,14 @@ class ScrobblingLoginTest {
      */
     private fun upload() {
         val upload = CoroutineScope(Dispatchers.IO).async { app.scrobbler.flush() }
+        goOnUntil("The upload ends") { upload.isCompleted }
+    }
+
+    /** Lets the main thread go on until [done]. */
+    private fun goOnUntil(what: String, done: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (!upload.isCompleted) {
-            assertTrue("The upload ends within 20 s", System.nanoTime() < end)
+        while (!done()) {
+            assertTrue("$what within 20 s", System.nanoTime() < end)
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(1)
         }
@@ -155,7 +160,7 @@ class ScrobblingLoginTest {
     @Test fun aTokenOnlyReachesItsOwnServer() {
         val song = Track("231001", "Song", "Artist")
         val sends = mapOf<String, suspend () -> Unit>(
-            "playing now" to { app.scrobbler.playingNow(song) },
+            "a finished listen" to { app.scrobbler.listened(song, 1_000) },
             "waiting listens" to { app.scrobbler.flush() }
         )
         for ((name, send) in sends) {
@@ -176,7 +181,8 @@ class ScrobblingLoginTest {
                 }
             }
             save(enabled = true, "second")
-            checkNotNull(sender) { "The settings were not changed" }.join(20_000)
+            val sending = checkNotNull(sender) { "The settings were not changed" }
+            goOnUntil("The request ends") { !sending.isAlive }
             upload()
             assertEquals(name, listOf("second.invalid token-of-second"), sent.distinct())
         }
