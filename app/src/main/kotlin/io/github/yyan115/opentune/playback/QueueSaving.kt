@@ -92,6 +92,9 @@ class SavedQueueFiles(context: Context) {
         return if (number != null && newest[NUMBER] == number) queue + newest else queue
     }
 
+    /** The songs of the saved queue as they are written, or an empty text. */
+    val written: String get() = songs.getString("queue", null).orEmpty()
+
     /**
      * The name of the list that the queue came from, which the screen shows. It is written when a
      * list starts, so it is not with the songs, as it was in earlier versions.

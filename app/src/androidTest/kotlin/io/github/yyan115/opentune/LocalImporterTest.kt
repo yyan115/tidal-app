@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.data.FolderCover
 import io.github.yyan115.opentune.data.LocalImporter
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -158,7 +159,11 @@ class LocalImporterTest {
             it.eraseColor(Color.MAGENTA)
         }.compress(Bitmap.CompressFormat.JPEG, 90, picture.outputStream())
         try {
-            val track = app.importer.import(uri, cover = Uri.fromFile(picture), direct = true)
+            val track = app.importer.import(
+                uri,
+                cover = FolderCover(Uri.fromFile(picture)),
+                direct = true
+            )
             val artwork = track.artwork
             assertNotNull(
                 "A file without a picture of its own takes the picture of its folder",

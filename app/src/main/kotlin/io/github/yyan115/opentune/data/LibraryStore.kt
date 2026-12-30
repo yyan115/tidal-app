@@ -13,6 +13,7 @@ import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.core.wellFormed
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -934,6 +935,23 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         }
     }
 
+    /**
+     * Gives each song of the keys of [pictures] its picture, and deletes the old ones that no song
+     * uses. The songs are stored by parts, so that a reader does not wait for all of them, and the
+     * old pictures are looked for once for all songs.
+     */
+    fun changeArtwork(pictures: Map<String, String>) {
+        if (pictures.isEmpty()) return
+        val old = pictures.keys.chunked(IDS_PER_REQUEST).flatMap { part ->
+            atomically {
+                val songs = songs(part)
+                rewrite(songs.map { it.copy(artwork = pictures[it.id]) })
+                songs.map { it.artwork }
+            }
+        }
+        removeCoversIfUnused(old, keepQueued = true)
+    }
+
     @Synchronized fun removeLocal(id: String) {
         val cover = get(id)?.artwork
         removeLocalTrack(id)
@@ -1184,8 +1202,11 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     /**
      * Deletes the pictures of the artwork folder that no track uses any more. The tracks are read
      * once for all pictures, and a track may point at a picture outside that folder, which stays.
+     * With [keepQueued], a picture that the saved queue names stays as well, for songs that stay
+     * in the queue with the address that their picture had.
      */
-    private fun removeCoversIfUnused(addresses: Collection<String?>) {
+    @Synchronized
+    private fun removeCoversIfUnused(addresses: Collection<String?>, keepQueued: Boolean = false) {
         val files = addresses.mapNotNull { address -> address?.let { Uri.parse(it).path } }
             .map(::File).filter { it.parentFile == artworkDirectory }.associateBy { it.name }
         if (files.isEmpty()) return
@@ -1197,8 +1218,38 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 }
             }
         }
-        files.filterKeys { it !in used }.values.forEach(File::delete)
+        var unused = files.filterKeys { it !in used }
+        if (keepQueued && unused.isNotEmpty()) {
+            val queue = SavedQueueFiles(appContext).written
+            unused = unused.filterKeys { it !in queue }
+        }
+        unused.values.forEach(File::delete)
     }
+
+    /**
+     * Deletes the pictures of the artwork folder that no song and not the saved queue names, such
+     * as one that only the queue held or one that a stop of the app left behind. Only a file that
+     * was written before [time] goes, so that an import that runs keeps its picture. The songs are
+     * read by parts, so that a reader does not wait for all of them.
+     */
+    fun removeCoversLeftBefore(time: Long) {
+        val old = artworkDirectory.listFiles().orEmpty().filter { it.lastModified() < time }
+        if (old.isEmpty()) return
+        val used = HashSet<String?>()
+        for (part in songIds().chunked(IDS_PER_REQUEST)) {
+            val songs = songs(part)
+            // Nobody knows the picture of a song that cannot be read, so all pictures stay.
+            if (songs.size < part.size) return
+            songs.forEach { song -> used.add(song.artwork?.let { Uri.parse(it).lastPathSegment }) }
+        }
+        val queue = SavedQueueFiles(appContext).written
+        CoverFiles.deleteWrittenBefore(old.filter { it.name !in used && it.name !in queue }, time)
+    }
+
+    @Synchronized private fun songIds(): List<String> = readableDatabase.rawQuery(
+        "SELECT id FROM tracks",
+        null
+    ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
 
     @Synchronized fun folderTrackIds(id: String): Set<String> = readableDatabase.rawQuery(
         "SELECT track_id FROM folder_tracks WHERE folder_id=?",
@@ -1273,8 +1324,11 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             val db = writableDatabase
             // A file that a complete scan no longer finds where it was can lie in another place
             // now, also one that the listener had added by hand.
-            val lost = if (complete) {
-                folderTrackIds(id) - (found + otherFolderTrackIds(id))
+            val held = if (complete) folderTrackIds(id) else emptySet()
+            // Most scans find what the folder holds, and such a scan changes no row of it.
+            val unchanged = complete && held == found
+            val lost = if (complete && !unchanged) {
+                held - (found + otherFolderTrackIds(id))
             } else {
                 emptySet()
             }
@@ -1287,17 +1341,19 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 found.mapTo(LinkedHashSet()) { moved.renamed[it] ?: it }
             }
             pictures = takeOut(lost - moved.followed - directTrackIds()) + moved.pictures
-            if (complete) db.delete("folder_tracks", "folder_id=?", arrayOf(id))
-            present.forEach {
-                db.insertWithOnConflict(
-                    "folder_tracks",
-                    null,
-                    ContentValues().apply {
-                        put("folder_id", id)
-                        put("track_id", it)
-                    },
-                    SQLiteDatabase.CONFLICT_IGNORE
-                )
+            if (!unchanged) {
+                if (complete) db.delete("folder_tracks", "folder_id=?", arrayOf(id))
+                present.forEach {
+                    db.insertWithOnConflict(
+                        "folder_tracks",
+                        null,
+                        ContentValues().apply {
+                            put("folder_id", id)
+                            put("track_id", it)
+                        },
+                        SQLiteDatabase.CONFLICT_IGNORE
+                    )
+                }
             }
             val count = if (complete) present.size else folderTrackIds(id).size
             db.update(
@@ -1311,7 +1367,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             )
             moved.byHand
         }
-        removeCoversIfUnused(pictures)
+        removeCoversIfUnused(pictures, keepQueued = true)
         return byHand
     }
 

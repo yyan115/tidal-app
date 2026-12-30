@@ -19,6 +19,7 @@ import io.github.yyan115.opentune.core.BackupFile
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.FolderCover
 import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.data.openOrLog
@@ -280,7 +281,9 @@ class AppFaultsTest {
     @Test fun aCoverPictureThatCannotBeReadIsWrittenAndTheSongStays() {
         val file = asset("usb-dac-16-44.flac")
         val track =
-            runBlocking { app.importer.import(Uri.fromFile(file), cover = nowhere, direct = true) }
+            runBlocking {
+                app.importer.import(Uri.fromFile(file), cover = FolderCover(nowhere), direct = true)
+            }
         try {
             assertTrue(
                 "The song is in the library without a cover",

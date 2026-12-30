@@ -58,6 +58,7 @@ class AccountDataRulesTest {
         "debug" to "device: which exits of the app are in the log",
         "name" to "each file of this list, whose writes a sign-out waits for",
         "download_progress" to "downloads.dropKept(",
+        "folder_pictures" to "device: what the covers of its folders showed",
         "output" to "device: what its audio output can do",
         "playback" to "SavedQueueFiles(app).forgetSource(",
         "playback_place" to "SavedQueueFiles(app).forgetSource(",

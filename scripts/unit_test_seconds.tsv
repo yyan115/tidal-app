@@ -128,6 +128,14 @@ app:io.github.yyan115.opentune.ControllerCommandsTest#aControllerGetsEveryComman
 app:io.github.yyan115.opentune.ControllerCommandsTest#everyCallChangesThePlayerWhenItIsAllowed	7
 app:io.github.yyan115.opentune.ControllerCommandsTest#everyCommandOfTheLibraryIsDecided	3
 app:io.github.yyan115.opentune.ControllerCommandsTest#noCallOfAControllerChangesTheSound	5
+app:io.github.yyan115.opentune.CoverChangesTest#aNewPictureOfAFolderIsShownAfterTheNextScan	5
+app:io.github.yyan115.opentune.CoverChangesTest#aPictureIsNeverWrittenUnderTheNameThatItIsReadBy	2
+app:io.github.yyan115.opentune.CoverChangesTest#aPictureThatComesLaterOrBackIsShownAndAnUnchangedOneIsLeftAlone	3
+app:io.github.yyan115.opentune.CoverChangesTest#aPictureThatIsTooLargeIsNotReadAtAll	2
+app:io.github.yyan115.opentune.CoverChangesTest#aSongInTheQueueKeepsAPictureWhenItsCopyIsReplaced	3
+app:io.github.yyan115.opentune.CoverChangesTest#noPictureStaysOldOrCutShort	2
+app:io.github.yyan115.opentune.CoverChangesTest#theFirstScanAfterAnUpdateKeepsACopyThatIsStillThePicture	2
+app:io.github.yyan115.opentune.CoverChangesTest#theNextStartDeletesThePicturesThatNoSongAndNoQueueNames	6
 app:io.github.yyan115.opentune.CoverFaultsTest#aCoverIsWholeOrNotThere	51
 app:io.github.yyan115.opentune.CoverLoaderTest#aCoverThatCameIsKept	10
 app:io.github.yyan115.opentune.CoverLoaderTest#aCoverThatWasMissingIsAskedForAgain	6
@@ -320,6 +328,7 @@ app:io.github.yyan115.opentune.LimitsDataTest#theRecordOfCutFilesKeepsTheLatestH
 app:io.github.yyan115.opentune.LimitsExportTest#aFileNameHasUpToOneHundredSixtySigns	5
 app:io.github.yyan115.opentune.LimitsLibraryTest#aCachedAnswerOfEverySizeAroundAPartComesBack	4
 app:io.github.yyan115.opentune.LimitsLibraryTest#fiftyScrobblesAreSentAtATimeUnlessTheCallerAsksForOther	3
+app:io.github.yyan115.opentune.LimitsLibraryTest#picturesOfEveryNumberAroundOneRequestAreAllChanged	7
 app:io.github.yyan115.opentune.LimitsLibraryTest#theMostPlayedListHoldsTwentyFiveTracksUnlessTheCallerAsksForOther	3
 app:io.github.yyan115.opentune.LimitsLibraryTest#thePictureOfAPlaylistIsOneOfItsFirstTwelveTracks	3
 app:io.github.yyan115.opentune.LimitsLibraryTest#theRecentListHoldsThirtyTracks	8
@@ -542,7 +551,7 @@ app:io.github.yyan115.opentune.RefusedWritesTest#aStartWithACutOffSignOutAndAnUn
 app:io.github.yyan115.opentune.RefusedWritesTest#theListenerWhoIsBackKeepsWhatARefusedSignOutHadLeft	10
 app:io.github.yyan115.opentune.RefusedWritesTest#theSavedQueueStaysWholeWhileTheSongsOfThePhoneCannotBeRead	7
 app:io.github.yyan115.opentune.RefusedWritesTest#thereIsNoSignInWhileItsNumberCannotBeWritten	4
-app:io.github.yyan115.opentune.RemovedDuringAScanTest#aFolderRemovedDuringItsFirstScanLeavesNoSong	2
+app:io.github.yyan115.opentune.RemovedDuringAScanTest#aFolderRemovedDuringAScanTakesItsSongsAndNoneOfAnotherFolder	3
 app:io.github.yyan115.opentune.RemovedDuringAScanTest#aRemovalAtEveryMomentOfAScanLeavesNoSong	3
 app:io.github.yyan115.opentune.RequestLogTest#aRequestThatRanOutOfItsTimeIsNamed	155
 app:io.github.yyan115.opentune.RequestLogTest#everyWayToFailIsNamedAndARequestThatWasGivenUpIsNot	170

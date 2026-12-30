@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.data
 
+import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteException
 import android.net.Uri
@@ -62,6 +63,10 @@ class LocalFolders(private val app: OpenTuneApp) {
 
     private val access get() = PickedAccess(app, app.debugLog)
 
+    // The pictures that the last scan of each folder dealt with, see [ShownCovers].
+    private val pictureNotes
+        get() = app.getSharedPreferences("folder_pictures", Context.MODE_PRIVATE)
+
     /** Keeps access to a folder that the listener picked, adds it and scans it. */
     fun add(tree: Uri): LocalFolder {
         access.takeFolder(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -88,6 +93,7 @@ class LocalFolders(private val app: OpenTuneApp) {
         folder?.takeIf { !app.downloadFiles.needs(it.uri) }?.let {
             access.release(Uri.parse(it.uri))
         }
+        pictureNotes.edit().remove(id).apply()
         return songs
     }
 
@@ -139,11 +145,23 @@ class LocalFolders(private val app: OpenTuneApp) {
         }
     }
 
+    // Once for each start of the app, however often the screen asks for the scans.
+    private val leftOverPictures by lazy {
+        scope.launch {
+            try {
+                app.library.removeCoversLeftBefore(app.startedAt)
+            } catch (error: SQLiteException) {
+                app.debugLog.fault(Fault.LIBRARY_WRITE_FAILED, "old pictures not deleted", error)
+            }
+        }
+    }
+
     /**
      * Scans every folder that was not scanned during the last [maxAgeMs], and every folder when
      * files were read by an older importer.
      */
     fun rescanStale(maxAgeMs: Long = 24 * 3600_000L) {
+        val _ = leftOverPictures
         val now = System.currentTimeMillis()
         app.library.joinFilesOfTheAudioList(app) { SavedQueueFiles(app).songIds(app.debugLog) }
         val _ = app.library.mergeFilesIntoDownloads { app.tidal.accountId }
@@ -187,9 +205,11 @@ class LocalFolders(private val app: OpenTuneApp) {
         // A song is noted for the folder as soon as it is found, so that a removal finds it.
         val noted = app.library.folderTrackIds(folder.id)
         val new = NewSongs(lazy { app.library.deviceSongIds() })
+        val shownBefore = pictureNotes.getStringSet(folder.id, null).orEmpty()
+        val covers = ShownCovers(CoverFiles(app), shownBefore)
         for (file in scanner.audioFiles(DocumentsContract.getTreeDocumentId(tree))) {
             job.ensureActive()
-            songOf(tree, folder.id, file, new)?.let { id ->
+            songOf(tree, folder.id, file, covers, new)?.let { id ->
                 seen += id
                 if (id !in noted) app.library.addToFolder(folder.id, id)
             }
@@ -208,12 +228,16 @@ class LocalFolders(private val app: OpenTuneApp) {
                         .joinToString { "${it.value} × ${it.key}" }}"
             )
         }
+        app.library.changeArtwork(covers.changed)
         val moved = app.library.recordScan(
             folder.id,
             seen,
             complete = scanner.failed.isEmpty(),
             fresh = new.read
         )
+        if (covers.notes != shownBefore) {
+            pictureNotes.edit().putStringSet(folder.id, covers.notes).apply()
+        }
         // A file that was added by hand and then moved is read with the access to its folder now.
         moved.forEach { access.release(Uri.parse(it)) }
     }
@@ -226,6 +250,7 @@ class LocalFolders(private val app: OpenTuneApp) {
         tree: Uri,
         folder: String,
         file: ScannedFile,
+        covers: ShownCovers,
         new: NewSongs
     ): String? {
         val entry = file.entry
@@ -240,13 +265,15 @@ class LocalFolders(private val app: OpenTuneApp) {
         if (known != null && known.version >= LocalImporter.VERSION &&
             known.modified == entry.modified && known.size == entry.size
         ) {
+            val picture = file.cover
+            if (song != null && picture != null) {
+                covers.show(picture, song) { folderCover(tree, picture) }
+            }
             return song?.id
         }
         new.noteTheSongsBefore()
         return runCatching {
-            val cover = file.cover?.let {
-                DocumentsContract.buildDocumentUriUsingTree(tree, it.documentId)
-            }
+            val cover = file.cover?.let { folderCover(tree, it) }
             app.importer.import(uri, entry.modified, entry.size, cover, folder = folder)
                 .also(new::add).id
         }.getOrElse {
@@ -269,6 +296,12 @@ class LocalFolders(private val app: OpenTuneApp) {
             song?.id
         }
     }
+
+    private fun folderCover(tree: Uri, entry: TreeEntry) = FolderCover(
+        DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId),
+        entry.modified,
+        entry.size
+    )
 
     private fun displayName(tree: Uri): String = runCatching {
         val document = DocumentsContract.buildDocumentUriUsingTree(

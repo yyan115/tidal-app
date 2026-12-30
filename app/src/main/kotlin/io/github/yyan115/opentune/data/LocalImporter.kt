@@ -38,6 +38,7 @@ class LocalImporter(
     private val waiting: (size: Long) -> List<Track> = library::missingSongs
 ) {
     private val reader = SongFileReader(context)
+    private val covers = CoverFiles(context)
 
     /**
      * Adds a file, or reads it again when it changed. [modified] and [size] come from the document
@@ -50,7 +51,7 @@ class LocalImporter(
         uri: Uri,
         modified: Long = 0,
         size: Long = 0,
-        cover: Uri? = null,
+        cover: FolderCover? = null,
         direct: Boolean = false,
         folder: String? = null
     ): Track = withContext(Dispatchers.IO) {
@@ -81,7 +82,7 @@ class LocalImporter(
                 ?.copy(bitrateKbps = averageKbps(size, duration))
                 ?: formatOf(checkNotNull(song), retriever, size, duration)
             val art =
-                retriever.embeddedPicture?.let(::storeEmbeddedCover) ?: cover?.let(::copyCover)
+                retriever.embeddedPicture?.let(covers::ofSong) ?: cover?.let(covers::ofFolder)
             val read = Track(
                 id,
                 retriever.extractMetadata(
@@ -225,44 +226,6 @@ class LocalImporter(
         return head to song
     }
 
-    /**
-     * Stores a picture that sits inside a file. The name comes from the picture, so the files of
-     * one album share one copy.
-     */
-    private fun storeEmbeddedCover(bytes: ByteArray): String {
-        val name = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
-            "%02x".format(it)
-        }.take(24)
-        val file = File(context.filesDir, "artwork").apply {
-            mkdirs()
-        }.resolve("embedded_$name.jpg")
-        if (!file.exists()) file.writeBytes(bytes)
-        return Uri.fromFile(file).toString()
-    }
-
-    /**
-     * Copies a cover picture next to the artwork of other files. Files of one folder share one
-     * copy.
-     */
-    private fun copyCover(cover: Uri): String? = runCatching {
-        val directory = File(context.filesDir, "artwork").apply { mkdirs() }
-        val name = MessageDigest.getInstance(
-            "SHA-256"
-        ).digest(DocumentKey.of(cover.toString()).toByteArray()).joinToString("") {
-            "%02x".format(it)
-        }.take(24)
-        val file = directory.resolve("cover_$name.jpg")
-        if (!file.exists()) {
-            context.contentResolver.openInputStream(cover)?.use { input ->
-                val bytes = input.readBytes()
-                if (bytes.size in 1..MAX_COVER_BYTES) file.writeBytes(bytes)
-            }
-        }
-        if (file.exists()) Uri.fromFile(file).toString() else null
-    }.onFailure {
-        context.logFault(Fault.COVER_READ_FAILED, "cover file of a folder", it)
-    }.getOrNull()
-
     companion object {
         /**
          * Raise this when the importer reads more from a file, so that the next scan reads every
@@ -270,7 +233,6 @@ class LocalImporter(
          * the player.
          */
         const val VERSION = 3
-        private const val MAX_COVER_BYTES = 8 * 1024 * 1024
 
         /** The library id of a file. The same document always gives the same id. */
         fun idFor(key: String): String = DEVICE_ID_PREFIX +
