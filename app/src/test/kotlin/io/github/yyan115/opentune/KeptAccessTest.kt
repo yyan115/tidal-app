@@ -143,6 +143,32 @@ class KeptAccessTest {
         assertEquals("Songs whose access is gone", emptyList<String>(), lost.map { it.title })
     }
 
+    // Fixes: Access to older files and folders lost after adding many files
+    @Test fun aListenerAtTheLimitAlreadyLosesNoFolderWithTheNextOne() {
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val music = folder("music")
+        app.contentResolver.takePersistableUriPermission(music, read)
+        // As an earlier version left it: as many grants as Android keeps, the folder the oldest.
+        (1..511).forEach {
+            val file = DocumentsContract.buildDocumentUri(storage.tree.authority, "root/$it.wav")
+            app.contentResolver.takePersistableUriPermission(file, read)
+        }
+        val next = folder("more")
+        await(model.addDeviceFolder(next))
+        assertTrue("The folder lost its access", kept(music))
+        assertTrue("The new folder has no access", kept(next))
+    }
+
+    // Fixes: Removed download back, or a newer one lost, after a song of the queue played
+    @Test fun aQueuedCopyRemovesTheFileThatItsSongHasNow() {
+        await(model.setDownloadFolder(storage.tree))
+        val queued = Track("230901", "Download", "Artist", localUri = "${storage.tree}/document/x")
+        val now = storage.put("New.flac", ByteArray(10))
+        app.library.save(queued.copy(localUri = "$now"))
+        await(model.removeLocal(queued))
+        assertEquals(emptyList<String>(), storage.files().map { it.name })
+    }
+
     @Test fun aFileThatIsNotAddedGivesItsAccessBack() {
         val broken = storage.put("Broken.mka", ByteArray(4_000) { (it * 31).toByte() })
         await(model.import(listOf(broken)))
