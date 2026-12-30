@@ -39,6 +39,15 @@ class LimitsLibraryTest {
         }
     }
 
+    @Test fun songsOfEveryNumberAroundOneRequestAreAllRead() {
+        val library = store("songs")
+        library.saveAll((1..1_001).map { track(it) })
+        for (count in listOf(0, 1, 499, 500, 501, 1_000, 1_001)) {
+            val ids = (1..count).map { "$it" }
+            assertEquals("$count songs", ids.toSet(), library.songs(ids).map { it.id }.toSet())
+        }
+    }
+
     @Test fun theRecentListHoldsThirtyTracks() {
         for (count in listOf(0, 1, 29, 30, 31)) {
             val library = store("recent-$count")

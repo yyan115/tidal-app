@@ -17,9 +17,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Removing a folder with thousands of songs from the library. The library of the test is a file of
- * its own, filled with the songs of one folder, some songs that another folder shares, a file that
- * was added by hand and a playlist, as a library of a listener with a large collection is.
+ * Changes of thousands of songs at once: the removal of a folder, a scan that finds songs gone and
+ * a scan after a rename. The library of the test is a file of its own, filled with the songs of one
+ * folder, some songs that another folder shares, a file that was added by hand and a playlist, as a
+ * library of a listener with a large collection is.
  */
 @RunWith(AndroidJUnit4::class)
 class FolderRemovalSpeedTest {
@@ -65,7 +66,9 @@ class FolderRemovalSpeedTest {
                     album = "Album ${number / 12}",
                     artwork = "file://${cover.path}",
                     localUri = "content://documents/tree/one/document/$number",
-                    durationMs = 200_000
+                    durationMs = 200_000,
+                    fileSize = 1_000_000L + number,
+                    fileName = "$number.flac"
                 )
                 db.insert(
                     "tracks",
@@ -81,6 +84,7 @@ class FolderRemovalSpeedTest {
                     ContentValues().apply {
                         put("key", "documents|one/$number")
                         put("track_id", track.id)
+                        put("size", track.fileSize)
                         put("direct", if (number in shared until shared + direct) 1 else 0)
                     }
                 )
@@ -163,6 +167,70 @@ class FolderRemovalSpeedTest {
         }
     }
 
+    private fun renamed(number: Int) = "local:speed-renamed-$number"
+
+    /**
+     * Stores the files of the first [songs] songs once more, as a scan after a rename does, and
+     * gives the songs that it stored.
+     */
+    private fun addRenamedFiles(songs: Int, folder: String): Map<String, Track> {
+        val db = store.writableDatabase
+        val stored = LinkedHashMap<String, Track>()
+        store.atomically {
+            for (number in 0 until songs) {
+                val old = checkNotNull(store.get(id(number)))
+                val track = old.copy(id = renamed(number), localUri = "${old.localUri}-renamed")
+                stored[track.id] = track
+                db.insert(
+                    "tracks",
+                    null,
+                    ContentValues().apply {
+                        put("id", track.id)
+                        put("payload", JsonCodec.storeTrack(track))
+                    }
+                )
+                db.insert(
+                    "local_sources",
+                    null,
+                    ContentValues().apply {
+                        put("key", "documents|renamed/$number")
+                        put("track_id", track.id)
+                        put("size", track.fileSize)
+                    }
+                )
+                store.addToFolder(folder, track.id)
+                // Each song was played twice.
+                for (at in 0..1) {
+                    db.execSQL(
+                        "INSERT INTO plays (track_id, played_at, listened_ms) VALUES (?,?,1000)",
+                        arrayOf<Any>(old.id, number * 2 + at)
+                    )
+                }
+            }
+        }
+        return stored
+    }
+
+    // Fixes: Songs lost from playlists after a folder inside a music folder was renamed or moved
+    @Test fun aScanAfterARenameOfAFolderHoldsNoReaderUpForLong() {
+        val found = (0 until 9_000).map(::renamed).toSet()
+        // The scan has the songs of the files that it read.
+        var read = emptyMap<String, Track>()
+        // The first hundred songs are in the other folder as well, so their new files are songs of
+        // their own.
+        assertQuickForEveryReader(
+            "The scan",
+            11_100,
+            songs = 9_000,
+            prepare = { read = addRenamedFiles(9_000, it) },
+            times = TIMES_THE_WRITING_OF_A_MOVE
+        ) { store.recordScan(it, found, fresh = read) }
+        // Every other song kept its id, and with it its plays and its place in the playlist.
+        assertEquals(100, count("tracks", "id LIKE '%renamed%'"))
+        assertEquals(900, count("playlist_tracks", "track_id LIKE 'local:speed-%'"))
+        assertEquals(18_000, count("plays", "track_id NOT LIKE '%renamed%'"))
+    }
+
     // Fixes: Slow removal of a folder with thousands of songs
     @Test fun aFolderOfTenThousandSongsIsRemovedQuicklyAndNoReaderWaitsLong() {
         assertQuickForEveryReader("The removal", 2_110) { store.removeFolder(it) }
@@ -178,13 +246,22 @@ class FolderRemovalSpeedTest {
 
     /**
      * Fills a folder of ten thousand songs beside other songs, runs [change] on it while another
-     * reader reads, and fails when either takes long. [stay] songs are left afterwards.
+     * reader reads, and fails when either takes long. [stay] songs are left afterwards. The folder
+     * holds [songs] songs, and [prepare] adds to it before the change.
      */
-    private fun assertQuickForEveryReader(what: String, stay: Int, change: (String) -> Unit) {
+    private fun assertQuickForEveryReader(
+        what: String,
+        stay: Int,
+        songs: Int = 10_000,
+        prepare: (String) -> Unit = {},
+        times: Int = TIMES_THE_WRITING,
+        change: (String) -> Unit
+    ) {
         val writing = System.nanoTime()
-        val folder = fill(10_000)
+        val folder = fill(songs)
         val written = (System.nanoTime() - writing) / 1_000_000
         addOtherSongs(2_000, 5_000)
+        prepare(folder)
         val reading = CountDownLatch(1)
         val done = AtomicBoolean(false)
         var longest = 0L
@@ -206,7 +283,7 @@ class FolderRemovalSpeedTest {
         done.set(true)
         reader.join()
         assertEquals("Songs that stay", stay, count("tracks"))
-        val limit = written * TIMES_THE_WRITING
+        val limit = written * times
         assertTrue("$what took $took ms, and the writing $written ms", took < limit)
         assertTrue("A reader waited $longest ms, and the writing took $written ms", longest < limit)
     }
@@ -236,5 +313,12 @@ class FolderRemovalSpeedTest {
          * removal takes a third to three quarters of that, on fast and on slow machines.
          */
         const val TIMES_THE_WRITING = 2
+
+        /**
+         * A move of thousands of songs takes one to two times the writing, on fast and on slow
+         * machines. One that is three times as slow is over this limit, and one that moves a song
+         * after the other takes more than twenty times as long.
+         */
+        const val TIMES_THE_WRITING_OF_A_MOVE = 3
     }
 }

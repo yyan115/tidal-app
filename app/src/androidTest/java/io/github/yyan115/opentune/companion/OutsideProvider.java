@@ -110,7 +110,8 @@ public class OutsideProvider extends DocumentsProvider {
             throws FileNotFoundException {
         File file = new File(fileOf(parent), name);
         try {
-            if (!file.createNewFile()) throw new FileNotFoundException(name);
+            boolean made = Document.MIME_TYPE_DIR.equals(mime) ? file.mkdir() : file.createNewFile();
+            if (!made) throw new FileNotFoundException(name);
         } catch (IOException error) {
             throw new FileNotFoundException(name);
         }

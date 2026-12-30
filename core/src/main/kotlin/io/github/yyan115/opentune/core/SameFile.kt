@@ -43,6 +43,15 @@ object SameFile {
         return song.durationMs == file.durationMs && (sameTags(song, file) || named)
     }
 
+    /**
+     * Whether the tags tell that [file] holds the sound of [song]. Without an album, two files with
+     * a title such as "Track 01" need not hold one sound.
+     */
+    fun tagsTell(song: Track, file: Track): Boolean = song.album.isNotEmpty() &&
+        sameTags(song, file) && song.durationMs == file.durationMs &&
+        song.albumArtist == file.albumArtist && song.discNumber == file.discNumber &&
+        song.trackNumber == file.trackNumber
+
     /** The one of [candidates] that is [song], or null when none or several could be it. */
     fun pick(song: Track, candidates: List<Track>): Track? {
         val fitting = candidates.filter { fits(song, it) }

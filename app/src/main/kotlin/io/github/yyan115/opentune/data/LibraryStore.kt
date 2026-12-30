@@ -40,6 +40,9 @@ private const val SONG =
     "CASE WHEN LENGTH(CAST(payload AS BLOB))<=$LONGEST_SONG THEN payload END AS payload"
 
 /** The rows of the stored answers that belong to no account. */
+// SQLite takes this many values in one request on every Android version.
+private const val IDS_PER_REQUEST = 500
+
 private const val SHARED = "shared"
 private const val LISTENER = "listener"
 private const val LEAVING = "leaving"
@@ -571,6 +574,37 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         readableDatabase.rawQuery("SELECT $SONG FROM tracks WHERE id=?", arrayOf(id)).use {
             if (it.moveToFirst()) track(it) else null
         }
+
+    /** The songs of [ids] that the library holds, read with few requests. */
+    @Synchronized fun songs(ids: Collection<String>): List<Track> = ids.chunked(
+        IDS_PER_REQUEST
+    ).flatMap { part ->
+        readableDatabase.rawQuery(
+            "SELECT $SONG FROM tracks WHERE id IN (${part.joinToString(",") { "?" }})",
+            part.toTypedArray()
+        ).use { rows -> buildList { while (rows.moveToNext()) track(rows)?.let(::add) } }
+    }
+
+    /**
+     * Writes songs that the library holds anew, with one statement for all of them, because a save
+     * of each one reads it first, which takes long for thousands. It runs inside a change of the
+     * library.
+     */
+    internal fun rewrite(songs: Collection<Track>) {
+        writableDatabase.compileStatement("UPDATE tracks SET payload=? WHERE id=?").use { update ->
+            for (song in songs) {
+                update.bindString(1, JsonCodec.storeTrack(song))
+                update.bindString(2, song.id)
+                val _ = update.executeUpdateDelete()
+            }
+        }
+    }
+
+    /** The ids of every song of a file of the listener. */
+    @Synchronized fun deviceSongIds(): Set<String> = readableDatabase.rawQuery(
+        "SELECT id FROM tracks WHERE id LIKE ?",
+        arrayOf("$DEVICE_ID_PREFIX%")
+    ).use { rows -> buildSet { while (rows.moveToNext()) add(rows.getString(0)) } }
 
     @Synchronized fun localTracks(): List<Track> = queryTracks(
         "SELECT $SONG FROM tracks WHERE payload LIKE '%\"localUri\"%' ORDER BY rowid DESC"
@@ -1211,28 +1245,44 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     }
 
     /**
-     * Stores the result of a scan. With [complete] set, files that the folder held before and no
-     * longer holds are removed from the library. An incomplete scan, one that could not read every
-     * folder, only adds files.
+     * Stores the result of a scan and gives the addresses of files that were added by hand and are
+     * read no more. With [complete] set, a song whose file the folder held before and no longer
+     * holds follows its file to where it is now, or leaves the library. An incomplete scan, one
+     * that could not read every folder, only adds files. [fresh] holds the songs that the library
+     * did not hold before the scan, as the scan stored them.
      */
-    @Synchronized fun recordScan(
+    @Synchronized
+    @IgnorableReturnValue
+    fun recordScan(
         id: String,
         found: Set<String>,
         complete: Boolean = true,
-        at: Long = System.currentTimeMillis()
-    ) {
-        val covers = atomically {
+        at: Long = System.currentTimeMillis(),
+        fresh: Map<String, Track> = emptyMap()
+    ): List<String> {
+        var pictures = emptyList<String?>()
+        val byHand = atomically {
             // A scan can end after its folder was removed.
             if (!hasFolder(id)) return@atomically emptyList()
             val db = writableDatabase
-            val gone = if (complete) {
-                folderTrackIds(id) - (found + otherFolderTrackIds(id) + directTrackIds())
+            // A file that a complete scan no longer finds where it was can lie in another place
+            // now, also one that the listener had added by hand.
+            val lost = if (complete) {
+                folderTrackIds(id) - (found + otherFolderTrackIds(id))
             } else {
                 emptySet()
             }
-            val covers = takeOut(gone)
+            // A scan that lost nothing copies no set of thousands of ids.
+            val moved =
+                if (lost.isEmpty()) MovedFiles() else followMovedFiles(lost, found - lost, fresh)
+            val present = if (moved.renamed.isEmpty()) {
+                found
+            } else {
+                found.mapTo(LinkedHashSet()) { moved.renamed[it] ?: it }
+            }
+            pictures = takeOut(lost - moved.followed - directTrackIds()) + moved.pictures
             if (complete) db.delete("folder_tracks", "folder_id=?", arrayOf(id))
-            found.forEach {
+            present.forEach {
                 db.insertWithOnConflict(
                     "folder_tracks",
                     null,
@@ -1243,7 +1293,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                     SQLiteDatabase.CONFLICT_IGNORE
                 )
             }
-            val count = if (complete) found.size else folderTrackIds(id).size
+            val count = if (complete) present.size else folderTrackIds(id).size
             db.update(
                 "local_folders",
                 ContentValues().apply {
@@ -1253,9 +1303,10 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                 "id=?",
                 arrayOf(id)
             )
-            covers
+            moved.byHand
         }
-        removeCoversIfUnused(covers)
+        removeCoversIfUnused(pictures)
+        return byHand
     }
 
     // The documents that files came from. A file that was found twice, by hand and by a scan, is
@@ -1295,7 +1346,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         )
     }
 
-    private fun directTrackIds(): Set<String> = readableDatabase.rawQuery(
+    internal fun directTrackIds(): Set<String> = readableDatabase.rawQuery(
         "SELECT track_id FROM local_sources WHERE direct=1",
         null
     ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
