@@ -230,11 +230,12 @@ class SinkProbe(private val sink: OutputSink, private val float: FakeOutput) {
     }
 
     private companion object {
-        val fields = HashMap<String, java.lang.reflect.Field>()
+        // One map for each class, so that a read builds no name. The walks read millions of times.
+        val fields = HashMap<Class<*>, HashMap<String, java.lang.reflect.Field>>()
 
         @Suppress("UNCHECKED_CAST")
         fun <T> read(target: Any, name: String): T {
-            val field = fields.getOrPut(target.javaClass.name + "." + name) {
+            val field = fields.getOrPut(target.javaClass) { HashMap() }.getOrPut(name) {
                 target.javaClass.getDeclaredField(name).also { it.isAccessible = true }
             }
             return field.get(target) as T
