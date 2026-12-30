@@ -313,6 +313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // What the listener does with the player, in the order of doing it.
     private val steps = PlayerSteps(viewModelScope)
+
     private val queueTracks = QueueTracks(app.debugLog)
     private var collectionReady = false
     private var updateChecked = false
@@ -1069,7 +1070,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         withPlayer { it.skipBack() }
     }
     fun toggleShuffle() {
-        withPlayer { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+        steps.switchShuffle(controller ?: return)
     }
     fun toggleRepeat() {
         withPlayer { it.repeatMode = (it.repeatMode + 1) % 3 }
@@ -1083,10 +1084,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             aiContentIsOff()
             return
         }
-        withPlayer { player ->
+        steps.onQueue(controller ?: return) { player ->
             if (player.mediaItemCount == 0) {
                 play(listOf(track))
-                return@withPlayer
+                return@onQueue
             }
             // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes
             // after the tracks that were added before it.
@@ -1108,19 +1109,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.value.playback.queue.getOrNull(index)?.let {
             app.debugLog.add(Category.QUEUE, "removed from queue", DebugLog.song(it))
         }
-        withPlayer { it.removeMediaItem(index) }
+        steps.onSong(controller ?: return, index) { removeMediaItem(it) }
     }
     fun moveQueue(from: Int, to: Int) {
-        withPlayer {
-            if (to in 0 until it.mediaItemCount) {
-                it.moveMediaItem(from, to)
+        steps.onSong(controller ?: return, from) { at ->
+            if (to in 0 until mediaItemCount) {
+                moveMediaItem(at, to)
             }
         }
     }
     fun jumpTo(index: Int) {
-        withPlayer {
-            it.seekToDefaultPosition(index)
-            it.play()
+        steps.onSong(controller ?: return, index) {
+            seekToDefaultPosition(it)
+            play()
         }
     }
     fun clearQueue() {

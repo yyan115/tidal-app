@@ -68,6 +68,13 @@ object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
     /**
+     * Answered when the queue has the order for shuffle as [ARG_SHUFFLE] names it. The screen
+     * sends it after its button, see [switchShuffle].
+     */
+    val ShuffleSwitched = SessionCommand("opentune.shuffle_switched", Bundle.EMPTY)
+    const val ARG_SHUFFLE = "shuffle"
+
+    /**
      * Brings back the saved queue when the player is empty. Sent when the screen connects to the
      * player.
      */
@@ -520,7 +527,7 @@ class PlaybackService : MediaLibraryService() {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
-                            ).add(PlaybackCommands.Restore)
+                            ).add(PlaybackCommands.Restore).add(PlaybackCommands.ShuffleSwitched)
                             .add(PlaybackCommands.RemoveSongs).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
@@ -898,6 +905,9 @@ class PlaybackService : MediaLibraryService() {
             )
 
             PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
+
+            PlaybackCommands.ShuffleSwitched.customAction ->
+                return shuffled.whenSwitched(args.getBoolean(PlaybackCommands.ARG_SHUFFLE))
 
             PlaybackCommands.RemoveSongs.customAction -> player.removeSongs(
                 args.getStringArray(PlaybackCommands.ARG_SONGS).orEmpty().toHashSet()

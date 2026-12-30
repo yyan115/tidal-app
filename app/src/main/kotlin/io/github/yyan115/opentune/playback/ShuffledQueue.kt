@@ -6,6 +6,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import io.github.yyan115.opentune.core.RepeatPolicy
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -48,6 +51,9 @@ class ShuffledQueue(
 
     /** The read of the recent plays that a shuffle waits for. */
     private var reading: Job? = null
+
+    /** The answers that wait for a switch of shuffle that has not arrived. */
+    private val awaited = mutableListOf<() -> Unit>()
 
     /** A queue on its way to the player: its first song and the order it was shuffled from. */
     private var coming: Pair<MediaItem, List<MediaItem>>? = null
@@ -119,6 +125,29 @@ class ShuffledQueue(
 
             else -> switchOff()
         }
+        awaited.forEach { it() }
+        awaited.clear()
+    }
+
+    /**
+     * Answers when the queue has its order for shuffle [on] and the news of it has left for the
+     * controllers. The switch can still be on its way, behind a new queue that is being read.
+     */
+    fun whenSwitched(on: Boolean): ListenableFuture<SessionResult> {
+        val answer = SettableFuture.create<SessionResult>()
+
+        // The session tells of a new order in a message of the main thread, which it has posted
+        // by the time that the order is there, so the answer is posted behind it.
+        fun send() {
+            handler.post { answer.set(SessionResult(SessionResult.RESULT_SUCCESS)) }
+        }
+
+        fun arrived() {
+            val read = reading
+            if (read == null) send() else read.invokeOnCompletion { send() }
+        }
+        if (player.shuffleModeEnabled == on) arrived() else awaited += ::arrived
+        return answer
     }
 
     /**
