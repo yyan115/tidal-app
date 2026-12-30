@@ -219,6 +219,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs that are not downloaded offered to a car and a voice search in offline mode
 - Downloaded playlists shown as empty in a car in offline mode
 - Shuffle starting with a song that played lately with Avoid repeats on
+- Another song removed, moved or played when the queue was touched right after Shuffle
 
 ## [0.8.5] - 2026-12-20
 
