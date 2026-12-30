@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
+import org.robolectric.shadows.ShadowAudioTrack
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The app of the unit tests, which robolectric.properties names. Each test starts an app of its
@@ -13,7 +15,9 @@ import androidx.media3.common.util.UnstableApi
  *
  * Nothing keeps an app after its test either. Every app takes over the handler of the failures
  * that nobody catches, which keeps the one before it. So the handler of the process would keep
- * every app of every test, each with the thread of its debug log, until the memory is full.
+ * every app of every test, each with the thread of its debug log, until the memory is full. The
+ * same is true of the listeners for the route of a track, which the stand-in of Robolectric keeps
+ * for the whole process: each one holds a player with its queue, and the app of that player.
  */
 @UnstableApi
 open class AppOfTheUnitTests : OpenTuneApp() {
@@ -37,6 +41,7 @@ open class AppOfTheUnitTests : OpenTuneApp() {
         super.onTerminate()
         // The apps that the test made by hand chain onto this one, and go with it.
         Thread.setDefaultUncaughtExceptionHandler(earlierHandler)
+        routeListeners().clear()
     }
 
     /** Work that never ends fails the test that it belongs to, and not the next one. */
@@ -49,3 +54,7 @@ open class AppOfTheUnitTests : OpenTuneApp() {
         const val LIMIT_MS = 30_000L
     }
 }
+
+/** The listeners for the route of a track, which the reset of Robolectric leaves where they are. */
+internal fun routeListeners(): MutableCollection<*> =
+    ReflectionHelpers.getStaticField(ShadowAudioTrack::class.java, "onRoutingChangedListeners")
