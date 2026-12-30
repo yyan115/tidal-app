@@ -96,13 +96,13 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun PlayControl(
-    playing: Boolean,
+    pauses: Boolean,
     buffering: Boolean = false,
     size: Dp = 72.dp,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val description = stringResource(if (playing) R.string.player_pause else R.string.player_play)
+    val description = stringResource(if (pauses) R.string.player_pause else R.string.player_play)
     Box(
         Modifier.size(
             size
@@ -117,7 +117,7 @@ fun PlayControl(
             Spinner(Modifier.size(size * .35f), color = colors.background, strokeWidth = 1.6.dp)
         } else {
             Icon(
-                if (playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
+                if (pauses) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
                 null,
                 Modifier.size(size * .42f),
                 tint = colors.background
@@ -231,7 +231,7 @@ fun MiniPlayer(
                     // The button carries the name of its action while the spinner shows, the same
                     // as the large play button.
                     val action = stringResource(
-                        if (state.playing) R.string.player_pause else R.string.player_play
+                        if (state.pauses) R.string.player_pause else R.string.player_play
                     )
                     IconButton(
                         onClick = onPlay,
@@ -241,7 +241,7 @@ fun MiniPlayer(
                             Spinner(Modifier.size(18.dp), strokeWidth = 1.5.dp)
                         } else {
                             Icon(
-                                if (state.playing) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
+                                if (state.pauses) OpenTuneIcons.Pause else OpenTuneIcons.PlayArrow,
                                 null,
                                 Modifier.size(21.dp)
                             )
@@ -771,7 +771,7 @@ private fun GalleryControls(
                 Modifier.size(29.dp)
             )
         }
-        PlayControl(player.playing, player.buffering, if (compact) 60.dp else 74.dp, vm::togglePlay)
+        PlayControl(player.pauses, player.buffering, if (compact) 60.dp else 74.dp, vm::togglePlay)
         IconButton(onClick = vm::next, enabled = player.nextIndex >= 0) {
             Icon(OpenTuneIcons.SkipNext, stringResource(R.string.player_next), Modifier.size(29.dp))
         }

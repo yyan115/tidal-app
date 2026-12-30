@@ -67,6 +67,21 @@ class VideoControlsTest {
         stage.until("the beginning") { plays && position < 2_000 }
     }
 
+    // Fixes: Pause not working while a song loads
+    @Test fun aVideoThatStandsStillWhileItLoadsIsPausedByItsButton() {
+        // The first bytes hold three seconds of sound, so the video then waits for the rest.
+        stage.trickle = 96_000
+        stage.seconds = 12
+        stage.open()
+        stage.until("the video stands still with a button to pause") {
+            position > 0 && !plays && button("Pause video")
+        }
+        press("Pause video")
+        stage.until("the button starts the video again") { button("Play video") }
+        // A video that plays to its end offers the button of play as well.
+        assertTrue("paused before its end, at $position", position < 11_000)
+    }
+
     /** How a video can fail, the reason on the page, and the least place of the next try. */
     private class Failure(val fail: () -> Unit, val reason: Int, val place: Long = 0)
 

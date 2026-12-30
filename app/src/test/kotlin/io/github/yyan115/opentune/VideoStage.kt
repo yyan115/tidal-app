@@ -76,6 +76,9 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
     /** Whether the connection breaks in the middle of the next file. */
     @Volatile var breaks = false
 
+    /** The server sends so many bytes of the file every three seconds, or all at once for null. */
+    @Volatile var trickle: Long? = null
+
     /** The requests for a file wait until this is open. */
     @Volatile var fileGate = CountDownLatch(0)
 
@@ -114,6 +117,9 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
                 if (!cut) check(fileGate.await(1, TimeUnit.MINUTES)) { "The gate stays closed" }
                 fileRefusal?.let { if (!cut) return MockResponse().setResponseCode(it) }
                 val file = Buffer().write(sound)
+                trickle?.let {
+                    return MockResponse().setBody(file).throttleBody(it, 3, TimeUnit.SECONDS)
+                }
                 if (!cut) return MockResponse().setBody(file)
                 // Java takes the early end of a file with a known length for its end, and Android
                 // does not. The early end of a file in chunks is a failure for both.

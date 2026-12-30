@@ -111,6 +111,8 @@ data class PlaybackState(
     val index: Int = 0,
     val playing: Boolean = false,
     val buffering: Boolean = false,
+    /** Whether the button of play pauses at the next press. It also does while a song loads. */
+    val pauses: Boolean = playing,
     val duration: Long = 0,
     val shuffle: Boolean = false,
     val repeat: Int = Player.REPEAT_MODE_OFF,
@@ -1049,7 +1051,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun togglePlay() {
         withPlayer { player ->
-            if (player.isPlaying) {
+            if (player.pausesAtThePress) {
                 player.pause()
             } else {
                 if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()
@@ -2124,6 +2126,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     queue = queue, index = player.currentMediaItemIndex.coerceAtLeast(0),
                     playing = player.isPlaying,
                     buffering = player.playbackState == Player.STATE_BUFFERING,
+                    pauses = player.pausesAtThePress,
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode, quality = quality,
                     nextIndex = player.nextMediaItemIndex, known = true,
