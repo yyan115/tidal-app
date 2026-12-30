@@ -28,7 +28,6 @@ import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.test.utils.FakeClock
-import androidx.media3.test.utils.robolectric.TestPlayerRunHelper
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.SavedQueue
@@ -593,7 +592,7 @@ class PlayerHarness(
         val over = sleepers.filter { it.first <= clock.elapsedRealtime() }
         sleepers -= over.toSet()
         over.forEach { it.second.complete(Unit) }
-        TestPlayerRunHelper.advance(player).untilPendingCommandsAreFullyHandled()
+        player.handleCommands()
     }
 
     /** Runs the load that waits the longest while the loads are held. */
