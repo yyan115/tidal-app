@@ -482,15 +482,16 @@ class BackupManager(private val app: OpenTuneApp) {
      * Applies the settings of a backup. A token is entered for one server, so a restore that moves
      * scrobbling to another server removes the token first. The token then never meets the new
      * server, which can be one that another person put into the file, and scrobbling stays off
-     * until the listener enters a token for the new server.
+     * until the listener enters a token for the new server. A backup holds no token, so on a phone
+     * without one scrobbling stays off too.
      */
     private fun applySettings(values: JSONObject) {
         val present = app.settings.state.value
         val moved = scrobbleServer(values, present).changed
-        val tokenRemoved = moved && app.sessions.scrobbleToken() != null
-        if (tokenRemoved) app.sessions.setScrobbleToken("")
+        // A token that cannot be read at the moment goes as well.
+        if (moved && app.sessions.storesScrobbleToken) app.sessions.setScrobbleToken("")
         // A login that waits is switched on by its listener only.
-        val off = tokenRemoved || app.sessions.loginHeld
+        val off = app.sessions.loginHeld || !app.sessions.storesScrobbleToken
         app.settings.update {
             settingsOf(values, it).let { restored ->
                 if (off) restored.copy(scrobble = false) else restored

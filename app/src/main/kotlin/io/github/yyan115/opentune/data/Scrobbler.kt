@@ -110,10 +110,13 @@ class Scrobbler(private val app: OpenTuneApp) {
     /**
      * The login is written to two files of preferences. Where the settings could not be written,
      * they are put right: a login that waits is off, and the server is the one of the token.
+     * Scrobbling is off where no token is stored, such as after the keystore lost its key or after
+     * a restore of an earlier version on another phone, so that the settings do not say On while
+     * nothing is sent.
      */
     fun restore() {
         val settings = app.settings.state.value
-        val on = settings.scrobble && !app.sessions.loginHeld
+        val on = settings.scrobble && !app.sessions.loginHeld && app.sessions.storesScrobbleToken
         val server = app.sessions.scrobbleServer ?: settings.scrobbleServer
         if (on == settings.scrobble && server == settings.scrobbleServer) return
         app.settings.update { it.copy(scrobble = on, scrobbleServer = server) }

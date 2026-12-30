@@ -307,10 +307,11 @@ class BackupTest {
             assertEquals(null, app.sessions.scrobbleToken())
             assertFalse(app.settings.state.value.scrobble)
 
-            // Without a token there is nothing to take away, and the backup is followed.
+            // Without a token there is nothing to take away. The server of the backup is taken, and
+            // scrobbling stays off, because nothing could be sent.
             BackupManager(app).restore(scrobblingOf("https://third.example", true))
             assertEquals("https://third.example", app.settings.state.value.scrobbleServer)
-            assertTrue(app.settings.state.value.scrobble)
+            assertFalse(app.settings.state.value.scrobble)
         } finally {
             app.sessions.setScrobbleToken(token.orEmpty())
             app.settings.update { before }
