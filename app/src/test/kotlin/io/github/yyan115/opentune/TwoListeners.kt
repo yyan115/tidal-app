@@ -8,7 +8,6 @@ import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.FormBody
 import okhttp3.Interceptor
-import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -28,7 +27,7 @@ class TwoListeners(private val sessions: SessionStore = InMemory()) : Intercepto
     val client = TidalClient(
         { ClientIdentity("test-client", "test-secret") },
         sessions,
-        OkHttpClient.Builder().addInterceptor(this).build(),
+        answeringClient(this),
         apiBase = "https://tidal.invalid/v1/",
         authBase = "https://tidal.invalid/oauth/",
         apiBaseV2 = "https://tidal.invalid/v2/"

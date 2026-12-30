@@ -41,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -186,7 +185,7 @@ class DownloadStage(
 
     /** Puts the TIDAL of the test into the app and watches what the app shows. */
     private fun connect() {
-        val http = OkHttpClient.Builder().addInterceptor(::answer).build()
+        val http = answeringClient(::answer)
         ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
         app.replaceTidal(
             TidalClient(

@@ -29,6 +29,7 @@ import io.github.yyan115.opentune.ui.enterVideoPip
 import java.security.KeyStore
 import java.time.Duration
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -199,7 +200,10 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
         val _ = screen.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
     }
 
-    private val sound get() = SongFiles.wav(16, RATE, RATE * seconds) { it % 1_000 }
+    // A file of a minute takes a while to make, and the tests of this stage ask for the same ones.
+    private val sound get() = madeSounds.getOrPut(seconds) {
+        SongFiles.wav(16, RATE, RATE * seconds) { it % 1_000 }
+    }
 
     override fun after() {
         gate.countDown()
@@ -264,5 +268,6 @@ class VideoStage(private val screen: ScreenRule) : ExternalResource() {
 
     private companion object {
         const val RATE = 8_000
+        val madeSounds = ConcurrentHashMap<Int, ByteArray>()
     }
 }
