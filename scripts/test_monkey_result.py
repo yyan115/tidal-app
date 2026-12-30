@@ -210,6 +210,42 @@ class MonkeyResult(unittest.TestCase):
         self.assertEqual(1, done.returncode)
         self.assertEqual("Another app came to the front: com.android.settings", cases["theMonkeyStaysInTheApp"].find("failure").get("message"))
 
+    def test_an_app_that_the_app_opened_after_the_last_event_of_the_monkey_does_not_fail_the_run(self):
+        app = f"12-29 09:40:55.654   622   678 I am_proc_start: [0,2782,10216,{PACKAGE},next-top-activity,{{{PACKAGE}/{PACKAGE}.MainActivity}}]\n"
+        last = "12-29 10:02:39.300  2721  2721 I Monkey  : Events injected: 2000\n"
+        picker = "{act=android.intent.action.OPEN_DOCUMENT typ=*/* cmp=com.google.android.documentsui/com.android.documentsui.picker.PickActivity (has extras)}"
+        # The start as Android 16 writes it, and as Android 10 writes it.
+        newer = f"12-29 10:02:39.315   622  2272 I ActivityTaskManager: START u0 {picker} with LAUNCH_MULTIPLE from uid 10216 (rr=1) (BAL_ALLOW_VISIBLE_WINDOW) result code=0\n"
+        older = f"12-29 10:02:39.315   622  2272 I ActivityTaskManager: START u0 {picker} from uid 10216\n"
+        focus = (f"t=60 mCurrentFocus=Window{{4f u0 {PACKAGE}/{PACKAGE}.MainActivity}}\n"
+                 "t=190 mCurrentFocus=Window{df u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity}\n")
+
+        def judge(logcat: str, front: str = focus, text: str = CLEAN):
+            return self.run_script(text, "--focus", str(self.folder / "focus.txt"), "--logcat", str(self.folder / "logcat.txt"),
+                                   files={"focus.txt": front, "logcat.txt": logcat})
+
+        for start in (newer, older):
+            with self.subTest(start):
+                done, cases = judge(app + last + start)
+                self.assertEqual(0, done.returncode, done.stdout)
+                self.assertIn("The Monkey had ended when the app opened com.google.android.documentsui in answer to its last touches.", done.stdout)
+        # Each of these leaves the picker in front without the excuse: it opened before the last event, another program asked for it, the log does not name the
+        # app's user, the log does not show the last event, and the log is missing.
+        other = newer.replace("from uid 10216", "from uid 2000")
+        for logcat in (app + newer + last, app + older + last, app + last + other, last + newer, app + newer, ""):
+            with self.subTest(logcat):
+                done, cases = judge(logcat)
+                self.assertEqual(["theMonkeyStaysInTheApp"], self.failed(cases), done.stdout)
+                self.assertNotIn("The Monkey had ended", done.stdout)
+        # A picture of the run that shows the picker fails it, whatever the app opened later.
+        done, cases = judge(app + last + newer, focus + focus.splitlines()[0].replace("t=60", "t=191") + "\n")
+        self.assertEqual(["theMonkeyStaysInTheApp"], self.failed(cases), done.stdout)
+        done, cases = judge(app + last + newer, focus.splitlines()[1].replace("t=190", "t=120") + "\n" + focus)
+        self.assertEqual("t=120 com.google.android.documentsui", cases["theMonkeyStaysInTheApp"].find("failure").text)
+        # A Monkey that stopped early ended for another reason.
+        done, cases = judge(app + last + newer, text=HEAD + "Events injected: 1500\n" + TAIL)
+        self.assertEqual(["everyEventIsSent", "theMonkeyStaysInTheApp"], self.failed(cases), done.stdout)
+
     def test_a_crash_that_only_the_log_of_the_emulator_shows_fails_the_run(self):
         logcat = ("12-22 01:20:00.100  4321  4321 E AndroidRuntime: FATAL EXCEPTION: main\n"
                   f"12-22 01:20:00.100  4321  4321 E AndroidRuntime: Process: {PACKAGE}, PID: 4321\n"
