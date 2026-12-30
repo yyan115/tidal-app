@@ -1,0 +1,115 @@
+package io.github.yyan115.opentune
+
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import android.os.SystemClock
+import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.SessionToken
+import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.PlaybackService
+import io.github.yyan115.opentune.ui.MainViewModel
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertTrue
+import org.junit.rules.ExternalResource
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+
+/**
+ * The player service of the app and the model of its screen in a test without a phone, as the app
+ * runs them. The songs are files on the device, and their sound goes to an output that plays on the
+ * clock of the test.
+ */
+@UnstableApi
+class ServiceStage : ExternalResource() {
+    val app: OpenTuneApp get() = ApplicationProvider.getApplicationContext()
+    private lateinit var service: ServiceController<PlaybackService>
+    private val models = ViewModelStore()
+    private val controllers = mutableListOf<MediaController>()
+    lateinit var model: MainViewModel
+        private set
+
+    /** The player as the service holds it, which everything that controls the app reaches. */
+    val player: Player get() = checkNotNull(PlaybackService.openSession).player
+
+    /** The ids of the songs of the queue, in their order. */
+    val queue get() = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+
+    override fun before() {
+        app.audioOutputs = { TimedOutput(it) }
+        service = Robolectric.buildService(PlaybackService::class.java).create()
+        shadowOf(app).setComponentNameAndServiceForBindService(
+            ComponentName(app, PlaybackService::class.java),
+            service.get().onBind(Intent(MediaLibraryService.SERVICE_INTERFACE))
+        )
+        model = MainViewModel(app)
+        models.put("model", model)
+        until("the screen knows the player") { model.state.value.playback.known }
+    }
+
+    override fun after() {
+        controllers.forEach(MediaController::release)
+        // The process keeps what a test leaves behind, so no test leaves its songs in the queue.
+        model.stopPlayback()
+        until("the queue is empty") { player.mediaItemCount == 0 }
+        models.clear()
+        service.destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        app.audioOutputs = { it }
+    }
+
+    /** Lets the time of the player and of the screen go on until [done] holds. */
+    fun until(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (!done()) {
+            assertTrue("Waited for: $what", System.nanoTime() < end)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(1)
+        }
+    }
+
+    /** Lets the time of the player and of the screen go on for [ms]. */
+    fun pass(ms: Long) {
+        val end = SystemClock.elapsedRealtime() + ms
+        until("the time passes") { SystemClock.elapsedRealtime() >= end }
+    }
+
+    /** Songs on the device that play for [seconds], with the ids "local:song-0" and on. */
+    fun songs(count: Int, seconds: Int = 60): List<Track> {
+        val file = Songs(app.filesDir, count = 1, seconds = seconds).file("song-0")
+        return List(count) {
+            Track(
+                "local:song-$it",
+                "Song $it",
+                "Artist",
+                "Album",
+                durationMs = seconds * 1_000L,
+                localUri = Uri.fromFile(file).toString()
+            )
+        }
+    }
+
+    /** Plays [tracks] as a tap on the first one does, and waits until it is heard. */
+    fun play(tracks: List<Track>) {
+        model.play(tracks)
+        until("the first song plays") { queue == tracks.map(Track::id) && player.isPlaying }
+    }
+
+    /** A controller as a car, a watch or another app has it, through the session of the service. */
+    fun controller(): MediaController {
+        val future = MediaController.Builder(
+            app,
+            SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        ).buildAsync()
+        until("the controller is connected") { future.isDone }
+        return future.get().also(controllers::add)
+    }
+}
