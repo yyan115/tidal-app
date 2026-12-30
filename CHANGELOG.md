@@ -210,6 +210,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Music starting over another app after a lost connection
 - Silence after Next when the connection was lost
 - Pause not working while a song loads
+- Message about the connection while the sound output is tried again
 
 ## [0.8.5] - 2026-12-20
 

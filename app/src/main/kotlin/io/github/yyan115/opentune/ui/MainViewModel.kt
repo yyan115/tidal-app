@@ -40,7 +40,6 @@ import io.github.yyan115.opentune.core.LyricsCodec
 import io.github.yyan115.opentune.core.PkceLogin
 import io.github.yyan115.opentune.core.PresentSongs
 import io.github.yyan115.opentune.core.Problem
-import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
@@ -51,7 +50,6 @@ import io.github.yyan115.opentune.core.Switches
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
-import io.github.yyan115.opentune.core.causes
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.startingAt
 import io.github.yyan115.opentune.core.wellFormed
@@ -69,7 +67,6 @@ import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackCommands
-import io.github.yyan115.opentune.playback.PlaybackFailures
 import io.github.yyan115.opentune.playback.PlaybackQuality
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.PlayerSteps
@@ -358,31 +355,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     override fun onPlayerError(error: PlaybackException) {
-                        val cause = error.causes.last()
-                        val unreadable = ui.value.playback.track?.isFile == true &&
-                            PlaybackFailures.isUnreadableFile(error)
-                        val noConnection = !unreadable && PlaybackFailures.isNoConnection(error)
+                        // The service tries the song again in a moment.
+                        if (app.triesSongAgain) return
+                        val isFile = ui.value.playback.track?.isFile == true
+                        val stopped = app.stoppedPlayback(error, isFile)
                         ui.update {
                             it.copy(
                                 playback = it.playback.copy(
-                                    noConnection = noConnection,
-                                    error = when {
-                                        // A bit-perfect output that cannot play has its own
-                                        // message, which names the cause. The general line would
-                                        // blame the connection.
-                                        app.outputStopped.value != null -> null
-
-                                        unreadable -> app.getString(R.string.error_file_unreadable)
-
-                                        noConnection -> app.getString(R.string.error_no_connection)
-
-                                        cause is ServiceException ||
-                                            cause is ProtectedStreamException -> app.problemText(
-                                            cause
-                                        )
-
-                                        else -> app.getString(R.string.error_playback_stopped)
-                                    }
+                                    noConnection = stopped.noConnection,
+                                    error = stopped.message
                                 )
                             )
                         }

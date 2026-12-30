@@ -77,6 +77,13 @@ class PlaybackRecovery(
     private var silent = false
     private var skipped = 0
 
+    /**
+     * Whether the song that stopped last is tried again because the phone failed. A song that
+     * waits for its server is not, as the screen tells the listener of that wait.
+     */
+    var triesSongAgain = false
+        private set
+
     private fun kindOf(error: PlaybackException) =
         PlaybackFailures.kind(error, player.currentMediaItem?.let(onDevice) == true)
 
@@ -94,6 +101,7 @@ class PlaybackRecovery(
                 kind.tries
             )
         }
+        triesSongAgain = again != null
         decided(kind == PlaybackFailures.Kind.PASSING || again != null)
         when {
             kind == PlaybackFailures.Kind.PASSING ->

@@ -68,6 +68,12 @@ open class OpenTuneApp :
 
     /** Whether a music video plays now. The player of the songs is paused then. */
     @Volatile var videoPlays = false
+
+    /**
+     * Whether the song that stopped is tried again within seconds, after a failure of the decoder
+     * or of the sound output. The screen has nothing to tell then. It is used on the main thread.
+     */
+    var triesSongAgain = false
     val library by lazy { LibraryStore(this) }
 
     /**

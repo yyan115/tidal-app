@@ -396,6 +396,7 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
             override fun onPlayerError(error: PlaybackException) {
+                app.triesSongAgain = false
                 val song = player.currentMediaItem?.let(::loggedSong)
                 val failure = reducedOf(error) ?: bitPerfectFailure ?: bitPerfectOutputFailed(error)
                 if (failure != null) {
@@ -416,6 +417,7 @@ class PlaybackService : MediaLibraryService() {
                         song
                     )
                 }
+                app.triesSongAgain = recovery.triesSongAgain
             }
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 // Effects of the phone and of other apps attach to the session, so its number shows
