@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.security.NetworkSecurityPolicy
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -14,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
@@ -32,7 +34,26 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.util.ReflectionHelpers
+
+/**
+ * Android as the released app sets it up: no request goes out without encryption. Each question
+ * gets a policy of its own, because the one of Android lives as long as the process.
+ */
+@Implements(NetworkSecurityPolicy::class)
+class NoCleartext {
+    @Implementation fun isCleartextTrafficPermitted(hostname: String?): Boolean = false
+
+    companion object {
+        @JvmStatic
+        @Implementation
+        fun getInstance(): NetworkSecurityPolicy =
+            ReflectionHelpers.callConstructor(NetworkSecurityPolicy::class.java)
+    }
+}
 
 /**
  * What the listener types into the scrobbling settings is checked before it is used, and the
@@ -120,7 +141,48 @@ class ScrobblingDialogTest {
         assertEquals("Nothing leaves the phone", emptyList<String>(), sent.toList())
     }
 
+    @Config(shadows = [NoCleartext::class])
+    // Fixes: ListenBrainz server without https saved although the app cannot reach it
+    @Test
+    fun aServerWithoutHttpsIsRefusedByCheckAndBySave() {
+        showDialog()
+        type(SERVER, "http://192.168.1.5:42010")
+        type(TOKEN, "token")
+        compose.onNodeWithText("Check token").performScrollTo()
+        press("Check token")
+        says("The server address is not valid")
+        press("Save")
+        compose.waitForIdle()
+        assertEquals("The dialog stays open", false, closed)
+        assertEquals(ScrobbleServer.DEFAULT, app.settings.state.value.scrobbleServer)
+        assertEquals("Nothing leaves the phone", emptyList<String>(), sent.toList())
+    }
+
+    @Config(shadows = [NoCleartext::class])
+    // Fixes the kind (table): ListenBrainz server without https saved although the app cannot reach it
+    @Test
+    fun onlyAnAddressThatARequestCanReachIsSaved() {
+        // Each address, with whether it is saved.
+        val addresses = mapOf(
+            "https://listens.example" to true,
+            "HTTPS://listens.example:8443/apis/listenbrainz" to true,
+            "" to true,
+            "http://listens.example" to false,
+            "HTTP://192.168.1.5:42010" to false,
+            "http://[fd00::5]:8080/apis/listenbrainz" to false,
+            "http://localhost" to false,
+            "listens.example" to false
+        )
+        for ((address, saved) in addresses) {
+            app.settings.update { it.copy(scrobbleServer = BEFORE) }
+            model.saveScrobbling(true, address, "token")
+            val stored = app.settings.state.value.scrobbleServer
+            assertEquals(address, saved, stored == address.ifEmpty { ScrobbleServer.DEFAULT })
+        }
+    }
+
     private companion object {
+        const val BEFORE = "https://before.example"
         const val SERVER = 0
         const val TOKEN = 1
     }
