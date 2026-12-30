@@ -67,11 +67,15 @@ class DamagedFlacTest {
         files.forEach { it.delete() }
     }
 
-    /** A song of which no decoder can read the blocks in [damaged]. */
+    /**
+     * A song of which no decoder can read the blocks in [damaged]. A good song is read a second
+     * after its start and needs no more than two seconds behind that. A damaged one is as long as
+     * the case needs it.
+     */
     private fun song(
         bits: Int,
         rate: Int = 48_000,
-        seconds: Int = 4,
+        seconds: Int = 3,
         damaged: IntRange = IntRange.EMPTY
     ): Track {
         val bytes = SongFiles.flac(bits, rate, rate * seconds) { index ->
@@ -126,7 +130,7 @@ class DamagedFlacTest {
     @Test fun aSeekIntoTheLastSecondOfASongSaysNothing() {
         // Before the song is heard, and once it is.
         for (heard in listOf(false, true)) {
-            val encodings = play(song(24), song(24)) {
+            val encodings = play(song(24, seconds = 4), song(24)) {
                 if (heard) compose.waitUntil(20_000) { outputs.playedMs() > 500 }
                 compose.runOnIdle { model.seek(3_500) }
             }
@@ -141,7 +145,8 @@ class DamagedFlacTest {
     @Test fun aDamagedFileBetweenGoodOnesLeavesTheNextOneIts24Bits() {
         // Damaged from the start, where the app says so, and from the middle, where it stops short.
         for (from in listOf(0, 12)) {
-            val heard = play(song(24), song(24, damaged = from..Int.MAX_VALUE), song(24))
+            val damaged = song(24, seconds = 4, damaged = from..Int.MAX_VALUE)
+            val heard = play(song(24), damaged, song(24))
             assertEquals("From $from", C.ENCODING_PCM_FLOAT, heard[2])
             assertEquals("From $from", from == 0, logged(Fault.PLAYBACK_ERROR.text))
             compose.runOnIdle { model.stopPlayback() }
@@ -167,7 +172,7 @@ class DamagedFlacTest {
     // Fixes: 24-bit output switched off by a damaged or unreadable FLAC file
     @Test fun aShortFileWithADamagedFirstBlockLeavesThePhoneIts24Bits() {
         for (rate in listOf(48_000, 96_000)) {
-            val _ = play(song(24, rate, damaged = 0..0))
+            val _ = play(song(24, rate, seconds = 4, damaged = 0..0))
             compose.runOnIdle { model.stopPlayback() }
             val after = play(song(24, rate))
             assertEquals("$rate Hz", C.ENCODING_PCM_FLOAT, after[0])
