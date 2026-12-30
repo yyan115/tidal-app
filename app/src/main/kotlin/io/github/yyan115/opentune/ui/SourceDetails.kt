@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.formatDuration
 import io.github.yyan115.opentune.core.kilohertz
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.MediaPlaces
 import io.github.yyan115.opentune.data.logLine
 import io.github.yyan115.opentune.playback.OutputDevice
 import io.github.yyan115.opentune.playback.OutputPolicy
@@ -112,7 +113,14 @@ private fun mediaStoreLocation(
  * What can be told about the file of a track: where it lies, how large it is and which folder holds
  * it.
  */
-class FileFacts(val location: String?, val fileName: String?, val folder: String?, val size: Long?)
+class FileFacts(
+    val location: String?,
+    val fileName: String?,
+    val folder: String?,
+    val size: Long?,
+    /** The storage volume of the file, or null when it is not told. */
+    val volume: String? = null
+)
 
 /**
  * The track when its file lies in a folder of the device, which a file that was added and a
@@ -131,7 +139,9 @@ fun fileFacts(track: Track?, vm: MainViewModel?): FileFacts? {
     return produceState<FileFacts?>(null, track?.id) {
         val uri = track.inAFolder()?.localUri ?: return@produceState
         value = withContext(Dispatchers.IO) {
-            val parsed = DocumentKey.location(uri) ?: mediaStoreLocation(context, Uri.parse(uri))
+            val parsed = MediaPlaces.of(context, Uri.parse(uri))
+                ?: DocumentKey.location(uri)
+                ?: mediaStoreLocation(context, Uri.parse(uri))
             val size = runCatching {
                 context.contentResolver.query(
                     Uri.parse(uri),
@@ -157,7 +167,8 @@ fun fileFacts(track: Track?, vm: MainViewModel?): FileFacts? {
                 parsed?.let { it.folders.joinToString(" › ") },
                 parsed?.fileName,
                 if (track?.isFile == true) vm?.app?.library?.folderOf(track.id)?.name else null,
-                size
+                size,
+                parsed?.volume
             )
         }
     }.value
@@ -187,7 +198,7 @@ fun SourceDetailsSheet(
     val context = LocalContext.current
     val stored = track.inAFolder()
     val volume = stored?.localUri?.let {
-        DocumentKey.location(it)?.volume
+        facts?.volume ?: DocumentKey.location(it)?.volume
             ?: if (facts != null) "primary" else null
     }
     AppSheet(onDismissRequest = onClose) {

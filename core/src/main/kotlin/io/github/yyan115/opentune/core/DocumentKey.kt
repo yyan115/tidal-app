@@ -17,6 +17,11 @@ data class DocumentLocation(val volume: String, val segments: List<String>) {
  * addresses, but the same key.
  */
 object DocumentKey {
+    // These providers name a file by a number, which is no path.
+    private val numbered = setOf(
+        "com.android.providers.media.documents",
+        "com.android.providers.downloads.documents"
+    )
     private val document = Regex("^content://([^/]+)/(?:tree/[^/]+/)?document/([^/?#]+)")
 
     // The overload that takes a Charset exists from Android 13. The one that takes the name works
@@ -59,7 +64,8 @@ object DocumentKey {
      * not use paths.
      */
     fun location(uri: String): DocumentLocation? {
-        val match = document.find(uri) ?: return null
+        val match = document.find(uri)?.takeIf { it.groupValues[1] !in numbered }
+            ?: return null
         val id = decode(match.groupValues[2])
         val volume = id.substringBefore(':', "")
         if (volume.isEmpty() || ':' !in id) return null

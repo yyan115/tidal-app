@@ -106,11 +106,21 @@ private fun LibraryStore.takeNewFiles(pairs: Collection<Pair<Track, Track>>) {
     val db = writableDatabase
     db.paired(pairs.associate { (old, new) -> new.id to old.id }) {
         db.execSQL("DELETE FROM local_sources WHERE track_id IN (SELECT kept FROM pairs)")
-        db.execSQL("UPDATE local_sources SET track_id=$KEPT WHERE track_id IN $GONE")
-        db.execSQL("UPDATE OR IGNORE folder_tracks SET track_id=$KEPT WHERE track_id IN $GONE")
+        db.movePairedFiles()
         db.handOver()
     }
     rewrite(pairs.map { (old, new) -> new.copy(id = old.id, addedAt = old.addedAt) })
+}
+
+/** Gives the files of each song of the keys of [into] to the song that is named for it. */
+internal fun LibraryStore.moveFiles(into: Map<String, String>) {
+    val db = writableDatabase
+    db.paired(into) { db.movePairedFiles() }
+}
+
+private fun SQLiteDatabase.movePairedFiles() {
+    execSQL("UPDATE local_sources SET track_id=$KEPT WHERE track_id IN $GONE")
+    execSQL("UPDATE OR IGNORE folder_tracks SET track_id=$KEPT WHERE track_id IN $GONE")
 }
 
 /**

@@ -128,9 +128,7 @@ class SavedQueueFiles(context: Context) {
     fun keepOnly(log: DebugLog, stays: (Track) -> Boolean) {
         val values = values()
         if (values["queue"] == null) return
-        val queue = SavedQueue.read(values) { text ->
-            log.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") { JsonCodec.decodeTracks(text) }
-        }
+        val queue = read(values, log)
         val kept = queue?.tracks?.indices?.filter { stays(queue.tracks[it]) }.orEmpty()
         if (queue != null && kept.size == queue.tracks.size) return
         if (queue == null || kept.isEmpty()) {
@@ -148,6 +146,14 @@ class SavedQueueFiles(context: Context) {
             queue.repeat
         )
         check(newQueue(rest).commit()) { "The saved queue is not written." }
+    }
+
+    /** The ids of the songs that the saved queue holds. This is not for the main thread either. */
+    fun songIds(log: DebugLog): Set<String> =
+        read(values(), log)?.tracks?.mapTo(HashSet()) { it.id }.orEmpty()
+
+    private fun read(values: Map<String, *>, log: DebugLog) = SavedQueue.read(values) { text ->
+        log.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") { JsonCodec.decodeTracks(text) }
     }
 
     private companion object {

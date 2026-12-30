@@ -7,6 +7,7 @@ import android.provider.DocumentsContract
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.SavedQueueFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -144,7 +145,8 @@ class LocalFolders(private val app: OpenTuneApp) {
      */
     fun rescanStale(maxAgeMs: Long = 24 * 3600_000L) {
         val now = System.currentTimeMillis()
-        val _ = app.library.mergeFilesIntoDownloads()
+        app.library.joinFilesOfTheAudioList(app) { SavedQueueFiles(app).songIds(app.debugLog) }
+        val _ = app.library.mergeFilesIntoDownloads { app.tidal.accountId }
         val outdated = app.library.outdatedFiles(LocalImporter.VERSION).isNotEmpty()
         app.library.folders().filter { outdated || now - it.scannedAt > maxAgeMs }.forEach(::rescan)
         if (outdated) scope.launch { refreshFiles() }
@@ -162,7 +164,7 @@ class LocalFolders(private val app: OpenTuneApp) {
             runCatching { app.importer.import(uri, direct = true) }.onFailure {
                 if (it is CancellationException) throw it
                 app.debugLog.fault(Fault.IMPORT_FAILED, "file added by hand", it)
-                app.library.sourceFor(DocumentKey.of(uri.toString()))
+                app.library.sourceFor(app.importer.keyOf(uri))
                     ?.let { source -> record(source.copy(version = LocalImporter.VERSION)) }
             }
         }
