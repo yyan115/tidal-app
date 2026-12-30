@@ -54,7 +54,7 @@ class LocalImporter(
         direct: Boolean = false,
         folder: String? = null
     ): Track = withContext(Dispatchers.IO) {
-        val key = DocumentKey.of(uri.toString())
+        val key = keyOf(uri)
         // A file that a download became is a track already. Every route, a folder scan and a file
         // that the listener adds by hand, returns that track and adds nothing, so the same song is
         // never listed twice.
@@ -171,6 +171,9 @@ class LocalImporter(
         val kept = previous?.localUri.takeIf { !direct && known?.direct == true }
         return kept?.let(Uri::parse) ?: uri
     }
+
+    /** The key of the file at [uri], see [MediaPlaces]. */
+    fun keyOf(uri: Uri): String = MediaPlaces.keyOf(context, uri)
 
     /**
      * Whether the player cannot read the file at [uri] for as long as the file stays as it is. A

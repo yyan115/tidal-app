@@ -197,29 +197,35 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     /**
      * Joins a track of a file with the download that the file became. Version 0.8.1 and earlier
      * listed such a file twice, once as a download and once as a file that was added by hand or
-     * found in a folder. The place of the file in playlists passes to the download, and the file
-     * track goes. Returns how many it joined.
+     * found in a folder. The places of the file in playlists, its plays and its heart pass to the
+     * download, and the file track goes. A heart that a song of TIDAL gets this way waits to be
+     * sent for [account], as after a tap, or the next sync would take it away. Returns how many it
+     * joined.
      */
-    @Synchronized fun mergeFilesIntoDownloads(): Int {
-        val pairs = readableDatabase.rawQuery(
+    @Synchronized fun mergeFilesIntoDownloads(account: () -> String = { "" }): Int {
+        val into = readableDatabase.rawQuery(
             "SELECT s.track_id, d.track_id FROM local_sources s JOIN download_files d ON d.key=s.key WHERE s.track_id<>d.track_id",
             null
         ).use { cursor ->
-            buildList {
-                while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1))
+            buildMap {
+                while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1))
             }
+        }.filterValues { get(it) != null }
+        if (into.isEmpty()) return 0
+        val covers = atomically {
+            val covers = into.keys.map { get(it)?.artwork }
+            val hearted = into.filter { (file, download) ->
+                !isDeviceId(download) && isFavorite(file) && !isFavorite(download)
+            }
+            if (hearted.isNotEmpty()) {
+                val listener = account()
+                hearted.values.forEach { queueFavorite(listener, it, true) }
+            }
+            absorb(into)
+            covers
         }
-        for ((file, download) in pairs) {
-            if (get(download) == null) continue
-            val cover = get(file)?.artwork
-            writableDatabase.execSQL(
-                "UPDATE OR IGNORE playlist_tracks SET track_id=? WHERE track_id=?",
-                arrayOf(download, file)
-            )
-            removeLocalTrack(file)
-            removeCoverIfUnused(cover)
-        }
-        return pairs.size
+        removeCoversIfUnused(covers)
+        return into.size
     }
 
     @Synchronized fun removeDownloadFile(trackId: String) {
@@ -1357,6 +1363,26 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         arrayOf(version.toString())
     ).use { cursor ->
         buildList { while (cursor.moveToNext()) get(cursor.getString(0))?.let(::add) }
+    }
+
+    /** The key and the song of each record of a file of the provider [authority]. */
+    @Synchronized fun recordsOf(authority: String): List<Pair<String, String>> {
+        // Every key of the provider lies between these two.
+        val bounds = arrayOf("$authority|", "$authority}")
+        return readableDatabase.rawQuery(
+            "SELECT key, track_id FROM local_sources WHERE key>=? AND key<?",
+            bounds
+        ).use { rows ->
+            buildList { while (rows.moveToNext()) add(rows.getString(0) to rows.getString(1)) }
+        }
+    }
+
+    /** Gives the record of a file another key, which takes the place of a record that has it. */
+    @Synchronized fun moveRecord(from: String, to: String) {
+        writableDatabase.execSQL(
+            "UPDATE OR REPLACE local_sources SET key=? WHERE key=?",
+            arrayOf(to, from)
+        )
     }
 
     /** Whether a file was added by hand. */

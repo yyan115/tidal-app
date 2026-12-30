@@ -201,6 +201,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloads by artists such as .38 Special hidden in a chosen folder
 - Noise when playing M4A files with uncompressed audio without a sign
 - Songs lost from playlists after a folder inside a music folder was renamed or moved
+- File picked from the Audio list listed a second time
 
 ## [0.8.5] - 2026-12-20
 
