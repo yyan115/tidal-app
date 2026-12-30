@@ -634,8 +634,9 @@ class SeekInEveryKindTest {
     // Fixes: Seek bar without effect in songs downloaded in AAC
     @Test fun theButtonBackStartsADownloadOfAacAgain() {
         start(listOf(own("back.m4a", high)), offline = true)
-        // The button starts the song again only after its first seconds, so four of them play.
-        compose.waitUntil(20_000) { taken(outputs.last()).samples >= 4 * 44_100 * 2 }
+        // The button starts the song again only after its first seconds, so four of them are heard.
+        // The output of Android 11 takes the sound more than a second before that.
+        compose.waitUntil(20_000) { outputs.last().playedMs() >= 4_000 }
         val before = outputs.size
         val again = runCatching {
             compose.runOnIdle { model.previous() }
