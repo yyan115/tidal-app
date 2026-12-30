@@ -123,6 +123,12 @@ class ShuffledQueue(
 
     private fun shuffleUpcoming(shuffleOn: Boolean) {
         reading?.cancel()
+        // A saved queue is brought back with shuffle set before its songs, which are in their
+        // order already. They must not be shuffled when the read of the recent plays is over.
+        if (player.mediaItemCount == 0) {
+            orderBeforeShuffle = emptyList()
+            return
+        }
         val minutes = avoidRepeatMinutes()
         if (minutes <= 0) {
             reorderUpcoming(Lately(minutes, emptySet()))
@@ -171,8 +177,9 @@ class ShuffledQueue(
     /**
      * Puts the queue back in the order it had before shuffle turned on, when shuffle has turned off
      * since the last call. The current track keeps playing. A track that was added after shuffle
-     * turned on follows the tracks that were there before, except for the tracks that the listener
-     * added by hand, which keep their place right after the current track.
+     * turned on follows the tracks that were there before. A track that the listener added by hand
+     * stays behind the track before it, and the ones right after the current track keep their place
+     * there.
      *
      * The player of the session calls this as soon as the call that set the mode has returned, so
      * that both happen in one turn of the main thread. Switches that came meanwhile then do, one by
@@ -197,21 +204,23 @@ class ShuffledQueue(
         val others = player.currentTimeline !== left && areOthers(queue, left)
         if (original.isEmpty() || queue.isEmpty() || others) return
         log("shuffle off: original order restored")
-        val positions = HashMap<String, ArrayDeque<Int>>()
+        val positions = HashMap<Pair<String, Boolean>, ArrayDeque<Int>>()
         original.forEachIndexed { position, item ->
-            positions.getOrPut(item.mediaId) { ArrayDeque() }.addLast(position)
+            positions.getOrPut(item.mediaId to item.isManual()) { ArrayDeque() }.addLast(position)
         }
         val current = player.currentMediaItemIndex
         val held = queue.subList(current + 1, current + 1 + player.leadingManual())
         val rest = queue.filterIndexed { index, _ ->
             index <= current || index > current + held.size
         }
+        // A song that the listener added after shuffle turned on has no place in that order. It
+        // stays behind the song before it, so that one that plays does not move to the end.
+        var before = -1
         val ranked = rest.mapIndexed { index, item ->
-            Triple(
-                index,
-                item,
-                positions[item.mediaId]?.removeFirstOrNull() ?: (original.size + index)
-            )
+            val place = positions[item.mediaId to item.isManual()]?.removeFirstOrNull()
+                ?: if (item.isManual()) before else original.size + index
+            before = place
+            Triple(index, item, place)
         }.sortedBy { it.third }
         val at = ranked.indexOfFirst { it.first == current }
         if (at < 0) return
