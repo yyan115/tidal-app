@@ -21,6 +21,7 @@ The result file is written as the files of the device tests are, so that scripts
 import argparse
 import collections
 import dataclasses
+import datetime
 import os
 import pathlib
 import re
@@ -53,10 +54,13 @@ FATAL = re.compile(r"E AndroidRuntime: Process: (\S+), PID: (\d+)")
 NATIVE = re.compile(r">>> (\S+) <<<")
 LOGCAT_ANR = re.compile(r"ActivityManager: ANR in (\S+)")
 # The lines of the log of the emulator that show what was started after the Monkey's last event: a process of an app with its user id, the count that the
-# Monkey prints when it has sent its last event, and the start of an activity. Android 10 writes the start without the result of it.
+# Monkey prints when it has sent its last event, and the start of an activity. A refused start has a result code from 1 to 9 at its start, such as 102, and
+# Android 10 writes the start without the result of it.
 LOGCAT_PROCESS = re.compile(r"am_proc_start: \[\d+,\d+,(\d+),([^,\]]+),")
 LOGCAT_INJECTED = re.compile(r" I Monkey *: Events injected: \d+")
-LOGCAT_START = re.compile(r"ActivityTaskManager: START u\d+ \{.*?\bcmp=([A-Za-z0-9_.]+)/.*?\}.*? from uid (\d+)")
+LOGCAT_START = re.compile(r"ActivityTaskManager: START u\d+ \{.*?\bcmp=([A-Za-z0-9_.]+)/.*?\}.*? from uid (\d+)\b(?!.*result code=[1-9])")
+# The date and the time at the start of a line of the log, which has no year.
+LOGCAT_TIME = re.compile(r"^(\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) ")
 
 
 @dataclasses.dataclass
@@ -151,19 +155,31 @@ def read_logcat(text: str, package: str) -> list[Failure]:
     return found
 
 
+def written_at(line: str) -> datetime.datetime | None:
+    """The time of a line of the log, in a leap year so that every date of a log is one."""
+    match = LOGCAT_TIME.match(line)
+    return datetime.datetime.strptime("2000-" + match.group(1), "%Y-%m-%d %H:%M:%S.%f") if match else None
+
+
+def not_before(time: datetime.datetime, other: datetime.datetime) -> bool:
+    """Whether a time of the log is the other one or a later one. A run can go on over the end of a year, and then January follows December."""
+    return (time - other) % datetime.timedelta(days=366) < datetime.timedelta(days=183)
+
+
 def opened_after_the_monkey(text: str, package: str) -> set[str]:
     """The apps that the app opened after the last event of the Monkey, from the log of the emulator. The Monkey refuses every start of another app, but only
     while it runs. It ends the refusal right after its last event, and the app can handle that touch a moment later, when nothing refuses a picker or a page
-    of the browser any more. The app answered a touch there, so this does not count as leaving the app."""
-    users, opened, over = set(), set(), False
+    of the browser any more. The app answered a touch there, so this does not count as leaving the app. The log is not written in the order of time, so the
+    times of the lines are compared."""
+    users, ends, starts = set(), [], []
     for line in text.splitlines():
         if (match := LOGCAT_PROCESS.search(line)) and match.group(2) == package:
             users.add(match.group(1))
-        elif LOGCAT_INJECTED.search(line):
-            over = True
-        elif over and (match := LOGCAT_START.search(line)) and match.group(2) in users and match.group(1) != package:
-            opened.add(match.group(1))
-    return opened
+        elif LOGCAT_INJECTED.search(line) and (time := written_at(line)):
+            ends.append(time)
+        elif (match := LOGCAT_START.search(line)) and (time := written_at(line)):
+            starts.append((time, match.group(1), match.group(2)))
+    return {app for time, app, user in starts if user in users and app != package and ends and all(not_before(time, end) for end in ends)}
 
 
 def main_thread(traces: str, package: str) -> list[str]:
