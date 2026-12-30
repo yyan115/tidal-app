@@ -55,8 +55,9 @@ internal fun LibraryStore.followMovedFiles(
     val possible = found.filter {
         isDeviceId(it) && records[it]?.size.let { size -> size == null || size in wanted }
     }
-    val candidates = asStored(possible, fresh).map(::sized).filter { it.fileSize > 0 }
-        .sortedBy { it.id !in fresh }.groupByTo(HashMap()) { it.fileSize }
+    val candidates = asStored(possible, fresh).map(::sized)
+        .filter { it.fileSize > 0 && !it.isMissingFile }.sortedBy { it.id !in fresh }
+        .groupByTo(HashMap()) { it.fileSize }
     val renamed = LinkedHashMap<String, Pair<Track, Track>>()
     val copies = LinkedHashMap<String, String>()
     // A song with a file of its name is served first, so that no other song takes that file.
@@ -87,6 +88,25 @@ internal fun LibraryStore.followMovedFiles(
         followers.filterNot { it.id in kept }.map { it.artwork },
         followers.filter { it.id in direct }.mapNotNull { it.localUri }
     )
+}
+
+/**
+ * Before the songs of [gone] leave the library with their folder, each one that the listener did
+ * something with hands it to the same file among the songs that stay, such as one of the same
+ * folder that was renamed and picked again. It runs inside a change of the library.
+ */
+internal fun LibraryStore.followToTheSongsThatStay(gone: Collection<String>): MovedFiles {
+    val leaving = gone.filter(::isDeviceId).toHashSet()
+    if (leaving.isEmpty()) return MovedFiles()
+    val used = readableDatabase.rawQuery(
+        "SELECT id FROM tracks WHERE favorite=1 OR played>0 " +
+            "UNION SELECT track_id FROM playlist_tracks UNION SELECT track_id FROM plays",
+        null
+    ).use { rows ->
+        buildSet { while (rows.moveToNext()) rows.getString(0).let { if (it in leaving) add(it) } }
+    }
+    if (used.isEmpty()) return MovedFiles()
+    return followMovedFiles(used, deviceSongIds() - leaving, fresh = emptyMap())
 }
 
 /**

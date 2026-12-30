@@ -1146,7 +1146,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
                     "AND track_id NOT IN (SELECT track_id FROM local_sources WHERE direct=1)",
                 arrayOf(id, id)
             ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
-            val covers = takeOut(gone)
+            // A folder that was renamed and picked again has the same files in its new entry.
+            val moved = followToTheSongsThatStay(gone)
+            val covers = takeOut(gone - moved.followed) + moved.pictures
             files = gone.filter(::isDeviceId)
             // A file that the player cannot read has a record and no song. The next scan of another
             // folder makes the ones that it needs again.

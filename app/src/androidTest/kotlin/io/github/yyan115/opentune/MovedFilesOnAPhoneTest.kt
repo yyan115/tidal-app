@@ -98,17 +98,48 @@ class MovedFilesOnAPhoneTest {
         scanned()
         val before = songs(tree).sortedBy { it.title }
         assertEquals(listOf("One", "Two"), before.map { it.title })
-        val list = app.library.createPlaylist("Mix").id
-        for (song in before) {
-            app.library.addToPlaylist(list, song)
-            app.library.setFavorite(song, true)
-            app.library.recordPlay(song, 90_000)
-        }
+        val list = keep(before)
         checkNotNull(DocumentsContract.renameDocument(resolver, album, "New name"))
         val music = app.library.folders().single { it.uri == tree.toString() }
         runBlocking { model.rescanDeviceFolder(music.id).join() }
         scanned()
-        val ids = before.map { it.id }
+        assertKept(list, before.map { it.id })
+    }
+
+    // Fixes: Playlists, saved songs and plays lost when a renamed folder is picked again
+    @Test fun aRenamedMusicFolderThatIsPickedAgainKeepsItsSongs() {
+        val picker = OutsidePicker(scenario)
+        val name = "picked-${System.nanoTime()}"
+        val old = picker.folder(name, songs = 2)
+        runBlocking { model.addDeviceFolder(old).join() }
+        scanned()
+        val list = keep(songs(old).sortedBy { it.title })
+        val root = DocumentsContract.buildDocumentUriUsingTree(
+            old,
+            DocumentsContract.getTreeDocumentId(old)
+        )
+        checkNotNull(DocumentsContract.renameDocument(resolver, root, "$name-new"))
+        val again = picker.folder("$name-new")
+        runBlocking { model.addDeviceFolder(again).join() }
+        scanned()
+        val removed = app.library.folders().single { it.uri == old.toString() }
+        runBlocking { model.removeDeviceFolder(removed.id).join() }
+        assertKept(list, songs(again).sortedBy { it.title }.map { it.id })
+        assertEquals(2, app.library.localTracks().size)
+    }
+
+    /** The listener puts the songs into a playlist, saves them and plays them. */
+    private fun keep(songs: List<Track>): String {
+        val list = app.library.createPlaylist("Mix").id
+        for (song in songs) {
+            app.library.addToPlaylist(list, song)
+            app.library.setFavorite(song, true)
+            app.library.recordPlay(song, 90_000)
+        }
+        return list
+    }
+
+    private fun assertKept(list: String, ids: List<String>) {
         assertEquals("The playlist", ids, app.library.playlistTracks(list).map { it.id })
         assertEquals("The saved songs", ids.toSet(), app.library.favorites().map { it.id }.toSet())
         assertEquals("The plays", ids.toSet(), app.library.topTracks(0).map { it.track.id }.toSet())

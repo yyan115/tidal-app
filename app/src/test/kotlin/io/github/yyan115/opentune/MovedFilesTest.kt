@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune
 
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
@@ -13,6 +15,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowMediaMetadataRetriever
+import org.robolectric.shadows.util.DataSource
 
 /**
  * A folder that is renamed or a file that is moved on the phone comes to the next scan as new
@@ -39,17 +43,39 @@ class MovedFilesTest {
             it
         }.also { val _ = storage.put(path, it) }
     }
-    private fun scan() = runBlocking {
-        app.folders.rescan(folder)
+
+    /** Gives the file at [path] the title, artist and album that the reader of Android reports. */
+    private fun tag(path: String, title: String) {
+        val uri = DocumentsContract.buildDocumentUriUsingTree(storage.tree, "root/$path")
+        for ((key, value) in listOf(
+            MediaMetadataRetriever.METADATA_KEY_TITLE to title,
+            MediaMetadataRetriever.METADATA_KEY_ARTIST to "Artist",
+            MediaMetadataRetriever.METADATA_KEY_ALBUM to "Album"
+        )) {
+            ShadowMediaMetadataRetriever.addMetadata(DataSource.toDataSource(app, uri), key, value)
+        }
+    }
+
+    private fun scan(of: LocalFolder = folder) = runBlocking {
+        app.folders.rescan(of)
         val state = withTimeout(30_000) {
-            app.folders.scans.first { it[folder.id]?.running != true }
-        }[folder.id]
+            app.folders.scans.first { it[of.id]?.running != true }
+        }[of.id]
         assertEquals(app.debugLog.entries().takeLast(3).joinToString { it.text }, null, state)
     }
 
-    private fun songs() = library.folderTrackIds(folder.id).mapNotNull(library::get)
+    private fun songs(of: LocalFolder = folder) =
+        library.folderTrackIds(of.id).mapNotNull(library::get)
 
-    private fun song(title: String) = songs().single { it.title == title }
+    private fun song(title: String, of: LocalFolder = folder) = songs(of).single {
+        it.title == title
+    }
+
+    /** A folder inside the storage that the listener picked as a music folder of its own. */
+    private fun picked(name: String) = library.addFolder(
+        "${DocumentsContract.buildTreeDocumentUri(storage.tree.authority, "root/$name")}",
+        name
+    )
 
     /** The listener puts the songs into a playlist, plays them and saves them. */
     private fun keep(songs: List<Track>): String {
@@ -102,15 +128,24 @@ class MovedFilesTest {
             Move("a folder moved into another", "d/Album/d.wav", "e/Album/d.wav")
         )
         moves.forEach { put(it.from) }
+        // This one gets another name and another time of change, so only its tags tell its place.
+        val tagged = Move("a tagged file that is renamed and written anew", "f/f.wav", "g/g.wav")
+        tag(tagged.from, "f")
+        tag(tagged.to, "f")
+        put(tagged.from)
+        storage.date(tagged.from, 1_600_000_000_000)
+        val all = moves + tagged
         scan()
-        val kept = moves.map { song(it.from.substringAfterLast('/').substringBeforeLast('.')) }
+        val kept = all.map { song(it.from.substringAfterLast('/').substringBeforeLast('.')) }
         val list = keep(kept)
-        moves.forEach { storage.move(it.from, it.to) }
+        all.forEach { storage.move(it.from, it.to) }
+        storage.date(tagged.to, 1_700_000_000_000)
         scan()
         assertKept(list, kept.map { it.id }, "Moves")
         assertEquals(kept.size, songs().size)
         // Once more, and back.
-        moves.forEach { storage.move(it.to, it.from) }
+        all.forEach { storage.move(it.to, it.from) }
+        storage.date(tagged.from, 1_800_000_000_000)
         scan()
         assertKept(list, kept.map { it.id }, "Back")
         assertEquals(kept.size, songs().size)
@@ -156,6 +191,48 @@ class MovedFilesTest {
         storage.remove("Old name/Two.wav")
         scan()
         assertKept(list, listOf(one.id, copy.id), "A library of an earlier version")
+    }
+
+    // Fixes: Playlists, saved songs and plays lost when a renamed folder is picked again
+    @Test fun aRenamedMusicFolderThatIsPickedAgainKeepsItsSongs() {
+        put("Old/One.wav")
+        put("Old/Two.wav")
+        put("Old/Three.wav")
+        val old = picked("Old")
+        scan(old)
+        val kept = listOf(song("One", old), song("Two", old))
+        // As 0.8.5 stored a song, without the size and the name of its file.
+        library.save(kept[1].copy(fileSize = 0, fileName = ""))
+        val list = keep(kept)
+        storage.move("Old", "New")
+        val again = picked("New")
+        scan(again)
+        app.folders.remove(old.id)
+        val now = listOf("One", "Two").map { song(it, again).id }
+        assertKept(list, now, "A folder that was picked again")
+        assertEquals(3, library.localTracks().size)
+    }
+
+    // Fixes the kind (table): Playlists, saved songs and plays lost when a renamed folder is picked again
+    @Test fun whateverTheListenerDidWithASongStaysWhenItsFolderIsPickedAgain() {
+        val did = mapOf<String, (String, Track) -> Unit>(
+            "Listed" to { list, song -> library.addToPlaylist(list, song) },
+            "Saved" to { _, song -> library.setFavorite(song, true) },
+            "Played" to { _, song -> library.recordPlay(song, 90_000) }
+        )
+        did.keys.forEach { put("Old/$it.wav") }
+        val old = picked("Old")
+        scan(old)
+        val list = library.createPlaylist("Mix").id
+        did.forEach { (title, action) -> action(list, song(title, old)) }
+        storage.move("Old", "New")
+        val again = picked("New")
+        scan(again)
+        app.folders.remove(old.id)
+        val (listed, saved, played) = did.keys.map { song(it, again).id }
+        assertEquals("The playlist", listOf(listed), library.playlistTracks(list).map { it.id })
+        assertEquals("The saved songs", listOf(saved), library.favorites().map { it.id })
+        assertEquals("The plays", listOf(played), library.topTracks(0).map { it.track.id })
     }
 
     @Test fun theAccessToAMovedFileThatWasAddedByHandIsGivenBack() {

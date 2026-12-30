@@ -393,6 +393,9 @@ app:io.github.yyan115.opentune.MissingFileTest#aDownloadOfAWholeListTakesNoSongW
 app:io.github.yyan115.opentune.MissingFileTest#aFileThatIsThereIsNotMissing	2
 app:io.github.yyan115.opentune.MissingFileTest#anOpenPlaylistGetsTheFileOfASongThatWaitedForIt	2
 app:io.github.yyan115.opentune.MissingFileTest#noQueueTakesASongWhoseFileIsMissing	7
+app:io.github.yyan115.opentune.MovedFilesTest#aRenamedMusicFolderThatIsPickedAgainKeepsItsSongs	7
+app:io.github.yyan115.opentune.MovedFilesTest#aSongFollowsItsFileWhereverItGoes	4
+app:io.github.yyan115.opentune.MovedFilesTest#whateverTheListenerDidWithASongStaysWhenItsFolderIsPickedAgain	3
 app:io.github.yyan115.opentune.NetworkRulesTest#aNewWayToOpenAConnectionFailsTheRule	507
 app:io.github.yyan115.opentune.NetworkRulesTest#aSecondWayInAKnownPlaceAndAPlaceThatIsGoneFailTheRule	65
 app:io.github.yyan115.opentune.NetworkRulesTest#everyFixedHostOfTheListIsStillNamedInTheSources	2
