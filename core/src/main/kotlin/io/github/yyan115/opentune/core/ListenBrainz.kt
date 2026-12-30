@@ -193,12 +193,23 @@ class ListenBrainzClient(
         null
     }
 
-    private fun requireToken() = token()?.takeIf(String::isNotBlank)
-        ?: throw ServiceException(
-            401,
-            "Add a ListenBrainz token first.",
-            Problem.SCROBBLE_TOKEN_MISSING
-        )
+    private fun requireToken(): String {
+        val token = token()?.takeIf(String::isNotBlank)
+            ?: throw ServiceException(
+                401,
+                "Add a ListenBrainz token first.",
+                Problem.SCROBBLE_TOKEN_MISSING
+            )
+        // A pasted text can hold such a character, and no server can get it.
+        if (!canSend(token)) {
+            throw ServiceException(
+                401,
+                "The token holds a character that no request can carry.",
+                Problem.SCROBBLE_TOKEN_REJECTED
+            )
+        }
+        return token
+    }
 
     private fun url(path: String) =
         ScrobbleServer.address(server())?.let { "$it/$path".toHttpUrl() }
@@ -208,11 +219,17 @@ class ListenBrainzClient(
                 Problem.SCROBBLE_ADDRESS_INVALID
             )
 
-    private companion object {
+    companion object {
+        /**
+         * Whether a request can carry [token]. A header holds the tab and the visible characters of
+         * ASCII, and OkHttp throws for any other, such as a curly quote or an invisible space.
+         */
+        fun canSend(token: String): Boolean = token.all { it == 9.toChar() || it in ' '..'~' }
+
         /** The statuses with which a server refuses the content of a request. */
-        val REFUSALS_OF_LISTENS = setOf(400, 409, 413, 422)
+        private val REFUSALS_OF_LISTENS = setOf(400, 409, 413, 422)
 
         /** The longest answer about listens that is read. */
-        const val MAX_ANSWER_BYTES = 65_536L
+        private const val MAX_ANSWER_BYTES = 65_536L
     }
 }

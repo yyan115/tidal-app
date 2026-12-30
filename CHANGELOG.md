@@ -190,6 +190,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Scrobbling shown as on after a restore on a phone without the ListenBrainz token
 - ListenBrainz token kept for the server of a restored backup while the phone could not read it
 - Songs sent to ListenBrainz when they start, before they count as played
+- App closing on Check token when the pasted token holds a special character
 
 ## [0.8.5] - 2026-12-20
 
