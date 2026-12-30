@@ -75,6 +75,8 @@ import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.asOfflineMode
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
+import io.github.yyan115.opentune.playback.orderOfPlay
+import io.github.yyan115.opentune.playback.playedLately
 import io.github.yyan115.opentune.playback.removeSongsArgs
 import io.github.yyan115.opentune.playback.skipBack
 import io.github.yyan115.opentune.problemText
@@ -978,16 +980,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // thread.
             val there = withContext(Dispatchers.Default) { PresentSongs.of(tracks, start) }
                 ?: return@later
-            val shuffled = shuffle ?: player.shuffleModeEnabled
-            // With shuffle on, the chosen track plays first and every other track is still to come,
-            // so that all of them take part.
-            val queue = newQueue(there.songs, if (shuffled) there.start else null)
+            // While shuffle is on, the list is mixed here and not by the service. The screen then
+            // counts from the queue that the player gets, also for a step right after this one.
+            val order = if (shuffle ?: player.shuffleModeEnabled) {
+                val minutes = app.settings.state.value.avoidRepeatMinutes
+                orderOfPlay(there, playedLately(minutes, app.library::playedSince), app.debugLog)
+            } else {
+                null
+            }
+            val queue = newQueue(there.songs, order)
             queueTracks.know(queue)
             if (shuffle != null && player.shuffleModeEnabled != shuffle) {
                 player.shuffleModeEnabled = shuffle
             }
-            player.setMediaItems(queue.items, if (shuffled) 0 else there.start, 0)
-            if (shuffled) reshuffleOnceApplied(player, queue.items.size, queue.items[0].mediaId)
+            player.setMediaItems(queue.items, if (order == null) there.start else 0, 0)
             player.prepare()
             player.play()
         }
@@ -997,32 +1003,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun play(list: List<Track>, chosen: Track, source: String = "") {
         val (queue, start) = list.startingAt(chosen)
         play(queue, start, source)
-    }
-
-    /**
-     * Shuffles the new queue once the player holds it. The service resolves the tracks before it
-     * applies a new queue, so a command that is sent right after the queue would shuffle the
-     * previous queue, and the new one would play in its original order.
-     */
-    private fun reshuffleOnceApplied(player: Player, size: Int, firstId: String) {
-        val listener = object : Player.Listener {
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                if (player.mediaItemCount != size || player.getMediaItemAt(0).mediaId != firstId) {
-                    return
-                }
-                player.removeListener(this)
-                (player as? MediaController)?.sendCustomCommand(
-                    PlaybackCommands.Reshuffle,
-                    android.os.Bundle.EMPTY
-                )
-            }
-        }
-        player.addListener(listener)
-        // A queue that arrives unchanged raises no event, and the listener is not kept for ever.
-        viewModelScope.launch {
-            delay(10_000)
-            player.removeListener(listener)
-        }
     }
 
     /** Carries out [step] on the player, after a queue that is still being built. */
