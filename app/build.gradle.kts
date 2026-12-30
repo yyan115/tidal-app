@@ -313,7 +313,12 @@ android {
                 test.maxParallelForks = 2
                 // The default collector of garbage works beside the tests, with threads of its own.
                 // The simple one takes a tenth less of the processors, which the tests need.
+                // The second compiler of Java optimises the code that Robolectric instruments for
+                // longer than the tests run it: it took about as much processor time as the tests.
+                // Without it Java makes room for 48 MB of compiled code only, which the tests
+                // fill, and then it stops compiling and a run stands still, so the room is named.
                 test.jvmArgs("-XX:+UseSerialGC")
+                test.jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=512m")
             }
         }
     }
