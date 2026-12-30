@@ -50,6 +50,21 @@ class OfflineFileNameTest {
         }
     }
 
+    // Fixes: Downloads by artists such as .38 Special hidden in a chosen folder
+    @Test fun aNameOfAFileNeverStartsWithADot() {
+        assertEquals("_38 Special - Title.flac", name(".38 Special", "Title"))
+    }
+
+    // Fixes the kind (table): Downloads by artists such as .38 Special hidden in a chosen folder
+    @Test fun noArtistOrTitleHidesAFile() {
+        val starts = listOf(".", "..", "...", " .", ". .", "\t.")
+        for (start in starts) {
+            val name = name("${start}Artist", "Title")
+            assertEquals("$start: $name", false, name.startsWith("."))
+            assertEquals("The rest stays", true, name.endsWith("Artist - Title.flac"))
+        }
+    }
+
     @Test fun aHalfOfASignThatTheServiceSentIsNotWrittenToTheName() {
         val unreadable = Char(0xFFFD)
         assertEquals(
