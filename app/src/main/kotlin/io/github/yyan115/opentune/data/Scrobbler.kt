@@ -4,9 +4,11 @@ import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.BuildConfig
 import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Listen
 import io.github.yyan115.opentune.core.ListenBrainzClient
 import io.github.yyan115.opentune.core.ListenUpload
+import io.github.yyan115.opentune.core.ScrobbleServer
 import io.github.yyan115.opentune.core.ServerPause
 import io.github.yyan115.opentune.core.Track
 import java.security.MessageDigest
@@ -75,6 +77,18 @@ class Scrobbler(private val app: OpenTuneApp) {
         return before != print(server, token)
     }
 
+    /**
+     * What keeps these settings from being saved, as the text for the dialog, or null. An address
+     * that nothing can be sent to is not taken. Scrobbling can still be switched off with the
+     * address as it was.
+     */
+    fun refusal(enabled: Boolean, server: String): Int? {
+        val asBefore = server == app.settings.state.value.scrobbleServer
+        if (!enabled && asBefore) return null
+        return R.string.error_scrobble_address_invalid
+            .takeIf { server.isNotEmpty() && ScrobbleServer.address(server) == null }
+    }
+
     /** Turns scrobbling off and forgets the login. */
     fun forget() = save(enabled = false, server = "", token = "")
 
@@ -113,7 +127,7 @@ class Scrobbler(private val app: OpenTuneApp) {
     private fun sendable(track: Track) = !(
         track.isFile && (
             track.artist.isBlank() || track.artist ==
-                app.getString(io.github.yyan115.opentune.R.string.import_unknown_artist)
+                app.getString(R.string.import_unknown_artist)
             )
         )
 
@@ -164,7 +178,7 @@ class Scrobbler(private val app: OpenTuneApp) {
     }
 
     /**
-     * Sends the queued listens. A batch that the server refuses for good is dropped, and a server
+     * Sends the queued listens. A listen that the server refuses for good is dropped, and a server
      * that cannot take them at the moment keeps the queue for later. The upload is left out while
      * the server wants to be left alone. The login is read again for each batch, so a listener who
      * turns scrobbling off ends an upload that runs. A failure is written down and never reaches
@@ -178,15 +192,15 @@ class Scrobbler(private val app: OpenTuneApp) {
             withContext(Dispatchers.IO) {
                 runCatching {
                     var client: ListenBrainzClient? = null
-                    ListenUpload.flush({
+                    ListenUpload.flush({ limit ->
                         client = client()
-                        if (client == null) emptyList() else app.library.pendingScrobbles(50)
+                        if (client == null) emptyList() else app.library.pendingScrobbles(limit)
                     }, { client?.submit(it) }, app.library::scrobblesSent) { error, dropped ->
                         pause.startAfter(error)
                         app.debugLog.fault(
                             Fault.SCROBBLE_FAILED,
                             if (dropped > 0) {
-                                "$dropped listens refused for good and removed"
+                                "a listen refused for good and removed"
                             } else {
                                 "queued listens wait for the next upload"
                             },

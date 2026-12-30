@@ -80,7 +80,7 @@ class ScrobblingLoginTest {
             sent += "${chain.request().url.host} $token"
             before(chain.request())
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("OK").body("{}".toResponseBody(null)).build()
+                .message("OK").body("""{"status":"ok"}""".toResponseBody(null)).build()
         }.build()
         val sessions = SecureSessionStore(app) { key }
         ReflectionHelpers.setField(app, "sessions\$delegate", lazyOf(sessions))
@@ -95,8 +95,9 @@ class ScrobblingLoginTest {
 
     @After fun close() = models.clear()
 
-    private fun save(enabled: Boolean, name: String) =
+    private fun save(enabled: Boolean, name: String) {
         model.saveScrobbling(enabled, "https://$name.invalid", "token-of-$name")
+    }
 
     /**
      * Sends what waits, and is over when no other upload runs. Saving starts one that needs the
@@ -123,7 +124,11 @@ class ScrobblingLoginTest {
             "nothing" to ({} to List(2) { "first.invalid token-of-first" }),
             "scrobbling goes off" to ({ save(enabled = false, "first") } to emptyList()),
             "the token goes" to
-                ({ model.saveScrobbling(true, "https://first.invalid", "") } to emptyList()),
+                (
+                    {
+                        val _ = model.saveScrobbling(true, "https://first.invalid", "")
+                    } to emptyList()
+                    ),
             "another server" to
                 ({ save(enabled = true, "second") } to List(2) { "second.invalid token-of-second" })
         )

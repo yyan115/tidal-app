@@ -126,8 +126,8 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
         },
         confirmButton = {
             DialogConfirm(onClick = {
-                vm.saveScrobbling(enabled && token.isNotBlank(), server, token)
-                onClose()
+                val kept = vm.saveScrobbling(enabled && token.isNotBlank(), server, token)
+                if (kept == null) onClose() else result = kept
             }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {

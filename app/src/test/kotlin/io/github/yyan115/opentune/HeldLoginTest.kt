@@ -132,7 +132,7 @@ class HeldLoginTest {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             sent += chain.request().url.host
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200)
-                .message("OK").body("{}".toResponseBody(null)).build()
+                .message("OK").body("""{"status":"ok"}""".toResponseBody(null)).build()
         }.build()
         ReflectionHelpers.setField(app, "http\$delegate", lazyOf(http))
         // The settings can be from before the login began to wait, when they were not written.

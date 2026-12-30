@@ -80,10 +80,12 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/JsonCodec.kt	const	YEAR_SIG
 core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	PROBE_INTERVAL_MS = 60_000L	1	exempt	animation
 core/src/main/kotlin/io/github/yyan115/opentune/core/LibraryFreshness.kt	const	RETRY_AFTER_FAILURE_MS = 10 * 60_000L	1	tested	LimitsRulesTest#theLibraryIsLookedAtAgainTenMinutesAfterAFailure
 core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	response.code == 401	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	range	400..499	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	.takeIf { response.code == 429	1	tested	RetryAfterTest#aRefusedUploadKeepsTheEndOfTheLimitThatListenBrainzNames
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenUpload.kt	cut	repeat(MAX_BATCHES)	1	tested	ListenUploadTest#oneUploadSendsFiveHundredBatchesAtMost
-core/src/main/kotlin/io/github/yyan115/opentune/core/ListenUpload.kt	const	MAX_BATCHES = 500	1	tested	ListenUploadTest#oneUploadSendsFiveHundredBatchesAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	compare	response.code == 429	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus,RetryAfterTest#aRefusedUploadKeepsTheEndOfTheLimitThatListenBrainzNames
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	table	setOf(400, 409, 413, 422)	1	tested	LimitsClientTest#aServerThatRejectsAListenAnswersByTheStatus
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenBrainz.kt	const	MAX_ANSWER_BYTES = 65_536L	1	tested	LimitsClientTest#anAnswerAboutListensIsReadUpToItsLimit
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenUpload.kt	cut	repeat(MAX_REQUESTS)	1	tested	ListenUploadTest#oneUploadSendsFiveHundredBatchesAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenUpload.kt	const	BATCH = 50	1	tested	ListenUploadTest#aBatchHoldsFiftyListensAtMost
+core/src/main/kotlin/io/github/yyan115/opentune/core/ListenUpload.kt	const	MAX_REQUESTS = 500	1	tested	ListenUploadTest#oneUploadSendsFiveHundredBatchesAtMost
 core/src/main/kotlin/io/github/yyan115/opentune/core/Lyrics.kt	cut	take(3)	1	exempt	unreachable
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	time	now + 60_000	1	tested	LimitsRulesTest#aSessionIsRenewedOneMinuteBeforeItEnds
 core/src/main/kotlin/io/github/yyan115/opentune/core/Models.kt	range	500..599	1	tested	LimitsRulesTest#aStatusFromFiveHundredToFiveHundredNinetyNineIsAFailureOfTheService
