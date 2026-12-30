@@ -39,9 +39,13 @@ class RequestLog(
             }
             return response
         } catch (error: IOException) {
+            // OkHttp ends a call that took its whole time by canceling it, and that is a failure.
+            // The clock of this interceptor starts a moment after the one of the call.
+            val limit = chain.call().timeout().timeoutNanos()
+            val ranOut = limit > 0 && System.nanoTime() - started >= limit - limit / 10
             // A request that the app gave up, such as one for a screen that was left, is not a
             // failure.
-            if (!chain.call().isCanceled()) {
+            if (ranOut || !chain.call().isCanceled()) {
                 log().add(
                     if (known) DebugLog.Category.TIDAL else DebugLog.Category.NET,
                     "${request.method} ${if (known) {
