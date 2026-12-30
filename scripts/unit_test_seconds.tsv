@@ -286,6 +286,7 @@ app:io.github.yyan115.opentune.KeptAccessTest#aMusicFolderKeepsItsAccessWhileADo
 app:io.github.yyan115.opentune.KeptAccessTest#aQueuedCopyRemovesTheFileThatItsSongHasNow	4
 app:io.github.yyan115.opentune.KeptAccessTest#addingManyFilesPushesNoFolderAndNoFileOut	63
 app:io.github.yyan115.opentune.KeptAccessTest#removingAMusicFolderThatIsTheDownloadFolderKeepsTheDownloads	7
+app:io.github.yyan115.opentune.KeptAccessTest#theListenerIsToldThatSingleFilesDidNotFit	61
 app:io.github.yyan115.opentune.KeptScreensTest#aScreenThatLeavesTheStackIsForgottenAfterTheActivityWasBuiltAgain	6
 app:io.github.yyan115.opentune.KeptScreensTest#aScreenThatLeavesTheStackIsForgottenAtOnce	4
 app:io.github.yyan115.opentune.KeptScreensTest#aScreenThatStaysOnTheStackKeepsWhatItRemembersOverThat	4

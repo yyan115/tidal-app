@@ -205,6 +205,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Play queue emptied by a spoken request in a car that finds no song
 - Changed or half-written covers of own files staying wrong
 - Playlists, saved songs and plays lost when a renamed folder is picked again
+- Single files over the limit of Android left out without a word, or with a wrong reason
 
 ## [0.8.5] - 2026-12-20
 

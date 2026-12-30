@@ -176,6 +176,13 @@ class LocalImporter(
     /** The key of the file at [uri], see [MediaPlaces]. */
     fun keyOf(uri: Uri): String = MediaPlaces.keyOf(context, uri)
 
+    /** Whether the song of the file at [uri] is in the library. */
+    fun holds(uri: Uri): Boolean {
+        val key = keyOf(uri)
+        val id = library.downloadTrackIdFor(key) ?: library.sourceFor(key)?.trackId
+        return id != null && library.get(id) != null
+    }
+
     /**
      * Whether the player cannot read the file at [uri] for as long as the file stays as it is. A
      * file that cannot be opened now, such as one on a card that is away, is not refused.
