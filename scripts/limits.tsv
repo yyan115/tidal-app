@@ -20,7 +20,7 @@
 # rows	timeout	3
 # rows	service	54
 # rows	screen	100
-# rows	viewmodel	16
+# rows	viewmodel	15
 file	form	expression	position	status	evidence
 app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	cut	take(24)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	range	1..MAX_COVER_BYTES	1	exempt	service
@@ -468,7 +468,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	time	delay(50
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	coerce	coerceAtLeast(0)	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	time	debounce(350)	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	time	delay(LibraryFreshness.PROBE_INTERVAL_MS)	1	exempt	viewmodel
-app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	time	delay(10_000)	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	coerce	coerceAtLeast(0)	2	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	cut	take(30)	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	compare	if (value.length < 2	1	exempt	viewmodel

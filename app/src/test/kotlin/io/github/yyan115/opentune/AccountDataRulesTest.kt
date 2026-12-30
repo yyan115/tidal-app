@@ -197,7 +197,7 @@ class AccountDataRulesTest {
         "clearDownloadHistory", "clearListeningHistory", "completeBrowserLogin", "connect",
         "createPlaylist", "deletePlaylist", "exportBackup", "foreground", "import", "importBackup",
         "networkCallback", "removeDeviceFolder", "removeLocal", "rescanDeviceFolder",
-        "reshuffleOnceApplied", "saveScrobbling", "setDownloadFolder", "signOut"
+        "saveScrobbling", "setDownloadFolder", "signOut"
     )
 
     @Test fun theWorkForTheAccountEndsWithIt() {

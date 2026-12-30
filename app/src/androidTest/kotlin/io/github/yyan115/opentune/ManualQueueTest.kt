@@ -158,12 +158,14 @@ class ManualQueueTest {
                 "The rest of the queue is shuffled: $shown",
                 shown.drop(1) != more.map(Track::title).filterNot { it == "Fresh 5" }
             )
-            // Turning shuffle off puts the rest of the list back in its own order.
+            // Turning shuffle off puts the list back in its own order, with the chosen track at
+            // its place.
             compose.runOnIdle { model.toggleShuffle() }
-            val inOrder = listOf("Fresh 5") + more.map(Track::title).filterNot { it == "Fresh 5" }
+            val inOrder = more.map(Track::title)
             compose.waitUntil(10_000) {
                 !model.state.value.playback.shuffle &&
-                    model.state.value.playback.queue.map(Track::title) == inOrder
+                    model.state.value.playback.queue.map(Track::title) == inOrder &&
+                    model.state.value.playback.index == 4
             }
         } finally {
             more.forEach { app.library.removeLocal(it.id) }

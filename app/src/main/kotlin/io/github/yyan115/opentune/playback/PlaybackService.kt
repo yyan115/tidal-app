@@ -68,12 +68,6 @@ object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
     /**
-     * Shuffles the tracks after the current one, as when shuffle is turned on. Sent after a new
-     * queue was set while shuffle is on.
-     */
-    val Reshuffle = SessionCommand("opentune.reshuffle", Bundle.EMPTY)
-
-    /**
      * Brings back the saved queue when the player is empty. Sent when the screen connects to the
      * player.
      */
@@ -524,7 +518,7 @@ class PlaybackService : MediaLibraryService() {
                         MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                             .buildUpon().add(
                                 PlaybackCommands.SleepTimer
-                            ).add(PlaybackCommands.Reshuffle).add(PlaybackCommands.Restore)
+                            ).add(PlaybackCommands.Restore)
                             .add(PlaybackCommands.RemoveSongs).build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder()
                         .setAvailableSessionCommands(commands)
@@ -729,7 +723,7 @@ class PlaybackService : MediaLibraryService() {
                             startPositionMs
                         )
                     }
-                    return Futures.transform(asked, ::playableSongs, MoreExecutors.directExecutor())
+                    return inTheOrderOfPlay(asked, mediaItems)
                 }
 
                 /** The songs that a controller adds to the queue. */
@@ -748,6 +742,39 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         ).setSessionActivity(activity).setBitmapLoader(covers).build().also { openSession = it }
+    }
+
+    /**
+     * The songs of [asked] as the player gets them. While shuffle is on, the chosen song of a new
+     * queue plays first and the others follow in random order, whoever asked for the list. The
+     * screen of the app has [sent] its list in that order already.
+     */
+    private fun inTheOrderOfPlay(
+        asked: ListenableFuture<MediaSession.MediaItemsWithStartPosition>,
+        sent: List<MediaItem>
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = Futures.transformAsync(
+        Futures.transform(asked, ::playableSongs, MoreExecutors.directExecutor()),
+        { inTheOrder(it, sent) },
+        MoreExecutors.directExecutor()
+    )
+
+    private fun inTheOrder(
+        asked: MediaSession.MediaItemsWithStartPosition,
+        sent: List<MediaItem>
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        val places = sent.mapNotNull { it.placeInList }
+        if (places.size == asked.mediaItems.size) {
+            return Futures.immediateFuture(shuffled.ordered(asked, places))
+        }
+        if (!player.shuffleModeEnabled) return Futures.immediateFuture(asked)
+        val start = if (asked.startIndex == C.INDEX_UNSET) 0 else asked.startIndex
+        return requests.later("shuffled queue") {
+            MediaSession.MediaItemsWithStartPosition(
+                shuffled.newOrder(asked.mediaItems, start),
+                0,
+                asked.startPositionMs
+            )
+        }
     }
 
     /**
@@ -856,7 +883,8 @@ class PlaybackService : MediaLibraryService() {
         },
         nothingToPlay = { foreground.endWithoutPlaying() },
         stopped = recovery::stopped,
-        shuffleModeSet = { shuffled.finishSwitch() }
+        shuffleModeSet = { shuffled.finishSwitch() },
+        queueSet = { shuffled.queueSet(it) }
     )
 
     /** Carries out a command of the app, see [PlaybackCommands]. */
@@ -866,8 +894,6 @@ class PlaybackService : MediaLibraryService() {
                 args.getInt(PlaybackCommands.ARG_MINUTES, 0),
                 args.getBoolean(PlaybackCommands.ARG_END_OF_TRACK, false)
             )
-
-            PlaybackCommands.Reshuffle.customAction -> shuffled.shuffleUpcoming()
 
             PlaybackCommands.Restore.customAction -> return resumption.restoreIfEmpty()
 

@@ -251,9 +251,8 @@ class QueueOfTheAppTest {
         assertTrue(held.shuffleModeEnabled)
         assertEquals(0, held.currentMediaItemIndex)
         model.toggleShuffle()
-        until("the order of the list") {
-            heldIds() == listOf(songs[400].id) + (songs.map(Track::id) - songs[400].id)
-        }
+        until("the order of the list") { heldIds() == songs.map(Track::id) }
+        assertEquals(400, held.currentMediaItemIndex)
     }
 
     // Fixes: Whole play queue written to the storage again every ten seconds during playback

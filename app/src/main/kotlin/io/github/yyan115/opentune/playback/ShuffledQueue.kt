@@ -5,21 +5,23 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
 import io.github.yyan115.opentune.core.RepeatPolicy
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * The shuffle of the queue. The player's own shuffle order stays the natural order, and turning
  * shuffle on reorders the queue itself, so that the queue shows what plays next and "play next" and
- * reordering do what they say. [playedSince] gives the ids of the songs that played since a time,
- * for the setting that moves recent songs to the end, and [log] takes the lines of the debug log.
- * The library is read in [scope], off the main thread.
+ * reordering do what they say. A new list that arrives while shuffle is on is put in that order
+ * before the player gets it, see [newOrder], and the screen of the app sends its own lists in that
+ * order, see [ordered]. [playedSince] gives the ids of the songs that played since a time, for the
+ * setting that moves recent songs to the end, and [log] takes the lines of the debug log. The
+ * library is read in [scope], off the main thread.
  */
 @UnstableApi
 class ShuffledQueue(
@@ -44,6 +46,59 @@ class ShuffledQueue(
 
     private val handler by lazy { Handler(player.applicationLooper) }
 
+    /** The read of the recent plays that a shuffle waits for. */
+    private var reading: Job? = null
+
+    /** A queue on its way to the player: its first song and the order it was shuffled from. */
+    private var coming: Pair<MediaItem, List<MediaItem>>? = null
+
+    /**
+     * [items] as a new queue while shuffle is on: the song at [start], which the listener chose,
+     * then the others in random order, with the ones that played lately at the end. Turning shuffle
+     * off puts them in the order of [items] again.
+     */
+    suspend fun newOrder(items: List<MediaItem>, start: Int): List<MediaItem> {
+        val lately = playedLately(avoidRepeatMinutes(), playedSince)
+        val queue = orderOfPlay(items, { it.mediaId }, start, lately, log, random)
+            .map(items::get)
+        coming = queue.first() to items
+        return queue
+    }
+
+    /**
+     * A new queue that the screen of the app sent in the order of shuffle, as the player gets it.
+     * [places] are the places of its songs in their list, to which turning shuffle off goes back.
+     * Shuffle can have been turned off while the list was on its way, and the player then gets the
+     * list in its own order, at the song that was chosen, which the screen sends first.
+     */
+    fun ordered(
+        asked: MediaSession.MediaItemsWithStartPosition,
+        places: List<Int>
+    ): MediaSession.MediaItemsWithStartPosition {
+        val items = asked.mediaItems
+        val list = items.indices.sortedBy(places::get).map(items::get)
+        if (!player.shuffleModeEnabled) {
+            return MediaSession.MediaItemsWithStartPosition(
+                list,
+                places.count { it < places.first() },
+                asked.startPositionMs
+            )
+        }
+        coming = items.first() to list
+        return asked
+    }
+
+    /**
+     * The player was given [items] as its new queue. The order from before shuffle of the queue
+     * that it replaces does not hold for it, and a shuffle that waits is not for it either.
+     */
+    fun queueSet(items: List<MediaItem>) {
+        reading?.cancel()
+        val next = coming?.takeIf { it.first === items.firstOrNull() }
+        coming = null
+        orderBeforeShuffle = next?.second.orEmpty()
+    }
+
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
         when {
             // [finishSwitch] takes these in their order.
@@ -67,43 +122,31 @@ class ShuffledQueue(
     fun shuffleUpcoming() = shuffleUpcoming(player.shuffleModeEnabled)
 
     private fun shuffleUpcoming(shuffleOn: Boolean) {
+        reading?.cancel()
         val minutes = avoidRepeatMinutes()
         if (minutes <= 0) {
-            reorderUpcoming(emptySet(), minutes)
+            reorderUpcoming(Lately(minutes, emptySet()))
             return
         }
-        scope.launch {
-            val recent = withContext(Dispatchers.IO) {
-                playedSince(System.currentTimeMillis() - minutes * 60_000L)
-            }
+        reading = scope.launch {
+            val lately = playedLately(minutes, playedSince)
             // The listener can turn shuffle off while the library is read.
             if (shuffleOn && !player.shuffleModeEnabled) return@launch
-            reorderUpcoming(recent, minutes)
+            reorderUpcoming(lately)
         }
     }
 
-    private fun reorderUpcoming(recent: Set<String>, minutes: Int) {
+    private fun reorderUpcoming(lately: Lately) {
         orderBeforeShuffle = player.currentTimeline.items()
         val count = orderBeforeShuffle.size
         val first = player.currentMediaItemIndex + 1 + player.leadingManual()
         if (count - first < 2) return
         val upcoming = orderBeforeShuffle.subList(first, count)
         val held = first - player.currentMediaItemIndex - 1
-        log(
-            "shuffle: ${upcoming.size} upcoming songs reordered" +
-                (if (held > 0) ", $held added by hand kept first" else "") + (
-                    if (minutes > 0) {
-                        ", ${upcoming.count {
-                            it.mediaId in recent
-                        }} played in the last $minutes min moved to end"
-                    } else {
-                        ""
-                    }
-                    )
-        )
+        log(shuffleLine(upcoming.map { it.mediaId }, lately, held))
         player.changeQueue(
             orderBeforeShuffle.subList(0, first) +
-                RepeatPolicy.deferRecent(upcoming.shuffled(random), { it.mediaId }, recent),
+                RepeatPolicy.deferRecent(upcoming.shuffled(random), { it.mediaId }, lately.ids),
             player.currentMediaItemIndex,
             orderBeforeShuffle
         )
@@ -114,6 +157,7 @@ class ShuffledQueue(
      * which [changeQueue] cannot do inside a call of a listener, so [finishSwitch] does it.
      */
     private fun switchOff() {
+        reading?.cancel()
         if (orderBeforeShuffle.isEmpty() || player.mediaItemCount == 0) {
             orderBeforeShuffle = emptyList()
             return

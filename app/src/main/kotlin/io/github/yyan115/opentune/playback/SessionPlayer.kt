@@ -31,6 +31,8 @@ import kotlinx.coroutines.launch
  *
  * [shuffleModeSet] is called when the call that switched shuffle has returned, and with it the
  * calls of the listeners of the player, see [ShuffledQueue.finishSwitch].
+ *
+ * [queueSet] is called with the songs of each new queue, see [ShuffledQueue.queueSet].
  */
 @UnstableApi
 class SessionPlayer(
@@ -40,7 +42,8 @@ class SessionPlayer(
     private val beforePlaying: (MediaItem) -> Unit,
     private val nothingToPlay: () -> Unit,
     private val stopped: () -> Unit,
-    private val shuffleModeSet: () -> Unit = {}
+    private val shuffleModeSet: () -> Unit = {},
+    private val queueSet: (List<MediaItem>) -> Unit = {}
 ) : ForwardingPlayer(player) {
     private var restoring: Job? = null
 
@@ -89,6 +92,40 @@ class SessionPlayer(
     override fun setShuffleModeEnabled(shuffleModeEnabled: Boolean) {
         super.setShuffleModeEnabled(shuffleModeEnabled)
         shuffleModeSet()
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem) {
+        super.setMediaItem(mediaItem)
+        queueSet(listOf(mediaItem))
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
+        super.setMediaItem(mediaItem, startPositionMs)
+        queueSet(listOf(mediaItem))
+    }
+
+    override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) {
+        super.setMediaItem(mediaItem, resetPosition)
+        queueSet(listOf(mediaItem))
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>) {
+        super.setMediaItems(mediaItems)
+        queueSet(mediaItems)
+    }
+
+    override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+        super.setMediaItems(mediaItems, resetPosition)
+        queueSet(mediaItems)
+    }
+
+    override fun setMediaItems(
+        mediaItems: List<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long
+    ) {
+        super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        queueSet(mediaItems)
     }
 
     /** A press of pause while the queue is read counts, and the queue then does not play. */
