@@ -17,7 +17,8 @@ value, without naming the helper or another changed helper, is not found.
 
 The listed tests are divided into parts by the seconds that their runs take (scripts/unit_test_seconds.tsv, scripts/device_test_seconds.tsv and the
 seconds of a test that neither names), so that each part ends within the time of its job. A test whose runs take longer than a part is shared by
-several parts. The job of a part compares the times with these (scripts/check_repeat_times.py).
+several parts, and whole unit tests fill the room that a share leaves in its part. The job of a part compares the times with these
+(scripts/check_repeat_times.py).
 
 Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
 BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress keeps a
@@ -44,17 +45,17 @@ import kotlin_tests  # noqa: E402
 
 UNIT_RUNS = 50
 DEVICE_RUNS = 10
-# The seconds that the fifty runs of one unit test take, for a test that UNIT_TEST_TIMES does not name: a test of the core module, a test with
-# Robolectric and a test of the rules of Lint. The 2,356 tests of the app without a row took 8 seconds on average on 2026-12-29. A part has 150 seconds of
-# tests, so that it fits its time budget with its build.
+# The seconds that the fifty runs of one unit test take, for a test that was never measured: a test of the core module, a test with Robolectric and a
+# test of the rules of Lint. A part has 150 seconds of tests, so that it fits its time budget with its build.
 UNIT_SECONDS = {"plain": 1, "robolectric": 20, "lint-rules": 100}
 UNIT_SECONDS_PER_PART = 150
 # What the tests of a part may take on the runner before the part fails. A few runners of GitHub are up to four times slower than the others, and a part
 # that ends there within its job is no fault of a test. So this stands just below the time after which scripts/repeat_unit_tests.sh begins no further run.
 UNIT_SECONDS_LIMIT = 700
-# The unit tests that take longer than their kind, with the seconds of their fifty runs on a runner of the checks. A test with more seconds than a
-# part holds is shared by several parts, and each of them runs a share of its runs (RepeatRunner.kt). No row has to be found by hand: the job of a
-# part compares the times with these and prints the row of a test that took much longer (scripts/check_repeat_times.py).
+# The measured seconds of the fifty runs of each unit test that takes other than the guess of its kind, on a runner of the checks. A test with more
+# seconds than a part holds is shared by several parts, and each of them runs a share of its runs (RepeatRunner.kt). scripts/write_unit_test_seconds.py
+# writes the rows from the reports of runs of main. No row has to be found by hand: the job of a part compares the times with these and prints the row
+# of a test that took much longer (scripts/check_repeat_times.py).
 UNIT_TEST_TIMES = pathlib.Path(__file__).resolve().parent / "unit_test_seconds.tsv"
 
 
@@ -549,10 +550,34 @@ def filled(entries: list[str], seconds: dict[str, float], capacity: float) -> li
     return parts
 
 
-def counted_seconds(entry: str, heavy: bool) -> int:
-    """What the plan counts for the fifty runs of a unit test, named with its module. heavy says that its class uses Robolectric."""
+def guessed_seconds(entry: str, heavy: bool) -> int:
+    """The guess for the fifty runs of a unit test, named with its module. heavy says that its class uses Robolectric."""
     module = entry.split(":")[0]
-    return times_of(UNIT_TEST_TIMES).get(entry, UNIT_SECONDS[module if module in UNIT_SECONDS else "robolectric" if heavy else "plain"])
+    return UNIT_SECONDS[module if module in UNIT_SECONDS else "robolectric" if heavy else "plain"]
+
+
+def counted_seconds(entry: str, heavy: bool) -> int:
+    """What the plan counts for the fifty runs of a unit test: what was measured, or the guess of its kind."""
+    return times_of(UNIT_TEST_TIMES).get(entry, guessed_seconds(entry, heavy))
+
+
+def unit_parts(seconds: dict[str, float], budget: float) -> list[list[str]]:
+    """The unit tests in parts of the budget of seconds at the most. A test whose runs take longer is shared by several parts. A part holds one share
+    at the most, because the report names the cases of a share after their method alone, and whole tests fill the room that a share leaves, the longest
+    first. The other tests are divided as chunks does."""
+    whole = {entry: value for entry, value in seconds.items() if value <= budget}
+    parts, room = [], []
+    for entry, value in sorted(seconds.items()):
+        if value > budget:
+            shares = math.ceil(value / budget)
+            parts += [[f"{entry}@{share}of{shares}"] for share in range(1, shares + 1)]
+            room += [budget - value / shares] * shares
+    for entry in sorted(whole, key=lambda name: (-whole[name], name)):
+        index = next((index for index, left in enumerate(room) if whole[entry] <= left), None)
+        if index is not None:
+            room[index] -= whole.pop(entry)
+            parts[index].append(entry)
+    return chunks(sorted(whole), whole, budget) + parts
 
 
 def counted_device_seconds(name: str) -> int:
@@ -565,32 +590,29 @@ def counted_device_seconds(name: str) -> int:
 def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
     """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
-    # The tests of each kind that are divided into shares, with the number of their shares.
-    shared: dict[str, dict[str, int]] = {"unit": {}, "device": {}}
+    # The device tests that are divided into shares, with the number of their shares.
+    shared: dict[str, int] = {}
     for group in GROUPS:
         for name in found.listed[group.module]:
             if not SAFE_NAME.fullmatch(name):
                 raise SystemExit(f"::error::The test name {name} has characters that the runners cannot select.")
-            if group.kind == "device":
-                entry, seconds = name, counted_device_seconds(name)
-                budget = DEVICE_SECONDS_PER_PART
-            else:
+            if group.kind == "unit":
                 entry = f"{group.module}:{name}"
-                seconds, budget = counted_seconds(entry, name in found.heavy), UNIT_SECONDS_PER_PART
-            if seconds > budget:
-                shared[group.kind][entry] = SHARED_DEVICE_TESTS.get(entry) or math.ceil(seconds / budget)
+                entries["unit"][entry] = counted_seconds(entry, name in found.heavy)
+            elif counted_device_seconds(name) > DEVICE_SECONDS_PER_PART:
+                shared[name] = SHARED_DEVICE_TESTS.get(name) or math.ceil(counted_device_seconds(name) / DEVICE_SECONDS_PER_PART)
             else:
-                entries[group.kind][entry] = seconds
+                entries["device"][name] = counted_device_seconds(name)
+    device = chunks(sorted(entries["device"]), entries["device"], DEVICE_SECONDS_PER_PART)
+    device += [[f"{name}@{share}of{shares}"] for name, shares in sorted(shared.items()) for share in range(1, shares + 1)]
     result = {}
-    for kind, budget, runs in (("unit", UNIT_SECONDS_PER_PART, UNIT_RUNS), ("device", DEVICE_SECONDS_PER_PART, DEVICE_RUNS)):
-        parts, count = chunks(sorted(entries[kind]), entries[kind], budget), len(entries[kind])
-        parts += [[f"{name}@{share}of{shares}"] for name, shares in sorted(shared[kind].items()) for share in range(1, shares + 1)]
-        count += len(shared[kind])
+    for kind, runs, parts, count in (("unit", UNIT_RUNS, unit_parts(entries["unit"], UNIT_SECONDS_PER_PART), len(entries["unit"])),
+                                     ("device", DEVICE_RUNS, device, len(entries["device"]) + len(shared))):
         if len(parts) > MAX_PARTS:
             raise SystemExit(f"::error::{count} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
                              "The change has to be split so that fewer tests are affected.")
         result[kind] = {"count": count, "runs": runs, "parts": parts}
-    limits = {name: found.versions[name] for name in (*entries["device"], *shared["device"]) if name in found.versions}
+    limits = {name: found.versions[name] for name in (*entries["device"], *shared) if name in found.versions}
     refused = sorted(name for name, limit in limits.items() if api and not runs_on(api, limit))
     if refused:
         raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")

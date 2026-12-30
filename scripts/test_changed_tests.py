@@ -1,3 +1,4 @@
+import collections
 import json
 import math
 import os
@@ -598,8 +599,8 @@ class Times(unittest.TestCase):
             for name, seconds in changed_tests.times_of(changed_tests.UNIT_TEST_TIMES).items():
                 module, test = name.split(":")
                 if module == group.module and test in listed:
-                    kind = module if module in changed_tests.UNIT_SECONDS else "robolectric" if test in heavy else "plain"
-                    self.assertGreater(seconds, changed_tests.UNIT_SECONDS[kind], name)
+                    # A row says what was measured. One that says what the guess says is of no use.
+                    self.assertNotEqual(seconds, changed_tests.guessed_seconds(name, test in heavy), name)
         self.assertEqual([], [name for name in changed_tests.times_of(changed_tests.UNIT_TEST_TIMES) if name.split(":")[1] not in existing[name.split(":")[0]]])
         self.assertEqual([], sorted(set(changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES)) - existing["device"]))
         self.assertEqual(set(), set(changed_tests.times_of(changed_tests.DEVICE_TEST_TIMES)) & set(changed_tests.SHARED_DEVICE_TESTS))
@@ -613,6 +614,25 @@ class Times(unittest.TestCase):
         plan = changed_tests.plan(changed_tests.Found(listed, [], [], [], heavy), 0, "36")
         for kind in ("unit", "device"):
             self.assertLessEqual(len(plan[kind]["parts"]), changed_tests.MAX_PARTS, kind)
+        # No unit part is planned longer than a part may be, and every test runs, as a whole or with all of its shares.
+        planned = collections.Counter()
+        for part in plan["unit"]["parts"]:
+            seconds = 0.0
+            for entry in part:
+                test, _, share = entry.partition("@")
+                shares = int(share.split("of")[1]) if share else 1
+                planned[test] += 1 / shares
+                seconds += changed_tests.counted_seconds(test, test.split(":")[1] in heavy) / shares
+            self.assertLessEqual(seconds, changed_tests.UNIT_SECONDS_PER_PART + 1e-6, part)
+            self.assertLessEqual(sum("@" in entry for entry in part), 1, part)
+        self.assertEqual({f"{module}:{name}" for module in ("core", "app", "lint-rules") for name in listed[module]}, set(planned))
+        self.assertEqual([], [test for test, share in planned.items() if abs(share - 1) > 1e-6])
+
+    def test_whole_tests_fill_the_room_that_a_share_leaves_in_its_part(self):
+        seconds = {"long": 160, "other": 200, "a": 70, "b": 40, "c": 30, "d": 5, "e": 90}
+        # long leaves 70 s in each of its two parts and other 50 s. e fits into none of them.
+        self.assertEqual([["e"], ["long@1of2", "a"], ["long@2of2", "b", "c"], ["other@1of2", "d"], ["other@2of2"]],
+                         changed_tests.unit_parts(seconds, 150))
 
     def test_a_file_of_times_with_a_row_that_is_no_test_and_its_seconds_is_refused(self):
         folder = pathlib.Path(tempfile.mkdtemp())
