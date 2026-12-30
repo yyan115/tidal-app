@@ -38,6 +38,8 @@ class OfflineExporter(private val app: OpenTuneApp) {
 
         /** The longest name of a file, without its extension. */
         const val MAX_NAME_SIGNS = 160
+
+        private val LEADING_DOTS = Regex("^\\.+")
     }
 
     /** The name and the type of the file that a download becomes. */
@@ -81,14 +83,17 @@ class OfflineExporter(private val app: OpenTuneApp) {
 
     /**
      * "Artist - Title" with the extension. Characters that a file system does not allow become
-     * underscores. A name over 160 chars is cut after a whole sign, and a half of a sign that the
+     * underscores, and so do dots at the start, which would hide the file from file managers and
+     * other players. A name over 160 chars is cut after a whole sign, and a half of a sign that the
      * service sent becomes the sign for an unreadable one.
      */
     fun fileName(track: Track, extension: String): String {
         val name = "${track.artist} - ${track.title}".replace(
             Regex("[\\p{Cntrl}/\\\\:*?\"<>|]"),
             "_"
-        ).wellFormed().trim().takeWholeSigns(MAX_NAME_SIGNS)
+        ).wellFormed().trim()
+            .replace(LEADING_DOTS) { "_".repeat(it.value.length) }
+            .takeWholeSigns(MAX_NAME_SIGNS)
         return "${name.ifBlank { app.getString(R.string.export_default_name) }}.$extension"
     }
 

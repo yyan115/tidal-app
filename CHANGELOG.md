@@ -198,6 +198,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - App closing after Cancel in the download notification with full storage
 - Songs left in the library after a folder was removed during its first scan
 - Music stopping at songs of a removed folder that stayed in the queue
+- Downloads by artists such as .38 Special hidden in a chosen folder
 
 ## [0.8.5] - 2026-12-20
 
