@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.audiofx.Equalizer
 import android.net.ConnectivityManager
 import android.net.Network
@@ -233,8 +234,19 @@ class PlaybackService : MediaLibraryService() {
                 SongDataSource.isFile(it) ||
                     trackOf(it)?.localUri?.startsWith("opentune-offline:") == true
             },
-            app.sources.waits
+            app.sources.waits,
+            othersPlay = {
+                audioManager.activePlaybackConfigurations.any {
+                    it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
+                }
+            }
         )
+    }
+
+    /** A player that stopped on an error holds no audio focus, so it watches what else plays. */
+    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
+            recovery.otherSoundChanged()
     }
     private val autoplay by lazy {
         AutoplayListener(app, player, scope, ProcessorLock(this, "autoplay"))
@@ -460,18 +472,11 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         audioManager.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
-        runCatching {
-            connectivity.registerDefaultNetworkCallback(
-                networkCallback,
-                Handler(Looper.getMainLooper())
-            )
-        }
-            .onFailure {
-                app.debugLog.add(
-                    Category.NET,
-                    "network not watched by the player: ${DebugLog.describe(it)}"
-                )
-            }
+        audioManager.registerAudioPlaybackCallback(
+            playbackCallback,
+            Handler(Looper.getMainLooper())
+        )
+        watchTheNetwork()
 
         // The player notification, the lock screen and the media controls of Android open the full
         // player of the song.
@@ -928,6 +933,20 @@ class PlaybackService : MediaLibraryService() {
         else -> controller.packageName
     }
 
+    private fun watchTheNetwork() {
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(
+                networkCallback,
+                Handler(Looper.getMainLooper())
+            )
+        }.onFailure {
+            app.debugLog.add(
+                Category.NET,
+                "network not watched by the player: ${DebugLog.describe(it)}"
+            )
+        }
+    }
+
     private fun watchForAStall() {
         scope.launch {
             while (true) {
@@ -1150,8 +1169,9 @@ class PlaybackService : MediaLibraryService() {
         }.distinct()
         if (PlaybackPath.state.value != null) describeDevice()
         // A bit-perfect connection is set up when an output opens, so a USB device that comes or
-        // goes needs a new output.
-        if (OutputDevice.USB in kinds && bitPerfectOn()) {
+        // goes needs a new output. A player that stopped on an error gets one at its next try or at
+        // the press of play, and a device alone does not start it.
+        if (OutputDevice.USB in kinds && bitPerfectOn() && player.playerError == null) {
             app.debugLog.add(Category.AUDIO, "output reopens for the USB device")
             restartOutput()
         }
@@ -1492,6 +1512,7 @@ class PlaybackService : MediaLibraryService() {
         if (player.mediaItemCount > 0) queueSaver.saveNow()
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
+        audioManager.unregisterAudioPlaybackCallback(playbackCallback)
         runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
             .onFailure {
                 app.debugLog.add(

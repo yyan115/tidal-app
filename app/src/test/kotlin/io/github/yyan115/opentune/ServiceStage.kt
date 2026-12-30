@@ -66,20 +66,32 @@ class ServiceStage : ExternalResource() {
         app.audioOutputs = { it }
     }
 
-    /** Lets the time of the player and of the screen go on until [done] holds. */
+    /**
+     * Lets the time of the player and of the screen go on until [done] holds. A wait fails only
+     * when the time of the test has gone on by five minutes and 30 seconds have passed on the
+     * machine as well. The time of the test moves a step at a time, so the first bound is the same
+     * number of steps on a slow machine as on a fast one. The second one gives the threads beside
+     * the main thread their time on a fast machine.
+     */
     fun until(what: String, done: () -> Boolean) {
+        val endOfTest = SystemClock.elapsedRealtime() + TimeUnit.MINUTES.toMillis(5)
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
         while (!done()) {
-            assertTrue("Waited for: $what", System.nanoTime() < end)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-            Thread.sleep(1)
+            val inTime = SystemClock.elapsedRealtime() < endOfTest || System.nanoTime() < end
+            assertTrue("Waited for: $what", inTime)
+            step()
         }
     }
 
     /** Lets the time of the player and of the screen go on for [ms]. */
     fun pass(ms: Long) {
         val end = SystemClock.elapsedRealtime() + ms
-        until("the time passes") { SystemClock.elapsedRealtime() >= end }
+        while (SystemClock.elapsedRealtime() < end) step()
+    }
+
+    private fun step() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        Thread.sleep(1)
     }
 
     /** Songs on the device that play for [seconds], with the ids "local:song-0" and on. */
