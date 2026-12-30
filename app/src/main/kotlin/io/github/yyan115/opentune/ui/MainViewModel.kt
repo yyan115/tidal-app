@@ -1155,7 +1155,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) {
                     app.library.setFavorite(track, save)
-                    if (!track.isFile) app.library.queueFavorite(account, track.id, save)
+                    // Without an account the change waits for the listener who signed in last,
+                    // and it is sent to no other account.
+                    if (!track.isFile) {
+                        val listener = account.ifBlank { app.library.listener().orEmpty() }
+                        app.library.queueFavorite(listener, track.id, save)
+                    }
                 }
             } catch (error: Exception) {
                 logged(error, Fault.LIBRARY_WRITE_FAILED, "favorite", DebugLog.song(track))
