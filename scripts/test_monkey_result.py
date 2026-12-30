@@ -229,10 +229,22 @@ class MonkeyResult(unittest.TestCase):
                 done, cases = judge(app + last + start)
                 self.assertEqual(0, done.returncode, done.stdout)
                 self.assertIn("The Monkey had ended when the app opened com.google.android.documentsui in answer to its last touches.", done.stdout)
-        # Each of these leaves the picker in front without the excuse: it opened before the last event, another program asked for it, the log does not name the
-        # app's user, the log does not show the last event, and the log is missing.
+        # The log is not written in the order of time, so a start after the last event can stand above the count, and the run can go over the end of a year.
+        new_year = last.replace("12-29 10:02:39.300", "12-31 23:59:59.990")
+        january = newer.replace("12-29 10:02:39.315", "01-01 00:00:00.010")
+        for logcat in (app + newer + last, app + older + last, app + new_year + january, app + january + new_year):
+            with self.subTest(logcat):
+                done, cases = judge(logcat)
+                self.assertEqual(0, done.returncode, done.stdout)
+        # Each of these leaves the picker in front without the excuse: it opened before the last event, also when its line stands below the count, Android
+        # refused the start, another program asked for it, the log does not name the app's user, the log does not show the last event, and the log is missing.
+        early = newer.replace("10:02:39.315", "10:02:39.295")
+        early_old = older.replace("10:02:39.315", "10:02:39.295")
+        refused = newer.replace("result code=0", "result code=102")
         other = newer.replace("from uid 10216", "from uid 2000")
-        for logcat in (app + newer + last, app + older + last, app + last + other, last + newer, app + newer, ""):
+        before_new_year = january.replace("01-01 00:00:00.010", "12-31 23:59:59.980")
+        for logcat in (app + last + early, app + early + last, app + last + early_old, app + new_year + before_new_year, app + last + refused, app + last + other,
+                       last + newer, app + newer, ""):
             with self.subTest(logcat):
                 done, cases = judge(logcat)
                 self.assertEqual(["theMonkeyStaysInTheApp"], self.failed(cases), done.stdout)
