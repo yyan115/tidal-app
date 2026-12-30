@@ -79,6 +79,22 @@ class StreamManifestTest {
         }
     }
 
+    @Test fun aDeclarationInLettersOfAnyCaseIsRefusedWhereverItStands() {
+        // Comments start as a declaration does and are none.
+        val comments = "<!-- -->".repeat(1_000)
+        for (declaration in listOf("<!DOCTYPE", "<!doctype", "<!ENTITY", "<!Entity")) {
+            val error = assertThrows(ServiceException::class.java) {
+                val manifest = "$comments<MPD>$declaration"
+                val _ = StreamManifest.parse(response(manifest, "application/dash+xml"))
+            }
+            assertEquals(
+                declaration,
+                "The stream manifest contains unsupported XML declarations.",
+                error.message
+            )
+        }
+    }
+
     @Test fun rejectsUnsafeAudioAddresses() {
         listOf(
             "http://audio.example/a",
