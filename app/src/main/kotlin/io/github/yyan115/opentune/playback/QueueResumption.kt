@@ -27,7 +27,8 @@ import kotlinx.coroutines.withContext
 class QueueResumption(
     private val app: OpenTuneApp,
     private val player: Player,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val shuffled: ShuffledQueue? = null
 ) {
     private val files = SavedQueueFiles(app)
 
@@ -59,6 +60,8 @@ class QueueResumption(
             // tracks and does not shuffle them again.
             player.shuffleModeEnabled = saved.queue.shuffle
             player.repeatMode = saved.queue.repeat
+            // Media3 gives the songs to the player through the session, which hands the order on.
+            shuffled?.comes(saved.items.first(), beforeShuffle(saved.queue, saved.items))
             answer.set(
                 MediaSession.MediaItemsWithStartPosition(
                     saved.items,
@@ -88,6 +91,8 @@ class QueueResumption(
         // The player can be given a queue while the saved one is read.
         if (saved == null || player.mediaItemCount > 0) return false
         player.restore(saved.queue, saved.items)
+        shuffled?.comes(saved.items.first(), beforeShuffle(saved.queue, saved.items))
+        shuffled?.queueSet(saved.items)
         return true
     }
 

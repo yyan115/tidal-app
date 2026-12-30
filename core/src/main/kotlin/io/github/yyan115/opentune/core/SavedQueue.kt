@@ -12,7 +12,9 @@ object SavedQueue {
         val index: Int,
         val positionMs: Long,
         val shuffle: Boolean,
-        val repeat: Int
+        val repeat: Int,
+        /** The places of the songs in the order from before shuffle, see [QueueSnapshot.order]. */
+        val order: List<Int> = emptyList()
     )
 
     /**
@@ -30,7 +32,44 @@ object SavedQueue {
             values["position"] as? Long ?: 0,
             values["shuffle"] as? Boolean ?: false,
             // The value of Player.REPEAT_MODE_OFF.
-            values["repeat"] as? Int ?: 0
+            values["repeat"] as? Int ?: 0,
+            order(values["order"] as? String, tracks.size)
         )
     }
+
+    /**
+     * The places that [text] names in a queue of [size] songs, each of them once. The text is read
+     * in one pass, for a queue of thousands.
+     */
+    private fun order(text: String?, size: Int): List<Int> {
+        if (text.isNullOrEmpty()) return emptyList()
+        val named = BooleanArray(size)
+        val places = IntArray(size)
+        var count = 0
+        var start = 0
+        while (start < text.length) {
+            val comma = text.indexOf(',', start)
+            val end = if (comma < 0) text.length else comma
+            val place = placeIn(text, start, end, size)
+            if (place != null && !named[place]) {
+                named[place] = true
+                places[count++] = place
+            }
+            start = end + 1
+        }
+        return places.copyOf(count).asList()
+    }
+
+    /** The number from [start] to [end] of [text] when it is a place below [size]. */
+    private fun placeIn(text: String, start: Int, end: Int, size: Int): Int? {
+        var number = 0
+        for (at in start until end) {
+            val digit = text[at] - '0'
+            if (digit < 0 || digit >= DECIMAL || number >= size) return null
+            number = number * DECIMAL + digit
+        }
+        return number.takeIf { end > start && it < size }
+    }
+
+    private const val DECIMAL = 10
 }

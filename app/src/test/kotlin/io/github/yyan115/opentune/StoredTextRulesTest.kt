@@ -48,7 +48,8 @@ class StoredTextRulesTest {
     /** The values that are put to a preference as they are, with the reason. */
     private val valuesOfOtherKinds = mapOf(
         "snapshot.tracksJson()" to "Well formed in QueueSnapshot, proved by StoredTextTest",
-        "snapshot.manualMarks()" to "Marks of the queue, no text of a track"
+        "snapshot.manualMarks()" to "Marks of the queue, no text of a track",
+        "snapshot.orderText()" to "Places of the queue, no text of a track"
     )
 
     private val writesToPreferences = { text: String -> "SharedPreferences" in text }

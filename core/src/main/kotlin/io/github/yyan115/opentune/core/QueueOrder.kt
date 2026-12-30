@@ -36,10 +36,12 @@ object QueueOrder {
      * the queue, gives no mark.
      */
     fun decode(text: String?, size: Int): List<Boolean> {
-        val marked = text.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter {
-            it in
-                0 until size
-        }.toSet()
-        return List(size) { it in marked }
+        // An array of marks needs no set of numbers and no object for each song of a long queue.
+        val marks = BooleanArray(size)
+        for (mark in text.orEmpty().split(',')) {
+            val at = mark.trim().toIntOrNull()
+            if (at != null && at >= 0 && at < size) marks[at] = true
+        }
+        return marks.asList()
     }
 }

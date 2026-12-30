@@ -34,7 +34,11 @@ fun Timeline.items(): List<MediaItem> {
  * read the items afterwards, with [snapshot].
  */
 @UnstableApi
-class HeldQueue(player: Player) {
+class HeldQueue(
+    player: Player,
+    private val before: List<MediaItem> = emptyList(),
+    private val places: PlacesBeforeShuffle = PlacesBeforeShuffle()
+) {
     private val timeline = player.currentTimeline
     private val index = player.currentMediaItemIndex.coerceAtLeast(0)
     private val positionMs = player.currentPosition.coerceAtLeast(0)
@@ -52,7 +56,8 @@ class HeldQueue(player: Player) {
             index,
             positionMs,
             shuffle,
-            repeat
+            repeat,
+            places.of(if (shuffle) before else emptyList(), items, timeline)
         )
     }
 }
@@ -64,6 +69,7 @@ fun SharedPreferences.Editor.putQueue(snapshot: QueueSnapshot): SharedPreference
         .putPlace(snapshot)
         .putBoolean("shuffle", snapshot.shuffle)
         .putInt("repeat", snapshot.repeat)
+        .putString("order", snapshot.orderText())
 
 private fun SharedPreferences.Editor.putPlace(snapshot: QueueSnapshot): SharedPreferences.Editor =
     putInt("index", snapshot.index).putLong("position", snapshot.positionMs)
@@ -140,13 +146,15 @@ class SavedQueueFiles(context: Context) {
         }
         val after = kept.indexOfFirst { it >= queue.index }
         val index = if (after < 0) kept.lastIndex else after
+        val places = kept.indices.associateBy { kept[it] }
         val rest = QueueSnapshot(
             kept.map { JsonCodec.storeTrack(queue.tracks[it]) },
             kept.map { queue.manual[it] },
             index,
             if (kept[index] == queue.index) queue.positionMs else 0,
             queue.shuffle,
-            queue.repeat
+            queue.repeat,
+            queue.order.mapNotNull(places::get)
         )
         check(newQueue(rest).commit()) { "The saved queue is not written." }
     }
@@ -174,6 +182,10 @@ fun Player.restore(queue: SavedQueue.Restored, items: List<MediaItem>) {
     repeatMode = queue.repeat
 }
 
+/** The songs of [items] in the order from before shuffle that was saved with [queue]. */
+fun beforeShuffle(queue: SavedQueue.Restored, items: List<MediaItem>): List<MediaItem> =
+    queue.order.map(items::get)
+
 /**
  * Writes the queue of [player] and the place in it to [files]. The service writes them and not the
  * screen, so that they are kept when the app is swiped away, and also when the service plays
@@ -187,7 +199,8 @@ class QueueSaver(
     private val player: Player,
     private val scope: CoroutineScope,
     private val files: SavedQueueFiles,
-    private val worker: CoroutineDispatcher = Dispatchers.Default
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
+    private val beforeShuffle: () -> List<MediaItem> = { emptyList() }
 ) {
     private var soon: Job? = null
 
@@ -199,6 +212,8 @@ class QueueSaver(
 
     // The queue that the files hold, without the place in it. It is null when that is not known.
     private var saved: QueueSnapshot? = null
+
+    private val places = PlacesBeforeShuffle()
 
     /** Writes the queue a moment from now, so that a burst of changes is one write. */
     fun saveSoon() {
@@ -215,7 +230,7 @@ class QueueSaver(
      */
     @IgnorableReturnValue
     fun save(): Job? {
-        val held = HeldQueue(player)
+        val held = held()
         val number = ++taken
         if (held.isEmpty) {
             // An empty queue is written at once, because the service may stop a moment after the
@@ -233,7 +248,9 @@ class QueueSaver(
     }
 
     /** Writes the queue as it is now and returns when it is on the device. */
-    fun saveNow() = write(HeldQueue(player), ++taken) { commit() }
+    fun saveNow() = write(held(), ++taken) { commit() }
+
+    private fun held() = HeldQueue(player, beforeShuffle(), places)
 
     /** [finish] writes a change and says whether that went well. */
     private fun write(

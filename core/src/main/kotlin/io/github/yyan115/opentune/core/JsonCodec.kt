@@ -11,7 +11,11 @@ import org.json.JSONObject
  * any more.
  */
 fun String.wellFormed(): String {
-    if (none(Char::isSurrogate)) return this
+    // A loop over the places of the text takes less time than the iterator of a text, which counts
+    // for the text of a queue of thousands of songs.
+    var first = 0
+    while (first < length && !this[first].isSurrogate()) first++
+    if (first == length) return this
     return buildString(length) {
         var index = 0
         while (index < this@wellFormed.length) {

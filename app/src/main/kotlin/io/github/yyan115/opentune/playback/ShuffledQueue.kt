@@ -52,6 +52,17 @@ class ShuffledQueue(
     /** A queue on its way to the player: its first song and the order it was shuffled from. */
     private var coming: Pair<MediaItem, List<MediaItem>>? = null
 
+    /** The order that the queue had before shuffle, which a save keeps with it. */
+    val orderToComeBackTo: List<MediaItem> get() = orderBeforeShuffle
+
+    /**
+     * The queue that starts with [first] is on its way to the player, and its order from before
+     * shuffle is [before]. [queueSet] takes it over.
+     */
+    fun comes(first: MediaItem, before: List<MediaItem>) {
+        coming = first to before
+    }
+
     /**
      * [items] as a new queue while shuffle is on: the song at [start], which the listener chose,
      * then the others in random order, with the ones that played lately at the end. Turning shuffle
@@ -61,7 +72,7 @@ class ShuffledQueue(
         val lately = playedLately(avoidRepeatMinutes(), playedSince)
         val queue = orderOfPlay(items, { it.mediaId }, start, lately, log, random)
             .map(items::get)
-        coming = queue.first() to items
+        comes(queue.first(), items)
         return queue
     }
 
@@ -84,7 +95,7 @@ class ShuffledQueue(
                 asked.startPositionMs
             )
         }
-        coming = items.first() to list
+        comes(items.first(), list)
         return asked
     }
 
