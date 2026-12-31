@@ -13,6 +13,7 @@ import io.github.yyan115.opentune.ScreenMatrix.Row
 import io.github.yyan115.opentune.ui.MainViewModel
 import kotlin.time.Duration
 import org.junit.Assert.assertTrue
+import org.junit.AssumptionViolatedException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,9 +129,11 @@ class ScreenMatrixTest(private val part: String) {
                     }
                     layout.forEach { failures += "$where: $it" }
                     contrast.forEach { failures += "$where: $it" }
-                } catch (covered: OtherWindowOverTheApp) {
+                } catch (unseen: TheAppCannotBeSeen) {
                     // The rows after this one would say the same.
-                    throw covered
+                    throw unseen
+                } catch (leftOut: AssumptionViolatedException) {
+                    throw leftOut
                 } catch (error: Throwable) {
                     android.util.Log.e("ScreenMatrix", "$where: the rules could not run", error)
                     failures += "$where: the rules could not run: " +

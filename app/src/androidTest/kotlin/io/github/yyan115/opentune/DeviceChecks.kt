@@ -68,6 +68,7 @@ object DeviceChecks {
             closeConnections()
         }
         servers.moment = "during ${test.displayName}"
+        DisplayPicture.test = test.displayName
         StandIns.servers.startAgain()
     }
 
