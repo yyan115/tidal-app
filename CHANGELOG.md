@@ -226,6 +226,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - App closing when TIDAL sends an entry twice in a search or the credits
 - Stored song lists of opened playlists growing without a limit
 - Memory of opened pages growing without a limit
+- Equalizer unavailable while another app uses it for all sound
 
 ## [0.8.5] - 2026-12-20
 

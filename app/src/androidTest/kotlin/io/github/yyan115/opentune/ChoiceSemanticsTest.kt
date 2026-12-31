@@ -127,7 +127,7 @@ class ChoiceSemanticsTest {
     }
 
     @Test fun theMenuOfTheEqualizerPresetsSaysWhichPresetIsSelected() {
-        val info = EqualizerInfo.read {}
+        val info = EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {}
         assumeTrue(
             "This device has no equalizer with presets",
             info != null && info.presets.size >= 2

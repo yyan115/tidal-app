@@ -24,6 +24,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.EqualizerInfo
 import io.github.yyan115.opentune.ui.EqualizerSheet
@@ -65,7 +66,7 @@ class EqualizerSheetTest {
     }
 
     private fun check(density: Float, fontScale: Float) {
-        val info = EqualizerInfo.read {}
+        val info = EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {}
         assumeTrue(
             "This device has no equalizer with enough presets",
             info != null && info.presets.size >= 6
@@ -113,7 +114,11 @@ class EqualizerSheetTest {
      * place in every row.
      */
     private fun checkLabels(density: Float, fontScale: Float) {
-        assumeTrue("This device has no equalizer", EqualizerInfo.read {} != null)
+        assumeTrue(
+            "This device has no equalizer",
+            EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {} !=
+                null
+        )
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 OpenTuneTheme("dark") { EqualizerSheet(Settings(equalizer = true), {}, {}) }
@@ -150,7 +155,7 @@ class EqualizerSheetTest {
     }
 
     private fun equalizer(): EqualizerInfo {
-        val info = EqualizerInfo.read {}
+        val info = EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {}
         assumeTrue("This device has no equalizer", info != null)
         return info!!
     }
@@ -212,7 +217,11 @@ class EqualizerSheetTest {
     @Test fun theMenuOpensBelowTheFieldAtOnceTheFirstTime() {
         assumeTrue(
             "This device has no equalizer with enough presets",
-            EqualizerInfo.read {}.let { it != null && it.presets.size >= 6 }
+            EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {}.let {
+                it !=
+                    null &&
+                    it.presets.size >= 6
+            }
         )
         compose.setContent {
             OpenTuneTheme("dark") {

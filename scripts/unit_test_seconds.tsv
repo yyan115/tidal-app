@@ -849,6 +849,7 @@ app:io.github.yyan115.opentune.WholeNumberSongTest#aSongInTheOtherByteOrderArriv
 app:io.github.yyan115.opentune.WholeNumberSongTest#anOutputThatTakesAPartOfEachBufferGetsEverySampleOnce	6
 app:io.github.yyan115.opentune.WholeNumberSongTest#theMixerGetsFloatSamplesWhileTheSettingIsOff	2
 app:io.github.yyan115.opentune.WholeNumberSongTest#theMixerGetsWholeNumbersWhileTheSettingIsOnAndNoUsbDevicePlays	6
+app:io.github.yyan115.opentune.WholePlaylistTest#aScreenReadsWhileALongQueueIsSaved	165
 app:io.github.yyan115.opentune.WidgetCoverTest#aCoverIsKeptSmall	8
 app:io.github.yyan115.opentune.WidgetCoverTest#aCoverThatComesLateIsNotKept	3
 app:io.github.yyan115.opentune.WidgetCoverTest#aCoverThatCouldNotBeWrittenWholeIsRemoved	3
