@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -95,14 +96,21 @@ class LastPlayTest {
                 playing
             }
         }
-        val started = System.currentTimeMillis()
-        // The song lasts 30 seconds, so it goes back to its start before it ends. The time that
-        // counts is the time of listening and not the position.
-        while (System.currentTimeMillis() - started < 33_000) {
+        // The time that counts is the time of listening and not the position, so it is counted
+        // while the song plays. The song lasts 30 seconds and goes back to its start before it
+        // ends.
+        var heard = 0L
+        var looked = SystemClock.elapsedRealtime()
+        val end = looked + 120_000
+        while (heard < 33_000) {
+            check(SystemClock.elapsedRealtime() < end) { "The song played only $heard ms" }
+            Thread.sleep(500)
             instrumentation.runOnMainSync {
+                val now = SystemClock.elapsedRealtime()
+                if (controller.isPlaying) heard += now - looked
+                looked = now
                 if (controller.currentPosition > 20_000) controller.seekTo(0)
             }
-            Thread.sleep(500)
         }
         instrumentation.runOnMainSync(controller::release)
         player = null

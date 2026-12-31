@@ -1,10 +1,8 @@
 package io.github.yyan115.opentune
 
-import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import io.github.yyan115.opentune.companion.SlowReceiver
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,15 +26,9 @@ class CompanionAppTest {
     @Test fun aCommandGetsItsAnswerWhileAnotherAppIsSlowWithABroadcast() {
         // The first command starts the process of the stand-in, which takes its own time.
         companion.connect()
-        val sent = SystemClock.elapsedRealtime()
-        instrumentation.targetContext.sendBroadcast(
-            Intent(SlowReceiver.ACTION)
-                .setPackage(instrumentation.context.packageName)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtra("ms", SLOW_MS)
-        )
+        val slow = SlowBroadcast(instrumentation.targetContext, SLOW_MS)
+        slow.send()
         try {
-            Thread.sleep(1_000)
             val start = SystemClock.elapsedRealtime()
             val answer = companion.send("who")
             val took = SystemClock.elapsedRealtime() - start
@@ -44,7 +36,7 @@ class CompanionAppTest {
             assertTrue("The answer took $took ms behind the slow broadcast", took < SLOW_MS / 2)
         } finally {
             // The slow receiver has returned before the next test, which may wait for a broadcast.
-            SystemClock.sleep(maxOf(0L, sent + SLOW_MS + 2_000 - SystemClock.elapsedRealtime()))
+            slow.awaitReturn()
         }
     }
 }

@@ -123,14 +123,18 @@ class PlaybackThreadsTest {
         instrumentation.runOnMainSync { item = browser.getItem(songs[0].id) }
         checkNotNull(item).get(20, TimeUnit.SECONDS)
 
-        // A car picks a song that is not in its list any more, and the service plays it alone.
+        // A car picks a song that is not in its list any more, and the service tries it alone.
+        // Nothing of it can play, so the request fails. The controller shows the song that it
+        // asked for until then, and takes it back with the answer.
+        val picked = "in:recent|local:threads-gone"
+        val asked = System.currentTimeMillis()
         instrumentation.runOnMainSync {
-            player.setMediaItem(
-                MediaItem.Builder().setMediaId("in:recent|local:threads-gone").build()
-            )
+            player.setMediaItem(MediaItem.Builder().setMediaId(picked).build())
         }
-        await("the song that was picked") {
-            player.currentMediaItem?.mediaId == "in:recent|local:threads-gone"
+        await("the answer to the pick") {
+            app.debugLog.entries().any {
+                it.at >= asked && "not in its list any more" in it.text
+            } && player.currentMediaItem?.mediaId != picked
         }
 
         // Shuffle moves the songs that played lately to the end, which asks the library.
@@ -157,15 +161,15 @@ class PlaybackThreadsTest {
                 player.play()
             }
             await("the song plays") { player.isPlaying }
-            val end = System.currentTimeMillis() + 20_000
-            fun outputOpened() = app.debugLog.entries().any {
-                it.at >= started && it.text.startsWith("output opened")
+            await("the output of the song") {
+                app.debugLog.entries().any {
+                    it.at >= started && it.text.startsWith("output opened")
+                }
             }
-            while (!outputOpened() && System.currentTimeMillis() < end) {
-                Thread.sleep(100)
-            }
-            // The reports of StrictMode arrive on their own thread.
-            Thread.sleep(1_000)
+            // The reports of StrictMode arrive on their own thread, each behind the ones before
+            // it. The main thread has made its reports when it has come to rest.
+            instrumentation.waitForIdleSync()
+            val _ = reports.submit {}.get(10, TimeUnit.SECONDS)
         }
         assertTrue(
             "The main thread calls the library: ${calls.distinct()}",

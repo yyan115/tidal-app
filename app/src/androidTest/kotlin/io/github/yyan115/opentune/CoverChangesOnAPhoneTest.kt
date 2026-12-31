@@ -81,8 +81,8 @@ class CoverChangesOnAPhoneTest {
         checkNotNull(resolver.openOutputStream(file, "wt")).use { it.write(bytes) }
     }
 
+    /** Waits for the end of a scan, which the caller has seen begin with the job that it joined. */
     private fun scanned() {
-        Thread.sleep(500)
         val end = System.currentTimeMillis() + 30_000
         while (app.folders.scans.value.isNotEmpty()) {
             check(System.currentTimeMillis() < end) { "The scan did not end" }

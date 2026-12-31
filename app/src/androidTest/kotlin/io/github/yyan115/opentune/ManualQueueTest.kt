@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
@@ -83,6 +84,18 @@ class ManualQueueTest {
         model.state.value.playback.queue.size == size
     }
 
+    private fun service() = checkNotNull(PlaybackService.openSession).player
+
+    /**
+     * Whether the app shows the queue as the service holds it, with shuffle on. The service puts
+     * the queue into its new order when it takes the switch, and the app hears of the order later.
+     */
+    private fun showsTheShuffledQueue() = compose.runOnIdle {
+        val held = service()
+        val ids = List(held.mediaItemCount) { held.getMediaItemAt(it).mediaId }
+        held.shuffleModeEnabled && ids == model.state.value.playback.queue.map { it.id }
+    }
+
     @Test fun addedTracksPlayBeforeTheRestOfThePlaylistAndPlayNextGoesAheadOfThem() {
         compose.runOnIdle { model.queue(x) }
         waitForSize(9)
@@ -113,8 +126,7 @@ class ManualQueueTest {
         compose.runOnIdle { model.queue(y) }
         waitForSize(10)
         compose.runOnIdle { model.toggleShuffle() }
-        compose.waitUntil(10_000) { model.state.value.playback.shuffle }
-        Thread.sleep(500)
+        compose.waitUntil(10_000) { showsTheShuffledQueue() }
         val shuffled = titles()
         assertEquals(listOf("A", "Added X", "Added Y"), shuffled.take(3))
         assertEquals(
@@ -127,12 +139,9 @@ class ManualQueueTest {
         waitForSize(11)
         assertEquals(listOf("A", "Added X", "Added Y", "Added Z"), titles().take(4))
         compose.runOnIdle { model.toggleShuffle() }
-        compose.waitUntil(10_000) { !model.state.value.playback.shuffle }
-        Thread.sleep(500)
-        assertEquals(
-            listOf("A", "Added X", "Added Y", "Added Z", "B", "C", "D", "E", "F", "G", "H"),
-            titles()
-        )
+        // The order comes back a moment after the switch.
+        val before = listOf("A", "Added X", "Added Y", "Added Z", "B", "C", "D", "E", "F", "G", "H")
+        compose.waitUntil(10_000) { !model.state.value.playback.shuffle && titles() == before }
     }
 
     @Test fun aNewListPlayedWhileShuffleIsOnIsShuffledAndKeepsTheChosenTrackFirst() {
@@ -142,11 +151,15 @@ class ManualQueueTest {
         more.forEach(app.library::save)
         try {
             compose.runOnIdle { model.play(more, 4, "Another list") }
+            // The service shuffles the new list when the app asks it to, a moment after it has
+            // the list.
+            val unshuffled = more.map(Track::title).filterNot { it == "Fresh 5" }
             compose.waitUntil(15_000) {
                 model.state.value.playback.queue.size == 12 &&
-                    model.state.value.playback.queue.first().title == "Fresh 5"
+                    model.state.value.playback.queue.first().title == "Fresh 5" &&
+                    model.state.value.playback.queue.drop(1).map(Track::title) != unshuffled &&
+                    showsTheShuffledQueue()
             }
-            Thread.sleep(1_500)
             val shown = model.state.value.playback.queue.map(Track::title)
             assertEquals("The chosen track plays first", "Fresh 5", shown.first())
             assertEquals(

@@ -165,10 +165,17 @@ class LocalPlaybackTest {
             localUri = Uri.fromFile(File(app.filesDir, "gone.flac")).toString()
         )
         val before = io.github.yyan115.opentune.playback.PlaybackRecovery.retries
+        val since = System.currentTimeMillis()
         compose.runOnIdle { model.play(listOf(gone)) }
         compose.waitUntil(15_000) { model.state.value.playback.error != null }
-        // A failure that can pass is tried again after two seconds. A missing file cannot pass.
-        Thread.sleep(5_000)
+        // A failure that can pass is tried again later, and the player writes to the log that it
+        // will. It has decided that when the app hears of the failure. A missing file cannot pass.
+        assertEquals(
+            "A try is planned",
+            emptyList<String>(),
+            app.debugLog.entries().filter { it.at >= since && it.text.startsWith("retry in ") }
+                .map { it.text }
+        )
         assertEquals(before, io.github.yyan115.opentune.playback.PlaybackRecovery.retries)
         compose.runOnIdle { model.stopPlayback() }
     }

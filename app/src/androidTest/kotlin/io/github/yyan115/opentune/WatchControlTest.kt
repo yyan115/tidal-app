@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -138,9 +139,11 @@ class WatchControlTest {
         )
     }
 
+    private fun screenState() = compose.activityRule.scenario.state
+
     @Test fun theButtonsReachThePlayerWhileTheAppIsInTheBackground() {
         shell("input keyevent KEYCODE_HOME")
-        Thread.sleep(1_500)
+        await("the app leaves the screen") { screenState() == Lifecycle.State.CREATED }
         try {
             allButtons()
         }
@@ -150,7 +153,7 @@ class WatchControlTest {
             shell(
                 "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/${MainActivity::class.java.name}"
             )
-            Thread.sleep(1_000)
+            await("the app comes back") { screenState() == Lifecycle.State.RESUMED }
         }
     }
 }

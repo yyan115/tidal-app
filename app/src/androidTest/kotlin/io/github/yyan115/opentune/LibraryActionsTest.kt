@@ -80,13 +80,8 @@ class LibraryActionsTest {
         }
         // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the
         // shuffled order.
-        screen.waitUntil(15_000) {
-            if (model.state.value.playback.shuffle) {
-                screen.runOnIdle { model.toggleShuffle() }
-                Thread.sleep(400)
-            }
-            !model.state.value.playback.shuffle
-        }
+        if (model.state.value.playback.shuffle) screen.runOnIdle { model.toggleShuffle() }
+        screen.waitUntil(15_000) { !model.state.value.playback.shuffle }
     }
 
     @After fun clean() {
