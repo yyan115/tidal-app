@@ -94,6 +94,12 @@ class BitPerfectOutputProvider(
          * The sound goes on until the player opens another output or pauses.
          */
         fun playsThroughMixer(dac: Dac, output: OpenedOutput) {}
+
+        /**
+         * Android moved the sound of [output] to another device, or started or stopped to send it
+         * to a USB device unchanged, which [bitPerfect] says now.
+         */
+        fun soundGoes(output: OpenedOutput, bitPerfect: Boolean) {}
     }
 
     /** Gives the samples that a [WholeNumberSink] renamed their own name back. */
