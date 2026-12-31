@@ -139,11 +139,10 @@ class WatchControlTest {
         )
     }
 
-    private fun screenState() = compose.activityRule.scenario.state
-
     @Test fun theButtonsReachThePlayerWhileTheAppIsInTheBackground() {
+        val screen = compose.activity
         shell("input keyevent KEYCODE_HOME")
-        await("the app leaves the screen") { screenState() == Lifecycle.State.CREATED }
+        await("the app leaves the screen") { stateOf(screen) == Lifecycle.State.CREATED }
         try {
             allButtons()
         }
@@ -153,7 +152,7 @@ class WatchControlTest {
             shell(
                 "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${app.packageName}/${MainActivity::class.java.name}"
             )
-            await("the app comes back") { screenState() == Lifecycle.State.RESUMED }
+            await("the app comes back") { stateOf(screen) == Lifecycle.State.RESUMED }
         }
     }
 }

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -16,6 +17,7 @@ import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -116,10 +118,10 @@ class PlayerUnreachableTest {
                     line.contains("SessionToken") || line.contains("Security") ||
                         line.contains("Exception")
                 )
-                assertTrue(
-                    "The screen stays open",
-                    scenario.state == androidx.lifecycle.Lifecycle.State.RESUMED
-                )
+                scenario.onActivity { screen ->
+                    val state = screen.lifecycle.currentState
+                    assertEquals("The screen stays open", Lifecycle.State.RESUMED, state)
+                }
             }
         } finally {
             app.packageManager.setComponentEnabledSetting(
