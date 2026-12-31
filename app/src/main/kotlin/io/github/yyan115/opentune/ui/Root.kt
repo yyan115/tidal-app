@@ -529,7 +529,7 @@ fun OpenTuneRoot(
                                     }
                                 }
                                 if (settingsPageOpen == SettingsPage.DebugLog) {
-                                    DebugLogActions(debugLog)
+                                    DebugLogActions(debugLog, vm::notify)
                                 }
                                 // The button is on the page whether or not a download waits, so
                                 // that it does not appear when the list loads.

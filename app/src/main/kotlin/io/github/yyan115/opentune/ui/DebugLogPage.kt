@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -48,6 +49,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -140,10 +143,11 @@ fun DebugLogContent(state: DebugLogState) {
 }
 
 /**
- * Writes the debug log [text] into the file at [uri] that the listener picked. A file that cannot
- * be written is written down in the log.
+ * Writes the debug log [text] into the file at [uri] that the listener picked, and says whether it
+ * did. A file that cannot be written is written down in the log.
  */
-fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String) {
+@IgnorableReturnValue
+fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String): Boolean =
     runCatching {
         (
             context.contentResolver.openOutputStream(uri, "wt")
@@ -156,23 +160,33 @@ fun saveLog(context: android.content.Context, uri: android.net.Uri, text: String
                 "file not saved",
                 it
             )
-        }
-}
+        }.isSuccess
 
-/** Saves the debug log as a file or hands it to the share sheet of Android. */
+/**
+ * Saves the debug log as a file or hands it to the share sheet of Android. [notify] shows the
+ * message when that fails.
+ */
 @UnstableApi
 @Composable
-fun DebugLogActions(state: DebugLogState) {
+fun DebugLogActions(state: DebugLogState, notify: (String) -> Unit = {}) {
     val context = LocalContext.current
+    val failed = stringResource(R.string.page_error_generic)
     val scope = rememberCoroutineScope()
     val name = remember {
         "opentune-log-${SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())}.txt"
     }
     val ready = state.entries != null
     val save = rememberLauncherForActivityResult(CreateDocumentAtRoot("text/plain")) { uri ->
-        val lines = state.lines ?: return@rememberLauncherForActivityResult
         if (uri != null) {
-            scope.launch(Dispatchers.IO) { saveLog(context, uri, DebugReport.text(lines)) }
+            scope.launch {
+                // Android can build the screen again while the file picker is open. The log is
+                // read again then, and the file waits for it.
+                val lines = snapshotFlow { state.lines }.filterNotNull().first()
+                val saved = withContext(Dispatchers.IO) {
+                    saveLog(context, uri, DebugReport.text(lines))
+                }
+                if (!saved) notify(failed)
+            }
         }
     }
 
@@ -191,7 +205,11 @@ fun DebugLogActions(state: DebugLogState) {
                         it
                     )
                 }.getOrNull()
-        } ?: return@launch
+        }
+        if (file == null) {
+            notify(failed)
+            return@launch
+        }
         val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND).setType(
             "text/plain"
@@ -204,6 +222,7 @@ fun DebugLogActions(state: DebugLogState) {
                     "share sheet not opened",
                     it
                 )
+                notify(failed)
             }
     }
     IconButton(onClick = {
