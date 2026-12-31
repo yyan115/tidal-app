@@ -231,6 +231,7 @@ data class AppState(
     val credits: CreditsUi? = null,
     val recentSearches: List<String> = emptyList(),
     val video: Release? = null,
+    /** The end of a timed sleep timer on the clock of the time since the start, or 0. */
     val sleepEndsAt: Long = 0,
     val sleepAtTrackEnd: Boolean = false,
     /** Playlist folder listings by folder id. The top level is stored as "root". */

@@ -272,6 +272,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Seek bar showing the old place for a moment after a seek or a change of song
 - List named as the source of songs that were added to the queue later
 - Title of a played song weaker than its artist in the queue
+- Sleep timer showing 0 minutes and stopping the music much later after the phone had slept
+- Memory of the player kept after playback had ended
 
 ## [0.8.5] - 2026-12-20
 

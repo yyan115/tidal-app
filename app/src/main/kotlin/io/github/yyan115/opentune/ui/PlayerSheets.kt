@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,8 +56,9 @@ import io.github.yyan115.opentune.playback.EqualizerInfo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
+/** The minutes until [endsAt], a time on the clock of the time since the start of the phone. */
 private fun minutesUntil(endsAt: Long) =
-    ((endsAt - System.currentTimeMillis() + 59_999) / 60_000).toInt().coerceAtLeast(0)
+    ((endsAt - SystemClock.elapsedRealtime() + 59_999) / 60_000).toInt().coerceAtLeast(0)
 
 /**
  * Minutes left on the sleep timer, refreshed every 20 seconds. Null when no timed sleep timer runs.
