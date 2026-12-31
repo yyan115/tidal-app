@@ -50,6 +50,9 @@ internal fun isDamage(error: SQLiteException) = when (error) {
     else -> true
 }
 
+/** The damaged library is of a newer version of the app, which this one cannot copy. */
+internal class NewerLibrary : SQLiteException("A newer version of the app wrote the library")
+
 /** The damaged library cannot be read now, and [cause] is no damage. */
 internal class UnreadNow(cause: Exception) : SQLiteException("Not readable now", cause)
 
@@ -98,6 +101,8 @@ internal class LibrarySalvage(
                 missing += tables
             } else {
                 from.library.use { old ->
+                    // A newer version of the app knows what its file holds. It stays for that one.
+                    if ((attempt { old.version } ?: 0) > into.version) throw NewerLibrary()
                     for (table in tables.filter { it in from.tables }) {
                         if (!Table(old, table).copy()) missing += table
                     }

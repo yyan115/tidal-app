@@ -117,7 +117,7 @@ internal object DamagedLibraries {
 
     /** The damaged files beside [database] that nothing came out of. */
     fun kept(database: File): List<File> = beside(database)
-        .filter { it.name.startsWith(database.name + ".damaged-") }
+        .filter { it.name.matches(Regex("""\Q${database.name}\E\.damaged-\d+""")) }
 
     /** Every file beside [database] that the repair makes. */
     fun beside(database: File): List<File> = database.parentFile?.listFiles().orEmpty()
