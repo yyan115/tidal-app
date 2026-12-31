@@ -100,6 +100,7 @@ class AccountDataRulesTest {
         "AudioSources.kt" to "gives the stream to the player, and keeps formats by song",
         "AutoplayListener.kt" to "puts the songs into the queue of the player",
         "BrowseTree.kt" to "gives the list to the car and keeps none",
+        "CreditsLoader.kt" to "gives the credits to their sheet, which the model forgets",
         "DownloadWorker.kt" to "writes the file of a song, and AccountData stops it",
         "OpenVideo.kt" to "plays the video while it is open"
     )
