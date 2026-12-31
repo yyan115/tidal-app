@@ -11,7 +11,7 @@ internal class AppEnded : Error()
 
 /** A storage for the repair of a damaged library that fails when a test says so. */
 internal class FailingStorage : RepairStorage() {
-    /** The bytes that are free, or null for those of the machine. */
+    /** The bytes that are free without an unfinished copy, or null for those of the machine. */
     var room: Long? = null
 
     /** The pages that the new library can have, or 0 for no limit. */
@@ -37,7 +37,9 @@ internal class FailingStorage : RepairStorage() {
         if (steps++ == endsAt) ends()
     }
 
-    override fun room(file: File): Long = room ?: super.room(file)
+    /** As on a phone, an unfinished copy takes its part of the free room. */
+    override fun room(file: File): Long =
+        room?.let { it - File(file.path + ".repaired").length() } ?: super.room(file)
 
     override fun now(): Long = time
 
