@@ -130,6 +130,17 @@ class DeviceTestRulesTest {
         )
     }
 
+    /** ActivityScenario throws for its state while Android changes it, see StateOfAScreen. */
+    @Test fun aTestAsksTheScreenAndNotTheScenarioForItsState() {
+        val asks = Regex("""\bscenario\.state\b""")
+        assertTrue(asks.containsMatchIn("compose.activityRule.scenario.state == RESUMED"))
+        assertEquals(
+            "These tests ask the scenario for the state",
+            emptyList<String>(),
+            tests.filter { asks.containsMatchIn(SourceText.code(it.readText())) }.map { it.name }
+        )
+    }
+
     /**
      * The tests share one phone. A setting that stays decides what the tests after it see: a phone
      * that was left at night drew their pages dark, and one that was left on a small screen ran
