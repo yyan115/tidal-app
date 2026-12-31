@@ -368,6 +368,24 @@ class StreamsFromTheCacheTest {
         }
     }
 
+    // Fixes: Streamed songs not playing when the storage of the phone is full
+    // Fixes the kind (table): Streamed songs not playing when the storage of the phone is full
+    @Test fun aStreamPlaysWhenTheStorageTakesNothingMore() {
+        app.sources.clearStreamingCache()
+        // A file in the place of the folder of the cache: no file can be made in it, as on a full
+        // storage, and the answer of Android is the same.
+        val cache = File(app.cacheDir, "streaming_audio")
+        assertTrue(cache.deleteRecursively())
+        cache.writeText("")
+        for (kind in Kind.entries) {
+            net.kind = kind
+            queue(2)
+            hear(0, 0)
+            read(1)
+            hear(1)
+        }
+    }
+
     private companion object {
         const val FIRST_ID = 7_300_000
 

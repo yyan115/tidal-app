@@ -125,6 +125,8 @@ class AudioSources(private val app: OpenTuneApp) {
     /** The cache of the streams, which reads from [source] what it does not hold. */
     private fun streamsOver(source: DataSource.Factory): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(streamingCache).setUpstreamDataSourceFactory(source)
+            // The stream plays without the cache once the storage takes no more.
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
     fun downloadSource(): CacheDataSource.Factory =
         CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
