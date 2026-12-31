@@ -35,6 +35,7 @@ class ServiceStage : ExternalResource() {
     private lateinit var service: ServiceController<PlaybackService>
     private val models = ViewModelStore()
     private val controllers = mutableListOf<MediaController>()
+    private var ended = false
     lateinit var model: MainViewModel
         private set
 
@@ -57,6 +58,7 @@ class ServiceStage : ExternalResource() {
         )
         model = MainViewModel(app)
         models.put("model", model)
+        ended = false
         until("the screen knows the player") { model.state.value.playback.known }
     }
 
@@ -66,7 +68,9 @@ class ServiceStage : ExternalResource() {
         start()
     }
 
-    private fun end() {
+    /** Ends the screen and the service, as Android does when the app is no longer needed. */
+    fun end() {
+        ended = true
         controllers.forEach(MediaController::release)
         controllers.clear()
         models.clear()
@@ -75,10 +79,13 @@ class ServiceStage : ExternalResource() {
     }
 
     override fun after() {
-        // The process keeps what a test leaves behind, so no test leaves its songs in the queue.
-        model.stopPlayback()
-        until("the queue is empty") { player.mediaItemCount == 0 }
-        end()
+        if (!ended) {
+            // The process keeps what a test leaves behind, so no test leaves its songs in the
+            // queue.
+            model.stopPlayback()
+            until("the queue is empty") { player.mediaItemCount == 0 }
+            end()
+        }
         app.audioOutputs = { it }
     }
 

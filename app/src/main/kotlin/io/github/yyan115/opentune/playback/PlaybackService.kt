@@ -342,6 +342,15 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** What follows every change of the player or of its queue. */
+    private fun followChanges(events: Player.Events) {
+        keepWifiForStreams(events)
+        app.songPlays = player.playWhenReady &&
+            player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
+        updateWidgetSign(events)
+        saveQueue()
+    }
+
     override fun onCreate() {
         super.onCreate()
         app = application as OpenTuneApp
@@ -414,17 +423,11 @@ class PlaybackService : MediaLibraryService() {
                     listenedMs += SystemClock.elapsedRealtime() - playingSince
                     playingSince = 0
                 }
-                updateWidget()
             }
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) finishListening()
             }
-            override fun onEvents(player: Player, events: Player.Events) {
-                keepWifiForStreams(events)
-                app.songPlays = player.playWhenReady &&
-                    player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
-                saveQueue()
-            }
+            override fun onEvents(player: Player, events: Player.Events) = followChanges(events)
             override fun onPlayerError(error: PlaybackException) {
                 app.triesSongAgain = false
                 val song = player.currentMediaItem?.let(::loggedSong)
@@ -476,6 +479,7 @@ class PlaybackService : MediaLibraryService() {
         bitPerfect?.release()
         bitPerfectWas = bitPerfectOn()
         followSettings()
+        NowPlayingWidget.onPlaced = ::showOnNewWidget
         watchForAStall()
         scope.launch { app.scrobbler.flush() }
         app.account.addPlayer(accountHolder)
@@ -881,16 +885,39 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+    /**
+     * The widget shows play or pause, which can change while nothing is heard, such as with a
+     * press while a song loads.
+     */
+    private fun updateWidgetSign(events: Player.Events) {
+        if (events.containsAny(
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED
+            )
+        ) {
+            updateWidget()
+        }
+    }
+
+    /** A widget that was just put on the home screen gets the cover of the current song. */
+    private fun showOnNewWidget() {
+        if (player.currentMediaItem != null) updateWidget(reloadArtwork = true)
+    }
+
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
     private fun updateWidget(reloadArtwork: Boolean = false) {
         val track = player.currentMediaItem?.let(::trackOf)
-        WidgetState.write(
-            this,
-            track?.let { WidgetState.Snapshot(it.title, it.artist, player.isPlaying) }
-        )
-        NowPlayingWidget.refresh(this)
+        val shown = track?.let {
+            WidgetState.Snapshot(it.title, it.artist, player.pausesAtThePress)
+        }
+        if (reloadArtwork || shown != WidgetState.read(this)) {
+            WidgetState.write(this, shown)
+            NowPlayingWidget.refresh(this)
+        }
         if (!reloadArtwork) return
-        widgetCover.show(track?.artwork)
+        // A cover is loaded only while a widget shows it, because it can cost mobile data.
+        widgetCover.show(track?.artwork?.takeIf { NowPlayingWidget.isPlaced(this) })
     }
 
     private val widgetCover by lazy {
@@ -1642,7 +1669,9 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         app.sources.onGains = null
-        WidgetState.write(this, null)
+        NowPlayingWidget.onPlaced = null
+        widgetCover.end()
+        WidgetState.clear(this)
         NowPlayingWidget.refresh(this)
         releaseEqualizer()
         bitPerfect?.release()

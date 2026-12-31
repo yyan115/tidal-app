@@ -20,6 +20,7 @@ import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.data.logFault
 import io.github.yyan115.opentune.playback.VideoPlayback
+import io.github.yyan115.opentune.playback.pausesAtThePress
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
