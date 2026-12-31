@@ -817,33 +817,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         logged(error, Fault.LIBRARY_SYNC_FAILED, "change check before a sync")
                         null
                     }
-                    cloudFavorites = app.tidal.allFavorites()
-                    withContext(Dispatchers.IO) {
-                        app.library.cache(
-                            account,
-                            "favorites",
-                            JsonCodec.encodeTracks(cloudFavorites)
-                        )
-                        // A track that was removed from the saved tracks in another app stops being
-                        // shown as saved.
-                        val removed = SavedTracks.removedElsewhere(
-                            app.library.favorites(),
-                            cloudFavorites,
-                            app.library.pendingFavorites(account)
-                        )
-                        if (removed.isNotEmpty()) app.library.clearFavorites(removed.map(Track::id))
-                    }
+                    cloudFavorites =
+                        app.savedSongs(account, cloudFavorites, app.tidal::allFavorites)
                 }
                 refreshLocal()
                 ui.update { it.knows(LibraryList.Favorites) }
-                val albums = app.tidal.allFavoriteAlbums()
+                val albums = releaseList({ ui.value.albums }, app.tidal::allFavoriteAlbums)
                 app.library.keep(account, "albums", albums)
                 ui.update { it.copy(albums = albums).knows(LibraryList.Albums) }
-                val playlists = app.tidal.allPlaylists()
+                val playlists = releaseList({ ui.value.playlists }, app.tidal::allPlaylists)
                 app.library.keep(account, "playlists", playlists)
                 ui.update { it.copy(playlists = playlists).knows(LibraryList.Playlists) }
                 if (lost) refreshFolders() else loadFolder().join()
-                val artists = app.tidal.followedArtists()
+                val artists = releaseList({ ui.value.artists }, app.tidal::followedArtists)
                 app.library.keep(account, "artists", artists)
                 ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
                 before?.let { libraryProbes = it }
@@ -2013,7 +1999,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return@launch
         }
         try {
-            val list = app.tidal.playlistFolder(id)
+            val list = accountList(
+                { ui.value.folders[id].orEmpty() },
+                { it.type to it.id },
+                { app.tidal.playlistFolder(id, it) }
+            ).items
             app.library.keep(account, "folder:$id", list)
             ui.update { it.withFolder(id, list) }
         } catch (error: Exception) {

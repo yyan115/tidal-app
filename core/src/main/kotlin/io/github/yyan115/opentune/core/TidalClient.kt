@@ -74,6 +74,9 @@ class TidalClient(
     /** Called once the session of a sign-in is stored, so that what waited for it can go on. */
     @Volatile var afterSignIn: (() -> Unit)? = null
 
+    /** Told what kind of entry of a list is left out, because it has no number. */
+    @Volatile var onLeftOut: ((kind: String) -> Unit)? = null
+
     /**
      * Called when a change was sent and nobody can say whether TIDAL made it: its answer was lost,
      * cannot be read or comes from a server that is down. The change is not sent again, so the app
@@ -219,31 +222,68 @@ class TidalClient(
         val topValue = top?.optJSONObject("value")
         val topType = top?.optString("type").orEmpty()
         return SearchResult(
-            collection("tracks").map(JsonCodec::track),
-            collection("albums").map { JsonCodec.release(it, ReleaseType.ALBUM) },
-            collection("artists").map { JsonCodec.release(it, ReleaseType.ARTIST) },
-            collection("playlists").map { JsonCodec.release(it, ReleaseType.PLAYLIST) },
-            collection("videos").map { JsonCodec.release(it, ReleaseType.VIDEO) },
+            songs(collection("tracks")),
+            releases(collection("albums"), ReleaseType.ALBUM),
+            releases(collection("artists"), ReleaseType.ARTIST),
+            releases(collection("playlists"), ReleaseType.PLAYLIST),
+            releases(collection("videos"), ReleaseType.VIDEO),
             topRelease = when (topType) {
-                "ARTISTS" -> topValue?.let { JsonCodec.release(it, ReleaseType.ARTIST) }
-                "ALBUMS" -> topValue?.let { JsonCodec.release(it, ReleaseType.ALBUM) }
+                "ARTISTS" -> topValue?.let { release(it, ReleaseType.ARTIST) }
+                "ALBUMS" -> topValue?.let { release(it, ReleaseType.ALBUM) }
                 "PLAYLISTS" -> topValue?.let { JsonCodec.release(it, ReleaseType.PLAYLIST) }
                 "VIDEOS" -> topValue?.let { JsonCodec.release(it, ReleaseType.VIDEO) }
                 else -> null
             }?.takeIf { it.id.isNotBlank() },
-            topTrack = if (topType == "TRACKS") topValue?.let(JsonCodec::track) else null,
+            topTrack = if (topType == "TRACKS") topValue?.let(::song) else null,
             query = query
         )
     }
 
     /**
      * One page of a list, with the number of items in the whole list, or -1 when the service does
-     * not give it.
+     * not give it. [sent] counts the entries of the page, also those that are left out.
      */
-    private class Page<T>(val items: List<T>, val total: Int)
+    private class Page<T>(val items: List<T>, val total: Int, val sent: Int)
 
-    private fun <T> page(value: JSONObject, read: (JSONObject) -> T) =
-        Page(JsonCodec.items(value).map(read), value.optInt("totalNumberOfItems", -1))
+    private fun <T> page(value: JSONObject, read: (JSONObject) -> T?): Page<T & Any> = Page(
+        JsonCodec.items(value).mapNotNull(read),
+        value.optInt("totalNumberOfItems", -1),
+        rows(value)
+    )
+
+    /** The entries of a folder that a row should come of: all but those of another kind. */
+    private fun folderRows(value: JSONObject): Int {
+        val array = value.optJSONArray("items") ?: return 0
+        return (0 until array.length()).count { index ->
+            val kind = array.optJSONObject(index)?.optString("itemType").orEmpty()
+            kind.isEmpty() || kind == "FOLDER" || kind == "PLAYLIST"
+        }
+    }
+
+    /** The entries that a page holds, also those that are no object. */
+    private fun rows(value: JSONObject) = value.optJSONArray("items")?.length() ?: 0
+
+    /**
+     * The song of an entry of a list. An entry without its number is left out, because nothing can
+     * be done with it, and the rest of the list stands.
+     */
+    private fun song(item: JSONObject): Track? = if (item.isNull("id")) {
+        onLeftOut?.invoke("song")
+        null
+    } else {
+        JsonCodec.track(item)
+    }
+
+    private fun songs(items: List<JSONObject>): List<Track> = items.mapNotNull(::song)
+
+    /** The release of an entry of a list, or null for one without its number. */
+    private fun release(item: JSONObject, type: ReleaseType): Release? =
+        JsonCodec.release(item, type).takeIf { it.id.isNotBlank() }
+            ?: null.also { onLeftOut?.invoke(type.name.lowercase()) }
+
+    /** The releases of a result, each one once: a list on the screen is keyed by them. */
+    private fun releases(items: List<JSONObject>, type: ReleaseType): List<Release> =
+        items.mapNotNull { release(it, type) }.distinctBy(Release::id)
 
     // A saved track keeps the time it was saved, which names the parts of the list in the order of
     // that time.
@@ -257,11 +297,13 @@ class TidalClient(
                 "orderDirection" to "DESC"
             )
         )
+        val entries = JsonCodec.entries(value)
         return Page(
-            JsonCodec.entries(value).map { (entry, item) ->
-                JsonCodec.track(item).copy(addedAt = JsonCodec.time(entry.optString("created")))
+            entries.mapNotNull { (entry, item) ->
+                song(item)?.copy(addedAt = JsonCodec.time(entry.optString("created")))
             },
-            value.optInt("totalNumberOfItems", -1)
+            value.optInt("totalNumberOfItems", -1),
+            rows(value)
         )
     }
 
@@ -270,7 +312,7 @@ class TidalClient(
             "users/${userId()}/favorites/albums",
             mapOf("limit" to "100", "offset" to "$offset")
         )
-    ) { JsonCodec.release(it, ReleaseType.ALBUM) }
+    ) { release(it, ReleaseType.ALBUM) }
 
     private suspend fun playlistsPage(offset: Int) = page(
         request(
@@ -278,7 +320,7 @@ class TidalClient(
             mapOf("limit" to "50", "offset" to "$offset")
         )
     ) {
-        JsonCodec.release(it.optJSONObject("playlist") ?: it, ReleaseType.PLAYLIST)
+        release(it.optJSONObject("playlist") ?: it, ReleaseType.PLAYLIST)
     }
 
     suspend fun favorites(offset: Int = 0): List<Track> = favoritesPage(offset).items
@@ -302,10 +344,11 @@ class TidalClient(
                 "This item has no track list."
             )
         }
-        return page(request(path, mapOf("limit" to "100", "offset" to "$offset")), JsonCodec::track)
+        return page(request(path, mapOf("limit" to "100", "offset" to "$offset")), ::song)
     }
 
-    suspend fun allTracks(release: Release): List<Track> = allPages { tracksPage(release, it) }
+    suspend fun allTracks(release: Release, onGap: () -> Unit = {}): List<Track> =
+        allPages(onGap = onGap) { tracksPage(release, it) }
 
     /**
      * One item of each list of the library, to see whether the library changed elsewhere. Each
@@ -353,10 +396,13 @@ class TidalClient(
         }
     }
 
-    suspend fun allFavorites(): List<Track> = allPages(key = Track::id, page = ::favoritesPage)
-    suspend fun allFavoriteAlbums(): List<Release> =
-        allPages(key = Release::id, page = ::favoriteAlbumsPage)
-    suspend fun allPlaylists(): List<Release> = allPages(50, Release::id, ::playlistsPage)
+    // Each of these calls onGap when an entry is left out, so that nobody takes the list as whole.
+    suspend fun allFavorites(onGap: () -> Unit = {}): List<Track> =
+        allPages(key = Track::id, onGap = onGap, page = ::favoritesPage)
+    suspend fun allFavoriteAlbums(onGap: () -> Unit = {}): List<Release> =
+        allPages(key = Release::id, onGap = onGap, page = ::favoriteAlbumsPage)
+    suspend fun allPlaylists(onGap: () -> Unit = {}): List<Release> =
+        allPages(50, Release::id, onGap, ::playlistsPage)
 
     /**
      * Reads a list page after page. A page can hold fewer items than were asked for, because the
@@ -371,6 +417,7 @@ class TidalClient(
     private suspend fun <T> allPages(
         pageSize: Int = 100,
         key: ((T) -> Any)? = null,
+        onGap: () -> Unit = {},
         page: suspend (Int) -> Page<T>
     ): List<T> {
         val result = mutableListOf<T>()
@@ -382,13 +429,14 @@ class TidalClient(
             currentCoroutineContext().ensureActive()
             val offset = number * pageSize
             val next = page(offset)
+            if (next.sent > next.items.size) onGap()
             val before = result.size
             next.items.filterTo(result) { key == null || seen.add(key(it)) }
             empty = if (result.size == before) empty + 1 else 0
             val last = if (next.total >= 0) {
                 next.total - offset <= pageSize
             } else {
-                next.items.size < pageSize
+                next.sent < pageSize
             }
             if (last || empty == MAX_EMPTY_PAGES) break
         }
@@ -397,7 +445,7 @@ class TidalClient(
 
     suspend fun artistAlbums(id: String): List<Release> = allPages(key = Release::id) { offset ->
         page(request("artists/$id/albums", mapOf("limit" to "100", "offset" to "$offset"))) {
-            JsonCodec.release(it, ReleaseType.ALBUM)
+            release(it, ReleaseType.ALBUM)
         }
     }
 
@@ -562,7 +610,10 @@ class TidalClient(
     }
 
     /** The folders and playlists inside a playlist folder. The top level is the folder "root". */
-    suspend fun playlistFolder(folderId: String = ROOT_FOLDER): List<Release> {
+    suspend fun playlistFolder(
+        folderId: String = ROOT_FOLDER,
+        onGap: () -> Unit = {}
+    ): List<Release> {
         val result = mutableListOf<Release>()
         var cursor: String? = null
         // The mark of a page that came before would ask for the same pages again.
@@ -580,7 +631,12 @@ class TidalClient(
                 },
                 base = apiBaseV2
             )
-            result += JsonCodec.folderEntries(page)
+            val entries = JsonCodec.folderEntries(page)
+            if (entries.size < folderRows(page)) onGap()
+            // A list on the screen is keyed by its entries, and a repeat would stop the app.
+            result += entries.filterNot { entry ->
+                result.any { it.type == entry.type && it.id == entry.id }
+            }
             cursor = page.optString("cursor").takeIf { it.isNotBlank() && it != "null" }
             if (cursor == null || !cursors.add(cursor)) break
         }
@@ -708,26 +764,27 @@ class TidalClient(
         request(dataPath, pageParameters + mapOf("offset" to "$offset", "limit" to "$limit"))
 
     suspend fun trackRadio(id: String): List<Track> =
-        JsonCodec.items(request("tracks/$id/radio", mapOf("limit" to "100"))).map(JsonCodec::track)
+        songs(JsonCodec.items(request("tracks/$id/radio", mapOf("limit" to "100"))))
 
     suspend fun artistRadio(id: String): List<Track> =
-        JsonCodec.items(request("artists/$id/radio", mapOf("limit" to "100"))).map(JsonCodec::track)
+        songs(JsonCodec.items(request("artists/$id/radio", mapOf("limit" to "100"))))
 
-    suspend fun mixTracks(mixId: String): List<Track> = JsonCodec.items(
-        request("mixes/$mixId/items", mapOf("limit" to "100"))
-    ).map(JsonCodec::track)
+    suspend fun mixTracks(mixId: String): List<Track> =
+        songs(JsonCodec.items(request("mixes/$mixId/items", mapOf("limit" to "100"))))
 
-    suspend fun artistTopTracks(id: String): List<Track> = JsonCodec.items(
-        request("artists/$id/toptracks", mapOf("limit" to "100"))
-    ).map(JsonCodec::track)
+    suspend fun artistTopTracks(id: String): List<Track> =
+        songs(JsonCodec.items(request("artists/$id/toptracks", mapOf("limit" to "100"))))
 
-    suspend fun followedArtists(): List<Release> = allPages(key = Release::id) { offset ->
+    suspend fun followedArtists(onGap: () -> Unit = {}): List<Release> = allPages(
+        key = Release::id,
+        onGap = onGap
+    ) { offset ->
         page(
             request(
                 "users/${userId()}/favorites/artists",
                 mapOf("limit" to "100", "offset" to "$offset")
             )
-        ) { JsonCodec.release(it, ReleaseType.ARTIST) }
+        ) { release(it, ReleaseType.ARTIST) }
     }
 
     suspend fun setArtistFollowed(id: String, follow: Boolean) {

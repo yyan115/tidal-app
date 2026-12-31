@@ -37,6 +37,7 @@ enum class Fault(val text: String, val storedData: Boolean = false) {
 
     // TIDAL and network
     SIGN_IN_FAILED("sign-in failed"),
+    LIST_ENTRY_LEFT_OUT("entry of a TIDAL list left out"),
     SESSION_UNREADABLE("saved session unreadable"),
     LIBRARY_LOAD_FAILED("library load failed"),
     LIBRARY_SYNC_FAILED("library sync failed"),
