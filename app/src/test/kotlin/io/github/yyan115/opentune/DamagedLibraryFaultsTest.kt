@@ -32,8 +32,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
-class DamagedLibraryFaultsTest {
-    private val phone = DamagedPhone()
+abstract class DamagedLibraryFaults(val share: Int) {
+    // SharesTest makes the classes without a phone to run on.
+    private val phone by lazy { DamagedPhone() }
 
     @Before fun open() {
         WorkManagerTestInitHelper
@@ -48,7 +49,7 @@ class DamagedLibraryFaultsTest {
     @Test fun everyOrderKeepsWhatCanBeRead() {
         val seeds = System.getenv("LIBRARY_SEED")?.split(',')?.map(String::toLong)
             ?: (0L until (System.getenv("LIBRARY_SEEDS")?.toLongOrNull() ?: SEEDS)).toList()
-        val faults = seeds.asSequence().mapNotNull { Run(it).fault() }.take(FAULTS)
+        val faults = seeds.ofShare(share).asSequence().mapNotNull { Run(it).fault() }.take(FAULTS)
         assertEquals("The first faults", "", faults.joinToString("\n\n"))
     }
 
@@ -419,6 +420,7 @@ class DamagedLibraryFaultsTest {
         }
 
         private fun compare() {
+            val before = repairs
             // The first read can find the damage. A library that waits gives nothing.
             var found = (1..2).firstNotNullOfOrNull { runCatching(::read).getOrNull() }
             if (found == null && storage.room == null && !closedNow()) {
@@ -428,7 +430,8 @@ class DamagedLibraryFaultsTest {
             noticeRepair()
             assertEquals("A library that waits is read", found == null, library.waits)
             if (found == null) return
-            val now = read()
+            // A repair lets a sign-out that waited go on, which changes the library again.
+            val now = if (repairs == before) found else read()
             assertEquals(
                 model.copy(listener = null, places = model.places.shown()),
                 now.copy(places = now.places.shown())
@@ -462,3 +465,10 @@ class DamagedLibraryFaultsTest {
         )
     }
 }
+
+@UnstableApi
+class DamagedLibraryFaultsTest : DamagedLibraryFaults(0)
+
+/** The other half of the orders, which runs in the second process of the unit tests. */
+@UnstableApi
+class DamagedLibrarySecondFaultsTest : DamagedLibraryFaults(1)

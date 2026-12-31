@@ -53,7 +53,7 @@ class ThreadChecks(unittest.TestCase):
 
 
 class SharedWalks(unittest.TestCase):
-    """Gradle hands the test classes to its processes in turn, in the order of their names. Two classes share each long walk, and their names follow each other in that
+    """Gradle hands the test classes to its processes in turn, in the order of their names. Two classes share each long walk and the random orders of a damaged library, and their names follow each other in that
     order, so each process gets one of them. Before, one process had all four walks and ran for 120 seconds while the other one had ended after 77."""
 
     def test_the_classes_of_a_walk_follow_each_other_and_are_as_many_as_the_processes(self):
@@ -68,7 +68,7 @@ class SharedWalks(unittest.TestCase):
             classes += re.findall(r"^class (\w+Test)\b", text, re.M)
             for name, walk in re.findall(r"^class (\w+Test) : (\w+)\(\d\)", text, re.M):
                 walks.setdefault(walk, []).append(name)
-        self.assertEqual({"PlayerWalk", "OutputWalk", "ConnectionWalk", "PlayerRandomRuns"}, set(walks))
+        self.assertEqual({"PlayerWalk", "OutputWalk", "ConnectionWalk", "PlayerRandomRuns", "DamagedLibraryFaults"}, set(walks))
         ordered = sorted(classes)
         for walk, names in walks.items():
             first = min(ordered.index(name) for name in names)
