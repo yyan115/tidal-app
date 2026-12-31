@@ -9,6 +9,7 @@ import android.media.AudioPlaybackConfiguration
 import android.media.audiofx.Equalizer
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -261,6 +262,8 @@ class PlaybackService : MediaLibraryService() {
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = recovery.connected()
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) =
+            followQuality()
     }
 
     // Listening time of the current track, for the history and for scrobbling.
@@ -305,13 +308,11 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        app = application as OpenTuneApp
-        app.debugLog.add(Category.APP, "playback service started")
-        setMediaNotificationProvider(notifications)
-        // A phone that failed the check of the 24-bit output stays on 16-bit until its system build
-        // or the version of the app changes. The song that failed starts again at once.
+    /**
+     * A phone that failed the check of the 24-bit output stays on 16-bit until its system build or
+     * the version of the app changes. The song that failed starts again at once.
+     */
+    private fun restoreOutputPolicy() {
         OutputPolicy.state = OutputPolicyState(
             PreferencesStore(getSharedPreferences("output", MODE_PRIVATE)),
             checkedBuild(Build.FINGERPRINT, BuildConfig.VERSION_CODE)
@@ -321,6 +322,14 @@ class PlaybackService : MediaLibraryService() {
                 Handler(Looper.getMainLooper()).post { restartAfterBlockedOutput(reason) }
             }
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        app = application as OpenTuneApp
+        app.debugLog.add(Category.APP, "playback service started")
+        setMediaNotificationProvider(notifications)
+        restoreOutputPolicy()
         val outputs = PlatformOutputs(
             { bitPerfect },
             ::outputOpened,
@@ -371,6 +380,9 @@ class PlaybackService : MediaLibraryService() {
                 stallPolicy.songChanged()
                 stall.reset(SystemClock.elapsedRealtime())
                 updateWidget(reloadArtwork = true)
+                // The song before this one can still hold an address of another quality. The
+                // queue is not changed from inside a listener.
+                Handler(Looper.getMainLooper()).post { followQuality() }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
@@ -458,6 +470,7 @@ class PlaybackService : MediaLibraryService() {
                 applyEqualizer()
                 applyBitPerfectChange()
                 keepAiOutOfTheQueue(inListener = false)
+                followQuality()
             }
         }
         watchForAStall()
@@ -1168,6 +1181,20 @@ class PlaybackService : MediaLibraryService() {
             Handler(Looper.getMainLooper()).post {
                 this@PlaybackService.playsThroughMixer(dac, output)
             }
+        }
+    }
+
+    /**
+     * A song keeps the address of the quality that it was asked in. When the network or the
+     * setting asks for another one now, the songs that do not play get a new address.
+     */
+    private fun followQuality() {
+        // Without a network no song can get another address, and each keeps the one that it has.
+        if (app.settings.state.value.offline || connectivity.activeNetwork == null) return
+        val wanted = app.sources.streamingQuality()
+        val stale = app.sources.askedOtherThan(wanted)
+        if (stale.isNotEmpty()) {
+            player.openAnew(stale) { app.sources.takeAddresses(stale, it, wanted) }
         }
     }
 
