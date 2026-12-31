@@ -749,6 +749,9 @@ class LocalPlaybackTest {
             android.os.Build.VERSION.SDK_INT >= io.github.yyan115.opentune.ui.VISUALIZER_API
         )
         compose.runOnIdle { model.settings { it.copy(visualizer = true) } }
+        // The tap reads while bars are on the screen, which VisualizerUnseenTest holds. This test
+        // is about what it reads then, so it stands in for them.
+        io.github.yyan115.opentune.playback.AudioSpectrum.show()
         try {
             io.github.yyan115.opentune.playback.AudioSpectrum.clear()
             compose.runOnIdle { model.play(listOf(track)) }
@@ -774,6 +777,7 @@ class LocalPlaybackTest {
             )
             assertTrue("Some band carries energy", bands.any { it > 0.05f })
         } finally {
+            io.github.yyan115.opentune.playback.AudioSpectrum.hide()
             // The setting is kept on the device, so it must not stay on for the tests that follow.
             compose.runOnIdle {
                 model.settings { it.copy(visualizer = false) }
