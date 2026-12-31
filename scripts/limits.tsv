@@ -496,7 +496,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_CA
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_PLAY_ALL = 500	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_MIXES = 50	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (sentToTidal && Build.VERSION.SDK_INT >= 31	1	exempt	version
-app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (!granted && Build.VERSION.SDK_INT >= 33	1	exempt	version
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (!granted && !couldAsk && Build.VERSION.SDK_INT >= 33	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (Build.VERSION.SDK_INT >= 31	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (linksHeld && Build.VERSION.SDK_INT >= 31	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (Build.VERSION.SDK_INT >= 36	1	exempt	version

@@ -289,6 +289,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Read more missing on some artist and album texts
 - Results of an earlier search left under new words after a failed search
 - Artists and playlists sorted again at every step of a download
+- No message when the debug log cannot be saved
+- Removing a saved song without a connection saying that it was saved
+- Android settings opening after notifications were refused twice
 
 ## [0.8.5] - 2026-12-20
 

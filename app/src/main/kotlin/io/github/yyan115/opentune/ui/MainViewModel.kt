@@ -1302,7 +1302,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 favoriteSyncLock.withLock { drainFavorites(account) }
             } catch (error: Exception) {
                 logged(error, Fault.TIDAL_ACTION_FAILED, "favorite not sent", DebugLog.song(track))
-                notify(app.getString(R.string.notify_saved_local_failed, userMessage(error)))
+                // A removal saves nothing, so only the reason is shown for it.
+                val reason = userMessage(error)
+                notify(
+                    if (saved) app.getString(R.string.notify_saved_local_failed, reason) else reason
+                )
             }
         }
     }

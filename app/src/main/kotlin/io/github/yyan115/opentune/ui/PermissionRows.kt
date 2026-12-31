@@ -62,6 +62,8 @@ fun OptionalPermissions(
     var refresh by remember { mutableIntStateOf(0) }
     var linksHeld by rememberSaveable { mutableStateOf(false) }
     var sentToTidal by rememberSaveable { mutableStateOf(false) }
+    // Whether Android could still show its question when Allow was tapped.
+    var couldAsk by rememberSaveable { mutableStateOf(false) }
     fun open(intent: Intent) {
         if (openPage != null) {
             openPage(intent)
@@ -92,12 +94,8 @@ fun OptionalPermissions(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             refresh++
             // After two refusals Android shows no question any more, and only its own page allows
-            // the permission.
-            if (!granted && Build.VERSION.SDK_INT >= 33 &&
-                context.activity()?.shouldShowRequestPermissionRationale(
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == false
-            ) {
+            // the permission. The second refusal itself was an answer to a question.
+            if (!granted && !couldAsk && Build.VERSION.SDK_INT >= 33 && !canAsk(context)) {
                 notificationSettings()
             }
         }
@@ -114,6 +112,7 @@ fun OptionalPermissions(
                 if (allowed) {
                     notificationSettings()
                 } else {
+                    couldAsk = canAsk(context)
                     request.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
@@ -171,6 +170,12 @@ fun OptionalPermissions(
 
 private fun Context.activity(): Activity? =
     chain(this) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()
+
+/** Whether Android says that the question about notifications can be explained before it shows. */
+private fun canAsk(context: Context): Boolean =
+    context.activity()?.shouldShowRequestPermissionRationale(
+        Manifest.permission.POST_NOTIFICATIONS
+    ) == true
 
 @Composable
 private fun PermissionButton(allowed: Boolean, tag: String, onClick: () -> Unit) {
