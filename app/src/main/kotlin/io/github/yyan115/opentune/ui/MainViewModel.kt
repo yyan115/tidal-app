@@ -1138,7 +1138,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         steps.onQueue(controller ?: return) { player ->
             if (player.mediaItemCount == 0) {
-                play(listOf(track))
+                // The song is its own queue, set within this step. A new list would wait behind
+                // the steps that wait already, and they would find the player still empty.
+                app.debugLog.add(
+                    Category.QUEUE,
+                    "new queue of one added song",
+                    DebugLog.song(track)
+                )
+                savedQueue.source = ""
+                ui.update {
+                    val playback = it.playback
+                    it.copy(
+                        playback = playback.copy(source = "", error = null, noConnection = false)
+                    )
+                }
+                player.setMediaItem(app.sources.unresolved(track))
+                player.prepare()
+                player.play()
                 return@onQueue
             }
             // A track added by hand plays ahead of the rest of the queue, so "Add to queue" goes
@@ -1157,6 +1173,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
     fun removeQueue(index: Int) {
         ui.value.playback.queue.getOrNull(index)?.let {
             app.debugLog.add(Category.QUEUE, "removed from queue", DebugLog.song(it))

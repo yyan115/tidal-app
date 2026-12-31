@@ -259,6 +259,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Typed text and open dialogs lost when the theme changes or Android ends the app
 - TIDAL link lost when the screen is built again before the first sign-in ends
 - Library deleted without a message when its file is damaged
+- Screen freezing for a moment when a long queue is emptied while it is saved
+- First press of Play after a finished queue staying silent
+- Saved queue lost after a sign-out in the moment in which the app was opened
+- First of two songs lost when they were added while a long list was prepared
 
 ## [0.8.5] - 2026-12-20
 

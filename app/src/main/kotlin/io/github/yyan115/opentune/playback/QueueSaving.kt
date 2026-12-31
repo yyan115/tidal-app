@@ -13,6 +13,8 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +43,17 @@ class HeldQueue(
 ) {
     private val timeline = player.currentTimeline
     private val index = player.currentMediaItemIndex.coerceAtLeast(0)
-    private val positionMs = player.currentPosition.coerceAtLeast(0)
+
+    // A queue that has played to its end starts its last song again. A queue that is restored at
+    // the end of a song would end at the first press of play, without a sound.
+    private val positionMs =
+        if (player.playbackState ==
+            Player.STATE_ENDED
+        ) {
+            0
+        } else {
+            player.currentPosition.coerceAtLeast(0)
+        }
     private val shuffle = player.shuffleModeEnabled
     private val repeat = player.repeatMode
 
@@ -90,13 +102,26 @@ class SavedQueueFiles(context: Context) {
         context.getSharedPreferences("playback_place", Context.MODE_PRIVATE)
     }
 
-    /** The values of the saved queue as [SavedQueue] reads them, with the newest place in it. */
+    /**
+     * The values of the saved queue as [SavedQueue] reads them, with the newest place in it. An
+     * earlier version writes its queue and place into the file of the songs alone, and the place
+     * beside it is then from before. So the place is taken only while that file holds what it held
+     * when the place was written.
+     */
     fun values(): Map<String, *> {
         val queue = songs.all
         val newest = place.all
         val number = queue[NUMBER]
-        return if (number != null && newest[NUMBER] == number) queue + newest else queue
+        val belongs = number != null && newest[NUMBER] == number &&
+            newest[BESIDE] == beside().wellFormed()
+        return if (belongs) queue + newest else queue
     }
+
+    private fun beside() =
+        "${songs.getInt("index", -1)}:${songs.getLong("position", -1)}:${written.length}"
+
+    /** The number of the queue that is saved, or null when no songs are saved. */
+    val number: Long? get() = if (songs.contains("queue")) songs.getLong(NUMBER, 0) else null
 
     /** The songs of the saved queue as they are written, or an empty text. */
     val written: String get() = songs.getString("queue", null).orEmpty()
@@ -106,8 +131,17 @@ class SavedQueueFiles(context: Context) {
      * list starts, so it is not with the songs, as it was in earlier versions.
      */
     var source: String
-        get() = (place.getString(SOURCE, null) ?: songs.getString(SOURCE, null)).orEmpty()
-        set(value) = place.edit().putString(SOURCE, value.wellFormed()).apply()
+        get() {
+            // A name in the file of the songs that changed since the last list of this version
+            // was written there later, by an earlier version.
+            val earlier = songs.getString(SOURCE, null)
+                ?.takeIf { it.wellFormed() != place.getString(SOURCE_BESIDE, null) }
+            return (earlier ?: place.getString(SOURCE, null)).orEmpty()
+        }
+        set(value) = place.edit()
+            .putString(SOURCE, value.wellFormed())
+            .putString(SOURCE_BESIDE, songs.getString(SOURCE, null)?.wellFormed())
+            .apply()
 
     /** The change that writes [snapshot] as a new queue. */
     fun newQueue(snapshot: QueueSnapshot): SharedPreferences.Editor =
@@ -116,6 +150,7 @@ class SavedQueueFiles(context: Context) {
     /** The change that writes the place in the queue that is saved already. */
     fun newPlace(snapshot: QueueSnapshot): SharedPreferences.Editor =
         place.edit().putPlace(snapshot).putLong(NUMBER, songs.getLong(NUMBER, 0))
+            .putString(BESIDE, beside().wellFormed())
 
     /**
      * Forgets the name of the list in both files, because an earlier version kept it with the
@@ -170,6 +205,12 @@ class SavedQueueFiles(context: Context) {
     private companion object {
         const val NUMBER = "number"
         const val SOURCE = "source"
+
+        /** What the file of the songs held when the place was written, see [values]. */
+        const val BESIDE = "beside"
+
+        /** The name that the file of the songs held when [source] was written. */
+        const val SOURCE_BESIDE = "sourceBeside"
     }
 }
 
@@ -200,18 +241,22 @@ class QueueSaver(
     private val scope: CoroutineScope,
     private val files: SavedQueueFiles,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    /** Carries a write on when [scope] ends with the service. */
+    private val lasting: CoroutineScope = scope,
     private val beforeShuffle: () -> List<MediaItem> = { emptyList() }
 ) {
     private var soon: Job? = null
 
     // Each write of the queue has a number, and a write that a later one has overtaken is dropped,
     // so that an older queue never replaces a newer one.
-    private val writeLock = Any()
+    private val writeLock = ReentrantLock()
     private var taken = 0L
     private var written = 0L
 
-    // The queue that the files hold, without the place in it. It is null when that is not known.
+    // The queue that the files hold, without the place in it, and the number that it was written
+    // with. It is null when that is not known.
     private var saved: QueueSnapshot? = null
+    private var savedNumber: Long? = null
 
     private val places = PlacesBeforeShuffle()
 
@@ -233,18 +278,32 @@ class QueueSaver(
         val held = held()
         val number = ++taken
         if (held.isEmpty) {
-            // An empty queue is written at once, because the service may stop a moment after the
-            // queue was emptied.
             soon?.cancel()
-            write(held, number) {
-                apply()
-                true
-            }
-            return null
+            return writeEmpty(held, number)
         }
         // Android lets the main thread wait for a write that was handed over with apply() when
         // a screen closes, so the worker writes the file itself.
         return scope.launch(worker) { write(held, number) { commit() } }
+    }
+
+    /**
+     * Writes an empty queue at once, because the service may stop a moment after the queue was
+     * emptied. While the songs of an earlier queue are on their way to the device, the worker
+     * writes it behind them, so that the main thread does not wait for the device.
+     */
+    private fun writeEmpty(held: HeldQueue, number: Long): Job? {
+        if (!writeLock.tryLock()) {
+            return lasting.launch(worker) { write(held, number) { commit() } }
+        }
+        try {
+            write(held, number) {
+                apply()
+                true
+            }
+        } finally {
+            writeLock.unlock()
+        }
+        return null
     }
 
     /** Writes the queue as it is now and returns when it is on the device. */
@@ -261,11 +320,12 @@ class QueueSaver(
         val snapshot = held.snapshot()
         val queue = snapshot.copy(index = 0, positionMs = 0)
 
-        // An empty queue has no place.
-        fun isSaved() = queue == saved && !held.isEmpty
+        // An empty queue has no place. A sign-out can take the songs out of the file, which the
+        // number of the file then shows.
+        fun isSaved() = queue == saved && !held.isEmpty && files.number == savedNumber
         // The text of a long queue takes the longest, and nobody waits for the lock meanwhile.
-        val text = if (synchronized(writeLock) { isSaved() }) null else files.newQueue(snapshot)
-        synchronized(writeLock) {
+        val text = if (writeLock.withLock { isSaved() }) null else files.newQueue(snapshot)
+        writeLock.withLock {
             if (number <= written) return
             written = number
             val change = when {
@@ -274,6 +334,7 @@ class QueueSaver(
             }
             // After a write that failed, the next save writes the whole queue again.
             saved = if (change.finish()) queue else null
+            savedNumber = files.number
         }
     }
 }

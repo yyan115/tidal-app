@@ -222,6 +222,8 @@ class ModelQueuePlayer(
     /** The queue as it is, which a test can replace to change it without the player library. */
     var queue = WatchedQueue(items.toList())
 
+    override fun getPlaybackState() = Player.STATE_READY
+
     /** How many places the library moved, over all changes. */
     var placesMoved = 0L
         private set

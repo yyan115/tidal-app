@@ -336,6 +336,46 @@ class QueueOfTheAppTest {
         }
     }
 
+    // Fixes: First of two songs lost when they were added while a long list was prepared
+    @Test fun twoSongsAddedBehindAListThatIsBuiltAreBothKept() {
+        val (first, second) = songs(2, "Added")
+        model.play(songs(3_000))
+        model.stopPlayback()
+        model.queue(first)
+        model.queue(second)
+        untilBothHold(listOf(first.id, second.id))
+    }
+
+    // Fixes the kind (table): First of two songs lost when they were added while a long list was prepared
+    @Test fun whatIsAddedBehindAListThatIsBuiltEndsAsItDoesWithoutTheWait() {
+        val added = songs(3, "Added")
+        fun add(next: List<Boolean>) =
+            added.zip(next).forEach { (song, at) -> model.queue(song, at) }
+        fun settled(): List<String> {
+            until("the songs are added") { heldIds().size == 3 && shownIds() == heldIds() }
+            shadowOf(Looper.getMainLooper()).idle()
+            return heldIds()
+        }
+        val rows = listOf(
+            listOf(false, false, false),
+            listOf(true, false, true),
+            listOf(false, true, true),
+            listOf(true, true, true)
+        )
+        for (row in rows) {
+            add(row)
+            val atOnce = settled()
+            model.stopPlayback()
+            untilBothHold(emptyList())
+            model.play(songs(3_000))
+            model.stopPlayback()
+            add(row)
+            assertEquals("play next: $row", atOnce, settled())
+            model.stopPlayback()
+            untilBothHold(emptyList())
+        }
+    }
+
     @Test fun aSongAddedToAnEmptyQueuePlays() {
         val song = songs(1).single()
         model.queue(song)

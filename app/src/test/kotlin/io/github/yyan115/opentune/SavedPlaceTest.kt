@@ -15,11 +15,16 @@ import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SavedPlaceTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     private val files = SavedQueueFiles(context)
     private val player = ExoPlayer.Builder(context).build()
 
@@ -48,6 +54,146 @@ class SavedPlaceTest {
 
     private fun saver(files: SavedQueueFiles = this.files) =
         QueueSaver(player, CoroutineScope(Dispatchers.Unconfined), files, Dispatchers.Unconfined)
+
+    /** The files on a device that takes long for a write that is waited for. */
+    private class SlowStorage(context: Context) : ContextWrapper(context) {
+        val writing = CountDownLatch(1)
+        val written = CountDownLatch(1)
+
+        /** Set when the write was waited for longer than the test lets it take. */
+        @Volatile var waitedFor = false
+
+        @Volatile var slow = false
+
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor = editor(real.edit()) {
+                    if (slow) {
+                        slow = false
+                        writing.countDown()
+                        waitedFor = !written.await(2, TimeUnit.SECONDS)
+                    }
+                    true
+                }
+            }
+        }
+    }
+
+    // Fixes: Screen freezing for a moment when a long queue is emptied while it is saved
+    @Test fun emptyingTheQueueDoesNotWaitForAWriteOfItsSongs() {
+        val storage = SlowStorage(context)
+        val saver = QueueSaver(
+            player,
+            CoroutineScope(Dispatchers.Unconfined),
+            SavedQueueFiles(storage),
+            Dispatchers.IO
+        )
+        put(songs(4))
+        storage.slow = true
+        val first = checkNotNull(saver.save())
+        assertTrue(storage.writing.await(10, TimeUnit.SECONDS))
+        // The listener empties the queue while its songs are on their way to the device.
+        player.clearMediaItems()
+        val second = saver.save()
+        storage.written.countDown()
+        runBlocking {
+            first.join()
+            second?.join()
+        }
+        assertFalse("The main thread waited for the device", storage.waitedFor)
+        assertNull("The emptied queue is the one that stays", read())
+    }
+
+    // Fixes the kind (table): Screen freezing for a moment when a long queue is emptied while it is saved
+    @Test fun noSaveOfTheMainThreadWaitsForAnEarlierWrite() {
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "an emptied queue" to { player.clearMediaItems() },
+            "another queue" to { put(songs(2, "New")) },
+            "another place" to { player.seekTo(3, 5_000) }
+        )
+        for ((what, change) in changes) {
+            val storage = SlowStorage(context)
+            val saver = QueueSaver(
+                player,
+                CoroutineScope(Dispatchers.Unconfined),
+                SavedQueueFiles(storage),
+                Dispatchers.IO
+            )
+            put(songs(4))
+            storage.slow = true
+            val first = checkNotNull(saver.save())
+            assertTrue(what, storage.writing.await(10, TimeUnit.SECONDS))
+            change()
+            val second = saver.save()
+            storage.written.countDown()
+            runBlocking {
+                first.join()
+                second?.join()
+            }
+            assertFalse("$what: the main thread waited for the device", storage.waitedFor)
+            val left = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+            assertEquals(what, left, read()?.tracks.orEmpty().map(Track::id))
+        }
+    }
+
+    // Fixes: Saved queue lost after a sign-out in the moment in which the app was opened
+    // Fixes the kind (table): Saved queue lost after a sign-out in the moment in which the app was opened
+    @Test fun aQueueWhoseSongsLeftTheFileIsWrittenWholeAgain() {
+        val takenOut = listOf<Pair<String, () -> Unit>>(
+            "the songs forgotten with the account" to { files.forgetSource(songsToo = true) },
+            "every song taken out" to { files.keepOnly(app.debugLog) { false } },
+            "some songs taken out" to {
+                files.keepOnly(app.debugLog) { it.id == "Song-1" }
+            }
+        )
+        for ((what, take) in takenOut) {
+            val saver = saver()
+            put(songs(4))
+            saver.save()
+            // Another part of the app changes the file behind the back of the saver, which finds
+            // the same queue in the player as before.
+            take()
+            player.seekTo(2, 3_000)
+            saver.save()
+            val saved = checkNotNull(read()) { "$what: no queue is saved" }
+            assertEquals(what, songs(4).map(Track::title), saved.tracks.map(Track::title))
+            assertEquals(what, 2 to 3_000L, saved.index to saved.positionMs)
+            player.clearMediaItems()
+            saver.save()
+        }
+    }
+
+    /** Writes the songs and the place as the version 0.8.5 does, which knows one file. */
+    private fun writtenByAnOlderVersion(queue: List<Track>, index: Int, positionMs: Long) {
+        val written = files.songs.edit()
+            .putString("queue", JsonCodec.encodeTracks(queue))
+            .putString("manual", "0".repeat(queue.size))
+            .putInt("index", index).putLong("position", positionMs)
+            .putBoolean("shuffle", false).putInt("repeat", Player.REPEAT_MODE_OFF)
+            .commit()
+        assertTrue(written)
+    }
+
+    @Test fun aQueueThatAnOlderVersionWroteLaterKeepsItsPlaceAndItsName() {
+        val saver = saver()
+        files.source = "First list"
+        put(songs(4))
+        saver.save()
+        player.seekTo(3, 5_000)
+        saver.save()
+        // Back to the older version, which starts another list and plays into it.
+        files.songs.edit().putString("source", "Older list").commit()
+        writtenByAnOlderVersion(songs(5, "Older"), 1, 9_000)
+        assertSaved(songs(5, "Older"), 1, 9_000)
+        assertEquals("Older list", files.source)
+        // Forward again, the next list has its name, though the older one is still in the file.
+        files.source = "Newest list"
+        assertEquals("Newest list", files.source)
+        // The older version plays on in the same list and writes nothing but the place.
+        writtenByAnOlderVersion(songs(5, "Older"), 2, 100)
+        assertSaved(songs(5, "Older"), 2, 100)
+    }
 
     private fun read() = SavedQueue.read(files.values(), JsonCodec::decodeTracks)
 
@@ -204,15 +350,21 @@ class SavedPlaceTest {
         }
 
     private fun editor(real: SharedPreferences.Editor, full: () -> Boolean) =
-        Proxy.newProxyInstance(
-            javaClass.classLoader,
-            arrayOf(SharedPreferences.Editor::class.java)
-        ) { proxy, method, arguments ->
-            if (method.name == "commit") {
-                !full() && real.commit()
-            } else {
-                method.invoke(real, *arguments.orEmpty())
-                proxy
-            }
-        } as SharedPreferences.Editor
+        Companion.editor(real) { !full() }
+
+    private companion object {
+        /** An editor like [real], whose commit writes only when [mayWrite] says so. */
+        fun editor(real: SharedPreferences.Editor, mayWrite: () -> Boolean) =
+            Proxy.newProxyInstance(
+                SavedPlaceTest::class.java.classLoader,
+                arrayOf(SharedPreferences.Editor::class.java)
+            ) { proxy, method, arguments ->
+                if (method.name == "commit") {
+                    mayWrite() && real.commit()
+                } else {
+                    method.invoke(real, *arguments.orEmpty())
+                    proxy
+                }
+            } as SharedPreferences.Editor
+    }
 }
