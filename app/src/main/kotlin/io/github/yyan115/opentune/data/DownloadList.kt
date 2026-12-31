@@ -35,29 +35,39 @@ class DownloadList(private val library: LibraryStore) {
 
     private fun changed() = revision.update { it + 1 }
 
+    // The repair of a damaged library closes its database. It takes the lock of the library, so it
+    // waits for a read or a change that holds it.
+    private fun <T> reading(read: SQLiteDatabase.() -> T): T =
+        synchronized(library) { library.readableDatabase.read() }
+
+    private fun <T> writing(change: SQLiteDatabase.() -> T): T =
+        synchronized(library) { library.writableDatabase.change() }
+
     /**
      * Puts [downloads] at the end of the queue and returns how many it took. A song that waits
      * already is left alone, and a song whose download failed waits again at the place it has.
      */
     fun add(downloads: List<Download>): Int = downloads.chunked(CHUNK).sumOf { chunk ->
         // A long list goes in by parts, so that the rest of the app can write in between.
-        val taken = library.writableDatabase.inTransaction {
-            var position = rawQuery("SELECT MAX(position) FROM download_queue", null).use {
-                if (it.moveToFirst()) it.getLong(0) else 0L
-            }
-            chunk.count { download ->
-                val id = download.track.id
-                val hasFailed = hasFailed(this, id)
-                if (hasFailed == false) return@count false
-                val values = valuesOf(download)
-                if (hasFailed == true) {
-                    update("download_queue", values, "track_id=?", arrayOf(id))
-                } else {
-                    values.put("track_id", id)
-                    values.put("position", ++position)
-                    insertOrThrow("download_queue", null, values)
+        val taken = writing {
+            inTransaction {
+                var position = rawQuery("SELECT MAX(position) FROM download_queue", null).use {
+                    if (it.moveToFirst()) it.getLong(0) else 0L
                 }
-                true
+                chunk.count { download ->
+                    val id = download.track.id
+                    val hasFailed = hasFailed(this, id)
+                    if (hasFailed == false) return@count false
+                    val values = valuesOf(download)
+                    if (hasFailed == true) {
+                        update("download_queue", values, "track_id=?", arrayOf(id))
+                    } else {
+                        values.put("track_id", id)
+                        values.put("position", ++position)
+                        insertOrThrow("download_queue", null, values)
+                    }
+                    true
+                }
             }
         }
         if (taken > 0) changed()
@@ -68,12 +78,14 @@ class DownloadList(private val library: LibraryStore) {
      * The download whose turn is next, or null when none waits. The songs of [except] are left out.
      */
     tailrec fun next(except: Collection<String> = emptyList()): Download? {
-        val found = library.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM download_queue WHERE failed=0 " +
-                "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
-                "ORDER BY position LIMIT 1",
-            except.toTypedArray()
-        ).use { if (it.moveToFirst()) read(it) else null }
+        val found = reading {
+            rawQuery(
+                "SELECT $COLUMNS FROM download_queue WHERE failed=0 " +
+                    "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
+                    "ORDER BY position LIMIT 1",
+                except.toTypedArray()
+            ).use { if (it.moveToFirst()) read(it) else null }
+        }
         // The read marks an entry as failed that nobody can read, and the one behind it is next.
         return if (found?.failed == true) next(except) else found
     }
@@ -83,42 +95,51 @@ class DownloadList(private val library: LibraryStore) {
      * one. Null when it was asked for all of them.
      */
     tailrec fun unasked(last: Boolean): Download? {
-        val found = library.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND error IS NULL " +
-                "ORDER BY position ${if (last) "DESC" else "ASC"} LIMIT 1",
-            null
-        ).use { if (it.moveToFirst()) read(it) else null }
+        val found = reading {
+            rawQuery(
+                "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND error IS NULL " +
+                    "ORDER BY position ${if (last) "DESC" else "ASC"} LIMIT 1",
+                null
+            ).use { if (it.moveToFirst()) read(it) else null }
+        }
         return if (found?.failed == true) unasked(last) else found
     }
 
     /** The download, without the ones of [except], that TIDAL was asked for longest ago. */
     tailrec fun askedLongestAgo(except: Collection<String>): Download? {
-        val found = library.readableDatabase.rawQuery(
-            "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND $NOTED " +
-                "AND track_id NOT IN (${except.joinToString(",") { "?" }}) ORDER BY error LIMIT 1",
-            except.toTypedArray()
-        ).use { if (it.moveToFirst()) read(it) else null }
+        val found = reading {
+            rawQuery(
+                "SELECT $COLUMNS FROM download_queue WHERE failed=0 AND $NOTED " +
+                    "AND track_id NOT IN (${except.joinToString(",") { "?" }}) " +
+                    "ORDER BY error LIMIT 1",
+                except.toTypedArray()
+            ).use { if (it.moveToFirst()) read(it) else null }
+        }
         return if (found?.failed == true) askedLongestAgo(except) else found
     }
 
     /** How many downloads TIDAL was asked for since the queue stands still. */
-    fun asked(): Int = library.readableDatabase.rawQuery(
-        "SELECT COUNT(*) FROM download_queue WHERE failed=0 AND error IS NOT NULL",
-        null
-    ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    fun asked(): Int = reading {
+        rawQuery(
+            "SELECT COUNT(*) FROM download_queue WHERE failed=0 AND error IS NOT NULL",
+            null
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+    }
 
     /**
      * Notes that TIDAL was asked for the song and did not give it. The note is stored, so that the
      * songs behind it have their turn also when Android ends the app between two tries. A song
      * that shows the reason keeps it.
      */
-    fun noteAsked(trackId: String) = library.writableDatabase.inTransaction {
-        val _ = update(
-            "download_queue",
-            ContentValues().apply { put("error", nextNote()) },
-            "track_id=? AND failed=0 AND (error IS NULL OR $NOTED)",
-            arrayOf(trackId)
-        )
+    fun noteAsked(trackId: String) = writing {
+        inTransaction {
+            val _ = update(
+                "download_queue",
+                ContentValues().apply { put("error", nextNote()) },
+                "track_id=? AND failed=0 AND (error IS NULL OR $NOTED)",
+                arrayOf(trackId)
+            )
+        }
     }
 
     /** The notes are numbered, so that the songs have their turn again in the order of before. */
@@ -134,37 +155,42 @@ class DownloadList(private val library: LibraryStore) {
     /** The listener asks for these songs again, so they are songs that TIDAL was not asked for. */
     fun askAgain(trackIds: List<String>) = trackIds.chunked(CHUNK).forEach { ids ->
         val songs = "AND track_id IN (${ids.joinToString(",") { "?" }})"
-        val _ = library.writableDatabase.clearReasons(songs, *ids.toTypedArray())
+        val _ = writing { clearReasons(songs, *ids.toTypedArray()) }
     }
 
     /** Whether the whole queue stands still, for the reason that one of its downloads has. */
-    fun held(): Boolean = library.readableDatabase.rawQuery(
-        "SELECT 1 FROM download_queue WHERE failed=0 AND error IS NOT NULL AND NOT $NOTED LIMIT 1",
-        null
-    ).use { it.moveToFirst() }
+    fun held(): Boolean = reading {
+        rawQuery(
+            "SELECT 1 FROM download_queue " +
+                "WHERE failed=0 AND error IS NOT NULL AND NOT $NOTED LIMIT 1",
+            null
+        ).use { it.moveToFirst() }
+    }
 
     /**
      * Keeps the reason with the code [error] for which the queue stands still. One download has it,
      * so that the reason shows once. The one that had it before stays noted as asked.
      */
     fun hold(trackId: String, error: String) {
-        val changed = library.writableDatabase.inTransaction {
-            val others = update(
-                "download_queue",
-                ContentValues().apply { put("error", nextNote()) },
-                "failed=0 AND error IS NOT NULL AND NOT $NOTED AND track_id<>?",
-                arrayOf(trackId)
-            )
-            val values = ContentValues().apply { put("error", error) }
-            val same = "track_id=? AND failed=0 AND error IS NOT ?"
-            others + update("download_queue", values, same, arrayOf(trackId, error))
+        val changed = writing {
+            inTransaction {
+                val others = update(
+                    "download_queue",
+                    ContentValues().apply { put("error", nextNote()) },
+                    "failed=0 AND error IS NOT NULL AND NOT $NOTED AND track_id<>?",
+                    arrayOf(trackId)
+                )
+                val values = ContentValues().apply { put("error", error) }
+                val same = "track_id=? AND failed=0 AND error IS NOT ?"
+                others + update("download_queue", values, same, arrayOf(trackId, error))
+            }
         }
         if (changed > 0) changed()
     }
 
     /** The queue goes on. */
     fun release() {
-        if (library.writableDatabase.clearReasons() > 0) changed()
+        if (writing { clearReasons() } > 0) changed()
     }
 
     private fun SQLiteDatabase.clearReasons(where: String = "", vararg values: String): Int =
@@ -176,14 +202,15 @@ class DownloadList(private val library: LibraryStore) {
         )
 
     /** The downloads from place [offset] on, at most [limit] of them, in the order of the queue. */
-    fun rows(offset: Int, limit: Int): List<Download> = library.readableDatabase.rawQuery(
-        "SELECT $COLUMNS FROM download_queue ORDER BY position LIMIT ? OFFSET ?",
-        arrayOf("$limit", "$offset")
-    )
-        .use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
+    fun rows(offset: Int, limit: Int): List<Download> = reading {
+        rawQuery(
+            "SELECT $COLUMNS FROM download_queue ORDER BY position LIMIT ? OFFSET ?",
+            arrayOf("$limit", "$offset")
+        ).use { rows -> buildList { while (rows.moveToNext()) add(read(rows)) } }
+    }
 
     /** Whether the song with [trackId] waits for its download or is downloaded now. */
-    fun waits(trackId: String): Boolean = hasFailed(library.readableDatabase, trackId) == false
+    fun waits(trackId: String): Boolean = reading { hasFailed(this, trackId) } == false
 
     /** Whether the download of the song has failed, or null when the queue does not hold it. */
     private fun hasFailed(db: SQLiteDatabase, trackId: String): Boolean? = db.rawQuery(
@@ -195,12 +222,14 @@ class DownloadList(private val library: LibraryStore) {
     fun waiting(): Int = count(failed = 0)
     fun failed(): Int = count(failed = 1)
 
-    private fun count(failed: Int): Int = library.readableDatabase.rawQuery(
-        "SELECT COUNT(*) FROM download_queue WHERE failed=?",
-        arrayOf("$failed")
-    ).use {
-        it.moveToFirst()
-        it.getInt(0)
+    private fun count(failed: Int): Int = reading {
+        rawQuery(
+            "SELECT COUNT(*) FROM download_queue WHERE failed=?",
+            arrayOf("$failed")
+        ).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
     }
 
     /**
@@ -211,35 +240,27 @@ class DownloadList(private val library: LibraryStore) {
 
     /** Takes a download out that waits or runs, and returns whether it was there. */
     @IgnorableReturnValue fun remove(trackId: String): Boolean = (
-        library.writableDatabase.delete(
-            "download_queue",
-            "track_id=? AND failed=0",
-            arrayOf(trackId)
-        ) > 0
+        writing { delete("download_queue", "track_id=? AND failed=0", arrayOf(trackId)) } > 0
         ).also { if (it) changed() }
 
     /** Keeps the download as failed, for the reason with the code [error]. */
     fun fail(trackId: String, error: String) {
-        library.writableDatabase.update(
-            "download_queue",
-            ContentValues().apply {
-                put("failed", 1)
-                put("error", error)
-            },
-            "track_id=?",
-            arrayOf(trackId)
-        )
+        val values = ContentValues().apply {
+            put("failed", 1)
+            put("error", error)
+        }
+        val _ = writing { update("download_queue", values, "track_id=?", arrayOf(trackId)) }
         changed()
     }
 
     /** Takes every download out that waits or runs. The failed ones stay. */
     fun removeWaiting() {
-        library.writableDatabase.delete("download_queue", "failed=0", null)
+        val _ = writing { delete("download_queue", "failed=0", null) }
         changed()
     }
 
     fun removeFailed() {
-        library.writableDatabase.delete("download_queue", "failed=1", null)
+        val _ = writing { delete("download_queue", "failed=1", null) }
         changed()
     }
 
@@ -270,12 +291,9 @@ class DownloadList(private val library: LibraryStore) {
             failed = true,
             error = UNREADABLE
         )
-        library.writableDatabase.update(
-            "download_queue",
-            valuesOf(mended),
-            "track_id=?",
-            arrayOf(trackId)
-        )
+        val _ = writing {
+            update("download_queue", valuesOf(mended), "track_id=?", arrayOf(trackId))
+        }
         changed()
         return mended
     }

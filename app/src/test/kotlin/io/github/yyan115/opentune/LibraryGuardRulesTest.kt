@@ -34,6 +34,19 @@ class LibraryGuardRulesTest {
         assertEquals("Scopes without the guard of the library", emptyList<String>(), bare)
     }
 
+    /** The repair of a damaged library closes its database, and takes the lock of the library. */
+    @Test fun theDatabaseOfTheLibraryIsReachedUnderItsLock() {
+        val bare = sources.filterKeys { it != "LibraryStore.kt" }.flatMap { (name, text) ->
+            text.lines().withIndex()
+                .filter { (_, line) ->
+                    Regex("""\.(readable|writable)Database\b""").containsMatchIn(line)
+                }
+                .filterNot { "synchronized(library)" in it.value }
+                .map { "$name:${it.index + 1}" }
+        }
+        assertEquals("The database without the lock of the library", emptyList<String>(), bare)
+    }
+
     // Fixes the kind (rule): App closing at a scan or a download when the library is unreadable
     @Test fun aModelUsesTheScopeOfAndroidOnlyWithTheGuard() {
         val bare = sources.flatMap { (name, text) ->
