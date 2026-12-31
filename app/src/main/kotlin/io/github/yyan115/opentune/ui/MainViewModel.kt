@@ -2263,7 +2263,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-    private fun updatePlayback(rebuildQueue: Boolean = true) {
+    /** `answered` is set when the question for the saved queue was answered. */
+    private fun updatePlayback(rebuildQueue: Boolean = true, answered: Boolean = false) {
         val player = controller ?: return
         val queue =
             if (rebuildQueue) queueTracks.of(player.currentTimeline) else ui.value.playback.queue
@@ -2289,7 +2290,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pauses = player.pausesAtThePress,
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode, quality = quality,
-                    nextIndex = player.nextMediaItemIndex, known = true,
+                    nextIndex = player.nextMediaItemIndex,
+                    // Until the saved queue is back, an event of an empty player says nothing.
+                    known = it.playback.known || answered || queue.isNotEmpty(),
                     besideList = item != null && (item.isManual() || item.isSimilar()),
                     duration = lengthOf(player, song),
                     error = if (player.playerError == null) {
@@ -2368,7 +2371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            if (!restored || player.mediaItemCount > 0) updatePlayback()
+            if (!restored || player.mediaItemCount > 0) updatePlayback(answered = true)
         }, ContextCompat.getMainExecutor(app))
     }
 

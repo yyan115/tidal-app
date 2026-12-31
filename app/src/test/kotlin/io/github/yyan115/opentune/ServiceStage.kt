@@ -51,7 +51,7 @@ class ServiceStage : ExternalResource() {
         start()
     }
 
-    private fun start() {
+    private fun start(waits: Boolean = true) {
         service = Robolectric.buildService(PlaybackService::class.java).create()
         shadowOf(app).setComponentNameAndServiceForBindService(
             ComponentName(app, PlaybackService::class.java),
@@ -60,13 +60,16 @@ class ServiceStage : ExternalResource() {
         model = MainViewModel(app)
         models.put("model", model)
         ended = false
-        until("the screen knows the player") { model.state.value.playback.known }
+        if (waits) until("the screen knows the player") { model.state.value.playback.known }
     }
 
-    /** Ends the screen and the service and starts both again, as a new start of the app does. */
-    fun restart() {
+    /**
+     * Ends the screen and the service and starts both again, as a new start of the app does. It
+     * waits for the queue of the screen unless [waits] is off.
+     */
+    fun restart(waits: Boolean = true) {
         end()
-        start()
+        start(waits)
     }
 
     /** Ends the screen and the service, as Android does when the app is no longer needed. */

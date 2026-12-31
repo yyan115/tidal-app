@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import io.github.yyan115.opentune.core.ClientIdentity
@@ -38,6 +39,7 @@ import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PagesViewModel
 import io.github.yyan115.opentune.ui.PlaybackState
 import java.io.File
+import kotlinx.coroutines.sync.Mutex
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -52,6 +54,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * The full player and the queue while the player changes under them. The whole app is drawn over
@@ -203,6 +206,67 @@ class PlayerFollowsTheQueueTest {
         until("the queue is back") { shows(hasText(text(R.string.queue_title))) }
         assertEquals(false, shows(empty))
         assertTrue(shows(hasText(tracks[2].title)))
+    }
+
+    /** Keeps the saved queue from coming back until [then] has run, as a long sign-out does. */
+    private fun whileTheQueueIsHeldBack(then: () -> Unit) {
+        val turn = ReflectionHelpers.getField<Mutex>(stage.app.account, "turn")
+        assertTrue(turn.tryLock())
+        try {
+            then()
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    // Fixes: Queue called empty and player closed by an event while the queue was brought back
+    @Test fun anEventBeforeTheQueueIsBackDoesNotCallItEmpty() {
+        val tracks = songs(3)
+        openPlayer(tracks)
+        openQueue(3)
+        val empty = hasText(text(R.string.queue_empty_title))
+        stage.pass(1_500)
+        whileTheQueueIsHeldBack {
+            // Android ended the app, and its screen comes back as it was.
+            stage.restart(waits = false)
+            restoration.emulateSavedInstanceStateRestore()
+            stage.pass(1_000)
+            // A car turns repeat on in that moment.
+            stage.player.repeatMode = Player.REPEAT_MODE_ALL
+            stage.pass(500)
+            compose.waitForIdle()
+            assertEquals("The queue is called empty", false, shows(empty))
+        }
+        until("the queue is back") { shows(hasText(tracks[2].title)) }
+        assertTrue("The full player closed", shows(closePlayer))
+    }
+
+    // Fixes the kind (table): Queue called empty and player closed by an event while the queue was brought back
+    @Test fun noEventMakesTheQueueKnownBeforeItIsBack() {
+        val events = listOf<Pair<String, (Player) -> Unit>>(
+            "repeat from a car" to { it.repeatMode = Player.REPEAT_MODE_ALL },
+            "shuffle from a car" to { it.shuffleModeEnabled = true },
+            "another speed" to { it.setPlaybackSpeed(1.5f) }
+        )
+        for ((what, event) in events) {
+            stage.play(songs(3))
+            stage.pass(1_500)
+            whileTheQueueIsHeldBack {
+                stage.restart(waits = false)
+                stage.pass(1_000)
+                event(stage.player)
+                stage.pass(500)
+                val playback = stage.model.state.value.playback
+                assertEquals("$what: the screen says it knows the queue", false, playback.known)
+            }
+            until("$what: the queue is back") { stage.model.state.value.playback.queue.size == 3 }
+            assertTrue(what, stage.model.state.value.playback.known)
+            stage.player.repeatMode = Player.REPEAT_MODE_OFF
+            stage.player.shuffleModeEnabled = false
+            stage.player.setPlaybackSpeed(1f)
+            stage.model.stopPlayback()
+            until("$what: stopped") { stage.player.mediaItemCount == 0 }
+        }
     }
 
     // Fixes: Seek bar showing the old place for a moment after a seek or a change of song
