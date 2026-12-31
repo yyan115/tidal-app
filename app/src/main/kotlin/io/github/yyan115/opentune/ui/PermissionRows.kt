@@ -60,7 +60,7 @@ fun OptionalPermissions(
 ) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
-    var linksHeld by remember { mutableStateOf(false) }
+    var linksHeld by rememberSaveable { mutableStateOf(false) }
     var sentToTidal by rememberSaveable { mutableStateOf(false) }
     fun open(intent: Intent) {
         if (openPage != null) {

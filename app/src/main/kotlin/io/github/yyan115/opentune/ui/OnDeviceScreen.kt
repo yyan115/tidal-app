@@ -77,7 +77,7 @@ fun OnDeviceScreen(
     var sort by rememberSaveable { mutableStateOf(DeviceSort.Recent) }
     var text by rememberSaveable { mutableStateOf("") }
     var sortMenu by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<LocalFolder?>(null) }
+    var removingId by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(state.local, filter, sort, text) {
         val source = when (filter) {
             1 -> state.local.filter { it.isDownload }
@@ -221,7 +221,7 @@ fun OnDeviceScreen(
                                 Modifier.size(20.dp)
                             )
                         }
-                        IconButton(onClick = { removing = folder }) {
+                        IconButton(onClick = { removingId = folder.id }) {
                             Icon(
                                 OpenTuneIcons.RemoveCircleOutline,
                                 stringResource(R.string.device_folder_remove, folder.name),
@@ -358,20 +358,20 @@ fun OnDeviceScreen(
             }
         }
     }
-    removing?.let { folder ->
+    state.deviceFolders.firstOrNull { it.id == removingId }?.let { folder ->
         AppDialog(
-            onDismissRequest = { removing = null },
+            onDismissRequest = { removingId = null },
             title = { Text(stringResource(R.string.device_folder_remove_title, folder.name)) },
             text = { Text(stringResource(R.string.device_folder_remove_text)) },
             confirmButton = {
                 DialogConfirm(destructive = true, onClick = {
                     vm.removeDeviceFolder(folder.id)
-                    removing = null
+                    removingId = null
                 }) { Text(stringResource(R.string.action_remove)) }
             },
             dismissButton = {
                 DialogDismiss(onClick = {
-                    removing = null
+                    removingId = null
                 }) { Text(stringResource(R.string.action_cancel)) }
             }
         )

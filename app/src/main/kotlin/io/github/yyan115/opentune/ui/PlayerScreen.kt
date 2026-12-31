@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -89,9 +90,9 @@ private class QueueEntry(val uid: Long, val track: Track)
 @UnstableApi
 @Composable
 fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
-    var confirmClear by remember { mutableStateOf(false) }
-    var save by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var save by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
     val queue = state.playback.queue
     val current = state.playback.index
     val entries = remember { mutableStateListOf<QueueEntry>() }

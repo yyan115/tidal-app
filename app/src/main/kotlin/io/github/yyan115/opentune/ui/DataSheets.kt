@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +42,8 @@ import kotlinx.coroutines.launch
 @UnstableApi
 @Composable
 fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
-    var enabled by remember { mutableStateOf(settings.scrobble) }
-    var server by remember { mutableStateOf(settings.scrobbleServer) }
+    var enabled by rememberSaveable { mutableStateOf(settings.scrobble) }
+    var server by rememberSaveable { mutableStateOf(settings.scrobbleServer) }
     // rememberTextFieldState would write the token into the saved state of the screen.
     val tokenField = remember { TextFieldState(vm.scrobbleToken()) }
     val token = tokenField.text.toString()

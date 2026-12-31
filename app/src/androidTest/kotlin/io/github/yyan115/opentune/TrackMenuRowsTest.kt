@@ -291,4 +291,33 @@ class TrackMenuRowsTest {
             )
         )
     }
+
+    // Fixes: Typed text and open dialogs lost when the theme changes or Android ends the app
+    @Test fun theQuestionBeforeAFileIsRemovedStaysWhenTheScreenIsBuiltAgain() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val file = File(app.filesDir, "menu-remove.flac")
+        instrumentation.context.assets.open("night-walk.flac").use { input ->
+            file.outputStream().use(input::copyTo)
+        }
+        val track = Track(
+            "local:menu:remove",
+            "Menu Remove",
+            "Menu Artist",
+            localUri = Uri.fromFile(file).toString()
+        )
+        app.library.save(track)
+        saved += track.id
+        openMenuOf("Menu Remove")
+        val row = hasText(text(R.string.track_remove_file)) and hasClickAction()
+        compose.waitUntilDisplayed(row)
+        compose.onNode(row).performClick()
+        // The question comes over the list of the device, where no playlist is open.
+        compose.waitUntilDisplayed(hasText(text(R.string.track_remove_title)))
+        compose.activityRule.scenario.recreate()
+        val remove = hasText(text(R.string.action_remove)) and hasClickAction()
+        compose.waitUntilDisplayed(remove)
+        compose.onNode(remove).performClick()
+        compose.waitUntil(10_000) { app.library.localTracks().none { it.id == track.id } }
+        val _ = file.delete()
+    }
 }

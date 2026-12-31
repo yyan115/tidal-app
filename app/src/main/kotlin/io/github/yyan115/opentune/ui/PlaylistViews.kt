@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,8 +144,8 @@ fun NewPlaylistDialog(
     onClose: () -> Unit,
     initialName: String = ""
 ) {
-    var name by remember { mutableStateOf(initialName) }
-    var home by remember {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var home by rememberSaveable {
         mutableStateOf(if (accountAvailable) PlaylistHome.Account else PlaylistHome.Device)
     }
     AppDialog(
@@ -278,7 +279,7 @@ internal fun AppState.statusOfSongsToAdd(text: String, found: FoundSongs?): List
 @UnstableApi
 @Composable
 fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose: () -> Unit) {
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     val online = state.signedIn && !state.settings.offline
     val inPlaylist = state.detailTracks.map(Track::id).toSet()
     var tries by remember { mutableIntStateOf(0) }
