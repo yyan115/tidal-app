@@ -23,6 +23,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DetailScreen
+import io.github.yyan115.opentune.ui.ListDownloadQuestion
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PageRoute
@@ -81,6 +82,7 @@ class PageDownloadCountTest {
                         "playlist" -> DetailScreen(state, model, { _, _ -> })
                     }
                 }
+                ListDownloadQuestion(state, model)
             }
         }
     }

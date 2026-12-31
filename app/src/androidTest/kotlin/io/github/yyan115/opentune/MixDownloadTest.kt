@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -17,6 +19,7 @@ import io.github.yyan115.opentune.core.AlbumHeader
 import io.github.yyan115.opentune.core.PageData
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.ui.ListDownloadQuestion
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import org.junit.Assert.assertEquals
@@ -65,7 +68,14 @@ class MixDownloadTest {
     )
 
     private fun show(page: PageData) {
-        compose.setContent { OpenTuneTheme("dark") { PageCase(page, model) } }
+        compose.setContent {
+            val state by model.state.collectAsStateWithLifecycle()
+            OpenTuneTheme("dark") {
+                PageCase(page, model)
+                // The question about a long list lies over the whole app, and not in the page.
+                ListDownloadQuestion(state, model)
+            }
+        }
         compose.waitForIdle()
     }
 

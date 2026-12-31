@@ -96,6 +96,7 @@ class ServerWaitTest {
                 "DownloadRetry.kt: RetryBackoff.wait(it*WAIT_SECONDS*1_000,asked,random)",
                 "DownloadWorker.kt: DownloadRetry.waitForAnother(track.id,serverWait(error))",
                 "DownloadWorker.kt: RetryBackoff.wait(0,asked)",
+                "PagesViewModel.kt: RetryBackoff.wait(wait,asked)",
                 "PlaybackRecovery.kt: backoff.next(asked.left(error))",
                 "SongLoadPolicy.kt: RetryBackoff.wait(wait,asked,random)"
             ),

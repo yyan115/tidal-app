@@ -50,7 +50,7 @@ class WayInRulesTest {
     private val answered = mapOf(
         "OutputStopDialog of outputStopped" to "it says why the sound stopped",
         "TurnOnBitPerfectDialog of state.settings" to "two settings exclude each other",
-        "AppDialog of state.update" to "it offers a newer version, and it is about no page"
+        "AppDialog of state.questions" to "it offers a newer version, and it is about no page"
     )
 
     // Fixes the kind (rule): Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog

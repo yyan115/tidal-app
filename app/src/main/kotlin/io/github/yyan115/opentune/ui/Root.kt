@@ -1039,6 +1039,7 @@ fun OpenTuneRoot(
             vm.settings { it.withBitPerfect() }
         }, onCancel = { vm.settings { it.copy(bitPerfect = false) } })
     }
+    ListDownloadQuestion(state, vm)
     if (statsInfo) {
         AppDialog(
             onDismissRequest = { statsInfo = false },
@@ -1050,7 +1051,7 @@ fun OpenTuneRoot(
             }
         )
     }
-    state.update?.let { found ->
+    state.questions.update?.let { found ->
         AppDialog(
             stays = true,
             onDismissRequest = vm::dismissUpdate,

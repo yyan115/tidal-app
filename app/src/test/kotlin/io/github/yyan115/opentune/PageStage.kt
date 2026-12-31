@@ -42,6 +42,9 @@ class PageStage(total: Int, private val sent: Int = total) {
     @Volatile var restAsked = 0
         private set
 
+    /** How many requests for the songs behind the first [sent] fail before one is answered. */
+    @Volatile var restFailures = 0
+
     /** The requests for a page that have arrived. */
     @Volatile var pagesAsked = 0
         private set
@@ -117,7 +120,9 @@ class PageStage(total: Int, private val sent: Int = total) {
             path == "pages/data/rest" -> {
                 restAsked++
                 restHeld?.await(30, TimeUnit.SECONDS)
-                if (restFails) return made.code(503).body("".toResponseBody()).build()
+                if (restFails || restFailures-- > 0) {
+                    return made.code(503).body("".toResponseBody()).build()
+                }
                 songsFrom(offset, limit)
             }
 

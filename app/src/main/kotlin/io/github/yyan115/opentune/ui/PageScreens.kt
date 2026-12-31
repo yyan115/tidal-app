@@ -565,20 +565,30 @@ private fun firstTracks(page: PageData): TrackListModule? =
 @UnstableApi
 private fun playFromPage(ctx: PageContext, routeKey: String, page: PageData, shuffle: Boolean) {
     val module = firstTracks(page) ?: return
-    ctx.scope.launch {
-        // When not every song came, the ones that did play, and the message says why after that.
-        var failed: String? = null
-        val tracks = ctx.pages.allTracks(routeKey, module) { failed = it }
-        ctx.vm.playTracks(tracks, shuffle, ctx.source)
+    // When not every song came, the ones that did play, and the message says why after that.
+    var failed: String? = null
+    // The rest of a long list is still asked for when the listener leaves the page.
+    ctx.vm.listOnItsWay.whenLoaded({
+        ctx.pages.allTracks(routeKey, module) { failed = it }
+    }) {
+        ctx.vm.playTracks(it, shuffle, ctx.source)
         failed?.let(ctx.vm::notify)
     }
 }
 
-/** The songs of the list of [page] for its Download button, with what the library knows of them. */
+/**
+ * The songs of the list of [page] for its Download button, with what the library knows of them when
+ * they are there. [cutShort] is told why a list ends before its end.
+ */
 @UnstableApi
-private suspend fun PageContext.songsToDownload(routeKey: String, page: PageData): List<Track> {
+private suspend fun PageContext.songsToDownload(
+    routeKey: String,
+    page: PageData,
+    cutShort: (String) -> Unit
+): List<Track> {
     val module = firstTracks(page) ?: return emptyList()
-    return state.current(pages.allTracks(routeKey, module, vm::notify))
+    val songs = pages.allTracks(routeKey, module, download = true, failed = cutShort)
+    return vm.state.value.current(songs)
 }
 
 /**
@@ -712,9 +722,11 @@ private fun AlbumHeaderRow(
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp)) {
             DownloadAllButton(
-                tracks = { ctx.songsToDownload(routeKey, page) },
+                tracks = { ctx.songsToDownload(routeKey, page, it) },
                 onDownload = ctx.vm::downloadAll,
-                enabled = ctx.hasSongsToDownload(page)
+                enabled = ctx.hasSongsToDownload(page),
+                keeper = ctx.vm.listDownloads,
+                list = routeKey
             )
         }
         Row(
@@ -791,9 +803,11 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp), enabled = songs) {
             DownloadAllButton(
-                tracks = { ctx.songsToDownload(routeKey, page) },
+                tracks = { ctx.songsToDownload(routeKey, page, it) },
                 onDownload = ctx.vm::downloadAll,
-                enabled = ctx.hasSongsToDownload(page)
+                enabled = ctx.hasSongsToDownload(page),
+                keeper = ctx.vm.listDownloads,
+                list = routeKey
             )
         }
     }

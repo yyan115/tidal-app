@@ -75,7 +75,7 @@ class UpdateCheckTest {
             compose.waitUntil(10_000) { model.state.value.settings.theme == "dark" }
             compose.waitForIdle()
             assertEquals(listOf(question), questions())
-            assertNull("The version of the app is the newest", model.state.value.update)
+            assertNull("The version of the app is the newest", model.state.value.questions.update)
         }
     }
 
@@ -89,7 +89,7 @@ class UpdateCheckTest {
                 compose.onAllNodesWithText(offer).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText(app.getString(R.string.update_download)).performClick()
-            compose.waitUntil(10_000) { model.state.value.update == null }
+            compose.waitUntil(10_000) { model.state.value.questions.update == null }
             val pages = DeviceChecks.servers.take().filter { it.way == Way.PAGE }
             assertEquals(listOf("github.com"), pages.map { it.host })
         }

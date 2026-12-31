@@ -230,7 +230,7 @@ class LoadingRulesTest {
     private val counts = mapOf(
         "AlbumHeaderRow" to "it comes with the page, and a zero is left out",
         "DetailScreen" to "it is null until the library or the songs give it",
-        "DownloadAllButton" to "it counts the songs that the question is about",
+        "DownloadQuestion" to "it counts the songs that the question is about",
         "DownloadCard" to "a zero is left out",
         "FolderRow" to "TIDAL sends it with the folder",
         "OnDeviceScreen" to "the library keeps it with the folder, and a scan that runs says so",
