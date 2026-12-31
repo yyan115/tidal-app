@@ -16,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertTrue
@@ -119,7 +120,11 @@ class ServiceStage : ExternalResource() {
 
     /** Songs on the device that play for [seconds], with the ids "local:song-0" and on. */
     fun songs(count: Int, seconds: Int = 60): List<Track> {
-        val file = Songs(app.filesDir, count = 1, seconds = seconds).file("song-0")
+        // Each length has a file of its own, or a second call would change the songs of the first.
+        // A file is written once, because the player may be reading it at the next call.
+        val folder = File(app.filesDir, "stage-songs-$seconds").apply { val _ = mkdirs() }
+        val file = File(folder, "song-0.wav").takeIf(File::isFile)
+            ?: Songs(folder, count = 1, seconds = seconds).file("song-0")
         return List(count) {
             Track(
                 "local:song-$it",
