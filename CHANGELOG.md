@@ -314,6 +314,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Queue called empty and player closed by an event while the queue was brought back
 - Step on the queue lost or taken on another song after two taps on Shuffle
 - Notification offering Play while another app speaks, although its button paused
+- Seek bar doing nothing after the song that played was removed from the end of the queue
 
 ## [0.8.5] - 2026-12-20
 

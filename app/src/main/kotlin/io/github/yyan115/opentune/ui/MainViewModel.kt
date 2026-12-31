@@ -86,6 +86,7 @@ import io.github.yyan115.opentune.playback.pausesAtThePress
 import io.github.yyan115.opentune.playback.playableNow
 import io.github.yyan115.opentune.playback.playedLately
 import io.github.yyan115.opentune.playback.removeSongsArgs
+import io.github.yyan115.opentune.playback.seekByBar
 import io.github.yyan115.opentune.playback.skipBack
 import io.github.yyan115.opentune.problemText
 import io.github.yyan115.opentune.textRes
@@ -1202,7 +1203,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun seek(position: Long) {
-        withPlayer { it.seekTo(position.coerceAtLeast(0)) }
+        withPlayer { it.seekByBar(position.coerceAtLeast(0)) }
     }
     fun next() {
         withPlayer { it.seekToNextMediaItem() }

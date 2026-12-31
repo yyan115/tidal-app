@@ -147,6 +147,58 @@ class PlayerFollowsTheQueueTest {
         until("the queue opens") { shows(hasText(text(R.string.queue_title))) }
     }
 
+    // Fixes: Seek bar doing nothing after the song that played was removed from the end of the queue
+    @Test fun aSeekAfterTheLastSongWasRemovedMovesASongThatHadNotPlayed() {
+        val tracks = songs(2)
+        stage.model.play(tracks, 1)
+        until("the last song plays") { stage.player.isPlaying }
+        compose.onNode(hasTestTag("mini-player")).performClick()
+        until("the full player opens") { shows(closePlayer) }
+        stage.model.removeQueue(1)
+        until("the queue ran out") { stage.player.playbackState == Player.STATE_ENDED }
+        stage.pass(600)
+        compose.onNode(
+            androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+        ).performSemanticsAction(SemanticsActions.SetProgress) { set -> val _ = set(20_000f) }
+        stage.pass(1_000)
+        compose.waitForIdle()
+        assertTrue("The song stays at its start", stage.player.currentPosition >= 20_000)
+    }
+
+    // Fixes the kind (table): Seek bar doing nothing after the song that played was removed from the end of the queue
+    @Test fun theSeekBarMovesASongThatThePlayerHasNotRead() {
+        val states = listOf<Pair<String, () -> Unit>>(
+            "after the app started again" to {
+                stage.play(songs(2))
+                stage.pass(1_500)
+                stage.restart()
+                started.intValue++
+                until("the queue is back") { shows(hasTestTag("mini-player")) }
+            },
+            "after the playing last song was removed" to {
+                stage.model.play(songs(2), 1)
+                until("the last song plays") { stage.player.isPlaying }
+                stage.model.removeQueue(1)
+                until("the queue ran out") { stage.player.playbackState == Player.STATE_ENDED }
+            }
+        )
+        for ((what, reach) in states) {
+            reach()
+            compose.onNode(hasTestTag("mini-player")).performClick()
+            until("$what: the full player opens") { shows(closePlayer) }
+            stage.pass(600)
+            compose.onNode(
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+            ).performSemanticsAction(SemanticsActions.SetProgress) { set -> val _ = set(20_000f) }
+            stage.pass(1_000)
+            compose.waitForIdle()
+            assertTrue("$what: the song stays", stage.player.currentPosition >= 20_000)
+            compose.onNode(closePlayer).performClick()
+            stage.model.stopPlayback()
+            until("$what: stopped") { stage.player.mediaItemCount == 0 }
+        }
+    }
+
     // Fixes: Full player opening by itself after the queue was cleared
     @Test fun theNextSongAfterClearLeavesTheFullPlayerClosed() {
         openPlayer(songs(2))
