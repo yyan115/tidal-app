@@ -237,6 +237,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song stopped as unavailable on Bit-perfect USB output when Android gave no list of formats
 - Gap or stop on Bit-perfect USB output after one missing answer of Android
 - Song played with fewer bits on Bit-perfect USB output after a move of the position
+- Song losing Bit-perfect USB output when a paused music video is moved
 
 ## [0.8.5] - 2026-12-20
 

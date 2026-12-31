@@ -324,6 +324,21 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * An empty queue is written once, when the listener empties a queue, so that the next start
+     * does not bring it back. A service that starts with an empty queue leaves the saved one for
+     * [QueueResumption] to bring back.
+     */
+    private fun saveQueue() {
+        if (player.mediaItemCount > 0) {
+            queueHeld = true
+            queueSaver.saveSoon()
+        } else if (queueHeld) {
+            queueHeld = false
+            queueSaver.save()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         app = application as OpenTuneApp
@@ -402,16 +417,9 @@ class PlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_ENDED) finishListening()
             }
             override fun onEvents(player: Player, events: Player.Events) {
-                // An empty queue is written once, when the listener empties a queue, so that the
-                // next start does not bring it back. A service that starts with an empty queue
-                // leaves the saved one for [QueueResumption] to bring back.
-                if (player.mediaItemCount > 0) {
-                    queueHeld = true
-                    queueSaver.saveSoon()
-                } else if (queueHeld) {
-                    queueHeld = false
-                    queueSaver.save()
-                }
+                app.songPlays = player.playWhenReady &&
+                    player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
+                saveQueue()
             }
             override fun onPlayerError(error: PlaybackException) {
                 app.triesSongAgain = false
@@ -1584,6 +1592,7 @@ class PlaybackService : MediaLibraryService() {
     }
     override fun onDestroy() {
         app.debugLog.add(Category.APP, "playback service stopped")
+        app.songPlays = false
         app.account.remove(accountHolder)
         if (player.mediaItemCount > 0) queueSaver.saveNow()
         finishListening()
