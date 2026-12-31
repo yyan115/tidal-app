@@ -1,8 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.net.Uri
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -19,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +106,21 @@ class PlayerNotificationNumberTest {
             it.notification.category == "transport"
         }
 
+    /** Android takes a notification up and removes one a moment after the app asked for it. */
+    private fun oneNotificationOf(title: String) = notifications().singleOrNull()?.notification
+        ?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title
+
+    /**
+     * Waits for the one notification of [title] and looks for a second more, so that a second
+     * notification that comes late is seen. A slow phone cannot make the second look fail.
+     */
+    private fun oneNotificationStays(title: String) {
+        await("one notification, of $title") { oneNotificationOf(title) }
+        val end = SystemClock.uptimeMillis() + 1_000
+        while (SystemClock.uptimeMillis() < end && oneNotificationOf(title)) Thread.sleep(50)
+        assertTrue("A second notification of $title or another one came", oneNotificationOf(title))
+    }
+
     // Fixes: Playback stopping by itself just after it starts on Android 13 and 14
     @Test fun theNotificationAfterAnEmptyPlayerIsANewOneForAndroid() {
         play(songs[0])
@@ -138,8 +156,7 @@ class PlayerNotificationNumberTest {
         await("the second song") {
             player.isPlaying && player.currentMediaItem?.mediaId == songs[1].mediaId
         }
-        Thread.sleep(1_000)
-        assertEquals(1, notifications().size)
+        oneNotificationStays("Number Walk 2")
         // A paused player has no hold on its notification, and the one before it goes all the same.
         instrumentation.runOnMainSync {
             player.pause()
@@ -151,8 +168,7 @@ class PlayerNotificationNumberTest {
             player.playbackState == Player.STATE_READY &&
                 player.currentMediaItem?.mediaId == songs[0].mediaId
         }
-        Thread.sleep(1_000)
-        assertEquals(1, notifications().size)
+        oneNotificationStays("Number Walk 1")
     }
 
     @Test fun aDismissedNotificationEndsThePausedSong() {

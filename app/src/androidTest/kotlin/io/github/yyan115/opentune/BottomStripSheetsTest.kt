@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import android.os.Build
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -55,11 +56,10 @@ class BottomStripSheetsTest {
 
     @Before fun prepare() {
         DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
-        display.show(DisplaySettings.Edge.BUTTONS)
-        Thread.sleep(1500)
+        SystemBarWindows.settleAfter { display.show(DisplaySettings.Edge.BUTTONS) }
         val file = File(app.filesDir, "strip-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "cover-a1.flac"
+            "night-walk.flac"
         ).use { input -> file.outputStream().use(input::copyTo) }
         tracks = (1..4).map {
             Track(
@@ -87,8 +87,6 @@ class BottomStripSheetsTest {
 
     private fun check(name: String) {
         compose.waitForIdle()
-        Thread.sleep(700)
-        compose.waitForIdle()
         var height = 0
         compose.runOnIdle {
             height = ViewCompat.getRootWindowInsets(
@@ -101,7 +99,12 @@ class BottomStripSheetsTest {
             "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
             height >= 40 * density
         )
-        val bitmap = DisplayPicture.ofTheApp()
+        // A sheet that has just opened is on its way for a moment. A screen that never rests,
+        // such as one with a song that plays, is read once every window has drawn.
+        val bitmap = DisplayPicture.still(compose) ?: run {
+            val _ = DisplayPicture.drawFrame(compose, 2_000)
+            DisplayPicture.ofTheApp()
+        }
         try {
             BottomStrip.problem(bitmap, height)?.let { failures += "$name: $it" }
         } finally {
@@ -110,13 +113,15 @@ class BottomStripSheetsTest {
     }
 
     /**
-     * Back, once the window that was in front has gone, so that it reaches the sheet. A sheet can
-     * leave nothing outside it to tap.
+     * Back, once the window of the sheet with [tag] has the focus, so that the key reaches it and
+     * not a window that is closing above it. A sheet can leave nothing outside it to tap.
      */
-    private fun back() {
-        compose.waitForIdle()
-        Thread.sleep(700)
-        compose.waitForIdle()
+    private fun back(tag: String) {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().any {
+                (it.root as ViewRootForTest).view.hasWindowFocus()
+            }
+        }
         InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
             android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
         )
@@ -152,7 +157,13 @@ class BottomStripSheetsTest {
     private fun noBandIn(theme: String) {
         useTheme(theme)
         compose.runOnIdle { model.play(tracks, 0, "Strip list") }
-        compose.waitUntil(15_000) { model.state.value.playback.queue.size == 4 }
+        compose.waitUntil(15_000) {
+            model.state.value.playback.queue.size == 4 && model.state.value.playback.playing
+        }
+        // The menu of the player can stop the song that plays and no other one, so the queue
+        // stays at this song while the test looks.
+        compose.runOnIdle { model.togglePlay() }
+        compose.waitUntil(15_000) { !model.state.value.playback.playing }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
         }
@@ -174,7 +185,7 @@ class BottomStripSheetsTest {
         }
         check("clear the queue pop-up")
         compose.onNodeWithText("Cancel").performClick()
-        back()
+        back("queue-list")
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
         }
@@ -200,7 +211,7 @@ class BottomStripSheetsTest {
                 ).fetchSemanticsNodes().isNotEmpty()
         }
         check("audio details sheet")
-        back()
+        back("source-origin")
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag(
                 "source-origin",

@@ -155,6 +155,144 @@ class DeviceTestRulesTest {
         )
     }
 
+    private fun closing(code: String, open: Int): Int {
+        val up = code[open]
+        val down = if (up == '(') ')' else '}'
+        var depth = 0
+        for (at in open until code.length) {
+            if (code[at] == up) {
+                depth++
+            } else if (code[at] == down && --depth == 0) {
+                return at
+            }
+        }
+        return code.lastIndex
+    }
+
+    /** The code of [source] without its comments and with every text of one line emptied. */
+    private fun bare(source: String) = SourceText.code(source)
+        .replace(Regex(""""(?:\\.|[^"\\\n])*""""), "\"\"")
+
+    /** The loops of [code] that wait for something to happen, as ranges of [code]. */
+    private fun waitingLoops(code: String): List<IntRange> {
+        val clock = Regex("""(currentTimeMillis|uptimeMillis|elapsedRealtime|elapsed)\(\)""")
+        val leaves = Regex("""\b(return|break)\b""")
+        val whileLoops = Regex("""\bwhile\s*\(""").findAll(code).mapNotNull { loop ->
+            val end = closing(code, loop.range.last)
+            var next = end + 1
+            while (next < code.length && code[next].isWhitespace()) next++
+            val last = if (code.getOrNull(next) == '{') {
+                closing(code, next)
+            } else {
+                code.indexOf('\n', next).takeIf { it >= 0 } ?: code.lastIndex
+            }
+            val condition = code.substring(loop.range.last + 1, end)
+            // A loop that only a time ends, and that nothing leaves earlier, waits on the clock.
+            val onTheClock = clock.containsMatchIn(condition) && "&&" !in condition &&
+                "||" !in condition &&
+                !leaves.containsMatchIn(code.substring(minOf(next, last), last + 1))
+            (loop.range.first..last).takeUnless { onTheClock }
+        }
+        val others = Regex("""\bdo\s*\{|\bwaitUntil(\([^()]*\))?\s*\{""").findAll(code)
+            .map { it.range.first..closing(code, it.range.last) }
+        return (whileLoops + others).toList()
+    }
+
+    /** The lines of [source] with a pause that waits on the clock. */
+    private fun clockPauses(source: String): List<Int> {
+        val code = bare(source)
+        val loops = waitingLoops(code)
+        return Regex("""\b(Thread|SystemClock)\.sleep\(|(?<![.\w])delay\(""").findAll(code)
+            .filter { pause -> loops.none { pause.range.first in it } }
+            .map { SourceText.lineAt(code, it.range.first) }.toList()
+    }
+
+    @Test fun aPauseThatALoopForAStateHoldsIsToldFromAWaitOnTheClock() {
+        fun waitsOnTheClock(code: String) = clockPauses(code).isNotEmpty()
+        assertTrue(waitsOnTheClock("act()\nThread.sleep(500)\nlook()"))
+        assertTrue(waitsOnTheClock("repeat(40) {\n    Thread.sleep(250)\n}"))
+        assertTrue(
+            waitsOnTheClock("while (System.currentTimeMillis() < end) {\n Thread.sleep(9)\n}")
+        )
+        assertFalse(waitsOnTheClock("while (!done()) {\n    Thread.sleep(50)\n}"))
+        assertFalse(waitsOnTheClock("while (!done()) Thread.sleep(50)"))
+        assertFalse(
+            waitsOnTheClock(
+                "while (System.currentTimeMillis() < end) { if (a()) return\n delay(9) }"
+            )
+        )
+        assertFalse(waitsOnTheClock("compose.waitUntil(5_000) {\n Thread.sleep(9)\n still()\n}"))
+    }
+
+    /**
+     * A pause of a fixed length passes on a fast machine and fails on a slow one, or passes
+     * without the thing having happened. So a pause stands in a loop that waits for a state. These
+     * are the pauses that wait for no state, each with what it is. A number here only goes down.
+     */
+    @Test fun aDeviceTestWaitsForTheThingAndNotOnTheClock() {
+        val onTheClock = mapOf(
+            // The crawler reads the screen again until it stays, after each of these.
+            "AppCrawlerTest.kt" to 3,
+            // The frozen screen that the test plants.
+            "AppFaultsTest.kt" to 1,
+            // The pace of the writes to an output.
+            "BitPerfectOutputTest.kt" to 1,
+            // Android loses a change of the battery saving now and then, and it is made again.
+            "DebugLogEventsTest.kt" to 1,
+            // Songs that are added at moments of their own, and a queue that has to stay still.
+            "DownloadRunTest.kt" to 2,
+            // The answer of the fake that a test wants slow.
+            "FakeTidal.kt" to 1,
+            // The time in which a picture is tried again.
+            "LargeCoverTest.kt" to 1,
+            // The work of an ended service is held back for a while.
+            "LastPlayTest.kt" to 1,
+            // The clock has to move between two reads of a file.
+            "LocalImporterTest.kt" to 1,
+            // No sound may start in this time.
+            "OutputSequenceTest.kt" to 1,
+            // The thread that writes the stacks of a test that hangs.
+            "PlayerLayoutTest.kt" to 1,
+            // The first two seconds of a screen are looked at.
+            "ScreenChangeTest.kt" to 1,
+            // Pictures of screens that never rest, for a person.
+            "ScreenTourTest.kt" to 2,
+            // Tests with a real account, which the checks do not run.
+            "LibraryArtworkLiveTest.kt" to 1,
+            "PagesLiveTest.kt" to 2,
+            "PlaybackSoakLiveTest.kt" to 3
+        )
+        assertEquals(
+            "A new pause waits for no state, or one is gone and its number stays",
+            onTheClock.toSortedMap(),
+            tests.associate { it.name to clockPauses(it.readText()).size }
+                .filterValues { it > 0 }.toSortedMap()
+        )
+    }
+
+    /** What a test acts on while it waits: a switch that is turned over, a tap or a seek. */
+    private fun actsWhileItWaits(source: String): Boolean {
+        val code = bare(source)
+        val act = Regex("""\btoggle\w*\(|performClick\(|\.seek\(""")
+        return Regex("""\bwaitUntil(\([^()]*(\([^()]*\))?[^()]*\))?\s*\{""").findAll(code).any {
+            act.containsMatchIn(code.substring(it.range.last, closing(code, it.range.last) + 1))
+        }
+    }
+
+    /**
+     * A condition is looked at many times, and faster than the app answers. A switch that it turns
+     * over is turned back by the next look.
+     */
+    @Test fun whatATestWaitsForChangesNothing() {
+        assertTrue(actsWhileItWaits("waitUntil(9) { if (on) model.toggleShuffle()\n !on }"))
+        assertFalse(actsWhileItWaits("model.toggleShuffle()\n waitUntil(9) { !on }"))
+        assertEquals(
+            "SeekFromElsewhere.kt seeks once, when the song is at another place",
+            listOf("SeekFromElsewhere.kt"),
+            tests.filter { actsWhileItWaits(it.readText()) }.map { it.name }
+        )
+    }
+
     /**
      * The player leaves out a seek to the millisecond that it plays, and then no new output opens.
      * A song that plays comes to any place by itself.
@@ -169,6 +307,57 @@ class DeviceTestRulesTest {
             emptyList<String>(),
             tests.filter { trusts(SourceText.code(it.readText())) }.map { it.name }
         )
+    }
+
+    /**
+     * The fake TIDAL has no stream for a song unless a test gives it one, and the player skips
+     * such a song within 30 ms. A test that waits for it to be the current one can miss it.
+     */
+    @Test fun aTestThatWaitsForASongOfTheFakeKeepsItThere() {
+        val waited = Regex("""waitUntil[^{}]*\{[^{}]*track\?\.id==""")
+        val kept = Regex("""manifest|localUri|hold="playbackinfo""")
+        fun missable(test: String) = SourceText.squeeze(test).let {
+            "FakeTidal(" in it && waited.containsMatchIn(it) && !kept.containsMatchIn(it)
+        }
+        val wait = "FakeTidal() compose.waitUntil(9) { model.state.value.playback.track?.id == id }"
+        assertTrue(missable(wait))
+        assertFalse(missable("tidal.hold = \"playbackinfo\"\n $wait"))
+        assertEquals(
+            "These tests wait for a song whose stream the fake refuses",
+            emptyList<String>(),
+            tests.filter { missable(it.readText()) }.map { it.name }
+        )
+    }
+
+    /**
+     * The covers of the checks are songs of one second. The player has left such a song before a
+     * test has looked at the screen twice, and the menu of the player goes with it.
+     */
+    @Test fun aTestThatReadsThePlayerOfASongOfOneSecondPausesIt() {
+        val short = Regex("""cover-[ab]\d?\.flac""")
+        val reads = Regex(""""Track options"|"player-cover"|"Audio details"|Queue · """)
+        fun leaves(test: String) = short.containsMatchIn(test) && "model.play(" in test &&
+            reads.containsMatchIn(test) && "togglePlay" !in test
+        val play = "\"cover-a1.flac\" model.play(songs) \"Track options\""
+        assertTrue(leaves(play))
+        assertFalse(leaves("$play model.togglePlay()"))
+        assertEquals(
+            emptyList<String>(),
+            tests.filter { leaves(it.readText()) }.map { it.name }
+        )
+    }
+
+    /**
+     * Android 12L names no active window after the app came back, until a test asks for the
+     * windows of the screen.
+     */
+    @Test fun aTestThatReadsTheActiveWindowAsksForTheWindowsOfTheScreen() {
+        val blind = tests.filter { file ->
+            file.readText().let {
+                "rootInActiveWindow" in it && "FLAG_RETRIEVE_INTERACTIVE_WINDOWS" !in it
+            }
+        }
+        assertEquals(emptyList<String>(), blind.map { it.name })
     }
 
     /**

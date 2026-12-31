@@ -74,12 +74,14 @@ class WholeQueueOnAPhoneTest {
     @Test fun theQueueIsSavedWithAllItsSongsOrNotAtAll() {
         val songs = (1..SONGS).map(::song)
         // The screens connect to the player in their own time, and a press before that is lost.
+        var pressed = 0L
         until("No queue") {
-            if (model.state.value.playback.queue.size != SONGS) {
+            val isThere = model.state.value.playback.queue.size == SONGS
+            if (!isThere && SystemClock.elapsedRealtime() - pressed >= PRESS_EVERY) {
+                pressed = SystemClock.elapsedRealtime()
                 instrumentation.runOnMainSync { model.play(songs) }
-                Thread.sleep(PRESS_EVERY)
             }
-            model.state.value.playback.queue.size == SONGS
+            isThere
         }
         app.library.writableDatabase.execSQL(
             "CREATE TRIGGER full BEFORE INSERT ON playlist_tracks WHEN NEW.position>=1 " +

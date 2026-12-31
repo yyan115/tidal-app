@@ -1,7 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.app.PendingIntent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,9 +14,12 @@ import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadCancelReceiver
 import io.github.yyan115.opentune.data.LocalImporter
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,14 +57,19 @@ class FullStorageCancelTest {
         }
     }
 
-    private fun waitForLine(text: String, since: Long) {
-        val end = System.currentTimeMillis() + 30_000
-        while (app.debugLog.entries().none { it.at >= since && text in it.text }) {
-            check(System.currentTimeMillis() < end) { "No line with $text" }
-            Thread.sleep(50)
-        }
-        // The thread that wrote the line goes on to the library, where an error ends the app.
-        Thread.sleep(2_000)
+    private fun assertLine(text: String, since: Long) = assertTrue(
+        "No line with $text",
+        app.debugLog.entries().any { it.at >= since && text in it.text }
+    )
+
+    /**
+     * Sends [intent] and waits until its receiver is done with it, the thread that goes on to the
+     * library included, where an error ends the app.
+     */
+    private fun sendAndWait(intent: PendingIntent) {
+        val done = CountDownLatch(1)
+        intent.send(0, { _, _, _, _, _ -> done.countDown() }, Handler(Looper.getMainLooper()))
+        check(done.await(30, TimeUnit.SECONDS)) { "The receiver did not end" }
     }
 
     // Fixes: App closing after Cancel in the download notification with full storage
@@ -66,8 +77,8 @@ class FullStorageCancelTest {
         val _ = app.downloads.list.add(listOf(Download(song)))
         val since = System.currentTimeMillis()
         refuseEveryWrite()
-        DownloadCancelReceiver.intent(app, song).send()
-        waitForLine("download cancelled from the notification", since)
+        sendAndWait(DownloadCancelReceiver.intent(app, song))
+        assertLine("download cancelled from the notification", since)
         assertEquals("The song waits on", 1, app.downloads.list.rows(0, 10).size)
     }
 
@@ -82,7 +93,8 @@ class FullStorageCancelTest {
         val since = System.currentTimeMillis()
         refuseEveryWrite()
         app.folders.rescanStale()
-        waitForLine("file added by hand", since)
+        app.waitForTheFolders()
+        assertLine("file added by hand", since)
         file.delete()
     }
 }

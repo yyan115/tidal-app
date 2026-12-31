@@ -94,9 +94,11 @@ class BitPerfectSwitchTest {
             screen.waitUntil(10_000) {
                 app.debugLog.entries().any { it.at >= since && it.text.startsWith(expected) }
             }
-            // An output that opens again shows within a second. Two seconds pass, so that one that
-            // was not expected shows too.
-            Thread.sleep(2_000)
+            // The song plays on for two seconds by the count of Android, so that an output that was
+            // not expected shows too.
+            if (dac) screen.waitUntil(20_000) { outputs.opened > before }
+            val from = if (dac) 0 else played
+            screen.waitUntil(20_000) { outputs.playedMs() > from + 2_000 }
             assertEquals(
                 "Outputs opened after the switch ${if (on) "on" else "off"}",
                 if (dac) 1 else 0,
@@ -105,8 +107,6 @@ class BitPerfectSwitchTest {
             assertTrue("The music plays on", model.state.value.playback.playing)
             if (!dac) {
                 assertEquals("No output opened without a USB DAC", before, outputs.opened)
-                val now = outputs.playedMs()
-                assertTrue("The output went from $played ms to $now ms", now > played + 500)
             }
         }
     }

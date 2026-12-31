@@ -1,8 +1,6 @@
 package io.github.yyan115.opentune
 
-import android.content.Intent
 import android.net.Uri
-import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,7 +9,6 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import io.github.yyan115.opentune.companion.SlowReceiver
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
@@ -163,15 +160,9 @@ class DownloadRunTest {
         tidal.hold = "seg2"
         app.downloads.add(songs.take(1))
         until("the song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
-        val sent = SystemClock.elapsedRealtime()
-        app.sendBroadcast(
-            Intent(SlowReceiver.ACTION)
-                .setPackage(InstrumentationRegistry.getInstrumentation().context.packageName)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtra("ms", slow)
-        )
+        val receiver = SlowBroadcast(app, slow)
+        receiver.send()
         try {
-            Thread.sleep(1_000)
             DownloadCancelReceiver.intent(app, songs[0]).send()
             until("the song left the queue behind the slow broadcast", seconds = 6) {
                 !list.waits(songs[0].id)
@@ -179,7 +170,7 @@ class DownloadRunTest {
         } finally {
             tidal.hold = null
             // The slow receiver has returned before the next test, which may wait for a broadcast.
-            SystemClock.sleep(maxOf(0L, sent + slow + 2_000 - SystemClock.elapsedRealtime()))
+            receiver.awaitReturn()
         }
     }
 

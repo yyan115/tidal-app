@@ -59,8 +59,7 @@ class AppCrawlerTest {
     @Before fun startWithSongs() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("crawl") == "true")
         if (stripShowsTheApp) {
-            display.show(DisplaySettings.Edge.BUTTONS)
-            Thread.sleep(1500)
+            SystemBarWindows.settleAfter { display.show(DisplaySettings.Edge.BUTTONS) }
         }
         display.noPopUps()
         val file = File(app.filesDir, "crawl-test.flac")

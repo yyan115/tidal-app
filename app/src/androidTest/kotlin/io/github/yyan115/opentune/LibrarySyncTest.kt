@@ -105,21 +105,10 @@ class LibrarySyncTest {
     }
 
     /**
-     * Waits until the fake has had no request for a while and the app does not load. A look asks
-     * first and loads after that, so the end of the look is quiet.
+     * Waits until the app has done what it began, such as a look for changes with the load that
+     * follows it.
      */
-    private fun quiet() {
-        var seen = fake.log.size
-        var since = System.currentTimeMillis()
-        while (System.currentTimeMillis() - since < 700 || model.state.value.syncing) {
-            Thread.sleep(50)
-            if (fake.log.size != seen) {
-                seen = fake.log.size
-                since = System.currentTimeMillis()
-            }
-            check(System.currentTimeMillis() - since < 30_000) { "The app did not become quiet" }
-        }
-    }
+    private fun quiet() = screen.waitForTheWork(model)
 
     private fun lookForChanges() {
         screen.runOnIdle { model.checkLibrary() }
@@ -202,7 +191,7 @@ class LibrarySyncTest {
         screen.waitUntil(30_000) { saved.any { it.id == "555" } }
         // The app learns from the answer that its own change changed the list, so it does not take
         // that for a change made elsewhere.
-        Thread.sleep(800)
+        quiet()
         val mark = fake.log.size
         lookForChanges()
         assertEquals(

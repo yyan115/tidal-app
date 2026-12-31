@@ -77,9 +77,9 @@ class FolderRemovalLeftoversTest {
         waitFor("the first songs") { songsOf(tree).size >= 5 }
         assertTrue("The scan is over too soon", app.folders.scans.value.values.any { it.running })
         remove(tree)
-        waitFor("the scan to stop") { app.folders.scans.value.isEmpty() }
         // The file that was read at the moment of the removal is read to its end.
-        Thread.sleep(3_000)
+        app.waitForTheFolders()
+        assertTrue("The scan still shows", app.folders.scans.value.isEmpty())
         assertEquals(emptyList<String>(), songsOf(tree).map { it.title })
     }
 
