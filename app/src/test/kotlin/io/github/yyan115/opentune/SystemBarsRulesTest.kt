@@ -56,6 +56,16 @@ class SystemBarsRulesTest {
         )
     }
 
+    /**
+     * The status bar can end above the camera, so a screen that keeps clear of the bar alone lets
+     * the camera cover its top.
+     */
+    // Fixes the kind (rule): Buttons under the camera at the top when the status bar ends above it
+    @Test fun noScreenKeepsClearOfTheStatusBarAlone() {
+        val alone = places(Regex("""statusBarsPadding\(|WindowInsets\.statusBars\b"""))
+        assertTrue("Keep clear of safeDrawing, which has the camera: $alone", alone.isEmpty())
+    }
+
     @Test fun theWindowOfTheFullPlayerClearsTheBarToo() {
         assertTrue(
             "The full player opens its own window",

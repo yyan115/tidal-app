@@ -227,6 +227,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Stored song lists of opened playlists growing without a limit
 - Memory of opened pages growing without a limit
 - Equalizer unavailable while another app uses it for all sound
+- Buttons under the camera at the top when the status bar ends above it
 
 ## [0.8.5] - 2026-12-20
 

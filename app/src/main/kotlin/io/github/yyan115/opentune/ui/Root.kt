@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -348,7 +347,13 @@ fun OpenTuneRoot(
                             }
                         } ?: stringResource(destination.title)
                     }
-                    Column(Modifier.statusBarsPadding()) {
+                    // Below the camera as well as the status bar. A new Android can report a status
+                    // bar that ends above the camera.
+                    Column(
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+                        )
+                    ) {
                         // A page that opens over a tab has a back button. The button and the
                         // distance of the row from the edge follow this one value.
                         val backButton = settings || openPage != null || downloadQueue
