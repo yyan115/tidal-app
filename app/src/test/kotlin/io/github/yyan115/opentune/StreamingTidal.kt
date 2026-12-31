@@ -9,6 +9,7 @@ import io.github.yyan115.opentune.core.Track
 import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import okhttp3.Interceptor
 import okhttp3.Protocol
 import okhttp3.Response
@@ -31,6 +32,9 @@ class StreamingTidal(private val audio: ByteArray) : Interceptor {
 
     /** The songs that TIDAL offers with a content protection only. */
     @Volatile var protectedSongs = emptySet<String>()
+
+    /** The songs of [protectedSongs] whose content protection is gone after one answer. */
+    val protectedOnce = CopyOnWriteArraySet<String>()
 
     /** No request reaches a server, as on a network that gives nothing. */
     @Volatile var gone = false
@@ -66,7 +70,9 @@ class StreamingTidal(private val audio: ByteArray) : Interceptor {
     private fun address(song: String, quality: String): String {
         val manifest = JSONObject().put("mimeType", "audio/wav").put("codecs", "flac")
             .put("urls", JSONArray().put("https://audio.example.test/$quality/$song"))
-        if (song in protectedSongs) manifest.put("encryptionType", "OLD_AES")
+        if (song in protectedSongs || protectedOnce.remove(song)) {
+            manifest.put("encryptionType", "OLD_AES")
+        }
         return JSONObject().put("assetPresentation", "FULL").put("audioQuality", quality)
             .put("manifestMimeType", "application/vnd.tidal.bts")
             .put("manifest", Base64.getEncoder().encodeToString("$manifest".toByteArray()))
