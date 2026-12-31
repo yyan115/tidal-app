@@ -583,8 +583,9 @@ class Times(unittest.TestCase):
 
     def test_a_part_that_is_planned_fully_leaves_room_below_what_it_may_take_and_its_job_has_time_for_that(self):
         unit = self.budget("New tests, many runs, unit tests part 1 of 9")
-        self.assertLess(changed_tests.UNIT_SECONDS_PER_PART, changed_tests.UNIT_SECONDS_LIMIT)
-        self.assertLessEqual(changed_tests.UNIT_SECONDS_PER_PART + AROUND_UNIT_TESTS, unit)
+        self.assertLess(changed_tests.UNIT_SECONDS_PER_PART, changed_tests.UNIT_SECONDS_PER_LONG_PART)
+        self.assertLess(changed_tests.UNIT_SECONDS_PER_LONG_PART, changed_tests.UNIT_SECONDS_LIMIT)
+        self.assertLessEqual(changed_tests.UNIT_SECONDS_PER_LONG_PART + AROUND_UNIT_TESTS, unit)
         self.assertLess(changed_tests.DEVICE_SECONDS_PER_PART, changed_tests.DEVICE_SECONDS_LIMIT)
         self.assertLessEqual(changed_tests.DEVICE_SECONDS_PER_PART + AROUND_DEVICE_TESTS,
                              self.budget("New tests, many runs, Android 34 part 1 of 9"))
@@ -623,10 +624,25 @@ class Times(unittest.TestCase):
                 shares = int(share.split("of")[1]) if share else 1
                 planned[test] += 1 / shares
                 seconds += changed_tests.counted_seconds(test, test.split(":")[1] in heavy) / shares
-            self.assertLessEqual(seconds, changed_tests.UNIT_SECONDS_PER_PART + 1e-6, part)
+            self.assertLessEqual(seconds, changed_tests.UNIT_SECONDS_PER_LONG_PART + 1e-6, part)
             self.assertLessEqual(sum("@" in entry for entry in part), 1, part)
         self.assertEqual({f"{module}:{name}" for module in ("core", "app", "lint-rules") for name in listed[module]}, set(planned))
         self.assertEqual([], [test for test, share in planned.items() if abs(share - 1) > 1e-6])
+
+    def test_parts_are_longer_only_when_a_run_may_not_have_so_many_of_them(self):
+        def longest(count):
+            seconds = {f"core:io.A#t{number:04d}": 50 for number in range(count)}
+            parts = changed_tests.fitting_unit_parts(seconds)
+            self.assertEqual(sorted(seconds), sorted(entry for part in parts for entry in part))
+            return len(parts), max(sum(seconds[entry] for entry in part) for part in parts)
+
+        fit = 3 * changed_tests.MAX_PARTS
+        self.assertEqual((1, 150), longest(3))
+        self.assertEqual((changed_tests.MAX_PARTS, 150), longest(fit))
+        self.assertEqual((math.ceil((fit + 1) / 4), 200), longest(fit + 1))
+        self.assertEqual((changed_tests.MAX_PARTS, 200), longest(4 * changed_tests.MAX_PARTS))
+        # Nothing is planned longer than that. The plan refuses a list that needs more parts still.
+        self.assertEqual((changed_tests.MAX_PARTS + 1, 200), longest(4 * changed_tests.MAX_PARTS + 1))
 
     def test_whole_tests_fill_the_room_that_a_share_leaves_in_its_part(self):
         seconds = {"long": 160, "other": 200, "a": 70, "b": 40, "c": 30, "d": 5, "e": 90}
