@@ -1116,6 +1116,8 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
     val track = state.playingTrack ?: return
     val downloaded = track.onDevice || state.local.any { it.id == track.id }
     val pending = state.playingTrackQueued
+    // A song that only waits, for Wi-Fi or for its turn, is not being downloaded yet.
+    val arriving = pending && state.downloads.transfer?.trackId == track.id
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val file = track.isFile
     PlayerAction(
@@ -1131,8 +1133,10 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
                 R.string.label_local
             } else if (downloaded) {
                 R.string.player_downloaded
-            } else if (pending) {
+            } else if (arriving) {
                 R.string.player_downloading
+            } else if (pending) {
+                R.string.download_queued
             } else {
                 R.string.player_label_download
             }
@@ -1142,6 +1146,10 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
                 R.string.source_origin_file
             } else if (downloaded) {
                 R.string.player_downloaded
+            } else if (arriving) {
+                R.string.player_downloading
+            } else if (pending) {
+                R.string.download_queued
             } else {
                 R.string.player_download
             }
@@ -1149,7 +1157,7 @@ private fun DownloadAction(state: AppState, modifier: Modifier, onDownload: (Tra
         muted,
         modifier,
         enabled = !downloaded && !pending,
-        busy = pending
+        busy = arriving
     ) { onDownload(track) }
 }
 

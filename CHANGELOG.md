@@ -300,6 +300,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Format missing for a download that TIDAL sends as one file
 - Cover of an older download fetched over mobile data with downloads set to Wi-Fi only
 - Downloads in High and Low quality without title, artist, album and cover
+- Player saying Downloading for a song that waits for Wi-Fi or for its turn
+- Saved queue with a song twice reported with more tracks than its playlist holds
 
 ## [0.8.5] - 2026-12-20
 
