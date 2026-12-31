@@ -19,7 +19,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AiContent
@@ -385,7 +389,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 application,
                 SessionToken(application, ComponentName(application, PlaybackService::class.java))
             )
+                .setConnectionHints(PlaybackCommands.ofTheScreen())
                 .setListener(object : MediaController.Listener {
+                    // A control outside the app chose what plays.
+                    override fun onCustomCommand(
+                        controller: MediaController,
+                        command: SessionCommand,
+                        args: android.os.Bundle
+                    ): ListenableFuture<SessionResult> {
+                        if (command == PlaybackCommands.ChosenOutside) listOnItsWay.forget()
+                        val done = SessionResult(SessionResult.RESULT_SUCCESS)
+                        return Futures.immediateFuture(done)
+                    }
+
                     override fun onExtrasChanged(
                         controller: MediaController,
                         extras: android.os.Bundle
@@ -490,7 +506,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         controllerFuture.addListener({
             try {
                 val player = controllerFuture.get()
-                controller = player
+                controller = player.also(listOnItsWay::follow)
                 player.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) {
                         // The queue is read again only when it changed. A change of position or of
@@ -1037,7 +1053,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             ReleaseType.MIX -> openPage(PageRoute.mix(release.id, release.title))
 
-            ReleaseType.VIDEO -> ui.update { it.copy(video = release) }
+            ReleaseType.VIDEO -> {
+                // The video is what the listener watches now, and a list on its way stays silent.
+                listOnItsWay.forget()
+                ui.update { it.copy(video = release) }
+            }
 
             ReleaseType.ALBUM -> if (app.tidal.signedIn && !ui.value.settings.offline) {
                 openPage(PageRoute.album(release.id, release.title))

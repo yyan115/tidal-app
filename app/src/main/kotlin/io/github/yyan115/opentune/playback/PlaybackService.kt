@@ -70,6 +70,15 @@ import kotlinx.coroutines.withContext
 object PlaybackCommands {
     val SleepTimer = SessionCommand("opentune.sleep", Bundle.EMPTY)
 
+    /** Told to the screen of the app when a control outside it chose what plays. */
+    val ChosenOutside = SessionCommand("opentune.chosen-outside", Bundle.EMPTY)
+    private const val SCREEN = "screen"
+
+    /** What the controller of the screen says about itself when it connects. */
+    fun ofTheScreen() = Bundle().apply { putBoolean(SCREEN, true) }
+
+    fun isTheScreen(hints: Bundle) = hints.getBoolean(SCREEN)
+
     /**
      * Answered when the queue has the order for shuffle as [ARG_SHUFFLE] names it. The screen
      * sends it after its button, see [switchShuffle].
@@ -936,7 +945,8 @@ class PlaybackService : MediaLibraryService() {
         nothingToPlay = { foreground.endWithoutPlaying() },
         stopped = recovery::stopped,
         shuffleModeSet = { shuffled.finishSwitch() },
-        queueSet = { shuffled.queueSet(it) }
+        queueSet = { shuffled.queueSet(it) },
+        chosen = { session?.tellTheScreenOfAChoice() }
     )
 
     /** Carries out a command of the app, see [PlaybackCommands]. */
