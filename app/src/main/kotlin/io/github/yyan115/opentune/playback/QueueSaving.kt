@@ -69,7 +69,8 @@ class HeldQueue(
             positionMs,
             shuffle,
             repeat,
-            places.of(if (shuffle) before else emptyList(), items, timeline)
+            places.of(if (shuffle) before else emptyList(), items, timeline),
+            items.map { it.isSimilar() }
         )
     }
 }
@@ -78,6 +79,7 @@ class HeldQueue(
 fun SharedPreferences.Editor.putQueue(snapshot: QueueSnapshot): SharedPreferences.Editor =
     putString("queue", snapshot.tracksJson())
         .putString("manual", snapshot.manualMarks())
+        .putString("similar", snapshot.similarMarks())
         .putPlace(snapshot)
         .putBoolean("shuffle", snapshot.shuffle)
         .putInt("repeat", snapshot.repeat)
@@ -189,7 +191,8 @@ class SavedQueueFiles(context: Context) {
             if (kept[index] == queue.index) queue.positionMs else 0,
             queue.shuffle,
             queue.repeat,
-            queue.order.mapNotNull(places::get)
+            queue.order.mapNotNull(places::get),
+            kept.map { queue.similar[it] }
         )
         check(newQueue(rest).commit()) { "The saved queue is not written." }
     }

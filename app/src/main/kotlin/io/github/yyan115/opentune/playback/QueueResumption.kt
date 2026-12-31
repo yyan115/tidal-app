@@ -122,7 +122,7 @@ class QueueResumption(
         Saved(
             queue,
             queue.tracks.mapIndexed { place, track ->
-                app.sources.unresolved(track, queue.manual[place])
+                app.sources.unresolved(track, queue.manual[place], queue.similar[place])
             }
         )
     }

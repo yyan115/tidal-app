@@ -16,7 +16,9 @@ data class QueueSnapshot(
      * While shuffle is on, the places in [tracks] of the songs in the order that they had before
      * it, so that turning shuffle off puts them back after a restart.
      */
-    val order: List<Int> = emptyList()
+    val order: List<Int> = emptyList(),
+    /** For each item, whether Autoplay added it after the songs that the listener started. */
+    val similar: List<Boolean> = List(tracks.size) { false }
 ) {
     /**
      * The queue as one JSON array. The texts of the tracks are used as they are, so that a long
@@ -32,6 +34,8 @@ data class QueueSnapshot(
 
     /** The marks of the queue as text, in the form that [QueueOrder.decode] reads. */
     fun manualMarks(): String = QueueOrder.encode(manual)
+
+    fun similarMarks(): String = QueueOrder.encode(similar)
 
     /** The order from before shuffle as text, which [SavedQueue] reads. */
     fun orderText(): String = buildString {

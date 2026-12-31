@@ -405,14 +405,14 @@ fun NowPlayingScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             UpperLabel(
-                                if (state.playback.source.isNotBlank()) {
+                                if (state.playback.listName.isNotBlank()) {
                                     stringResource(R.string.player_playing_from)
                                 } else {
                                     stringResource(R.string.player_from_album)
                                 }
                             )
                             Text(
-                                state.playback.source.ifBlank {
+                                state.playback.listName.ifBlank {
                                     track.album.ifBlank {
                                         stringResource(R.string.player_now_playing)
                                     }

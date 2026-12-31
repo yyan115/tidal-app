@@ -44,6 +44,11 @@
    "branch": "video-reason-above-the-button",
    "screens": ["VideoPage"],
    "reason": "The reason of a failure stands above the button, and the loading indicator has the place of the button."
+  },
+  {
+   "branch": "player-follows-the-queue",
+   "screens": ["QueueSheet"],
+   "reason": "The title of a played song has the colour of the artist below it."
   }
  ]
 }

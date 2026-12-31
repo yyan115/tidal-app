@@ -100,7 +100,7 @@ class AutoplayListener(
                 return@launch
             }
             val first = player.mediaItemCount
-            player.addMediaItems(similar.map(app.sources::unresolved))
+            player.addMediaItems(similar.map { app.sources.unresolved(it, similar = true) })
             player.seekTo(first, 0)
             player.play()
         }

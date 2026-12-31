@@ -104,14 +104,16 @@ class DamagedFlacTest {
     private fun logged(text: String) =
         app.debugLog.entries().any { it.at >= began && it.text.startsWith(text) }
 
-    /** Plays the queue, or one song to its message. Gives the encoding a second into each song. */
+    /** Plays the queue, or one song to its message. Gives the encoding early in each song. */
     private fun play(vararg songs: Track, onTheWay: () -> Unit = {}): Map<Int, Int> {
         began = System.currentTimeMillis()
         val encodings = mutableMapOf<Int, Int>()
         compose.runOnIdle { model.play(songs.toList(), 0, "", shuffle = false) }
         onTheWay()
         compose.waitUntil(60_000) {
-            if (playback.playing && model.position.value > 1_000 && outputs.playedMs() > 200) {
+            // The output of the next song opens before the end of this one, so the reading is taken
+            // early in the song.
+            if (playback.playing && model.position.value > 200 && outputs.playedMs() > 200) {
                 encodings.putIfAbsent(playback.index, checkNotNull(outputs.encoding))
             }
             logged("queue ended") || (songs.size == 1 && logged(Fault.PLAYBACK_ERROR.text))

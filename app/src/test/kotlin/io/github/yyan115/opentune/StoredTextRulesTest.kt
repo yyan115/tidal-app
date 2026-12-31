@@ -49,6 +49,7 @@ class StoredTextRulesTest {
     private val valuesOfOtherKinds = mapOf(
         "snapshot.tracksJson()" to "Well formed in QueueSnapshot, proved by StoredTextTest",
         "snapshot.manualMarks()" to "Marks of the queue, no text of a track",
+        "snapshot.similarMarks()" to "Marks of the queue, no text of a track",
         "snapshot.orderText()" to "Places of the queue, no text of a track"
     )
 

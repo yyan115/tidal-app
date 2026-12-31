@@ -376,16 +376,15 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                         } else {
                                             FontWeight.Normal
                                         },
-                                        color = if (playing) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(
-                                                alpha = if (index < current) {
-                                                    .6f
-                                                } else {
-                                                    1f
-                                                }
-                                            )
+                                        // A played song is dimmed as a whole: its title takes
+                                        // the colour of the line below it.
+                                        color = when {
+                                            playing -> MaterialTheme.colorScheme.primary
+
+                                            index < current ->
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+
+                                            else -> MaterialTheme.colorScheme.onSurface
                                         }
                                     )
                                     Row(

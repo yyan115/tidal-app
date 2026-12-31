@@ -12,6 +12,12 @@ const val MANUAL_EXTRA = "manual"
 /** Whether the listener added this item to the queue by hand. */
 fun MediaItem.isManual(): Boolean = mediaMetadata.extras?.getBoolean(MANUAL_EXTRA) == true
 
+/** The key in the metadata of a queue item that marks a similar song that Autoplay added. */
+const val SIMILAR_EXTRA = "similar"
+
+/** Whether Autoplay added this item after the songs that the listener started. */
+fun MediaItem.isSimilar(): Boolean = mediaMetadata.extras?.getBoolean(SIMILAR_EXTRA) == true
+
 /**
  * For each item of the queue as it is now, whether the listener added it by hand. An item is read
  * when its mark is asked for. The place of a new song depends only on the marks right after the

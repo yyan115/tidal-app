@@ -126,6 +126,7 @@ fun OpenTuneRoot(
     FollowPlayerState(sheet, nowPlaying)
     val playerShown by remember { derivedStateOf { sheet.progress > 0.001f } }
     var queue by rememberSaveable { mutableStateOf(false) }
+    CloseEmptiedPlayer(state.playback) { nowPlaying = false }
     var trackMenu by rememberAskedTrack()
     var addToPlaylist by rememberAskedTrack()
     var newPlaylist by rememberSaveable { mutableStateOf(false) }
@@ -757,7 +758,9 @@ fun OpenTuneRoot(
             }, initialLyrics = initialLyrics
         )
     }
-    if (queue) QueueSheet(state, vm) { queue = false }
+    // Until the player has answered, an empty queue says nothing. The sheet waits, and then opens
+    // in front of the full player, as it was.
+    if (queue && state.playback.known) QueueSheet(state, vm) { queue = false }
     trackMenu?.let { listed ->
         // The song of a list or of the queue is a copy, so the menu reads the saved record to know
         // whether the song is on the device.
@@ -1253,6 +1256,13 @@ private fun Messages(
             onShown()
         }
     }
+}
+
+/** A queue that is emptied closes the full player, or the next song would open it by itself. */
+@Composable
+private fun CloseEmptiedPlayer(playback: PlaybackState, close: () -> Unit) {
+    val emptied = playback.known && playback.queue.isEmpty()
+    LaunchedEffect(emptied) { if (emptied) close() }
 }
 
 /** Carries out [forget] while no page of a release is open. */

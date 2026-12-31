@@ -389,9 +389,10 @@ class AudioSources(private val app: OpenTuneApp) {
 
     /**
      * A queue item for [track]. [manual] marks a track that the listener added by hand, so that it
-     * plays ahead of the rest of the queue.
+     * plays ahead of the rest of the queue. [similar] marks one that Autoplay added.
      */
-    fun unresolved(track: Track, manual: Boolean = false): MediaItem = unresolvedItem(track, manual)
+    fun unresolved(track: Track, manual: Boolean = false, similar: Boolean = false): MediaItem =
+        unresolvedItem(track, manual, similar = similar)
 
     private fun metadata(track: Track, manual: Boolean = false): MediaItem.Builder =
         trackMetadata(track, manual)
