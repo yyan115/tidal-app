@@ -51,8 +51,8 @@ object SongFiles {
 
     /**
      * A FLAC file of whole numbers of [bits], which is 16, 24 or 32. The samples are stored as they
-     * are. The last block holds what is left of [frames], as in a real file. A block is counted in
-     * one byte, so the file has 127 blocks at most. Each block names its rate and its bits, as the
+     * are. The last block holds what is left of [frames], as in a real file. A block holds 4,096
+     * samples of each channel, or [block] of them. Each block names its rate and its bits, as the
      * blocks of an encoder do, because the decoder of Android forgets STREAMINFO when a song goes
      * on after a seek or runs into one of the same format. Only 32 bits are left to STREAMINFO,
      * because the decoder of an older Android does not know their name.
@@ -63,21 +63,30 @@ object SongFiles {
     }
 
     /** The same file with [bitsCode] as the name of the bits, which is 7 for 32 bits. */
-    fun flac(bits: Int, rate: Int, frames: Int, bitsCode: Int, sample: (Int) -> Int): ByteArray {
-        val blocks = (frames + BLOCK - 1) / BLOCK
-        require(blocks <= 127) { "$frames frames are more than the writer can count" }
+    fun flac(
+        bits: Int,
+        rate: Int,
+        frames: Int,
+        bitsCode: Int,
+        sample: (Int) -> Int,
+        block: Int = BLOCK
+    ): ByteArray {
+        val blocks = (frames + block - 1) / block
+        require(blocks <= 0x10000) { "$frames frames are more than the writer can count" }
         val rateCode = checkNotNull(FLAC_RATES[rate]) { "FLAC has no short name for $rate Hz" }
         val width = bits / 8
-        val last = frames - (blocks - 1) * BLOCK
-        fun size(block: Int) = (if (block == BLOCK) 6 else 8) + CHANNELS * (1 + block * width) + 2
-        val whole = (blocks - 1) * size(BLOCK) + size(last)
+        val last = frames - (blocks - 1) * block
+        fun size(number: Int, length: Int) = 5 + coded(number).size +
+            (if (length == BLOCK) 0 else 2) + CHANNELS * (1 + length * width) + 2
+        val sizes = List(blocks) { size(it, if (it < blocks - 1) block else last) }
+        val whole = sizes.sum()
         val data = ByteBuffer.allocate(42 + whole).order(ByteOrder.BIG_ENDIAN)
         // The block STREAMINFO, which is the last block before the audio: the least and the most
         // samples and bytes of a block, the sample rate, the channels, the bits and the number of
         // samples, and a checksum of the samples, which is not given.
         data.put("fLaC".toByteArray()).put(0x80.toByte()).put(0).putShort(34)
-        data.putShort(BLOCK.toShort()).putShort(BLOCK.toShort())
-        for (size in listOf(size(last), size(if (blocks > 1) BLOCK else last))) {
+        data.putShort(block.toShort()).putShort(block.toShort())
+        for (size in listOf(sizes.min(), sizes.max())) {
             data.put((size shr 16).toByte()).putShort(size.toShort())
         }
         data.putLong(
@@ -85,28 +94,42 @@ object SongFiles {
                 frames.toLong()
         )
         data.put(ByteArray(16))
-        for (block in 0 until blocks) {
+        for (number in 0 until blocks) {
             val start = data.position()
-            val length = if (block < blocks - 1) BLOCK else last
+            val length = if (number < blocks - 1) block else last
             // The start of a frame, 4,096 samples or the number that follows below, the rate, two
             // channels, the bits, and the number of the frame.
             data.put(0xFF.toByte()).put(0xF8.toByte())
             data.put(((if (length == BLOCK) 0xC0 else 0x70) or rateCode).toByte())
             data.put((0x10 or (bitsCode shl 1)).toByte())
-            data.put(block.toByte())
+            data.put(coded(number))
             if (length != BLOCK) data.putShort((length - 1).toShort())
             data.put(checksum(data.array(), start, data.position(), 8, 0x07).toByte())
             for (channel in 0 until CHANNELS) {
                 // Samples that are stored as they are.
                 data.put(0x02)
                 for (frame in 0 until length) {
-                    val value = sample((block * BLOCK + frame) * CHANNELS + channel)
+                    val value = sample((number * block + frame) * CHANNELS + channel)
                     for (byte in width - 1 downTo 0) data.put((value shr (8 * byte)).toByte())
                 }
             }
             data.putShort(checksum(data.array(), start, data.position(), 16, 0x8005).toShort())
         }
         return data.array()
+    }
+
+    /** The number of a frame as FLAC writes it, in the way of UTF-8. */
+    private fun coded(number: Int): ByteArray = when {
+        number < 0x80 -> byteArrayOf(number.toByte())
+
+        number < 0x800 ->
+            byteArrayOf((0xC0 or (number shr 6)).toByte(), (0x80 or (number and 63)).toByte())
+
+        else -> byteArrayOf(
+            (0xE0 or (number shr 12)).toByte(),
+            (0x80 or (number shr 6 and 63)).toByte(),
+            (0x80 or (number and 63)).toByte()
+        )
     }
 
     private fun checksum(data: ByteArray, from: Int, to: Int, bits: Int, polynomial: Int): Int {
