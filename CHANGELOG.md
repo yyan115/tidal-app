@@ -275,6 +275,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Sleep timer showing 0 minutes and stopping the music much later after the phone had slept
 - Memory of the player kept after playback had ended
 - Credits of one song shown under another after a slow answer
+- Rows added with Load more lost after coming back to a page
+- Pull down in a playlist folder not refreshing it
+- Playlist changed elsewhere staying out of date after a refused edit
 
 ## [0.8.5] - 2026-12-20
 

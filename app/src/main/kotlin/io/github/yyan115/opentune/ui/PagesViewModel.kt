@@ -82,24 +82,13 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         val key = route.key
         val current = mutable.value[key]
         if (current?.loading == true) return
-        if (!force && current?.page != null &&
-            System.currentTimeMillis() - current.loadedAt < FRESH_MS
-        ) {
-            return
-        }
+        // A page that comes back into view keeps the rows that Load more added to it, and with them
+        // the place in the list. A pull down loads it anew.
+        if (!force && current?.page != null && (current.hasMore() || current.isFresh())) return
         update(key) { it.copy(loading = true, error = null) }
         work.launch {
             val account = app.tidal.accountId
-            if (current?.page == null) {
-                val cached = storedPage(account, key)
-                cached?.let {
-                    app.debugLog.readOrNull(
-                        Fault.CACHE_UNREADABLE,
-                        "page ${RequestLog.shape(key)}"
-                    ) { PageCodec.parse(JSONObject(it)) }
-                }
-                    ?.let { page -> update(key) { it.copy(page = page) } }
-            }
+            if (current?.page == null) showKept(account, key)
             val offline = app.settings.state.value.offline
             if (offline || !app.tidal.signedIn) {
                 update(key) {
@@ -150,6 +139,16 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Shows the page that was kept from the last time, while it is asked for again. */
+    private suspend fun showKept(account: String, key: String) {
+        storedPage(account, key)?.let {
+            app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "page ${RequestLog.shape(key)}") {
+                PageCodec.parse(JSONObject(it))
+            }
+        }
+            ?.let { page -> update(key) { it.copy(page = page) } }
+    }
+
     /**
      * A row of mixes holds every mix of the listener, as TIDAL's app shows them. TIDAL sends the
      * first few of a row with their number, and the rest is asked for at once. A row whose rest
@@ -186,6 +185,10 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         }
     )
 
+    private fun PageUi.hasMore() = moreReleases.isNotEmpty() || moreTracks.isNotEmpty()
+
+    private fun PageUi.isFresh() = System.currentTimeMillis() - loadedAt < FRESH_MS
+
     fun loadMore(routeKey: String, module: PageModule) {
         val path = when (module) {
             is CarouselModule -> module.dataPath
@@ -206,7 +209,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                             module.layout,
                             layoutKind(module.layout)
                         )
-                        update(routeKey) {
+                        updateShown(routeKey, entry) {
                             it.copy(
                                 moreReleases = it.moreReleases +
                                     (module.id to (it.moreReleases[module.id].orEmpty() + next))
@@ -217,7 +220,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                     is TrackListModule -> {
                         val shown = module.tracks.size + (entry.moreTracks[module.id]?.size ?: 0)
                         val next = PageCodec.tracks(app.tidal.moduleItems(path, shown))
-                        update(routeKey) {
+                        updateShown(routeKey, entry) {
                             it.copy(
                                 moreTracks = it.moreTracks +
                                     (module.id to (it.moreTracks[module.id].orEmpty() + next))
@@ -240,6 +243,13 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /**
+     * Adds rows to the page that [entry] held when they were asked for. A page that was loaded
+     * again since counts its rows anew, so they do not belong to it.
+     */
+    private fun updateShown(key: String, entry: PageUi, transform: (PageUi) -> PageUi) =
+        update(key) { if (it.page === entry.page) transform(it) else it }
 
     /** Every track of a module, fetching the pages that have not been loaded yet. */
     suspend fun allTracks(routeKey: String, module: TrackListModule): List<Track> {
