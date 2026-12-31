@@ -21,6 +21,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -779,8 +780,18 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
             }
-        ).setSessionActivity(activity).setBitmapLoader(covers).build().also { openSession = it }
+        ).shownAsTheApp(activity, covers).build().also { openSession = it }
     }
+
+    /**
+     * The session offers pause while another app speaks, as the button of the app and of the
+     * widget do, because a press stops the song then.
+     */
+    private fun MediaLibrarySession.Builder.shownAsTheApp(
+        activity: PendingIntent,
+        covers: BitmapLoader
+    ) = setSessionActivity(activity).setBitmapLoader(covers)
+        .setShowPlayButtonIfPlaybackIsSuppressed(false)
 
     /**
      * The songs of [asked] as the player gets them. While shuffle is on, the chosen song of a new
