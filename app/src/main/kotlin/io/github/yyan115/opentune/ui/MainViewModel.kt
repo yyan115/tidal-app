@@ -111,6 +111,21 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/**
+ * Tells [callback] about the network, and says whether it does. Local playback also works with
+ * network access disabled.
+ */
+private fun ConnectivityManager.watch(
+    callback: ConnectivityManager.NetworkCallback,
+    log: DebugLog
+): Boolean = try {
+    registerDefaultNetworkCallback(callback)
+    true
+} catch (error: SecurityException) {
+    log.add(Category.NET, "network not watched by the screens: ${DebugLog.describe(error)}")
+    false
+}
+
 data class PlaybackState(
     val queue: List<Track> = emptyList(),
     val index: Int = 0,
@@ -477,6 +492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val wasOffline = ui.value.settings.offline
                 ui.update { it.copy(settings = settings) }
                 if (!wasOffline && settings.offline) app.http.dispatcher.cancelAll()
+                if (wasOffline != settings.offline) pages.reloadAll()
                 if (wasOffline && !settings.offline && collectionReady) sync()
                 // The check waits for the first screen to be answered, so a dialog never covers it.
                 if (!updateChecked && settings.checkUpdates && !settings.offline &&
@@ -544,16 +560,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
-        try {
-            connectivity.registerDefaultNetworkCallback(networkCallback)
-            networkCallbackRegistered = true
-        } catch (error: SecurityException) {
-            // Local playback also works with network access disabled.
-            app.debugLog.add(
-                Category.NET,
-                "network not watched by the screens: ${DebugLog.describe(error)}"
-            )
-        }
+        networkCallbackRegistered = connectivity.watch(networkCallback, app.debugLog)
         scope.launch {
             hydrateCollection()
             collectionReady = true
@@ -2271,6 +2278,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     app.tidal.addToPlaylist(playlist.id, track.id)
                 }
             }
+            pages.edit(playlist) { songs ->
+                if (songs.any { it.id == track.id }) songs else songs + track
+            }
             pages.reload(playlist)
             if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
         } catch (error: Exception) {
@@ -2347,6 +2357,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 app.tidal.removeFromPlaylist(release.id, index, track.id)
             }
+            pages.edit(release) { songs ->
+                songs.filterIndexed { place, song -> place != index || song.id != track.id }
+            }
             pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not removed", DebugLog.song(track))
@@ -2370,6 +2383,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 app.tidal.moveInPlaylist(release.id, position, target, tracks[position].id)
             }
+            pages.edit(release) { songs -> songs.moved(position, target, tracks[position].id) }
             pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not moved")

@@ -33,21 +33,33 @@ internal class PageOpener(
      * already keeps its songs while they load, in every place.
      */
     fun open(release: Release) {
-        val kept = ui.value.opened.of(release.id)?.tracks.orEmpty()
         change { it.open(release) }
-        reload(release, kept)
+        start(release, keepOnFailure = false)
     }
 
     /**
-     * Loads the songs of [release] again while its page is open, also when another covers it. The
-     * page shows [kept] until the answer.
+     * Loads [release] again after its songs or offline mode changed, while its page is open, also
+     * when another page covers it. The page keeps the songs that it has, also when the load fails.
      */
-    fun reload(release: Release, kept: List<Track> = emptyList()) {
+    fun reload(release: Release) = start(release, keepOnFailure = true)
+
+    /** Loads every open release again, after offline mode changed. */
+    fun reloadAll() = ui.value.opened.releases.forEach(::reload)
+
+    /** The page shows the songs that it has until the answer, so that its place stays. */
+    private fun start(release: Release, keepOnFailure: Boolean) {
         val id = release.id
-        if (ui.value.opened.of(id) == null) return
+        val kept = ui.value.opened.of(id)?.tracks ?: return
         change { pages -> pages.change(id) { ReleasePage(release, kept, loading = true) } }
-        loads.put(id, load(release))?.cancel()
+        loads.put(id, load(release, kept.takeIf { keepOnFailure }.orEmpty()))?.cancel()
     }
+
+    /**
+     * Changes the songs of the open page of [release] as TIDAL or the library changed them, before
+     * they are loaded again.
+     */
+    fun edit(release: Release, step: (List<Track>) -> List<Track>) =
+        change { pages -> pages.change(release.id) { it.copy(tracks = step(it.tracks)) } }
 
     /** Gives an open release its new title. */
     fun rename(release: Release) =
@@ -67,7 +79,7 @@ internal class PageOpener(
         }
     }
 
-    private fun load(release: Release) = work.launch {
+    private fun load(release: Release, kept: List<Track>) = work.launch {
         val loaded = try {
             val tracks = app.songsOf(release, ui.value.settings.offline)
             ReleasePage(
@@ -82,8 +94,19 @@ internal class PageOpener(
                 release.type.name.lowercase(),
                 error
             )
-            ReleasePage(release, error = app.problemText(error))
+            // The songs that the page shows stay, and only a message says that they are not new.
+            val message = app.problemText(error)
+            if (kept.isNotEmpty()) ui.update { it.copy(message = message) }
+            ReleasePage(release, kept, error = message)
         }
         change { pages -> pages.change(release.id) { loaded.copy(release = it.release) } }
     }
 }
+
+/** The list with the song [id] moved from [from] to [to], unless another song stands at [from]. */
+internal fun List<Track>.moved(from: Int, to: Int, id: String): List<Track> =
+    if (getOrNull(from)?.id != id || to !in indices) {
+        this
+    } else {
+        toMutableList().also { it.add(to, it.removeAt(from)) }
+    }

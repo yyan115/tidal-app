@@ -2,7 +2,7 @@
 # scripts/long_functions.py prints them. A function leaves the table when it is short enough, and no function is added. The number of rows and the sum
 # of the lines are limits in .github/limits.json, where they may only go down.
 # functions	14
-# lines	1585
+# lines	1578
 function	lines
 io.github.yyan115.opentune.MainActivity.onCreate	83
 io.github.yyan115.opentune.core.FlacMp4.flacHeader	63
@@ -15,6 +15,6 @@ io.github.yyan115.opentune.core.TidalClient.request	78
 io.github.yyan115.opentune.data.LocalImporter.import	68
 io.github.yyan115.opentune.playback.PlaybackService.onCreate	387
 io.github.yyan115.opentune.preview.ThemePreviewActivity.onCreate	145
-io.github.yyan115.opentune.ui.MainViewModel.connect	167
+io.github.yyan115.opentune.ui.MainViewModel.connect	160
 io.github.yyan115.opentune.ui.MainViewModel.loadLyrics	70
 io.github.yyan115.opentune.ui.PagesViewModel.load	71

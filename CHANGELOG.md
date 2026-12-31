@@ -247,6 +247,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Crash when another app opens OpenTune with data that cannot be read
 - Failed sign-in on the first screen without a message
 - Messages hidden behind the full player and behind sheets
+- Playlist jumping back to the top after a song was moved, removed or added
+- Playlist opened in offline mode staying short after offline mode is off
 
 ## [0.8.5] - 2026-12-20
 
