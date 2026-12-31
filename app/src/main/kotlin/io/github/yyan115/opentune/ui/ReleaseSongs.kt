@@ -9,7 +9,9 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.withKept
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.pruneLeavingSongLists
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,6 +51,8 @@ internal suspend fun OpenTuneApp.songsOf(release: Release, offline: Boolean): Li
                 }
                 library.cache(account, copy, JsonCodec.encodeTracks(kept))
             }
+            // Not on the way of the page, which shows without waiting for an older list.
+            val _ = background.launch { library.pruneLeavingSongLists() }
             tracks
         }
     }

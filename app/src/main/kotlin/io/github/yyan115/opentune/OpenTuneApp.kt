@@ -17,10 +17,12 @@ import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.data.coverFiles
 import io.github.yyan115.opentune.data.coverLoader
 import io.github.yyan115.opentune.data.libraryGuard
+import io.github.yyan115.opentune.data.pruneOldSongLists
 import io.github.yyan115.opentune.playback.AudioSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** The app. The unit tests build on it, so it is open. */
 @androidx.media3.common.util.UnstableApi
@@ -184,6 +186,7 @@ open class OpenTuneApp :
         }
         val _ = account.start()
         downloads.start()
+        val _ = background.launch { library.pruneOldSongLists() }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
