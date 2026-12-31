@@ -25,9 +25,25 @@ object AudioSpectrum {
 
     /**
      * The tap does nothing while this is off, so that the visualizer costs nothing when nobody
-     * looks at it.
+     * looks at it. The bars turn it on while they are on the screen.
      */
     @Volatile var enabled = false
+
+    // How many bars are on the screen now.
+    private var shown = 0
+
+    /** The bars came onto the screen. What the ring holds from before is old. */
+    @Synchronized fun show() {
+        if (shown++ == 0) {
+            clear()
+            enabled = true
+        }
+    }
+
+    /** The bars left the screen, or the screen went out of sight. */
+    @Synchronized fun hide() {
+        if (--shown == 0) enabled = false
+    }
 
     internal fun write(sample: Float, rate: Int) {
         sampleRate = rate

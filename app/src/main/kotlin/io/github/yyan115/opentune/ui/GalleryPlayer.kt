@@ -80,6 +80,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -911,6 +912,11 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
     var frame by remember { mutableIntStateOf(0) }
     val color = MaterialTheme.colorScheme.primary
     val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = VISUALIZER_MARKER_ALPHA)
+    // The audio is read only while somebody can see the bars.
+    LifecycleStartEffect(Unit) {
+        AudioSpectrum.show()
+        onStopOrDispose { AudioSpectrum.hide() }
+    }
     LaunchedEffect(playing) {
         val samples = FloatArray(Spectrum.SIZE)
         val fresh = FloatArray(SPECTRUM_BANDS)

@@ -473,7 +473,6 @@ class PlaybackService : MediaLibraryService() {
         bitPerfectWas = bitPerfectOn()
         scope.launch {
             app.settings.state.collect {
-                AudioSpectrum.enabled = it.visualizer
                 applyNormalization()
                 applyEqualizer()
                 applyBitPerfectChange()
