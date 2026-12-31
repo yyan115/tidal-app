@@ -14,7 +14,9 @@ object SavedQueue {
         val shuffle: Boolean,
         val repeat: Int,
         /** The places of the songs in the order from before shuffle, see [QueueSnapshot.order]. */
-        val order: List<Int> = emptyList()
+        val order: List<Int> = emptyList(),
+        /** The songs that Autoplay added after the ones that the listener started with. */
+        val similar: List<Boolean> = List(tracks.size) { false }
     )
 
     /**
@@ -33,7 +35,8 @@ object SavedQueue {
             values["shuffle"] as? Boolean ?: false,
             // The value of Player.REPEAT_MODE_OFF.
             values["repeat"] as? Int ?: 0,
-            order(values["order"] as? String, tracks.size)
+            order(values["order"] as? String, tracks.size),
+            QueueOrder.decode(values["similar"] as? String, tracks.size)
         )
     }
 

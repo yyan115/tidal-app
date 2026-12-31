@@ -283,6 +283,21 @@ class SavedPlaceTest {
         assertEquals("New list", files.source)
     }
 
+    @Test fun songsThatStayAfterASignOutKeepTheirMarks() {
+        player.setMediaItems(
+            listOf(
+                unresolvedItem(songs(1).single()),
+                unresolvedItem(songs(1, "Hand").single(), manual = true),
+                unresolvedItem(songs(1, "Similar").single(), similar = true)
+            )
+        )
+        saver().save()
+        files.keepOnly(app.debugLog) { it.id != "Song-0" }
+        val saved = checkNotNull(read())
+        assertEquals(listOf(true, false), saved.manual)
+        assertEquals(listOf(false, true), saved.similar)
+    }
+
     @Test fun aSignOutForgetsTheNameOfTheListInBothFilesAndTheSongsWhenAsked() {
         files.songs.edit().putString("source", "Old list")
             .putString("queue", JsonCodec.encodeTracks(songs(3)))

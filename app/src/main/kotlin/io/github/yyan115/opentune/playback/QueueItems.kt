@@ -13,32 +13,46 @@ import kotlinx.coroutines.withContext
 /**
  * The item of the queue for [track], without its stream address. [manual] marks a track that the
  * listener added by hand, so that it plays ahead of the rest of the queue. [place] is its
- * [placeInList].
+ * [placeInList]. [similar] marks a track that Autoplay added.
  */
-fun trackMetadata(track: Track, manual: Boolean = false, place: Int? = null): MediaItem.Builder =
-    MediaItem.Builder().setMediaId(track.id)
-        .setSongRecord(
-            JsonCodec.storeTrack(track),
-            place
-        ).setMediaMetadata(
-            MediaMetadata.Builder().setTitle(
-                track.title
-            ).setArtist(track.artist).setAlbumTitle(track.album)
-                .setArtworkUri(
-                    // A car or a headset loads this address itself.
-                    track.artwork?.takeIf(::mayLoadPicture)?.let(Uri::parse)
-                ).setIsBrowsable(false).setIsPlayable(true)
-                .setExtras(
-                    android.os.Bundle().apply {
-                        if (manual) putBoolean(MANUAL_EXTRA, true)
-                        if (track.ai) putBoolean(AI_EXTRA, true)
-                    }.takeUnless { it.isEmpty }
-                ).build()
-        )
+fun trackMetadata(
+    track: Track,
+    manual: Boolean = false,
+    place: Int? = null,
+    similar: Boolean = false
+): MediaItem.Builder = MediaItem.Builder().setMediaId(track.id)
+    .setSongRecord(
+        JsonCodec.storeTrack(track),
+        place
+    ).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(
+            track.title
+        ).setArtist(track.artist).setAlbumTitle(track.album)
+            .setArtworkUri(
+                // A car or a headset loads this address itself.
+                track.artwork?.takeIf(::mayLoadPicture)?.let(Uri::parse)
+            ).setIsBrowsable(false).setIsPlayable(true)
+            .setExtras(
+                android.os.Bundle().apply {
+                    if (manual) putBoolean(MANUAL_EXTRA, true)
+                    if (similar) putBoolean(SIMILAR_EXTRA, true)
+                    if (track.ai) putBoolean(AI_EXTRA, true)
+                }.takeUnless { it.isEmpty }
+            ).build()
+    )
 
 /** The item of the queue that the screen sets: the stream address is found when it plays. */
-fun unresolvedItem(track: Track, manual: Boolean = false, place: Int? = null): MediaItem =
-    trackMetadata(track, manual, place).setUri("opentune://track/${Uri.encode(track.id)}").build()
+fun unresolvedItem(
+    track: Track,
+    manual: Boolean = false,
+    place: Int? = null,
+    similar: Boolean = false
+): MediaItem = trackMetadata(
+    track,
+    manual,
+    place,
+    similar
+).setUri("opentune://track/${Uri.encode(track.id)}").build()
 
 /** The [items] of a new queue, and the track of each item by the text of its [songRecord]. */
 class NewQueue(val items: List<MediaItem>, val tracks: Map<String, Track>)

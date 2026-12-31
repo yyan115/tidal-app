@@ -77,6 +77,8 @@ import io.github.yyan115.opentune.playback.PlayerSteps
 import io.github.yyan115.opentune.playback.QueueTracks
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.asOfflineMode
+import io.github.yyan115.opentune.playback.isManual
+import io.github.yyan115.opentune.playback.isSimilar
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.orderOfPlay
@@ -158,10 +160,24 @@ data class PlaybackState(
      * Whether the player has reported its queue since the app connected to it. Before that, an
      * empty queue says nothing.
      */
-    val known: Boolean = false
+    val known: Boolean = false,
+    /** Whether the current song was added after the list, by hand or by Autoplay. */
+    val besideList: Boolean = false
 ) {
     val track: Track? get() = queue.getOrNull(index)
+
+    /** The list that the current song comes from, or an empty text. */
+    val listName: String get() = if (besideList) "" else source
 }
+
+/** Takes the position of [player] for the bar. */
+private fun MutableStateFlow<Long>.follow(player: Player) {
+    value = player.currentPosition.coerceAtLeast(0)
+}
+
+/** The length of [song] as the player has read it, or else as its record gives it. */
+private fun lengthOf(player: Player, song: Track?): Long =
+    player.duration.takeIf { it > 0 } ?: song?.durationMs ?: 0
 
 enum class LyricsStatus { Idle, Loading, Ready, None, Offline, Error }
 data class CreditsUi(
@@ -452,14 +468,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 delay(500)
                 controller?.let { player ->
-                    clock.value = player.currentPosition.coerceAtLeast(0)
+                    clock.follow(player)
                     ui.update {
                         it.copy(
                             playback = it.playback.copy(
                                 quality = qualityOf(it.playback.track, it.local),
-                                duration = player.duration.takeIf { d -> d > 0 }
-                                    ?: it.playback.track?.durationMs
-                                    ?: 0
+                                duration = lengthOf(player, it.playback.track)
                             )
                         )
                     }
@@ -2183,6 +2197,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // receive the tag of an item, and the copy of a song in the queue often has no format, so
         // reading either here blanked the format at every event of the player until the next tick.
         val quality = qualityOf(queue.getOrNull(player.currentMediaItemIndex), ui.value.local)
+        val song = queue.getOrNull(player.currentMediaItemIndex)
+        val item = player.currentMediaItem
+        // The bar shows the place and the length at once, and not with the next look at the
+        // player, so that a seek or a new song does not show the old ones for a moment.
+        clock.follow(player)
         loadPlayerCovers(
             queue.getOrNull(player.currentMediaItemIndex),
             queue.getOrNull(player.nextMediaItemIndex)
@@ -2197,6 +2216,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     shuffle = player.shuffleModeEnabled,
                     repeat = player.repeatMode, quality = quality,
                     nextIndex = player.nextMediaItemIndex, known = true,
+                    besideList = item != null && (item.isManual() || item.isSimilar()),
+                    duration = lengthOf(player, song),
                     error = if (player.playerError == null) {
                         null
                     } else {

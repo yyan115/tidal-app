@@ -267,6 +267,11 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Widget showing pause after the app was ended while it played
 - Last cover staying on the widget beside "Nothing playing"
 - Cover of every song loaded for the widget while no widget was on the home screen
+- Full player opening by itself after the queue was cleared
+- Queue shown as empty for a moment after Android had ended the app
+- Seek bar showing the old place for a moment after a seek or a change of song
+- List named as the source of songs that were added to the queue later
+- Title of a played song weaker than its artist in the queue
 
 ## [0.8.5] - 2026-12-20
 
