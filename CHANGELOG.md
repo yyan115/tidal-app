@@ -278,6 +278,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Rows added with Load more lost after coming back to a page
 - Pull down in a playlist folder not refreshing it
 - Playlist changed elsewhere staying out of date after a refused edit
+- No message when a refresh or Load more fails
+- Retry offered in offline mode where it cannot help
 
 ## [0.8.5] - 2026-12-20
 

@@ -78,7 +78,11 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun load(route: PageRoute, force: Boolean = false) {
+    /**
+     * Loads the page of [route]. [tell] gets the reason when a load that the listener asked for,
+     * [force], fails for a page that stays on the screen.
+     */
+    fun load(route: PageRoute, force: Boolean = false, tell: (String) -> Unit = {}) {
         val key = route.key
         val current = mutable.value[key]
         if (current?.loading == true) return
@@ -125,6 +129,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                     "${RequestLog.shape(key)}$kept",
                     error
                 )
+                if (force && mutable.value[key]?.page != null) tell(app.pageError(error))
                 update(key) {
                     it.copy(
                         loading = false,
@@ -189,7 +194,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun PageUi.isFresh() = System.currentTimeMillis() - loadedAt < FRESH_MS
 
-    fun loadMore(routeKey: String, module: PageModule) {
+    fun loadMore(routeKey: String, module: PageModule, tell: (String) -> Unit = {}) {
         val path = when (module) {
             is CarouselModule -> module.dataPath
             is TrackListModule -> module.dataPath
@@ -237,6 +242,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                     "more of a row of ${RequestLog.shape(routeKey)}",
                     error
                 )
+                tell(app.pageError(error))
             } finally {
                 // A page that was forgotten in the meantime does not come back for this.
                 if (isActive) update(routeKey) { it.copy(loadingMore = it.loadingMore - module.id) }
@@ -252,7 +258,11 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         update(key) { if (it.page === entry.page) transform(it) else it }
 
     /** Every track of a module, fetching the pages that have not been loaded yet. */
-    suspend fun allTracks(routeKey: String, module: TrackListModule): List<Track> {
+    suspend fun allTracks(
+        routeKey: String,
+        module: TrackListModule,
+        tell: (String) -> Unit = {}
+    ): List<Track> {
         val loaded = module.tracks + mutable.value[routeKey]?.moreTracks?.get(module.id).orEmpty()
         val path = module.dataPath ?: return loaded
         if (loaded.size >= module.total) return loaded
@@ -270,6 +280,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 "all songs of a row: ${result.size} of ${module.total} loaded",
                 error
             )
+            tell(app.pageError(error))
         }
         return result.distinctBy { it.id }
     }

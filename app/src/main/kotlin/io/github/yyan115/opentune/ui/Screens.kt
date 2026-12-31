@@ -662,7 +662,7 @@ fun LibraryContent(
     val refresh = {
         if (online) {
             vm.sync()
-            if (filter == 4) pages.load(PageRoute.Mixes, force = true)
+            if (filter == 4) pages.load(PageRoute.Mixes, force = true, vm::notify)
         }
     }
     val refreshLabel = stringResource(R.string.library_refresh)
