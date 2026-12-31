@@ -61,15 +61,19 @@ class PlayerAppOrder(
             at < 0
         }
         val before = "${model.current} of ${model.ids.size}"
-        // A player that waits on a song that cannot play passes over it at some later event.
-        val unsettled = model.onBroken
+        // A paused player that waits on a song that cannot play passes over it at some later event.
+        val unsettled = model.onBroken && !model.wants
         move.act()
         if (unsettled) {
             model.open()
+            model.orderKnown()
             model.orderOpen = true
         }
         return "${move.name} (from $before)"
     }
+
+    /** Whether the player wants to play and stands on a failure, which it may still try again. */
+    val failed get() = player.playerError != null && player.playWhenReady
 
     /** Whether the last event left something for the player to decide. */
     val open get() = model.orderOpen || model.placeOpen || model.playOpen
@@ -85,20 +89,20 @@ class PlayerAppOrder(
             model.sounds
         }
         val some = ids.isNotEmpty()
+        // A paused player can stand on a song that cannot play, or past it.
+        val waits = model.onBroken && !model.wants
         return when {
             !model.orderOpen && ids != model.ids -> "the queue is $ids, not ${model.ids}"
 
-            model.orderOpen && ids.sorted() != model.ids.sorted() ->
-                "the queue holds $ids, not the songs of ${model.ids}"
+            model.orderOpen && orderWrong(ids) != null -> orderWrong(ids)
 
-            !model.placeOpen && !model.onBroken && some &&
-                player.currentMediaItemIndex != model.current ->
+            !model.placeOpen && !waits && some && player.currentMediaItemIndex != model.current ->
                 "place ${player.currentMediaItemIndex} plays, not ${model.current} of $ids"
 
             !model.playOpen && some && wants != model.wants ->
                 "the player is set to play $wants, the listener wants ${model.wants}"
 
-            !model.onBroken && player.isPlaying != heard ->
+            player.isPlaying != (heard && !model.onBroken) ->
                 "sound ${player.isPlaying}, expected $heard, in state ${player.playbackState}" +
                     ", held back ${player.playbackSuppressionReason}"
 
@@ -106,6 +110,29 @@ class PlayerAppOrder(
                 "${player.currentMediaItem?.mediaId} plays, not ${model.chosen} that was tapped"
 
             else -> world.shownWrong() ?: world.notifiedWrong()
+        }
+    }
+
+    /** What does not fit in a queue whose order is open in part, or null. */
+    private fun orderWrong(ids: List<String>): String? {
+        val songs = ids.zip(player.manualMarks())
+        val asked = model.ids.zip(model.manual)
+        val order = compareBy<Pair<String, Boolean>>({ it.first }, { it.second })
+        val listed = songs.filterNot { it.second }.map { it.first }
+        val restored = model.restores?.filter { it in listed }
+        return when {
+            songs.sortedWith(order) != asked.sortedWith(order) ->
+                "the queue holds $songs, not the songs of $asked"
+
+            ids.take(model.head.size) != model.head ->
+                "shuffle moved the start of the queue, ${model.head}, to $ids"
+
+            // A song that is in a list twice can come back at either of its places.
+            restored != null && restored.distinct() == restored &&
+                listed.distinct() == listed && restored != listed ->
+                "shuffle off gave $listed, not the order from before, $restored"
+
+            else -> null
         }
     }
 
@@ -118,16 +145,21 @@ class PlayerAppOrder(
             model.manual.clear()
             model.manual += player.manualMarks()
             model.current = player.currentMediaItemIndex.coerceAtLeast(0)
-            model.orderOpen = false
+            model.orderKnown()
             model.placeOpen = false
         }
-        if (model.onBroken) model.current = player.currentMediaItemIndex.coerceAtLeast(0)
+        if (model.onBroken && !model.wants) {
+            model.current = player.currentMediaItemIndex.coerceAtLeast(0)
+        }
         if (model.playOpen) {
-            model.prepared = player.playbackState != Player.STATE_IDLE
+            // A player that stopped on an error has read its songs.
+            val failed = player.playerError != null
+            model.prepared = failed || player.playbackState != Player.STATE_IDLE
             model.wants = player.playWhenReady
             model.away =
                 player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
             model.ended = player.playbackState == Player.STATE_ENDED
+            model.stopped = failed
             model.playOpen = false
         }
     }
@@ -144,7 +176,7 @@ class PlayerAppOrder(
 
     /** A player that waits at its end, or stopped at a song that cannot play, starts at a press. */
     private fun toggle() {
-        if (model.wants && !model.ended && !model.onBroken) model.pause() else model.play()
+        if (model.wants && !model.ended && !model.stopped) model.pause() else model.play()
     }
 
     private fun newList() {
@@ -159,11 +191,7 @@ class PlayerAppOrder(
         if (list[start].id in PlayerAppWorld.UNPLAYABLE) start--
         screen.play(list, start)
         model.take(list.map(Track::id), start)
-        if (model.shuffle) {
-            model.orderOpen = true
-            model.placeOpen = true
-            model.chosen = list[start].id
-        }
+        if (model.shuffle) model.chosen = list[start].id
     }
 
     /** A list that takes a while to build, with a step taken before the player has it. */
@@ -174,10 +202,6 @@ class PlayerAppOrder(
         val shown = model.ids.size
         screen.play(long, 0)
         model.take(long.map(Track::id), 0)
-        if (model.shuffle) {
-            model.orderOpen = true
-            model.placeOpen = true
-        }
         val kind = random.nextInt(4)
         // The button of next is there only when the queue that is shown has a next song.
         when (if (kind == 0 && !hadNext) 1 else kind) {
@@ -209,18 +233,14 @@ class PlayerAppOrder(
         press()
         val before = model.current
         if (position <= RESTART_EDGE.last) model.previous()
-        if (position > RESTART_EDGE.last || (restarts && model.current == before)) {
-            model.ended = false
-        }
+        if (position > RESTART_EDGE.last || (restarts && model.current == before)) model.seek()
     }
 
     private fun shuffleEvent(press: () -> Unit) {
         val before = stage.queue.sorted() to player.currentMediaItem?.mediaId
         press()
         stage.pass(SETTLE_MS)
-        model.shuffle = !model.shuffle
-        model.orderOpen = true
-        model.placeOpen = true
+        model.switchShuffle()
         check(before == stage.queue.sorted() to player.currentMediaItem?.mediaId) {
             "Shuffle changed the songs or the song that plays: $before, then ${stage.queue}"
         }
@@ -246,6 +266,7 @@ class PlayerAppOrder(
         world.restart()
         model.pause()
         model.ended = false
+        model.stopped = false
         model.prepared = false
     }
 
@@ -333,7 +354,7 @@ class PlayerAppOrder(
         },
         Move("seek", 4, { queued }) {
             screen.seek(random.nextLong(SEEK_MS))
-            model.ended = false
+            model.seek()
         },
         Move("tap", 4, { queued }) {
             val at = place()
