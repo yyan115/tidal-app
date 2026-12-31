@@ -1,13 +1,18 @@
 package io.github.yyan115.opentune.ui
 
 import android.os.Build
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
@@ -42,6 +47,9 @@ fun AppSheet(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -
         )
     ) {
         ClearNavigationBar()
-        InWindow(window) { content() }
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) { InWindow(window) { content() } }
+            MessagesInWindow(Modifier.align(Alignment.BottomCenter))
+        }
     }
 }

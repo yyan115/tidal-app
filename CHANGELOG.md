@@ -245,6 +245,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Spoken request starting again after a change of the theme or from recent apps
 - Message about an expired sign-in on every return from recent apps
 - Crash when another app opens OpenTune with data that cannot be read
+- Failed sign-in on the first screen without a message
+- Messages hidden behind the full player and behind sheets
 
 ## [0.8.5] - 2026-12-20
 

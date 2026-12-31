@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
@@ -37,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -188,7 +188,8 @@ fun OpenTuneRoot(
     }
     val navigation = destinations.size > 1
     val welcome = !state.settings.welcomeDone && !state.signedIn
-    val snackbar = remember { SnackbarHostState() }
+    val windows: Windows = androidx.lifecycle.viewmodel.compose.viewModel()
+    val snackbar = windows.messages
     val endOfQueue = stringResource(R.string.queue_end)
     val startOfQueue = stringResource(R.string.queue_start)
     val openPage = state.opened.top
@@ -220,7 +221,6 @@ fun OpenTuneRoot(
     // Everything that lies over the pages closes, so that what opens next is in front: Settings,
     // the full player, a music video, and every sheet and question. A question that stayed would
     // stand over another playlist than the one that it was about.
-    val windows: Windows = androidx.lifecycle.viewmodel.compose.viewModel()
     val closeOwn = {
         // A link whose page has just opened asks for this too, so it is done with it.
         val _ = vm.linkPage.takeArrival()
@@ -310,11 +310,13 @@ fun OpenTuneRoot(
     val setupPending = state.settings.setupPending
     val setup = setupPending
     if (welcome) {
-        WelcomeScreen(onSignIn = openLogin, onLocalOnly = vm::finishWelcome)
+        FirstScreen { WelcomeScreen(onSignIn = openLogin, onLocalOnly = vm::finishWelcome) }
     } else if (setup) {
-        SetupScreen(state.settings.downloadFolder, onFolderPicked = { tree ->
-            vm.setDownloadFolder(tree, announce = false)
-        }, onContinue = vm::finishSetup)
+        FirstScreen {
+            SetupScreen(state.settings.downloadFolder, onFolderPicked = { tree ->
+                vm.setDownloadFolder(tree, announce = false)
+            }, onContinue = vm::finishSetup)
+        }
     } else {
         // The system buttons and the cutout of the camera lie at the left or the right edge when
         // the phone is on its side, so both sides keep clear of them.
@@ -589,7 +591,7 @@ fun OpenTuneRoot(
                                 }
                             }
                         },
-                        snackbarHost = { SnackbarHost(snackbar) }
+                        snackbarHost = { MessagesOnScreen() }
                     ) { padding ->
                         Box(Modifier.fillMaxSize().padding(padding)) {
                             screens.Show(top) {
@@ -1245,6 +1247,15 @@ private fun Messages(
             snackbar.showSnackbar(it)
             onShown()
         }
+    }
+}
+
+/** A screen of the first start, with the messages of the app at its bottom. */
+@Composable
+private fun FirstScreen(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        MessagesOnScreen(Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
     }
 }
 

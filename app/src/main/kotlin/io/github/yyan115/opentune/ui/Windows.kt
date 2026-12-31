@@ -1,6 +1,8 @@
 package io.github.yyan115.opentune.ui
 
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -20,6 +23,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * the screens can close them all, and knows what the listener is working on.
  */
 class Windows : ViewModel() {
+    /** The messages of the app, which show in the place that lies on top. */
+    val messages = SnackbarHostState()
+
+    /** The windows that show messages, the one that opened last at the end. */
+    internal val messagePlaces = mutableStateListOf<Any>()
+
     /** What a window is. A question asks the listener something. */
     enum class Kind { Question, Sheet }
 
@@ -95,4 +104,29 @@ fun typing(onTyped: (String) -> Unit): (String) -> Unit {
         window?.typed = true
         onTyped(it)
     }
+}
+
+/**
+ * Shows the messages of the app in this window, until another one that shows them opens over it.
+ * Every window that covers the screen has this, so that a message is not behind what the listener
+ * looks at.
+ */
+@Composable
+fun MessagesInWindow(modifier: Modifier = Modifier) {
+    val windows: Windows = viewModel()
+    val place = remember { Any() }
+    DisposableEffect(windows, place) {
+        // A message that showed below was seen there, and would cover the buttons of this window.
+        windows.messages.currentSnackbarData?.dismiss()
+        windows.messagePlaces.add(place)
+        onDispose { windows.messagePlaces.remove(place) }
+    }
+    if (windows.messagePlaces.lastOrNull() === place) SnackbarHost(windows.messages, modifier)
+}
+
+/** Shows the messages on the screen itself, while no window that shows them lies over it. */
+@Composable
+fun MessagesOnScreen(modifier: Modifier = Modifier) {
+    val windows: Windows = viewModel()
+    if (windows.messagePlaces.isEmpty()) SnackbarHost(windows.messages, modifier)
 }

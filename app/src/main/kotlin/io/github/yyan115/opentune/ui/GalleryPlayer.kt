@@ -527,7 +527,9 @@ fun NowPlayingScreen(
                         }
                     }
                 }
-                // The full player is a window of its own, so it shows its own messages.
+                // The full player is a window of its own, so it shows the messages of the app, and
+                // over them the ones about the queue.
+                MessagesInWindow(Modifier.align(Alignment.BottomCenter))
                 SnackbarHost(queueMessages, Modifier.align(Alignment.BottomCenter))
             }
         }
