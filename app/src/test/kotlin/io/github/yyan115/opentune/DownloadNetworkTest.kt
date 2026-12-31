@@ -156,6 +156,36 @@ class DownloadNetworkTest {
         }
     }
 
+    // Fixes: Download going on over mobile data after the switch to Wi-Fi only
+    // Fixes the kind (table): Download going on over mobile data after the switch to Wi-Fi only
+    @Test fun aSwitchToWiFiOnlyStopsTheSongThatArrivesOverMobileData() {
+        for (segments in listOf(true, false)) {
+            DownloadStage(segments, picked = false, renames = true).use(::switchDuringASong)
+        }
+    }
+
+    private fun switchDuringASong(stage: DownloadStage) {
+        stage.clear()
+        stage.network = PhoneNetwork.MOBILE
+        stage.queue()
+        var before = 0
+        stage.run {
+            val audio = stage.places[it].startsWith("a request for s")
+            if (before == 0 && audio) {
+                before = stage.requests()
+                stage.app.settings.update { settings -> settings.copy(downloadOnWifi = true) }
+            }
+        }
+        assertTrue("The song made no request for its audio: ${stage.places}", before > 0)
+        assertEquals("Requests after the switch", before, stage.requests())
+        assertEquals("Songs that failed", 0, stage.app.downloads.list.failed())
+        assertTrue("The song does not wait: ${stage.log()}", stage.waits && !stage.saved)
+        stage.network = PhoneNetwork.WIFI
+        stage.run()
+        assertTrue("${stage.log()}", stage.saved)
+        assertEquals(emptyList<String>(), stage.wrong())
+    }
+
     @Test fun anEmptyQueueNeedsNoNetwork() = stages { stage ->
         stage.clear()
         stage.network = PhoneNetwork.NONE

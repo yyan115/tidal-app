@@ -49,13 +49,16 @@ class DownloadNetwork(
      */
     fun fits(): Boolean {
         lost = false
-        val fits = watch.allows(wifiOnly) && DownloadRequests.allows(
-            manager.getNetworkCapabilities(manager.activeNetwork),
-            wifiOnly
-        )
+        val fits = allows(wifiOnly)
         if (fits) fitted = true
         return fits
     }
+
+    /** Whether what Android told last and what it answers now both fit the rule [wifiOnly]. */
+    fun allows(wifiOnly: Boolean) = watch.allows(wifiOnly) && DownloadRequests.allows(
+        manager.getNetworkCapabilities(manager.activeNetwork),
+        wifiOnly
+    )
 
     private fun hear() {
         if (watch.allows(wifiOnly)) return
