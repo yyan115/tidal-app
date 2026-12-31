@@ -61,9 +61,10 @@ class OutsideRequestTest {
         }
     }
     private val compose = createEmptyComposeRule()
+    private val outputs = AndroidOutputs()
 
     @get:Rule val rules: RuleChain = RuleChain.outerRule(EmptyPlayer())
-        .around(LibraryCleanup()).around(songs).around(compose)
+        .around(outputs).around(LibraryCleanup()).around(songs).around(compose)
 
     private fun song(id: String, title: String) =
         Track(id, title, "Artist", localUri = Uri.fromFile(file).toString(), addedAt = 1)
@@ -176,6 +177,10 @@ class OutsideRequestTest {
         val button = Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(
             ComponentName(app, "androidx.media3.session.MediaButtonReceiver")
         ).replaceExtras(unreadable())
+            // Android sends a media button among the foreground broadcasts. Among the other ones
+            // it would wait for all before it, such as the one that tells every app of the start
+            // of the phone.
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         app.sendOrderedBroadcast(button, null, last, null, 0, null, null)
         waitFor("the receiver of the media button") { handled.get() }
         assertTheAppStays()
@@ -215,7 +220,10 @@ class OutsideRequestTest {
                     playing = model.state.value.playback.track?.id
                 }
             }
-            playing == harbour.id
+            // The screen names a song as soon as it asks for it, and an output plays it only when
+            // the player has it. A test that ends before that leaves the request on its way, and
+            // it fills the queue of the next test.
+            playing == harbour.id && outputs.playedMs() > 0
         }
         val screen = checkNotNull(front())
         instrumentation.runOnMainSync { screen.finish() }
