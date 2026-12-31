@@ -133,8 +133,8 @@ fun ListenContent(
         isRefreshing = (forYou?.loading == true || home?.loading == true) && forYou?.page != null,
         onRefresh = {
             if (online) {
-                pages.load(PageRoute.ForYou, true)
-                pages.load(PageRoute.Home, true)
+                pages.load(PageRoute.ForYou, true, vm::notify)
+                pages.load(PageRoute.Home, true, vm::notify)
                 vm.sync()
             }
         },

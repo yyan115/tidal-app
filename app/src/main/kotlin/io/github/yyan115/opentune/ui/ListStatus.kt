@@ -161,7 +161,12 @@ internal fun AppState.statusOfDetail(): ListStatus {
     val error = opened.release?.error
     return when {
         opened.release?.loading == true -> ListStatus.Loading
+
+        // In offline mode nothing is sent, so there is nothing to try again.
+        error != null && settings.offline -> ListStatus.Offline
+
         error != null -> ListStatus.Failed(error)
+
         else -> ListStatus.Known
     }
 }

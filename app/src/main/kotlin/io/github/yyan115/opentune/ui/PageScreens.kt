@@ -115,7 +115,7 @@ fun PageScreenContent(
     val page = entry.page
     val list = rememberLazyListState()
     PullToRefreshBox(isRefreshing = entry.loading && page != null, onRefresh = {
-        pages.load(route, force = true)
+        pages.load(route, force = true, vm::notify)
     }, modifier = Modifier.fillMaxSize()) {
         // A mix or a radio is one long list of songs, like a playlist, so its scrollbar names the
         // place of a song in the same way.
@@ -130,7 +130,9 @@ fun PageScreenContent(
             if (page == null) {
                 if (entry.error != null) {
                     item(key = "state") {
-                        ErrorCard(entry.error) { pages.load(route, force = true) }
+                        // In offline mode nothing is sent, so trying again cannot help.
+                        val retry = { pages.load(route, force = true) }
+                        ErrorCard(entry.error, retry.takeUnless { state.settings.offline })
                     }
                 } else {
                     loadingItem()
@@ -328,7 +330,7 @@ private fun LazyListScope.trackList(
 private fun LoadMore(routeKey: String, module: PageModule, entry: PageUi, ctx: PageContext) {
     val loading = module.id in entry.loadingMore
     TextButton(onClick = {
-        ctx.pages.loadMore(routeKey, module)
+        ctx.pages.loadMore(routeKey, module, ctx.vm::notify)
     }, enabled = !loading, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (loading) {
             Spinner(Modifier.size(18.dp), strokeWidth = 1.5.dp)
@@ -555,7 +557,11 @@ private fun firstTracks(page: PageData): TrackListModule? =
 private fun playFromPage(ctx: PageContext, routeKey: String, page: PageData, shuffle: Boolean) {
     val module = firstTracks(page) ?: return
     ctx.scope.launch {
-        ctx.vm.playTracks(ctx.pages.allTracks(routeKey, module), shuffle, ctx.source)
+        // When not every song came, the ones that did play, and the message says why after that.
+        var failed: String? = null
+        val tracks = ctx.pages.allTracks(routeKey, module) { failed = it }
+        ctx.vm.playTracks(tracks, shuffle, ctx.source)
+        failed?.let(ctx.vm::notify)
     }
 }
 
@@ -671,7 +677,9 @@ private fun AlbumHeaderRow(
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp)) {
             DownloadAllButton(tracks = {
-                firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty()
+                firstTracks(page)?.let { module ->
+                    ctx.pages.allTracks(routeKey, module, ctx.vm::notify)
+                }.orEmpty()
             }, onDownload = ctx.vm::downloadAll)
         }
         Row(
@@ -745,7 +753,9 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp), enabled = songs) {
             DownloadAllButton(tracks = {
-                firstTracks(page)?.let { module -> ctx.pages.allTracks(routeKey, module) }.orEmpty()
+                firstTracks(page)?.let { module ->
+                    ctx.pages.allTracks(routeKey, module, ctx.vm::notify)
+                }.orEmpty()
             }, onDownload = ctx.vm::downloadAll, enabled = songs)
         }
     }
