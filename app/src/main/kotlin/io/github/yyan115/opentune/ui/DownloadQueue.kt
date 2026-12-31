@@ -271,6 +271,12 @@ fun DownloadQueuePage(state: AppState, vm: MainViewModel) {
                             MaterialTheme.typography.titleSmall
                         )
                         Text(
+                            track?.artist.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
                             when {
                                 download == null -> ""
 

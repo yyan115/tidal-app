@@ -7,6 +7,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 ### Added
 
 - Download button on mix and radio pages
+- Artist name in the download queue
 
 ### Changed
 
