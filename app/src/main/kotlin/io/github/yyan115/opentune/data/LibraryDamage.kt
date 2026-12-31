@@ -132,9 +132,10 @@ internal class LibraryDamage(
 
     private fun copyRows(playlistName: String, create: (SQLiteDatabase) -> Unit) {
         val size = library.length() + File(library.path + JOURNALS.first()).length()
+        // An app that ended in a repair left an unfinished copy, whose room the next one needs.
+        remove(copy)
         // A full phone cannot even open the file, which looks like a file that cannot be read.
         if (storage.room(library) < size + SPARE_BYTES) throw SQLiteFullException("No room")
-        remove(copy)
         val last = stays()
         try {
             restoreLength()

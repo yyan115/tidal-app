@@ -135,6 +135,16 @@ class DamagedLibraryStepsTest {
         assertEquals(emptyList<File>(), DamagedLibraries.beside(path))
     }
 
+    /** Android takes nothing back that an app wrote when it ends it. */
+    // Fixes: Library deleted without a message when its file is damaged
+    @Test fun whatAnEndedRepairLeftTakesNoRoomFromTheNextOne() {
+        val rows = waiting()
+        val free = path.length() + LEFT_BYTES
+        File(path.path + ".repaired").writeBytes(ByteArray(LEFT_BYTES))
+        storage.room = free
+        assertEquals(rows, started().use(::counts))
+    }
+
     /** The next start knows of the damage before a read meets it. */
     // Fixes: Library deleted without a message when its file is damaged
     @Test fun theNextStartFindsTheLibraryWaiting() {
@@ -463,5 +473,6 @@ class DamagedLibraryStepsTest {
         const val MOST_STEPS = 100
         const val MOST_ON_A_PAGE = 60
         const val TIMES = 4
+        const val LEFT_BYTES = 4 * 1024 * 1024
     }
 }
