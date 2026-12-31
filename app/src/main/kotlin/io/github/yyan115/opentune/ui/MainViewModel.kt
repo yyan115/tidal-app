@@ -62,7 +62,6 @@ import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
-import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
@@ -299,10 +298,6 @@ private object SentAgain : CoroutineContext.Element, CoroutineContext.Key<SentAg
     override val key get() = this
 }
 
-/** Keeps a list of the account on the device, for the next start and for offline mode. */
-private suspend fun LibraryStore.keep(account: String, name: String, list: List<Release>) =
-    withContext(Dispatchers.IO) { cache(account, name, JsonCodec.encodeReleases(list)) }
-
 /** What the listener is told after picking single files, or null when there is nothing to tell. */
 private fun importNotice(context: Context, imported: Int, alreadyThere: Int, noRoom: Int): String? {
     val said = listOfNotNull(
@@ -429,6 +424,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Whether the app is on the screen. Nothing is read for lists that nobody sees. */
     private val shown = MutableStateFlow(true)
 
+    // The model that closes takes these away only while they are its own. A model that opened
+    // before the old one was closed keeps its own.
+    private val libraryWritten: (LibraryList) -> Unit = ::rememberOwnChange
+    private val changeUnconfirmed: suspend () -> Unit = ::lookAgain
+
     @VisibleForTesting
     internal val networkCallback = object : ConnectivityManager.NetworkCallback() {
         /**
@@ -460,7 +460,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * the model complete, also a model that a test makes on a thread of its own.
      */
     private fun connect() {
-        app.tidal.hear(::rememberOwnChange, ::lookAgain)
+        app.tidal.hear(libraryWritten, changeUnconfirmed)
         app.account.add(accountHolder)
         controllerFuture.addListener({
             try {
@@ -900,20 +900,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 refreshLocal()
                 ui.update { it.knows(LibraryList.Favorites) }
-                val albums = releaseList({ ui.value.albums }, app.tidal::allFavoriteAlbums)
-                app.library.keep(account, "albums", albums)
-                ui.update { it.copy(albums = albums).knows(LibraryList.Albums) }
-                val playlists = releaseList({ ui.value.playlists }, app.tidal::allPlaylists)
-                app.library.keep(account, "playlists", playlists)
-                ui.update { it.copy(playlists = playlists).knows(LibraryList.Playlists) }
+                copies.load(LibraryList.Albums, "albums", {
+                    releaseList({ ui.value.albums }, app.tidal::allFavoriteAlbums)
+                }, { list ->
+                    ui.update { it.copy(albums = list).knows(LibraryList.Albums) }
+                }) { ui.value.albums }
+                copies.load(LibraryList.Playlists, "playlists", {
+                    releaseList({ ui.value.playlists }, app.tidal::allPlaylists)
+                }, { list ->
+                    ui.update { it.copy(playlists = list).knows(LibraryList.Playlists) }
+                }) { ui.value.playlists }
                 refreshFolders()
-                val artists = releaseList({ ui.value.artists }, app.tidal::followedArtists)
-                app.library.keep(account, "artists", artists)
-                ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
+                copies.load(LibraryList.Artists, "artists", {
+                    releaseList({ ui.value.artists }, app.tidal::followedArtists)
+                }, { list ->
+                    ui.update { it.copy(artists = list).knows(LibraryList.Artists) }
+                }) { ui.value.artists }
                 before?.let { libraryProbes = it }
                 syncFailedAt = null
                 ui.value.opened.releases.filter { lost && canEdit(it) }.forEach { open ->
-                    pages.reload(playlists.firstOrNull { it.id == open.id } ?: open)
+                    pages.reload(ui.value.playlists.firstOrNull { it.id == open.id } ?: open)
                 }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
@@ -2080,13 +2086,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return@launch
         }
         try {
-            val list = accountList(
-                { ui.value.folders[id].orEmpty() },
-                { it.type to it.id },
-                { app.tidal.playlistFolder(id, it) }
-            ).items
-            app.library.keep(account, "folder:$id", list)
-            ui.update { it.withFolder(id, list) }
+            copies.load(LibraryList.Playlists, "folder:$id", {
+                accountList(
+                    { ui.value.folders[id].orEmpty() },
+                    { it.type to it.id },
+                    { app.tidal.playlistFolder(id, it) }
+                ).items
+            }, { list -> ui.update { it.withFolder(id, list) } }) { ui.value.folders[id] }
         } catch (error: Exception) {
             logged(error, Fault.LIBRARY_LOAD_FAILED, "playlist folder")
             ui.update { it.withoutFolder(id, ListStatus.Failed(userMessage(error))) }
@@ -2567,8 +2573,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        app.tidal.onLibraryWritten = null
-        app.tidal.onChangeUnconfirmed = null
+        if (app.tidal.onLibraryWritten === libraryWritten) app.tidal.onLibraryWritten = null
+        if (app.tidal.onChangeUnconfirmed === changeUnconfirmed) {
+            app.tidal.onChangeUnconfirmed = null
+        }
         app.account.remove(accountHolder)
         if (networkCallbackRegistered) {
             runCatching { connectivity.unregisterNetworkCallback(networkCallback) }

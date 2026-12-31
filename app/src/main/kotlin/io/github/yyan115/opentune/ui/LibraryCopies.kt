@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val FOLDER = "folder:"
+private const val LOADS_WHILE_CHANGING = 3
 
 /** What the listener did with [playlist]: it is [there] or gone, and [added] when it is new. */
 internal data class PlaylistChange(
@@ -31,6 +32,40 @@ internal data class PlaylistChange(
 @UnstableApi
 internal class LibraryCopies(private val app: OpenTuneApp, private val work: AccountWork) {
     private val writing = Mutex()
+    private val changed = IntArray(LibraryList.entries.size)
+
+    /** How often the listener changed [list] since the start. */
+    fun changes(list: LibraryList): Int = changed[list.ordinal]
+
+    /**
+     * Hands [show] the rows that [load] gives, and writes them as the copy [name]. The answer can
+     * be older than a change of [list] by the listener, so it is asked for again when they changed
+     * it in the meantime. Nothing runs between that look and [show], because both are on the main
+     * thread. The copy gets what the screens hold by then, which [rows] gives. A list that the
+     * listener keeps changing is taken as it is.
+     */
+    suspend fun load(
+        list: LibraryList,
+        name: String,
+        load: suspend () -> List<Release>,
+        show: (List<Release>) -> Unit,
+        rows: () -> List<Release>?
+    ) {
+        val account = app.tidal.accountId
+        for (attempt in 1..LOADS_WHILE_CHANGING) {
+            val before = changes(list)
+            val loaded = load()
+            if (changes(list) != before && attempt < LOADS_WHILE_CHANGING) continue
+            show(loaded)
+            break
+        }
+        writing.withLock {
+            val now = rows() ?: return
+            withContext(Dispatchers.IO) {
+                app.library.cache(account, name, JsonCodec.encodeReleases(now))
+            }
+        }
+    }
 
     /**
      * Writes [list] as [state] shows it. A change of a playlist, [change], goes into every folder
@@ -39,6 +74,7 @@ internal class LibraryCopies(private val app: OpenTuneApp, private val work: Acc
      * the log, and the change itself stands.
      */
     fun keep(state: AppState, list: LibraryList, change: PlaylistChange? = null) {
+        changed[list.ordinal]++
         if (list !in state.library.known) return
         val account = app.tidal.accountId
         val _ = work.launch {

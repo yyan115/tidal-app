@@ -283,6 +283,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Error card staying after the connection returns
 - Whole library loaded again at every change of network
 - Library read again and again while the app is in the background
+- Saved album or followed artist gone for a minute when saved while the library loaded
+- Changes made after reopening the app loading the whole library
 
 ## [0.8.5] - 2026-12-20
 
