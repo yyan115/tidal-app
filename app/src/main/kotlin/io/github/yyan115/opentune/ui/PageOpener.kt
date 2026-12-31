@@ -3,7 +3,9 @@ package io.github.yyan115.opentune.ui
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.problemText
@@ -60,6 +62,20 @@ internal class PageOpener(
      */
     fun edit(release: Release, step: (List<Track>) -> List<Track>) =
         change { pages -> pages.change(release.id) { it.copy(tracks = step(it.tracks)) } }
+
+    /**
+     * Says why a change of [playlist] failed. A playlist that was changed elsewhere loads again, so
+     * that the next change is made on what TIDAL holds.
+     */
+    fun changeFailed(playlist: Release, error: Exception) {
+        ui.update { it.copy(message = app.problemText(error), messageWaits = false) }
+        val problem = (error as? ServiceException)?.problem
+        if (problem == Problem.PLAYLIST_CHANGED ||
+            problem == Problem.HTTP_CONFLICT
+        ) {
+            reload(playlist)
+        }
+    }
 
     /** Gives an open release its new title. */
     fun rename(release: Release) =

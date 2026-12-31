@@ -875,7 +875,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val playlists = releaseList({ ui.value.playlists }, app.tidal::allPlaylists)
                 app.library.keep(account, "playlists", playlists)
                 ui.update { it.copy(playlists = playlists).knows(LibraryList.Playlists) }
-                if (lost) refreshFolders() else loadFolder().join()
+                refreshFolders()
                 val artists = releaseList({ ui.value.artists }, app.tidal::followedArtists)
                 app.library.keep(account, "artists", artists)
                 ui.update { it.copy(artists = artists).knows(LibraryList.Artists) }
@@ -2062,6 +2062,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Loads every folder that was opened, because one of them can be on the screen. */
     private suspend fun refreshFolders() {
         ui.value.folders.keys.plus(TidalClient.ROOT_FOLDER).forEach { loadFolder(it).join() }
     }
@@ -2327,7 +2328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!quiet) notify(app.getString(R.string.notify_added_to, playlist.title))
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not added", DebugLog.song(track))
-            notify(userMessage(error))
+            pages.changeFailed(playlist, error)
         }
     }
 
@@ -2385,7 +2386,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not renamed")
-            notify(userMessage(error))
+            pages.changeFailed(release, error)
         }
     }
 
@@ -2405,7 +2406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not removed", DebugLog.song(track))
-            notify(userMessage(error))
+            pages.changeFailed(release, error)
         }
     }
 
@@ -2429,7 +2430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pages.reload(release)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "song not moved")
-            notify(userMessage(error))
+            pages.changeFailed(release, error)
         }
     }
 
@@ -2454,7 +2455,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             pages.close(release.id)
         } catch (error: Exception) {
             logged(error, Fault.PLAYLIST_SAVE_FAILED, "not deleted")
-            notify(userMessage(error))
+            pages.changeFailed(release, error)
         }
     }
 
