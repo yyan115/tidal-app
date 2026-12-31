@@ -49,6 +49,11 @@
    "branch": "player-follows-the-queue",
    "screens": ["QueueSheet"],
    "reason": "The title of a played song has the colour of the artist below it."
+  },
+  {
+   "branch": "artist-in-the-download-queue",
+   "screens": ["DownloadQueuePage"],
+   "reason": "The rows of the download queue name the artist between the title and the state."
   }
  ]
 }
