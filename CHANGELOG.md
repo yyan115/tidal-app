@@ -241,6 +241,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - FLAC files with very short blocks never starting
 - Fade-in at the start of some MP3 and AAC songs on Bit-perfect USB output
 - Battery used by the visualizer while its bars are not on the screen
+- Full Wi-Fi power held while songs on the phone play
 
 ## [0.8.5] - 2026-12-20
 

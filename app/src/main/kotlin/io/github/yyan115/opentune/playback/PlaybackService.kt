@@ -417,6 +417,7 @@ class PlaybackService : MediaLibraryService() {
                 if (playbackState == Player.STATE_ENDED) finishListening()
             }
             override fun onEvents(player: Player, events: Player.Events) {
+                keepWifiForStreams(events)
                 app.songPlays = player.playWhenReady &&
                     player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)
                 saveQueue()
@@ -471,15 +472,7 @@ class PlaybackService : MediaLibraryService() {
         // plays.
         bitPerfect?.release()
         bitPerfectWas = bitPerfectOn()
-        scope.launch {
-            app.settings.state.collect {
-                applyNormalization()
-                applyEqualizer()
-                applyBitPerfectChange()
-                keepAiOutOfTheQueue(inListener = false)
-                followQuality()
-            }
-        }
+        followSettings()
         watchForAStall()
         scope.launch { app.scrobbler.flush() }
         app.account.addPlayer(accountHolder)
@@ -1211,6 +1204,40 @@ class PlaybackService : MediaLibraryService() {
         if (stale.isNotEmpty()) {
             player.openAnew(stale) { app.sources.takeAddresses(stale, it, wanted) }
         }
+    }
+
+    private fun followSettings() {
+        scope.launch {
+            app.settings.state.collect {
+                applyNormalization()
+                applyEqualizer()
+                applyBitPerfectChange()
+                keepAiOutOfTheQueue(inListener = false)
+                followQuality()
+                keepWifiForStreams()
+            }
+        }
+    }
+
+    /** [keepWifiForStreams] after a change of the queue or of the song that comes next. */
+    private fun keepWifiForStreams(events: Player.Events) {
+        if (events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_REPEAT_MODE_CHANGED
+            )
+        ) {
+            keepWifiForStreams()
+        }
+    }
+
+    /**
+     * The player holds full Wi-Fi power while it plays only when it reads from the network. It
+     * costs battery, and songs on the phone need none of it.
+     */
+    private fun keepWifiForStreams() {
+        val streams = !app.settings.state.value.offline && player.streamsSoon(::trackOf)
+        player.setWakeMode(if (streams) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
     }
 
     private fun applyBitPerfectChange() {
