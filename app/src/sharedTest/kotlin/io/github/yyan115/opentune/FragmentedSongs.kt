@@ -31,6 +31,21 @@ object FragmentedSongs {
         }
     }
 
+    /** [file] without the tags of its song, the box udta at the end of its box moov. */
+    fun untagged(file: ByteArray): ByteArray {
+        val boxes = boxes(file)
+        val at = boxes.indexOfFirst { it.first == "moov" }
+        val (from, to) = boxes[at].second to boxes[at + 1].second
+        var inside = from + Mp4Boxes.HEADER
+        while (inside < to && String(file, inside + 4, 4, Charsets.US_ASCII) != "udta") {
+            inside += ByteBuffer.wrap(file, inside, 4).getInt()
+        }
+        if (inside >= to) return file
+        val out = file.copyOfRange(0, inside) + file.copyOfRange(to, file.size)
+        ByteBuffer.wrap(out, from, 4).putInt(inside - from)
+        return out
+    }
+
     /** The initialization segment of [file] and its segments, as the files of a stream. */
     fun parts(file: ByteArray): List<ByteArray> {
         val starts = boxes(file).filter { it.first == "moof" }.map { it.second }

@@ -21,6 +21,7 @@ import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.data.DownloadRetry
 import io.github.yyan115.opentune.data.DownloadWorker
+import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PartialDownload
 import java.io.File
 import java.net.UnknownHostException
@@ -131,6 +132,9 @@ class DownloadStage(
      */
     @Volatile var codec: (String) -> String = { "mp4a.40.2" }
 
+    /** The picture that the picture server of TIDAL gives, or null when it has none. */
+    var picture: ByteArray? = null
+
     /** Whether the job of the next run is one that waited until Android had room. */
     @Volatile var forRoom = false
 
@@ -232,6 +236,10 @@ class DownloadStage(
         trouble(request)?.let { (status, body) ->
             retryAfter?.let { val _ = made.header("Retry-After", "$it") }
             return made.code(status).body(body.toResponseBody()).build()
+        }
+        picture?.takeIf { request.url.host == "resources.tidal.com" }?.let {
+            val type = "image/jpeg".toMediaType()
+            return made.code(200).body(it.toResponseBody(type)).build()
         }
         ofTheSession[name]?.let { return made.code(200).body(it.toResponseBody()).build() }
         val from = request.header("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
@@ -351,6 +359,17 @@ class DownloadStage(
     fun move(at: (Int) -> Unit = {}) = pass(at) {
         DownloadMigration(app).move(app.library.get(song.id)!!)
     }
+
+    /** Runs the job that moves downloads of earlier versions, and says what it told Android. */
+    fun migrate(): ListenableWorker.Result? {
+        var told: ListenableWorker.Result? = null
+        pass({
+        }) { told = TestListenableWorkerBuilder<MigrateDownloadsWorker>(app).build().doWork() }
+        return told
+    }
+
+    /** The covers that the last run asked TIDAL for. */
+    val covers get() = places.count { it.endsWith(".jpg") }
 
     /** Android stops the job, as it does when the network of its rule goes away. */
     fun stopByAndroid() {

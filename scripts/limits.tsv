@@ -105,6 +105,16 @@ core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	range	1..MA
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	fun int(): Int = if (data.remaining() < 4	1	tested	Mp4FragmentsTest#theFieldsOfABoxNeedAllOfTheirBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	fun long(): Long = if (data.remaining() < 8	1	tested	Mp4FragmentsTest#theFieldsOfABoxNeedAllOfTheirBytes
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(4)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	const	HEADER = 8	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	const	VERSION = 4	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	const	JPEG = 13	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	const	PNG = 14	1	exempt	code
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteArray(8)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteArray(9)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteArray(VERSION)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteBuffer.allocate(8)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteArray(4)	1	exempt	internal
+core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Tags.kt	buffer	ByteBuffer.allocate(4)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(8)	1	exempt	internal
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	compare	if (size == 1L	1	tested	Mp4FragmentsTest#aBoxWithASizeOfSixtyFourBitsIsReadAsAnyOther
 core/src/main/kotlin/io/github/yyan115/opentune/core/Mp4Fragments.kt	buffer	ByteArray(64 * 1024)	1	exempt	internal

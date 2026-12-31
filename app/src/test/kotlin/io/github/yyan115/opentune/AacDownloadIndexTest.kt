@@ -71,16 +71,20 @@ class AacDownloadIndexTest {
         FragmentedSongs.boxes(bytes).filter { it.first == type }.map { it.second.toLong() }
 
     private fun assertIndexed(name: String, written: ByteArray) {
-        val sent = FragmentedSongs.bytes(name)
+        val sent = FragmentedSongs.untagged(FragmentedSongs.bytes(name))
         val indexes = places(written, "sidx")
+        val described = FragmentedSongs.untagged(written)
         assertEquals("$name: the indexes of the file", 1, indexes.size)
         val index = indexes.single()
         val first = places(written, "moof").first()
-        // The index stands behind the description, and all else is as it was sent.
+        // The index stands behind the description, and all else is as it was sent, except for
+        // the tags of the song in the description.
+        val cut = written.size - described.size
         assertArrayEquals(
             name,
             sent,
-            written.copyOf(index.toInt()) + written.copyOfRange(first.toInt(), written.size)
+            described.copyOf(index.toInt() - cut) +
+                described.copyOfRange(first.toInt() - cut, described.size)
         )
         val map = seekMap(written)
         assertTrue(name, map.isSeekable)

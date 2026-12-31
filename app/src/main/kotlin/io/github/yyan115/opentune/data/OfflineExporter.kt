@@ -11,6 +11,7 @@ import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.FlacMp4
 import io.github.yyan115.opentune.core.Mp4Fragments
+import io.github.yyan115.opentune.core.Mp4Tags
 import io.github.yyan115.opentune.core.ProtectedStreamException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.takeWholeSigns
@@ -29,7 +30,8 @@ data class ExportSpec(val fileName: String, val mimeType: String)
 
 /**
  * Unpacks the segments of a download into one audio file, without transcoding. FLAC samples become
- * a native FLAC file with tags. The other segments stay a fragmented MP4, which gets an index.
+ * a native FLAC file with tags. The other segments stay a fragmented MP4, which gets tags and an
+ * index.
  */
 @UnstableApi
 class OfflineExporter(private val app: OpenTuneApp) {
@@ -52,8 +54,8 @@ class OfflineExporter(private val app: OpenTuneApp) {
     }
 
     /**
-     * The cover of the track, for the tags of a FLAC file. A cover that cannot be fetched leaves
-     * the file without one.
+     * The cover of the track, for the tags of its file. A cover that cannot be fetched leaves the
+     * file without one.
      */
     fun cover(track: Track): FlacMp4.Picture? = runCatching {
         val url = track.artwork?.takeIf { it.startsWith("https://") && mayLoadPicture(it) }
@@ -99,7 +101,7 @@ class OfflineExporter(private val app: OpenTuneApp) {
 
     /**
      * Writes the audio of the download of [track] to [output], with the tags of the track and
-     * [cover] when the audio is FLAC.
+     * [cover].
      */
     suspend fun writeDash(
         track: Track,
@@ -149,9 +151,12 @@ class OfflineExporter(private val app: OpenTuneApp) {
                     output.write(FlacMp4.flacHeader(initialization, tags(track), cover))
                 } else if (flac) {
                     val _ = FlacMp4.copyFrames(input, output)
-                } else if (position == 0 || seekIndex == null) {
+                } else if (seekIndex == null) {
                     input.copyTo(output, 64 * 1024)
-                    if (seekIndex != null) output.write(seekIndex)
+                } else if (position == 0) {
+                    val description = initializationBytes(input)
+                    output.write(Mp4Tags.tagged(description, tags(track), cover) ?: description)
+                    output.write(seekIndex)
                 } else {
                     Mp4Fragments.copyWithoutIndex(input, output)
                 }
