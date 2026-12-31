@@ -11,6 +11,7 @@ import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Session
@@ -19,11 +20,16 @@ import io.github.yyan115.opentune.core.SourceText
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.BrowseTree
+import io.github.yyan115.opentune.ui.AccountWork
+import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.LibraryCopies
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -60,6 +66,23 @@ class LibraryCopiesTest {
         override fun read() = Session("token", "r", Long.MAX_VALUE, USER, "US")
         override fun write(session: Session) = Unit
         override fun clear() = Unit
+    }
+
+    // Fixes the kind (table): Saved album or followed artist gone for a minute when saved while the library loaded
+    @Test fun aListThatChangesWhileItLoadsIsLoadedThreeTimesAtMost() = runBlocking {
+        val copies = LibraryCopies(app, AccountWork(CoroutineScope(EmptyCoroutineContext)))
+        for ((changed, loads) in listOf(0 to 1, 1 to 2, 2 to 3, 3 to 3)) {
+            var asked = 0
+            val shown = mutableListOf<List<Release>>()
+            copies.load(LibraryList.Albums, "albums", {
+                if (++asked <= changed) copies.keep(AppState(), LibraryList.Albums)
+                listOf(Release("$asked", "Album $asked", "", type = ReleaseType.ALBUM))
+            }, { val _ = shown.add(it) }) { shown.last() }
+            assertEquals("Loads after $changed changes", loads, asked)
+            assertEquals("Only the last answer is shown", listOf("$loads"), shown.map { it[0].id })
+            val copy = checkNotNull(app.library.cache(USER, "albums"))
+            assertEquals("The copy is what is shown", shown.last(), JsonCodec.decodeReleases(copy))
+        }
     }
 
     @Before fun open() {
