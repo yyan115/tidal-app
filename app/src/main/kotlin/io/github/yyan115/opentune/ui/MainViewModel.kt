@@ -251,15 +251,25 @@ data class AppState(
     val sleepAtTrackEnd: Boolean = false,
     /** Playlist folder listings by folder id. The top level is stored as "root". */
     val folders: Map<String, List<Release>> = emptyMap(),
-    /**
-     * A release that is newer than the installed version, shown in a dialog until it is dismissed.
-     */
-    val update: io.github.yyan115.opentune.core.ReleaseNotice? = null
+    /** What a dialog asks the listener and waits for, wherever in the app they are. */
+    val questions: OpenQuestions = OpenQuestions()
 ) {
     /** The album or the playlist that opened last, with its songs. */
     val detail: Release? get() = opened.release?.release
     val detailTracks: List<Track> get() = opened.release?.tracks.orEmpty()
 }
+
+data class OpenQuestions(
+    /**
+     * A release that is newer than the installed version, shown in a dialog until it is dismissed.
+     */
+    val update: io.github.yyan115.opentune.core.ReleaseNotice? = null,
+    /** The questions about downloads of long lists, the oldest first. */
+    val downloads: List<AskedDownload> = emptyList()
+)
+
+private fun AppState.offering(update: io.github.yyan115.opentune.core.ReleaseNotice?) =
+    copy(questions = questions.copy(update = update))
 
 /** The copy that the last load left of the list [name] of the account, or null without one. */
 @UnstableApi
@@ -381,6 +391,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             com.google.common.util.concurrent.Futures.immediateFailedFuture(error)
         }
     private val work = AccountWork(scope)
+    internal val listOnItsWay = ListOnItsWay(work)
+    internal val listDownloads = ListDownloads(work, ui, ::notify)
     private val pages = PageOpener(app, work, ui)
     private val copies = LibraryCopies(app, work)
     private val credits = CreditsLoader(app, work, ui)
@@ -569,7 +581,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     scope.launch {
                         app.updates.newer(
                             io.github.yyan115.opentune.BuildConfig.VERSION_NAME
-                        )?.let { found -> ui.update { it.copy(update = found) } }
+                        )?.let { found -> ui.update { it.offering(found) } }
                     }
                 }
             }
@@ -755,7 +767,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdate() {
-        ui.update { it.copy(update = null) }
+        ui.update { it.offering(null) }
     }
 
     fun cancelLogin() {
@@ -1058,6 +1070,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Plays [list] from the song at [index], or from any song for a shuffle when it is null. */
     private fun startQueue(list: List<Track>, index: Int?, source: String, shuffle: Boolean?) {
         if (list.isEmpty()) return
+        listOnItsWay.forget()
         // While AI content is not allowed, a marked track is left out of the queue, and one that
         // was chosen gives its place to the next track that may play.
         val start = AiContent.startIndex(list, index ?: 0, aiAllowed) ?: run {
@@ -1258,6 +1271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Stops playback and empties the queue, which hides the mini player. */
     fun stopPlayback() {
+        listOnItsWay.forget()
         app.debugLog.add(Category.QUEUE, "playback stopped: queue cleared")
         withPlayer {
             it.stop()

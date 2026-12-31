@@ -20,5 +20,6 @@ internal fun AppState.signedOut() = AppState(
     playingTrackQueued = playingTrackQueued,
     sleepEndsAt = sleepEndsAt,
     sleepAtTrackEnd = sleepAtTrackEnd,
-    update = update
+    // A question about a list of the account goes with the account.
+    questions = OpenQuestions(update = questions.update)
 )

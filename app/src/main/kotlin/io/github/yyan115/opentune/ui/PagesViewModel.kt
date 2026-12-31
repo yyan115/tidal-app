@@ -12,16 +12,21 @@ import io.github.yyan115.opentune.core.PageData
 import io.github.yyan115.opentune.core.PageModule
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
+import io.github.yyan115.opentune.core.askedWait
 import io.github.yyan115.opentune.data.AccountHolder
+import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.DownloadRetry
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.RequestLog
 import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -257,19 +262,30 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     private fun updateShown(key: String, entry: PageUi, transform: (PageUi) -> PageUi) =
         update(key) { if (it.page === entry.page) transform(it) else it }
 
-    /** Every track of a module, fetching the pages that have not been loaded yet. */
+    /**
+     * Every track of a module, fetching the pages that have not been loaded yet. A request that
+     * fails for a while is sent again. A list whose rest cannot be loaded ends with what came, and
+     * [failed] says why. A [download] takes the whole list, and Play its first songs.
+     */
     suspend fun allTracks(
         routeKey: String,
         module: TrackListModule,
-        tell: (String) -> Unit = {}
+        download: Boolean = false,
+        failed: (String) -> Unit
     ): List<Track> {
         val loaded = module.tracks + mutable.value[routeKey]?.moreTracks?.get(module.id).orEmpty()
         val path = module.dataPath ?: return loaded
         if (loaded.size >= module.total) return loaded
         val result = loaded.toMutableList()
+        val most = if (download) MAX_DOWNLOAD_ALL else MAX_PLAY_ALL
         try {
-            while (result.size < module.total && result.size < MAX_PLAY_ALL) {
-                val next = PageCodec.tracks(app.tidal.moduleItems(path, result.size, 100))
+            while (result.size < module.total && result.size < most) {
+                val count = minOf(100, most - result.size)
+                val items =
+                    triedAgain(download, app.debugLog) {
+                        app.tidal.moduleItems(path, result.size, count)
+                    }
+                val next = PageCodec.tracks(items)
                 if (next.isEmpty()) break
                 result += next
             }
@@ -280,7 +296,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
                 "all songs of a row: ${result.size} of ${module.total} loaded",
                 error
             )
-            tell(app.pageError(error))
+            failed(app.pageError(error))
         }
         return result.distinctBy { it.id }
     }
@@ -298,9 +314,39 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         const val MAX_CACHED_PAGES = 60
         const val MAX_PLAY_ALL = 500
 
+        /** A download takes every song of a list. This many stops a list that claims no end. */
+        const val MAX_DOWNLOAD_ALL = 10_000
+
         /** A listener has a few mixes. A row that claims more than this is read no further. */
         const val MAX_MIXES = 50
     }
+}
+
+/**
+ * Sends [request] again after a failure that can pass, such as a server that is busy. A download
+ * has as many tries as the download of one song. Play tries once more, because the listener waits
+ * to hear, and not at all when the server asks for a longer time than that.
+ */
+@androidx.media3.common.util.UnstableApi
+private suspend fun <T> triedAgain(
+    download: Boolean,
+    debugLog: DebugLog,
+    request: suspend () -> T
+): T {
+    val waits = RetryBackoff.DEFAULT_WAITS.take(if (download) DownloadRetry.TRIES - 1 else 1)
+    for (wait in waits) {
+        try {
+            return request()
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            val asked = error.askedWait
+            if (!DownloadRetry.passes(error) || (!download && (asked ?: 0) > wait)) throw error
+            val why = DebugLog.describe(error)
+            debugLog.add(DebugLog.Category.APP, "a request for more songs is sent again: $why")
+            delay(RetryBackoff.wait(wait, asked))
+        }
+    }
+    return request()
 }
 
 internal fun android.content.Context.pageError(error: Throwable): String = when (error) {

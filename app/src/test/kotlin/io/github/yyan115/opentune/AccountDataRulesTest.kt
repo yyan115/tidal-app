@@ -1,6 +1,11 @@
 package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.core.SourceText
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.ui.AppState
+import io.github.yyan115.opentune.ui.AskedDownload
+import io.github.yyan115.opentune.ui.OpenQuestions
+import io.github.yyan115.opentune.ui.signedOut
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -185,12 +190,18 @@ class AccountDataRulesTest {
     private val stateOfTheDevice = setOf(
         "settings", "local", "recent", "localPlaylists", "deviceFolders", "folderFiles", "scans",
         "library", "downloads", "playback", "playingTrackQueued", "sleepEndsAt",
-        "sleepAtTrackEnd", "update"
+        "sleepAtTrackEnd", "questions"
     )
 
     @Test fun theStateOfTheScreensTakesOverOnlyWhatBelongsToTheDevice() {
         val made = code("SignedOut.kt").substringAfter("= AppState(")
         assertEquals(stateOfTheDevice.sorted(), find("""(?m)^    (\w+) = """, made))
+    }
+
+    @Test fun aSignOutForgetsAQuestionAboutALongList() {
+        val song = Track("1", "Song", "Artist")
+        val asked = OpenQuestions(downloads = listOf(AskedDownload(listOf(song))))
+        assertEquals(OpenQuestions(), AppState(questions = asked).signedOut().questions)
     }
 
     /** The functions of the models whose work goes on after a sign-out. */

@@ -293,6 +293,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Removing a saved song without a connection saying that it was saved
 - Android settings opening after notifications were refused twice
 - Download button counting songs that are already on the device
+- Part of a long list played or downloaded without a word when the rest of it was not loaded
+- Download of a long list lost when its page was scrolled or left while it loaded
+- Play and Shuffle of a long album lost when its page was left while it loaded
 
 ## [0.8.5] - 2026-12-20
 
