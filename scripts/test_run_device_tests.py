@@ -240,6 +240,12 @@ exit 0
         self.assertEqual((1, 1), (code, len(calls)))
         self.assertFalse(self.marker_left)
 
+    def test_a_shard_that_passed_stays_passed_when_the_emulator_is_lost_after_its_tests(self):
+        code, calls, _ = self.run_script("dies", shards=2, part="1", env={"SCREEN": "1600x2560@320"})
+        self.assertEqual((0, 1), (code, len(calls)))
+        self.assertEqual(["0"], self.passed)
+        self.assertTrue(self.marker_left)
+
     def test_a_failed_test_keeps_the_marker_also_when_the_emulator_is_lost_after_it(self):
         code, _, _ = self.run_script("failed dies ok", shards=3, env={"SCREEN": "1600x2560@320"})
         self.assertEqual(1, code)
