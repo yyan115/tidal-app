@@ -146,6 +146,10 @@ class MonkeyResult(unittest.TestCase):
         failure = cases["theMonkeyStaysInTheApp"].find("failure")
         self.assertEqual("Another app came to the front: com.android.settings", failure.get("message"))
         self.assertEqual("t=240 com.android.settings", failure.text)
+        # The test app holds the app on the fake TIDAL, and none of its screens belongs in front.
+        screen = focus + f"t=240 mCurrentFocus=Window{{9 u0 {PACKAGE}.test/{PACKAGE}.companion.BackdropActivity}} mFocusedApp=null\n"
+        done, cases = self.run_script(CLEAN, "--focus", str(self.folder / "focus.txt"), files={"focus.txt": screen})
+        self.assertEqual(f"Another app came to the front: {PACKAGE}.test", cases["theMonkeyStaysInTheApp"].find("failure").get("message"))
 
     def test_a_window_of_the_keyboard_over_the_app_is_no_other_app_and_a_screen_of_the_keyboard_is_one(self):
         keyboard = "mCurrentFocus=Window{d7c8e15 u0 com.google.android.inputmethod.latin}"
