@@ -318,6 +318,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs added late to a playlist of the phone while TIDAL is slow to answer
 - Change of a saved song lost while an earlier one was on its way to TIDAL
 - Saved songs missing after their list changed on TIDAL while it loaded
+- Songs missing from an open playlist of the phone after a backup is restored
 
 ## [0.8.5] - 2026-12-20
 
