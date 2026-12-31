@@ -122,6 +122,9 @@ class SavedQueueFiles(context: Context) {
     private fun beside() =
         "${songs.getInt("index", -1)}:${songs.getLong("position", -1)}:${written.length}"
 
+    /** Whether an earlier version wrote the songs, which gave a queue no number. */
+    val fromAnEarlierVersion: Boolean get() = !songs.contains(NUMBER)
+
     /** The number of the queue that is saved, or null when no songs are saved. */
     val number: Long? get() = if (songs.contains("queue")) songs.getLong(NUMBER, 0) else null
 

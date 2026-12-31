@@ -30,9 +30,13 @@ class FinishedQueueTest {
 
     /** The song is heard from its beginning after one press of play. */
     private fun assertPlaysFromTheStart(what: String, songs: Int) {
-        stage.until("$what: the player is told to play") { stage.player.playWhenReady }
-        stage.pass(1_000)
+        // A queue that stayed at its end ends again at the press, without a sound.
+        stage.until("$what: sound or an end") {
+            val ended = stage.player.playbackState == Player.STATE_ENDED
+            stage.player.isPlaying || (stage.player.playWhenReady && ended)
+        }
         assertTrue("$what: nothing is heard", stage.player.isPlaying)
+        stage.pass(1_000)
         assertTrue(
             "$what: at ${stage.player.currentPosition}",
             stage.player.currentPosition < 2_500

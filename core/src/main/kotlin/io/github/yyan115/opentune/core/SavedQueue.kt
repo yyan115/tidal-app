@@ -17,7 +17,16 @@ object SavedQueue {
         val order: List<Int> = emptyList(),
         /** The songs that Autoplay added after the ones that the listener started with. */
         val similar: List<Boolean> = List(tracks.size) { false }
-    )
+    ) {
+        /** Whether the place is at the end of the last song, where a queue without repeat ends. */
+        val atItsEnd: Boolean
+            get() {
+                val length = tracks[index].durationMs
+                // The value of Player.REPEAT_MODE_OFF.
+                return repeat == 0 && index == tracks.lastIndex && length > 0 &&
+                    positionMs >= length - END_OF_SONG_MS
+            }
+    }
 
     /**
      * Reads the queue from the saved [values]. [decode] reads the tracks from their text and gives
@@ -75,4 +84,7 @@ object SavedQueue {
     }
 
     private const val DECIMAL = 10
+
+    /** The length that a record gives is in whole seconds, so the end is this wide. */
+    private const val END_OF_SONG_MS = 1_000L
 }
