@@ -16,6 +16,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.time.Duration
+import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -69,6 +70,20 @@ class OwnChangeShowsAtOnceTest {
         }
     }
 
+    /**
+     * Waits until the model has stored [change], without a step of the clock. A disk can take some
+     * time of its own, which is no part of the rest of the lists.
+     */
+    private fun stored(change: Job) {
+        val main = shadowOf(Looper.getMainLooper())
+        val end = System.currentTimeMillis() + 30_000
+        while (!change.isCompleted) {
+            check(System.currentTimeMillis() < end) { "The change did not end" }
+            main.idle()
+            Thread.sleep(2)
+        }
+    }
+
     /** A reading that takes two seconds, after which the lists rest. */
     private fun aLongReading() {
         app.library.save(song)
@@ -84,50 +99,50 @@ class OwnChangeShowsAtOnceTest {
     // Fixes: Changes to a playlist or to the files of the phone shown seconds late
     @Test fun aSongAddedToAPlaylistShowsWhileTheListsRest() {
         aLongReading()
-        model.addToPlaylist(playlist, song)
+        stored(model.addToPlaylist(playlist, song))
         shows("the song in the playlist") { songs() == listOf(song.id) }
     }
 
     // Fixes the kind (table): Changes to a playlist or to the files of the phone shown seconds late
     @Test fun eachChangeOfTheListenerShowsWhileTheListsRest() {
         val release = Release(playlist.id, "Evening", "", type = ReleaseType.PLAYLIST)
-        val changes = listOf<Triple<String, () -> Unit, () -> Boolean>>(
+        val changes = listOf<Triple<String, () -> Job, () -> Boolean>>(
             Triple(
                 "a new playlist",
-                { val _ = model.createPlaylist("Morning") },
+                { model.createPlaylist("Morning") },
                 { model.state.value.localPlaylists.any { it.title == "Morning" } }
             ),
             Triple(
                 "a song added from a page",
-                { val _ = model.addToPlaylist(release, song, quiet = true) },
+                { model.addToPlaylist(release, song, quiet = true) },
                 { songs() == listOf(song.id) }
             ),
             Triple(
                 "a song taken out",
-                { val _ = model.removeFromPlaylist(release, song, 0) },
+                { model.removeFromPlaylist(release, song, 0) },
                 { songs().isEmpty() }
             ),
             Triple(
                 "a new name",
-                { val _ = model.renamePlaylist(release, "Night") },
+                { model.renamePlaylist(release, "Night") },
                 { model.state.value.localPlaylists.any { it.title == "Night" } }
             ),
             Triple(
                 "a playlist deleted from its page",
-                { val _ = model.deletePlaylist(release) },
+                { model.deletePlaylist(release) },
                 { model.state.value.localPlaylists.none { it.id == playlist.id } }
             ),
             Triple(
                 "a playlist deleted from the list",
                 {
                     val morning = model.state.value.localPlaylists.first { it.title == "Morning" }
-                    val _ = model.deletePlaylist(morning.id)
+                    model.deletePlaylist(morning.id)
                 },
                 { model.state.value.localPlaylists.none { it.title == "Morning" } }
             ),
             Triple(
                 "a file removed",
-                { val _ = model.removeLocal(song) },
+                { model.removeLocal(song) },
                 { model.state.value.local.none { it.id == song.id } }
             )
         )
@@ -142,7 +157,7 @@ class OwnChangeShowsAtOnceTest {
                     model.state.value.local.any { it.title == "Song $index" }
                 }
             }
-            change()
+            stored(change())
             shows(what, seen)
         }
     }
