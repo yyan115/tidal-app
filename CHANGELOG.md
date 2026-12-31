@@ -306,6 +306,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Lyrics, music folders, pages and crash reports held back after the phone clock had been ahead
 - Downloads marked as failed when the library has no room left
 - Old download that could not be removed from the device
+- Music chosen later replaced by a radio, a mix or a list that arrived late
 
 ## [0.8.5] - 2026-12-20
 

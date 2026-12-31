@@ -48,6 +48,9 @@ class PageStage(total: Int, private val sent: Int = total) {
     /** How many songs the account has saved, the first ones of the list. */
     @Volatile var hearts = 0
 
+    /** Runs before each answer with the path of its request. A test holds an answer with it. */
+    @Volatile var gate: (String) -> Unit = {}
+
     /** The requests for a page that have arrived. */
     @Volatile var pagesAsked = 0
         private set
@@ -100,6 +103,7 @@ class PageStage(total: Int, private val sent: Int = total) {
         val offset = request.url.queryParameter("offset")?.toIntOrNull() ?: 0
         val limit = request.url.queryParameter("limit")?.toIntOrNull() ?: total
         val made = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+        gate(path)
         val body = when {
             // A playlist of the account that the app makes and fills.
             path == "users/9/playlists" && request.method == "POST" -> playlist()
@@ -136,6 +140,16 @@ class PageStage(total: Int, private val sent: Int = total) {
                 songsFrom(offset, total - offset)
 
             path == "users/9/favorites/tracks" -> saved()
+
+            // The radios, the top tracks, a mix, an album, a search and one song.
+            path.endsWith("/radio") || path.endsWith("/toptracks") -> songsFrom(0, total)
+
+            path.startsWith("mixes/") || path.startsWith("albums/") -> songsFrom(0, total)
+
+            path == "search" -> JSONObject().put("tracks", songsFrom(0, total))
+
+            path.startsWith("tracks/") -> songsFrom(0, 1).getJSONArray("items").getJSONObject(0)
+                .getJSONObject("item")
 
             else -> JSONObject().put("items", JSONArray()).put("totalNumberOfItems", 0)
         }
