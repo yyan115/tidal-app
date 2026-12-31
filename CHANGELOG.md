@@ -230,6 +230,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Buttons under the camera at the top when the status bar ends above it
 - Changes to a playlist or to the files of the phone shown seconds late
 - Streamed songs not playing when the storage of the phone is full
+- Songs prepared on Wi-Fi loading in the Wi-Fi quality on mobile data
+- Wi-Fi audio quality used on a phone hotspot, and mobile quality on a network cable
 
 ## [0.8.5] - 2026-12-20
 

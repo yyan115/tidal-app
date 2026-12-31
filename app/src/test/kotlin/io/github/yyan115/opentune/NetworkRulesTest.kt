@@ -71,6 +71,7 @@ class NetworkRulesTest {
         Place("OfflineExporter.kt", Kind.PLAYER_ADDRESS, 1, "Downloaded segments, store only"),
         Place("QueueItems.kt", Kind.PLAYER_ADDRESS, 1, "Placeholder address opentune://track/..."),
         Place("OpenVideo.kt", Kind.PLAYER_ADDRESS, 1, "Music video address from TIDAL"),
+        Place("QualityChange.kt", Kind.PLAYER_ADDRESS, 1, "Takes the address from a queue item"),
         Place("Components.kt", Kind.IMAGE, 2, "Cover drawing by the image loader"),
         Place("MainViewModel.kt", Kind.IMAGE, 2, "Cover preload for the playing and next song"),
         Place("CoverLoader.kt", Kind.IMAGE, 1, "The image loader of those covers"),

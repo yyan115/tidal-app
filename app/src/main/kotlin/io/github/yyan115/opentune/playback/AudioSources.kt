@@ -19,6 +19,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.manifest.DashManifest
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import io.github.yyan115.opentune.OpenTuneApp
+import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.RangedDownload
 import io.github.yyan115.opentune.core.ServiceException
@@ -38,6 +39,9 @@ import org.json.JSONObject
 @UnstableApi
 class AudioSources(private val app: OpenTuneApp) {
     private val qualities = OfTheLastSongs<String>()
+
+    /** What was asked of TIDAL for the songs that have an address from it now. */
+    private val asked = OfTheLastSongs<Asked>()
     private val gains = OfTheLastSongs<Gains>()
 
     /** What the servers of the songs asked for, from their answers to the next try of a song. */
@@ -134,6 +138,7 @@ class AudioSources(private val app: OpenTuneApp) {
     /** Forgets what TIDAL said about the songs that are not among the ones [onDevice]. */
     fun forget(onDevice: Set<String>) {
         qualities.keepOnly(onDevice)
+        asked.keepOnly(onDevice)
         gains.keepOnly(onDevice)
     }
 
@@ -142,12 +147,40 @@ class AudioSources(private val app: OpenTuneApp) {
         records.clear()
     }
 
+    /**
+     * Whether Android takes the network for one that costs no data, which a download that waits for
+     * Wi-Fi asks of it as well. A hotspot of a phone is Wi-Fi that costs data, and a network cable
+     * is none that costs none.
+     */
     fun wifi(): Boolean {
         val manager = app.getSystemService(ConnectivityManager::class.java)
         return manager.getNetworkCapabilities(
             manager.activeNetwork
-        )?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        )?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }
+
+    /** The quality that a stream is asked for on the network of now. */
+    fun streamingQuality(): AudioQuality = qualityFor(streamsCostNothing())
+
+    private fun qualityFor(free: Boolean): AudioQuality = app.settings.state.value.let {
+        if (free) it.quality else it.mobileQuality
+    }
+
+    private fun streamsCostNothing(): Boolean =
+        app.getSystemService(ConnectivityManager::class.java).readsForFree()
+
+    /** The songs whose address is of another quality than [quality] and was not brought to it. */
+    fun askedOtherThan(quality: AudioQuality): Set<String> =
+        asked.where { it.quality != quality && it.settledFor != quality }
+
+    /**
+     * Says that the player takes the addresses of the songs [ids] for [quality] and asks for each
+     * again when it gets it ready. A song of [stay] has a place where it keeps its address for now.
+     */
+    fun takeAddresses(ids: Set<String>, stay: Set<String>, quality: AudioQuality) =
+        asked.change(ids) { id, was ->
+            was.copy(taken = true, settledFor = if (id in stay) was.settledFor else quality)
+        }
 
     /**
      * The item of [track] with the address of its audio. With [mayReuse], a stream whose record was
@@ -157,6 +190,9 @@ class AudioSources(private val app: OpenTuneApp) {
      */
     suspend fun resolve(track: Track, mayReuse: Boolean = false): MediaItem {
         val saved = app.library.get(track.id) ?: track
+        val before = asked[track.id]
+        // A file and a stream from the cache cost no data, whatever quality they were asked in.
+        asked.remove(track.id)
         fun note(category: DebugLog.Category, text: String) =
             app.debugLog.add(category, text, DebugLog.song(saved))
         saved.localUri?.let { local ->
@@ -181,10 +217,52 @@ class AudioSources(private val app: OpenTuneApp) {
                 app.library.removeLocal(saved.id)
             }
         }
-        if (!mayReuse) return requested(track, saved)
-        val whole = fromCache(track) { files -> files.all(streamingCache::holds) }
-        return whole?.also { note(DebugLog.Category.AUDIO, "source: cache of the streams") }
-            ?: requestedOrBegun(track, saved)
+        val taken = before?.takeIf { it.taken }
+        if (taken != null && !app.settings.state.value.offline) {
+            return askedAnew(track, saved, taken)
+        }
+        // Offline mode asks for nothing, so a song whose address was taken plays from the phone.
+        if (!mayReuse && taken == null) return requested(track, saved)
+        return wholeInCache(track, saved) ?: requestedOrBegun(track, saved)
+    }
+
+    /** The item of [track] from its record, when the cache of the streams holds all its audio. */
+    private fun wholeInCache(track: Track, saved: Track): MediaItem? =
+        fromCache(track) { files -> files.all(streamingCache::holds) }?.also {
+            app.debugLog.add(
+                DebugLog.Category.AUDIO,
+                "source: cache of the streams",
+                DebugLog.song(saved)
+            )
+        }
+
+    /**
+     * A song whose address the player has taken away for another quality. It gets the stream of
+     * [before] again without a request when it is whole on the phone and data costs money, or when
+     * that stream has the wanted quality, and it keeps the stream when no new address comes.
+     */
+    private suspend fun askedAnew(track: Track, saved: Track, before: Asked): MediaItem {
+        val wanted = streamingQuality()
+        val stays = Asked(before.quality, settledFor = wanted)
+        if (before.quality == wanted || !streamsCostNothing()) {
+            wholeInCache(track, saved)?.let {
+                asked[track.id] = stays
+                return it
+            }
+        }
+        return try {
+            requested(track, saved)
+        } catch (error: CancellationException) {
+            asked[track.id] = before
+            throw error
+        } catch (error: Exception) {
+            val had = fromCache(track) { true } ?: throw error
+            val song = DebugLog.song(saved)
+            app.debugLog.fault(Fault.LOAD_FAILED, "stream", error, song)
+            app.debugLog.add(DebugLog.Category.AUDIO, "source: the address that it had", song)
+            asked[track.id] = stays
+            had
+        }
     }
 
     /**
@@ -218,17 +296,20 @@ class AudioSources(private val app: OpenTuneApp) {
                 Problem.NOT_AVAILABLE_OFFLINE
             )
         }
-        val settings = app.settings.state.value
-        val wifi = wifi()
-        val wanted = if (wifi) settings.quality else settings.mobileQuality
+        val free = streamsCostNothing()
+        val wanted = qualityFor(free)
         val stream = app.tidal.stream(track.id, wanted)
         note(
             DebugLog.Category.TIDAL,
             "stream: asked ${DebugReport.quality(
                 wanted
-            )} (${if (wifi) "Wi-Fi" else "mobile"} setting), got ${stream.qualityLabel}"
+            )} (${if (free) "Wi-Fi" else "mobile"} setting), got ${stream.qualityLabel}"
         )
-        return item(track, stream)
+        val found = item(track, stream)
+        // The record holds the address for the case that the song is asked for again in vain.
+        keepStream(found)
+        asked[track.id] = Asked(wanted)
+        return found
     }
 
     fun item(track: Track, stream: StreamInfo): MediaItem = item(
@@ -250,8 +331,8 @@ class AudioSources(private val app: OpenTuneApp) {
     }
 
     /**
-     * Writes the record of the stream of [item], which the player forgets. A record that cannot be
-     * written costs one request later.
+     * Writes the record of the stream of [item], from which the song can play again without an
+     * answer of TIDAL. A record that cannot be written costs one request later.
      */
     fun keepStream(item: MediaItem) {
         val stream = item.localConfiguration ?: return
@@ -399,6 +480,17 @@ class AudioSources(private val app: OpenTuneApp) {
 }
 
 /**
+ * The quality that was asked for a song. [settledFor] is the quality that the song was last
+ * brought to, which is another one when it kept its address. [taken] says that the player has had
+ * the address taken from it.
+ */
+private data class Asked(
+    val quality: AudioQuality,
+    val settledFor: AudioQuality = quality,
+    val taken: Boolean = false
+)
+
+/**
  * What the app knows of the streams of the songs that were used last, by the id of the song. A day
  * of play names thousands of songs, and the sources of the player read this of the ones that they
  * keep, which are far fewer than [LAST]. Every thread may call it.
@@ -409,6 +501,17 @@ private class OfTheLastSongs<V : Any> {
     }
 
     @Synchronized operator fun get(id: String): V? = values[id]
+
+    /** The songs whose value passes [test]. */
+    @Synchronized fun where(test: (V) -> Boolean): Set<String> =
+        values.entries.filter { test(it.value) }.mapTo(mutableSetOf()) { it.key }
+
+    /** Gives each of the songs [ids] that has a value the one that [to] makes of it. */
+    @Synchronized fun change(ids: Set<String>, to: (id: String, was: V) -> V) {
+        for (entry in values.entries) {
+            if (entry.key in ids) entry.setValue(to(entry.key, entry.value))
+        }
+    }
 
     @Synchronized operator fun set(id: String, value: V) {
         values[id] = value
