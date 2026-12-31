@@ -52,6 +52,7 @@ import io.github.yyan115.opentune.data.DebugLog.Category
 import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.libraryGuard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,7 +117,9 @@ object PlaybackCommands {
 
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + libraryGuard({ app.debugLog })
+    )
     private var session: MediaLibrarySession? = null
     private val tree by lazy { BrowseTree(app) }
     private val requests by lazy { SessionRequests(app.debugLog, scope) }

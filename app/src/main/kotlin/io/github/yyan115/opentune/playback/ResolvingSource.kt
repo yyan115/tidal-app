@@ -23,6 +23,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.libraryGuard
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,9 @@ class ResolvingSource(
     override fun prepareSourceInternal(mediaTransferListener: TransferListener?) {
         super.prepareSourceInternal(mediaTransferListener)
         handler = Handler(android.os.Looper.myLooper()!!)
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope = CoroutineScope(
+            SupervisorJob() + Dispatchers.IO + libraryGuard({ app.debugLog })
+        )
         resolve()
     }
 

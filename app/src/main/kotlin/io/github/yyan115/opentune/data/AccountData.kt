@@ -55,7 +55,9 @@ class AccountData(private val app: OpenTuneApp) {
     private val turn = Mutex()
 
     // A sign-out goes on when the screen that asked for it closes.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + libraryGuard({ app.debugLog })
+    )
 
     private val signOuts = MutableStateFlow(0)
 

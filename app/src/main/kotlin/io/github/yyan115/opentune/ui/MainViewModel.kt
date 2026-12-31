@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.playback.Lately
 import io.github.yyan115.opentune.playback.PlaybackCommands
 import io.github.yyan115.opentune.playback.PlaybackQuality
@@ -102,6 +103,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -204,6 +206,31 @@ private suspend fun <T> OpenTuneApp.copyOf(account: String, name: String, read: 
         }
     }
 
+/**
+ * The stored lyrics of the song with [id], or null without them. A library that cannot be read is
+ * no reason to leave the lyrics loading for ever.
+ */
+@UnstableApi
+private suspend fun OpenTuneApp.storedLyrics(id: String): String? = withContext(Dispatchers.IO) {
+    debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lyrics") {
+        library.cache("shared", "lyrics:$id")
+    }
+}
+
+/**
+ * What a screen shows of the library, or [otherwise] when the library cannot be read, which
+ * [failed] tells the listener.
+ */
+@UnstableApi
+private suspend fun <T> OpenTuneApp.screenRead(
+    what: String,
+    otherwise: T,
+    failed: () -> Unit,
+    read: () -> T
+): T = withContext(Dispatchers.IO) {
+    debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, what, read) ?: otherwise.also { failed() }
+}
+
 /** Stores the recent searches. A pasted search can end in the first half of an emoji. */
 private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
     edit().putString("recent", org.json.JSONArray(next).toString().wellFormed()).apply()
@@ -235,6 +262,12 @@ private fun importNotice(context: Context, imported: Int, alreadyThere: Int, noR
 @UnstableApi
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val app = application as OpenTuneApp
+
+    /** Tells the listener that what they asked of the library did not happen. */
+    private val unreadable = { notify(app.getString(R.string.error_generic)) }
+
+    /** The scope of the model, in which a library that fails ends the work and not the app. */
+    private val scope = viewModelScope + libraryGuard({ app.debugLog }, unreadable)
     private val ui = MutableStateFlow(
         AppState(
             signedIn = app.tidal.signedIn,
@@ -287,7 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             //noinspection SilentCatch: the failed future reaches the listener of the controller, which writes PLAYER_UNREACHABLE
             com.google.common.util.concurrent.Futures.immediateFailedFuture(error)
         }
-    private val work = AccountWork(viewModelScope)
+    private val work = AccountWork(scope)
     private val pages = PageOpener(app, work, ui)
     private val copies = LibraryCopies(app, work)
 
@@ -312,7 +345,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var switches = Switches()
 
     // What the listener does with the player, in the order of doing it.
-    private val steps = PlayerSteps(viewModelScope)
+    private val steps = PlayerSteps(scope)
 
     private val queueTracks = QueueTracks(app.debugLog)
     private var collectionReady = false
@@ -333,7 +366,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @VisibleForTesting
     internal val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            viewModelScope.launch { if (collectionReady) sync() }
+            scope.launch { if (collectionReady) sync() }
         }
     }
 
@@ -381,7 +414,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 notify(app.getString(R.string.notify_service_failed))
             }
         }, ContextCompat.getMainExecutor(app))
-        viewModelScope.launch {
+        scope.launch {
             while (true) {
                 delay(500)
                 controller?.let { player ->
@@ -401,18 +434,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A scan stores a file after a file, and a queue of downloads a song after a song. The
         // lists do not refresh after each one.
-        viewModelScope.launch { RefreshPace.follow(app.library.changes) { refreshLocal() } }
-        viewModelScope.launch {
+        scope.launch { RefreshPace.follow(app.library.changes) { refreshLocal() } }
+        scope.launch {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
-        viewModelScope.launch {
+        scope.launch {
             val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folders not checked", tell = false) {
                 app.folders.rescanStale()
             }
         }
         // A download whose file the listener removed is a stream again. Downloads that an earlier
         // version kept as segments move into the download folder.
-        viewModelScope.launch {
+        scope.launch {
             val _ = libraryWrite(
                 Fault.LIBRARY_WRITE_FAILED,
                 "downloads without a file not removed",
@@ -434,7 +467,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             app.settings.state.collect { settings ->
                 val wasOffline = ui.value.settings.offline
                 ui.update { it.copy(settings = settings) }
@@ -445,7 +478,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     (settings.welcomeDone || ui.value.signedIn)
                 ) {
                     updateChecked = true
-                    viewModelScope.launch {
+                    scope.launch {
                         app.updates.newer(
                             io.github.yyan115.opentune.BuildConfig.VERSION_NAME
                         )?.let { found -> ui.update { it.copy(update = found) } }
@@ -453,7 +486,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             // The queue can change faster than it is read. Only the newest change is read then, and
             // always the same few rows.
             combine(
@@ -473,12 +506,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             app.downloads.transfer.collect { transfer ->
                 ui.update { it.copy(downloads = it.downloads.copy(transfer = transfer)) }
             }
         }
-        viewModelScope.launch {
+        scope.launch {
             combine(
                 query.debounce(350).distinctUntilChanged(),
                 app.settings.state.map { it.offline }.distinctUntilChanged(),
@@ -516,7 +549,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "network not watched by the screens: ${DebugLog.describe(error)}"
             )
         }
-        viewModelScope.launch {
+        scope.launch {
             hydrateCollection()
             collectionReady = true
             sync()
@@ -618,7 +651,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(message)
             return
         }
-        loginJob = viewModelScope.launch {
+        loginJob = scope.launch {
             ui.update { it.copy(signingIn = true, error = null) }
             try {
                 app.account.settled()
@@ -657,7 +690,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ofAccount = cloudFavorites.mapTo(HashSet(), Track::id)
         val saved = ui.value.local.filter { it.id in ofAccount }
         cancelLogin()
-        viewModelScope.launch {
+        scope.launch {
             app.account.signOut(saved).join()
             refreshLocal()
         }
@@ -754,7 +787,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun foreground(active: Boolean) {
         foregroundJob?.cancel()
         if (!active) return
-        foregroundJob = viewModelScope.launch {
+        foregroundJob = scope.launch {
             while (isActive) {
                 checkLibrary()
                 delay(LibraryFreshness.PROBE_INTERVAL_MS)
@@ -1262,20 +1295,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * [announce] is false on the permissions page, which is the first set-up and says nothing about
      * a change.
      */
-    @IgnorableReturnValue fun setDownloadFolder(tree: Uri, announce: Boolean = true) =
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                picked.takeFolder(
-                    tree,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-                useDownloadFolder(tree, announce)
-            } catch (error: Exception) {
-                logged(error, Fault.DOWNLOAD_FOLDER_UNUSABLE, "folder not taken")
-                notify(app.getString(R.string.notify_download_folder_unusable))
-            }
+    @IgnorableReturnValue fun setDownloadFolder(tree: Uri, announce: Boolean = true) = scope.launch(
+        Dispatchers.IO
+    ) {
+        try {
+            picked.takeFolder(
+                tree,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            useDownloadFolder(tree, announce)
+        } catch (error: Exception) {
+            logged(error, Fault.DOWNLOAD_FOLDER_UNUSABLE, "folder not taken")
+            notify(app.getString(R.string.notify_download_folder_unusable))
         }
+    }
 
     /** Uses [tree] for new downloads when it can hold files. It must run off the main thread. */
     internal fun useDownloadFolder(tree: Uri, announce: Boolean) {
@@ -1287,7 +1321,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (announce) notify(app.getString(R.string.notify_download_folder_changed))
     }
 
-    @IgnorableReturnValue fun addDeviceFolder(tree: Uri) = viewModelScope.launch(Dispatchers.IO) {
+    @IgnorableReturnValue fun addDeviceFolder(tree: Uri) = scope.launch(Dispatchers.IO) {
         try {
             val _ = app.folders.add(tree)
         } catch (error: Exception) {
@@ -1296,7 +1330,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    @IgnorableReturnValue fun removeDeviceFolder(id: String) = viewModelScope.launch {
+    @IgnorableReturnValue fun removeDeviceFolder(id: String) = scope.launch {
         var songs = emptyList<String>()
         val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "folder not removed") {
             songs = app.folders.remove(id)
@@ -1308,11 +1342,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @IgnorableReturnValue
-    fun rescanDeviceFolder(id: String) = viewModelScope.launch(Dispatchers.IO) {
+    fun rescanDeviceFolder(id: String) = scope.launch(Dispatchers.IO) {
         app.library.folders().firstOrNull { it.id == id }?.let(app.folders::rescan)
     }
 
-    @IgnorableReturnValue fun import(uris: List<Uri>) = viewModelScope.launch {
+    @IgnorableReturnValue fun import(uris: List<Uri>) = scope.launch {
         var imported = 0
         var alreadyThere = 0
         var noRoom = 0
@@ -1421,11 +1455,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The rows of the queue of downloads from place [offset] on. */
     suspend fun downloadRows(offset: Int, limit: Int): List<Download> =
-        withContext(Dispatchers.IO) { app.downloads.list.rows(offset, limit) }
+        app.screenRead("queue of the downloads", emptyList(), unreadable) {
+            app.downloads.list.rows(offset, limit)
+        }
 
     fun cancelDownload(track: Track) {
         app.debugLog.add(Category.DL, "download cancelled by user", DebugLog.song(track))
-        viewModelScope.launch {
+        scope.launch {
             val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "download not cancelled") {
                 app.downloads.cancel(track.id)
             }
@@ -1438,21 +1474,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun cancelAllDownloads() {
         app.debugLog.add(Category.DL, "${ui.value.downloads.waiting} downloads cancelled by user")
-        viewModelScope.launch {
+        scope.launch {
             val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "downloads not cancelled") {
                 app.downloads.cancelAll()
             }
         }
     }
     fun clearDownloadHistory() {
-        viewModelScope.launch {
+        scope.launch {
             val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "failed downloads not cleared") {
                 app.downloads.list.removeFailed()
             }
         }
     }
 
-    @IgnorableReturnValue fun removeLocal(copy: Track) = viewModelScope.launch {
+    @IgnorableReturnValue fun removeLocal(copy: Track) = scope.launch {
         try {
             // The song of a list or of the queue can name a file that was replaced since.
             val track = withContext(Dispatchers.IO) { app.library.get(copy.id) } ?: copy
@@ -1505,22 +1541,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    @IgnorableReturnValue fun createPlaylist(title: String, initialTrack: Track? = null) =
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                if (title.isNotBlank()) {
-                    val playlist = app.library.createPlaylist(title)
-                    initialTrack?.let { app.library.addToPlaylist(playlist.id, it) }
-                    notify(app.getString(R.string.notify_playlist_created))
-                }
-            } catch (error: Exception) {
-                app.debugLog.fault(Fault.PLAYLIST_SAVE_FAILED, "new playlist", error)
-                notify(app.getString(R.string.notify_playlist_not_saved))
+    @IgnorableReturnValue
+    fun createPlaylist(title: String, initialTrack: Track? = null) = scope.launch(Dispatchers.IO) {
+        try {
+            if (title.isNotBlank()) {
+                val playlist = app.library.createPlaylist(title)
+                initialTrack?.let { app.library.addToPlaylist(playlist.id, it) }
+                notify(app.getString(R.string.notify_playlist_created))
             }
+        } catch (error: Exception) {
+            app.debugLog.fault(Fault.PLAYLIST_SAVE_FAILED, "new playlist", error)
+            notify(app.getString(R.string.notify_playlist_not_saved))
         }
+    }
 
     @IgnorableReturnValue
-    fun addToPlaylist(playlist: LocalPlaylist, track: Track) = viewModelScope.launch {
+    fun addToPlaylist(playlist: LocalPlaylist, track: Track) = scope.launch {
         if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "song not added") {
                 app.library.addToPlaylist(playlist.id, track)
             }
@@ -1529,7 +1565,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    @IgnorableReturnValue fun deletePlaylist(id: String) = viewModelScope.launch {
+    @IgnorableReturnValue fun deletePlaylist(id: String) = scope.launch {
         if (libraryWrite(Fault.PLAYLIST_SAVE_FAILED, "not deleted") {
                 app.library.deletePlaylist(id)
             }
@@ -1566,8 +1602,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 ui.update { it.copy(lyricsStatus = LyricsStatus.None) }
                 return@launch
             }
-            val cached =
-                withContext(Dispatchers.IO) { app.library.cache("shared", "lyrics:${track.id}") }
+            val cached = app.storedLyrics(track.id)
             if (cached != null && cached.isNotEmpty()) {
                 app.debugLog.readOrNull(Fault.CACHE_UNREADABLE, "lyrics") {
                     LyricsCodec.decode(cached)
@@ -1668,7 +1703,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(app.getString(R.string.notify_token_not_saved))
             return null
         }
-        if (enabled) viewModelScope.launch { app.scrobbler.flush() }
+        if (enabled) scope.launch { app.scrobbler.flush() }
         return null
     }
 
@@ -1689,7 +1724,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.getString(R.string.scrobble_unreachable)
     }
 
-    suspend fun listeningStats(days: Int): ListeningStats = withContext(Dispatchers.IO) {
+    suspend fun listeningStats(days: Int): ListeningStats = app.screenRead(
+        "statistics",
+        ListeningStats(0, 0, 0, emptyList(), emptyList()),
+        unreadable
+    ) {
         val since = if (days <= 0) 0L else System.currentTimeMillis() - days * 86_400_000L
         val (plays, listened) = app.library.listeningTotals(since)
         val tracks = app.library.topTracks(since, Int.MAX_VALUE)
@@ -1704,7 +1743,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     data class ExcludedTrack(val track: Track, val playedAt: Long)
 
     /** The tracks that the window of [hours] hours excludes now, the latest play first. */
-    suspend fun excludedTracks(minutes: Int): List<ExcludedTrack> = withContext(Dispatchers.IO) {
+    suspend fun excludedTracks(minutes: Int): List<ExcludedTrack> = app.screenRead(
+        "songs that rest",
+        emptyList(),
+        unreadable
+    ) {
         if (minutes <= 0) {
             emptyList()
         } else {
@@ -1717,13 +1760,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Lets an excluded track play again at once. */
-    @IgnorableReturnValue fun allowAgain(track: Track) = viewModelScope.launch {
+    @IgnorableReturnValue fun allowAgain(track: Track) = scope.launch {
         val _ = libraryWrite(Fault.LIBRARY_WRITE_FAILED, "song not allowed again") {
             app.library.allowAgain(track.id)
         }
     }
 
-    @IgnorableReturnValue fun clearListeningHistory() = viewModelScope.launch {
+    @IgnorableReturnValue fun clearListeningHistory() = scope.launch {
         if (libraryWrite(Fault.LIBRARY_WRITE_FAILED, "history not cleared") {
                 app.library.clearHistory()
             }
@@ -1739,7 +1782,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Saves the backup that [write] gives to [destination]. */
     @IgnorableReturnValue
     internal fun exportBackup(destination: Uri, write: (java.io.OutputStream) -> Unit) =
-        viewModelScope.launch(Dispatchers.IO) {
+        scope.launch(Dispatchers.IO) {
             var opened = false
             try {
                 app.contentResolver.openOutputStream(destination, "wt")!!.use {
@@ -1788,7 +1831,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return app.contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L
     }
 
-    @IgnorableReturnValue fun importBackup(source: Uri) = viewModelScope.launch(Dispatchers.IO) {
+    @IgnorableReturnValue fun importBackup(source: Uri) = scope.launch(Dispatchers.IO) {
         try {
             // A file that is too large to be a backup is refused before any of it is read.
             if (BackupFile.tooLarge(sizeOf(source))) {

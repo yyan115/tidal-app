@@ -32,6 +32,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.formatDuration
 import io.github.yyan115.opentune.core.kilohertz
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.MediaPlaces
 import io.github.yyan115.opentune.data.logLine
 import io.github.yyan115.opentune.playback.OutputDevice
@@ -166,7 +167,13 @@ fun fileFacts(track: Track?, vm: MainViewModel?): FileFacts? {
             FileFacts(
                 parsed?.let { it.folders.joinToString(" › ") },
                 parsed?.fileName,
-                if (track?.isFile == true) vm?.app?.library?.folderOf(track.id)?.name else null,
+                if (track?.isFile == true) {
+                    vm?.app?.debugLog?.readOrNull(Fault.LIBRARY_UNREADABLE, "folder of a file") {
+                        vm.app.library.folderOf(track.id)?.name
+                    }
+                } else {
+                    null
+                },
                 size,
                 parsed?.volume
             )

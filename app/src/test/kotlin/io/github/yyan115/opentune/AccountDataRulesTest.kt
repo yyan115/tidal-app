@@ -203,7 +203,11 @@ class AccountDataRulesTest {
     @Test fun theWorkForTheAccountEndsWithIt() {
         val declared = Regex("""(?m)^    (?:@?\w+ )*(?:fun|val) (?:<[^>]+> )?(\w+)""")
         val found = askers.filterValues { it == HOLDER }.keys.flatMap { name ->
-            Regex("""viewModelScope\.launch""").findAll(code(name)).map { launch ->
+            // The scope of a model is its own name for the scope of Android, with the guard of the
+            // library.
+            Regex(
+                """(?<![\w.])(?:viewModelScope|scope)\.launch"""
+            ).findAll(code(name)).map { launch ->
                 declared.findAll(code(name).substring(0, launch.range.first)).last().groupValues[1]
             }
         }
