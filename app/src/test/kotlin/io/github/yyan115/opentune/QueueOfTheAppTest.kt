@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
@@ -375,6 +376,60 @@ class QueueOfTheAppTest {
             untilBothHold(emptyList())
         }
     }
+
+    /**
+     * A queue plays, the listener starts another list, taps the button of shuffle twice and takes
+     * a step on the queue before the list is there. Gives what the player and the screen hold
+     * once all of it is done.
+     */
+    private fun stepBehindTwoTapsAndAList(
+        old: List<Track>,
+        new: List<Track>,
+        step: () -> Unit
+    ): List<String> {
+        model.play(old)
+        untilBothHold(old.map(Track::id))
+        model.play(new)
+        model.toggleShuffle()
+        model.toggleShuffle()
+        step()
+        // A step behind the one that is tried, so that both are done once this one is.
+        model.toggleRepeat()
+        until("the steps") { held.repeatMode != Player.REPEAT_MODE_OFF && shownIds() == heldIds() }
+        shadowOf(Looper.getMainLooper()).idle()
+        held.repeatMode = Player.REPEAT_MODE_OFF
+        return heldIds()
+    }
+
+    // Fixes: Step on the queue lost or taken on another song after two taps on Shuffle
+    @Test fun aSongTakenOutAfterTwoTapsOnShuffleIsTakenFromTheListThatComes() {
+        val new = songs(2_000, "New")
+        val after = stepBehindTwoTapsAndAList(songs(30, "Old"), new) { model.removeQueue(3) }
+        assertEquals(new.map(Track::id) - new[3].id, after)
+    }
+
+    // Fixes the kind (table): Step on the queue lost or taken on another song after two taps on Shuffle
+    @Test fun aStepAfterTwoTapsOnShuffleCountsInTheListThatComes() {
+        val new = songs(2_000, "New")
+        val ids = new.map(Track::id)
+        val rows = listOf<Triple<String, () -> Unit, List<String>>>(
+            Triple("a removal", { model.removeQueue(3) }, ids - ids[3]),
+            Triple("a move", { model.moveQueue(5, 1) }, ids.moved(5, 1)),
+            Triple("a tap", { model.jumpTo(3) }, ids)
+        )
+        for ((what, step, expected) in rows) {
+            // The list before holds other songs, then the same ones in another order.
+            for (old in listOf(songs(30, "Old"), new.reversed().take(30))) {
+                assertEquals(what, expected, stepBehindTwoTapsAndAList(old, new, step))
+                if (what == "a tap") assertEquals(ids[3], held.currentMediaItem?.mediaId)
+                model.stopPlayback()
+                untilBothHold(emptyList())
+            }
+        }
+    }
+
+    private fun List<String>.moved(from: Int, to: Int) =
+        toMutableList().also { it.add(to, it.removeAt(from)) }
 
     @Test fun aSongAddedToAnEmptyQueuePlays() {
         val song = songs(1).single()

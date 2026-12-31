@@ -1111,7 +1111,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
         ui.update { it.copy(playback = it.playback.copy(error = null, noConnection = false)) }
-        steps.later {
+        steps.newList {
             // A song whose file is not there is left out. A long list is read beside the main
             // thread.
             // While shuffle is on, the list is mixed here and not by the service. The screen then
@@ -1129,7 +1129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         start
                     }
                 )
-            } ?: return@later
+            } ?: return@newList
             app.debugLog.add(
                 Category.QUEUE,
                 "new queue: ${tracks.size} songs" + (

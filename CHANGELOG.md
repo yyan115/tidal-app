@@ -312,6 +312,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playback interrupted or paused after moves of the position to places close by
 - First press of Play staying silent after an update when the queue had finished
 - Queue called empty and player closed by an event while the queue was brought back
+- Step on the queue lost or taken on another song after two taps on Shuffle
 
 ## [0.8.5] - 2026-12-20
 

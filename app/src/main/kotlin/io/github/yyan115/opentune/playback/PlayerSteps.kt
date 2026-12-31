@@ -19,6 +19,9 @@ class PlayerSteps(private val scope: CoroutineScope) {
     /** Completes when the player has answered the last switch of shuffle. */
     private var switching: CompletableDeferred<Unit>? = null
 
+    /** The new lists that were asked for and that the player does not have yet. */
+    private var coming = 0
+
     /** Switches shuffle of [player] in its turn, as the button of the screen does. */
     @UnstableApi
     fun switchShuffle(player: MediaController) {
@@ -47,11 +50,14 @@ class PlayerSteps(private val scope: CoroutineScope) {
 
     /**
      * [onQueue] for a step on the song at [index]. After a switch of shuffle, the step is taken on
-     * the song that the listener saw there, and not on the one that has its place by then.
+     * the song that the listener saw there, and not on the one that has its place by then. While a
+     * new list is on its way, the step counts in that list, and not in the queue of the player,
+     * which is the one before it.
      */
     @UnstableApi
     fun onSong(player: MediaController, index: Int, step: MediaController.(at: Int) -> Unit) {
-        if (switching?.isCompleted != false || index !in 0 until player.mediaItemCount) {
+        val seen = switching?.isCompleted == false && coming == 0
+        if (!seen || index !in 0 until player.mediaItemCount) {
             onQueue(player) { it.step(index) }
             return
         }
@@ -63,6 +69,18 @@ class PlayerSteps(private val scope: CoroutineScope) {
     /** Carries out [step] at once, or after the steps before it when they are not done yet. */
     fun now(step: () -> Unit) {
         if (last?.isActive == true) later { step() } else step()
+    }
+
+    /** Carries out [step], which gives the player a new list, after the steps before it. */
+    fun newList(step: suspend () -> Unit) {
+        coming++
+        later {
+            try {
+                step()
+            } finally {
+                coming--
+            }
+        }
     }
 
     /** Carries out [step], which may wait for work on another thread, after the steps before it. */
