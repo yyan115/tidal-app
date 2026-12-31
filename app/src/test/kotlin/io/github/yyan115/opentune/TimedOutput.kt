@@ -25,7 +25,9 @@ open class TimedOutput(output: AudioOutput) : ForwardingAudioOutput(output) {
         open = false
     }
 
-    private fun now() = SystemClock.elapsedRealtime()
+    // A phone that sleeps plays nothing, so the sound stands still through a simulated sleep, which
+    // the clock of the time since the start counts.
+    private fun now() = SystemClock.uptimeMillis()
 
     @Synchronized override fun getPositionUs(): Long {
         val running = since?.let { (now() - it) * 1_000 } ?: 0
