@@ -88,6 +88,12 @@ class OutputSink(
         val secondTry: Boolean
     )
     private var waiting: Waiting? = null
+
+    // The stream that the output below is configured with.
+    private var started: Waiting? = null
+
+    // The stream to ask about once more, because it goes on in an output that opens anew.
+    private var reopening: Waiting? = null
     private var verdict: StreamGuard.Verdict = StreamGuard.Verdict.Ok
     private var dropping = false
     private val outputs = listOf(float, integer)
@@ -157,7 +163,7 @@ class OutputSink(
      * it.
      */
     private fun startWaiting(): Boolean {
-        val stream = waiting ?: return true
+        val stream = waiting ?: return askAgain()
         if (verdict == StreamGuard.Verdict.Pending) decide(guard?.end() ?: StreamGuard.Verdict.Ok)
         if (!deliverHeld()) return false
         refusal(stream)?.let { reason ->
@@ -197,6 +203,19 @@ class OutputSink(
         tap.configure(format)
         configured(stream.sourceBits, format.pcmEncoding)
         current.configure(stream.config)
+        started = stream
+        reopening = null
+        return true
+    }
+
+    /**
+     * After a move of the position the stream goes on in an output that opens anew, and another
+     * device can play by now. So a reduced song is asked about again, and it does not go on.
+     */
+    private fun askAgain(): Boolean {
+        val stream = reopening ?: return true
+        refusal(stream)?.let { throw AudioSink.ConfigurationException(it, stream.config.format) }
+        reopening = null
         return true
     }
 
@@ -355,6 +374,7 @@ class OutputSink(
         // A seek moves the time of the buffers. What the guard saw before it cannot be compared
         // with what comes after.
         guard?.discontinuity()
+        reopening = started.takeIf { waiting == null }
         outputs.forEach { it.flush() }
     }
     override fun reset() {
@@ -362,6 +382,8 @@ class OutputSink(
         dropping = false
         jump = false
         waiting = null
+        started = null
+        reopening = null
         guard = null
         verdict = StreamGuard.Verdict.Ok
         // An output that is reset was told to pause, and the player says so again before it plays.
