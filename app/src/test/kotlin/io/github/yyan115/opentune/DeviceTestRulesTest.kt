@@ -156,6 +156,22 @@ class DeviceTestRulesTest {
     }
 
     /**
+     * The player leaves out a seek to the millisecond that it plays, and then no new output opens.
+     * A song that plays comes to any place by itself.
+     */
+    @Test fun aTestThatLooksAtTheOutputsSeeksFromAnotherPlace() {
+        val direct = Regex("""\bmodel\.seek\(""")
+        fun trusts(test: String) = "outputs" in test && direct.containsMatchIn(test)
+        assertTrue(trusts("val opened = outputs.opened\n model.seek(1_000)"))
+        assertFalse(trusts("val opened = outputs.opened\n seekFromElsewhere(model, 1_000)"))
+        assertEquals(
+            "These tests wait for an output after a seek, see SeekFromElsewhere.kt",
+            emptyList<String>(),
+            tests.filter { trusts(SourceText.code(it.readText())) }.map { it.name }
+        )
+    }
+
+    /**
      * The player service puts the result of the check of the 24-bit output in place and starts the
      * song again when the check fails. A screen of the catalog put another one there for the time
      * that it showed. The next screen was made before that one had gone, so the wrong result stayed

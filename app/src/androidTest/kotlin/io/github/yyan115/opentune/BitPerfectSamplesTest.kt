@@ -176,7 +176,7 @@ class BitPerfectSamplesTest {
         assertLead(song, start)
         assertSamples(song, start, at = song.lead, from = 0, count = second)
         // A seek opens a new output, which the library fades in again.
-        compose.runOnIdle { model.seek(3_000) }
+        compose.seekFromElsewhere(model, 3_000)
         val after = written(song, output = 1, samples = song.lead + second)
         assertLead(song, after)
         // The player starts at the frame of the position, or a few frames from it.

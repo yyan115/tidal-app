@@ -117,10 +117,11 @@ class SoundAtTheDeviceTest {
         return Song(sound, track)
     }
 
-    /** A song of a little more than a second, whose last block is a part of one. */
-    private fun sound(bits: Int, rate: Int): KnownSong {
+    /** A song of a little more than [seconds], whose last block is a part of one. */
+    private fun sound(bits: Int, rate: Int, seconds: Int = 1): KnownSong {
         val number = files.size + streams.size + 1
-        return KnownSong.madeUp("song $number ($bits-bit $rate Hz)", bits, rate, rate + 7, number)
+        val frames = rate * seconds + 7
+        return KnownSong.madeUp("song $number ($bits-bit $rate Hz)", bits, rate, frames, number)
     }
 
     private fun file(bits: Int, rate: Int): Song {
@@ -129,8 +130,8 @@ class SoundAtTheDeviceTest {
     }
 
     /** A song of TIDAL, whose stream has the files of its own under its id. */
-    private fun stream(bits: Int, rate: Int): Song {
-        val sound = sound(bits, rate)
+    private fun stream(bits: Int, rate: Int, seconds: Int = 1): Song {
+        val sound = sound(bits, rate, seconds)
         val id = "${4_400_000 + streams.size}"
         val stream = FlacStream(SongFiles.flac(bits, rate, sound.frames, sound.sample))
         streams[id] = stream
@@ -284,12 +285,13 @@ class SoundAtTheDeviceTest {
     /** A seek opens a new output, and the decoder starts again inside the song. */
     @Test fun aStreamGoesOnWithItsOwnSamplesAfterASeek() {
         assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
-        val song = stream(24, 96_000)
+        // Long enough that it still plays when it has passed the place of the seek.
+        val song = stream(24, 96_000, seconds = 5)
         play(listOf(song), bitPerfect = true) {
             compose.waitUntil(20_000) {
                 outputs.isNotEmpty() && model.state.value.playback.playing
             }
-            compose.runOnIdle { model.seek(500) }
+            compose.seekFromElsewhere(model, 500)
         }
         assertTrue("The queue did not come to its end. Faults in the log: $faults", ended)
         assertEquals("Outputs, one before the seek and one after it", 2, outputs.size)

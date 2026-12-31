@@ -132,7 +132,7 @@ class DamagedFlacTest {
         for (heard in listOf(false, true)) {
             val encodings = play(song(24, seconds = 4), song(24)) {
                 if (heard) compose.waitUntil(20_000) { outputs.playedMs() > 500 }
-                compose.runOnIdle { model.seek(3_500) }
+                compose.seekFromElsewhere(model, 3_500)
             }
             assertEquals("Heard $heard", C.ENCODING_PCM_FLOAT, encodings[1])
             assertNull("Heard $heard", playback.error)
