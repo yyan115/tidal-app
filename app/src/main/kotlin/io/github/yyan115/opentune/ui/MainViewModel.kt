@@ -1097,8 +1097,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun next() {
         withPlayer { it.seekToNextMediaItem() }
     }
-    fun previous() {
-        withPlayer { it.skipBack() }
+
+    /** The button starts the current song again first. A swipe goes to the song before at once. */
+    fun previous(restarts: Boolean = true) {
+        withPlayer { if (restarts) it.skipBack() else it.seekToPreviousMediaItem() }
     }
     fun toggleShuffle() {
         steps.switchShuffle(controller ?: return)

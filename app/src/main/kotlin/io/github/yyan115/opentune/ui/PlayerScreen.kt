@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -40,9 +41,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +75,7 @@ import io.github.yyan115.opentune.core.formatDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -98,7 +100,6 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     var dragStart by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     // The sheet shows its own copy while a row is dragged. The player gets one move when the row is
     // dropped.
     LaunchedEffect(queue, dragged) {
@@ -111,9 +112,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { if (current > 0) listState.scrollToItem((current - 1).coerceAtLeast(0)) }
-    fun drag(delta: Float) {
+    // Moves the held song to the row over which its middle stands.
+    fun settle() {
         val uid = dragged ?: return
-        dragOffset += delta
         val items = listState.layoutInfo.visibleItemsInfo
         val item = items.firstOrNull { it.key == uid } ?: return
         // A move changes the layout one frame later. Until the rows stand where the list says,
@@ -121,12 +122,6 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         val shown = items.map { it.key }.filterIsInstance<Long>()
         if (shown != entries.map { it.uid }.filter { it in shown }) return
         val centre = item.offset + dragOffset + item.size / 2f
-        val viewport = listState.layoutInfo
-        if (centre < viewport.viewportStartOffset + 72) {
-            scope.launch { listState.scrollBy(-18f) }
-        } else if (centre > viewport.viewportEndOffset - 72) {
-            scope.launch { listState.scrollBy(18f) }
-        }
         val target = items.firstOrNull {
             it.key != uid && it.key is Long && centre >= it.offset && centre <= it.offset + it.size
         }
@@ -134,8 +129,34 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
         val from = entries.indexOfFirst { it.uid == uid }
         val to = entries.indexOfFirst { it.uid == target.key }
         if (from < 0 || to < 0) return
+        // The list holds on to its first visible row, and would go along when that row moves.
+        val first = listState.firstVisibleItemIndex
+        if (from == first || to == first) {
+            listState.requestScrollToItem(first, listState.firstVisibleItemScrollOffset)
+        }
         entries.add(to, entries.removeAt(from))
         dragOffset += item.offset - target.offset
+    }
+    fun drag(delta: Float) {
+        dragOffset += delta
+        settle()
+    }
+    // A song that is held at the top or the bottom moves the list for as long as it stays there,
+    // also while the finger rests.
+    LaunchedEffect(dragged) {
+        val uid = dragged ?: return@LaunchedEffect
+        // Frames are asked for only while the row pulls the list and the list can still move.
+        snapshotFlow { listState.pullAtEdge(uid, dragOffset) != 0f }.collectLatest { pulls ->
+            var before = withFrameNanos { it }
+            while (pulls) {
+                val now = withFrameNanos { it }
+                val seconds = (now - before) / NANOS_PER_SECOND
+                before = now
+                // The row stays under the finger while the list moves below it.
+                dragOffset += listState.scrollBy(listState.pullAtEdge(uid, dragOffset) * seconds)
+                settle()
+            }
+        }
     }
 
     // A row moves when a row above it leaves, so the place of a row is looked up at the moment it
@@ -237,7 +258,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                     }
                     SwipeToDismissBox(
                         dismiss,
-                        modifier = Modifier.animateItem().zIndex(
+                        // The held row follows the finger, so it is not moved a second time.
+                        modifier = (if (lifted) Modifier else Modifier.animateItem()).zIndex(
                             if (lifted) 1f else 0f
                         ).graphicsLayer {
                             if (lifted) {
@@ -481,4 +503,22 @@ private fun LeaveWhenLetGo(
             }
         }
     }
+}
+
+private const val ROWS_PER_SECOND = 10
+private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/**
+ * How fast the list moves under the row with [uid] that is held [offset] pixels from its place, in
+ * pixels each second: downward when positive, and faster the nearer the row is to an edge.
+ */
+private fun LazyListState.pullAtEdge(uid: Long, offset: Float): Float {
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.key == uid } ?: return 0f
+    val height = item.size.toFloat().coerceAtLeast(1f)
+    val middle = item.offset + offset + height / 2
+    val above = (layoutInfo.viewportStartOffset + height - middle) / height
+    val below = (middle - (layoutInfo.viewportEndOffset - height)) / height
+    val down = if (canScrollForward) below.coerceIn(0f, 1f) else 0f
+    val up = if (canScrollBackward) above.coerceIn(0f, 1f) else 0f
+    return height * ROWS_PER_SECOND * (down - up)
 }
