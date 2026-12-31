@@ -280,6 +280,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Playlist changed elsewhere staying out of date after a refused edit
 - No message when a refresh or Load more fails
 - Retry offered in offline mode where it cannot help
+- Error card staying after the connection returns
+- Whole library loaded again at every change of network
+- Library read again and again while the app is in the background
 
 ## [0.8.5] - 2026-12-20
 

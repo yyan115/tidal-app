@@ -148,7 +148,8 @@ internal class AppStage(
     /** The connection that was lost is back. */
     fun connectionReturns() {
         lost = false
-        compose.runOnIdle {
+        // Also while the screen is away, which draws nothing and never counts as idle.
+        compose.runOnUiThread {
             network.intValue++
             val manager = app.getSystemService(ConnectivityManager::class.java)
             shadowOf(manager).networkCallbacks.toList().forEach {

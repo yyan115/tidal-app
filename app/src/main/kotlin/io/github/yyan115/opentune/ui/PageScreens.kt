@@ -92,7 +92,11 @@ fun PageScreen(
     onMenu: (Track) -> Unit
 ) {
     val entries by pages.state.collectAsStateWithLifecycle()
-    LaunchedEffect(route.key, state.signedIn, state.settings.offline) { pages.load(route) }
+    // A page that did not load is asked for again when the connection returns.
+    val network = LocalNetworkEpoch.current
+    LaunchedEffect(route.key, state.signedIn, state.settings.offline, network) {
+        pages.load(route)
+    }
     PageScreenContent(route, entries[route.key] ?: PageUi(), state, vm, pages, onMenu)
 }
 

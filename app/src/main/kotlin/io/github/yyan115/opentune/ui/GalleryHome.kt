@@ -65,7 +65,8 @@ fun ListenScreen(
     val pages: PagesViewModel = viewModel()
     val entries by pages.state.collectAsStateWithLifecycle()
     val online = state.signedIn && !state.settings.offline
-    LaunchedEffect(online) {
+    val network = LocalNetworkEpoch.current
+    LaunchedEffect(online, network) {
         if (online) {
             pages.load(PageRoute.ForYou)
             pages.load(PageRoute.Home)
