@@ -3,6 +3,11 @@ package io.github.yyan115.opentune
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import android.view.Window
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -11,6 +16,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.preview.ThemePreviewActivity
 import io.github.yyan115.opentune.ui.appThemes
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A page of the preview in one theme after the other. The activity starts with the first theme and
@@ -30,9 +37,10 @@ internal object PreviewThemes {
      * Shows [page] in every theme and hands [look] the picture of the screen at rest. [ready] waits
      * for what else the picture must show, and it runs on each new activity before the picture is
      * taken. The picture is taken only once every window of the page has drawn a frame, two
-     * pictures in a row are the same, and they differ from the screen before. So it never shows the
-     * theme before, a page that is not drawn yet or one that still moves. The picture belongs to
-     * this function.
+     * pictures in a row are the same, they differ from the screen before, and they show what the
+     * window of the page holds, except for the player. So the picture never shows the theme before,
+     * a page that is not drawn yet or one that still moves, and never the home screen or the
+     * picture that Android shows while the page starts. The picture belongs to this function.
      */
     fun forEach(
         compose: ComposeTestRule,
@@ -56,7 +64,7 @@ internal object PreviewThemes {
                 compose.waitForIdle()
                 ready(scenario)
                 check(DisplayPicture.drawFrame(compose, REST_MILLIS)) { "The page drew no frame" }
-                val picture = atRest(before, "The $page page in $theme")
+                val picture = atRest(before, scenario, "The $page page in $theme", page == "player")
                 before.recycle()
                 before = picture
                 look(theme, picture)
@@ -97,22 +105,61 @@ internal object PreviewThemes {
         return checkNotNull(picture) { "Android gave no picture of the display" }
     }
 
-    /** The picture of the app once the screen no longer changes and is not the one [before]. */
-    private fun atRest(before: Bitmap, page: String): Bitmap {
+    /**
+     * Whether the display shows the window of the page. The frames of a page are ready before the
+     * display shows them, and the picture of the start can still be there when no list names it.
+     * Some rows between the bars are compared. The player lies in a window of its own, whose copy
+     * is not the same as the picture, so it is judged without this. So is every page on Android 10,
+     * which takes the picture of a large screen from the smaller display of the emulator.
+     */
+    private fun shows(scenario: ActivityScenario<Activity>, picture: Bitmap): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true
+        lateinit var window: Window
+        scenario.onActivity { window = it.window }
+        val page = Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888)
+        val copied = CountDownLatch(1)
+        var result = PixelCopy.ERROR_UNKNOWN
+        val done = PixelCopy.OnPixelCopyFinishedListener {
+            result = it
+            copied.countDown()
+        }
+        PixelCopy.request(window, page, done, Handler(Looper.getMainLooper()))
+        if (!copied.await(REST_MILLIS, TimeUnit.MILLISECONDS) || result != PixelCopy.SUCCESS) {
+            return false
+        }
+        val drawn = IntArray(page.width)
+        val shown = IntArray(page.width)
+        val same = (page.height / 5 until page.height * 4 / 5 step 40).all { row ->
+            page.getPixels(drawn, 0, page.width, 0, row, page.width, 1)
+            picture.getPixels(shown, 0, page.width, 0, row, page.width, 1)
+            drawn.contentEquals(shown)
+        }
+        page.recycle()
+        return same
+    }
+
+    /** The picture of the page once the screen no longer changes and is not the one [before]. */
+    private fun atRest(
+        before: Bitmap,
+        scenario: ActivityScenario<Activity>,
+        page: String,
+        inItsOwnWindow: Boolean
+    ): Bitmap {
         val end = System.currentTimeMillis() + REST_MILLIS
         var last = DisplayPicture.ofTheApp()
         while (true) {
             val next = DisplayPicture.ofTheApp()
             val still = DisplayPicture.sameBelowTheStatusBar(last, next)
             last.recycle()
-            if (still && !DisplayPicture.sameBelowTheStatusBar(before, next)) return next
+            val changed = still && !DisplayPicture.sameBelowTheStatusBar(before, next)
+            if (changed && (inItsOwnWindow || shows(scenario, next))) return next
             if (System.currentTimeMillis() > end) {
                 next.recycle()
                 throw AssertionError(
-                    if (still) {
-                        "$page never showed, the screen is the one from before"
-                    } else {
-                        "$page does not come to rest"
+                    when {
+                        changed -> "$page never showed, the display has another picture"
+                        still -> "$page never showed, the screen is the one from before"
+                        else -> "$page does not come to rest"
                     }
                 )
             }

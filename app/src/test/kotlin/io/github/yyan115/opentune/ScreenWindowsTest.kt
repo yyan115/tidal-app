@@ -84,6 +84,21 @@ class ScreenWindowsTest {
         assertEquals(ScreenWindows.READS, reads)
     }
 
+    /** Android 11 shows the app in its list while the display still has the picture from before. */
+    @Test fun aListFromAFrozenDisplayIsReadAgain() {
+        fun frozen(now: Boolean) =
+            list(statusBar, activity) + "\n  mDisplayFrozen=$now windows=1 client=false apps=0"
+        val lists = ArrayDeque(listOf(frozen(true), frozen(true), frozen(false)))
+        var pauses = 0
+        val over = ScreenWindows.overTheApp(app, { pauses++ }) { lists.removeFirst() }
+        assertEquals(emptyList<ScreenWindow>(), over)
+        assertEquals(2, pauses)
+        val error = assertThrows(AssertionError::class.java) {
+            val _ = ScreenWindows.overTheApp(app, {}) { frozen(true) }
+        }
+        assertEquals("Android still shows a picture of the screen from before", error.message)
+    }
+
     @Test fun everyLayerThatIsNoBarAndNoKeyboardCounts() {
         val layers = mapOf(
             "NOTIFICATION_SHADE" to true,

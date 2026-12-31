@@ -36,7 +36,10 @@ object ScreenWindows {
     private val type = Regex("""mAttrs=\{.*? ty=(\w+)""")
     private val frame = Regex("""\b(?:mF|f)rame=\[-?\d+,(-?\d+)]\[-?\d+,(-?\d+)]""")
 
-    /** How often the list is read, a fifth of a second apart, until it shows a window. */
+    /** What the list says while Android shows a picture in the place of the windows. */
+    private const val FROZEN = "mDisplayFrozen=true"
+
+    /** How often the list is read, a fifth of a second apart, until it says what is shown. */
     internal const val READS = 25
 
     /** What lies over the app under test now, without the windows that may lie there. */
@@ -47,8 +50,10 @@ object ScreenWindows {
 
     /**
      * The same from the lists that [read] gives. While a screen starts anew, Android 12 can list
-     * its windows and show none of them for a moment, not even the bars of the system. Such a list
-     * is read again after a [pause]. One that stays without a window on the screen is an error.
+     * its windows and show none of them for a moment, not even the bars of the system. While the
+     * phone changes to the night or turns, Android 10 to 13 show a picture of the screen from
+     * before, for up to two seconds and over the windows that are there by then. A list from such a
+     * moment is read again after a [pause]. One that stays like that is an error.
      */
     internal fun overTheApp(
         app: String,
@@ -57,10 +62,14 @@ object ScreenWindows {
     ): List<ScreenWindow> {
         repeat(READS - 1) {
             val list = read()
-            if (shown(list).isNotEmpty()) return overTheApp(list, app)
+            if (shown(list).isNotEmpty() && FROZEN !in list) return overTheApp(list, app)
             pause()
         }
-        return overTheApp(read(), app)
+        val last = read()
+        if (FROZEN in last) {
+            throw AssertionError("Android still shows a picture of the screen from before")
+        }
+        return overTheApp(last, app)
     }
 
     /** The windows of [list] that lie over the topmost window of [app] and may not. */
