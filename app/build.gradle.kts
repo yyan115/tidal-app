@@ -262,7 +262,10 @@ android {
                     "ACCOUNT_SEEDS",
                     "ACCOUNT_STEPS",
                     "LIBRARY_SEED",
-                    "LIBRARY_SEEDS"
+                    "LIBRARY_SEEDS",
+                    "HEALTHY_SEED",
+                    "HEALTHY_SEEDS",
+                    "HEALTHY_STEPS"
                 ).map {
                     System.getenv(it).orEmpty()
                 }

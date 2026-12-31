@@ -68,7 +68,7 @@ class SharedWalks(unittest.TestCase):
             classes += re.findall(r"^class (\w+Test)\b", text, re.M)
             for name, walk in re.findall(r"^class (\w+Test) : (\w+)\(\d\)", text, re.M):
                 walks.setdefault(walk, []).append(name)
-        self.assertEqual({"PlayerWalk", "OutputWalk", "ConnectionWalk", "PlayerRandomRuns", "DamagedLibraryFaults"}, set(walks))
+        self.assertEqual({"PlayerWalk", "OutputWalk", "ConnectionWalk", "PlayerRandomRuns", "DamagedLibraryFaults", "HealthyLibraryOrders"}, set(walks))
         ordered = sorted(classes)
         for walk, names in walks.items():
             first = min(ordered.index(name) for name in names)
@@ -101,7 +101,7 @@ class LongRuns(unittest.TestCase):
     def test_every_seed_comes_from_the_number_of_the_run_and_a_run_by_hand_can_repeat_it(self):
         step = self.step()
         self.assertEqual("${{ inputs.seed || github.run_id }}", step["env"]["SEED"])
-        for variable in ("PLAYER_SEED", "OUTPUT_WALK_SEED", "CONNECTION_WALK_SEED", "LINCHECK_SEED"):
+        for variable in ("PLAYER_SEED", "HEALTHY_SEED", "OUTPUT_WALK_SEED", "CONNECTION_WALK_SEED", "LINCHECK_SEED"):
             self.assertRegex(step["run"], rf'\b{variable}="\$(SEED"|\(seq -s, "\$SEED" )')
             self.assertTrue([path for path in TESTS.rglob("*.kt") if f'"{variable}"' in path.read_text(encoding="utf-8")], variable)
         self.assertIn("--tests '*.PlayerRandomRuns*'", step["run"])
