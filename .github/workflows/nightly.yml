@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       parallel:
-        description: Jobs at a time. The account runs twenty at a time, and a lower number leaves room for the checks of a pull request.
+        description: Jobs at a time. The account runs forty at a time, and a lower number leaves room for the checks of a pull request.
         required: false
         default: '20'
         type: string
@@ -93,8 +93,8 @@ jobs:
       actions: read
     strategy:
       fail-fast: false
-      # The free plan runs twenty jobs at a time for the whole account. The run of the night takes all of them. A run by hand can take fewer, so that
-      # a pull request is checked at the same time.
+      # The account runs forty jobs at a time. The run of the night takes half of them, so that a pull request is checked at the same time. A run by
+      # hand can take more.
       max-parallel: ${{ fromJSON(inputs.parallel || '20') }}
       matrix:
         api: [29, 30, 31, 32, 33, 34, 35, 36, "37.0"]
