@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -89,6 +90,8 @@ fun SwipeToQueueBox(
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(0) }
     val close: () -> Unit = { scope.launch { state.animateTo(SwipeValue.Closed) } }
+    // A row can be given another track while it stands, as the top result of a search is.
+    val playNextNow by rememberUpdatedState(onPlayNext)
     LaunchedEffect(width, actionWidth, direction) {
         if (width > 0) {
             state.updateAnchors(
@@ -104,7 +107,7 @@ fun SwipeToQueueBox(
         snapshotFlow { state.settledValue }.collect { value ->
             if (value == SwipeValue.Full) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onPlayNext()
+                playNextNow()
                 state.animateTo(SwipeValue.Closed)
             }
         }

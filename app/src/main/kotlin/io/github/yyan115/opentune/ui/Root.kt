@@ -561,11 +561,9 @@ fun OpenTuneRoot(
                                     MiniPlayer(
                                         state.playback, position, onOpen = {
                                             nowPlaying = true
-                                        }, onPlay = vm::togglePlay, onNext = vm::next, onDismiss = {
-                                            vm.stopPlayback()
-                                            nowPlaying = false
-                                        },
-                                        onPrevious = vm::previous,
+                                        }, onPlay = vm::togglePlay, onNext = vm::next,
+                                        onDismiss = { confirmStop = true },
+                                        onPrevious = { vm.previous(restarts = false) },
                                         sheet = sheet,
                                         onSheetReleased = { nowPlaying = it },
                                         onEnd = {

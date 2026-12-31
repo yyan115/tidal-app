@@ -556,3 +556,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/SongLists.kt	const	KEPT_SONG
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	cut	takeLast(MAX_CACHED_PAGES)	1	tested	PageMemoryTest#aLongVisitKeepsTheNewestPages
 app/src/main/kotlin/io/github/yyan115/opentune/playback/EqualizerInfo.kt	const	OWN_SESSIONS = 3	1	tested	EqualizerSessionTest#aSessionOfTheAppIsAskedWhenTheSharedOneRefuses
 app/src/main/kotlin/io/github/yyan115/opentune/playback/EqualizerInfo.kt	range	1..OWN_SESSIONS	1	tested	EqualizerSessionTest#aSessionOfTheAppIsAskedWhenTheSharedOneRefuses
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	const	ROWS_PER_SECOND = 10	1	exempt	animation
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	const	NANOS_PER_SECOND = 1_000_000_000f	1	exempt	animation
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceAtLeast(1f)	1	exempt	layout
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceIn(0f, 1f)	1	exempt	layout
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceIn(0f, 1f)	2	exempt	layout

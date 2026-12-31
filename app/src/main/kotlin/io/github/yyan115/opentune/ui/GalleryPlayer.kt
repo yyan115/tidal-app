@@ -323,7 +323,7 @@ fun NowPlayingScreen(
         hasNext = state.playback.nextIndex >= 0,
         hasPrevious = state.playback.index > 0,
         onNext = vm::next,
-        onPrevious = vm::previous,
+        onPrevious = { vm.previous(restarts = false) },
         onEnd = { say(atEnd) },
         onStart = { say(atStart) }
     )

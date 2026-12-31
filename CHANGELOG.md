@@ -249,6 +249,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Messages hidden behind the full player and behind sheets
 - Playlist jumping back to the top after a song was moved, removed or added
 - Playlist opened in offline mode staying short after offline mode is off
+- Long swipe on the top search result queuing the song of an earlier search
+- Songs in a long play queue that cannot be dragged far
+- Swipe to the previous song starting the current song again
+- Queue emptied without a question by a screen reader on the small player
 
 ## [0.8.5] - 2026-12-20
 
