@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.app.SearchManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -63,19 +64,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        intent.dropUnreadableExtras()
         super.onCreate(savedInstanceState)
-        // An activity that Android builds again, or that is opened from the list of recent apps,
-        // does not repeat the tap that opened it first.
         if (savedInstanceState != null ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         ) {
-            intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
-            if (intent.action == ACTION_PLAYER) intent.action = Intent.ACTION_MAIN
-            if (intent.action == Intent.ACTION_VIEW &&
-                intent.dataString?.let(TidalLink::parse) != null
-            ) {
-                intent.data = null
-            }
+            forgetUsedRequests(intent)
         }
         // An activity that Android builds again was not opened again.
         if (savedInstanceState == null) logOpening(intent)
@@ -169,7 +163,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * An activity that Android builds again, or that is opened from the list of recent apps, does
+     * not repeat what opened it first.
+     */
+    private fun forgetUsedRequests(intent: Intent) {
+        intent.removeExtra(EXTRA_DOWNLOAD_QUEUE)
+        intent.removeExtra(SearchManager.QUERY)
+        if (intent.action == ACTION_PLAYER) intent.action = Intent.ACTION_MAIN
+        if (intent.action == Intent.ACTION_VIEW &&
+            intent.dataString?.let(::takenOnce) == true
+        ) {
+            intent.data = null
+        }
+    }
+
+    /** Whether [address] is a TIDAL link or the answer of a sign-in, which are used once. */
+    private fun takenOnce(address: String) =
+        TidalLink.parse(address) != null || SignInCallback.supported(address)
+
     override fun onNewIntent(intent: Intent) {
+        intent.dropUnreadableExtras()
         super.onNewIntent(intent)
         logOpening(intent)
         acceptIntent(intent)
@@ -212,7 +226,7 @@ class MainActivity : ComponentActivity() {
 
     private fun acceptIntent(incoming: Intent) {
         if (incoming.action == "android.media.action.MEDIA_PLAY_FROM_SEARCH") {
-            incomingSearch = incoming.getStringExtra(android.app.SearchManager.QUERY)
+            incomingSearch = incoming.getStringExtra(SearchManager.QUERY)
         }
         if (incoming.action == Intent.ACTION_VIEW) {
             incoming.dataString?.takeIf(SignInCallback::supported)?.let { incomingCallback = it }
