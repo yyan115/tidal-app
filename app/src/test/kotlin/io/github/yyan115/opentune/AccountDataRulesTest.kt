@@ -157,6 +157,7 @@ class AccountDataRulesTest {
             "networkCallbackRegistered" to "whether the app has started",
             "queueTracks" to "device: the songs of its player",
             "searchRetry" to "a number of presses",
+            "shown" to "whether the app is on the screen",
             "themePreview" to "device: its settings",
             "updateChecked" to "whether the app has started"
         ),

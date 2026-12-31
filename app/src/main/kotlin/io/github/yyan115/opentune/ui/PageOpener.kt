@@ -77,6 +77,11 @@ internal class PageOpener(
         }
     }
 
+    /** Loads each open release again whose songs did not come. */
+    fun retryFailed() = ui.value.opened.releases
+        .filter { ui.value.opened.of(it.id)?.error != null }
+        .forEach { reload(it) }
+
     /** Gives an open release its new title. */
     fun rename(release: Release) =
         change { pages -> pages.change(release.id) { it.copy(release = release) } }

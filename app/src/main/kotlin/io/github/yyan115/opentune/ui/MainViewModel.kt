@@ -106,6 +106,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -139,6 +140,15 @@ private fun ConnectivityManager.watch(
 } catch (error: SecurityException) {
     log.add(Category.NET, "network not watched by the screens: ${DebugLog.describe(error)}")
     false
+}
+
+/** Calls [step] every half second, and waits while nobody looks at the screen. */
+private suspend fun StateFlow<Boolean>.everyHalfSecond(step: () -> Unit): Nothing {
+    while (true) {
+        delay(500)
+        val _ = first { it }
+        step()
+    }
 }
 
 data class PlaybackState(
@@ -416,10 +426,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var networkCallbackRegistered = false
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
 
+    /** Whether the app is on the screen. Nothing is read for lists that nobody sees. */
+    private val shown = MutableStateFlow(true)
+
     @VisibleForTesting
     internal val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        /**
+         * Makes up what a lost connection left. The changes of the saved songs that wait are sent,
+         * the pages and the search that failed load again, and the library loads when it changed
+         * elsewhere or could not be loaded.
+         */
         override fun onAvailable(network: Network) {
-            scope.launch { if (collectionReady) sync() }
+            scope.launch {
+                if (!collectionReady) return@launch
+                pages.retryFailed()
+                if (ui.value.searchError != null) retrySearch()
+                syncFailedAt = null
+                val account = app.tidal.accountId
+                val waiting =
+                    withContext(Dispatchers.IO) { app.library.pendingFavorites(account) }
+                if (waiting.isNotEmpty()) {
+                    sync()
+                } else if (shown.value) {
+                    checkLibrary()
+                }
+            }
         }
     }
 
@@ -467,8 +498,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }, ContextCompat.getMainExecutor(app))
         scope.launch {
-            while (true) {
-                delay(500)
+            shown.everyHalfSecond {
                 controller?.let { player ->
                     clock.follow(player)
                     ui.update {
@@ -484,7 +514,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A scan stores a file after a file, and a queue of downloads a song after a song. The
         // lists do not refresh after each one.
-        scope.launch { RefreshPace.follow(app.library.changes, tapped) { refreshLocal() } }
+        scope.launch { RefreshPace.follow(app.library.changes, tapped, shown) { refreshLocal() } }
         scope.launch {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
@@ -833,6 +863,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * looks at once when the app comes back.
      */
     fun foreground(active: Boolean) {
+        shown.value = active
         foregroundJob?.cancel()
         if (!active) return
         foregroundJob = scope.launch {

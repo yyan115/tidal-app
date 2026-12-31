@@ -139,7 +139,8 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     ).map { stringResource(it) }
     val context = PageContext(state, vm, pages, scope, onMenu, searchLabel)
     val online = state.signedIn && !state.settings.offline
-    LaunchedEffect(online) { if (online) pages.load(PageRoute.Explore) }
+    val network = LocalNetworkEpoch.current
+    LaunchedEffect(online, network) { if (online) pages.load(PageRoute.Explore) }
     val local = remember(state.local, query) {
         if (query.isBlank()) {
             emptyList()
@@ -521,7 +522,8 @@ fun LibraryScreen(
 ) {
     val pages: PagesViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val entries by pages.state.collectAsStateWithLifecycle()
-    LaunchedEffect(filter, state.signedIn, state.settings.offline) {
+    val network = LocalNetworkEpoch.current
+    LaunchedEffect(filter, state.signedIn, state.settings.offline, network) {
         if (filter == 4 && state.signedIn && !state.settings.offline) {
             pages.load(PageRoute.Mixes)
         }
@@ -581,7 +583,8 @@ fun LibraryContent(
     var renaming by rememberAskedRelease()
     var deleting by rememberAskedRelease()
     var moving by rememberAskedRelease()
-    LaunchedEffect(filter, folderId, state.signedIn, state.settings.offline) {
+    val network = LocalNetworkEpoch.current
+    LaunchedEffect(filter, folderId, state.signedIn, state.settings.offline, network) {
         if (filter == 3 && state.signedIn) vm.loadFolder(folderId)
     }
     androidx.activity.compose.BackHandler(enabled = filter == 3 && openFolder != null) {

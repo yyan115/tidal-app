@@ -4,6 +4,8 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -26,16 +28,19 @@ object RefreshPace {
 
     /**
      * Calls [refresh] after the changes of [changes]. The last change is always followed by a call.
-     * A message in [hurry] ends the wait after a reading early.
+     * A message in [hurry] ends the wait after a reading early. While [shown] is false nobody
+     * looks, so the call waits until it is true.
      */
     suspend fun follow(
         changes: Flow<*>,
         hurry: ReceiveChannel<Unit>? = null,
+        shown: Flow<Boolean> = flowOf(true),
         now: () -> Long = android.os.SystemClock::elapsedRealtime,
         wait: suspend (Long) -> Unit = { delay(it) },
         refresh: suspend () -> Unit
     ) = changes.conflate().collect {
         wait(GATHER_MS)
+        val _ = shown.first { it }
         val started = now()
         refresh()
         val rest = waitAfter(now() - started)
