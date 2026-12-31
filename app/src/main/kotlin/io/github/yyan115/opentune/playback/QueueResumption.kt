@@ -114,11 +114,15 @@ class QueueResumption(
 
     /** The saved queue with an item for each track, built off the main thread. */
     private suspend fun stored(): Saved? = withContext(Dispatchers.Default) {
-        val queue = SavedQueue.read(files.values()) { text ->
+        val read = SavedQueue.read(files.values()) { text ->
             app.debugLog.readOrNull(Fault.QUEUE_UNREADABLE, "saved queue") {
                 JsonCodec.decodeTracks(text)
             }
         } ?: return@withContext null
+        // Version 0.8.5 saved a queue that had played to its end at the end of its last song,
+        // where the first press of play makes no sound. This version saves the start of it.
+        val queue =
+            if (files.fromAnEarlierVersion && read.atItsEnd) read.copy(positionMs = 0) else read
         Saved(
             queue,
             queue.tracks.mapIndexed { place, track ->
