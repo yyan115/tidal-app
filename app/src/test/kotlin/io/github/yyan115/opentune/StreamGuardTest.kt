@@ -136,6 +136,39 @@ class StreamGuardTest {
         }
     }
 
+    // Fixes the kind (table): FLAC files with very short blocks never starting
+    @Test fun blocksOfEveryLengthGetAVerdictWithinASecond() {
+        for (rate in listOf(44_100, 96_000, 192_000)) {
+            for (block in listOf(16, 64, 128, 192, 383, 1_024, 4_096)) {
+                for (factor in listOf(1, 2)) {
+                    val guard = StreamGuard(6, rate, isFloat = false)
+                    var verdict: Verdict = Verdict.Pending
+                    var given = 0L
+                    while (verdict == Verdict.Pending && given <= rate + 4_096) {
+                        verdict = guard.add(block * 6 * factor, given * 1_000_000 / rate)
+                        given += block
+                    }
+                    val case = "$block samples at $rate Hz, $factor times the bytes"
+                    assertTrue("$case: $verdict", given <= rate + 4_096)
+                    assertEquals(case, factor == 1, verdict == Verdict.Ok)
+                }
+            }
+        }
+    }
+
+    /** Steps that neither prove a fault nor its absence do not hold a song back for ever. */
+    @Test fun shortBlocksWithAnEmptyOneBetweenEachEndAfterASecond() {
+        val guard = StreamGuard(frameBytes, rate, isFloat = true)
+        val block = 128
+        for (i in 0 until rate / block + 2) {
+            val bytes = if (i % 2 == 0) block * frameBytes else 0
+            val timeUs = i * block * 1_000_000L / rate
+            val verdict = guard.add(bytes, timeUs)
+            val expected = if (timeUs < 1_000_000) Verdict.Pending else Verdict.Ok
+            assertEquals("after $timeUs us", expected, verdict)
+        }
+    }
+
     @Test fun theVerdictStaysOnceItIsMade() {
         val guard = StreamGuard(frameBytes, rate, isFloat = true)
         assertTrue(honest(guard, 3, bytes = frames * frameBytes / 2) is Verdict.Mismatch)

@@ -27,8 +27,15 @@ class StreamGuard(
         data class Mismatch(val reason: String) : Verdict
     }
 
-    private var lastBytes = -1
+    // The bytes of the buffers that no step was counted for yet, and the time of the first one.
+    private var lastBytes = -1L
     private var lastUs = 0L
+
+    // Whether a block that the decoder left out lies among them.
+    private var leftOut = false
+
+    /** The time of the first buffer since the start or the last jump. */
+    private var firstUs = 0L
     private var good = 0
     private var bad = 0
     private var lastRatio = 1.0
@@ -36,7 +43,7 @@ class StreamGuard(
 
     /** A jump in time, such as after a seek, ends the comparison with the buffer before it. */
     fun discontinuity() {
-        lastBytes = -1
+        lastBytes = -1L
     }
 
     /**
@@ -56,19 +63,21 @@ class StreamGuard(
             val coveredUs = presentationUs - lastUs
             if (coveredUs >= MIN_COVERED_US) {
                 val expected = coveredUs * sampleRate.toDouble() * frameBytes / 1_000_000.0
-                lastRatio = lastBytes / expected
-                when {
-                    // A block that the decoder left out says nothing about the size of samples.
-                    lastBytes == 0 -> Unit
-
-                    lastRatio in LOW..HIGH -> good++
-
-                    else -> bad++
+                // A block that the decoder left out says nothing about the size of samples.
+                if (!leftOut) {
+                    lastRatio = lastBytes / expected
+                    if (lastRatio in LOW..HIGH) good++ else bad++
                 }
+                startStep(bytes, presentationUs)
+            } else {
+                // Blocks that are too short alone add up to a step.
+                lastBytes += bytes
+                leftOut = leftOut || bytes == 0
             }
+        } else {
+            if (lastBytes < 0) firstUs = presentationUs
+            startStep(bytes, presentationUs)
         }
-        lastBytes = bytes
-        lastUs = presentationUs
         // Two steps that agree pass. Two that disagree, and more of them than agree, fail. One odd
         // step, as after a seek, decides nothing.
         if (bad >= 2 && bad > good) {
@@ -77,8 +86,17 @@ class StreamGuard(
             )
         } else if (good >= 2 && good > bad) {
             verdict = Verdict.Ok
+        } else if (presentationUs - firstUs >= GIVE_UP_US) {
+            // Without proof of a fault the song is not held back for ever.
+            verdict = Verdict.Ok
         }
         return verdict
+    }
+
+    private fun startStep(bytes: Int, presentationUs: Long) {
+        lastBytes = bytes.toLong()
+        lastUs = presentationUs
+        leftOut = bytes == 0
     }
 
     /**
@@ -94,6 +112,9 @@ class StreamGuard(
         private const val LOW = 0.88
         private const val HIGH = 1.12
         private const val MIN_COVERED_US = 2_000L
+
+        /** The most audio that is held back for a verdict. */
+        private const val GIVE_UP_US = 1_000_000L
 
         /** Samples of music stay within -1 and 1, and a loud master may go a little over. */
         private const val MAX_SAMPLE = 64f
