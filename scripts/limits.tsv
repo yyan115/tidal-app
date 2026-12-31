@@ -268,6 +268,10 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	coerce	coerce
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	LIMIT_MS = 2_000L	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	FRAMES = 40	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames,FreezeWatchTest#thePlaceReachesTheAppBelowACallOfAndroidAndEndsAfterFortyFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	cut	take(FRAMES)	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames,FreezeWatchTest#thePlaceReachesTheAppBelowACallOfAndroidAndEndsAfterFortyFrames
+app/src/main/kotlin/io/github/yyan115/opentune/data/PlaylistSongs.kt	const	SONGS_OF_A_STEP = 100	1	tested	WholePlaylistTest#aScreenReadsWhileALongQueueIsSaved
+app/src/main/kotlin/io/github/yyan115/opentune/data/PlaylistSongs.kt	cut	chunked(SONGS_OF_A_STEP)	1	tested	WholePlaylistTest#aScreenReadsWhileALongQueueIsSaved
+app/src/main/kotlin/io/github/yyan115/opentune/data/PlaylistSongs.kt	time	sleep(1)	1	tested	WholePlaylistTest#aScreenReadsWhileALongQueueIsSaved
+app/src/main/kotlin/io/github/yyan115/opentune/data/PlaylistSongs.kt	compare	if (insert.executeInsert() != -1L	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	CACHE_PART = 400_000	1	tested	LimitsLibraryTest#aCachedAnswerOfEverySizeAroundAPartComesBack
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	PLAY_PAGE = 500	1	tested	StoredLibraryTest#aHistoryOfEverySizeAroundAPageComesBackFromABackup
 app/src/main/kotlin/io/github/yyan115/opentune/data/LibraryStore.kt	const	LIBRARY_VERSION = 8	1	exempt	storage
